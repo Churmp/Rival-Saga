@@ -1,5 +1,5 @@
 > **Authority: CANONICAL RULES**
-> This is the repository entry point for current Rival Saga gameplay rules.
+> The [Notion Rival Saga Rulebook](https://app.notion.com/p/3ceee8471dea81b99410dc1ba1a20bb8) is the gameplay authority. This file points to it and provides repository context.
 
 # Rival Saga Rulebook
 
@@ -8,15 +8,13 @@
 When sources disagree, use this order:
 
 1. Steven's explicit latest instruction in the current task.
-2. This rulebook and the canonical modules linked below.
-3. Human-authored specialized rule documents explicitly linked by this rulebook.
-4. Architecture documents for implementation planning only.
-5. Current code as implementation evidence only.
-6. Historical audits and archaeology documents as history only.
+2. The [Notion Rival Saga Rulebook](https://app.notion.com/p/3ceee8471dea81b99410dc1ba1a20bb8), including later locked Notion rulings. For class rules, consult [Chapter 9 and its native class pages](https://app.notion.com/p/3d6ee8471dea8114b965d13d8e668f89).
+
+Repository code and tests provide implementation evidence. Repository documentation provides implementation context. Use another gameplay source only with Steven's explicit approval.
 
 Runtime behavior that contradicts a canonical rule is a defect, not an implicit rule change. Unresolved questions must remain labeled **Needs Ruling** instead of being answered from legacy code.
 
-## Canonical Modules
+## Repository References
 
 - [Timing and Phases](TIMING_AND_PHASES.md): Start-of-Gym order, Battle Phase structure, Control Timing, and implementation aliases.
 - [Saga Token Rules](SAGA_TOKEN_RULES.md): Token timing, response semantics, lifecycle questions, and known Token-system defects.

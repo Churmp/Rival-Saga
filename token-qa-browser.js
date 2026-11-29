@@ -135,6 +135,10 @@
           }
         }
       },
+      broughtTeamSnapshots: [{
+        id: "qa-completed-battle", source: "finalizedGymPayout",
+        players: [{ playerId: "red", pokemon: [{ rosterInstanceId: "red-garchomp-2" }] }]
+      }],
       testingTools: { ignoreTurnOrder: false, freeMode: false, controlledPlayerId: "gold", activeScenario: null },
       liveTable: { currentPendingEventId: "", resolutionAnnouncements: [] }
     };

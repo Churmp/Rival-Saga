@@ -109,7 +109,12 @@ test("visible V2 route render path exposes public discoveries but not hidden pop
   assert.doesNotMatch(body, /residents/);
   assert.doesNotMatch(browserBody, /\.residents|residentId|privateKnowledgeByPlayerId|temporaryResidents|regionalIdentity|generationProvenance/);
   assert.doesNotMatch(previewBody, /\.residents|privateKnowledgeByPlayerId|temporaryResidents|regionalIdentity|generationProvenance/);
-  assert.doesNotMatch(commandsBody, /<option value="\$\{escapeHtml\(resident\.residentId\)\}/);
+  assert.doesNotMatch(commandsBody, /route\.residents/);
+  assert.match(commandsBody, /pendingOpportunity \? v2ChosenCatchCandidates/);
+  const chosenCatchBody = functionBody("v2ChosenCatchCandidates");
+  assert.match(chosenCatchBody, /currentProfileCanControlPlayer/);
+  assert.match(chosenCatchBody, /known\.has\(resident\.residentId\)/);
+  assert.match(chosenCatchBody, /resident\.permanent !== false/);
   assert.doesNotMatch(body, /routeQuality|quality/i);
 });
 
@@ -203,7 +208,8 @@ test("mounted V2 route runtime exposes selectors and encounter capabilities", ()
   assert.match(functionBody("getEncounterCapabilitiesForPlayer"), /canUseRerollToken/);
   assert.match(functionBody("getMasterBallOpportunityCapabilitiesForPlayer"), /eligibleResidents/);
   assert.match(functionBody("getRouteDuplicatePreferenceControlsForPlayer"), /v2PlayerOwnsRouteResident/);
-  assert.match(functionBody("getRouteDuplicatePreferenceControlsForPlayer"), /privateKnowledgeByPlayerId/);
+  assert.match(functionBody("getRouteDuplicatePreferenceControlsForPlayer"), /v2PrivateRouteKnowledgeIds/);
+  assert.match(functionBody("v2PrivateRouteKnowledgeIds"), /privateKnowledgeByPlayerId/);
   assert.match(functionBody("getRouteRepelCapabilitiesForPlayer"), /route\?\.(?:residents)|route\.residents/);
   assert.match(functionBody("getRouteRepelCapabilitiesForPlayer"), /canApplyRepel/);
   assert.match(functionBody("getRouteRepelCapabilitiesForPlayer"), /unsuppressedEligibleCount/);
@@ -219,7 +225,7 @@ test("mounted V2 duplicate preferences are authoritative player-scoped controls"
   assert.match(eligibilityBody, /v2ResidentDuplicatePreferenceFilters/);
   assert.match(eligibilityBody, /options\.playerId/);
   assert.match(setterBody, /v2PlayerOwnsRouteResident/);
-  assert.match(setterBody, /privateKnowledgeByPlayerId/);
+  assert.match(setterBody, /v2PrivateRouteKnowledgeIds/);
   assert.match(setterBody, /resident\.permanent === false/);
   assert.match(functionBody("v2RouteResidentFieldPreview"), /getRouteDuplicatePreferenceControlsForPlayer/);
   assert.match(previewSlotsBody, /data-v2-duplicate-toggle/);
@@ -313,7 +319,7 @@ test("mounted V2 route UI has an Encounter Rail plus floating conditional effect
   assert.doesNotMatch(railBody, /repelTier|masterResident/);
   assert.doesNotMatch(railBody, /battleTier|Tier Scope|data-v2-route-effect-field="injectionOption"/);
   assert.doesNotMatch(appJs, /data-v2-extra-buy|data-v2-extra-use|data-v2-repel-apply|data-v2-master-ball-use|data-v2-master-ball-resident/);
-  assert.doesNotMatch(functionBody("renderV2RouteBrowserCommands"), /residentIds|resident\.residentId/);
+  assert.doesNotMatch(functionBody("renderV2RouteBrowserCommands"), /residentIds|route\.residents/);
   assert.doesNotMatch(functionBody("renderV2RouteBrowser"), /routeQuality|seed|regionalIdentity|generationProvenance/);
 });
 

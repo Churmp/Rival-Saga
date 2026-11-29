@@ -14,7 +14,7 @@ const {
 } = require("../token-sandbox-session.js");
 const { createScenarioController } = require("../token-control-controller.js");
 const controlTokenEffects = require("../token-control-effects.js");
-const { controlStateFixture } = require("./token-controller-test-fixture.js");
+const { controlStateFixture, recordCompletedBattlePhase } = require("./token-controller-test-fixture.js");
 
 function stateFixture(marker = "real") {
   return {
@@ -862,6 +862,7 @@ test("[TSB-021] Incinerate and Steal operations discard exactly and commit once 
 
 test("[TSB-022] Wicked Blow resolves only in the sandbox clone and discard restores the exact Active Roster instance", () => {
   const baseline = controlStateFixture("sandbox-wicked-baseline");
+  recordCompletedBattlePhase(baseline, { red: ["red-garchomp-2"] });
   baseline.battleTeams = {};
   baseline.teambuilder = {
     ...baseline.teambuilder,
@@ -1064,6 +1065,7 @@ test("[TSB-026] completion-slice statuses, buffs, grants, and protection remain 
 
 test("[TSB-027] lifecycle-slice delayed, suppression, evolution, and payout mutations commit idempotently and discard exactly", () => {
   const baseline = controlStateFixture("sandbox-lifecycle-slice");
+  recordCompletedBattlePhase(baseline, { red: ["red-garchomp-2"] });
   const steevee = baseline.players.find((player) => player.id === "steevee");
   steevee.inventory.push(
     { id: "sandbox-cold-token", canonicalId: "cold-wave", name: "Cold Wave", type: "TOKEN" },

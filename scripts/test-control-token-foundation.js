@@ -914,11 +914,22 @@ test("[TCF-030] production revalidates before Substitute and snapshots structure
     appSource.indexOf("syncPlayerPokemonLists();", appSource.indexOf('metadata.id === "wicked-blow" && resolution.result === "resolved"'))
   );
   assert.doesNotMatch(wickedResolutionBranch, /syncUnlockedBattleTeamFromBuild/);
-  assert.match(appSource, /replacementTierIndex = finalTierIndex - 3/);
+  assert.match(appSource, /replacementTierIndex = Math\.max\(0, baselineTierIndex - orderedStepsBelow\)/);
 });
 
 test("[TCF-031] Wicked Blow replaces one exact Active Roster instance and keeps matching references coherent", () => {
   const state = fixture();
+  const garchomp = state.pokemonRecords.find((pokemon) => pokemon.id === "red-garchomp");
+  assert.equal(effects.wickedBlowActiveRosterTarget(state, garchomp, options(state)).ok, false);
+  effects.createImmutableBroughtSnapshot(state, {
+    id: "earlier-payout", source: "finalizedGymPayout", broughtByPlayer: { red: ["red-lucario"] }
+  });
+  effects.createImmutableBroughtSnapshot(state, {
+    id: "latest-payout", source: "finalizedGymPayout", broughtByPlayer: { gold: ["red-garchomp"] }
+  });
+  const earlierTarget = state.pokemonRecords.find((pokemon) => pokemon.id === "red-lucario");
+  assert.equal(effects.wickedBlowActiveRosterTarget(state, earlierTarget, options(state)).ok, false);
+  assert.equal(effects.wickedBlowActiveRosterTarget(state, garchomp, options(state)).ownerPlayerId, "red");
   state.battleTeams = {
     "Kanto:G1": {
       red: {
@@ -980,6 +991,7 @@ test("[TCF-031] Wicked Blow replaces one exact Active Roster instance and keeps 
 
   const noTeamState = fixture();
   noTeamState.battleTeams = {};
+  effects.createImmutableBroughtSnapshot(noTeamState, { id: "latest-payout", source: "finalizedGymPayout", broughtByPlayer: { red: ["red-lucario"] } });
   const noTeamResult = effects.resolveWickedBlow(noTeamState, source({
     sourceTokenName: "Wicked Blow",
     targetPokemonId: "red-lucario",

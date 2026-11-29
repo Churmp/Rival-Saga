@@ -6,6 +6,7 @@ const effects = require("../token-control-effects.js");
 const { createScenarioController } = require("../token-control-controller.js");
 const {
   controlStateFixture,
+  recordCompletedBattlePhase,
   findPlayer,
   findPokemon,
   inventoryCount,
@@ -786,8 +787,9 @@ test("[TCI-011] Steal transfers one exact Pokemon through reload and undo, while
   assert.equal(staleController.getState().effectOperations.length, 0);
 });
 
-test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance without requiring a Battle Phase team", async () => {
+test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance from the latest completed Battle Phase", async () => {
   const outsideState = controlStateFixture("wicked-outside-team");
+  recordCompletedBattlePhase(outsideState, { red: ["red-lucario"] });
   outsideState.battleTeams = {};
   const outsideInventoryBeforePreview = inventoryCount(outsideState, "steevee", "Wicked Blow");
   const outsidePreviewBefore = JSON.stringify(outsideState);
@@ -813,6 +815,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.deepEqual(outsideController.getState().battleTeams, {});
 
   const selfState = controlStateFixture("wicked-self");
+  recordCompletedBattlePhase(selfState, { steevee: ["steevee-alakazam"] });
   selfState.battleTeams = {};
   const selfController = controllerFor(selfState, { idPrefix: "wicked-self" });
   const selfResult = declareAndResolve(selfController, {
@@ -826,6 +829,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.deepEqual(selfController.getState().battleTeams, {});
 
   const nonActiveState = controlStateFixture("wicked-non-active");
+  recordCompletedBattlePhase(nonActiveState, { red: ["red-reserve", "red-released", "red-daycare", "red-temporary"] });
   const sourcePokemon = findPokemon(nonActiveState, "red-lucario");
   nonActiveState.pokemonRecords.push(
     { ...sourcePokemon, id: "red-reserve", rosterType: "Reserve" },
@@ -848,6 +852,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.equal(inventoryCount(nonActiveController.getState(), "steevee", "Wicked Blow"), nonActiveCount);
 
   const state = controlStateFixture("wicked-rival-exact");
+  recordCompletedBattlePhase(state, { red: ["red-garchomp-2"] });
   state.battleTeams = {
     "Kanto:G1": {
       red: {
@@ -916,6 +921,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.equal(undoController.getState().effectOperations.length, 0);
 
   const noPoolState = controlStateFixture("wicked-no-pool");
+  recordCompletedBattlePhase(noPoolState, { red: ["red-lucario"] });
   noPoolState.wickedBlowNoPool = true;
   noPoolState.battleTeams = {};
   const noPoolController = controllerFor(noPoolState, { idPrefix: "wicked-no-pool" });
@@ -931,6 +937,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.equal(inventoryCount(noPoolController.getState(), "steevee", "Wicked Blow"), noPoolCount);
 
   const staleState = controlStateFixture("wicked-stale");
+  recordCompletedBattlePhase(staleState, { red: ["red-lucario"] });
   staleState.battleTeams = {};
   const staleController = controllerFor(staleState, { idPrefix: "wicked-stale" });
   const staleCount = inventoryCount(staleController.getState(), "steevee", "Wicked Blow");

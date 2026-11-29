@@ -26,6 +26,7 @@ const STATIC_FILES = new Set([
   "/",
   "/index.html",
   "/app.js",
+  "/trainer-class-catalog.js",
   "/save-compaction.js",
   "/game-shell-contract.js",
   "/interaction-situation-lifecycle.js",

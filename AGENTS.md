@@ -11,7 +11,7 @@ Rival Saga is a single-page web app with a lightweight local Node backend.
 - `shop-data.js`, `pokemon-balance-tiers.js`, and `silph-data.js` are data modules loaded by the browser.
 - `assets/` stores static images and UI assets.
 - `data/` stores local backend saves such as `data/games/`; treat these as local runtime data, not source fixtures.
-- `RULEBOOK.md` is the canonical gameplay-rules entry point; follow its source-priority order.
+- `RULEBOOK.md` links to the canonical Notion gameplay rules and records their source priority.
 - `IMPLEMENTATION_STATUS.md` records verified behavior and known gaps without creating rules.
 - `ARCHITECTURE.md` documents implementation direction and should be updated when systems change meaningfully.
 

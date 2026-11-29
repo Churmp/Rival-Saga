@@ -334,10 +334,10 @@
     }
   }
 
-  function wickedBlowActiveRosterTarget(state, pokemon, options = {}) {
+  function exactActiveRosterTarget(state, pokemon, options = {}) {
     if (!pokemon?.id || !pokemon.trainerId) return { ok: false, reason: "Choose an exact owned Pokemon." };
     const owner = (state.players || []).find((player) => player.id === pokemon.trainerId);
-    if (!owner) return { ok: false, reason: "The selected Wicked Blow target has no valid owner." };
+    if (!owner) return { ok: false, reason: "The selected Active Roster Pokemon has no valid owner." };
     const rosterType = String(pokemon.rosterType || "Active").trim().toLowerCase();
     const status = String(pokemon.status || "Active").trim().toLowerCase();
     const inFacility = Boolean(pokemon.breederStatus?.status || pokemon.dragonDenStatus?.status);
@@ -356,6 +356,19 @@
     return { ok: true, reason: "", key, team: team || null, indexes, owner, ownerPlayerId: pokemon.trainerId };
   }
 
+  function wickedBlowActiveRosterTarget(state, pokemon, options = {}) {
+    const target = exactActiveRosterTarget(state, pokemon, options);
+    if (!target.ok) return target;
+    const latest = (state.broughtTeamSnapshots || []).findLast((entry) => entry.source === "finalizedGymPayout");
+    if (!latest) {
+      return { ok: false, reason: "Wicked Blow requires a completed Battle Phase with a brought roster." };
+    }
+    if (!(latest.players || []).some((player) => (player.pokemon || []).some((entry) => entry.rosterInstanceId === pokemon.id))) {
+      return { ok: false, reason: "Choose an exact Pokemon brought to the most recently completed Battle Phase." };
+    }
+    return target;
+  }
+
   function pokemonHasCurseImmunity(state, pokemon, options = {}) {
     if (!pokemon?.id) return false;
     return activeStatuses(state, options, (status) => (
@@ -364,7 +377,7 @@
   }
 
   function standardCurseTarget(state, pokemon, options = {}) {
-    return wickedBlowActiveRosterTarget(state, pokemon, options);
+    return exactActiveRosterTarget(state, pokemon, options);
   }
 
   function standardCurseDefinition(tokenId = "") {
@@ -508,7 +521,7 @@
     if (typeof options.wickedBlowReplacementPlan !== "function") {
       return { ok: false, reason: "Wicked Blow's canonical replacement pool is unavailable." };
     }
-    const plan = options.wickedBlowReplacementPlan(state, pokemon, { ...target, preview });
+    const plan = options.wickedBlowReplacementPlan(state, pokemon, { ...target, preview, sourceEffectId: options.wickedBlowSourceEffectId });
     if (!plan?.ok) return { ok: false, reason: plan?.reason || "Wicked Blow could not construct a legal replacement pool." };
     if (!preview && (!plan.pokemonPatch || !String(plan.replacementSpecies || plan.pokemonPatch.name || "").trim())) {
       return { ok: false, reason: "Wicked Blow did not produce a stable replacement Pokemon record." };
@@ -560,7 +573,7 @@
     if (input.targetOwnerPlayerId && pokemon.trainerId !== input.targetOwnerPlayerId) {
       return { result: "systemFailure", refundRequired: true, reason: "The selected Wicked Blow target changed owners before resolution.", operations: [] };
     }
-    const plan = wickedBlowResolutionPlan(state, pokemon, options, false);
+    const plan = wickedBlowResolutionPlan(state, pokemon, { ...options, wickedBlowSourceEffectId: input.sourceEffectId }, false);
     if (!plan.ok) return { result: "systemFailure", refundRequired: true, reason: plan.reason, operations: [] };
     const saved = snapshot(state);
     const previousPokemon = clone(pokemon);

@@ -347,7 +347,7 @@
       }
     }
     if (STANDARD_CURSE_TOKEN_IDS.includes(definition.id)) {
-      const activeTarget = effects.wickedBlowActiveRosterTarget(state, pokemon, effectOptions);
+      const activeTarget = effects.standardCurseTarget(state, pokemon, effectOptions);
       if (!activeTarget.ok) return { ok: false, reason: activeTarget.reason, refund: true };
     }
     if (definition.id === "haze-curse") {

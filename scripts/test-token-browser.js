@@ -8,6 +8,7 @@ const { spawn } = require("node:child_process");
 const { test, before, after } = require("node:test");
 const {
   controlStateFixture,
+  recordCompletedBattlePhase,
   loadGame,
   saveGame,
   startTemporaryServer,
@@ -36,6 +37,7 @@ async function availablePort() {
 
 function browserExecutable() {
   const candidates = [
+    "/usr/bin/chromium",
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
@@ -555,6 +557,7 @@ test("[BROWSER-007] production Wicked Blow hydration and Sabotage Token authorit
     status: "Active",
     moves: ["Tackle"]
   });
+  recordCompletedBattlePhase(productionState, { red: ["red-garchomp", "red-eevee"] });
   await navigateProduction(productionState, "BROWSER-007");
   const errorStart = browserErrors.length;
 
@@ -594,6 +597,13 @@ test("[BROWSER-007] production Wicked Blow hydration and Sabotage Token authorit
     const targets = rosters.flatMap((entry) => entry.targets);
     const ordinary = targets.find((entry) => entry.pokemon.id === "red-garchomp");
     const ambiguous = targets.find((entry) => entry.pokemon.id === "red-eevee");
+    const prior = { sourceEffectId: "earlier-wicked", series: state.series, tier: "LC" };
+    ambiguous.pokemon.evolutionCeilings = [prior];
+    const evolvingPlan = wickedBlowReplacementPlan(state, ambiguous.pokemon, { sourceEffectId: "eevee-hit" });
+    const eeveeForms = getBattleFormOptionsForSlot(ambiguous.pokemon, "Master Elite");
+    const ceilingPreventsEvolution = eeveeForms.some((form) => form.wouldEvolve && !form.isLegal)
+      && eeveeForms.some((form) => form.isCurrentCommittedForm && form.isLegal);
+    ordinary.pokemon.evolutionCeilings = [prior];
     const resolution = controlTokenEffects.resolveWickedBlow(state, {
       actorPlayerId: "steevee",
       targetPokemonId: "red-garchomp",
@@ -601,10 +611,26 @@ test("[BROWSER-007] production Wicked Blow hydration and Sabotage Token authorit
       sourceEffectId: "browser-007-wicked",
       sourceTokenName: "Wicked Blow"
     }, controlTokenEffectOptions());
+    const ceilings = resolution.pokemon?.evolutionCeilings || [];
+    const effectiveCeiling = pokemonEvolutionCeilingTier(resolution.pokemon);
+    const replacementBeforeTransition = resolution.pokemon?.name;
+    clearSeriesEvolutionLocksForSeries(state.series);
     return {
       loading: html.includes("data-wicked-blow-loading-state"),
       ordinarySelectable: Boolean(ordinary?.preview?.ok),
-      ambiguousBlocked: ambiguous?.preview?.ok === false && /different Battle Tiers/.test(ambiguous.preview.reason),
+      eeveeLegalAtFloor: ambiguous?.preview?.ok && ambiguous.preview.tierCalculation.replacementTier === "LC",
+      eeveeExempt: !ambiguous?.preview?.tierCalculation.createsEvolutionCeiling,
+      retainedPrior: evolvingPlan.pokemonPatch?.evolutionCeilings.length === 1
+        && evolvingPlan.pokemonPatch.evolutionCeilings[0].sourceEffectId === prior.sourceEffectId,
+      rolledDifferentSpecies: evolvingPlan.replacementSpecies !== "Eevee",
+      ceilingPreventsEvolution,
+      newCeiling: ceilings.find((ceiling) => ceiling.sourceEffectId === "browser-007-wicked")?.tier,
+      baselineTier: resolution.tierCalculation?.baselineTier,
+      ceilingCount: ceilings.length, effectiveCeiling,
+      expired: resolution.pokemon?.evolutionCeilings.length === 0,
+      retainedForm: resolution.pokemon?.name === replacementBeforeTransition,
+      actualRolledTier: pokemonSagaTier(resolution.pokemon?.name),
+      expectedRolledTier: resolution.tierCalculation?.replacementTier,
       resolutionResult: resolution.result,
       stableId: state.pokemonRecords.find((pokemon) => pokemon.id === "red-garchomp")?.id || "",
       operationCount: state.effectOperations.filter((operation) => operation.sourceEffectId === "browser-007-wicked").length
@@ -612,7 +638,18 @@ test("[BROWSER-007] production Wicked Blow hydration and Sabotage Token authorit
   })()`);
   assert.equal(hydrated.loading, false);
   assert.equal(hydrated.ordinarySelectable, true);
-  assert.equal(hydrated.ambiguousBlocked, true);
+  assert.equal(hydrated.eeveeLegalAtFloor, true);
+  assert.equal(hydrated.eeveeExempt, true);
+  assert.equal(hydrated.retainedPrior, true);
+  assert.equal(hydrated.rolledDifferentSpecies, true);
+  assert.equal(hydrated.ceilingPreventsEvolution, true);
+  assert.ok(hydrated.newCeiling);
+  assert.equal(hydrated.newCeiling, hydrated.baselineTier);
+  assert.equal(hydrated.ceilingCount, 2);
+  assert.equal(hydrated.effectiveCeiling, "LC");
+  assert.equal(hydrated.expired, true);
+  assert.equal(hydrated.retainedForm, true);
+  assert.equal(hydrated.actualRolledTier, hydrated.expectedRolledTier);
   assert.equal(hydrated.resolutionResult, "resolved");
   assert.equal(hydrated.stableId, "red-garchomp");
   assert.equal(hydrated.operationCount, 1);
@@ -672,6 +709,90 @@ test("[BROWSER-007] production Wicked Blow hydration and Sabotage Token authorit
   assert.equal(sabotage.emptyCount, 0);
   assert.equal(sabotage.emptyMessage, true);
   assertNoNewBrowserErrors(errorStart);
+});
+
+test("Shard Fusion Negate protects the Ruin Maniac in Victory Road", async () => {
+  const marker = "browser-shard-negate";
+  const fixture = controlStateFixture(marker);
+  fixture.activePlayerId = "gold";
+  fixture.liveRefereeCollapsed = false;
+  fixture.testingTools.freeMode = true;
+  const gold = fixture.players.find((player) => player.id === "gold");
+  gold.trainerClass = "Ruin Maniac";
+  gold.ruinManiacShards = { Red: 5, Blue: 4, Green: 1 };
+  gold.inventory = gold.inventory.filter((item) => item.canonicalId !== "immunity" && item.name !== "Immunity");
+  await navigateProduction(fixture, "BROWSER-SHARD-NEGATE");
+  const outcome = await evaluate(`(() => {
+    state.activePlayerId = "gold";
+    const player = activePlayer();
+    const inventory = JSON.stringify(player.inventory);
+    function openWindow(id, targetPlayerId) {
+      return mergeInteractionActivity({
+        id, title: "Pending test effect", status: "open", phase: currentPhase(),
+        type: "control-token", actorPlayerId: "steevee", targetPlayerId,
+        eligiblePlayerIds: ["gold", "steevee"], payload: {
+          responsesAllowed: true, priorityPlayerIds: ["gold", "steevee"]
+        }
+      });
+    }
+    const normal = openWindow("normal-shard-response", "gold");
+    const prompt = getCurrentLivePrompt();
+    state.liveRefereeCollapsed = false;
+    resetLiveRefereeScreenState();
+    renderLiveRefereePanel();
+    const button = document.querySelector("[data-live-referee-shard-negate]");
+    if (!button) throw new Error(JSON.stringify({
+      prompt: prompt.currentPendingEventId,
+      eligible: canUseRuinManiacNegate(prompt, player),
+      access: liveRefereeControlAccess(prompt).allowed,
+      trainerClass: player.trainerClass, shards: player.ruinManiacShards
+    }));
+    button.click();
+    const response = normal.responses[0];
+    const duplicateBlocked = !useRuinManiacNegate(normal.id, prompt.currentPromptId);
+    const payment = state.tokenConsumptions.find((record) => record.id === response.tokenConsumptionIds[0]);
+    const counter = specialTokenResponseResolutionPlan(normal, currentInteractionPromptStep(normal), "steevee", tokenEffectMetadataByName("7 Tools"));
+    globalThis.confirm = () => true;
+    cancelCurrentPromptResponse(normal.id);
+    const refunded = payment.status === "refunded" && response.status === "canceled";
+    const duplicateRefund = refundTokenConsumptionsForLink({ eventId: normal.id, responseId: response.id });
+    normal.status = "canceled";
+    setCurrentGymPhase("battle-results");
+    const flow = setLiveRefereeFlowState(LIVE_REFEREE_FLOW_STATES.VICTORY_ROAD);
+    const other = openWindow("victory-road-other", "red");
+    const otherBlocked = !canUseRuinManiacNegate(getCurrentLivePrompt(), player);
+    other.status = "canceled";
+    const own = openWindow("victory-road-own", "gold");
+    const ownPrompt = getCurrentLivePrompt();
+    const ownResponse = useRuinManiacNegate(own.id, ownPrompt.currentPromptId);
+    if (!ownResponse) throw new Error("Victory Road self-protection was unavailable.");
+    resolveCurrentInteractionPrompt(own, { force: true, source: "browser-test" });
+    return {
+      flow, duplicateBlocked, refunded, duplicateRefund, otherBlocked,
+      canonicalEffect: response.tokenName, source: response.source, inventoryRecord: payment.inventoryItem,
+      counterCopiesImmunity: counter.ok && counter.sourceDefinition?.id === "immunity",
+      status: own.status, shards: player.ruinManiacShards,
+      inventoryUnchanged: JSON.stringify(player.inventory) === inventory
+    };
+  })()`);
+  assert.deepEqual(outcome, {
+    flow: "victoryRoad", duplicateBlocked: true, refunded: true, duplicateRefund: 0, otherBlocked: true,
+    canonicalEffect: "Immunity", source: "shard-fusion-negate", inventoryRecord: null,
+    counterCopiesImmunity: true, status: "negated",
+    shards: { Red: 3, Blue: 2, Green: 1 }, inventoryUnchanged: true
+  });
+  await evaluate("pushBackendState({ force: true })");
+  await reloadProduction(marker);
+  assert.deepEqual(await evaluate('state.players.find((player) => player.id === "gold").ruinManiacShards'), outcome.shards);
+  const persisted = await evaluate(`(() => {
+    const activity = state.interactionEvents.find((entry) => entry.id === "victory-road-own");
+    const payment = state.tokenConsumptions.find((entry) => entry.linkedEventId === activity.id);
+    return {
+      outcome: interactionPromptResolution(activity, interactionRootPromptId(activity)).outcome,
+      paymentSource: payment?.source, paymentStatus: payment?.status
+    };
+  })()`);
+  assert.deepEqual(persisted, { outcome: "negated", paymentSource: "shard-fusion-negate", paymentStatus: "consumed" });
 });
 
 test("[BROWSER-008] production 7 Tools and Counterspell preserve exact inventory across refresh", async () => {
@@ -780,6 +901,8 @@ test("[BROWSER-008] production 7 Tools and Counterspell preserve exact inventory
     };
   })()`);
   assert.deepEqual(sevenUndo, { seven: 1, restrict: 3, immunity: 1, temporary: 0 });
+  await evaluate("saveState({ immediate: true, immediateBackend: true })");
+  await waitUntil("!backendStateSaveIsDirty()");
 
   const counterState = controlStateFixture("browser-008-counterspell");
   counterState.players.find((player) => player.id === "steevee").inventory.push({
@@ -2448,9 +2571,10 @@ test("[BROWSER-025] production Cold Wave suppresses explicit ongoing consumers t
   assertNoNewBrowserErrors(errorStart);
 });
 
-test("[BROWSER-026] production Wicked Blow preserves exact references and causal undo while mixed-tier branches fail closed", async () => {
+test("[BROWSER-026] production Wicked Blow preserves exact references and causal undo including Evolution Ceilings", async () => {
   const errorStart = browserErrors.length;
   const productionState = controlStateFixture("browser-026-wicked-blow");
+  recordCompletedBattlePhase(productionState, { red: ["red-garchomp"] });
   productionState.battleTeams = { "Kanto:G1": { red: { selected: ["red-garchomp"], lockedSlots: [{ id: "red-locked-1", pokemonRecordId: "red-garchomp", selectedBattleSpecies: "Garchomp", setSnapshot: { species: "Garchomp", moves: ["Earthquake"] } }] } } };
   productionState.teambuilder = { ...productionState.teambuilder, activeBuildByPlayerId: { red: "red-build-1" }, buildsByPlayerId: { red: [{ id: "red-build-1", playerId: "red", series: "Kanto", gym: 1, slots: [{ id: "red-slot-1", pokemonRecordId: "red-garchomp", selectedBattleSpecies: "Garchomp", moves: ["Earthquake"], ability: "Rough Skin" }] }] } };
   const gameId = await navigateProduction(productionState, "BROWSER-026-WICKED-BLOW");
@@ -2486,19 +2610,21 @@ test("[BROWSER-026] production Wicked Blow preserves exact references and causal
   await reloadProduction("browser-026-wicked-blow");
   const undone = await evaluate(`(() => {
     const pokemon = findPokemonRecord("red-garchomp");
+    if (pokemon.evolutionCeilings.length !== 1) throw new Error("Wicked Blow ceiling did not survive reload.");
+    pokemon.evolutionCeilings.push({ sourceEffectId: "later-downgrade", series: state.series, tier: "LC" });
     pokemon.userLaterNote = "keep-wicked-note";
     state.teambuilder.unrelatedLaterSetting = "keep";
     const history = state.log.find((entry) => !entry.undone && entry.undoData?.tokenDefinitionId === "wicked-blow");
     undoLogEntry(history.id);
     return {
-      species: pokemon.name, note: pokemon.userLaterNote,
+      species: pokemon.name, note: pokemon.userLaterNote, ceilingSources: pokemon.evolutionCeilings.map((ceiling) => ceiling.sourceEffectId),
       teamSpecies: state.battleTeams["Kanto:G1"].red.lockedSlots[0].selectedBattleSpecies,
       buildSpecies: state.teambuilder.buildsByPlayerId.red[0].slots[0].selectedBattleSpecies,
       laterSetting: state.teambuilder.unrelatedLaterSetting,
       token: state.players.find((player) => player.id === "steevee").inventory.some((item) => item.id === "steevee-wicked-1")
     };
   })()`);
-  assert.deepEqual(undone, { species: "Garchomp", note: "keep-wicked-note", teamSpecies: "Garchomp", buildSpecies: "Garchomp", laterSetting: "keep", token: true });
+  assert.deepEqual(undone, { species: "Garchomp", note: "keep-wicked-note", ceilingSources: ["later-downgrade"], teamSpecies: "Garchomp", buildSpecies: "Garchomp", laterSetting: "keep", token: true });
   assertNoNewBrowserErrors(errorStart);
 });
 

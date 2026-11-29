@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const effects = require("../token-control-effects.js");
 const contract = require("../token-effect-contract.js");
-const { controlStateFixture } = require("./token-controller-test-fixture.js");
+const { controlStateFixture, recordCompletedBattlePhase } = require("./token-controller-test-fixture.js");
 
 let sequence = 0;
 function options(state, overrides = {}) {
@@ -43,8 +43,9 @@ test("[TLS-001] Cold Wave suppresses every explicit ongoing consumer without mut
   assert.equal(effects.activeStatuses(state, options(state), (status) => status.id === "ongoing-money").length, 0);
 });
 
-test("[TLS-002] Wicked Blow keeps exact Active identity and deliberately fails closed for unresolved mixed-tier branches", () => {
+test("[TLS-002] Wicked Blow keeps exact Active identity and rejects an unavailable replacement pool", () => {
   const state = controlStateFixture("lifecycle-wicked");
+  recordCompletedBattlePhase(state, { red: ["red-garchomp"] });
   const target = state.pokemonRecords.find((pokemon) => pokemon.id === "red-garchomp");
   const result = effects.resolveWickedBlow(state, {
     actorPlayerId: "steevee", targetPokemonId: target.id, sourceEffectId: "wicked-linear"
@@ -57,10 +58,10 @@ test("[TLS-002] Wicked Blow keeps exact Active identity and deliberately fails c
   assert.equal(result.pokemon.name, "Barbaracle");
   const unresolved = effects.wickedBlowResolutionPlan(state, result.pokemon, {
     ...options(state),
-    wickedBlowReplacementPlan: () => ({ ok: false, reason: "Final-evolution branches have different Battle Tiers." })
+    wickedBlowReplacementPlan: () => ({ ok: false, reason: "No legal Pokemon are available in the replacement tier." })
   }, true);
   assert.equal(unresolved.ok, false);
-  assert.match(unresolved.reason, /different Battle Tiers/i);
+  assert.match(unresolved.reason, /No legal Pokemon/i);
 });
 
 test("[TLS-003] Teleport classifies legal, gameplay-no-effect, system-failure, and duplicate returns exactly", () => {

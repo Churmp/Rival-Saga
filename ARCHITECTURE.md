@@ -3,6 +3,26 @@
 
 # Rival Saga Architecture
 
+## Trainer Class Catalog
+
+`trainer-class-catalog.js` provides the class roster, Type Package pairs, and ability summaries. The picker and wheel share the roster. Type Vision derives private Route knowledge at read time so class changes and reloads require no class-owned reveal records. Where Route operations consume known-resident eligibility, they use the same derived knowledge as the Route browser.
+
+Fixed class acquisition grants use catalog metadata and the wheel's review-to-completed transition. The wheel retains the initial class across rerolls and reloads. The final roll's Activity Log records the rewards, and linked compensation uses the normal money ledger.
+
+Class Wheel review stores a proposal. Finalization revalidates ownership eligibility before assigning the class and applying rewards. Rerolls draw from eligible proposals using the wheel actor's exact inventory record.
+
+End-of-battle class rewards use the existing Gym payout and undo lifecycle. Berry Market uses the same roster-instance selection for previews and the immutable brought-team snapshot for finalization. Momentum Mastery changes the payout rate after the usual gain and decay calculation.
+
+Pre-battle class rewards use the Team Preview to Rival Battles transition. The Gym phase state records completion, and the transition log's undo references only the ledger entries created by the check.
+
+Steel Spark chains a source acquisition to a free Route opportunity and a Route effect operation. The operation records the player and Gym for the once-per-Gym limit. Drawing and acquiring the bonus encounter use the regular Route operation lifecycle.
+
+Collector Wheel records its roll with the settled Route action or operation. Each winning follow-up carries the original opportunity ID as its chain root and uses the same draw and acquisition path as other free opportunities.
+
+Confirmed random results and manual Caught / Obtained entries share the Steel Spark grant with Route acquisitions. They use the typing of the obtained species before any evolution-root conversion. Undo cancels a pending linked opportunity. A drawn bonus requires a linked repair before undoing its source.
+
+Chosen Catch validates the preselection against the trainer's current Route knowledge when the opportunity draws. The result retains the choice through reload and rerolls. Taking the replacement adds an acquisition revision while preserving discovery credit for the actual draw.
+
 ## Battle Phase Presentation Authority
 
 The Teambuilder is the sole editor for Battle Phase membership, Badge assignments, forms, and sets. Team submission stores one revisioned exact-instance snapshot per player and Gym in `state.battleTeams`; Battle Phase consumes that snapshot as a read-only overview. `getBattleTeamView` projects it through durable viewer-scoped reveal grants with `HIDDEN`, `SPECIES`, `PUBLIC_SUMMARY`, and `FULL_SET` levels. See `BATTLE_PHASE_ARCHITECTURE.md` for the state inventory, visibility boundary, UI composition, and current transport-security limitation.

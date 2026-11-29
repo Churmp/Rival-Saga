@@ -200,7 +200,7 @@ test("Route Encounter nested flow separates route selection from commit", () => 
   assert.doesNotMatch(appJs, /data-v2-route-select[\s\S]{0,240}takeV2RouteAction/);
   assert.match(appJs, /function enterV2RouteBrowser/);
   assert.match(appJs, /workspace\.screen = "route-list";[\s\S]{0,220}workspace\.selectedRouteNumber = Number\(routeButton\.dataset\.v2RouteSelect/);
-  assert.match(takeBody, /v2CommitRouteAction\(player\.id, routeNumber\)/);
+  assert.match(takeBody, /v2CommitRouteAction\(player\.id, routeNumber, \{ excavate \}\)/);
   assert.match(takeBody, /v2DrawRouteActionEncounter\(committed\.action\.actionId,\s*\{\s*actingPlayerId:\s*player\.id\s*\}\)/);
   assert.match(takeBody, /workspace\.screen = "result"/);
 });

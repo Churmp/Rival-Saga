@@ -9572,6 +9572,29 @@ body.site-game-active .workbench:has(.v2-action-phase-view:not(.hidden)) {
   overscroll-behavior: contain;
 }
 
+.trainer-class-rules {
+  padding: 8px 10px;
+  border: 1px solid var(--header-control-line);
+  border-radius: 7px;
+  background: var(--header-chip-bg);
+  font-size: 12px;
+}
+
+.trainer-class-rules summary {
+  cursor: pointer;
+  color: var(--header-accent);
+  font-weight: 800;
+}
+
+.trainer-class-rules dt {
+  margin-top: 8px;
+  font-weight: 800;
+}
+
+.trainer-class-rules dd {
+  margin: 2px 0 0;
+}
+
 .trainer-class-option-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

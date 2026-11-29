@@ -217,7 +217,16 @@ async function saveGame(baseUrl, gameId, state, expectedVersion = 0, extra = {})
   return payload;
 }
 
+function recordCompletedBattlePhase(state, broughtByPlayer) {
+  return require("../token-control-effects.js").createImmutableBroughtSnapshot(state, {
+    id: "completed-battle-" + ((state.broughtTeamSnapshots || []).length + 1),
+    source: "finalizedGymPayout",
+    broughtByPlayer
+  });
+}
+
 module.exports = {
+  recordCompletedBattlePhase,
   controlStateFixture,
   findPlayer,
   findPokemon,
