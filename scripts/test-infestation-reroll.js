@@ -1,0 +1,43 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const runtime=require('../infestation-runtime');
+function fixture() {
+  const residents = ["Pikachu", "Eevee", "Abra"].map(name => ({ residentId: name, speciesId: name.toLowerCase(), displayName: name, permanent: true, encounterWeight: 1, battleTier: { id: "lc" }, routeId: "route-1" }));
+  const result = { resultId: "result", playerId: "a", opportunityId: "opportunity", routeId: "route-1", routeNumber: 1, status: "unresolved", currentRevision: 1,
+    revisions: [{ ...residents[0], revisionNumber: 1 }], publicDiscoveryEvents: [], finalizedAcquisitionId: "" };
+  return { version: 1, members: [{ userId: "host", role: "owner" }, { userId: "actor" }], state: { series: "Kanto", gym: 3, currentPhase: "action", phaseState: {}, log: [],
+    players: [{ id: "a", name: "A", siteUserId: "actor", inventory: [{ id: "token", canonicalId: "reroll-token" }] }],
+    pokemonRecords: [{ id: "owned", trainerId: "a", name: "Pikachu", status: "Active" }],
+    v2: { actionPhaseBySeriesId: { Kanto: { actions: [{ actionId: "action", playerId: "a", gym: 3, resultId: "result" }] } },
+      routeEffectOperationsBySeriesId: { Kanto: [] }, routeEncounterBySeriesId: { Kanto: { seriesId: "Kanto", revision: 1, counters: {}, routes: [{ routeId: "route-1", routeNumber: 1, residents,
+        suppressions: [], publicDiscoveryResidentIds: ["Pikachu"], pendingEncounterOpportunities: [{ opportunityId: "opportunity", playerId: "a", status: "consumed", temporaryResidents: [] }], encounterResults: [result] }] } } } } };
+}
+const resultOf=game=>game.state.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults[0];
+for(const command of ['token-reroll','duplicate-reroll'])test(`${command} can hit Infestation, settles immediately and replays through undo`,t=>{
+  let game=fixture();game.state.players[0].balance=1500;
+  game.state.players.push({id:'b',name:'B',siteUserId:'rival',inventory:[],balance:100});game.members.push({userId:'rival'});
+  runtime.establish(game.state,{actorPlayerId:'b',targetPlayerId:'a',sourceEffectId:'hazard'},'now');
+  if(command==='duplicate-reroll')game=require('../post-roll-window').open(game,{kind:'route',actionId:'action'}).game;
+  const pool=game.state.v2.routeEncounterBySeriesId.Kanto.routes[0].residents.filter(row=>row.residentId!=='Pikachu');
+  let seed;for(let n=0;n<1000;n++){const pick=runtime.draw(game.state,'a',pool,String(n));if(pick.kind==='infestation'&&pick.category==='money'){seed=String(n);break;}}
+  assert.ok(seed);let uuid=seed;t.mock.method(require('node:crypto'),'randomUUID',()=>uuid);
+  delete require.cache[require.resolve('../route-roll-commands')];const commands=require('../route-roll-commands');
+  const run=requestId=>commands.execute(game,'actor',{command,playerId:'a',actionId:'action',tokenId:command==='token-reroll'?'token':'',requestId,expectedVersion:game.version},'now');
+  const settle=()=>{game=require('./referee-response-fixture').passAll(game);const event=game.state.interactionEvents.find(row=>row.payload?.tokenId==='reroll-token'&&row.status==='open');
+    const result=require('../referee-resolution-command').apply(game,{requestId:'resolve-'+game.version,expectedVersion:game.version,
+      activityId:event.id,promptId:'event:'+event.id,playerId:'a'},'now');assert.equal(result.ok,true,result.error);game=result.game;};
+  const first=run('first');assert.equal(first.ok,true,first.error);game=first.game;
+  if(command==='token-reroll'){assert.equal(resultOf(game).status,'unresolved');settle();}
+  game=JSON.parse(JSON.stringify(game));assert.equal(resultOf(game).status,'lost');assert.equal(resultOf(game).currentRevision,2);
+  assert.equal(game.state.players[0].balance,-1500);assert.equal(game.state.players[1].balance,3100);
+  assert.equal(run('escape').ok,false);
+  const decision=game.undoFoundation.decisions.at(-1);
+  const undo=require('../undo-commands').execute(game,'host',{command:command==='token-reroll'?'undo-referee-use':'undo',decisionId:decision.id,
+    requestId:'undo',expectedVersion:game.version},'later');assert.equal(undo.ok,true,undo.error);game=undo.game;
+  assert.equal(resultOf(game).status,'unresolved');assert.equal(game.state.players[0].balance,1500);
+  assert.equal(runtime.active(game.state,'a').length,1);
+  if(command==='duplicate-reroll')assert.equal(require('../post-roll-window').windowFor(game,game.postRollWindows[0].id).window.status,'decision');
+  uuid=seed+'-replay';
+  const replay=run('replay');assert.equal(replay.ok,true,replay.error);game=replay.game;if(command==='token-reroll')settle();
+  assert.equal(resultOf(game).status,'lost');assert.equal(game.state.lingeringStatuses[0].trigger.category,'money');
+});

@@ -127,12 +127,14 @@ test("backend saves are sequenced, versioned, visible, and guarded on unload", (
   const serverSource = fs.readFileSync(path.join(root, "server.js"), "utf8");
   assert.match(source, /stateSaveInFlight/);
   assert.match(source, /saveRequestedRevision/);
-  assert.match(source, /expectedVersion,\s*\n\s*state: createPersistableStateSnapshot\(state\)/);
+  assert.match(source, /const snapshot = createPersistableStateSnapshot\(state\)/);
+  assert.match(source, /expectedVersion,\s*\n\s*state: snapshot/);
   assert.match(source, /setBackendSaveStatus\("conflict"/);
   assert.match(source, /backendStateSaveIsDirty\(\)/);
   assert.match(source, /backendStateSaveHasUnresolvedConflict\(\)/);
   assert.match(source, /ensureBackendStateSavedBeforeAuthoritativeMutation\(\)/);
-  assert.match(source, /markBackendRemoteConflict\("Another client advanced Action Phase timing/);
+  assert.match(source, /markBackendRemoteConflict\("Another client updated the game/);
+  assert.match(source, /loadBackendState\(\{ renderAfter: true, background: true \}\)/);
   assert.match(source, /event\.returnValue = ""/);
   assert.match(serverSource, /const maxBodyBytes = 96 \* 1024 \* 1024/);
   assert.match(serverSource, /fs\.writeFileSync\(tmp, JSON\.stringify\(record\)\)/);

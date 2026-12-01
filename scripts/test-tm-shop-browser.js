@@ -21,6 +21,7 @@ const validFolders = new Set(["damage", "setup", "disruption", "field", "support
 const validShelves = new Set(["staples", "main", "niche", "junk"]);
 const shelfOrder = ["staples", "main", "niche", "junk"];
 const shelfLabels = ["Staples", "Main", "Niche", "Junk Drawer"];
+const tmQuickTypes = ["Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy"];
 let server;
 let browserProcess;
 let browserProfile;
@@ -31,6 +32,14 @@ const externalRequests = [];
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function slugifyTestValue(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 async function availablePort() {
@@ -232,7 +241,11 @@ function actionableBrowserErrors() {
 }
 
 function actionableExternalRequests() {
-  return externalRequests.filter((url) => !/chromestatus\.com\/feature\/5082396709879808/.test(url));
+  return externalRequests.filter((url) => {
+    if (/chromestatus\.com\/feature\/5082396709879808/.test(url)) return false;
+    if (/^https:\/\/img\.pokemondb\.net\/sprites\/home\/normal\/[^/]+\.png$/i.test(url)) return false;
+    return true;
+  });
 }
 
 before(async () => {
@@ -461,6 +474,7 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       moveClass: card.dataset.tmClass,
       shelf: card.dataset.tmShelf,
       context: card.querySelector('.tm-card-context')?.textContent?.trim() || '',
+      compatibility: card.querySelector('.tm-card-compatibility')?.textContent?.trim() || '',
       identity: card.querySelector('.tm-card-identity')?.textContent?.replace(/\\s+/g, ' ').trim() || '',
       stats: [...card.querySelectorAll('.tm-card-stat-strip span')].map((stat) => stat.textContent.replace(/\\s+/g, ' ').trim()),
       oldBadges: [...card.querySelectorAll('.tm-card-meta .shop-meta-badge')].map((badge) => badge.textContent.trim()),
@@ -470,11 +484,66 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
     }));
     const activeFolder = () => document.querySelector('[data-tm-browse-folder].active')?.dataset.tmBrowseFolder || '';
     const activeShelf = () => document.querySelector('[data-tm-browse-shelf].active')?.dataset.tmBrowseShelf || '';
-    const heading = () => document.querySelector('.tm-shop-results-header .eyebrow')?.textContent?.trim() || '';
+    const resultSummary = () => document.querySelector('#itemShopAppliedFilters');
+    const heading = () => resultSummary()?.querySelector('strong')?.textContent?.trim() || '';
     const resultCount = () => {
-      const text = document.querySelector('.tm-shop-results-header h3')?.textContent || '';
+      const text = resultSummary()?.querySelector('span')?.textContent || '';
       const match = text.match(/(\\d+)\\s+shown\\s+·\\s+(\\d+)\\s+total TMs/);
       return { text: text.trim(), shown: Number(match?.[1] || 0), total: Number(match?.[2] || 0) };
+    };
+    const deckSnapshot = () => {
+      const deck = document.querySelector('#tmBrowseControlDeck');
+      const folder = document.querySelector('#tmBrowseFolderRail');
+      const shelf = document.querySelector('#tmBrowseShelfRail');
+      const refine = document.querySelector('#tmBrowseRefineBand');
+      const quickFilters = document.querySelector('#tmDamageQuickFilters');
+      const pokemon = document.querySelector('#tmPokemonFilterGroup');
+      const toolbar = document.querySelector('#tmBrowseControlDeck .shop-toolbar');
+      const search = document.querySelector('#searchInput');
+      const filters = document.querySelector('#tmShopFiltersToggle:not(.hidden)');
+      const summary = document.querySelector('#itemShopAppliedFilters:not(.hidden)');
+      const firstCard = document.querySelector('#shopGrid .tm-shop-card');
+      const rect = (node) => {
+        const box = node?.getBoundingClientRect();
+        return box ? { top: Math.round(box.top), left: Math.round(box.left), width: Math.round(box.width), height: Math.round(box.height) } : null;
+      };
+      return {
+        componentAvailable: typeof TmBrowseControlDeck !== 'undefined' && typeof RosterPokemonPicker !== 'undefined',
+        deckActive: deck?.classList.contains('tm-browse-control-deck-active') === true,
+        folderShelfSameBand: folder && shelf ? Math.abs(folder.getBoundingClientRect().top - shelf.getBoundingClientRect().top) <= 6 : false,
+        deck: rect(deck),
+        folder: rect(folder),
+        shelf: rect(shelf),
+        refine: rect(refine),
+        quickFilters: rect(quickFilters),
+        pokemon: rect(pokemon),
+        toolbar: rect(toolbar),
+        search: rect(search),
+        filters: rect(filters),
+        summary: rect(summary),
+        firstCard: rect(firstCard)
+      };
+    };
+    const refineRowMetrics = () => {
+      const typeGroup = document.querySelector('#tmDamageTypeRail')?.closest('.tm-quick-filter-group');
+      const classGroup = document.querySelector('#tmDamageClassRail')?.closest('.tm-quick-filter-group');
+      const pokemonGroup = document.querySelector('#tmPokemonFilterGroup');
+      const pokemonRoster = document.querySelector('#tmPokemonInlineRoster');
+      const rect = (node) => {
+        const box = node?.getBoundingClientRect();
+        return box ? { top: Math.round(box.top), left: Math.round(box.left), width: Math.round(box.width), height: Math.round(box.height) } : null;
+      };
+      const classStyle = classGroup ? getComputedStyle(classGroup) : null;
+      return {
+        typeGroup: rect(typeGroup),
+        classGroup: rect(classGroup),
+        pokemonGroup: rect(pokemonGroup),
+        pokemonRoster: rect(pokemonRoster),
+        classBorderLeft: classStyle?.borderLeftWidth || '',
+        typeClassGap: classGroup && typeGroup
+          ? Math.round(classGroup.getBoundingClientRect().left - typeGroup.getBoundingClientRect().right)
+          : null
+      };
     };
     const shelfRank = { staples: 4, main: 3, niche: 2, junk: 1 };
     const effectiveAllShelf = (item) => Object.values(window.rivalSagaTmBrowseData.moves[item.name]?.placements || {})
@@ -516,6 +585,34 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       data: cardData(),
       resultCount: resultCount()
     });
+    const typeFilterMetrics = () => {
+      const rail = document.querySelector('#tmDamageTypeRail');
+      const style = rail ? getComputedStyle(rail) : null;
+      return {
+        rail: rail ? {
+          flexWrap: style.flexWrap,
+          overflowX: style.overflowX,
+          scrollWidth: rail.scrollWidth,
+          clientWidth: rail.clientWidth
+        } : null,
+        buttons: [...document.querySelectorAll('[data-tm-damage-type]')].map((button) => {
+          const image = button.querySelector('img');
+          const rect = button.getBoundingClientRect();
+          const imageRect = image?.getBoundingClientRect();
+          return {
+            type: button.dataset.tmDamageType,
+            text: button.textContent.trim(),
+            title: button.getAttribute('title') || '',
+            ariaLabel: button.getAttribute('aria-label') || '',
+            imageSrc: image?.getAttribute('src') || '',
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            imageWidth: imageRect ? Math.round(imageRect.width) : 0,
+            imageHeight: imageRect ? Math.round(imageRect.height) : 0
+          };
+        })
+      };
+    };
     const search = async (term) => {
       const input = document.querySelector('#searchInput');
       input.value = term;
@@ -532,10 +629,19 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       const visualRect = visual?.getBoundingClientRect();
       const cardRect = card.getBoundingClientRect();
       const visualStyle = visual ? getComputedStyle(visual) : null;
+      const cardStyle = getComputedStyle(card);
+      const edgeStyle = getComputedStyle(card, '::before');
       return {
         name: card.dataset.tmName,
+        type: card.dataset.tmType,
         cardHeight: Math.round(cardRect.height),
         cardWidth: Math.round(cardRect.width),
+        cardClasses: card.className || '',
+        cardBorderColor: cardStyle.borderTopColor || '',
+        cardBoxShadow: cardStyle.boxShadow || '',
+        edgeBorderLeftColor: edgeStyle.borderLeftColor || '',
+        edgeBackgroundImage: edgeStyle.backgroundImage || '',
+        edgeBoxShadow: edgeStyle.boxShadow || '',
         visualWidth: visualRect ? Math.round(visualRect.width) : 0,
         visualHeight: visualRect ? Math.round(visualRect.height) : 0,
         visualClasses: visual?.className || '',
@@ -641,6 +747,9 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       expectedStaplesCount: defaultStaplesCount,
       uniqueNames: new Set(names()).size,
       hasLevelBrowseText: /Level\\s+\\d|Move Level|shop level/i.test(document.querySelector('#shopView')?.textContent || ''),
+      deck: deckSnapshot(),
+      refineRow: refineRowMetrics(),
+      typeFilterMetrics: typeFilterMetrics(),
       filterDisclosureClosed: document.querySelector('#tmMoveFilters')?.classList.contains('hidden') === true,
       visibleFilterButton: document.querySelector('#tmShopFiltersToggle:not(.hidden)')?.textContent?.trim() || ''
     };
@@ -662,6 +771,36 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       rapidSpinHasOldFolders: Object.hasOwn(window.rivalSagaTmBrowseData.moves['Rapid Spin'] || {}, 'folders')
     };
     const defaultVisualMetrics = tmVisualMetrics();
+    const typeAccentSampleMoves = {
+      Water: 'Aqua Jet',
+      Fire: 'Flamethrower',
+      Grass: 'Seed Bomb',
+      Electric: 'Wild Charge',
+      Ice: 'Ice Punch',
+      Fighting: 'Vacuum Wave',
+      Psychic: 'Psychic',
+      Ghost: 'Shadow Ball',
+      Dark: 'Dark Pulse',
+      Steel: 'Flash Cannon',
+      Normal: 'Quick Attack'
+    };
+    const typeAccentSamples = {};
+    for (const [expectedType, moveName] of Object.entries(typeAccentSampleMoves)) {
+      await search(moveName);
+      const card = cards().find((entry) => entry.dataset.tmName === moveName);
+      const cardStyle = card ? getComputedStyle(card) : null;
+      const edgeStyle = card ? getComputedStyle(card, '::before') : null;
+      typeAccentSamples[expectedType] = {
+        moveName,
+        renderedType: card?.dataset.tmType || '',
+        cardClasses: card?.className || '',
+        cardBorderColor: cardStyle?.borderTopColor || '',
+        edgeBorderLeftColor: edgeStyle?.borderLeftColor || '',
+        edgeBackgroundImage: edgeStyle?.backgroundImage || '',
+        edgeBoxShadow: edgeStyle?.boxShadow || ''
+      };
+    }
+    await search('');
     const defaultRailStyleMetrics = railStyleMetrics();
     const allShelfCounts = shelfCounts();
 
@@ -728,12 +867,8 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
     await clickFolder('all');
     await clickShelf('staples');
     await openFilters();
-    document.querySelector('#tmTypeFilter').value = 'Fire';
-    document.querySelector('#tmTypeFilter').dispatchEvent(new Event('change', { bubbles: true }));
-    await sleep(100);
-    document.querySelector('#tmDamageClassFilter').value = 'Special';
-    document.querySelector('#tmDamageClassFilter').dispatchEvent(new Event('change', { bubbles: true }));
-    await sleep(100);
+    await clickDamageType('Fire');
+    await clickDamageClass('Special');
     const filteredData = cardData();
     const chipText = [...document.querySelectorAll('#itemShopAppliedFilters button')].map((button) => button.textContent.trim());
     document.querySelector('[data-tm-shop-remove-filter="type"]')?.click();
@@ -765,9 +900,25 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
 
     await search('Flamethrower');
     const flamethrowerCard = cards().find((card) => card.dataset.tmName === 'Flamethrower');
+    const flamethrowerBeforeAdd = cardData().find((card) => card.name === 'Flamethrower') || null;
     flamethrowerCard?.querySelector('.shop-buy-button')?.click();
     await sleep(100);
     const cartEntry = state.shopCart?.items?.find((entry) => entry.name === 'Flamethrower') || null;
+    const addAttempt = {
+      names: names(),
+      activeFolder: activeFolder(),
+      activeShelf: activeShelf(),
+      heading: heading(),
+      activeShop: state.activeShop,
+      phase: currentPhase(),
+      filters: tmShopBrowseState(player),
+      before: flamethrowerBeforeAdd,
+      buttonText: flamethrowerCard?.querySelector('.shop-buy-button')?.textContent?.trim() || '',
+      buttonDisabled: Boolean(flamethrowerCard?.querySelector('.shop-buy-button')?.disabled),
+      canPurchaseNow: canPurchaseFromShopNow(activePlayer(), state.activeShop, tmShopData.find((entry) => entry.name === 'Flamethrower')),
+      privateAccess: privatePrepAccessForPlayer(activePlayer(), 'shop'),
+      cartSize: state.shopCart?.items?.length || 0
+    };
 
     const shopView = document.querySelector('#shopView');
     const desktopShopOverflow = shopView ? shopView.scrollWidth > shopView.clientWidth + 1 : true;
@@ -790,6 +941,7 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       defaultSnapshot,
       placementSnapshot,
       defaultVisualMetrics,
+      typeAccentSamples,
       defaultRailStyleMetrics,
       damageQuickInitial,
       damageMultiType,
@@ -860,6 +1012,7 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       afterClear,
       affordableData,
       cartEntry,
+      addAttempt,
       desktopShopOverflow,
       overflowProbe
     };
@@ -876,13 +1029,13 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
   assert.equal(report.landingSearchSnapshot.heading, "Search Results");
   assert.deepEqual(report.landingSearchSnapshot.names, ["Flamethrower"]);
   assert.equal(report.landingSearchSnapshot.browseControlsHidden, true);
-  assert.equal(report.landingSearchSnapshot.quickFiltersHidden, true);
+  assert.equal(report.landingSearchSnapshot.quickFiltersHidden, false);
   assert.deepEqual(report.landingRestoredSnapshot.tiles, ["damage", "setup", "disruption", "field", "support"]);
   assert.equal(report.landingRestoredSnapshot.cardCount, 0);
   assert.equal(report.folderTileEntrySnapshot.activeFolder, "setup");
   assert.equal(report.folderTileEntrySnapshot.activeShelf, "staples");
   assert.equal(report.folderTileEntrySnapshot.heading, "Setup · Staples");
-  assert.equal(report.folderTileEntrySnapshot.quickFiltersHidden, true);
+  assert.equal(report.folderTileEntrySnapshot.quickFiltersHidden, false);
   assert.deepEqual(report.folderTileEntrySnapshot.shelfLabels, shelfLabels);
   assert.equal(report.defaultSnapshot.title, "TMs");
   assert.equal(report.defaultSnapshot.subtitle, "Build your move library");
@@ -905,6 +1058,72 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
   assert.equal(report.defaultSnapshot.cardCount, report.defaultSnapshot.expectedStaplesCount);
   assert.equal(report.defaultSnapshot.uniqueNames, report.defaultSnapshot.cardCount);
   assert.equal(report.defaultSnapshot.hasLevelBrowseText, false);
+  assert.equal(report.defaultSnapshot.deck.componentAvailable, true);
+  assert.equal(report.defaultSnapshot.deck.deckActive, true);
+  assert.ok(report.defaultSnapshot.deck.deck?.height <= 260, `TM browse deck should stay compact: ${JSON.stringify(report.defaultSnapshot.deck)}`);
+  assert.ok(report.defaultSnapshot.deck.firstCard?.top - (report.defaultSnapshot.deck.deck?.top || 0) <= 255, `TM results should begin close to the control deck: ${JSON.stringify(report.defaultSnapshot.deck)}`);
+  assert.ok(
+    report.defaultSnapshot.deck.pokemon.left > report.defaultSnapshot.deck.folder.left,
+    `Pokemon selector should own the right deck column: ${JSON.stringify(report.defaultSnapshot.deck)}`
+  );
+  assert.ok(
+    report.defaultSnapshot.deck.pokemon.left > report.defaultSnapshot.refineRow.typeGroup.left,
+    `Pokemon selector should not sit inside the left browse flow: ${JSON.stringify(report.defaultSnapshot.deck)}`
+  );
+  assert.ok(
+    report.defaultSnapshot.deck.folder.left + report.defaultSnapshot.deck.folder.width <= report.defaultSnapshot.deck.pokemon.left - 8
+      || report.defaultSnapshot.deck.shelf.left + report.defaultSnapshot.deck.shelf.width <= report.defaultSnapshot.deck.pokemon.left - 8,
+    `Folder/Shelf rails should stay in the left column: ${JSON.stringify(report.defaultSnapshot.deck)}`
+  );
+  assert.ok(
+    report.defaultSnapshot.deck.pokemon.width / report.defaultSnapshot.deck.deck.width >= 0.44
+      && report.defaultSnapshot.deck.pokemon.width / report.defaultSnapshot.deck.deck.width <= 0.52,
+    `Pokemon column should use the tightened near-even right-side region: ${JSON.stringify(report.defaultSnapshot.deck)}`
+  );
+  assert.ok(
+    Math.abs(report.defaultSnapshot.refineRow.classGroup.top - report.defaultSnapshot.refineRow.typeGroup.top) <= 6,
+    `Type and Class should share the left-column refinement row: ${JSON.stringify(report.defaultSnapshot.refineRow)}`
+  );
+  assert.ok(
+    report.defaultSnapshot.refineRow.classGroup.left > report.defaultSnapshot.refineRow.typeGroup.left
+      && report.defaultSnapshot.refineRow.classGroup.left < report.defaultSnapshot.deck.pokemon.left,
+    `Class should sit beside Type inside the left browse column only: ${JSON.stringify(report.defaultSnapshot.refineRow)}`
+  );
+  assert.equal(report.defaultSnapshot.refineRow.classBorderLeft, "0px", `Type and Class should not be separated by the old spacer divider: ${JSON.stringify(report.defaultSnapshot.refineRow)}`);
+  assert.ok(
+    Math.abs(report.defaultSnapshot.deck.folder.top - report.defaultSnapshot.refineRow.pokemonGroup.top) <= 6,
+    `For Pokemon should align with the top of the main browse area: ${JSON.stringify(report.defaultSnapshot.deck)}`
+  );
+  assert.ok(
+    report.defaultSnapshot.refineRow.pokemonRoster.height <= 46,
+    `A short active roster should not reserve an empty second row: ${JSON.stringify(report.defaultSnapshot.refineRow)}`
+  );
+  assert.ok(
+    report.defaultSnapshot.deck.toolbar.top >= Math.max(
+      report.defaultSnapshot.deck.quickFilters.top + report.defaultSnapshot.deck.quickFilters.height,
+      report.defaultSnapshot.deck.pokemon.top + report.defaultSnapshot.deck.pokemon.height
+    ),
+    `Search, Filters, and result count should span below both deck columns: ${JSON.stringify(report.defaultSnapshot.deck)}`
+  );
+  assert.equal(report.defaultSnapshot.typeFilterMetrics.rail.flexWrap, "wrap");
+  assert.notEqual(report.defaultSnapshot.typeFilterMetrics.rail.overflowX, "scroll");
+  assert.ok(
+    report.defaultSnapshot.typeFilterMetrics.rail.scrollWidth <= report.defaultSnapshot.typeFilterMetrics.rail.clientWidth + 1,
+    `Desktop type rail should not require horizontal scrolling: ${JSON.stringify(report.defaultSnapshot.typeFilterMetrics.rail)}`
+  );
+  assert.deepEqual(report.defaultSnapshot.typeFilterMetrics.buttons.map((button) => button.type), ["All", ...tmQuickTypes]);
+  assert.equal(report.defaultSnapshot.typeFilterMetrics.buttons[0].text, "All Types");
+  assert.equal(report.defaultSnapshot.typeFilterMetrics.buttons[0].imageSrc, "");
+  report.defaultSnapshot.typeFilterMetrics.buttons.slice(1).forEach((button) => {
+    assert.equal(button.text, "", `${button.type} should render as an icon-only type toggle`);
+    assert.equal(button.title, button.type);
+    assert.equal(button.ariaLabel, button.type);
+    assert.equal(button.imageSrc, `assets/shop/tera-types/${slugifyTestValue(button.type)}.png`);
+    assert.ok(button.width >= 30 && button.width <= 34, `${button.type} button should stay compact: ${JSON.stringify(button)}`);
+    assert.ok(button.height >= 30 && button.height <= 34, `${button.type} button should stay compact: ${JSON.stringify(button)}`);
+    assert.ok(button.imageWidth >= 20 && button.imageWidth <= 24, `${button.type} icon should be identifiable: ${JSON.stringify(button)}`);
+    assert.ok(button.imageHeight >= 20 && button.imageHeight <= 24, `${button.type} icon should be identifiable: ${JSON.stringify(button)}`);
+  });
   assert.equal(report.defaultSnapshot.filterDisclosureClosed, true);
   assert.equal(report.defaultSnapshot.visibleFilterButton, "Filters");
   assert.deepEqual(report.placementSnapshot, {
@@ -925,12 +1144,24 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
     rapidSpinHasOldFolders: false
   });
   assert.ok(report.defaultVisualMetrics.length > 0);
+  assert.ok(new Set(report.defaultVisualMetrics.map((metric) => metric.edgeBorderLeftColor)).size >= 4, "Visible TM cards should have varied type-colored left edges");
   report.defaultVisualMetrics.forEach((metric) => {
     assert.ok(metric.cardHeight <= 176, `${metric.name} TM card should stay compact and readable: ${JSON.stringify(metric)}`);
+    assert.match(metric.cardClasses, /\btm-type-[a-z]/, `${metric.name} TM card should expose its type class for card accents`);
+    assert.notEqual(metric.edgeBorderLeftColor, metric.cardBorderColor, `${metric.name} TM card edge should be more type-accented than the frame`);
+    assert.notEqual(metric.edgeBackgroundImage, "none", `${metric.name} TM card should render a restrained type tint at the edge`);
+    assert.notEqual(metric.edgeBoxShadow, "none", `${metric.name} TM card should render a restrained type glow at the edge`);
     assert.ok(metric.visualWidth > 0 && metric.visualWidth <= 44, `${metric.name} TM visual should be a small accent: ${JSON.stringify(metric)}`);
     assert.ok(metric.visualHeight > 0 && metric.visualHeight <= 44, `${metric.name} TM visual should be a small accent: ${JSON.stringify(metric)}`);
     assert.doesNotMatch(metric.visualClasses, /(^|\s)type-[a-z]/, `${metric.name} TM visual should not use global Pokemon type classes`);
     assert.match(metric.visualClasses, /\btm-type-[a-z]/, `${metric.name} TM visual should use scoped TM type classes`);
+  });
+  Object.entries(report.typeAccentSamples).forEach(([type, sample]) => {
+    assert.equal(sample.renderedType, type, `${sample.moveName} should render as ${type}: ${JSON.stringify(sample)}`);
+    assert.match(sample.cardClasses, new RegExp(`\\btm-type-${slugifyTestValue(type)}\\b`), `${sample.moveName} should expose its type class on the card`);
+    assert.notEqual(sample.edgeBorderLeftColor, sample.cardBorderColor, `${sample.moveName} should keep its type accent strongest on the left edge`);
+    assert.notEqual(sample.edgeBackgroundImage, "none", `${sample.moveName} should render a subtle type tint from the left edge`);
+    assert.notEqual(sample.edgeBoxShadow, "none", `${sample.moveName} should render a restrained type edge glow`);
   });
   assert.ok(report.defaultRailStyleMetrics.length >= 10);
   report.defaultRailStyleMetrics.forEach((metric) => {
@@ -969,7 +1200,7 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
   assert.deepEqual(report.damageShelfCounts, report.v2ExpectedDamageShelfCounts);
   assert.deepEqual(report.fieldShelfCounts, report.expectedFieldShelfCounts);
   assert.deepEqual(report.fieldShelfCounts, report.v2ExpectedFieldShelfCounts);
-  assert.equal(report.fieldQuickFiltersHidden, true);
+  assert.equal(report.fieldQuickFiltersHidden, false);
   assert.equal(report.defaultHasRapidSpin, 1);
   assert.equal(report.setupHasPowerUpPunch, true);
   assert.equal(report.setupStaplesHasSubstitute, true);
@@ -1009,15 +1240,15 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
   assert.ok(report.chipText.includes("Special x"));
   assert.equal(report.afterRemoveType.typeValue, "All");
   assert.ok(!report.afterRemoveType.chipText.includes("Fire x"));
-  assert.equal(report.afterClear.hidden, true);
+  assert.equal(report.afterClear.hidden, false);
   assert.equal(report.afterClear.typeValue, "All");
   assert.equal(report.afterClear.classValue, "All");
   assert.ok(report.affordableData.length > 0);
   assert.ok(report.affordableData.some((card) => card.name === "Tailwind"), "Tailwind should be affordable in Field · Niche");
   report.affordableData.forEach((card) => assert.ok(card.price <= 1500, `${card.name} should be affordable`));
-  assert.equal(report.cartEntry?.name, "Flamethrower");
-  assert.equal(report.cartEntry?.shopType, "tms");
-  assert.match(report.cartEntry?.id || "", /^tm-/);
+  assert.equal(report.cartEntry?.name, "Flamethrower", JSON.stringify(report.addAttempt, null, 2));
+  assert.equal(report.cartEntry?.shopType, "tms", JSON.stringify(report.addAttempt, null, 2));
+  assert.match(report.cartEntry?.id || "", /^tm-/, JSON.stringify(report.addAttempt, null, 2));
   assert.equal(report.desktopShopOverflow, false, JSON.stringify(report.overflowProbe, null, 2));
 
   await evaluate(`(() => {
@@ -1127,6 +1358,611 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
   assert.ok(fs.existsSync(tabletShot));
   assert.ok(fs.existsSync(mobileShot));
   assert.ok(fs.existsSync(mobileFullShot));
+  assert.deepEqual(actionableBrowserErrors(), []);
+  assert.deepEqual(actionableExternalRequests(), []);
+});
+
+test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roster Pokemon", async () => {
+  await cdp.send("Page.navigate", { url: `${server.baseUrl}/?view=game&game=default&page=playerHub&panel=shop&tm-shop-compatibility=${Date.now()}` });
+  await waitUntil("document.readyState === 'complete' || document.readyState === 'interactive'");
+  await waitUntil("Boolean(window.rivalSagaBuildData?.pokemon?.garchomp)");
+  await waitUntil("typeof state !== 'undefined' && typeof render === 'function'");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 760,
+    deviceScaleFactor: 1,
+    mobile: false
+  });
+
+  const report = await evaluate(`(async () => {
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const cards = () => [...document.querySelectorAll('#shopGrid .tm-shop-card')];
+    const names = () => cards().map((card) => card.dataset.tmName);
+    const cardData = () => cards().map((card) => ({
+      name: card.dataset.tmName,
+      type: card.dataset.tmType,
+      moveClass: card.dataset.tmClass,
+      shelf: card.dataset.tmShelf,
+      compatibility: card.querySelector('.tm-card-compatibility')?.textContent?.trim() || '',
+      price: Number((card.querySelector('.price')?.textContent || '').replace(/[^0-9]/g, '')) || 0,
+      addText: card.querySelector('.shop-buy-button')?.textContent?.trim() || '',
+      addDisabled: Boolean(card.querySelector('.shop-buy-button')?.disabled),
+      buyText: card.querySelector('.shop-buy-now-button')?.textContent?.trim() || '',
+      buyDisabled: Boolean(card.querySelector('.shop-buy-now-button')?.disabled)
+    }));
+    const activePlayerRecord = () => state.players.find((entry) => entry.id === state.activePlayerId);
+    const openFilters = async () => {
+      const toggle = document.querySelector('#tmShopFiltersToggle');
+      if (toggle?.getAttribute('aria-expanded') !== 'true') toggle.click();
+      await sleep(120);
+    };
+    const browseAllStaples = async () => {
+      setTmShopBrowseState({ view: 'browse', folder: 'all', shelf: 'staples', type: 'All', types: [], moveClass: 'All', moveClasses: [], canAfford: false, expanded: false, pokemonPickerOpen: false }, activePlayerRecord());
+      render();
+      await sleep(120);
+    };
+    const shopSearch = async (term) => {
+      const input = document.querySelector('#searchInput');
+      input.value = term;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(150);
+    };
+    const pokemonSearch = async (term) => {
+      const input = document.querySelector('#tmPokemonFilterSearch');
+      input.value = term;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(150);
+    };
+    const optionData = () => [...document.querySelectorAll('[data-tm-pokemon-filter-option]')].map((button) => ({
+      id: button.dataset.tmPokemonFilterOption,
+      text: button.textContent.replace(/\\s+/g, ' ').trim(),
+      selected: button.getAttribute('aria-selected') === 'true',
+      hasSprite: Boolean(button.querySelector('.tm-pokemon-filter-option-sprite img, .tm-pokemon-filter-option-sprite > span')),
+      typeBadges: [...button.querySelectorAll('.pokemon-type-badge')].map((badge) => badge.textContent.trim()),
+      hasMiniCardCopy: Boolean(button.querySelector('.tm-pokemon-filter-option-copy strong')),
+      hasSubtitle: Boolean(button.querySelector('.tm-pokemon-filter-option-copy small')),
+      width: Math.round(button.getBoundingClientRect().width),
+      height: Math.round(button.getBoundingClientRect().height)
+    }));
+    const inlineOptionData = () => [...document.querySelectorAll('[data-tm-pokemon-inline-option]')].map((button) => ({
+      id: button.dataset.tmPokemonInlineOption,
+      text: button.textContent.replace(/\\s+/g, ' ').trim(),
+      title: button.getAttribute('title') || '',
+      selected: button.getAttribute('aria-selected') === 'true',
+      hasSprite: Boolean(button.querySelector('.tm-pokemon-filter-option-sprite img, .tm-pokemon-filter-option-sprite > span')),
+      spriteWidth: Math.round(button.querySelector('.tm-pokemon-filter-option-sprite')?.getBoundingClientRect().width || 0),
+      spriteHeight: Math.round(button.querySelector('.tm-pokemon-filter-option-sprite')?.getBoundingClientRect().height || 0),
+      typeBadges: [...button.querySelectorAll('.pokemon-type-badge')].map((badge) => badge.textContent.trim()),
+      hasMiniCardCopy: Boolean(button.querySelector('.tm-pokemon-filter-option-copy strong')),
+      hasSubtitle: Boolean(button.querySelector('.tm-pokemon-filter-option-copy small')),
+      width: Math.round(button.getBoundingClientRect().width),
+      height: Math.round(button.getBoundingClientRect().height)
+    }));
+    const inlinePagerData = () => {
+      const roster = document.querySelector('#tmPokemonInlineRoster');
+      const pager = document.querySelector('#tmPokemonInlinePager');
+      const items = inlineOptionData();
+      const tops = [...new Set([...document.querySelectorAll('[data-tm-pokemon-inline-option]')].map((button) => Math.round(button.getBoundingClientRect().top)))];
+      return {
+        visible: roster?.classList.contains('hidden') === false,
+        pagerHidden: pager?.classList.contains('hidden') === true,
+        status: document.querySelector('#tmPokemonInlinePageStatus')?.textContent?.trim() || '',
+        page: Number(roster?.dataset.page || 0),
+        pageSize: Number(roster?.dataset.pageSize || 0),
+        pageCount: Number(roster?.dataset.pageCount || 0),
+        count: items.length,
+        ids: items.map((option) => option.id),
+        selectedIds: tmShopBrowseState(activePlayerRecord()).pokemonIds,
+        rowCount: tops.length,
+        height: Math.round(roster?.getBoundingClientRect().height || 0),
+        items,
+        prevDisabled: Boolean(document.querySelector('#tmPokemonInlinePrev')?.disabled),
+        nextDisabled: Boolean(document.querySelector('#tmPokemonInlineNext')?.disabled)
+      };
+    };
+    const chipText = () => [...document.querySelectorAll('#tmPokemonFilterChips button')].map((button) => (button.dataset.pokemonLabel || button.textContent.trim()) + ' ×');
+    const appliedChipText = () => [...document.querySelectorAll('#itemShopAppliedFilters button')].map((button) => button.textContent.trim());
+    const clickPokemon = async (id) => {
+      document.querySelector(\`[data-tm-pokemon-inline-option="\${id}"], [data-tm-pokemon-filter-option="\${id}"]\`)?.click();
+      await sleep(150);
+    };
+    const openPokemonPicker = async () => {
+      setTmShopBrowseState({ pokemonPickerOpen: true }, activePlayerRecord());
+      render();
+      await sleep(150);
+    };
+    const selectedPokemon = () => tmShopSelectedPokemon(tmShopBrowseState(activePlayerRecord()), activePlayerRecord());
+    const everyDisplayedCompatible = () => cardData().every((card) => {
+      const item = tmShopData.find((entry) => entry.name === card.name);
+      const selected = selectedPokemon();
+      return tmShopPokemonCompatibilityMatches(item, selected).length === selected.length;
+    });
+    const firstSharedTmName = () => {
+      const selected = selectedPokemon();
+      return tmShopData.find((item) => selected.length && tmShopPokemonCompatibilityMatches(item, selected).length === selected.length)?.name || '';
+    };
+
+    state.activePage = 'playerHub';
+    state.activeView = 'shop';
+    state.activeShop = 'tms';
+    state.activePlayerId = 'gold';
+    state.currentPhase = 'shop';
+    state.phase = 'shop';
+    state.players.forEach((player) => {
+      player.balance = 50000;
+      player.shopLevels = { items: 4, tms: 4, tokens: 4 };
+    });
+    state.pokemonRecords.push(
+      { id: 'gold-alakazam-legacy-test', trainerId: 'gold', ownerId: 'gold', name: 'Alakazam', currentSpecies: 'Alakazam', rosterType: 'Legacy', status: 'Legacy' },
+      { id: 'gold-pikachu-released-test', trainerId: 'gold', ownerId: 'gold', name: 'Pikachu', currentSpecies: 'Pikachu', rosterType: 'Released', status: 'Released' }
+    );
+    localStorage.removeItem('rival-saga-tm-shop-browse-ui-v2');
+    const previousCart = structuredClone(state.shopCart || {});
+    await browseAllStaples();
+
+    const closedOptions = optionData();
+    const closedChips = chipText();
+    const initialOptions = inlineOptionData();
+    await pokemonSearch('gar');
+    await openPokemonPicker();
+    await pokemonSearch('gar');
+    const searchOptions = optionData();
+    await clickPokemon('gold-garchomp');
+    await pokemonSearch('');
+    const singleSelection = {
+      chips: chipText(),
+      inline: inlineOptionData(),
+      applied: appliedChipText(),
+      pickerOpened: document.querySelector('#tmPokemonFilterPicker')?.classList.contains('hidden') === false,
+      selectedIds: tmShopBrowseState(activePlayerRecord()).pokemonIds,
+      resultCount: cards().length,
+      allCompatible: everyDisplayedCompatible(),
+      cues: [...new Set(cardData().map((card) => card.compatibility))]
+    };
+    await shopSearch('Ice Punch');
+    const garchompIcePunch = names();
+    await shopSearch('');
+    await clickPokemon('gold-lucario');
+    await shopSearch('Ice Punch');
+    const multiIcePunch = {
+      names: names(),
+      cards: cardData()
+    };
+    await shopSearch('');
+    const sharedTmName = firstSharedTmName();
+    await shopSearch(sharedTmName);
+    const multiShared = {
+      target: sharedTmName,
+      names: names(),
+      cards: cardData(),
+      allCompatible: everyDisplayedCompatible()
+    };
+    await shopSearch('High Jump Kick');
+    const naturalizedSearchNames = names();
+    await shopSearch('');
+
+    setTmShopBrowseState({
+      view: 'browse',
+      folder: 'damage',
+      shelf: 'staples',
+      types: ['Ice', 'Ground'],
+      type: 'Ice',
+      moveClasses: ['Physical'],
+      moveClass: 'Physical',
+      pokemonIds: ['gold-garchomp'],
+      pokemonSearch: '',
+      canAfford: false,
+      expanded: true
+    }, activePlayerRecord());
+    render();
+    await sleep(150);
+    const comboCards = cardData();
+    const comboValid = comboCards.every((card) => {
+      const item = tmShopData.find((entry) => entry.name === card.name);
+      return ['Ice', 'Ground'].includes(card.type)
+        && card.moveClass === 'Physical'
+        && card.shelf === 'staples'
+        && tmShopPokemonCompatibilityMatches(item, selectedPokemon()).length === selectedPokemon().length;
+    });
+
+    setTmShopBrowseState({ view: 'browse', folder: 'all', shelf: 'staples', type: 'All', types: [], moveClass: 'All', moveClasses: [], pokemonIds: ['gold-garchomp'], pokemonSearch: '', canAfford: false, expanded: true }, activePlayerRecord());
+    render();
+    await sleep(120);
+    const beforePokemonClearCount = cards().length;
+    document.querySelector('#tmPokemonFilterClear')?.click();
+    await sleep(150);
+    const afterPokemonClear = {
+      count: cards().length,
+      expected: tmShopEntriesForFolderShelf('all', 'staples').length,
+      chips: chipText(),
+      cardCues: cardData().map((card) => card.compatibility).filter(Boolean)
+    };
+
+    setTmShopBrowseState({ view: 'browse', folder: 'all', shelf: 'staples', pokemonIds: ['gold-garchomp'], expanded: true }, activePlayerRecord());
+    state.activePlayerId = 'red';
+    render();
+    await sleep(150);
+    await openPokemonPicker();
+    const redOptions = optionData();
+    const redChips = chipText();
+
+    const emptyPlayer = { ...createCleanPlayer({ id: 'empty-roster', name: 'Empty Roster', theme: 'neutral' }), balance: 50000, shopLevels: { items: 4, tms: 4, tokens: 4 } };
+    state.players.push(emptyPlayer);
+    state.activePlayerId = emptyPlayer.id;
+    render();
+    await sleep(150);
+    await openFilters();
+    const emptyState = {
+      groupEmpty: document.querySelector('#tmPokemonFilterGroup')?.classList.contains('empty') === true,
+      inputDisabled: document.querySelector('#tmPokemonFilterSearch')?.disabled === true,
+      pickerHidden: document.querySelector('#tmPokemonFilterPicker')?.classList.contains('hidden') === true,
+      emptyVisible: document.querySelector('#tmPokemonFilterEmpty')?.classList.contains('hidden') === false,
+      optionCount: optionData().length,
+      selectedIds: tmShopBrowseState(activePlayerRecord()).pokemonIds
+    };
+
+    const pagerPlayer = { ...createCleanPlayer({ id: 'pager-roster', name: 'Pager Roster', theme: 'neutral' }), balance: 50000, shopLevels: { items: 4, tms: 4, tokens: 4 } };
+    const pagerSpecies = ['Absol', 'Blastoise', 'Charizard', 'Dragonite', 'Garchomp', 'Gardevoir', 'Gengar', 'Gyarados', 'Lucario', 'Mamoswine', 'Rotom-Wash', 'Scizor', 'Snorlax', 'Tyranitar'];
+    state.players.push(pagerPlayer);
+    state.pokemonRecords.push(...pagerSpecies.map((name, index) => ({
+      id: 'pager-roster-' + (index + 1),
+      trainerId: pagerPlayer.id,
+      ownerId: pagerPlayer.id,
+      name,
+      currentSpecies: name,
+      rosterType: 'Active',
+      status: 'Active'
+    })));
+    state.activePlayerId = pagerPlayer.id;
+    setTmShopBrowseState({ view: 'browse', folder: 'all', shelf: 'staples', pokemonIds: [], pokemonSearch: '', pokemonRosterPage: 0, pokemonPickerOpen: false, canAfford: false, expanded: false }, activePlayerRecord());
+    render();
+    await sleep(150);
+    const pagerPageOne = inlinePagerData();
+    document.querySelector('#tmPokemonInlineNext')?.click();
+    await sleep(150);
+    const pagerPageTwo = inlinePagerData();
+    document.querySelector('[data-tm-pokemon-inline-option]')?.click();
+    await sleep(150);
+    const pagerSelection = inlinePagerData();
+    document.querySelector('#tmPokemonInlinePrev')?.click();
+    await sleep(150);
+    const pagerBackToOne = inlinePagerData();
+
+    state.activePlayerId = 'gold';
+    state.shopCart = structuredClone(previousCart);
+    setTmShopBrowseState({ view: 'browse', folder: 'all', shelf: 'staples', type: 'All', types: [], moveClass: 'All', moveClasses: [], pokemonIds: [], pokemonSearch: '', canAfford: false, expanded: true }, activePlayerRecord());
+    render();
+    await sleep(120);
+    await shopSearch('Flamethrower');
+    const flamethrowerCard = cards().find((card) => card.dataset.tmName === 'Flamethrower');
+    flamethrowerCard?.querySelector('.shop-buy-button')?.click();
+    await sleep(120);
+    const cartEntry = state.shopCart?.items?.find((entry) => entry.name === 'Flamethrower') || null;
+    const beforeBuyPlayer = activePlayerRecord();
+    const buyBefore = {
+      balance: Number(beforeBuyPlayer.balance || 0),
+      inventoryCount: beforeBuyPlayer.inventory?.length || 0
+    };
+    cards().find((card) => card.dataset.tmName === 'Flamethrower')
+      ?.querySelector('.shop-buy-now-button')
+      ?.click();
+    await sleep(160);
+    const afterBuyPlayer = activePlayerRecord();
+    const buyResult = {
+      balanceDelta: buyBefore.balance - Number(afterBuyPlayer.balance || 0),
+      inventoryCountDelta: (afterBuyPlayer.inventory?.length || 0) - buyBefore.inventoryCount,
+      purchasedName: afterBuyPlayer.inventory?.[0]?.name || '',
+      purchasedType: afterBuyPlayer.inventory?.[0]?.type || '',
+      purchasedMoveType: afterBuyPlayer.inventory?.[0]?.moveType || ''
+    };
+    const addBuyCards = cardData();
+
+    return {
+      initialOptions,
+      searchOptions,
+      singleSelection,
+      garchompIcePunch,
+      multiIcePunch,
+      multiShared,
+      naturalizedSearchNames,
+      comboCards,
+      comboValid,
+      beforePokemonClearCount,
+      afterPokemonClear,
+      redOptions,
+      redChips,
+      emptyState,
+      pagerPageOne,
+      pagerPageTwo,
+      pagerSelection,
+      pagerBackToOne,
+      cartEntry,
+      buyResult,
+      addBuyCards,
+      closedOptions,
+      closedChips
+    };
+  })()`, 30000);
+
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1800,
+    height: 760,
+    deviceScaleFactor: 1,
+    mobile: false
+  });
+  await delay(150);
+  const widePagerSnapshot = await evaluate(`(() => {
+    state.activePage = 'playerHub';
+    state.activeView = 'shop';
+    state.activeShop = 'tms';
+    state.activePlayerId = 'pager-roster';
+    const player = activePlayer();
+    const searchInput = document.querySelector('#searchInput');
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    setTmShopBrowseState({
+      view: 'browse',
+      folder: 'all',
+      shelf: 'staples',
+      type: 'All',
+      types: [],
+      moveClass: 'All',
+      moveClasses: [],
+      pokemonIds: [],
+      pokemonSearch: '',
+      pokemonRosterPage: 0,
+      pokemonPickerOpen: false,
+      canAfford: false,
+      expanded: false
+    }, player);
+    render();
+    const deck = document.querySelector('#tmBrowseControlDeck');
+    const roster = document.querySelector('#tmPokemonInlineRoster');
+    const quickFilters = document.querySelector('#tmDamageQuickFilters');
+    const toolbar = document.querySelector('#tmBrowseControlDeck .shop-toolbar');
+    const search = document.querySelector('#searchInput');
+    const typeGroup = document.querySelector('#tmDamageTypeRail')?.closest('.tm-quick-filter-group');
+    const pokemonGroup = document.querySelector('#tmPokemonFilterGroup');
+    const pokemonLabelRow = document.querySelector('#tmPokemonFilterGroup .tm-pokemon-filter-label-row');
+    const findButton = document.querySelector('#tmPokemonPickerToggle');
+    const options = [...document.querySelectorAll('[data-tm-pokemon-inline-option]')];
+    const tops = [...new Set(options.map((button) => Math.round(button.getBoundingClientRect().top)))];
+    const typeButtonTops = [...new Set([...document.querySelectorAll('[data-tm-damage-type]')].map((button) => Math.round(button.getBoundingClientRect().top)))];
+    const rect = (node) => {
+      const box = node?.getBoundingClientRect();
+      return box ? { top: Math.round(box.top), left: Math.round(box.left), width: Math.round(box.width), height: Math.round(box.height), bottom: Math.round(box.bottom) } : null;
+    };
+    return {
+      pageSize: Number(roster?.dataset.pageSize || 0),
+      count: options.length,
+      rowCount: tops.length,
+      itemWidths: options.map((button) => Math.round(button.getBoundingClientRect().width)),
+      typeRowCount: typeButtonTops.length,
+      deck: rect(deck),
+      roster: rect(roster),
+      quickFilters: rect(quickFilters),
+      typeGroup: rect(typeGroup),
+      pokemonGroup: rect(pokemonGroup),
+      pokemonLabelRow: rect(pokemonLabelRow),
+      find: rect(findButton),
+      findHidden: findButton?.classList.contains('hidden') === true,
+      toolbar: rect(toolbar),
+      search: rect(search)
+    };
+  })()`, 30000);
+  const widePagerShot = await captureViewportSlice("tm-shop-roster-pager-wide-full.png", 1800, 760);
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 760,
+    deviceScaleFactor: 1,
+    mobile: false
+  });
+  await delay(150);
+
+  const compatibilitySnapshot = await evaluate(`(() => {
+    state.activePage = 'playerHub';
+    state.activeView = 'shop';
+    state.activeShop = 'tms';
+    state.activePlayerId = 'gold';
+    const player = activePlayer();
+    const search = document.querySelector('#searchInput');
+    if (search) {
+      search.value = '';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    setTmShopBrowseState({
+      view: 'browse',
+      folder: 'all',
+      shelf: 'staples',
+      type: 'All',
+      types: [],
+      moveClass: 'All',
+      moveClasses: [],
+      pokemonIds: ['gold-garchomp'],
+      pokemonSearch: '',
+      canAfford: false,
+      expanded: false,
+      pokemonPickerOpen: false
+    }, player);
+    render();
+    return {
+      expanded: document.querySelector('#tmShopFiltersToggle')?.getAttribute('aria-expanded'),
+      pickerExpanded: document.querySelector('#tmPokemonPickerToggle')?.getAttribute('aria-expanded'),
+      pickerToggleHidden: document.querySelector('#tmPokemonPickerToggle')?.classList.contains('hidden') === true,
+      pickerToggleText: document.querySelector('#tmPokemonPickerToggle')?.textContent?.trim(),
+      selectedChips: [...document.querySelectorAll('#tmPokemonFilterChips button')].map((button) => (button.dataset.pokemonLabel || button.textContent.trim()) + ' ×'),
+      inlineSelectedIds: [...document.querySelectorAll('[data-tm-pokemon-inline-option][aria-selected="true"]')].map((button) => button.dataset.tmPokemonInlineOption),
+      cues: [...new Set([...document.querySelectorAll('.tm-card-compatibility')].map((cue) => cue.textContent.trim()))]
+    };
+  })()`, 30000);
+  await delay(200);
+  const compatibilityDesktopShot = await captureViewportSlice("tm-shop-compatibility-desktop-full.png", 1280, 760);
+  const compatibilityMobileShot = await captureViewportSlice("tm-shop-compatibility-mobile-full.png", 390, 760);
+  const pickerSnapshot = await evaluate(`(() => {
+    setTmShopBrowseState({ pokemonPickerOpen: true }, activePlayer());
+    render();
+    return {
+      heading: document.querySelector('.tm-pokemon-filter-picker-head strong')?.textContent?.trim() || '',
+      pickerExpanded: document.querySelector('#tmPokemonPickerToggle')?.getAttribute('aria-expanded'),
+      optionIds: [...document.querySelectorAll('[data-tm-pokemon-filter-option]')].map((button) => button.dataset.tmPokemonFilterOption),
+      options: [...document.querySelectorAll('[data-tm-pokemon-filter-option]')].map((button) => ({
+        id: button.dataset.tmPokemonFilterOption,
+        text: button.textContent.replace(/\s+/g, ' ').trim(),
+        selected: button.getAttribute('aria-selected') === 'true',
+        hasSprite: Boolean(button.querySelector('.tm-pokemon-filter-option-sprite img, .tm-pokemon-filter-option-sprite > span')),
+        typeBadges: [...button.querySelectorAll('.pokemon-type-badge')].map((badge) => badge.textContent.trim()),
+        hasMiniCardCopy: Boolean(button.querySelector('.tm-pokemon-filter-option-copy strong')),
+        hasSubtitle: Boolean(button.querySelector('.tm-pokemon-filter-option-copy small')),
+        width: Math.round(button.getBoundingClientRect().width),
+        height: Math.round(button.getBoundingClientRect().height)
+      })),
+      gridColumns: getComputedStyle(document.querySelector('#tmPokemonFilterOptions')).gridTemplateColumns.split(' ').filter(Boolean).length
+    };
+  })()`, 30000);
+  await delay(200);
+  const pickerDesktopShot = await captureViewportSlice("tm-shop-roster-picker-desktop-full.png", 1280, 760);
+  const pickerMobileShot = await captureViewportSlice("tm-shop-roster-picker-mobile-full.png", 390, 760);
+
+  assert.deepEqual(report.closedOptions, []);
+  assert.deepEqual(report.closedChips, []);
+  assert.deepEqual(report.initialOptions.map((option) => option.id), ["gold-garchomp", "gold-lucario"]);
+  assert.ok(!report.initialOptions.some((option) => /Legacy|Released|Alakazam|Pikachu|red-/i.test(`${option.id} ${option.text}`)));
+  report.initialOptions.forEach((option) => {
+    assert.equal(option.hasSprite, true, `${option.id} should render an active-roster sprite in the inline roster preview`);
+    assert.equal(option.hasMiniCardCopy, true, `${option.id} should render roster name copy inline`);
+    assert.equal(option.typeBadges.length, 0, `${option.id} inline preview should not render type badges`);
+    assert.doesNotMatch(option.text, /Safari|Testing|LC|Level/i, `${option.id} inline preview should not render roster metadata`);
+    assert.equal(option.hasSubtitle, false, `${option.id} inline preview should not render a subtitle/status line`);
+    assert.ok(option.title, `${option.id} should expose full name in a title tooltip`);
+    assert.ok(option.spriteWidth >= 28 && option.spriteWidth <= 32, `${option.id} sprite should stay micro-sized: ${JSON.stringify(option)}`);
+    assert.ok(option.spriteHeight >= 28 && option.spriteHeight <= 32, `${option.id} sprite should stay micro-sized: ${JSON.stringify(option)}`);
+    assert.ok(option.height <= 44, `${option.id} should render as a micro roster shortcut: ${JSON.stringify(option)}`);
+  });
+  assert.deepEqual(report.searchOptions.map((option) => option.id), ["gold-garchomp"]);
+  report.searchOptions.forEach((option) => {
+    assert.equal(option.hasSubtitle, false, `${option.id} expanded picker should not render a subtitle/status line`);
+    assert.doesNotMatch(option.text, /Safari|Testing|LC|Level/i, `${option.id} expanded picker should not show roster metadata`);
+  });
+  assert.deepEqual(report.singleSelection.selectedIds, ["gold-garchomp"]);
+  assert.equal(report.singleSelection.pickerOpened, true);
+  assert.deepEqual(report.singleSelection.chips, []);
+  assert.deepEqual(report.singleSelection.inline.filter((option) => option.selected).map((option) => option.id), ["gold-garchomp"]);
+  assert.ok(report.singleSelection.applied.includes("Garchomp x"));
+  assert.ok(report.singleSelection.resultCount > 0);
+  assert.equal(report.singleSelection.allCompatible, true);
+  assert.deepEqual(report.singleSelection.cues, ["✓ Garchomp"]);
+  assert.deepEqual(report.garchompIcePunch, []);
+  assert.deepEqual(report.multiIcePunch.names, []);
+  assert.equal(report.multiIcePunch.cards.length, 0);
+  assert.ok(report.multiShared.target, "Expected to find at least one TM shared by the selected Pokemon");
+  assert.ok(report.multiShared.names.includes(report.multiShared.target));
+  assert.equal(report.multiShared.allCompatible, true);
+  assert.ok(report.multiShared.cards.every((card) => card.compatibility === "✓ All 2"));
+  assert.deepEqual(report.naturalizedSearchNames, []);
+  assert.ok(report.comboCards.length > 0);
+  assert.equal(report.comboValid, true);
+  assert.ok(report.comboCards.some((card) => card.name === "Earthquake"));
+  assert.ok(report.beforePokemonClearCount < report.afterPokemonClear.expected);
+  assert.equal(report.afterPokemonClear.count, report.afterPokemonClear.expected);
+  assert.deepEqual(report.afterPokemonClear.chips, []);
+  assert.deepEqual(report.afterPokemonClear.cardCues, []);
+  assert.deepEqual(report.redOptions.map((option) => option.id), ["red-garchomp", "red-garchomp-2", "red-lucario"]);
+  assert.deepEqual(report.redChips, []);
+  assert.deepEqual(report.emptyState, {
+    groupEmpty: true,
+    inputDisabled: true,
+    pickerHidden: true,
+    emptyVisible: true,
+    optionCount: 0,
+    selectedIds: []
+  });
+  assert.equal(report.pagerPageOne.visible, true);
+  assert.equal(report.pagerPageOne.pagerHidden, false);
+  assert.equal(report.pagerPageOne.pageSize, 12);
+  assert.equal(report.pagerPageOne.count, 12);
+  assert.equal(report.pagerPageOne.page, 0);
+  assert.equal(report.pagerPageOne.pageCount, 2);
+  assert.equal(report.pagerPageOne.rowCount, 2);
+  assert.ok(report.pagerPageOne.height <= 92, `Inline roster pager should remain fixed and compact: ${JSON.stringify(report.pagerPageOne)}`);
+  assert.equal(report.pagerPageOne.prevDisabled, true);
+  assert.equal(report.pagerPageOne.nextDisabled, false);
+  assert.equal(widePagerSnapshot.pageSize, 12);
+  assert.equal(widePagerSnapshot.count, 12);
+  assert.equal(widePagerSnapshot.rowCount, 2, `Wide roster preview should use the composed 6-by-2 micro pager: ${JSON.stringify(widePagerSnapshot)}`);
+  assert.equal(widePagerSnapshot.typeRowCount, 1, `Wide Type filter should keep all icons on one desktop row: ${JSON.stringify(widePagerSnapshot)}`);
+  assert.ok(widePagerSnapshot.roster.height <= 92, `Wide roster preview should stay compact even as a two-row pager: ${JSON.stringify(widePagerSnapshot)}`);
+  assert.equal(widePagerSnapshot.findHidden, false, `Find should stay available in the For Pokemon header: ${JSON.stringify(widePagerSnapshot)}`);
+  assert.ok(
+    widePagerSnapshot.find.bottom <= widePagerSnapshot.roster.top,
+    `Find should live in the For Pokemon header, not below the roster grid: ${JSON.stringify(widePagerSnapshot)}`
+  );
+  assert.ok(
+    widePagerSnapshot.pokemonGroup.width / widePagerSnapshot.deck.width >= 0.44
+      && widePagerSnapshot.pokemonGroup.width / widePagerSnapshot.deck.width <= 0.52,
+    `Wide Pokemon selector should own the tightened near-even right column: ${JSON.stringify(widePagerSnapshot)}`
+  );
+  assert.ok(widePagerSnapshot.itemWidths.every((width) => width >= 92), `Wide Pokemon names should have readable mini-card width: ${JSON.stringify(widePagerSnapshot)}`);
+  assert.ok(
+    widePagerSnapshot.pokemonGroup.left > widePagerSnapshot.typeGroup.left + widePagerSnapshot.typeGroup.width,
+    `Wide Pokemon selector should sit to the right of the browse controls, not behind them: ${JSON.stringify(widePagerSnapshot)}`
+  );
+  assert.ok(
+    widePagerSnapshot.toolbar.top >= Math.max(
+      widePagerSnapshot.quickFilters.top + widePagerSnapshot.quickFilters.height,
+      widePagerSnapshot.pokemonGroup.top + widePagerSnapshot.pokemonGroup.height
+    ),
+    `Wide search row should span below both explicit columns: ${JSON.stringify(widePagerSnapshot)}`
+  );
+  assert.ok(fs.existsSync(widePagerShot));
+  report.pagerPageOne.items.forEach((option) => {
+    assert.equal(option.typeBadges.length, 0, `${option.id} inline page should not show type badges`);
+    assert.doesNotMatch(option.text, /Safari|Testing|LC|Level/i, `${option.id} inline page should not show roster metadata`);
+    assert.equal(option.hasSubtitle, false, `${option.id} inline page should not render a subtitle/status line`);
+    assert.ok(option.height <= 44, `${option.id} inline page should stay micro-sized: ${JSON.stringify(option)}`);
+  });
+  assert.equal(report.pagerPageTwo.count, 2);
+  assert.equal(report.pagerPageTwo.page, 1);
+  assert.equal(report.pagerPageTwo.rowCount, 1);
+  assert.equal(report.pagerPageTwo.prevDisabled, false);
+  assert.equal(report.pagerPageTwo.nextDisabled, true);
+  assert.deepEqual(report.pagerSelection.selectedIds, [report.pagerPageTwo.ids[0]]);
+  assert.equal(report.pagerSelection.items[0].selected, true);
+  assert.deepEqual(report.pagerBackToOne.selectedIds, [report.pagerPageTwo.ids[0]]);
+  assert.equal(report.pagerBackToOne.page, 0);
+  assert.equal(report.pagerBackToOne.items.some((option) => option.selected), false);
+  assert.equal(report.cartEntry?.name, "Flamethrower");
+  assert.equal(report.cartEntry?.shopType, "tms");
+  assert.equal(report.buyResult?.purchasedName, "Flamethrower");
+  assert.equal(report.buyResult?.purchasedType, "TM");
+  assert.equal(report.buyResult?.purchasedMoveType, "Fire");
+  assert.equal(report.buyResult?.inventoryCountDelta, 1);
+  assert.ok(report.buyResult?.balanceDelta > 0);
+  assert.ok(report.addBuyCards.some((card) => card.name === "Flamethrower" && card.addText === "Add" && card.addDisabled === false && card.buyText === "Buy" && card.buyDisabled === false));
+  assert.equal(compatibilitySnapshot.expanded, "false");
+  assert.equal(compatibilitySnapshot.pickerExpanded, "false");
+  assert.equal(compatibilitySnapshot.pickerToggleHidden, true);
+  assert.equal(compatibilitySnapshot.pickerToggleText, "Find");
+  assert.deepEqual(compatibilitySnapshot.selectedChips, []);
+  assert.deepEqual(compatibilitySnapshot.inlineSelectedIds, ["gold-garchomp"]);
+  assert.deepEqual(compatibilitySnapshot.cues, ["✓ Garchomp"]);
+  assert.ok(fs.existsSync(compatibilityDesktopShot));
+  assert.ok(fs.existsSync(compatibilityMobileShot));
+  assert.equal(pickerSnapshot.heading, "Shop for Pokemon");
+  assert.equal(pickerSnapshot.pickerExpanded, "true");
+  assert.deepEqual(pickerSnapshot.optionIds, ["gold-garchomp", "gold-lucario"]);
+  assert.ok(pickerSnapshot.gridColumns >= 2 && pickerSnapshot.gridColumns <= 4);
+  assert.ok(pickerSnapshot.options.some((option) => option.id === "gold-garchomp" && option.selected));
+  pickerSnapshot.options.forEach((option) => {
+    assert.equal(option.hasSprite, true, `${option.id} should render an active-roster sprite in the picker`);
+    assert.equal(option.hasMiniCardCopy, true, `${option.id} should render mini roster card copy`);
+    assert.ok(option.typeBadges.length >= 1, `${option.id} should render Pokemon type badges`);
+    assert.equal(option.hasSubtitle, false, `${option.id} expanded picker should not render a subtitle/status line`);
+    assert.doesNotMatch(option.text, /Safari|Testing|LC|Level/i, `${option.id} expanded picker should not show roster metadata`);
+  });
+  assert.ok(fs.existsSync(pickerDesktopShot));
+  assert.ok(fs.existsSync(pickerMobileShot));
   assert.deepEqual(actionableBrowserErrors(), []);
   assert.deepEqual(actionableExternalRequests(), []);
 });

@@ -1,0 +1,32 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const undo=require('../referee-resolution-undo');
+function fixture() {
+  const state={series:'Kanto',gym:1,players:[{id:'a',balance:100,inventory:[{id:'later-token'}]}],
+    interactionEvents:[{id:'earlier',payload:{tokenId:'rage-candy-bar'},status:'resolved'}],
+    tokenConsumptions:[],effectAuditRecords:[],phaseState:{'Kanto:G1':{currentPhase:'action',battlePhase:{}}}};
+  const decision={id:'earlier-decision',activityId:'earlier',expected:structuredClone(state)};
+  state.interactionEvents.push({id:'later',status:'canceled',resolution:'canceledRefunded',payload:{refunded:true,mutationState:'rolledBack'}});
+  state.tokenConsumptions.push({id:'later-cost',linkedEventId:'later',status:'refunded',refundStatus:'refunded'});
+  state.effectAuditRecords.push({id:'later-audit',effectId:'later',stage:'undo'});
+  state.phaseState['Kanto:G1'].battlePhase={revisionWindows:[],revisionOperations:[]};
+  return {decision,game:{state,undoFoundation:{decisions:[{id:'later-decision',type:'undoRefereeResolution',activityId:'later',status:'undone'}]}}};
+}
+test('ordered undo recognizes server-proven refunded history without mutating or deleting it',()=>{
+  const {game,decision}=fixture(),before=structuredClone(game);
+  assert.equal(undo.reason(game,decision),'');assert.deepEqual(game,before);
+});
+for(const [name,mutate] of [
+  ['unreversed decision',g=>g.undoFoundation.decisions[0].status='available'],
+  ['missing private decision',g=>g.undoFoundation.decisions=[]],
+  ['unrefunded cost',g=>g.state.tokenConsumptions[0].status='consumed'],
+  ['missing cost provenance',g=>g.state.tokenConsumptions=[]],
+  ['live later event',g=>g.state.interactionEvents[1].status='open'],
+  ['dependent money edit',g=>g.state.players[0].balance--],
+  ['dependent inventory use',g=>g.state.players[0].inventory=[]],
+  ['new required revision',g=>g.state.phaseState['Kanto:G1'].battlePhase.revisionWindows.push({id:'repair'})],
+  ['phase advance',g=>g.state.phaseState['Kanto:G1'].currentPhase='battle']
+]) test('ordered undo rejects '+name,()=>{
+  const {game,decision}=fixture();mutate(game);const before=structuredClone(game);
+  assert.match(undo.reason(game,decision),/Gameplay changed/);assert.deepEqual(game,before);
+});

@@ -207,7 +207,7 @@ function loadSourceData() {
     extractObjectFreezeStatement(appSource, "EFFECT_TARGET_TYPES"),
     extractObjectFreezeStatement(appSource, "EFFECT_TARGET_SCOPES"),
     extractObjectFreezeStatement(appSource, "EFFECT_APPLICATION_SCOPES"),
-    extractObjectFreezeStatement(appSource, "defaultTokenShopData"),
+    extractObjectFreezeStatement(readWorkspaceFile("token-shop-data.js"), "defaultTokenShopData"),
     extractObjectFreezeStatement(appSource, "utilityTokenDefinitions"),
     extractObjectFreezeStatement(appSource, "statusTokenDefinitions"),
     "globalThis.__rivalSagaData = { defaultTokenShopData, utilityTokenDefinitions, statusTokenDefinitions };"

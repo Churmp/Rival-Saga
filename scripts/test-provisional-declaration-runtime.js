@@ -31,6 +31,23 @@ function actionState() {
   };
 }
 
+test("Legendary Hunt bonus Actions extend only the winner's current Gym allowance", () => {
+  const state = actionState();
+  const gym = runtime.actionGymState(state);
+  gym.playerVisits = Object.fromEntries(state.players.map(player => [player.id, Array.from({ length: 3 }, (_, i) => ({ id: `${player.id}-${i}`, actionCost: 1 }))]));
+  assert.equal(runtime.actionDecisionContext(state).allComplete, true);
+  state.actionServiceSessions = [{ locationId: "gamecorner", playerId: "austin", series: "Kanto", gym: 1, hunt: { status: "completed", bonusActions: 2 } }];
+  assert.equal(runtime.actionDecisionContext(state).allComplete, false);
+  assert.equal(runtime.actionDecisionContext(state).currentPlayerId, "austin");
+  assert.equal(runtime.actionAllowance(state, "austin"), 5);
+  assert.equal(runtime.actionAllowance(state, "steevee"), 3);
+  state.actionServiceSessions[0].status = "undone";
+  assert.equal(runtime.actionAllowance(state, "austin"), 3, "undone Hunt visits cannot keep bonus Actions");
+  state.actionServiceSessions[0].status = "completed";
+  state.gym = 2;
+  assert.equal(runtime.actionAllowance(state, "austin"), 3);
+});
+
 function timing(state) {
   return runtime.controlTimingStatus(state, { actionsPerPlayer: 3, isBlocking: lifecycle.isBlocking });
 }
@@ -202,7 +219,13 @@ test("[PD-RUNTIME-009] Team Building and Shopping expose ordinary Control while 
   for (const flowState of ["teamLock", "sabotage", "teamPreview", "rivalBattles"]) {
     const closed = ordinaryTiming(setPhase(actionState(), "battle", flowState));
     assert.equal(closed.open, false, `${flowState} must not inherit ordinary Control Timing`);
+    const staleFlow = setPhase(actionState(), "battle", "teamBuild");
+    staleFlow.phaseState["Kanto:G1"].battlePhase = { substep: flowState };
+    assert.equal(ordinaryTiming(staleFlow).open, false, `${flowState} must override stale Team Building flow`);
   }
+  const preparation = setPhase(actionState(), "battle", "teamBuild");
+  preparation.phaseState["Kanto:G1"].battlePhase = { substep: "teamPreparation" };
+  assert.equal(ordinaryTiming(preparation).open, true);
 });
 
 test("[PD-RUNTIME-010] Battle Payout opens ordinary Control only after its terminal result exists", () => {
@@ -250,4 +273,12 @@ test("[PD-RUNTIME-013] Restrict is declared through every materially distinct or
   ];
   assert.deepEqual(states.map((entry) => entry.context), expected);
   assert.equal(states.every((entry) => entry.open), true);
+});
+
+
+test("Native Action effects cannot respond; separate Tokens retain their timing", () => {
+  for (const activity of [{ sourceType: "graveyard" }, { type: "location-effect" }, { type: "action-visit" }, { payload: { actionServiceSessionId: "visit" } }]) {
+    assert.equal(runtime.isActionLocationActivity(activity), true);
+  }
+  assert.equal(runtime.isActionLocationActivity({ type: "token-use", sourceType: "token", phase: "action", payload: { actionVisitId: "visit" } }), false);
 });

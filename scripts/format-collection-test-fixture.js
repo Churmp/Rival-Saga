@@ -1,0 +1,5 @@
+'use strict';
+const assert=require('node:assert/strict'),{fixture,command}=require('./format-replacement-test-fixture'),now='2026-11-30T18:00:00Z';
+function accepted(slice,prepareState){let g=fixture(),r=require('../format-replacement-commands').execute(g,'a',command(g),now);assert.equal(r.ok,true,r.reason);g=r.game;if(prepareState)prepareState(g.state);const source=require('../post-roll-format-replacement'),id=r.replacementId,ref={kind:'format-replacement',replacementId:id};g=source.draw(g,id,{random:()=>0,now});if(slice!=='stabmons')source.replace(g,ref,source.read(g,ref),{result:slice,now});const result=require('../format-replacement-spin-commands').execute(g,'a',{command:'accept-format-spin',replacementId:id,requestId:'accept',expectedVersion:g.version},now);assert.equal(result.ok,true,result.reason);return result.game;}
+const cmd=(g,name='collect-format',requestId='collect')=>({command:name,replacementId:g.formatReplacementLedger.records[0].id,requestId,expectedVersion:g.version});
+module.exports={accepted,cmd};

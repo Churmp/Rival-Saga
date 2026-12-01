@@ -112,8 +112,8 @@ test("[TCF-001] contract exposes selected-target and application-scope semantics
   assert.equal(contract.definitions.substitute.applicationScope, "rosterInstance");
   assert.equal(contract.definitions["flame-curse"].selectedTargetType, "rosterInstance");
   assert.equal(contract.definitions["flame-curse"].applicationScope, "globalSpecies");
-  assert.equal(contract.definitions["extra-ban-token"].targetScope, "rosterInstance");
-  assert.equal(contract.definitions["extra-ban-token"].selectedTargetType, "rosterInstance");
+  assert.equal(contract.definitions["extra-ban-token"].targetScope, "species");
+  assert.equal(contract.definitions["extra-ban-token"].selectedTargetType, "species");
   assert.equal(contract.definitions["extra-ban-token"].applicationScope, "globalSpecies");
   assert.equal(contract.definitions["extra-ban-token"].substituteInterceptionPolicy, "negateEntireEffect");
   assert.equal(contract.definitions["extra-ban-token"].substituteChecksSelectedTargetOnly, true);
@@ -449,6 +449,64 @@ test("[TCF-011] Clear Smog removes selected-instance buffs and grants without to
   assert.equal(gold.moveAccessGrants[1].status, "active");
 });
 
+test("[B3.1-PROTECTION] Clear Smog preserves protected grants and shared access for other exact targets", () => {
+  const state = fixture();
+  const target = state.pokemonRecords[0];
+  const owner = state.players.find(player => player.id === target.trainerId);
+  const protectedGrant = { id: "protected", pokemonRecordId: target.id, clearable: false, active: true, moveNames: ["Recover"] };
+  const shared = { id: "shared", pokemonRecordId: target.id, pokemonIds: [target.id, "other"],
+    pokemonRecordIds: [target.id, "other"], status: "active", active: true, moveNames: ["Fake Out"] };
+  owner.moveAccessGrants = [protectedGrant, shared];
+  state.teambuilder = { moveAccessGrantsByPlayerId: { [owner.id]: [structuredClone(shared)] } };
+  state.perkSystem = { moveAccessGrantsByPlayerId: { [owner.id]: [structuredClone(shared)] } };
+  state.classStateByPlayerId = { [owner.id]: { moveAccessGrants: [structuredClone(shared)] } };
+  target.buffs = ["+3 Levels"];
+  target.effectBuffs = [
+    { id: "removable", label: "+3 Levels", type: "levelBonus", amount: 3, status: "active", clearable: true },
+    { id: "protected-level", label: "+3 Levels", type: "levelBonus", amount: 3, status: "active", clearable: false }
+  ];
+  const protectedBefore = structuredClone(protectedGrant);
+  const result = effects.resolveClearSmog(state, source({ targetPokemonId: target.id }), options(state));
+  assert.equal(result.result, "resolved");
+  assert.deepEqual(protectedGrant, protectedBefore);
+  assert.equal(target.effectBuffs[1].status, "active");
+  assert.deepEqual(target.buffs, ["+3 Levels"]);
+  assert.deepEqual(result.removedBuffLabels, []);
+  for (const grant of [shared, state.teambuilder.moveAccessGrantsByPlayerId[owner.id][0],
+    state.perkSystem.moveAccessGrantsByPlayerId[owner.id][0], state.classStateByPlayerId[owner.id].moveAccessGrants[0]]) {
+    assert.equal(grant.active, true);
+    assert.equal(grant.status, "active");
+    assert.equal(grant.pokemonRecordId, undefined);
+    assert.deepEqual(grant.pokemonIds, ["other"]);
+    assert.deepEqual(grant.pokemonRecordIds, ["other"]);
+    assert.equal(grant.targetRemovals[0].pokemonRecordId, target.id);
+  }
+  const beforeRetry = structuredClone(state);
+  assert.equal(effects.resolveClearSmog(state, source({ targetPokemonId: target.id }), options(state)).result, "noEffect");
+  assert.deepEqual(state, beforeRetry);
+});
+
+test("[B3.1-TEMPORARY] Clear Smog preserves temporary development and overlapping labels", () => {
+  const state = fixture(), target = state.pokemonRecords[0], owner = state.players.find(player => player.id === target.trainerId);
+  effects.resolveRageCandyBar(state, source({ targetPokemonId: target.id, requiredOwnerPlayerId: owner.id }), options(state));
+  const temporaries = [
+    { id: "gym", duration: "gym" }, { id: "battle", duration: "Current Battle Phase", sourceDefinitionId: "arena-trap" },
+    { id: "explicit", permanent: false }, { id: "expiry", expiresAtGym: 3 }, { id: "temporary", temporary: true }
+  ].map(entry => ({ type: "abilityGrant", label: "Temporary Ability", status: "active", clearable: true, ...entry }));
+  target.effectBuffs.push(...temporaries);
+  owner.moveAccessGrants = temporaries.map(entry => ({ ...entry, pokemonRecordId: target.id, moveNames: ["Recover"], active: true }));
+  const retained = structuredClone(target.effectBuffs), grants = structuredClone(owner.moveAccessGrants), statuses = structuredClone(state.lingeringStatuses);
+  target.effectBuffs.push({ id: "permanent", type: "levelBonus", label: "+3 Levels", amount: 3, duration: "permanent", status: "active", clearable: true });
+  const result = effects.resolveClearSmog(state, source({ targetPokemonId: target.id }), options(state));
+  assert.deepEqual(result.removedEffectBuffIds, ["permanent"]);
+  assert.deepEqual(target.effectBuffs.slice(0, -1), retained);
+  assert.deepEqual(owner.moveAccessGrants, grants);
+  assert.deepEqual(state.lingeringStatuses, statuses);
+  assert.ok(target.buffs.includes("+3 Levels"));
+  assert.deepEqual(result.removedBuffLabels, []);
+  assert.equal(effects.resolveClearSmog(state, source({ targetPokemonId: target.id }), options(state)).result, "noEffect");
+});
+
 test("[TCF-012] Rage Candy Restrict immunity is checked before Substitute", () => {
   const state = fixture();
   effects.resolveRageCandyBar(state, source({ targetPokemonId: "gold-garchomp", requiredOwnerPlayerId: "gold" }), options(state));
@@ -591,7 +649,7 @@ test("[TCF-017] Live Referee orders resolved responses, Substitute interception,
 });
 
 test("[TCF-018] blocked runtime usability fails before Token consumption", () => {
-  const blockedIds = ["foresight-curse"];
+  const blockedIds = ["follow-me", "after-you", "lingering-aroma", "honey-token"];
   let inventoryCount = blockedIds.length;
   blockedIds.forEach((tokenId) => {
     const gate = contract.activationUsabilityFor(tokenId);
@@ -612,7 +670,7 @@ test("[TCF-018] blocked runtime usability fails before Token consumption", () =>
   const responseSource = appSource.slice(responseStart, responseEnd);
   assert.ok(responseSource.indexOf("tokenRuntimeUsabilityCheck(metadata)") < responseSource.indexOf("consumeTokenForEffect"));
 
-  ["teleport", "revenge", "after-you", "ditto-token", "follow-me", "knock-off-curse", "haze-curse", "devolve-token", "lingering-aroma", "honey-token"].forEach((tokenId) => {
+  ["foresight-curse", "teleport", "revenge", "ditto-token", "knock-off-curse", "haze-curse", "devolve-token"].forEach((tokenId) => {
     const gate = contract.activationUsabilityFor(tokenId);
     assert.equal(gate.ok, true, `${tokenId} has a production runtime surface`);
     assert.equal(gate.mayConsume, true, `${tokenId} may consume only through its completed confirmation flow`);
@@ -657,11 +715,13 @@ test("[TCF-020] Smokescreen cannot fall back to additive-target resolution", () 
   assert.match(appSource, /metadata\.resolverId === "smokescreenRedirect"/);
 });
 
-test("[TCF-021] Follow Me cannot close after redirect without its ongoing Copy obligation", () => {
+test("[TCF-021] Snatch does not require or create an ongoing Copy obligation", () => {
   assert.equal(contract.runtimeResultSafetyFor("follow-me", {
     redirectedTarget: true,
     closed: true
-  }).ok, false);
+  }).ok, true);
+  assert.equal(contract.definitions["follow-me"].mechanicContract.createsOngoingTokenCopies, false);
+  assert.equal(contract.activationUsabilityFor("follow-me").mayConsume, false);
   assert.equal(contract.runtimeResultSafetyFor("follow-me", {
     redirectedTarget: true,
     ongoingCopyRelationshipId: "follow-copy-gym-1",
@@ -739,7 +799,8 @@ test("[TCF-025] revised Control contracts expose the approved runtime boundary",
   assert.equal(contract.definitions["wicked-blow"].resolverMode, "automatic");
   assert.equal(contract.definitions["wicked-blow"].selectedTargetType, "rosterInstance");
   assert.equal(contract.definitions["wicked-blow"].mechanicContract.activeRosterRequired, true);
-  assert.equal(contract.definitions["wicked-blow"].mechanicContract.currentBattlePhaseTeamRequired, false);
+  assert.equal(contract.definitions["wicked-blow"].mechanicContract.latestCompletedBattlePhaseRequired, true);
+  assert.equal(contract.definitions["wicked-blow"].mechanicContract.orderedBattleTierStepsBelow, 2);
   assert.equal(contract.definitions["wicked-blow"].mechanicContract.doesNotCreateTeamMembership, true);
   assert.equal(contract.definitions.incinerate.resolverMode, "automatic");
   assert.equal(contract.definitions.incinerate.applicationScope, "allPlayers");
@@ -871,6 +932,63 @@ test("[TCF-028] Steal transfers one exact roster instance and removes stale team
   assert.equal(result.operations[0].consumptionRecordId, "consume-steal-1");
 });
 
+test("[B3.2-IDENTITY] Steal rejects ambiguous and non-Active targets without mutation", () => {
+  for (const mutate of [
+    state => state.pokemonRecords.push({ ...state.pokemonRecords.find(p => p.id === "red-lucario"), status: "Released" }),
+    state => state.players.push({ ...state.players.find(p => p.id === "steevee") }),
+    state => state.players.push({ ...state.players.find(p => p.id === "red") }),
+    state => { state.pokemonRecords.find(p => p.id === "red-lucario").rosterType = "Legacy"; },
+    state => { state.pokemonRecords.find(p => p.id === "red-lucario").breederStatus = { status: "active" }; },
+    state => { state.pokemonRecords.find(p => p.id === "red-lucario").dragonDenStatus = { status: "active" }; }
+  ]) {
+    const state = fixture(); mutate(state); const before = structuredClone(state);
+    const result = effects.resolveStealPokemon(state, source({ targetPokemonId: "red-lucario", effectTags: ["Steal"] }), options(state));
+    assert.equal(result.result, "systemFailure");
+    assert.deepEqual(state, before);
+  }
+});
+
+test("[B3.2-ACCESS] Steal carries exact move access while shared and trainer-wide grants stay scoped", () => {
+  const state = fixture(), owner = state.players.find(player => player.id === "red");
+  owner.moveAccessGrants = [
+    { id: "exact", pokemonRecordId: "red-lucario", moveNames: ["Spore"], duration: "permanent", status: "active", clearable: false },
+    { id: "shared", pokemonIds: ["red-lucario", "red-garchomp"], moveNames: ["Recover"], permanent: false, duration: "gym", status: "active" },
+    { id: "trainer", moveNames: ["Fake Out"], status: "active" }
+  ];
+  const target = state.pokemonRecords.find(p => p.id === "red-lucario");
+  target.effectBuffs = [{ id: "levels", type: "levelBonus", amount: 3, duration: "permanent", status: "active" }];
+  const result = effects.resolveStealPokemon(state, source({ targetPokemonId: target.id, effectTags: ["Steal"] }), options(state));
+  assert.equal(result.result, "resolved");
+  assert.equal(target.trainerId, "steevee");
+  assert.equal(target.effectBuffs[0].id, "levels");
+  assert.equal(owner.moveAccessGrants.some(grant => grant.id === "exact"), false);
+  assert.deepEqual(owner.moveAccessGrants.find(grant => grant.id === "shared").pokemonIds, ["red-garchomp"]);
+  assert.equal(owner.moveAccessGrants.find(grant => grant.id === "trainer").pokemonRecordId, undefined);
+  const carried = target.effectBuffs.filter(buff => buff.type === "moveGrant");
+  assert.equal(carried.length, 2);
+  assert.ok(carried.every(grant => grant.pokemonRecordId === target.id && !grant.pokemonIds));
+  assert.equal(carried.find(grant => grant.transferredFromGrantId === "exact").clearable, false);
+  assert.equal(carried.find(grant => grant.transferredFromGrantId === "shared").permanent, false);
+  const access = require("../server-team-rules.js").createAccess(state);
+  const moves = access.legalMoveOptionsForPokemon(target, state.players.find(player => player.id === "steevee")).map(move => move.name);
+  assert.ok(moves.includes("Spore"));
+  assert.ok(moves.includes("Recover"));
+  assert.ok(state.players.find(player => player.id === "steevee").pokemonIds.includes(target.id));
+  assert.ok(!owner.pokemonIds.includes(target.id));
+});
+
+test("[B3.2-ROLLBACK] a failed transfer restores ownership, grants and team references", () => {
+  const state = fixture();
+  state.teambuilder = {}; state.battleTeams = {}; state.effectOperations = [];
+  state.players.find(player => player.id === "red").moveAccessGrants = [{ id: "access", pokemonRecordId: "red-lucario", moveNames: ["Spore"] }];
+  const before = structuredClone(state);
+  const result = effects.resolveStealPokemon(state, source({ targetPokemonId: "red-lucario", effectTags: ["Steal"] }), {
+    ...options(state), makeId: prefix => { if (prefix === "effect-operation") throw new Error("operation failure"); return "carried-grant"; }
+  });
+  assert.equal(result.result, "systemFailure");
+  assert.deepEqual(state, before);
+});
+
 test("[TCF-029] Sticky Hold blocks formal Steal while Safeguard does not", () => {
   const state = fixture();
   state.players.find((player) => player.id === "red").perks = ["Sticky Hold"];
@@ -903,25 +1021,25 @@ test("[TCF-030] production revalidates before Substitute and snapshots structure
   assert.ok(resolutionSource.indexOf("validateResolutionState") < resolutionSource.indexOf("applySubstituteInterceptionBeforeMutation"));
   assert.match(appSource, /previousEffectOperations: structuredClone\(state\.effectOperations \|\| \[\]\)/);
   assert.match(appSource, /state\.effectOperations = structuredClone\(undoData\.previousEffectOperations\)/);
-  assert.match(appSource, /\["arena-trap", "clear-smog", "steal-pokemon", "remove-from-rivals"\]/);
+  assert.match(appSource, /\["level-candy", "arena-trap", "clear-smog", "steal-pokemon", "remove-from-rivals"\]/);
   assert.match(appSource, /"steal-token",\s*"wicked-blow"/);
   assert.match(appSource, /function liveRefereeWickedBlowTargetScreenMarkup/);
   assert.match(appSource, /function liveRefereeWickedBlowActiveRosterTargets/);
-  assert.match(appSource, /Use Wicked Blow on which Active Roster Pokemon/);
-  assert.doesNotMatch(appSource, /Use Wicked Blow on which current Battle Phase team Pokemon/);
+  assert.match(appSource, /Use Wicked Blow on which brought Pokemon/);
   const wickedResolutionBranch = appSource.slice(
     appSource.indexOf('metadata.id === "wicked-blow" && resolution.result === "resolved"'),
     appSource.indexOf("syncPlayerPokemonLists();", appSource.indexOf('metadata.id === "wicked-blow" && resolution.result === "resolved"'))
   );
   assert.doesNotMatch(wickedResolutionBranch, /syncUnlockedBattleTeamFromBuild/);
-  assert.match(appSource, /replacementTierIndex = finalTierIndex - 3/);
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "pokemon-reroll-plan.js"), "utf8"), /currentSpecies|current species/);
 });
 
-test("[TCF-031] Wicked Blow replaces one exact Active Roster instance and keeps matching references coherent", () => {
+test("[TCF-031] Wicked Blow replaces one exact brought instance and keeps matching references coherent", () => {
   const state = fixture();
   state.battleTeams = {
     "Kanto:G1": {
       red: {
+        locked: true,
         selected: ["red-garchomp", "red-lucario"],
         selectedBattleSpecies: ["Garchomp", "Lucario"],
         badgeBoosts: [2, 0],
@@ -961,7 +1079,7 @@ test("[TCF-031] Wicked Blow replaces one exact Active Roster instance and keeps 
         pokemonPatch: { ...pokemon, name: "Barbaracle", currentSpecies: "Barbaracle" },
         assignedBadgePoints: 0,
         poolSize: 4,
-        tierCalculation: { finalEvolutionTier: "Great Elite", replacementTier: "Poke", orderedStepsBelow: 3 },
+        tierCalculation: { finalEvolutionTier: "Great Elite", replacementTier: "Poke", orderedStepsBelow: 2 },
         teambuilderSlotPatch: (_slot, index) => ({ pokemonRecordId: pokemon.id, slotIndex: index, selectedBattleSpecies: "Barbaracle", moves: ["", "", "", ""], ability: "" })
       }
   });
@@ -993,14 +1111,24 @@ test("[TCF-031] Wicked Blow replaces one exact Active Roster instance and keeps 
         replacementSpecies: "Barbaracle",
         pokemonPatch: { ...pokemon, name: "Barbaracle", currentSpecies: "Barbaracle" },
         poolSize: 2,
-        tierCalculation: { finalEvolutionTier: "Great Elite", replacementTier: "Poke", orderedStepsBelow: 3 }
+        tierCalculation: { finalEvolutionTier: "Great Elite", replacementTier: "Poke", orderedStepsBelow: 2 }
       }
   });
-  assert.equal(noTeamResult.result, "resolved");
-  assert.equal(noTeamState.pokemonRecords.find((pokemon) => pokemon.id === "red-lucario").name, "Barbaracle");
+  assert.notEqual(noTeamResult.result, "resolved");
+  assert.equal(noTeamState.pokemonRecords.find((pokemon) => pokemon.id === "red-lucario").name, "Lucario");
   assert.deepEqual(noTeamState.battleTeams, {});
 
   const reserve = { ...noTeamState.pokemonRecords.find((pokemon) => pokemon.id === "red-garchomp"), id: "red-reserve", rosterType: "Reserve" };
   noTeamState.pokemonRecords.push(reserve);
   assert.equal(effects.wickedBlowActiveRosterTarget(noTeamState, reserve, options(noTeamState)).ok, false);
+});
+
+test('[B3.1-IDENTITY] Clear Smog rejects ambiguous identities without changing any development', () => {
+  const state = fixture(), target = state.pokemonRecords[0];
+  target.effectBuffs = [{id:'development',type:'levelBonus',amount:3,status:'active',clearable:true}];
+  state.pokemonRecords.push({...structuredClone(target),status:'Released'});
+  const before = structuredClone(state);
+  const result = effects.resolveClearSmog(state, source({targetPokemonId:target.id}), options(state));
+  assert.equal(result.result,'noEffect');assert.match(result.reason,/unique exact/);
+  assert.deepEqual(state,before);
 });

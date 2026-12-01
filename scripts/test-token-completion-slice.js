@@ -20,7 +20,7 @@ function options(state, overrides = {}) {
   };
 }
 
-test("[TCS-001] Restrict uses canonical identity, six-Gym expiration, and exact Rage immunity", () => {
+test("[TCS-001] Restrict uses canonical identity, two-Gym expiration, and exact Rage immunity", () => {
   const state = controlStateFixture("completion-restrict");
   const rage = effects.resolveRageCandyBar(state, {
     targetPokemonId: "gold-garchomp",
@@ -30,17 +30,31 @@ test("[TCS-001] Restrict uses canonical identity, six-Gym expiration, and exact 
   const restricted = effects.resolveRestrict(state, {
     speciesName: "  GARCHOMP  ",
     expiresAtSeries: "Kanto",
-    expiresAtGym: 7
+    expiresAtGym: 3
   }, options(state));
-  assert.equal(restricted.status.durationGyms, 6);
+  assert.equal(restricted.status.durationGyms, 2);
   assert.equal(effects.battleLegality(state, state.pokemonRecords.find((p) => p.id === "gold-garchomp"), "garchomp", options(state)).legal, true);
   assert.equal(effects.battleLegality(state, state.pokemonRecords.find((p) => p.id === "red-garchomp"), "Garchomp", options(state)).legal, false);
-  effects.expireAtStartOfGym(state, options(state, { gym: 6 }));
+  effects.expireAtStartOfGym(state, options(state, { gym: 2 }));
   assert.equal(restricted.status.status, "active");
-  assert.equal(effects.expireAtStartOfGym(state, options(state, { gym: 7 })).some((status) => status.id === restricted.status.id), true);
+  assert.equal(effects.expireAtStartOfGym(state, options(state, { gym: 3 })).some((status) => status.id === restricted.status.id), true);
   assert.equal(effects.defaultSpeciesKey("Nidoran♀"), "nidoran-f");
   assert.equal(effects.defaultSpeciesKey("Mr. Mime"), effects.defaultSpeciesKey("MR MIME"));
   assert.equal(effects.defaultSpeciesKey("Farfetch’d"), effects.defaultSpeciesKey("Farfetchd"));
+});
+
+test('Restrict expiry survives reload and a Series boundary while Unban retains six Gyms', () => {
+  let state = controlStateFixture('restrict-boundary'); state.gym = 9;
+  const opts = options(state, { gym: 9 });
+  const restriction = effects.resolveRestrict(state, { speciesName: 'Garchomp', expiresAtSeries: 'Johto', expiresAtGym: 2 }, opts);
+  const ban = effects.createStatus(state, { type: 'ban', name: 'Banned', targetPokemonName: 'Lucario', speciesId: 'lucario', applicationScope: 'globalSpecies' }, opts);
+  const unban = effects.resolveUnban(state, { speciesName: 'Lucario', selectedStatusId: ban.id }, opts);
+  assert.equal(unban.status.durationGyms, 6);
+  state = JSON.parse(JSON.stringify(state));
+  assert.equal(effects.expireAtStartOfGym(state, options(state, { series: 'Johto', gym: 1 })).some(s => s.id === restriction.status.id), false);
+  assert.equal(effects.expireAtStartOfGym(state, options(state, { series: 'Johto', gym: 2 })).some(s => s.id === restriction.status.id), true);
+  assert.equal(effects.expireAtStartOfGym(state, options(state, { series: 'Johto', gym: 2 })).some(s => s.id === restriction.status.id), false);
+  assert.equal(state.lingeringStatuses.find(s => s.id === unban.status.id).status, 'active');
 });
 
 test("[TCS-002] Extra Ban requires an exact Active anchor and checks Substitute only there", () => {
@@ -77,17 +91,17 @@ test("[TCS-003] Unban removes one exact status, fails stale, and preserves anoth
     type: "ban", name: "Banned", targetPokemonName: "Lucario", speciesId: "lucario",
     applicationScope: "globalSpecies", duration: "Indefinite"
   }, options(state));
-  const ambiguous = effects.resolveUnban(state, { speciesName: "Lucario" }, options(state));
-  assert.equal(ambiguous.exactChoiceRequired, true);
+  const invalid = effects.resolveUnban(state, { speciesName: "Lucario", selectedStatusId: restrict.id }, options(state));
+  assert.equal(invalid.staleTarget, true);
   const unban = effects.resolveUnban(state, {
     speciesName: "LUCARIO",
-    selectedStatusId: restrict.id,
+    selectedStatusId: ban.id,
     expiresAtSeries: "Kanto",
     expiresAtGym: 7
   }, options(state));
-  assert.deepEqual(unban.removedStatusIds, [restrict.id]);
-  assert.equal(restrict.status, "removed");
-  assert.equal(ban.status, "active");
+  assert.deepEqual(unban.removedStatusIds, [ban.id]);
+  assert.equal(restrict.status, "active");
+  assert.equal(ban.status, "removed");
   assert.equal(ban.duration, "Indefinite");
   const stale = effects.resolveUnban(state, { speciesName: "Lucario", selectedStatusId: "missing-status" }, options(state));
   assert.equal(stale.staleTarget, true);
@@ -145,7 +159,7 @@ test("[TCS-006] Safeguard executable category matrix is exact-player and fail-cl
     assert.equal(effects.playerHasActiveSafeguard(state, "gold", category, options(state)), true, category);
     assert.equal(effects.playerHasActiveSafeguard(state, "red", category, options(state)), false, `${category}:target-scope`);
   });
-  ["itemSteal", "itemDestroy", "tmSteal", "tmDestroy", "pokemonSteal", "forcedPayment", "counterspellRestoration"].forEach((category) => {
+  ["pokemonSteal", "forcedPayment", "counterspellRestoration"].forEach((category) => {
     assert.equal(effects.safeguardProtectsOperation(category), false, category);
     assert.equal(effects.playerHasActiveSafeguard(state, "gold", category, options(state)), false, category);
   });

@@ -64,10 +64,12 @@ test("revision confirmation validates the full team and enforces allowed scope",
   assert.match(validation, /fullTeamErrors/);
   assert.match(validation, /battleRevisionScopeErrors/);
   const scope = functionSource("battleRevisionScopeErrors", "validateBattleRevisionWindow");
-  assert.match(scope, /teamMembership/);
-  assert.match(scope, /badgeAssignments/);
-  assert.match(scope, /unrelatedPokemonSets/);
-  assert.match(scope, /operationAffectedIds/);
+  assert.match(scope, /SagaPlayerRevisionScope.scopeErrors/);
+  const sharedScope = fs.readFileSync(path.join(root, "player-revision-scope.js"), "utf8");
+  assert.match(sharedScope, /teamMembership/);
+  assert.match(sharedScope, /badgeAssignments/);
+  assert.match(sharedScope, /unrelatedPokemonSets/);
+  assert.match(scope, /task.playerId === window.affectedPlayerId/);
   assert.match(scope, /revisionTasks.*flatMap/s);
   assert.match(app, /data-teambuilder-confirm-revision/);
 });

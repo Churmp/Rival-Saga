@@ -20,7 +20,7 @@ function options(state, overrides = {}) {
   };
 }
 
-test("[TLS-001] Cold Wave suppresses every explicit ongoing consumer without mutating or reviving its source", () => {
+test("[TLS-001] Cold Wave leaves resolved ongoing consumers intact", () => {
   const state = controlStateFixture("lifecycle-cold-wave");
   state.players.find((player) => player.id === "steevee").inventory.push({ id: "steevee-follow-source", name: "Restrict", type: "TOKEN" });
   state.lingeringStatuses.push(
@@ -31,20 +31,22 @@ test("[TLS-001] Cold Wave suppresses every explicit ongoing consumer without mut
     sourceEffectId: "follow-source", sourcePlayerId: "steevee", beneficiaryPlayerId: "gold"
   }, options(state));
   assert.equal(relationship.record.isOngoingEffect, true);
-  const cold = effects.resolveColdWave(state, { sourceEffectId: "cold-source" }, options(state));
-  assert.deepEqual(new Set(cold.suppressedEffectIds), new Set(["ongoing-money", relationship.record.id]));
-  assert.equal(effects.activeStatuses(state, options(state), (status) => status.id === "ongoing-money").length, 0);
+  const cold = effects.resolveColdWave(state, { sourceEffectId: "cold-source", targetPlayerId: "gold", choiceKind: "perks" }, options(state));
+  assert.equal(cold.result, "resolved");
+  assert.equal(effects.playerSystemSuppressed(state, "gold", "perks"), true);
+  assert.equal(effects.activeStatuses(state, options(state), (status) => status.id === "ongoing-money").length, 1);
   assert.equal(effects.activeStatuses(state, options(state), (status) => status.id === "duration-only").length, 1);
   const consumption = { id: "consume-during-cold", playerId: "steevee", tokenId: "steevee-follow-source", tokenName: "Restrict", inventoryItem: { id: "steevee-follow-source", name: "Restrict" } };
-  assert.equal(effects.copyConsumedTokenForRelationships(state, consumption, options(state)).length, 0);
-  effects.expireColdWaveAtGymEnd(state, options(state, { phase: "end" }));
   assert.equal(effects.copyConsumedTokenForRelationships(state, consumption, options(state)).length, 1);
+  effects.expireColdWaveAtGymEnd(state, options(state, { phase: "end" }));
+  assert.equal(effects.copyConsumedTokenForRelationships(state, consumption, options(state)).length, 0);
   state.lingeringStatuses.find((status) => status.id === "ongoing-money").status = "expired";
   assert.equal(effects.activeStatuses(state, options(state), (status) => status.id === "ongoing-money").length, 0);
 });
 
 test("[TLS-002] Wicked Blow keeps exact Active identity and deliberately fails closed for unresolved mixed-tier branches", () => {
   const state = controlStateFixture("lifecycle-wicked");
+  effects.createImmutableBroughtSnapshot(state,{id:'brought',broughtByPlayer:{red:['red-garchomp']}},{series:'Kanto',gym:1});
   const target = state.pokemonRecords.find((pokemon) => pokemon.id === "red-garchomp");
   const result = effects.resolveWickedBlow(state, {
     actorPlayerId: "steevee", targetPokemonId: target.id, sourceEffectId: "wicked-linear"
@@ -89,52 +91,40 @@ test("[TLS-003] Teleport classifies legal, gameplay-no-effect, system-failure, a
   assert.equal(failure.refundRequired, true);
 });
 
-test("[TLS-004] Reroll supersedes one exact unresolved result once and preserves a causal original revision", () => {
-  const state = controlStateFixture("lifecycle-reroll");
-  state.randomPokemonSessions = [{ id: "result-1", sourceType: "encounter", status: "pending", rerollable: true, playerId: "gold", ownerPlayerId: "gold", resultOwnerPlayerId: "gold", resultDisplayName: "Abra", resultPokemonName: "abra", resultMetadata: { key: "abra" } }];
-  state.players.find((player) => player.id === "gold").inventory.push({ id: "gold-reroll-1", name: "Reroll", canonicalId: "reroll-token", type: "TOKEN" });
-  const input = { sourceEffectId: "reroll-operation-1", actorPlayerId: "gold", tokenInventoryRecordId: "gold-reroll-1", targetResultId: "result-1", replacementResult: { key: "ralts", displayName: "Ralts" } };
-  const result = effects.resolveRerollResultRecord(state, input, options(state));
-  assert.equal(result.result, "resolved");
-  assert.equal(result.session.resultDisplayName, "Ralts");
-  assert.equal(result.previousResult.status, "superseded");
-  assert.equal(state.players.find((player) => player.id === "gold").inventory.some((item) => item.id === "gold-reroll-1"), false);
-  assert.equal(effects.resolveRerollResultRecord(state, input, options(state)).duplicateResolution, true);
-  result.session.status = "confirmed";
-  assert.equal(effects.resolveRerollResultRecord(state, { ...input, sourceEffectId: "reroll-stale" }, options(state)).result, "noEffect");
-
-  const wheelState = controlStateFixture("lifecycle-reroll-wheel");
-  wheelState.randomPokemonSessions = [{ id: "wheel-result-1", sourceType: "game-corner", status: "pending", rerollable: true, playerId: "gold", ownerPlayerId: "gold", resultOwnerPlayerId: "gold", resultDisplayName: "Eevee", resultPokemonName: "eevee" }];
-  wheelState.players.find((player) => player.id === "gold").inventory.push({ id: "gold-wheel-reroll-1", name: "Reroll", canonicalId: "reroll-token", type: "TOKEN" });
-  const wheelResult = effects.resolveRerollResultRecord(wheelState, {
-    sourceEffectId: "reroll-wheel-operation-1", actorPlayerId: "gold", tokenInventoryRecordId: "gold-wheel-reroll-1",
-    targetResultId: "wheel-result-1", replacementResult: { key: "porygon", displayName: "Porygon" }
-  }, options(wheelState));
-  assert.equal(wheelResult.result, "resolved");
-  assert.equal(wheelResult.session.resultDisplayName, "Porygon");
-  assert.equal(wheelResult.operation.targetResultId, "wheel-result-1");
+test("[TLS-004] legacy random results cannot bypass source-owned Reroll or spend inventory", () => {
+  for (const sourceType of ['encounter', 'game-corner']) {
+    const state = controlStateFixture('legacy-reroll');
+    state.currentPhase = 'action'; state.players[0].siteUserId = 'actor';
+    state.players[0].inventory.push({id:'reroll',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'});
+    state.randomPokemonSessions = [{id:'legacy-result',sourceType,status:'pending',rerollable:true,playerId:'gold',resultDisplayName:'Abra'}];
+    const game = {version:1,members:[{userId:'actor'}],state}, before = structuredClone(game);
+    const result = require('../route-roll-commands.js').execute(game,'actor',{
+      command:'token-reroll',playerId:'gold',actionId:'legacy-result',tokenId:'reroll',requestId:'attempt',expectedVersion:1
+    },'now');
+    assert.equal(result.ok,false); assert.match(result.error,/Route encounter/);
+    assert.deepEqual(game,before);
+    const forged = structuredClone(state); forged.players[0].inventory = [];
+    assert.match(require('../referee-legacy-authority.js').snapshotConflict(game,forged),/server commands/);
+  }
 });
 
-test("[TLS-005] Honey copies only settled intrinsic encounter identity and rejects recursive or stale sources", () => {
-  const state = controlStateFixture("lifecycle-honey");
-  state.randomPokemonSessions = [{ id: "source-encounter", sourceType: "encounter", sourceLabel: "Encounter Wheel", status: "confirmed", series: "Kanto", gym: 1, resultDisplayName: "Rotom-Wash", tierId: "B", level: 54, resultMetadata: { speciesId: "rotom", speciesName: "Rotom", form: "Wash", intrinsicRolledProperties: { shiny: true } }, ownerPlayerId: "red", rosterPokemonId: "red-old", acquiredAt: "old" }];
-  const result = effects.resolveHoneyEncounterCopy(state, { sourceEffectId: "honey-1", ownerPlayerId: "gold", sourceRandomPokemonSessionId: "source-encounter" }, options(state));
-  assert.equal(result.result, "resolved");
-  assert.notEqual(result.randomSession.id, "source-encounter");
-  assert.equal(result.randomSession.resultMetadata.form, "Wash");
-  assert.equal(result.randomSession.tierId, "B");
-  assert.equal(result.randomSession.level, 54);
-  assert.equal(result.randomSession.rosterPokemonId, undefined);
-  result.randomSession.status = "confirmed";
-  assert.equal(effects.resolveHoneyEncounterCopy(state, { sourceEffectId: "honey-recursive", ownerPlayerId: "gold", sourceRandomPokemonSessionId: result.randomSession.id }, options(state)).result, "systemFailure");
-  state.randomPokemonSessions[0].status = "pending";
-  assert.equal(effects.resolveHoneyEncounterCopy(state, { sourceEffectId: "honey-stale", ownerPlayerId: "gold", sourceRandomPokemonSessionId: "source-encounter" }, options(state)).result, "systemFailure");
+test("[TLS-005] Honey rejects recursive and unfinalized source acquisitions without spending", () => {
+  const commands = require('../route-encounter-commands.js');
+  const fixture = require('./route-encounter-test-fixture.js').fixture;
+  for (const mutate of [g => { g.state.pokemonRecords[1].honeySource = 'earlier-copy'; },
+    g => { g.state.v2.routeEncounterBySeriesId.Kanto.routes[0].finalizedAcquisitions = []; },
+    g => { g.state.pokemonRecords[1].routeEncounterMetadata.acquiredGym = 2; }]) {
+    const game = fixture(); mutate(game); const before = structuredClone(game);
+    const result = commands.execute(game, 'actor', { command: 'honey', playerId: 'a', tokenId: 'honey', targetId: 'b', requestId: 'copy', expectedVersion: 1 }, 'now');
+    assert.equal(result.ok, false); assert.deepEqual(game, before);
+  }
 });
 
 test("[TLS-006] Purge releases immutable exact IDs atomically, preserves same-species nonmembers, and fails closed when a snapshot member is absent", () => {
   const state = controlStateFixture("lifecycle-purge");
   const snapshot = effects.createImmutableBroughtSnapshot(state, { id: "purge-snapshot", broughtByPlayer: { red: [{ rosterInstanceId: "red-garchomp" }, { rosterInstanceId: "red-lucario" }] } }, options(state));
-  const marker = effects.resolvePurgeMarker(state, { sourceEffectId: "purge-root", actorPlayerId: "steevee", targetPlayerId: "red" }, options(state));
+  const marker = effects.resolvePurgeMarker(state, { sourceEffectId: "purge-root", actorPlayerId: "steevee", targetPlayerId: "red" }, options(state, { phase: "sabotage" }));
+  assert.equal(marker.result, "resolved");
   const result = effects.resolvePostPayoutPurge(state, { markerStatusId: marker.status.id, broughtSnapshotId: snapshot.id }, options(state));
   assert.equal(result.result, "resolved");
   assert.deepEqual(new Set(result.releasedPokemon.map((pokemon) => pokemon.id)), new Set(["red-garchomp", "red-lucario"]));
@@ -142,7 +132,8 @@ test("[TLS-006] Purge releases immutable exact IDs atomically, preserves same-sp
   assert.equal(effects.resolvePostPayoutPurge(state, { markerStatusId: marker.status.id, broughtSnapshotId: snapshot.id }, options(state)).duplicateResolution, true);
   const failedState = controlStateFixture("lifecycle-purge-missing");
   const failedSnapshot = effects.createImmutableBroughtSnapshot(failedState, { id: "missing-snapshot", broughtByPlayer: { red: [{ rosterInstanceId: "missing-id" }] } }, options(failedState));
-  const failedMarker = effects.resolvePurgeMarker(failedState, { sourceEffectId: "purge-failed", actorPlayerId: "steevee", targetPlayerId: "red" }, options(failedState));
+  const failedMarker = effects.resolvePurgeMarker(failedState, { sourceEffectId: "purge-failed", actorPlayerId: "steevee", targetPlayerId: "red" }, options(failedState, { phase: "sabotage" }));
+  assert.equal(failedMarker.result, "resolved");
   const failure = effects.resolvePostPayoutPurge(failedState, { markerStatusId: failedMarker.status.id, broughtSnapshotId: failedSnapshot.id }, options(failedState));
   assert.equal(failure.result, "systemFailure");
   assert.equal(failedMarker.status.status, "active");

@@ -1,6 +1,6 @@
 "use strict";
 
-const COVERAGE_REVISION = "2026-08-04-lifecycle-completion-slice-v3";
+const COVERAGE_REVISION = "2026-11-20-b75-certified-current-sources";
 
 const FLAGS_NONE = Object.freeze({
   reload: false,
@@ -1372,58 +1372,10 @@ tokens.push({
   ]
 });
 
-tokens.push({
-  tokenId: "extra-encounter-token",
-  requirements: [
-    requirement("Action Phase and exact chosen-player validation before mutation", "Covered", "ETR-001"),
-    requirement("One-roll standalone authoritative Encounter session", "Covered", "ETR-002"),
-    requirement("Exactly one roll added to an existing open session", "Covered", "ETR-003"),
-    requirement("Stable grant identity and duplicate-completion prevention", "Covered", "ETR-004 and ETR-005"),
-    requirement("Production consumption, refresh, normal Encounter overlay, and History undo", "Covered", "BROWSER-010"),
-    requirement("Sandbox isolation and discard", "Covered", "TSB-024")
-  ],
-  scenarios: [
-    scenario({
-      id: "EXTRA-ENCOUNTER-RUNTIME-001",
-      name: "Create or extend exactly one authoritative Encounter roll",
-      coverage: "Covered",
-      level: "Unit",
-      testFile: "scripts/test-encounter-token-runtime.js",
-      testId: "ETR-003",
-      setup: "Gold has an open two-roll Encounter session and is selected as the exact Extra Encounter target.",
-      action: "Grant Extra Encounter through the shared Encounter Token runtime.",
-      expected: "The same session becomes pending with a maximum of exactly three rolls.",
-      assertions: ["No parallel session is created.", "The chosen player's session identity is retained.", "Exactly one roll is added."],
-      gaps: "Standalone creation and illegal timing are covered by ETR-001 and ETR-002."
-    }),
-    scenario({
-      id: "EXTRA-ENCOUNTER-BROWSER-001",
-      name: "Production consume, refresh, overlay continuation, and undo",
-      coverage: "Covered",
-      level: "Browser",
-      testFile: "scripts/test-token-browser.js",
-      testId: "BROWSER-010",
-      setup: "Steevee owns one exact Extra Encounter Token and selects Gold during Action Phase in an isolated production game.",
-      action: "Resolve the real app flow, persist and refresh the one-roll session, then use the History undo record.",
-      expected: "Gold's normal Encounter overlay remains pending after refresh; undo removes that exact session and restores Steevee's exact Token.",
-      assertions: ["Session target is Gold.", "Maximum rolls equals one.", "Grant identity survives refresh.", "Undo restores the Token and clears selected/open Encounter UI state."],
-      flags: { reload: true, undo: true }
-    }),
-    scenario({
-      id: "EXTRA-ENCOUNTER-SANDBOX-001",
-      name: "Encounter grant stays isolated in the sandbox clone",
-      coverage: "Covered",
-      level: "Integration",
-      testFile: "scripts/test-token-sandbox.js",
-      testId: "TSB-024",
-      setup: "An empty authoritative Encounter-session baseline is cloned into a Token sandbox.",
-      action: "Grant one exact Extra Encounter session, prepare a commit candidate, then discard.",
-      expected: "Only the clone and candidate contain the stable grant; discard returns to zero sessions.",
-      assertions: ["Baseline bytes never change.", "Candidate contains the exact grant ID.", "Discard removes the session."],
-      flags: { sandboxDiscard: true }
-    })
-  ]
-});
+tokens.push({tokenId:'extra-encounter-token',requirements:[
+ requirement('Exact source-owned activation, single consumption and no additional Action cost','Covered','ROUTE-EXTRA-001'),
+ requirement('Production pending opportunity, reload and unrevealed-start undo','Covered','BROWSER-010')
+],scenarios:[scenario({id:'EXTRA-ENCOUNTER-CURRENT',name:'Current Route source owns the extra opportunity',coverage:'Covered',level:'Browser',testFile:'scripts/test-token-browser.js',testId:'BROWSER-010',setup:'Gold owns Extra Encounter and an available Dream Ball in a linked room.',action:'Open the Route extra opportunity, reload and undo its unrevealed start.',expected:'One exact Token is consumed; pending Ball choice survives reload; undo restores it once.',assertions:['Server-owned opportunity exists.','Token is absent after reload.','Undo removes the opportunity and refunds exactly one Token.'],flags:{reload:true,undo:true},gaps:'Generic Encounter overlay is obsolete. Acquisition/replay and Ball integration remain separate Route tests.'})]});
 
 tokens.push({
   tokenId: "incinerate",
@@ -1615,12 +1567,12 @@ tokens.push({
 tokens.push({
   tokenId: "wicked-blow",
   requirements: [
-    requirement("Own or rival exact Active Roster target", "Covered", "TCF-031 and TCI-012"),
-    requirement("No current Battle Phase team required", "Covered", "TCF-030, TCI-012, and BROWSER-005"),
+    requirement("Own or rival exact Pokemon brought to current Battle Phase", "Covered", "test-wicked-blow-current-rules.js and TCI-012"),
+    requirement("Unbrought target rejected before consumption", "Covered", "test-provisional-declaration-server.js: Wicked Blow rejects an unbrought target"),
     requirement("Reserve, Released, Daycare/facility, Temporary, and other non-Active records rejected", "Covered", "TCI-012"),
     requirement("Duplicate species remain exact-ID targets", "Covered", "TCF-031 and TCI-012"),
     requirement("Existing exact-ID team and Teambuilder references remain coherent without creating membership", "Covered", "TCF-031, TCI-012, and BROWSER-005"),
-    requirement("Canonical three-ordered-tier reroll and acquisition replacement", "Covered", "TCF-030, TCI-012, and TRS-009"),
+    requirement("Canonical two-ordered-tier reroll and permanent development preservation", "Covered", "test-wicked-blow-current-rules.js, TCI-012 and BROWSER-026"),
     requirement("Production evolution-data hydration before target eligibility", "Covered", "BROWSER-007"),
     requirement("Preview is mutation-free and does not consume", "Covered", "TCI-012"),
     requirement("Stale target cancels and refunds", "Covered", "TCI-012"),
@@ -1678,8 +1630,8 @@ tokens.push({
       testId: "BROWSER-007",
       setup: "The production page begins without the lazy Pokemon build-data asset loaded and has ordinary plus mixed-tier branched Active Roster targets.",
       action: "Open Wicked Blow immediately, await the production asset, evaluate targets, and resolve the ordinary target.",
-      expected: "A loading state becomes a legal exact-target selector automatically; mixed-tier ambiguity remains blocked; the canonical resolver completes normally.",
-      assertions: ["No target is disabled merely for pending data.", "The production asset URL loads.", "Garchomp becomes selectable without reopening.", "Eevee remains safely blocked.", "Resolution preserves the stable ID and creates one operation with no browser errors."],
+      expected: "A loading state becomes a legal exact-target selector automatically; unlocked branch selection remains owner-controlled; the canonical resolver completes normally.",
+      assertions: ["No target is disabled merely for pending data.", "The production asset URL loads.", "Garchomp becomes selectable without reopening.", "Eevee remains eligible for the authoritative owner-choice flow.", "Resolution preserves the stable ID and creates one operation with no browser errors."],
       flags: { reload: true, teambuilder: true },
       gaps: "The unresolved mixed-tier branched-family ruling still fails closed."
     }),
@@ -1758,7 +1710,7 @@ tokens.push({
       coverage: "Covered",
       level: "Browser",
       testFile: "scripts/test-token-browser.js",
-      testId: "BROWSER-008",
+      testId: "BROWSER-008-COUNTER",
       setup: "Open production Rival Saga against a temporary backend with Restrict, Immunity, and Counterspell.",
       action: "Resolve Restrict -> Immunity -> Counterspell, refresh, inspect the exact cooldown record, then undo the terminal event.",
       expected: "One exact Restrict record returns on cooldown; refresh creates no duplicate; undo restores all three original Tokens.",
@@ -1819,14 +1771,14 @@ tokens.push({
   }),
   settledResolverCoverage({
     tokenId: "cold-wave",
-    behavior: "Suppress only records explicitly classified as ongoing effects without deleting, mutating, reviving, or rescheduling them",
+    behavior: "Suppress one Trainer's selected Class or Perk system without removing ownership or resolved benefits",
     testId: "STR-003",
-    expected: "Explicit ongoing records are suppressed through Gym end; duration-only and ordinary records remain active.",
-    assertions: ["Only isOngoingEffect records are selected.", "Source records remain present and unchanged.", "The suppression record has a Gym-end boundary."],
+    expected: "Only the chosen Trainer/system is suppressed through Gym End; resolved effects remain active.",
+    assertions: ["Trainer and system are exact.", "Ownership and resolved benefits remain unchanged.", "The suppression record has a Gym-end boundary."],
     integrationTestId: "TCI-014",
-    integrationExpected: "The owned Token declares and resolves once, only explicit ongoing records are suppressed after backend reload, and undo restores the Token without mutating source records.",
+    integrationExpected: "The owned Token declares with Trainer/system choices and resolves once; reload preserves suppression and undo restores the Token without mutating resolved effects.",
     integrationAssertions: ["Duration-only records remain unsuppressed.", "The exact source status remains active.", "Reload preserves suppression.", "Undo removes suppression and restores the exact Token."],
-    gap: "Controller declaration, backend reload, and undo are covered by TCI-014. Production-browser display and behavior gating for every future ongoing-effect consumer remain unverified."
+    gap: "Authoritative resolution and full Class execution remain pending."
   }),
   settledResolverCoverage({
     tokenId: "lingering-aroma",
@@ -1869,7 +1821,7 @@ tokens.push({
     testId: "SEB-003",
     expected: "Master Ball is excluded; duplicate TM ownership preserves access; loss of the final exact TM copy identifies locked slots requiring manual revision without deleting their move.",
     assertions: ["Stable Item/TM IDs drive destruction.", "Master Ball fails before mutation.", "Duplicate TM access remains legal.", "Final TM loss records exact impacted slots and leaves the move for required revision."],
-    browserTestId: "BROWSER-018",
+    browserTestId: "REF-B4-KNOCK-TM",
     browserRequirement: "Production exact-resource destruction and mandatory Sabotage revision lifecycle",
     browserAction: "Select one exact Active Roster Pokemon and its exact current-set TM record, resolve final-copy loss, refresh the blocking revision, then undo from History.",
     browserExpected: "The exact TM disappears, the move remains for explicit repair, one exact revision window survives refresh, and History undo restores the TM, Token, build, and revision state.",
@@ -1898,28 +1850,28 @@ tokens.push({
   }),
   settledResolverCoverage({
     tokenId: "move-deleter",
-    behavior: "Globally disable one exact canonical move for the next Gym",
+    behavior: "Globally disable one exact canonical move for the current Gym",
     testId: "STR-005",
-    expected: "The exact move is unavailable only during the next Gym and expires at its boundary.",
-    assertions: ["Canonical move key is stable.", "Every player is covered.", "The current and later Gyms are not incorrectly affected."],
+    expected: "The exact move is unavailable for the rest of the current Gym and expires at its boundary.",
+    assertions: ["Canonical move key is stable.", "Every player is covered.", "Later Gyms are not affected."],
     integrationTestId: "TCI-013",
-    integrationExpected: "The canonical move restriction is absent in the declaration Gym, active in the next Gym after backend reload, and removed by exact activation undo with the Token restored.",
+    integrationExpected: "The canonical move restriction is active in the declaration Gym after backend reload and removed by exact activation undo with the Token restored.",
     integrationAssertions: ["Canonical casing is stable.", "The restriction persists through reload.", "Undo removes the status.", "Undo restores the exact Token."],
     browserTestId: "BROWSER-017",
-    browserExpected: "The next-Gym restriction blocks selection and validation, rejects Showdown import/export, survives refresh, expires at the exact boundary, and History undo restores the Token with no restriction.",
-    browserAssertions: ["Canonical Recover is active only in the next Gym.", "Validation reports Move Deleter.", "Import returns false with an explicit rejection.", "Export produces no illegal set.", "Expiration and History undo remove the exact status."],
+    browserExpected: "The current-Gym restriction blocks selection and validation, rejects Showdown import/export, survives refresh, expires at the exact boundary, and History undo restores the Token with no restriction.",
+    browserAssertions: ["Canonical Recover is active only in the current Gym.", "Validation reports Move Deleter.", "Import returns false with an explicit rejection.", "Export produces no illegal set.", "Expiration and History undo remove the exact status."],
     browserUndoCovered: true,
     behaviorCoverage: "Covered",
     browserFlags: { teambuilder: true },
-    gap: "None within the settled canonical next-Gym move-restriction contract."
+    gap: "Current repair/expiry coverage is retained in REF-BROWSER-009 and B7 certification."
   }),
   settledResolverCoverage({
     tokenId: "purge-curse",
-    behavior: "Absolutely release every exact Pokemon in the target player's immutable brought snapshot after payout",
+    behavior: "Absolutely release every Trainer's exact brought Pokemon after payout",
     testId: "STR-007",
     expected: "Every snapshotted exact record is released once; gameplay protection is ignored; duplicate completion is inert and snapshot undo restores state.",
     assertions: ["Resolution is atomic.", "All immutable snapshot IDs are released.", "Duplicate operation ID does not replay.", "Undo restores the exact pre-resolution snapshot."],
-    gap: "Production post-payout wiring and non-respondable declaration are statically asserted by STR-010; browser refresh, rollback/refund, and host undo are not yet exercised end to end."
+    gap: "Closed by B5.6/B7.4: REF-B5-PURGE covers global declaration, post-payout release, reload and host boundary undo; see final certification."
   }),
   settledResolverCoverage({
     tokenId: "teleport",
@@ -1934,16 +1886,16 @@ tokens.push({
   }),
   settledResolverCoverage({
     tokenId: "revenge",
-    behavior: "Release exactly two offender brought-snapshot Pokemon and optionally destroy at most one exactly referenced eligible held item",
+    behavior: "Release exactly two eligible offender brought Pokemon and destroy their eligible held Items",
     testId: "STR-008",
     expected: "Exactly two selected snapshot records are released; Master Ball and same-name inventory guessing are rejected.",
     assertions: ["Release count is exactly two.", "Only an exact held inventory reference may be destroyed.", "Master Ball is protected.", "Operation is atomic."],
-    browserTestId: "BROWSER-012",
+    browserTestId: "REF-B5-REVENGE",
     browserExpected: "The required-choice screen survives refresh, consumes Revenge only on valid confirmation, releases the exact two snapshot records, closes terminally, and History undo restores the exact pre-choice state.",
-    browserAssertions: ["The offer consumes nothing before confirmation.", "Two exact roster IDs are released.", "The event closes once.", "Refresh preserves the terminal result.", "History undo restores both Pokemon, the Token, and the awaiting procedure."],
+    browserAssertions: ["The offer consumes nothing before confirmation.", "Two exact roster IDs are released.", "The event closes once.", "Refresh preserves the terminal result.", "Server resolution undo restores both Pokemon and held resources."],
     browserUndoCovered: true,
     behaviorCoverage: "Covered",
-    gap: "None within the settled post-payout Revenge contract; BROWSER-012 begins with real Gym finalization and payout before the offer."
+    gap: "The fixture supplies authoritative completed-Battle evidence; the production Control declaration replaces the obsolete automatic post-payout offer."
   }),
   settledBatchCoverage({
     tokenId: "after-you",
@@ -2028,7 +1980,7 @@ function appendCompletionSliceEvidence(tokenId, { testId, browserId, behavior, a
 appendCompletionSliceEvidence("restrict-token", {
   testId: "TCS-001",
   browserId: "BROWSER-019",
-  behavior: "Six-Gym canonical species Restrict with exact Rage immunity",
+  behavior: "Two-Gym canonical species Restrict with exact Rage immunity",
   assertions: ["Canonical punctuation and capitalization normalize to stable keys.", "Only the exact Rage-enhanced instance remains legal.", "Expiration occurs once at Gym 7."],
   browserAssertions: ["The species picker and response UI render.", "Teambuilder and submitted-roster paths reject the unprotected instance.", "Refresh preserves the stable status ID.", "Causal History undo restores the exact Token and preserves a later roster edit."],
   teambuilder: true
@@ -2050,7 +2002,7 @@ appendCompletionSliceEvidence("unban-token", {
 });
 appendCompletionSliceEvidence("clear-smog", {
   testId: "TCS-004",
-  browserId: "BROWSER-022",
+  browserId: "REF-B3-CLEAR-SMOG",
   behavior: "Provenance-only permanent Clear Smog removal",
   assertions: ["Rage, AAA Ability, and exact move grants are removed by provenance.", "Expired records are not revived.", "Native Ability, moves, and unrelated labels remain."],
   browserAssertions: ["The exact Active-roster picker and response UI render.", "The rendered result names the permanent removals.", "Refresh preserves removal.", "Causal undo restores only removed records while preserving a later move edit."],
@@ -2069,7 +2021,7 @@ tokens.push({
   tokenId: "safeguard",
   requirements: [
     requirement("Exact self-player declaration and response lifecycle", "Covered", "TCS-006 and BROWSER-024"),
-    requirement("All eight canonical protected categories", "Covered", "TCS-006 and BROWSER-024"),
+    requirement("Canonical protected categories including Items and TMs", "Covered", "TCS-006 and BROWSER-024"),
     requirement("Explicit non-protected operation categories", "Covered", "TCS-006 and BROWSER-024"),
     requirement("Refresh, expiration, causal History undo, and sandbox isolation", "Covered", "TCS-006, BROWSER-024, and TSB-026")
   ],
@@ -2176,21 +2128,21 @@ function replaceLifecycleSliceEvidence(tokenId, {
 
 replaceLifecycleSliceEvidence("cold-wave", {
   unitId: "TLS-001", browserId: "BROWSER-025", priorEvidence: "STR-003 and TCI-014",
-  behavior: "Explicit ongoing-only suppression without source mutation or revival",
-  unitAssertions: ["Explicit isOngoingEffect records are suppressed.", "Duration-only records remain active.", "Follow Me consumption is suppression-aware.", "Naturally expired sources are not revived."],
-  browserAssertions: ["Suppressed and unaffected records render distinctly.", "Refresh preserves suppression.", "Gym-end expiration restores only surviving source behavior.", "Causal undo removes only Cold Wave."]
+  behavior: "Single-Trainer Class/Perk suppression without changing resolved benefits",
+  unitAssertions: ["Chosen system is suppressed.", "Resolved effects remain active.", "Legacy ongoing relationships remain intact.", "Expired sources are not revived."],
+  browserAssertions: ["Chooser exposes Trainer and system.", "Refresh preserves suppression.", "Gym-end expiration ends suppression.", "Causal undo removes only Cold Wave."]
 });
 replaceLifecycleSliceEvidence("wicked-blow", {
   unitId: "TLS-002", browserId: "BROWSER-026", priorEvidence: "TCI-012 and TSB-022", teambuilder: true,
   behavior: "Exact Active-roster replacement with stable identity and coherent existing team references",
   unitAssertions: ["Stable roster ID is preserved.", "Only Active targets are legal.", "Unresolved mixed-tier branches fail closed.", "No new team membership is created."],
-  browserAssertions: ["Own and rival targets resolve.", "Current team, locked slot, and Teambuilder references update only when already linked.", "Refresh and duplicate completion are stable.", "Causal undo preserves later unrelated build fields."]
+  browserAssertions: ["An eligible rival target resolves through the server.", "Existing draft references retain exact identity and update species; historical completed-Battle targets remain immutable.", "Refresh and duplicate completion are stable.", "Server undo restores the original species and linked draft."]
 });
 replaceLifecycleSliceEvidence("teleport", {
-  unitId: "TLS-003", browserId: "BROWSER-027", priorEvidence: "STR-009, STR-011, and BROWSER-011",
-  behavior: "Exact root-Control delay, matching-phase return, and merged causal terminal undo",
+  unitId: "TLS-003", browserId: "BROWSER-011", priorEvidence: "STR-009, STR-011, and BROWSER-011",
+  behavior: "Exact root-Control delay, matching-phase return, and source-bounded undo",
   unitAssertions: ["Legal return resolves once.", "Gameplay illegality is no-effect without retargeting.", "System failure uses the refund path.", "Terminal retry is inert."],
-  browserAssertions: ["Both exact Tokens are consumed once.", "One delayed record and one return event survive refresh.", "Returned resolution merges with the original causal chain.", "Undo restores both Tokens without reopening the terminal event."]
+  browserAssertions: ["Both exact Tokens are consumed once.", "One delayed record and one return event survive refresh.", "The returned effect can be reversed and re-resolved without duplicating the delay.", "Returning resolution undo does not refund either original Token; independent cross-Gym whole-use refund is rejected."]
 });
 replaceLifecycleSliceEvidence("reroll-token", {
   unitId: "TLS-004", browserId: "BROWSER-028",
@@ -2202,51 +2154,28 @@ replaceLifecycleSliceEvidence("honey-token", {
   unitId: "TLS-005", browserId: "BROWSER-029", priorEvidence: "SEB-004",
   behavior: "Fresh nonrecursive acquisition-ready copy of one exact finalized Encounter result",
   unitAssertions: ["Species, form, tier, level, and intrinsic properties are preserved.", "Ownership and terminal state are not copied.", "The copied identity is fresh.", "Recursive and stale sources fail closed."],
-  browserAssertions: ["Two exact finalized choices render.", "The selected source remains unchanged through refresh.", "The copy completes normal acquisition.", "Causal undo removes only the copy and acquired roster record while restoring exact Honey."]
+  browserAssertions: ["A finalized current encounter is copied using the production command.", "The selected source remains unchanged through refresh.", "The new roster copy retains current form without copying development.", "Causal undo removes only the copy and acquired roster record while restoring exact Honey."]
 });
 replaceLifecycleSliceEvidence("purge-curse", {
-  unitId: "TLS-006", browserId: "BROWSER-030", priorEvidence: "STR-007 and STR-010",
+  unitId: "TLS-006", browserId: "REF-B5-PURGE", priorEvidence: "STR-007 and STR-010",
   behavior: "Non-respondable immutable brought-snapshot release at the post-payout checkpoint",
   unitAssertions: ["Exact snapshot roster IDs release atomically.", "Same-species nonmembers remain.", "Missing members fail atomically.", "Duplicate payout completion is inert."],
-  browserAssertions: ["No response or Trade window opens.", "Refresh preserves the immutable marker and snapshot.", "Only exact snapshot members release after payout.", "Causal undo restores released records and exact Purge while preserving later unrelated edits."]
+  browserAssertions: ["No response or Trade window opens.", "Refresh preserves the immutable marker and snapshot.", "Only exact snapshot members release after payout.", "Host boundary undo restores released records and reverses the dependent payout."]
 });
 
+// Current production scenarios omitted from the old completion-slice inventory.
+for(const [tokenId,testId,name] of [['rare-candy','REF-SNATCH-BROWSER','Server-owned Rare Candy and Snatch recipient'],['common-candy','REF-COMMON-BROWSER','Common Candy penalty and Substitute'],['surging-strikes','REF-B3-SURGING','Surging Strikes owner choices and two-target resolution']]) {
+ tokens.push({tokenId,requirements:[requirement('Production resolution, reload and effect-specific interactions','Covered',testId)],scenarios:[scenario({id:tokenId.toUpperCase()+'-PRODUCTION',name,coverage:'Covered',level:'Browser',testFile:'scripts/test-token-browser.js',testId,setup:'Effect-specific isolated linked production fixture.',action:'Use the canonical declaration and response/choice commands, then reload.',expected:'Authoritative exact-target results survive reload.',assertions:['Effect-specific targets and ownership are checked.','The command result survives backend reload.'],flags:{reload:true},gaps:'This entry maps existing executable evidence; it does not certify all combinations or promote the Token contract status.'})]});
+}
+
+tokens.push({tokenId:'foresight-curse',requirements:[requirement('Five-target production declaration and private server result','Covered','REF-B5-FORESIGHT')],scenarios:[scenario({id:'FORESIGHT-PRODUCTION',name:'Five exact targets and private delivery',coverage:'Covered',level:'Browser',testFile:'scripts/test-token-browser.js',testId:'REF-B5-FORESIGHT',setup:'Linked production five-target fixture.',action:'Declare, resolve and inspect authorized delivery.',expected:'Server-owned exact targets and private root; public state does not expose private sets.',assertions:['Five exact targets are selected.','Server resolution and private root are asserted.'],flags:{reload:true},gaps:'See B5 and final handoff for private delivery, Substitute, revision and undo suites.'})]});
+
 const revisionWatchlist = Object.freeze([
-  {
-    tokenId: "cold-wave",
-    behavior: "Suppress all Ongoing Activated Effects table-wide until Gym end without removing or reviving records.",
-    coverage: "Covered",
-    evidence: "TLS-001, TCI-014, BROWSER-025, and TSB-027",
-    currentGap: "None within the explicit isOngoingEffect classification boundary; future ongoing-effect consumers must continue using the suppression-aware lookup."
-  },
-  {
-    tokenId: "counterspell",
-    behavior: "Restore the user's exact negated Token and place that exact inventory record on a two-Gym phase-anchored cooldown.",
-    coverage: "Manual Only",
-    evidence: "TIR-003, TIR-004, and BROWSER-008 cover the implemented lifecycle",
-    currentGap: "Normal five-client simultaneous priority remains manual validation."
-  },
-  {
-    tokenId: "seven-tools",
-    behavior: "Negate one just-activated Protection Token and create one same-Gym temporary copy for the responder.",
-    coverage: "Manual Only",
-    evidence: "TIR-001, TIR-002, TCF-019, and BROWSER-008 cover the implemented lifecycle",
-    currentGap: "Normal five-client simultaneous priority remains manual validation."
-  },
-  {
-    tokenId: "smokescreen",
-    behavior: "Spin every player exactly once; the original player's target remains, while another landed player may replace one chosen target with one legal corresponding target.",
-    coverage: "Partially Covered",
-    evidence: "STR-001, STR-002, and TCF-020",
-    currentGap: "Pure wheel/replacement semantics and production guided wiring are covered; destructive browser refresh, History undo, and five-player execution remain unverified."
-  },
-  {
-    tokenId: "foresight-curse",
-    behavior: "Reveal only matching brought-set moves to the Foresight user as private information, never through shared state, Live Referee, or History.",
-    coverage: "Not Covered",
-    evidence: "TCF-018, TCF-022, and SEB-008 prove fail-closed activation and recursive shared-payload stripping",
-    currentGap: "Authenticated player-scoped delivery, authorized refresh, private rendering, six-target production resolution, and revocation are not implemented, so gameplay activation remains blocked."
-  }
+ {tokenId:'cold-wave',behavior:'Suppress selected Class instance or Perks; replacing Class ends its suppression.',coverage:'Partially Covered',evidence:'BROWSER-025; B7.5 restored Trainer-root flow; TOKEN_B2_STATUS.md',currentGap:'Current sources accepted. Future Class/Perk executors must integrate suppression in their own migrations.'},
+ {tokenId:'counterspell',behavior:'Restore exact negated Token on a one-Gym cooldown; original remains negated.',coverage:'Covered',evidence:'BROWSER-008-COUNTER; TOKEN_B1_STATUS.md',currentGap:'No current-source blocker; retain normal identity and priority guards for future response producers.'},
+ {tokenId:'seven-tools',behavior:'Brick Break negates a legal Protection response and grants its temporary canonical copy.',coverage:'Covered',evidence:'BROWSER-008; TOKEN_B1_STATUS.md',currentGap:'No current-source blocker; historical seven-tools identifier is not a separate current Token.'},
+ {tokenId:'smokescreen',behavior:'One server-owned roll and legal corresponding target; resolution does not open a fresh response window.',coverage:'Partially Covered',evidence:'STR-001, STR-002; REF-SMOKESCREEN production cases; TOKEN_B1_STATUS.md',currentGap:'Current sources accepted; future redirectable sources must supply their legal target adapter.'},
+ {tokenId:'foresight-curse',behavior:'Five exact targets; privately reveal complete brought sets, respecting Substitute and Parting Shot.',coverage:'Covered',evidence:'REF-B5-FORESIGHT and private-delivery suites; TOKEN_B5_STATUS.md; TOKEN_IMPLEMENTATION_FINAL_HANDOFF.md',currentGap:'No current-source blocker. Future brought-set sources must retain private delivery and exact-target eligibility.'}
 ]);
 
 module.exports = Object.freeze({ COVERAGE_REVISION, tokens, revisionWatchlist });

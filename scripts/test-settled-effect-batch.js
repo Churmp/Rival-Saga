@@ -59,7 +59,7 @@ function stateFixture() {
   };
 }
 
-test("[SEB-001] Haze requires two names and applies species-wide with exact-instance protection", () => {
+test("[SEB-001] Haze affects both selected species while Substitute protects its exact copy", () => {
   const state = stateFixture();
   state.pokemonRecords.find((entry) => entry.id === "gold-a").effectBuffs.push({ id: "buff-1", status: "active", label: "Test Buff" });
   const sameName = effects.resolveHazeCurse(state, {
@@ -83,6 +83,7 @@ test("[SEB-001] Haze requires two names and applies species-wide with exact-inst
   assert.deepEqual(new Set(resolved.resultData.affectedRosterInstanceIds), new Set(["gold-a", "red-a", "red-b", "blue-a"]));
   assert.deepEqual(resolved.resultData.excludedRosterInstanceIds, ["gold-b"]);
   assert.deepEqual(resolved.resultData.consumedStatusIds, [substitute.status.id]);
+  assert.equal(substitute.status.status, "consumed");
   assert.deepEqual(state.pokemonRecords.find((entry) => entry.id === "gold-a").effectBuffs, [{ id: "buff-1", status: "active", label: "Test Buff" }]);
   assert.equal(resolved.statuses.every((status) => status.payload.negateBuffs === true && status.durationGyms === 2), true);
   const appSource = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
@@ -164,35 +165,21 @@ test("[SEB-003] Knock Off destroys exact Item/TM records and only final TM loss 
   assert.equal(state.players.find((entry) => entry.id === "red").inventory.some((entry) => entry.id === "tm-2"), true);
 });
 
-test("[SEB-004] Honey creates an acquisition-ready identity without copying owner or transient result state", () => {
-  const state = stateFixture();
-  state.randomPokemonSessions.push({
-    id: "encounter-result-1", sourceType: "encounter", status: "confirmed", series: "Hoenn", gym: 3,
-    ownerPlayerId: "red", playerId: "red", resultOwnerPlayerId: "red", rosterPokemonId: "red-existing",
-    encounterSessionId: "encounter-1", resultDisplayName: "Glaceon", tierId: "great-elite", level: 88,
-    rerollHistory: ["Eevee"], modifiers: ["boost"], tokenId: "reroll-1", heldItemId: "item-x",
-    resultMetadata: { form: "standard", ownerPlayerId: "red", note: "private bonus", intrinsicRolledProperties: { shiny: true } }
-  });
-  const copied = effects.resolveHoneyEncounterCopy(state, {
-    sourceEffectId: "honey-1", sourceRandomPokemonSessionId: "encounter-result-1", ownerPlayerId: "gold"
-  }, options());
-  assert.equal(copied.result, "resolved");
-  assert.notEqual(copied.randomSession.id, "encounter-result-1");
-  assert.equal(copied.randomSession.ownerPlayerId, "gold");
-  assert.equal(copied.randomSession.resultDisplayName, "Glaceon");
-  assert.equal(copied.randomSession.tierId, "great-elite");
-  assert.equal(copied.randomSession.level, 88);
-  assert.equal(copied.randomSession.rerollable, false);
-  assert.deepEqual(copied.randomSession.intrinsicRolledProperties, { shiny: true });
-  ["rosterPokemonId", "rerollHistory", "modifiers", "tokenId", "heldItemId"].forEach((key) => assert.equal(Object.hasOwn(copied.randomSession, key), false));
-  assert.deepEqual(copied.randomSession.resultMetadata, {
-    speciesId: "", speciesName: "Glaceon", form: "standard", intrinsicRolledProperties: { shiny: true }
-  });
-  const duplicate = effects.resolveHoneyEncounterCopy(state, {
-    sourceEffectId: "honey-1", sourceRandomPokemonSessionId: "encounter-result-1", ownerPlayerId: "gold"
-  }, options());
-  assert.equal(duplicate.duplicateResolution, true);
-  assert.equal(state.randomPokemonSessions.length, 2);
+test("[SEB-004] Honey acquires a clean current-form copy through its authoritative source command", () => {
+  const game = require('./route-encounter-test-fixture.js').fixture();
+  const original = game.state.pokemonRecords[1];
+  original.name = 'Glaceon'; original.currentSpecies = 'Glaceon'; original.buffs = ['Dream Ball'];
+  const command = { command: 'honey', playerId: 'a', tokenId: 'honey', targetId: 'b', requestId: 'copy', expectedVersion: 1 };
+  const commands = require('../route-encounter-commands.js');
+  const result = commands.execute(game, 'actor', command, 'now');
+  assert.equal(result.ok, true, result.error);
+  const copy = result.game.state.pokemonRecords.find(p => p.id !== 'a' && p.id !== 'b');
+  assert.ok(copy); assert.equal(copy.name, 'Glaceon'); assert.equal(copy.trainerId, 'a');
+  assert.deepEqual(copy.effectBuffs, []); assert.deepEqual(copy.buffs || [], []);
+  assert.equal(copy.heldItem, undefined);
+  assert.deepEqual(result.game.state.pokemonRecords.find(p => p.id === 'b'), original);
+  const repeated = commands.execute(result.game, 'actor', command, 'later');
+  assert.equal(repeated.duplicate, true); assert.deepEqual(repeated.game, result.game);
 });
 
 test("[SEB-005] Follow Me creates idempotent real inventory copies without virtual recursion", () => {
@@ -236,25 +223,21 @@ test("[SEB-006] Ditto copy records are canonical, idempotent, non-activating, an
   assert.equal(state.players[0].inventory.length, 0);
 });
 
-test("[SEB-007] After You publishes an explicit per-Protection fail-closed matrix", () => {
+test("[SEB-007] retired After You cannot activate despite retained historical copy metadata", () => {
   const matrix = contract.afterYouProtectionInteractionMatrix;
-  const expected = contract.list.filter((definition) => definition.family === "Protection").map((definition) => definition.id);
-  expected.forEach((id) => assert.ok(matrix[id], `${id} must be classified`));
-  assert.deepEqual(Object.keys(matrix).sort(), expected.sort());
   assert.equal(matrix.immunity.supported, true);
   assert.equal(matrix.immunity.negatesOriginal, true);
   assert.equal(matrix.safeguard.supported, true);
   assert.equal(matrix.substitute.supported, false);
   assert.equal(matrix["seven-tools"].supported, false);
   assert.equal(matrix["after-you"].supported, false);
-  assert.equal(contract.activationUsabilityFor("after-you").ok, true);
-  const appSource = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-  assert.match(appSource, /function applyAfterYouCopiedActivation/);
-  assert.match(appSource, /Copied Immunity negated the original/);
-  assert.match(appSource, /isVirtualActivation: true/);
+  const gate = contract.activationUsabilityFor("after-you");
+  assert.equal(gate.ok, false);
+  assert.equal(gate.mayConsume, false);
+  assert.ok(gate.reason);
 });
 
-test("[SEB-008] Foresight remains blocked and shared delivery strips private records", () => {
+test("[SEB-008] Foresight is enabled and shared delivery strips private records", () => {
   const state = stateFixture();
   state.pokemonRecords = [
     pokemon("foresight-1", "gold", "Abra"),
@@ -266,16 +249,14 @@ test("[SEB-008] Foresight remains blocked and shared delivery strips private rec
   ];
   const marked = effects.resolveForesightCurse(state, {
     sourceEffectId: "foresight-1", actorPlayerId: "gold",
-    targetPokemonIds: state.pokemonRecords.map((entry) => entry.id)
+    targetPokemonIds: state.pokemonRecords.slice(0, 5).map((entry) => entry.id)
   }, options());
   assert.equal(marked.result, "resolved");
   assert.equal(marked.record.authorizedPlayerId, "gold");
-  assert.deepEqual(marked.record.privatePayload.matchingMoveSets, []);
+  assert.deepEqual(marked.record.privatePayload.submittedSets, []);
   assert.equal(JSON.stringify(marked.resultData).includes("moves"), false);
   const shared = sanitizeSharedGamePayloadForDelivery({ state });
   assert.equal(Object.hasOwn(shared.state, "privateEffectRecords"), false);
-  assert.equal(contract.activationUsabilityFor("foresight-curse").ok, false);
-  const serverSource = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
-  assert.match(serverSource, /sharedPayloadKey\(key\) === "privateeffectrecords"/);
-  assert.match(serverSource, /sanitizeSharedGamePayloadForDelivery/);
+  assert.equal(contract.activationUsabilityFor("foresight-curse").ok, true);
+  assert.doesNotMatch(JSON.stringify(shared), /submittedSets|authorizedPlayerId|selectedRosterInstanceIds/);
 });

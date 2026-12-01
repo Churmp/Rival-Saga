@@ -8,6 +8,14 @@ const test = require("node:test");
 
 const lifecycle = require("../interaction-situation-lifecycle.js");
 
+test("terminal or negated response priority never restores a stale waiting Trainer", () => {
+  const activity = { status: "resolved", promptPriority: { child: { promptId: "child", complete: false, currentPriorityPlayerId: "gold" } } };
+  assert.equal(lifecycle.normalizeSituation(activity).actingPlayerId, "");
+  activity.status = "open";
+  activity.promptResolutions = { child: { status: "negated" } };
+  assert.equal(lifecycle.normalizeSituation(activity).actingPlayerId, "");
+});
+
 function responsePriority(currentPriorityPlayerId = "gold") {
   return {
     "event:arena": {

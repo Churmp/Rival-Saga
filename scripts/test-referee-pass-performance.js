@@ -1,0 +1,45 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {fingerprint}=require('../referee-state-fingerprint'),undo=require('../referee-resolution-undo'),pass=require('../referee-pass-command'),priority=require('../referee-priority');
+const fixture=()=>require('./referee-response-fixture').undeclaredFixture();
+function nextPass(game,id){const a=game.state.interactionEvents[0],step=priority.currentInteractionPromptStep(a),copy=structuredClone(a),current=priority.ensureInteractionPromptPriority(copy,step,game.state);return pass.apply(game,{requestId:id,activityId:a.id,promptId:step.id,playerId:current.currentPriorityPlayerId,expectedVersion:game.version});}
+test('dependency fingerprint ignores key order but distinguishes stored values and rejects lossy inputs',()=>{
+ assert.equal(fingerprint({b:2,a:{x:[1,null]}}),fingerprint({a:{x:[1,null]},b:2}));
+ for(const [a,b] of [[{x:1},{x:'1'}],[[1,2],[2,1]],['\ud800','\ufffd'],['x'.repeat(2000),'x'.repeat(1999)+'y'],[{a:null},{}]])assert.notEqual(fingerprint(a),fingerprint(b));
+ for(const value of [undefined,{x:undefined},[undefined],new Array(1),-0,Infinity,new Date(),Object.create(null)])assert.throws(()=>fingerprint(value));
+});
+test('Pass appends to immutable history without cloning it, but isolates active state and rollback data',()=>{
+ const game=fixture();game.undoFoundation={decisions:[{id:'old',before:{text:'old history'}}],requests:[],receipts:[]};
+ const original=structuredClone(game);const result=nextPass(game,'one');assert.equal(result.ok,true);assert.deepEqual(game,original);
+ assert.notEqual(result.game.undoFoundation.decisions[0],game.undoFoundation.decisions[0]);
+ assert.equal(result.game.undoFoundation.decisions[0].before,game.undoFoundation.decisions[0].before);
+ result.game.undoFoundation.decisions[0].status='undone';assert.equal(game.undoFoundation.decisions[0].status,undefined);
+ const decision=result.game.undoFoundation.decisions.at(-1);assert.equal(decision.dependencyFormat,'pass-state-sha256-v1');assert.equal(decision.expected,undefined);
+ result.game.state.players[0].balance=123;assert.equal(game.state.players[0].balance,undefined);
+ result.game.state.interactionEvents[0].title='changed';assert.equal(decision.passActivityBefore.title,original.state.interactionEvents[0].title);
+ assert.deepEqual(game,original);
+});
+test('compact and legacy Pass undo enforce the same dependencies and recover in reverse order after reload',()=>{
+ const game=fixture(),one=nextPass(game,'one').game;
+ const compact=one.undoFoundation.decisions.at(-1),legacy=undo.capture(game,one,one.state.log[0]);
+ for(const mutate of [g=>{},g=>g.state.players[0].balance=10,g=>g.state.pokemonRecords[0].trainerId='c',g=>g.state.extra=true,g=>g.state.interactionEvents[0].responses.push({id:'other'}),g=>g.state.activeTab='shop',g=>g.state.log.unshift({id:'extra'})]){
+  const current=structuredClone(one);mutate(current);assert.equal(Boolean(undo.reason(current,compact)),Boolean(undo.reason(current,legacy)));
+ }
+ const two=nextPass(one,'two').game;assert.notEqual(undo.reason(two,compact),'');
+ const restored=JSON.parse(JSON.stringify(two)),second=restored.undoFoundation.decisions.at(-1);
+ assert.equal(undo.reason(restored,second),'');undo.reverse(restored,second);assert.equal(undo.reason(restored,compact),'');undo.reverse(restored,compact);
+ assert.deepEqual(restored.state.interactionEvents,game.state.interactionEvents);
+ // A pre-upgrade decision remains valid after a new-format later Pass is undone.
+ one.undoFoundation.decisions[0]=legacy;const mixed=nextPass(one,'mixed').game;undo.reverse(mixed,mixed.undoFoundation.decisions.at(-1));assert.equal(undo.reason(mixed,legacy),'');undo.reverse(mixed,legacy);assert.deepEqual(mixed.state.interactionEvents,game.state.interactionEvents);
+});
+test('whole-use undo of compact passes refunds once and does not reintroduce passes',()=>{
+ const game=fixture(),one=nextPass(game,'one').game,two=nextPass(one,'two').game,decision=two.undoFoundation.decisions.at(-1);
+ assert.equal(undo.wholeUseReason(two,decision),'');undo.reverse(two,decision,{wholeUse:true});
+ const activity=two.state.interactionEvents[0];assert.equal(activity.responses.length,0);assert.equal(activity.resolution,'canceledRefunded');
+ assert.equal(two.state.players[0].inventory.filter(item=>item.id==='item-root').length,1);assert.notEqual(undo.wholeUseReason(two,decision),'');
+});
+test('Taunt child exception and non-JSON dependency states retain legacy capture',()=>{
+ const game=fixture(),next=nextPass(game,'one').game;next.state.interactionEvents.push({id:'child',payload:{tauntParentId:'root'}});
+ assert.equal(undo.capturePass(game,next,next.state.log[0]).dependencyFormat,undefined);
+ const other=fixture(),result=nextPass(other,'two').game;result.state.nonJson=undefined;assert.equal(undo.capturePass(other,result,result.state.log[0]).dependencyFormat,undefined);
+});

@@ -331,9 +331,9 @@ test("[TRS-009] Wicked Blow names the exact owner, old species, replacement, and
         previousLocation: "Active",
         newLocation: "Active",
         tierCalculation: {
-          finalEvolutionTier: "Great Elite",
+          currentTier: "Great",
           replacementTier: "Poke",
-          orderedStepsBelow: 3
+          orderedStepsBelow: 2
         }
       }]
     }
@@ -341,10 +341,10 @@ test("[TRS-009] Wicked Blow names the exact owner, old species, replacement, and
   const announcement = results.announcementForResult(summary, state);
   assert.equal(announcement.title, "Steevee used Wicked Blow on Gold's Garchomp.");
   assert.match(announcement.detail, /exact Garchomp roster instance became Barbaracle/);
-  assert.match(announcement.detail, /Great Elite moved three ordered Battle Tier steps down to Poke/);
+  assert.match(announcement.detail, /Great moved 2 ordered Battle Tier steps down to Poke/);
   assert.equal(announcement.cards.find((card) => card.label === "Original").value, "Garchomp");
   assert.equal(announcement.cards.find((card) => card.label === "Replacement").value, "Barbaracle");
-  assert.equal(announcement.cards.find((card) => card.label === "Tier Roll").value, "Great Elite -> Poke");
+  assert.equal(announcement.cards.find((card) => card.label === "Tier Roll").value, "Great -> Poke");
   assert.equal(summary.operations[0].targetObjectId, "gold-garchomp-2");
 });
 

@@ -452,9 +452,10 @@ test("[TSB-018] application wiring contains low-level guards and revision-bound 
   assert.match(source, /await fetchAuthoritativeGameState\(\)/);
 });
 
-test("[TSB-019] real controller mutations discard cleanly and commit to authoritative state exactly once", async () => {
+test("[TSB-019] migrated controller mutations discard cleanly and cannot bypass server authority through sandbox commits", async () => {
   const gameId = "sandbox-controller-commit";
   const baselineState = controlStateFixture("sandbox-controller-baseline");
+  baselineState.perkSystem = {};
   const seeded = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -561,43 +562,30 @@ test("[TSB-019] real controller mutations discard cleanly and commit to authorit
       state: commit.state
     })
   });
-  assert.equal(committedResponse.status, 200);
-  assert.equal((await committedResponse.json()).version, 2);
-  commitManager.completeCommit();
-
-  const after = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`).then((response) => response.json());
-  assert.equal(after.version, 2);
-  assert.equal(after.state.lingeringStatuses.filter((status) => status.type === "restrict" && status.status === "active").length, 1);
-  assert.equal(after.state.tokenConsumptions.filter((entry) => entry.tokenName === "Restrict").length, 1);
-  assert.equal(after.state.tokenActivations.filter((entry) => entry.tokenName === "Restrict").length, 1);
-  assert.equal(after.state.testingTools.freeMode, false);
-  assert.equal(after.state.testingTools.activeScenario, null);
-  assert.equal(after.state.globalPokemonRules.garchomp.sourceStatusId, after.state.lingeringStatuses.find((status) => status.type === "restrict").id);
-
-  const duplicate = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      expectedVersion: 1,
-      sandboxSessionId: "sandbox-controller-commit-session",
-      commitType: "token-scenario",
-      state: commit.state
-    })
+  assert.equal(committedResponse.status, 409);
+  const rejection = await committedResponse.json();
+  assert.match(rejection.error, /Token effects and inventory must change through server commands/);
+  commitManager.commitFailed(rejection.error);
+  assert.equal(commitManager.isActive(), true, "Rejected commits preserve the sandbox for review/discard");
+  assert.equal(commitManager.info().status, "active");
+  const retry = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`, {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: commit.expectedRevision, sandboxSessionId: commit.sessionId,
+      commitType: "token-scenario", state: commit.state })
   });
-  const duplicatePayload = await duplicate.json();
-  assert.equal(duplicate.status, 200);
-  assert.equal(duplicatePayload.alreadyCommitted, true);
-  assert.equal(duplicatePayload.version, 2);
-  const finalAuthoritative = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`).then((response) => response.json());
-  assert.equal(finalAuthoritative.version, 2);
-  assert.equal(finalAuthoritative.state.lingeringStatuses.filter((status) => status.type === "restrict").length, 1);
-  assert.equal(finalAuthoritative.state.tokenConsumptions.filter((entry) => entry.tokenName === "Restrict").length, 1);
-  assert.equal(finalAuthoritative.state.tokenActivations.filter((entry) => entry.tokenName === "Restrict").length, 1);
+  assert.equal(retry.status, 409, "Retries cannot bypass server-owned Token handling");
+  const final = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`).then(response => response.json());
+  assert.equal(final.version, authoritativeDuringDiscard.version);
+  assert.deepEqual(final.state, authoritativeDuringDiscard.state, "No inventory, roster, ledger or effect change may escape the sandbox");
+  assert.deepEqual(final.sandboxCommits || [], authoritativeDuringDiscard.sandboxCommits || [], "No successful commit receipt is created");
+  assert.deepEqual(commitManager.discard({ authoritativeState: final.state }).state, authoritativeDuringDiscard.state);
+  assert.equal(commitManager.isActive(), false);
 });
 
-test("[TSB-020] Arena Trap team ownership discards exactly and commits once without duplication", async () => {
+test("[TSB-020] Arena Trap sandbox discards exactly and cannot bypass server ownership", async () => {
   const gameId = "sandbox-arena-team-ownership";
   const baselineState = controlStateFixture("sandbox-arena-baseline");
+  baselineState.perkSystem = {};
   const seeded = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -685,40 +673,26 @@ test("[TSB-020] Arena Trap team ownership discards exactly and commits once with
       state: commit.state
     })
   });
-  assert.equal(committedResponse.status, 200);
-  assert.equal((await committedResponse.json()).version, 2);
-  commitManager.completeCommit();
-
-  const duplicate = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      expectedVersion: 1,
-      sandboxSessionId: "sandbox-arena-commit",
-      commitType: "token-scenario",
-      state: commit.state
-    })
+  assert.equal(committedResponse.status, 409);
+  const rejection = await committedResponse.json();
+  assert.match(rejection.error, /Arena Trap.*server commands/);
+  commitManager.commitFailed(rejection.error);
+  assert.equal(commitManager.isActive(), true);
+  const retry = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`, {
+    method: 'PUT', headers: {'content-type':'application/json'},
+    body: JSON.stringify({expectedVersion:commit.expectedRevision,sandboxSessionId:commit.sessionId,commitType:'token-scenario',state:commit.state})
   });
-  const duplicatePayload = await duplicate.json();
-  assert.equal(duplicate.status, 200);
-  assert.equal(duplicatePayload.alreadyCommitted, true);
-  assert.equal(duplicatePayload.version, 2);
-
-  const finalState = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`).then((response) => response.json());
-  const arenaStatuses = finalState.state.lingeringStatuses.filter((status) => status.type === "arena-trap" && status.status === "active");
-  const selectedSlots = finalState.state.teambuilder.buildsByPlayerId.red[0].slots.filter((slot) => slot.pokemonRecordId === "red-garchomp");
-  const selectedTeamMembers = finalState.state.battleTeams["Kanto:G1"].red.selected.filter((id) => id === "red-garchomp");
-  assert.equal(arenaStatuses.length, 1);
-  assert.equal(arenaStatuses[0].payload.teamSlotLock, true);
-  assert.equal(selectedSlots.length, 1);
-  assert.equal(selectedTeamMembers.length, 1);
-  assert.equal(finalState.state.tokenConsumptions.filter((entry) => entry.tokenName === "Arena Trap").length, 1);
-  assert.equal(finalState.state.tokenActivations.filter((entry) => entry.tokenName === "Arena Trap").length, 1);
+  assert.equal(retry.status,409);
+  const finalState = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`).then(response=>response.json());
+  assert.equal(finalState.version,authoritative.version);
+  assert.deepEqual(finalState.state,authoritative.state);
+  assert.deepEqual(commitManager.discard({authoritativeState:finalState.state}).state,authoritative.state);
 });
 
-test("[TSB-021] Incinerate and Steal operations discard exactly and commit once without duplication", async () => {
+test("[TSB-021] mixed Incinerate and Steal sandbox commits reject atomically and discard exactly", async () => {
   const gameId = "sandbox-control-operations";
   const baselineState = controlStateFixture("sandbox-control-operations-baseline");
+  baselineState.perkSystem = {};
   baselineState.battleTeams = {
     "Kanto:G1": {
       red: { selected: ["red-lucario", "red-garchomp"], badgeBoosts: [1, 0], locked: false }
@@ -832,36 +806,29 @@ test("[TSB-021] Incinerate and Steal operations discard exactly and commit once 
       state: commit.state
     })
   });
-  assert.equal(committedResponse.status, 200);
-  assert.equal((await committedResponse.json()).version, 2);
-  commitManager.completeCommit();
-
-  const duplicate = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      expectedVersion: 1,
-      sandboxSessionId: "sandbox-operations-commit",
-      commitType: "token-scenario",
-      state: commit.state
-    })
+  assert.equal(committedResponse.status, 409);
+  const rejection = await committedResponse.json();
+  assert.match(rejection.error, /Token effects and inventory must change through server commands/);
+  commitManager.commitFailed(rejection.error);
+  assert.equal(commitManager.isActive(), true, "Rejected commits preserve the sandbox for review/discard");
+  assert.equal(commitManager.info().status, "active");
+  const retry = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`, {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: commit.expectedRevision, sandboxSessionId: commit.sessionId,
+      commitType: "token-scenario", state: commit.state })
   });
-  const duplicatePayload = await duplicate.json();
-  assert.equal(duplicate.status, 200);
-  assert.equal(duplicatePayload.alreadyCommitted, true);
-  assert.equal(duplicatePayload.version, 2);
-
-  const finalState = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`).then((response) => response.json());
-  assert.equal(finalState.version, 2);
-  assert.equal(finalState.state.effectOperations.filter((operation) => operation.operationType === "destroyInventoryResource").length, 2);
-  assert.equal(finalState.state.effectOperations.filter((operation) => operation.operationType === "transferPokemonOwnership").length, 1);
-  assert.equal(finalState.state.pokemonRecords.find((pokemon) => pokemon.id === "red-lucario").trainerId, "steevee");
-  assert.equal(finalState.state.players.find((player) => player.id === "gold").inventory.some((item) => item.id === "gold-leftovers"), false);
-  assert.equal(finalState.state.tokenConsumptions.filter((entry) => ["Incinerate", "Steal"].includes(entry.tokenName)).length, 2);
+  assert.equal(retry.status, 409, "Retries cannot bypass server-owned Token handling");
+  const final = await fetch(`${serverBaseUrl}/api/games/${gameId}/state`).then(response => response.json());
+  assert.equal(final.version, authoritative.version);
+  assert.deepEqual(final.state, authoritative.state, "No inventory, roster, ledger or effect change may escape the sandbox");
+  assert.deepEqual(final.sandboxCommits || [], authoritative.sandboxCommits || [], "No successful commit receipt is created");
+  assert.deepEqual(commitManager.discard({ authoritativeState: final.state }).state, authoritative.state);
+  assert.equal(commitManager.isActive(), false);
 });
 
 test("[TSB-022] Wicked Blow resolves only in the sandbox clone and discard restores the exact Active Roster instance", () => {
   const baseline = controlStateFixture("sandbox-wicked-baseline");
+  require('../token-control-effects.js').createImmutableBroughtSnapshot(baseline,{id:'brought',broughtByPlayer:{red:['red-garchomp-2']}},{series:'Kanto',gym:1});
   baseline.battleTeams = {};
   baseline.teambuilder = {
     ...baseline.teambuilder,
@@ -969,7 +936,7 @@ test("[TSB-023] standard Curse status and configured set remain isolated until a
   manager.setWorkingState(controller.getState());
   const candidate = prepareCommitCandidate({ workingState: controller.getState(), baselineState: baseline });
   assert.equal(candidate.lingeringStatuses.filter((status) => status.type === "curse-flame-orb" && status.status === "active").length, 1);
-  assert.equal(candidate.tokenConsumptions.filter((entry) => entry.tokenName === "Flame Curse").length, 1);
+  assert.equal(candidate.tokenConsumptions.filter((entry) => entry.tokenId === "steevee-flame-1" && entry.status === "consumed").length, 1);
   const discarded = manager.discard({ authoritativeState: structuredClone(baseline) });
   assert.equal(discarded.state.lingeringStatuses.length, 0);
   assert.equal(discarded.state.tokenConsumptions.length, 0);
@@ -1036,8 +1003,8 @@ test("[TSB-026] completion-slice statuses, buffs, grants, and protection remain 
     return resolution;
   };
   const restrict = resolve({ tokenId: "restrict-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-restrict-1", targetPokemonId: "red-garchomp", speciesName: "Garchomp" });
-  resolve({ tokenId: "extra-ban-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-extra-ban-1", targetPokemonId: "red-lucario" });
-  resolve({ tokenId: "unban-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-unban-1", targetPokemonId: "red-garchomp", speciesName: "Garchomp", selectedStatusId: restrict.resolution.status.id });
+  const ban = resolve({ tokenId: "extra-ban-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-extra-ban-1", targetPokemonId: "red-lucario" });
+  resolve({ tokenId: "unban-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-unban-1", targetPokemonId: "red-lucario", speciesName: "Lucario", selectedStatusId: ban.resolution.status.id });
   resolve({ tokenId: "clear-smog", actorPlayerId: "steevee", tokenInventoryId: "steevee-clear-1", targetPokemonId: "gold-garchomp" });
   resolve({ tokenId: "rage-candy-bar", actorPlayerId: "gold", tokenInventoryId: "gold-rage-1", targetPokemonId: "gold-garchomp" });
   const working = controller.getState();
@@ -1050,7 +1017,8 @@ test("[TSB-026] completion-slice statuses, buffs, grants, and protection remain 
 
   manager.setWorkingState(working);
   const candidate = prepareCommitCandidate({ workingState: working, baselineState: baseline });
-  assert.equal(candidate.lingeringStatuses.some((status) => status.type === "ban" && status.status === "active"), true);
+  assert.equal(candidate.lingeringStatuses.some((status) => status.type === "ban" && status.status === "removed"), true);
+  assert.equal(candidate.lingeringStatuses.some((status) => status.id === restrict.resolution.status.id && status.status === "active"), true);
   assert.equal(candidate.lingeringStatuses.some((status) => status.type === "unban-protection" && status.status === "active"), true);
   assert.equal(candidate.lingeringStatuses.some((status) => status.type === "rage-candy-enhancement" && status.status === "active"), true);
   assert.equal(candidate.lingeringStatuses.some((status) => status.type === "safeguard" && status.status === "active"), true);
@@ -1064,6 +1032,7 @@ test("[TSB-026] completion-slice statuses, buffs, grants, and protection remain 
 
 test("[TSB-027] lifecycle-slice delayed, suppression, evolution, and payout mutations commit idempotently and discard exactly", () => {
   const baseline = controlStateFixture("sandbox-lifecycle-slice");
+  require('../token-control-effects.js').createImmutableBroughtSnapshot(baseline,{id:'brought',broughtByPlayer:{red:['red-garchomp-2']}},{series:'Kanto',gym:1});
   const steevee = baseline.players.find((player) => player.id === "steevee");
   steevee.inventory.push(
     { id: "sandbox-cold-token", canonicalId: "cold-wave", name: "Cold Wave", type: "TOKEN" },
@@ -1087,9 +1056,12 @@ test("[TSB-027] lifecycle-slice delayed, suppression, evolution, and payout muta
     assert.equal(resolution.ok, true, resolution.reason);
     return resolution;
   };
-  resolve({ tokenId: "cold-wave", actorPlayerId: "steevee", tokenInventoryId: "sandbox-cold-token" });
+  resolve({ tokenId: "cold-wave", actorPlayerId: "steevee", tokenInventoryId: "sandbox-cold-token", targetPlayerId: "gold", choiceKind: "perks" });
   resolve({ tokenId: "wicked-blow", actorPlayerId: "steevee", tokenInventoryId: "steevee-wicked-1", targetPokemonId: "red-garchomp-2" });
+  controller.getState().phaseState = { "Kanto:G1": { currentPhase: "battle", battlePhase: { substep: "sabotage" } } };
   const purge = resolve({ tokenId: "purge-curse", actorPlayerId: "steevee", tokenInventoryId: "sandbox-purge-token", targetPlayerId: "red" });
+  assert.equal(purge.resolution.result, "resolved", purge.resolution.reason);
+  assert.ok(purge.resolution.status?.id, "Legal Sabotage declaration creates the post-payout marker");
   const working = controller.getState();
   const teleport = controlTokenEffects.scheduleTeleportDelayedEffect(working, {
     sourceResponseId: "sandbox-teleport-response", sourcePlayerId: "gold",

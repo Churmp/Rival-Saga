@@ -188,6 +188,21 @@ function routeFixture(marker) {
     { id: "red-route-reroll-1", name: "Reroll Token", type: "TOKEN", canonicalId: "reroll-token" },
     { id: "red-route-master-1", name: "Master Ball Token", type: "TOKEN", canonicalId: "master-ball-token" }
   );
+  if(marker==='LEGACY-ACCESS'){
+    state.currentPhase='action';
+    state.players=state.players.filter(p=>p.id==='gold');
+    state.players[0].inventory.push({id:'old-legacy-ticket',name:'Legacy Ticket',type:'TICKET'});
+    require('../provisional-declaration-runtime.js').actionGymState(state,{create:true}).turnOrderPlayerIds=['gold'];
+    const source=state.pokemonRecords.find(p=>p.trainerId==='gold');
+    state.pokemonRecords.push({...structuredClone(source),id:'legacy-box',status:'Active',rosterType:'Legacy'});
+  }
+  if(marker==='LEGACY-SERVICES'){
+    state.currentPhase='action';state.players=state.players.filter(p=>p.id==='gold');
+    state.players[0].inventory.push(...[1,2].map(n=>({id:'service-ticket-'+n,catalogId:'legacy-ticket',name:'Legacy Ticket',type:'TICKET'})));
+    require('../provisional-declaration-runtime.js').actionGymState(state,{create:true}).turnOrderPlayerIds=['gold'];
+    const source=state.pokemonRecords.find(p=>p.trainerId==='gold');
+    state.pokemonRecords.push({...structuredClone(source),id:'service-box',status:'Active',rosterType:'Legacy',legacyPool:'battle-box'}, {...structuredClone(source),id:'service-inactive',status:'Active',rosterType:'Legacy',legacyPool:'inactive'});
+  }
   state.v2 = {};
   return state;
 }
@@ -201,12 +216,46 @@ async function openRouteGame(marker) {
   });
   const payload = await created.json();
   if (!created.ok) throw new Error(`Could not create V2 Route test game: ${created.status}`);
-  await saveGame(server.baseUrl, gameId, routeFixture(marker), Number(payload.game?.version || 0));
+  const fixtureState = routeFixture(marker);
+  if(['ENCOUNTER-TOKENS','INFESTATION-CHOICE','INFESTATION-FLOW','DITTO-SERVER','CLASS-CHANGE','STORE-SERVER','CORNER-SERVER'].includes(marker))fixtureState.perkSystem={};
+  if(marker==='REROLL-RESPONSES'){
+    fixtureState.perkSystem={};
+    fixtureState.players=fixtureState.players.filter(p=>['gold','red'].includes(p.id));
+    fixtureState.players.find(p=>p.id==='red').inventory.push({id:'reroll-immunity',name:'Immunity',type:'TOKEN',tokenDefinitionId:'immunity'});
+    fixtureState.players.find(p=>p.id==='gold').inventory.push({id:'reroll-counter',name:'Counterspell',type:'TOKEN',tokenDefinitionId:'counterspell'});
+    require('../provisional-declaration-runtime').actionGymState(fixtureState,{create:true}).turnOrderPlayerIds=['gold','red'];
+  }
+  if(marker==='ROUTE-UNDO'||marker==='BALLS'||marker==='BALL-RECOVERY'){
+    for(const phase of Object.values(fixtureState.phaseState||{}))if(phase.battlePhase){phase.battlePhase.revisionWindows||=[];phase.battlePhase.revisionOperations||=[];}
+    fixtureState.perkSystem={};
+    fixtureState.players=fixtureState.players.filter(p=>p.id==='gold');
+    require('../provisional-declaration-runtime').actionGymState(fixtureState,{create:true}).turnOrderPlayerIds=['gold'];
+  }
+  await saveGame(server.baseUrl, gameId, fixtureState, Number(payload.game?.version || 0));
+  if (marker === 'PASS-BALL-QA') {
+    // Seed only this isolated test server: browser saves correctly cannot mint upgrades.
+    const file=path.join(server.dataDir,'games',gameId+'.json'),record=JSON.parse(fs.readFileSync(file,'utf8'));
+    record.state.temporaryVendingEffects=[{type:'upgrade',playerId:'gold',locationId:'routes',series:fixtureState.series,gym:fixtureState.gym,status:'active'}];
+    fs.writeFileSync(file,JSON.stringify(record));
+  }
+  if(marker==='INFESTATION-CHOICE'){
+    const file=path.join(server.dataDir,'games',gameId+'.json'),record=JSON.parse(fs.readFileSync(file,'utf8')),s=record.state;
+    s.currentPhase='action';s.players.find(p=>p.id==='red').inventory=[{id:'theft-leftovers',name:'Leftovers',type:'ITEM'},{id:'theft-scarf',name:'Choice Scarf',type:'ITEM'}];
+    const runtime=require('../infestation-runtime');runtime.establish(s,{sourceEffectId:'test-infestation-root',actorPlayerId:'gold',targetPlayerId:'red'},'now');
+    const routes={seriesId:s.series,revision:0,counters:{},routes:[{routeId:'route-1',routeNumber:1,residents:[],pendingEncounterOpportunities:[{opportunityId:'theft-op',playerId:'red',status:'pending'}],encounterResults:[],publicDiscoveryResidentIds:[],suppressions:[]}]};
+    let seed;for(let n=0;n<100;n++){if(runtime.draw(s,'red',[],String(n)).category==='item'){seed=String(n);break;}}
+    const drawn=require('../infestation-route').draw(s,routes,{opportunityId:'theft-op',ownedPokemon:[],seed},'now');
+    s.v2.routeEncounterBySeriesId={[s.series]:drawn.state};
+    fs.writeFileSync(file,JSON.stringify(record));
+  }
   await flushAndQuietCurrentPage();
+  await cdp.send('Storage.clearDataForOrigin',{origin:server.baseUrl,storageTypes:'local_storage'});
+  await cdp.send("Network.clearBrowserCookies");
   const loaded = cdp.once("Page.loadEventFired", 60000);
   await cdp.send("Page.navigate", { url: `${server.baseUrl}/?view=game&game=${encodeURIComponent(gameId)}&page=actionPhase` }, 60000);
   await loaded;
   await waitUntil(`typeof state !== "undefined" && typeof v2EnsureRouteSeriesState === "function" && state.marker === ${JSON.stringify(marker)}`, 60000);
+  await waitUntil('backendSync.hydrated && !backendSync.stateSaveInFlight', 60000);
   return gameId;
 }
 
@@ -220,6 +269,8 @@ async function flushAndQuietCurrentPage() {
     if (typeof storedStateSaveQueued !== "undefined") storedStateSaveQueued = false;
     if (typeof clientUiStateSaveQueued !== "undefined") clientUiStateSaveQueued = false;
     if (typeof backendSync === "object") {
+      backendSync.eventSource?.close();
+      backendSync.eventSource = null;
       if (backendSync.saveTimer) clearTimeout(backendSync.saveTimer);
       backendSync.saveTimer = null;
       backendSync.stateSaveInFlight = null;
@@ -314,9 +365,1042 @@ after(async () => {
   }
 });
 
+test("Continue leaves settled encounters and player sheet shows shared active structured buffs", async () => {
+  const gameId = await openRouteGame("V2-CONTINUE-BUFFS");
+  const result = await evaluate(`(() => {
+    state.activePlayerId = 'gold';
+    const committed = v2CommitRouteAction('gold', 1);
+    v2DrawRouteActionEncounter(committed.action.actionId, { actingPlayerId: 'gold' });
+    const pokemon = v2FinalizeRouteActionAcquisition(committed.action.actionId, { actingPlayerId: 'gold' });
+    Object.assign(v2RouteWorkspaceState(), { screen: 'result', activeActionId: committed.action.actionId, selectedRouteNumber: 1 });
+    render();
+    const button = els.actionLocationBoard.querySelector('[data-v2-route-continue]');
+    if (!button) throw Error('Missing Continue button');
+    button.click();
+    pokemon.effectBuffs = [
+      { id:'steam', type:'moveGrant', status:'active', duration:'permanent', label:'STAB Injection: Steam Eruption', mode:'specific-moves', moveNames:['Steam Eruption'], pokemonRecordId:pokemon.id },
+      { id:'level', type:'levelBonus', status:'active', duration:'permanent', label:'+3 Levels', amount:3 },
+      { id:'expired', type:'badgeReduction', status:'expired', label:'Expired Battle Ready', amount:1 }
+    ];
+    renderPokemonPanel(state.players.find(p=>p.id==='gold'));
+    const row = document.querySelector('.pokemon-row[data-pokemon-id="'+pokemon.id+'"]');
+    const same = teambuilderPokemonForSlot({pokemonRecordId:pokemon.id}, 'gold');
+    return { screen:v2RouteWorkspaceState().screen, row:row?.title, same:same===pokemon,
+      grants:teambuilderRuleContextForPokemon(same).effectBuffs.map(e=>e.id), pokemonId:pokemon.id };
+  })()`);
+  assert.equal(result.screen, 'root');
+  assert.equal(result.same, true);
+  assert.match(result.row, /STAB Injection: Steam Eruption/);
+  assert.match(result.row, /\+3 Levels/);
+  assert.doesNotMatch(result.row, /Expired Battle Ready/);
+  assert.ok(result.grants.includes('steam'));
+  await persistAndReload(gameId, 'V2-CONTINUE-BUFFS');
+  const labels = await evaluate(`withCurrentBreederBuffs(findPokemonRecord(${JSON.stringify(result.pokemonId)}))`);
+  assert.ok(labels.includes('STAB Injection: Steam Eruption'));
+});
+
+test("Department Store linked purchases persist and host undo restores visit allowance", async () => {
+  const gameId=await openRouteGame('STORE-SERVER');
+  const file=path.join(server.dataDir,'games',gameId+'.json'),record=JSON.parse(fs.readFileSync(file,'utf8'));
+  record.state.players=record.state.players.filter(p=>p.id==='gold');record.state.players[0].balance=100000;
+  require('../provisional-declaration-runtime').actionGymState(record.state,{create:true}).turnOrderPlayerIds=['gold'];
+  fs.writeFileSync(file,JSON.stringify(record));
+  await evaluate(`(async()=>{
+    window.alert=message=>{throw Error(message);};
+    state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+    state.players[0].balance=100000;
+    state.departmentStoreVisits=[];
+    await saveState({immediate:true,immediateBackend:true});
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'store-host',password:'store-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'store-host',requestId:'store-seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+    await startCurrentRuleLocation('department-store');
+    const offers=JSON.stringify(activeDepartmentStoreVisit('gold').tokenProducts);
+    const token=activeDepartmentStoreVisit('gold').tokenProducts[0];
+    const product=departmentStoreCatalog().find(p=>p.price>0);
+    await buyDepartmentStoreProduct(product.productKey);
+    await loadBackendState();
+    if(state.players[0].balance>=100000||activeDepartmentStoreVisit('gold').normalPurchases.length!==1)throw Error('Store purchase failed to persist');
+    const entry=state.log.find(e=>e.type==='department-store-transaction');
+    if(!entry)throw Error('Missing transaction log');
+    await sendUndoCommand('undo',entry.id);
+    await loadBackendState();
+    if(state.players[0].balance!==100000||activeDepartmentStoreVisit('gold').normalPurchases.length)throw Error('Store undo failed');
+    await buyDepartmentStoreToken(token.id);
+    await loadBackendState();
+    if(activeDepartmentStoreVisit('gold').tokenPurchases.length!==1)throw Error('Token Counter purchase did not persist');
+    const tokenEntry=state.log.find(e=>e.type==='department-store-transaction'&&!e.undone);
+    await sendUndoCommand('undo',tokenEntry.id);
+    await loadBackendState();
+    if(state.players[0].balance!==100000||activeDepartmentStoreVisit('gold').tokenPurchases?.length)throw Error('Token Counter undo failed');
+    const start=state.log.find(e=>e.undoData?.actionType==='undoDepartmentVisit'&&!e.undone);
+    await sendUndoCommand('undo',start.id);
+    await loadBackendState();
+    if(activeDepartmentStoreVisit('gold')||actionUsedByPlayer('gold'))throw Error('Visit Action not refunded');
+    await startCurrentRuleLocation('department-store');
+    if(JSON.stringify(activeDepartmentStoreVisit('gold').tokenProducts)!==offers)throw Error('Undo rerolled offers');
+    const openVisit=activeDepartmentStoreVisit('gold');
+    for(const change of [s=>{s.departmentStoreVisits.find(v=>v.id===openVisit.id).status='completed';},
+      s=>{const g=provisionalDeclarationRuntime.actionGymState(s);g.playerVisits.gold=[];},
+      s=>{const g=provisionalDeclarationRuntime.actionGymState(s);g.actionOperations.find(o=>o.linkedFeatureSessionId===openVisit.id).status='completed';}]) {
+      const forged=structuredClone(state);change(forged);
+      const response=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state:forged,expectedVersion:backendSync.version})});
+      if(response.status!==409)throw Error('Accepted forged store completion/spend: '+response.status);
+    }
+    await finishCurrentActionOperation();
+    await loadBackendState();
+    if(activeDepartmentStoreVisit('gold')||currentActionOperation())throw Error('Completion did not close the store');
+    if(actionUsedByPlayer('gold')!==1)throw Error('Completion refunded or doubled the Action');
+    await saveState({immediate:true,immediateBackend:true});
+  })()`);
+});
+
+test("Server Hunt bonus Actions survive visit completion and reload",async()=>{
+ await openRouteGame('HUNT-ACTIONS');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+  await startCurrentRuleLocation('gamecorner');
+  modernActionSession('gamecorner','gold').hunt={status:'playing',round:4,stage:'choice',offers:[{id:'action2',label:'+2 Actions this Gym',tokens:[]}],rewards:[],bonusActions:0,rolls:[]};
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'hunt-actions-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'hunt-actions-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+
+  await claimLegendaryHunt(0);await loadBackendState();
+  if(provisionalDeclarationRuntime.actionAllowance(state,'gold')!==5)throw Error('Server reward did not increase Action allowance');
+  if(v2ActionLedgerFor(v2EnsureActionPhase(state.series),'gold').available!==5)throw Error('Routes did not receive bonus Actions');
+  await finishCurrentActionOperation();await loadBackendState();
+  if(provisionalDeclarationRuntime.actionAllowance(state,'gold')!==5||actionRemainingForPlayer('gold')!==4)throw Error('Completion lost bonus Actions');
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  if(actionRemainingForPlayer('gold')!==4)throw Error('Reload lost bonus Actions');
+ })()`);
+});
+
+test("Legendary Hunt package persists and host undo removes the acquisition",async()=>{
+ await openRouteGame('HUNT-PACKAGE');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+  await startCurrentRuleLocation('gamecorner');
+  modernActionSession('gamecorner','gold').hunt={status:'playing',round:4,stage:'choice',offers:legendaryHuntReveal(4),rewards:[],bonusActions:0,rolls:[]};
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'hunt-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'hunt-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+
+  const before=state.pokemonRecords.length;
+  await claimLegendaryHunt(0);await loadBackendState();
+  const acquired=state.pokemonRecords.find(p=>p.source==='Legendary Hunt');
+  if(!acquired||state.pokemonRecords.length!==before+1)throw Error('Legendary package not persisted');
+  const claim=state.log.find(e=>e.undoData?.actionType==='undoLegendaryHunt'&&!e.undone);
+  await sendUndoCommand('undo',claim.id);await loadBackendState();
+  if(state.pokemonRecords.some(p=>p.id===acquired.id))throw Error('Legendary acquisition undo failed');
+ })()`);
+});
+
+test("Ranger linked permits and registration persist and undo",async()=>{
+ await openRouteGame('RANGER-SERVER');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'ranger-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'ranger-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  await startCurrentRuleLocation('ranger-base');await loadBackendState();
+  if(!modernActionSession('ranger-base','gold')?.serverOwned)throw Error('Corner credit missing');
+  await purchaseRangerPermit('tera');await loadBackendState();
+  await purchaseRangerReserve();await loadBackendState();
+  if(!currentRangerReserveRegistration('gold')||currentRangerPermits('gold','tera').length!==1)throw Error('Ranger purchases unavailable');
+  const adaptiveBalance=activePlayer().balance;
+  await purchaseAdaptiveLoadout();await loadBackendState();
+  if(!currentAdaptiveRegistration('gold')||activePlayer().balance!==adaptiveBalance-1500)throw Error('Adaptive purchase missing');
+  await saveState({immediate:true,immediateBackend:true});
+  for(let i=0;i<3;i++){const d=state.log.find(e=>e.undoData?.actionType==='undoRangerPurchase'&&!e.undone);await sendUndoCommand('undo',d.id);await loadBackendState();}
+  const option=rangerRentalPool()[0],collectionCount=state.pokemonRecords.length,balanceBefore=activePlayer().balance;
+  await purchaseRangerRental(option.id);await loadBackendState();
+  const rental=rangerRentalForPlayer('gold');
+  if(!rental||rental.pokemon.name!==option.name||state.pokemonRecords.length!==collectionCount||!battleRosterForPlayer('gold').some(p=>p.id===rental.pokemon.id))throw Error('Rental not connected to battle roster');
+  const rent=state.log.find(e=>e.undoData?.actionType==='undoRangerPurchase'&&!e.undone);
+  await sendUndoCommand('undo',rent.id);await loadBackendState();
+  if(rangerRentalForPlayer('gold')||activePlayer().balance!==balanceBefore)throw Error('Rental undo failed');
+  const visit=state.log.find(e=>e.undoData?.actionType==='undoRangerVisit'&&!e.undone);
+  await sendUndoCommand('undo',visit.id);await loadBackendState();
+  if(modernActionSession('ranger-base','gold')||actionVisitsForPlayer('gold').length)throw Error('Corner Action refund failed');
+  await startCurrentRuleLocation('ranger-base');await loadBackendState();
+  await finishCurrentActionOperation();await loadBackendState();
+  if(modernActionSession('ranger-base','gold')||currentActionOperation())throw Error('Corner completion failed');
+  await saveState({immediate:true,immediateBackend:true});
+ })()`);
+});
+
+test("Game Corner linked visit credit persists and host undo refunds the Action",async()=>{
+ await openRouteGame('CORNER-SERVER');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'corner-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'corner-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  await startCurrentRuleLocation('gamecorner');await loadBackendState();
+  if(!modernActionSession('gamecorner','gold')?.serverOwned||modernActionSession('gamecorner','gold').houseCredit!==2000)throw Error('Corner credit missing');
+  const balanceBefore=state.players[0].balance;
+  await startTokenRoulette();await loadBackendState();
+  if(state.players[0].balance!==balanceBefore-1000||!modernActionSession('gamecorner','gold').serverRoulette)throw Error('Roulette payment missing');
+  await spinTokenRoulette();await loadBackendState();
+  const rolled=modernActionSession('gamecorner','gold').roulette.spins[0].index;
+  const spin=state.log.find(e=>e.undoData?.actionType==='undoTokenRoulette'&&!e.undone);
+  await sendUndoCommand('undo',spin.id);await loadBackendState();
+  await spinTokenRoulette();await loadBackendState();
+  if(modernActionSession('gamecorner','gold').roulette.spins[0].index!==rolled)throw Error('Roulette rerolled after undo');
+  const pending=modernActionSession('gamecorner','gold').pending;
+  if(pending?.type==='roulette-choice'){await resolveTokenRouletteChoice(Array.from({length:pending.count},(_,i)=>i));await loadBackendState();}
+  for(let i=0;i<3;i++){const decision=state.log.find(e=>e.undoData?.actionType==='undoTokenRoulette'&&!e.undone);if(!decision)break;await sendUndoCommand('undo',decision.id);await loadBackendState();}
+  if(state.players[0].balance!==balanceBefore||modernActionSession('gamecorner','gold').roulette)throw Error('Roulette payment undo failed');
+  await startLegendaryHunt();await loadBackendState();
+  if(!modernActionSession('gamecorner','gold').serverHunt)throw Error('Hunt start missing');
+  await rollLegendaryHunt();await loadBackendState();
+  const huntResult=JSON.stringify(modernActionSession('gamecorner','gold').hunt);
+  let huntDecision=state.log.find(e=>e.undoData?.actionType==='undoLegendaryHunt'&&!e.undone);
+  await sendUndoCommand('undo',huntDecision.id);await loadBackendState();
+  await rollLegendaryHunt();await loadBackendState();
+  if(JSON.stringify(modernActionSession('gamecorner','gold').hunt)!==huntResult)throw Error('Hunt rerolled after undo');
+  for(let i=0;i<2;i++){huntDecision=state.log.find(e=>e.undoData?.actionType==='undoLegendaryHunt'&&!e.undone);await sendUndoCommand('undo',huntDecision.id);await loadBackendState();}
+  const visit=state.log.find(e=>e.undoData?.actionType==='undoGameCornerVisit'&&!e.undone);
+  await sendUndoCommand('undo',visit.id);await loadBackendState();
+  if(modernActionSession('gamecorner','gold')||actionVisitsForPlayer('gold').length)throw Error('Corner Action refund failed');
+  await startCurrentRuleLocation('gamecorner');await loadBackendState();
+  await finishCurrentActionOperation();await loadBackendState();
+  if(modernActionSession('gamecorner','gold')||currentActionOperation())throw Error('Corner completion failed');
+  await saveState({immediate:true,immediateBackend:true});
+ })()`);
+});
+
+test("Graveyard linked non-Curse resolution persists and undoes",async()=>{
+ await openRouteGame('GRAVEYARD-EFFECT');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  const pokemon=state.pokemonRecords.find(p=>p.trainerId==='gold');
+  await startCurrentRuleLocation('graveyard');
+  const session=modernActionSession('graveyard','gold');session.sacrificeLocked=true;session.destroyValue=6000;state.players[0].inventory.push({id:'removal-test',catalogId:'reroll-token',name:'Reroll',type:'TOKEN'});session.rites=[{id:'fixture-rite',status:'targets',choice:{family:'badge-hex',name:'Badge Hex',tier:3}}];
+  session.rites[0].status='awaiting-resolution';session.pendingEffectId='legacy-graveyard-pending';
+  state.interactionEvents.push({id:'legacy-graveyard-pending',sourceType:'graveyard',actorPlayerId:'gold',status:'open',payload:{kind:'rite',riteId:'fixture-rite',actionServiceSessionId:session.id}});
+  currentActionOperation().linkedPendingSituationId='legacy-graveyard-pending';
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'graveyard-effect-host',password:'graveyard-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'graveyard-effect-host',requestId:'graveyard-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  const pendingGym=ensureActionPhaseGymState();
+  const blocked=await backendFetch('/api/games/'+backendSync.gameId+'/action-destination-commits/'+pendingGym.destinationCommit.id+'/complete',{method:'POST',body:JSON.stringify({expectedVersion:backendSync.version,operationId:currentActionOperation().id})});
+  if(blocked.ok)throw Error('Pending Graveyard visit completed');
+  await sendGraveyardCommand('recover-pending');await loadBackendState();
+  if(modernActionSession('graveyard','gold').pendingEffectId||!interactionSituationLifecycle.isTerminal(state.interactionEvents.find(e=>e.id==='legacy-graveyard-pending')))throw Error('Recovery did not persist');
+  render();
+  if(v2SelectedActionDestination()!=='graveyard')throw Error('Graveyard command changed destination');
+  const playerButton=document.querySelector('[data-target-player="'+pokemon.trainerId+'"]');
+  if(!playerButton)throw Error('Missing Rite player selector');
+  playerButton.click();
+  const targetSelect=document.getElementById('draftGraveyardTargets');
+  const choices=[...targetSelect.nextElementSibling.querySelectorAll('.action-choice-card')];
+  if(!choices.some(button=>!button.hidden))throw Error('Player roster did not open');
+  choices.forEach((button,index)=>{if(!button.hidden&&targetSelect.options[index].dataset.playerId!==pokemon.trainerId)throw Error('Other player shown');});
+  await submitGraveyardRiteTargets([pokemon.id]);await loadBackendState();
+  const effect=state.lingeringStatuses.find(s=>s.type==='graveyard-badge-hex'&&s.targetPokemonId===pokemon.id);
+  if(!effect||effect.duration!=='permanent'||effect.payload.badgeRequirementIncrease!==1)throw Error('Rite effect missing');
+  if(state.interactionEvents.some(e=>e.sourceType==='graveyard'&&!interactionSituationLifecycle.isTerminal(e)))throw Error('Unexpected Graveyard response window');
+  const decision=state.log.find(e=>e.undoData?.actionType==='undoGraveyardResolution'&&!e.undone);
+  render();
+  const tokenSelect=document.getElementById('draftGraveyardToken');
+  const tokenPicker=tokenSelect.nextElementSibling;
+  const tokenOwner=tokenPicker.querySelector('[data-target-player="gold"]');
+  if(!tokenOwner)throw Error('Token owner navigation missing');
+  tokenOwner.click();
+  const tokenOptions=[...tokenSelect.options].filter(option=>option.dataset.playerId==='gold');
+  const values=tokenOptions.map(option=>inventoryListedValue(activePlayer().inventory.find(item=>'gold::'+item.id===option.value)));
+  if(values.some((value,index)=>index>0&&value>values[index-1]))throw Error('Token inventory not value sorted');
+  await submitGraveyardToken('gold::removal-test');await loadBackendState();
+  if(state.players[0].inventory.some(t=>t.id==='removal-test')||modernActionSession('graveyard','gold').spentValue!==1000)throw Error('Token destruction missing');
+  const removal=state.log.find(e=>e.undoData?.actionType==='undoGraveyardToken'&&!e.undone);
+  await sendUndoCommand('undo',removal.id);await loadBackendState();
+  if(!state.players[0].inventory.some(t=>t.id==='removal-test'))throw Error('Token removal undo failed');
+  await sendUndoCommand('undo',decision.id);await loadBackendState();
+  if(state.lingeringStatuses.some(s=>s.id===effect.id)||modernActionSession('graveyard','gold').rites[0].status!=='targets')throw Error('Rite undo failed');
+  await submitGraveyardRiteTargets([pokemon.id]);await loadBackendState();
+  await finishCurrentActionOperation();await loadBackendState();
+  if(modernActionSession('graveyard','gold')||currentActionOperation())throw Error('Graveyard completion failed');
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  if(actionVisitsForPlayer('gold').length!==1)throw Error('Completion changed Action accounting');
+
+ })()`);
+});
+
+test("Graveyard linked server start persists and host undo refunds the Action",async()=>{
+ await openRouteGame('GRAVEYARD-SERVER');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  const template=state.pokemonRecords.find(p=>p.trainerId==='gold');
+  state.pokemonRecords=Array.from({length:4},(_,i)=>({...structuredClone(template),id:'grave-sacrifice-'+i,name:'Rotom-Wash',currentSpecies:'Rotom-Wash',status:'Active',rosterType:'Active'}));syncPlayerPokemonLists();
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'graveyard-host',password:'graveyard-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'graveyard-host',requestId:'graveyard-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  await startCurrentRuleLocation('graveyard');await loadBackendState();
+  if(!modernActionSession('graveyard','gold')?.serverOwned || actionVisitsForPlayer('gold').length!==1)throw Error('Graveyard start missing');
+  window.confirm=()=>true;
+  const ids=state.pokemonRecords.map(p=>p.id);
+  await lockGraveyardSacrifices(ids);await loadBackendState();
+  const offers=JSON.stringify(modernActionSession('graveyard','gold').rites.map(r=>r.options));
+  if(!modernActionSession('graveyard','gold').serverSacrifice||state.pokemonRecords.some(p=>p.status!=='Released'))throw Error('Sacrifice not persisted');
+  await chooseGraveyardRite(0);await loadBackendState();
+  const choice=state.log.find(e=>e.undoData?.actionType==='undoGraveyardRiteChoice'&&!e.undone);
+  if(!choice || !modernActionSession('graveyard','gold').rites[0].serverChoice)throw Error('Rite choice did not persist');
+  const savedChoice=JSON.stringify(modernActionSession('graveyard','gold').rites[0].curseOptions||[]);
+  await sendUndoCommand('undo',choice.id);await loadBackendState();
+  await chooseGraveyardRite(0);await loadBackendState();
+  if(JSON.stringify(modernActionSession('graveyard','gold').rites[0].curseOptions||[])!==savedChoice)throw Error('Curse offers rerolled');
+  const replayChoice=state.log.find(e=>e.undoData?.actionType==='undoGraveyardRiteChoice'&&!e.undone);
+  await sendUndoCommand('undo',replayChoice.id);await loadBackendState();
+  let sacrifice=state.log.find(e=>e.undoData?.actionType==='undoGraveyardSacrifice'&&!e.undone);
+  await sendUndoCommand('undo',sacrifice.id);await loadBackendState();
+  if(state.pokemonRecords.some(p=>p.status!=='Active'))throw Error('Sacrifice refund failed');
+  await lockGraveyardSacrifices(ids);await loadBackendState();
+  if(JSON.stringify(modernActionSession('graveyard','gold').rites.map(r=>r.options))!==offers)throw Error('Sacrifice offers rerolled');
+  sacrifice=state.log.find(e=>e.undoData?.actionType==='undoGraveyardSacrifice'&&!e.undone);
+  await sendUndoCommand('undo',sacrifice.id);await loadBackendState();
+  const visit=state.log.find(e=>e.undoData?.actionType==='undoGraveyardVisit'&&!e.undone);
+  await sendUndoCommand('undo',visit.id);await loadBackendState();
+  if(modernActionSession('graveyard','gold')||actionVisitsForPlayer('gold').length)throw Error('Graveyard refund failed');
+  await startCurrentRuleLocation('graveyard');await loadBackendState();
+  if(!modernActionSession('graveyard','gold')?.serverOwned)throw Error('Graveyard replay failed');
+ })()`);
+ await evaluate(`v2SetSelectedActionDestination('graveyard');render();
+ const picker=document.getElementById('draftGraveyardSacrifices').nextElementSibling;
+ if(picker.querySelector('details'))throw Error('Sacrifice grid collapsed');
+ picker.querySelector('button').click();
+ if(!document.querySelector('.graveyard-progress').textContent.includes('Selected value'))throw Error('Selection preview missing');
+ if(document.querySelector('.graveyard-progress').textContent.includes('Token thefts'))throw Error('Zero theft status visible');`);
+ const graveImage=await cdp.send('Page.captureScreenshot',{format:'png'});
+ fs.mkdirSync(path.resolve('artifacts/graveyard-qa'),{recursive:true});
+ fs.writeFileSync(path.resolve('artifacts/graveyard-qa/layout.png'),Buffer.from(graveImage.data,'base64'));
+ await evaluate("document.querySelector('[data-action-guide]').click()");
+ const guideImage=await cdp.send('Page.captureScreenshot',{format:'png'});
+ fs.writeFileSync(path.resolve('artifacts/graveyard-qa/guide.png'),Buffer.from(guideImage.data,'base64'));
+ await evaluate("document.querySelector('[data-action-guide-back]').click();if(!document.querySelector('#draftGraveyardSacrifices').selectedOptions.length)throw Error('Guide lost selection')");
+
+ await evaluate(`(async()=>{
+ const panel=document.querySelector('.action-visit-controls');
+ const curses=activeTokenCatalog().filter(token=>['foresight-curse','imprison-curse','knock-off-curse'].includes(token.id));
+ if(curses.length!==3)throw Error('Missing curse catalog');
+ const original=submitGraveyardRiteTargets;let awarded=[];
+ try {
+ submitGraveyardRiteTargets=async(_,ids)=>{awarded=ids;};
+ for(const tier of [2,3]){
+ panel.innerHTML=renderGraveyardCurseChoices({choice:{tier},curseOptions:curses});
+ if(panel.querySelector('input[type="checkbox"]')||!panel.textContent.includes(curses[0].description))throw Error('Curse descriptions/cards missing');
+ await takeGraveyardCurse(panel.querySelector('[data-take-graveyard-curse]'));
+ if(tier===3){if(awarded.length!==1)throw Error('First Tier III choice submitted early');await takeGraveyardCurse(panel.querySelectorAll('[data-take-graveyard-curse]')[1]);}
+ if(awarded.length!==(tier===3?2:1))throw Error('Wrong curse count');
+ }
+ panel.innerHTML=renderGraveyardCurseChoices({choice:{tier:2},curseOptions:curses});
+ }finally{submitGraveyardRiteTargets=original;}
+ })()`);
+ const curseImage=await cdp.send('Page.captureScreenshot',{format:'png'});
+ fs.writeFileSync(path.resolve('artifacts/graveyard-qa/curses.png'),Buffer.from(curseImage.data,'base64'));
+
+});
+
+test("Center linked restoration and immunity persist and undo", async () => {
+ await openRouteGame('CENTER-SERVER');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];state.players[0].balance=20000;state.players[0].nerfs=['Toxic Curse','Restricted'];
+  const pokemon=state.pokemonRecords.find(p=>p.trainerId==='gold');Object.assign(pokemon,{name:'Rotom-Wash',currentSpecies:'Rotom-Wash',status:'Released',rosterType:'Released',releasedAt:new Date().toISOString(),releasedSeries:state.series,releasedGym:state.gym});
+  syncPlayerPokemonLists();
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'center-host',password:'center-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'center-host',requestId:'center-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  await startCurrentRuleLocation('pokemon-center');
+  const before=state.players[0].balance;
+  await pokemonCenterTreatStatus('curse','player::0');await loadBackendState();
+  if(state.players[0].nerfs.includes('Toxic Curse') || state.players[0].balance!==before)throw Error('Free treatment failed');
+  const free=state.log.find(e=>e.undoData?.actionType==='undoCenterTreatment'&&!e.undone);
+  await pokemonCenterTreatStatus('restrict','player::0');await loadBackendState();
+  if(state.players[0].nerfs.length || state.players[0].balance!==before-2000)throw Error('Paid treatment failed');
+  const paid=state.log.find(e=>e.undoData?.actionType==='undoCenterTreatment'&&!e.undone);
+  await sendUndoCommand('undo',paid.id);await loadBackendState();
+  await sendUndoCommand('undo',free.id);await loadBackendState();
+  if(state.players[0].nerfs.length!==2 || state.players[0].balance!==before)throw Error('Treatment undo failed');
+  await sendCenterCommand('restore',pokemon.id);await loadBackendState();
+  if(findPokemonRecord(pokemon.id).status!=='Active')throw Error('Restoration did not persist');
+  const restoration=state.log.find(e=>e.undoData?.actionType==='undoCenterService'&&!e.undone);
+  await pokemonCenterBuyEmergencyImmunity();await loadBackendState();
+  if(!state.players[0].inventory.some(t=>t.name==='Emergency Immunity Token'))throw Error('Immunity purchase did not persist');
+  const immunity=state.log.find(e=>e.undoData?.actionType==='undoCenterService'&&!e.undone);
+  await sendUndoCommand('undo',immunity.id);await loadBackendState();
+  await sendUndoCommand('undo',restoration.id);await loadBackendState();
+  if(findPokemonRecord(pokemon.id).status!=='Released'||state.players[0].balance!==before)throw Error('Center undo failed');
+  const visit=state.log.find(e=>e.undoData?.actionType==='undoCenterVisit'&&!e.undone);
+  if(!visit || !activePokemonCenterSession('gold').serverOwned)throw Error('Center start was not server-owned');
+  await sendUndoCommand('undo',visit.id);await loadBackendState();
+  if(activePokemonCenterSession('gold') || actionVisitsForPlayer('gold').length)throw Error('Center visit undo did not refund Action');
+  await startCurrentRuleLocation('pokemon-center');await loadBackendState();
+  if(!activePokemonCenterSession('gold')?.serverOwned)throw Error('Center replay failed');
+
+ })()`);
+});
+
+test("Frontier server start and Battle Ready share roster effects and replay offers", async () => {
+  await openRouteGame('FRONTIER-SERVER');
+  await evaluate(`(async()=>{
+    window.alert=message=>{throw Error(message);};
+    state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+    await saveState({immediate:true,immediateBackend:true});
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'frontier-host',password:'frontier-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'frontier-host',requestId:'frontier-seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+    v2SetSelectedActionDestination('battle-tent');render();
+    const beforeActions=actionUsedByPlayer('gold');
+    for(const destination of ['department-store','graveyard','ranger-base','gamecorner','pokemon-center','bulletin-board']) {
+      v2SetSelectedActionDestination(destination);render();
+      const open=document.querySelector('[data-action-preview="'+destination+'"]');
+      if(!open)throw Error('Missing artwork entry: '+destination);
+      open.click();
+      if(!document.querySelector('[data-action-preview-back="'+destination+'"]'))throw Error('Missing free Back: '+destination);
+      if(['graveyard','gamecorner','ranger-base'].includes(destination)&&document.querySelector('.action-visit-controls details'))throw Error('Preparation still collapsed');
+      if(destination==='graveyard'){
+        if(!document.querySelector('.action-preview-pokemon'))throw Error('Sacrifice roster not visible');
+        document.querySelector('[data-action-guide]').click();
+        if(document.querySelectorAll('.action-reference-entry').length!==8)throw Error('Rite guide incomplete');
+        document.querySelector('[data-action-guide-back]').click();
+        if(document.querySelector('.action-reference-view')||document.querySelector('.action-visit-controls').hidden)throw Error('Guide did not return to roster');
+      }
+      if(currentRuleLocationConfig(destination).session('gold')||actionUsedByPlayer('gold')!==beforeActions||currentActionOperation())throw Error('Preview committed '+destination);
+      if(document.querySelector('[data-department-buy-clearance], [data-department-buy-token], [data-draft-graveyard-rite], [data-corner-roulette-spin]'))throw Error('Random offers exposed in preview');
+      document.querySelector('[data-action-preview-back="'+destination+'"]').click();
+      if(!document.querySelector('[data-action-preview="'+destination+'"]'))throw Error('Back did not restore artwork');
+    }
+    v2SetSelectedActionDestination('battle-tent');render();
+
+    await startCurrentRuleLocation('battle-tent');
+    if(modernActionSession('battle-tent','gold')||actionUsedByPlayer('gold')!==beforeActions)throw Error('Preview spent an Action');
+    const enter=document.querySelector('[data-frontier-preview="enter"]');
+    if(!enter)throw Error('Missing artwork preview entry');
+    enter.click();
+    document.querySelector('[data-action-preview-back="battle-tent"]').click();
+    if(!document.querySelector('[data-frontier-preview="enter"]'))throw Error('Preview back failed');
+    document.querySelector('[data-frontier-preview="enter"]').click();
+    if(actionUsedByPlayer('gold')!==beforeActions||modernActionSession('battle-tent','gold'))throw Error('Preview navigation committed Action');
+    const pokemon=frontierEligiblePokemon('gold')[0];
+    document.querySelector('[data-frontier-pokemon]').click();
+    if(actionUsedByPlayer('gold')!==beforeActions)throw Error('Selecting spent an Action');
+    await startCurrentRuleLocation('battle-tent');
+    await loadBackendState();
+    const offers=JSON.stringify(modernActionSession('battle-tent','gold').offers);
+    if(!withCurrentBreederBuffs(findPokemonRecord(pokemon.id)).includes('Battle Ready: −1 Badge this Gym'))throw Error('Shared Battle Ready effect missing');
+    const offerId=modernActionSession('battle-tent','gold').offers.find(id=>frontierTrainingOffers.find(o=>o.id===id).reward);
+    const balance=state.players[0].balance;
+    await purchaseFrontierOffer(offerId,[],true,'Special');
+    await loadBackendState();
+    const purchase=state.log.find(e=>e.undoData?.actionType==='undoFrontierTraining'&&!e.undone);
+    if(!purchase)throw Error('Training command did not persist');
+    if(modernActionSession('battle-tent','gold').pending) {
+      const gym=ensureActionPhaseGymState();
+      const blocked=await backendFetch('/api/games/'+backendSync.gameId+'/action-destination-commits/'+gym.destinationCommit.id+'/complete',{method:'POST',body:JSON.stringify({expectedVersion:backendSync.version,operationId:currentActionOperation().id})});
+      if(blocked.status!==409)throw Error('Pending training did not block completion');
+      render();
+      if(document.querySelector('[data-frontier-reward-group] select'))throw Error('Reward dropdown remains');
+      const rewardCard=document.querySelector('[data-frontier-option]');
+      const picker=rewardCard.closest('details');if(picker)picker.open=true;
+      const filter=document.querySelector('[data-frontier-filter]');
+      if(filter){filter.value='no-such-move-xyz';filter.dispatchEvent(new Event('input',{bubbles:true}));if(document.querySelector('[data-frontier-option]:not([hidden])'))throw Error('Move filter failed');filter.value='';filter.dispatchEvent(new Event('input',{bubbles:true}));}
+      rewardCard.click();
+      if(document.querySelector('[data-frontier-resolve]').disabled)throw Error('Grid selection did not enable confirmation');
+      await resolveFrontierChoices([document.querySelector('[data-frontier-choice]').value]);await loadBackendState();
+      if(modernActionSession('battle-tent','gold').pending)throw Error('Reward did not resolve');
+      const reward=state.log.find(e=>e.undoData?.actionType==='undoFrontierTraining'&&!e.undone);
+      await sendUndoCommand('undo',reward.id);await loadBackendState();
+    }
+    await sendUndoCommand('undo',purchase.id);await loadBackendState();
+    if(state.players[0].balance!==balance||modernActionSession('battle-tent','gold').trainingCredit!==2500)throw Error('Training undo did not restore payment/credit');
+    for(const type of ['undoFrontierReady','undoFrontierStart']) {
+      const entry=state.log.find(e=>e.undoData?.actionType===type&&!e.undone);
+      await sendUndoCommand('undo',entry.id);await loadBackendState();
+    }
+    render();document.querySelector('[data-frontier-pokemon]').click();await startCurrentRuleLocation('battle-tent');
+    if(JSON.stringify(modernActionSession('battle-tent','gold').offers)!==offers)throw Error('Frontier offers changed after undo');
+    for(const change of [s=>{s.actionServiceSessions.find(v=>v.locationId==='battle-tent'&&v.status==='active').status='completed';},
+      s=>{provisionalDeclarationRuntime.actionGymState(s).playerVisits.gold=[];},
+      s=>{s.pokemonRecords.find(p=>p.id===pokemon.id).effectBuffs=[];}]) {
+      const forged=structuredClone(state);change(forged);
+      const response=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state:forged,expectedVersion:backendSync.version})});
+      if(response.status!==409)throw Error('Accepted forged Frontier completion/spend/effect: '+response.status);
+    }
+    await finishCurrentActionOperation();
+      if(!state.log.some(e=>e.type==='action-visit-finish'&&!e.undone))throw Error('Completion history was not delivered');
+      await saveState({immediate:true,immediateBackend:true});
+      await loadBackendState();
+    if(modernActionSession('battle-tent','gold')||currentActionOperation())throw Error('Frontier did not close');
+    if(actionUsedByPlayer('gold')!==1)throw Error('Frontier completion changed Action spend');
+    render();loadServerUndoView();
+    for(let i=0;i<50&&serverUndoLoadedKey!==serverUndoContextKey();i++)await new Promise(r=>setTimeout(r,20));
+    if(document.querySelector('[data-action-undo-history]'))throw Error('Undo panel must not appear in Action workspace');
+    resetActivityLogFilters();await saveState({immediate:true,immediateBackend:true});await loadBackendState();loadServerUndoView();
+    for(let i=0;i<100&&serverUndoLoadedKey!==serverUndoContextKey();i++)await new Promise(r=>setTimeout(r,20));
+    renderLog();
+    const finished=state.log.find(e=>['undoFrontierCompletion','undoActionCompletion'].includes(e.undoData?.actionType)&&!e.undone);
+    const undoButton=[...els.activityLog.querySelectorAll('[data-server-undo]')].find(b=>b.dataset.decisionId===finished.id);
+    if(!undoButton||undoButton.disabled)throw Error('Finish undo missing from Activity Log');
+    renderActivityFilters();renderLog();
+    if(!els.activityLog.querySelector('.action-log-group [data-server-undo="undo-action"]'))throw Error('Missing grouped Action control');
+    const originalLog=state.log;
+    const oldEntries=Array.from({length:50},(_,i)=>({...finished,id:'old-log-'+i,eventOrder:10000+i,timestamp:'2020-01-01T00:00:00Z',undoable:false}));
+    state.log=[...oldEntries,...originalLog];renderLog();
+    if(filteredActivityEntries()[0].id!==finished.id)throw Error('New server event buried under old numbered logs');
+    if(els.activityLog.querySelectorAll('.log-entry').length!==40)throw Error('Wrong first page size');
+    const more=[...els.activityLog.querySelectorAll('button')].find(b=>b.textContent==='Show 40 more');
+    if(!more)throw Error('Missing Show More');more.click();
+    if(els.activityLog.querySelectorAll('.log-entry').length<=40)throw Error('More logs not displayed');
+    state.log=originalLog;
+    state.activityLogFilters.sort='oldest';renderLog();
+    if(latestAvailableLogUndo()?.actionGroup?.label!=='Battle Frontier')throw Error('Undo Latest did not select whole Action');
+    state.activityLogFilters.sort='newest';renderLog();
+    const quick=document.getElementById('undoLatestVisible');
+    if(!quick||quick.hidden||quick.disabled)throw Error('Undo Latest unavailable for connected host');
+    window.confirm=message=>message.includes('Battle Frontier');quick.click();
+    for(let i=0;i<100&&actionUsedByPlayer('gold')!==0;i++)await new Promise(r=>setTimeout(r,20));
+    await loadBackendState();
+    if(modernActionSession('battle-tent','gold')||currentActionOperation()||actionUsedByPlayer('gold')!==0)throw Error('Whole Action undo did not refund and close visit');
+
+    await saveState({immediate:true,immediateBackend:true});
+  })()`);
+ await evaluate("state.activityLogCollapsed=false;render();");
+ await delay(450);
+ const directory=path.resolve('artifacts/frontier-qa');fs.mkdirSync(directory,{recursive:true});
+ const screenshot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(directory,'desktop.png'),Buffer.from(screenshot.data,'base64'));
+ await evaluate('state.activityLogCollapsed=true;frontierPreviewPlayerKey="";v2SetSelectedActionDestination("battle-tent");render();');
+ await delay(450);
+ const preview=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(directory,'preview.png'),Buffer.from(preview.data,'base64'));
+ await evaluate(`v2SetSelectedActionDestination("department-store");render();document.querySelector('[data-action-preview="department-store"]').click();`);
+ await evaluate(`(async()=>{
+  if(document.querySelector('[data-department-product]'))throw Error('Preview enabled buying');
+  const collections=[...document.querySelectorAll('.department-collections [data-department-category]')].map(e=>e.dataset.departmentCategory);
+  if(JSON.stringify(collections)!==JSON.stringify(itemShopFolderChildIds('root')))throw Error('Item collections differ from main shop');
+  document.querySelector('[data-department-category="berries"]').click();
+  if(!document.querySelector('[data-department-category="healing-berries"]'))throw Error('Nested item collection missing');
+  document.querySelector('[data-department-tab="tms"]').click();
+  if(departmentShopUi.tab!=='tms')throw Error('TM tab failed');
+  document.querySelector('[data-department-category="damage"]').click();
+  for(const shelf of TM_BROWSE_SHELVES){
+    document.querySelector('[data-department-shelf="'+shelf.id+'"]').click();
+    const expected=departmentStoreCatalog().filter(p=>p.shopType==='tms'&&tmBrowsePlacementShelf(p,'damage')===shelf.id).length;
+    if(document.querySelectorAll('.department-product').length!==expected)throw Error('TM shelf mismatch: '+shelf.id);
+  }
+  const input=document.querySelector('[data-department-search]');input.value='no-product-xyz';input.dispatchEvent(new Event('input',{bubbles:true}));
+  if(document.querySelector('.department-product'))throw Error('Search failed');
+  departmentShopUi.search='';departmentShopUi.tab='items';departmentShopUi.category='all';render();
+  await startCurrentRuleLocation('department-store');
+  const workspace=document.querySelector('.action-visit-workspace');
+  const products=document.querySelector('.department-shop-products');
+  workspace.scrollTop=350;products.scrollTop=120;
+  const expectedWorkspaceScroll=workspace.scrollTop,expectedProductsScroll=products.scrollTop;
+  if(!expectedWorkspaceScroll||!expectedProductsScroll)throw Error('Store scroll fixture did not scroll');
+  if([...els.actionLocationBoard.querySelectorAll('select')].some(select=>getComputedStyle(select).display!=='none'))throw Error('Visible Action dropdown remains');
+  const saleSelect=document.getElementById('departmentSellSelect');
+  if(saleSelect){
+    const grid=saleSelect.nextElementSibling;
+    if(!grid.classList.contains('action-choice-picker'))throw Error('Sale grid missing');
+    const choice=grid.querySelector('button');choice.click();
+    if(choice.getAttribute('aria-pressed')!=='true')throw Error('Grid selection missing');
+  }
+  const before=activePlayer().inventory.length;
+  const button=document.querySelector('[data-department-product]:not(:disabled)');
+  if(!button)throw Error('Committed shop missing purchase controls');
+  button.click();
+  for(let i=0;i<100&&activePlayer().inventory.length===before;i++)await new Promise(r=>setTimeout(r,20));
+  if(activePlayer().inventory.length!==before+1)throw Error('Store purchase failed');
+  await loadBackendState();
+  if(activePlayer().inventory.length!==before+1)throw Error('Store purchase did not persist');
+  if(Math.abs(document.querySelector('.action-visit-workspace').scrollTop-expectedWorkspaceScroll)>1||Math.abs(document.querySelector('.department-shop-products').scrollTop-expectedProductsScroll)>1)throw Error('Purchase reset store scroll');
+ })()`);
+ const preparation=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(directory,'department-preparation.png'),Buffer.from(preparation.data,'base64'));
+
+
+});
+
+for(const counter of [false,true])test('Route Reroll multi-seat Immunity '+(counter?'with Counterspell':'negation'),async()=>{
+  const gameId=await openRouteGame('REROLL-RESPONSES');
+  await evaluate(`(async()=>{
+    window.alert=message=>{throw Error(message);};
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'reroll-host',password:'reroll-password',createOnly:true})});
+    const login=await backendFetch('/api/users/login',{method:'POST',body:JSON.stringify({loginId:'reroll-host',password:'reroll-password'})});
+    if(!login.ok)throw Error('Reroll fixture login failed');
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'reroll-host',requestId:'seat',expectedVersion:room.version})});
+  })()`);
+  // Isolated fixture only: establish the same bot-seat authority used by Demo QA.
+  const file=path.join(server.dataDir,'games',gameId+'.json'),game=JSON.parse(fs.readFileSync(file,'utf8'));
+  const usersFile=path.join(server.dataDir,'users.json'),users=JSON.parse(fs.readFileSync(usersFile,'utf8'));
+  const botId=gameId+'-test-player-1';
+  users.users.push({id:botId,loginId:botId,displayName:'Test Player 1',role:'player',gameIds:[gameId],passwordHash:''});
+  game.members.push({userId:botId,role:'player'});game.state.players.find(p=>p.id==='red').siteUserId=botId;
+  game.state.testingTools={...game.state.testingTools,freeMode:true};
+  fs.writeFileSync(usersFile,JSON.stringify(users));fs.writeFileSync(file,JSON.stringify(game));
+  const result=await evaluate(`(async()=>{
+    await loadSiteShellData();await loadBackendState();
+    state.activePlayerId='gold';await saveState({immediate:true,immediateBackend:true});
+    const opened=await sendRouteActionCommand('explore',1);
+    const action=v2EnsureActionPhase(state.series).actions.find(a=>a.actionId===opened.actionId);
+    const revision=()=>v2FindResult(v2EnsureRouteSeriesState(state.series),action.resultId).result.currentRevision;
+    const before=revision();
+    await sendRouteRollCommand('token-reroll',action.actionId,'gold-route-reroll-1');
+    const id=state.interactionEvents.find(e=>e.payload?.tokenId==='reroll-token'&&e.status==='open').id;
+    state.liveRefereeCollapsed=false;renderLiveRefereePanel();
+    els.liveRefereePanel.querySelector('[data-live-qa-seat=""]').click();
+    async function respond(player,token){
+      for(let i=0;i<8;i++){
+        const event=state.interactionEvents.find(e=>e.id===id),step=currentInteractionPromptStep(event),p=currentInteractionPromptPriority(event,step,state);
+        if(liveRefereeControlledPlayerId()!==p.currentPriorityPlayerId)throw Error('Demo did not follow responder');
+        if(p.currentPriorityPlayerId===player)return sendRefereeCommand('respond',{activityId:id,promptId:step.id,playerId:player,inventoryRecordId:token});
+        await handleLiveTablePass(id,p.currentPriorityPlayerId);
+      }throw Error('Response seat unavailable');
+    }
+    await respond('red','reroll-immunity');
+    if(${counter})await respond('gold','reroll-counter');
+    await loadBackendState();
+    if(revision()!==before)throw Error('Replacement applied before response resolution');
+    for(let i=0;i<100;i++){
+      const event=state.interactionEvents.find(e=>e.id===id);
+      if(event.status==='resolved')break;
+      const p=currentInteractionPromptPriority(event,currentInteractionPromptStep(event),state);
+      if(p.complete)await new Promise(r=>setTimeout(r,30));
+      else await handleLiveTablePass(id,liveRefereeControlledPlayerId());
+    }
+    const event=state.interactionEvents.find(e=>e.id===id);
+    if(event.status!=='resolved')throw Error('Chain did not finish automatically');
+    await loadBackendState();
+    const after=revision();
+    const acquired=await sendRouteActionCommand('acquire',action.actionId);
+    return {before,after,acquired:Boolean(acquired.pokemonRecordId),spent:!state.players.find(p=>p.id==='gold').inventory.some(t=>t.id==='gold-route-reroll-1')};
+  })()`);
+  // Counterspell restores the negated Token on cooldown; it does not revive its effect.
+  assert.equal(result.after,result.before);assert.equal(result.acquired,true);assert.equal(result.spent,!counter);
+  if(counter){
+    const saved=await loadGame(server.baseUrl,gameId);
+    assert.equal(saved.state.tokenConsumptions.find(c=>c.tokenId==='gold-route-reroll-1').status,'restored-cooldown');
+  }
+});
+
+test("Route acquisition server undo preserves revealed result through reacquisition", async () => {
+  await openRouteGame("ROUTE-UNDO");
+  await evaluate(`window.alert=message=>{throw Error(message);};window.confirm=()=>true;`);
+  const info = await evaluate(`(async()=>{
+    state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+    await saveState({immediate:true,immediateBackend:true});
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'route-undo-host',password:'route-undo-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'route-undo-host',requestId:'route-undo-seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+    const originalRoutes=state.v2.routeEncounterBySeriesId[state.series];
+    delete state.v2.routeEncounterBySeriesId[state.series];
+    if(v2EnsureRouteSeriesState(state.series).routes.length || state.v2.routeEncounterBySeriesId[state.series])throw Error('Linked browser generated a provisional Route population');
+    state.v2.routeEncounterBySeriesId[state.series]=originalRoutes;
+    state.players.find(p=>p.id==='gold').balance=5000;
+    await saveState({immediate:true,immediateBackend:true});
+    await purchaseV2ExtraEncounter();
+    await ensureBackendStateSavedBeforeAuthoritativeMutation();
+    const purchaseLog=state.log.find(e=>e.v2RouteOperation?.kind==='extra-encounter-purchase');
+    if(!purchaseLog||state.players.find(p=>p.id==='gold').balance!==2500)throw Error('Server purchase did not charge once');
+    await loadBackendState();
+    await sendUndoCommand('undo',purchaseLog.id);
+    if(state.players.find(p=>p.id==='gold').balance!==5000||state.players.find(p=>p.id==='gold').inventory.some(t=>t.id===purchaseLog.v2RouteOperation.inventoryRecordId))throw Error('Purchase undo did not refund and remove Token');
+    const opened=await sendRouteActionCommand('explore',1);
+    const action=v2EnsureActionPhase(state.series).actions.find(a=>a.actionId===opened.actionId);
+    await saveState({immediate:true,immediateBackend:true});
+    const resultId=action.resultId;
+    const initialRevision=v2FindResult(v2EnsureRouteSeriesState(state.series),resultId).result.currentRevision;
+    async function finishReroll(){
+      const id=state.interactionEvents.find(e=>e.payload?.tokenId==='reroll-token'&&e.status==='open')?.id;
+      if(!id)throw Error('Reroll did not open a Referee declaration');
+      for(let i=0;i<100;i++){
+        const event=state.interactionEvents.find(e=>e.id===id);if(event?.status==='resolved')return;
+        if(!event)throw Error('Reroll history missing after resolution');
+        const step=currentInteractionPromptStep(event),turn=ensureInteractionPromptPriority(event,step);
+        if(turn.currentPriorityPlayerId)await handleLiveTablePass(id,turn.currentPriorityPlayerId);
+        else await new Promise(r=>setTimeout(r,30));
+      }
+      throw Error('Reroll did not automatically finish');
+    }
+    await sendRouteRollCommand('token-reroll',action.actionId,'gold-route-reroll-1');
+    await finishReroll();
+    await saveState({immediate:true,immediateBackend:true});
+    const rerollEntry=state.log.find(e=>e.type==='interaction-resolved');
+    const replacement=v2CurrentResultRevision(v2FindResult(v2EnsureRouteSeriesState(state.series),resultId).result).residentId;
+    const forged=structuredClone(state);
+    forged.v2.routeEncounterBySeriesId[state.series].routes.find(r=>r.encounterResults.some(e=>e.resultId===resultId)).encounterResults.find(e=>e.resultId===resultId).revisions[0].displayName='Mew';
+    const rejected=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state:forged,expectedVersion:backendSync.version})});
+    if(rejected.status!==409)throw Error('Snapshot rewrite of Route roll was accepted');
+    await sendUndoCommand('undo-referee-use',rerollEntry.id);
+    await loadBackendState();
+    const privateRouteResponse=await (await backendFetch('/api/games/'+backendSync.gameId+'/state')).json();
+    if(Object.hasOwn(privateRouteResponse,'postRollWindows')||Object.hasOwn(privateRouteResponse,'postRollReplay'))throw Error('Private post-roll records delivered');
+    if(JSON.stringify(privateRouteResponse).includes('undoRerollReplay')||JSON.stringify(privateRouteResponse).includes('undoRepelReplay'))throw Error('Server delivered private Route replay records');
+    if(Object.hasOwn(privateRouteResponse.state.v2.routeEncounterBySeriesId[state.series],'seed'))throw Error('Server delivered Route seed');
+    if(v2FindResult(v2EnsureRouteSeriesState(state.series),resultId).result.currentRevision!==initialRevision)throw Error('Reroll undo did not restore revision');
+    if(!state.players.find(p=>p.id==='gold').inventory.some(t=>t.id==='gold-route-reroll-1'))throw Error('Reroll token not refunded');
+    const forgedSuppression=structuredClone(state);
+    forgedSuppression.v2.routeEncounterBySeriesId[state.series].routes[0].suppressions.push({status:'active',residentIds:[replacement],id:'forged'});
+    const suppressionRejected=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state:forgedSuppression,expectedVersion:backendSync.version})});
+    if(suppressionRejected.status!==409)throw Error('Forged suppression accepted');
+    await sendRouteRollCommand('token-reroll',action.actionId,'gold-route-reroll-1');
+    await finishReroll();
+    if(v2CurrentResultRevision(v2FindResult(v2EnsureRouteSeriesState(state.series),resultId).result).residentId!==replacement)throw Error('Replacement changed on replay');
+    if(state.players.find(p=>p.id==='gold').inventory.some(t=>t.id==='gold-route-reroll-1'))throw Error('Replay did not consume token');
+    await saveState({immediate:true,immediateBackend:true});
+    await acquireV2RouteActionPokemon(action.actionId);await ensureBackendStateSavedBeforeAuthoritativeMutation();
+    const entry=state.log.find(e=>e.undoData?.actionType==='undoRouteAcquisition');
+    return {actionId:action.actionId,decisionId:entry.id,pokemonId:entry.undoData.pokemonId,resultId:action.resultId,
+      revision:structuredClone(v2FindResult(v2EnsureRouteSeriesState(state.series),action.resultId).result.revisions)};
+  })()`);
+  await evaluate(`sendUndoCommand('undo',${JSON.stringify(info.decisionId)})`);
+  assert.equal(await evaluate(`state.pokemonRecords.some(p=>p.id===${JSON.stringify(info.pokemonId)})`),false);
+  assert.deepEqual(await evaluate(`v2FindResult(v2EnsureRouteSeriesState(state.series),${JSON.stringify(info.resultId)}).result.revisions`),info.revision);
+  await evaluate(`acquireV2RouteActionPokemon(${JSON.stringify(info.actionId)})`);
+  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+  await evaluate(`(async()=>{
+    const found=v2FindResult(v2EnsureRouteSeriesState(state.series),${JSON.stringify(info.resultId)});
+    const residentId=v2CurrentResultRevision(found.result).residentId;
+    await v2SetRouteDuplicatePreference({playerId:'gold',routeNumber:1,residentId,enabled:false});
+    await loadBackendState();
+    let routes=v2EnsureRouteSeriesState(state.series),route=v2FindRoute(routes,1);
+    if(v2RouteDuplicatePreferenceRecord(routes,'gold',route.routeId,residentId)?.enabled!==false)throw Error('Server duplicate preference did not persist');
+    const forged=structuredClone(state);
+    forged.v2.routeEncounterBySeriesId[state.series].duplicatePreferencesByPlayerId={};
+    const rejected=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state:forged,expectedVersion:backendSync.version})});
+    if(rejected.status!==409)throw Error('Browser preference rewrite was accepted');
+    await v2SetRouteDuplicatePreference({playerId:'gold',routeNumber:1,residentId,enabled:true});
+    routes=v2EnsureRouteSeriesState(state.series);route=v2FindRoute(routes,1);
+    if(v2RouteDuplicatePreferenceRecord(routes,'gold',route.routeId,residentId))throw Error('Could not restore duplicate preference');
+  })()`);
+  const after = await evaluate(`({pokemon:state.pokemonRecords.filter(p=>p.routeEncounterMetadata?.resultId===${JSON.stringify(info.resultId)}).map(p=>p.name),spends:v2EnsureActionPhase(state.series).spends.length})`);
+  assert.deepEqual(after.pokemon,[info.revision.at(-1).displayName]);assert.equal(after.spends,1);
+  const operationChecks = await evaluate(`(async()=>{
+    const checks=[];
+    for(const kind of ['extra','master']){
+      let operation, sourceAction;
+      if(kind==='extra') {
+        const opened=await sendRouteActionCommand('extra-encounter',1,'gold-route-extra-1');
+        operation=v2RouteEffectOperations(state.series).find(row=>row.operationId===opened.actionId);
+      }
+      else {
+        const opened=await sendRouteActionCommand('explore',1);
+        sourceAction=v2EnsureActionPhase(state.series).actions.find(a=>a.actionId===opened.actionId);
+        const route=v2FindRoute(v2EnsureRouteSeriesState(state.series),1);
+        let selected=await sendRouteActionCommand('master-ball',sourceAction.opportunityId,'gold-route-master-1',route.publicDiscoveryResidentIds[0]);
+        const selectionUndo=state.log.find(e=>e.undoData?.selectionKind==='master-ball'&&!e.undone);
+        if(!selectionUndo)throw Error('Master Ball selection undo missing');
+        await saveState({immediate:true,immediateBackend:true});
+        await sendUndoCommand('undo',selectionUndo.id);await loadBackendState();
+        if(!state.players.find(p=>p.id==='gold').inventory.some(t=>t.id==='gold-route-master-1'))throw Error('Master Ball selection refund missing');
+        if(v2FindOpportunity(v2EnsureRouteSeriesState(state.series),sourceAction.opportunityId).opportunity.status!=='pending')throw Error('Master Ball undo did not reopen source');
+        selected=await sendRouteActionCommand('master-ball',sourceAction.opportunityId,'gold-route-master-1',route.publicDiscoveryResidentIds[0]);
+        operation=v2RouteEffectOperations(state.series).find(row=>row.operationId===selected.actionId);
+      }
+      const operationId=operation.operationId,resultId=operation.resultId;
+      await saveState({immediate:true,immediateBackend:true});
+      await acquireV2RouteActionPokemon(operationId);await ensureBackendStateSavedBeforeAuthoritativeMutation();
+      const entry=state.log.find(e=>e.undoData?.actionId===operationId&&!e.undone);
+      const original=state.pokemonRecords.find(p=>p.id===entry.undoData.pokemonId);
+      if(sourceAction){
+        if(v2EnsureActionPhase(state.series).actions.find(a=>a.actionId===sourceAction.actionId).settlementStatus!=='settled')throw Error('Master Ball left source Action unfinished');
+        const viaSource=v2FinalizeRouteActionAcquisition(sourceAction.actionId,{actingPlayerId:'gold'});
+        if(viaSource.id!==original.id)throw Error('Master Ball source Action duplicated acquisition');
+      }
+      await sendUndoCommand('undo',entry.id);await loadBackendState();
+      if(sourceAction&&v2EnsureActionPhase(state.series).actions.find(a=>a.actionId===sourceAction.actionId).settlementStatus==='settled')throw Error('Undo did not reopen Master Ball source Action');
+      if(state.pokemonRecords.some(p=>p.id===original.id))throw Error('Operation acquisition undo failed');
+      if(v2FindResult(v2EnsureRouteSeriesState(state.series),resultId).result.status!=='unresolved')throw Error('Operation result not reopened');
+      if(state.players.find(p=>p.id==='gold').inventory.some(t=>t.id===(kind==='extra'?'gold-route-extra-1':'gold-route-master-1')))throw Error('Acquisition undo incorrectly refunded used Token');
+      await acquireV2RouteActionPokemon(operationId);await ensureBackendStateSavedBeforeAuthoritativeMutation();
+      const acquired=state.pokemonRecords.filter(p=>p.routeEncounterMetadata?.resultId===resultId);
+      if(acquired.length!==1||acquired[0].name!==original.name)throw Error('Operation reacquisition changed or duplicated Pokémon');
+      checks.push(kind);
+    }
+    return checks;
+  })()`);
+  assert.deepEqual(operationChecks,['extra','master']);
+  const repelReplay = await evaluate(`(async()=>{
+    const route=v2FindRoute(v2EnsureRouteSeriesState(state.series),1);
+    const tier=getRouteRepelCapabilitiesForPlayer(v2EnsureRouteSeriesState(state.series),1,'gold').tiers.find(t=>t.canApplyRepel).tierId;
+    if(route.residents.some(r=>!route.publicDiscoveryResidentIds.includes(r.residentId)&&!(route.privateKnowledgeByPlayerId.gold||[]).includes(r.residentId)&&r.battleTier))throw Error('Unknown resident tier was delivered');
+    await saveState({immediate:true,immediateBackend:true});
+    const applied=await sendRouteActionCommand('repel',1,'gold-route-repel-1',tier);
+    const suppression=v2FindRoute(v2EnsureRouteSeriesState(state.series),1).suppressions.find(s=>s.suppressionId===applied.suppressionId);
+    if(suppression.residentIds||suppression.battleTierId)throw Error('Repel selection leaked');
+    const chosen=suppression.count;
+    await saveState({immediate:true,immediateBackend:true});
+    const entry=state.log.find(e=>e.undoData?.actionType==='undoRouteRepel'&&!e.undone);
+    await sendUndoCommand('undo',entry.id);await loadBackendState();
+    if(v2FindRoute(v2EnsureRouteSeriesState(state.series),1).suppressions.some(s=>s.suppressionId===suppression.suppressionId))throw Error('Repel undo did not remove suppression');
+    if(!state.players.find(p=>p.id==='gold').inventory.some(t=>t.id==='gold-route-repel-1'))throw Error('Repel undo did not refund token');
+    const replayed=await sendRouteActionCommand('repel',1,'gold-route-repel-1',tier);
+    const replay=v2FindRoute(v2EnsureRouteSeriesState(state.series),1).suppressions.find(s=>s.suppressionId===replayed.suppressionId);
+    await saveState({immediate:true,immediateBackend:true});
+    return {chosen,replayed:replay.count};
+  })()`);
+  assert.deepEqual(repelReplay.replayed,repelReplay.chosen);
+});
+
+test("host approval permits amended Ball choices on a saved encounter", async () => {
+  await openRouteGame("BALL-APPROVAL");
+  const result = await evaluate(`(async()=>{
+    state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+    state.players[0].inventory.push({id:'approval-dream',name:'Dream Ball',canonicalId:'dream-ball-token'});
+    await saveState({immediate:true,immediateBackend:true});
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'ball-approval-host',password:'route-test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'ball-approval-host',requestId:'seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+    const start=await sendRouteActionCommand('explore',1);
+    await sendRouteActionCommand('encounter-ball',start.opportunityId,'approval-dream','ability','Levitate');
+    const draw=await sendRouteActionCommand('draw',start.opportunityId);
+    const original=v2CurrentResultRevision(v2FindResult(v2EnsureRouteSeriesState(state.series),draw.resultId).result).residentId;
+    const entry=state.log.find(e=>e.undoData?.actionType==='undoRouteStart'&&!e.undone);
+    serverUndoView=await (await backendFetch('/api/games/'+backendSync.gameId+'/undo')).json();serverUndoLoadedKey=serverUndoContextKey();
+    if(!serverUndoButtons(entry).includes('Undo + allow Ball changes'))throw Error('Host approval button missing');
+    await sendUndoCommand('undo-change-balls',entry.id);await loadBackendState();
+    const replay=await sendRouteActionCommand('explore',1);
+    await sendRouteActionCommand('encounter-ball',replay.opportunityId,'approval-dream','ability','Intimidate');
+    const drawn=await sendRouteActionCommand('draw',replay.opportunityId);
+    return v2CurrentResultRevision(v2FindResult(v2EnsureRouteSeriesState(state.series),drawn.resultId).result).residentId===original;
+  })()`);
+  assert.equal(result,true);
+});
+
+test('Route Pass connected browser QA hands off to second encounter and persists its Dream Ball grant',async()=>{
+ await openRouteGame('PASS-BALL-QA');
+ const result=await evaluate(`(async()=>{
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'pass-qa-owner',password:'pass-qa-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'pass-qa-owner',requestId:'pass-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+  state.activePlayerId='gold';activePlayer().inventory.push({id:'pass-dream',name:'Dream Ball',canonicalId:'dream-ball-token'});
+  ensureActionPhaseGymState().turnOrderPlayerIds=['gold',...state.players.filter(p=>p.id!=='gold').map(p=>p.id)];
+  await saveState({immediate:true,immediateBackend:true});
+  const first=await sendRouteActionCommand('explore',1);await sendRouteActionCommand('draw',first.opportunityId);
+  const acquisition=await sendRouteActionCommand('acquire',first.actionId),workspace=v2RouteWorkspaceState();
+  const handoff=workspace.activeActionId===acquisition.nextActionId&&workspace.activeOpportunityId===acquisition.nextOpportunityId;
+  await sendRouteActionCommand('encounter-ball',acquisition.nextOpportunityId,'pass-dream','ability','Levitate');
+  await sendRouteActionCommand('draw',acquisition.nextOpportunityId);
+  const second=await sendRouteActionCommand('acquire',acquisition.nextActionId);
+  await loadBackendState();
+  const pokemon=state.pokemonRecords.find(p=>p.id===second.pokemonRecordId);
+  return {handoff,used:actionUsedByPlayer('gold'),granted:teambuilderGrantedAbilityOptionsForPokemon(pokemon).includes('Levitate'),balls:activePlayer().inventory.filter(t=>t.id==='pass-dream').length};
+ })()`);
+ assert.deepEqual(result,{handoff:true,used:1,granted:true,balls:0});
+});
+
+test("Beast and Dream Balls commit before random encounters and persist permanent Teambuilder grants", async () => {
+  await openRouteGame("BALLS");
+  await evaluate(`window.alert=(message)=>{throw new Error('Unexpected Ball dialog: '+message);}`);
+  const checks = await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'ball-host',password:'ball-test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'ball-host',requestId:'ball-seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();
+    await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+    const player=state.players.find(p=>p.id==='gold');state.activePlayerId='gold';
+    player.inventory.push({id:'beast-test',canonicalId:'beast-ball-token',name:'Beast Ball'}, {id:'dream-test',canonicalId:'dream-ball-token',name:'Dream Ball'});
+    ensureActionPhaseGymState().turnOrderPlayerIds=['gold',...state.players.filter(p=>p.id!=='gold').map(p=>p.id)];
+    await saveState({immediate:true,immediateBackend:true});
+    await takeV2RouteAction(1);
+    const startDecision=state.log.find(e=>e.undoData?.actionType==='undoRouteStart'&&!e.undone);
+    if(!startDecision)throw Error('Unrevealed Route start has no undo');
+    await saveState({immediate:true,immediateBackend:true});
+    await sendUndoCommand('undo',startDecision.id);
+    if(v2EnsureActionPhase(state.series).actions.length)throw Error('Route start undo did not restore Action');
+    await takeV2RouteAction(1);
+    const action=v2EnsureActionPhase(state.series).actions.at(-1);
+    const opportunityId=action.opportunityId;
+    await saveState({immediate:true,immediateBackend:true});
+    if(action.resultId)throw Error('Encounter rolled before Ball choice');
+    if(routeEncounterBallOptions('ability').includes('Wonder Guard'))throw Error('Forbidden Ability offered');
+    let forbidden=false;try{v2DeclareEncounterBall('gold',opportunityId,'dream-test','ability','Wonder Guard');}catch(e){forbidden=true;}
+    if(!forbidden||!player.inventory.some(t=>t.id==='dream-test'))throw Error('Forbidden choice consumed Token');
+    await sendRouteActionCommand('encounter-ball',opportunityId,'beast-test','move','Ice Beam');
+    await saveState({immediate:true,immediateBackend:true});
+    const declarationLog=state.log.find(e=>e.undoData?.actionType==='undoEncounterBall'&&!e.undone);
+    await sendUndoCommand('undo',declarationLog.id);await loadBackendState();
+    if(!state.players.find(p=>p.id==='gold').inventory.some(t=>t.id==='beast-test'))throw Error('Pre-roll undo did not refund Ball');
+    await sendRouteActionCommand('encounter-ball',opportunityId,'beast-test','move','Ice Beam');
+    await saveState({immediate:true,immediateBackend:true});
+    const ui=v2RouteEffectsUiState();ui.routeEffectsOpen=true;ui.routeEffectsExpandedId='dream-ball-token';render();
+    const button=document.querySelector('[data-v2-token-id="dream-test"][data-v2-route-effect-apply="encounter-ball"]');
+    if(!button)throw Error('Dream Ball control missing from Route Effects');
+    button.closest('[data-v2-route-effect-card]').querySelector('[data-v2-route-effect-field="ballChoice"]').value='Levitate';
+    button.click();
+    for(let tries=0;tries<100&&!v2FindOpportunity(v2EnsureRouteSeriesState(state.series),opportunityId).opportunity.encounterBalls.some(c=>c.kind==='ability');tries++)await new Promise(resolve=>setTimeout(resolve,20));
+    if(!v2FindOpportunity(v2EnsureRouteSeriesState(state.series),opportunityId).opportunity.encounterBalls.some(c=>c.kind==='ability'))throw Error('Dream Ball control did not commit choice');
+    await saveState({immediate:true,immediateBackend:true});
+    let duplicateRejected=false;try{await sendRouteActionCommand('encounter-ball',opportunityId,'beast-test','move','Ice Beam');}catch(error){duplicateRejected=true;}
+    if(!duplicateRejected||v2FindOpportunity(v2EnsureRouteSeriesState(state.series),opportunityId).opportunity.encounterBalls.length!==2)throw Error('Duplicate choice was not rejected');
+    const route=v2FindRoute(v2EnsureRouteSeriesState(state.series),1);
+    let blocked=false;try{await sendRouteActionCommand('master-ball',opportunityId,'gold-route-master-1',route.residents[0].residentId);}catch(e){blocked=/random recipient/.test(e.message);}
+    if(!blocked)throw Error('Master Ball bypassed random encounter');
+    await saveState({immediate:true,immediateBackend:true});
+    await sendRouteActionCommand('draw',opportunityId);
+    const result=v2FindResult(v2EnsureRouteSeriesState(state.series),v2EnsureActionPhase(state.series).actions.find(a=>a.actionId===action.actionId).resultId).result;
+    await saveState({immediate:true,immediateBackend:true});
+    const undoView=await (await backendFetch('/api/games/'+backendSync.gameId+'/undo')).json();
+    const latestBall=state.log.find(e=>e.undoData?.actionType==='undoEncounterBall'&&!e.undone);
+    if(!undoView.decisions.find(d=>d.id===latestBall.id)?.blockedReason)throw Error('Post-reveal declaration undo remained available');
+    let late=false;try{v2DeclareEncounterBall('gold',opportunityId,'another','move','Thunderbolt');}catch(e){late=true;}
+    if(!late)throw Error('Post-reveal Ball accepted');
+    await sendRouteRollCommand('token-reroll',action.actionId,'gold-route-reroll-1');
+    const rerollEventId=state.interactionEvents.find(e=>e.payload?.tokenId==='reroll-token'&&e.status==='open')?.id;
+    if(!rerollEventId)throw Error('Ball encounter Reroll did not open responses');
+    let pendingAcquireRejected=false;
+    try{await sendRouteActionCommand('acquire',action.actionId);}catch(error){pendingAcquireRejected=true;}
+    if(!pendingAcquireRejected)throw Error('Encounter acquired before Reroll responses finished');
+    await loadBackendState();
+    for(let tries=0;tries<100;tries++){
+      const event=state.interactionEvents.find(e=>e.id===rerollEventId);
+      if(event?.status==='resolved')break;
+      if(!event)throw Error('Pending Reroll lost on reload');
+      const step=currentInteractionPromptStep(event),priority=ensureInteractionPromptPriority(event,step);
+      if(priority.currentPriorityPlayerId)await handleLiveTablePass(event.id,priority.currentPriorityPlayerId);
+      else await new Promise(resolve=>setTimeout(resolve,30));
+    }
+    if(state.interactionEvents.find(e=>e.id===rerollEventId)?.status!=='resolved')throw Error('Ball encounter Reroll did not resolve');
+    const acquired=await sendRouteActionCommand('acquire',action.actionId);
+    const pokemon=state.pokemonRecords.find(p=>p.id===acquired.pokemonRecordId);
+    if(!teambuilderGrantedAbilityOptionsForPokemon(pokemon).includes('Levitate'))throw Error('Ability missing in Teambuilder');
+    if(!effectGrantedMoveOptionsForPokemon(pokemon,player).some(m=>m.name==='Ice Beam'))throw Error('Move missing in Teambuilder');
+    await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+    const restored=state.pokemonRecords.find(p=>p.id===pokemon.id);
+    if(restored.effectBuffs.filter(e=>e.sourceType==='token').length!==2)throw Error('Grants lost after reload');
+    state.players.find(p=>p.id==='gold').inventory.push({id:'extra-dream',canonicalId:'dream-ball-token',name:'Dream Ball'});
+    await saveState({immediate:true,immediateBackend:true});
+    const openedExtra=await sendRouteActionCommand('extra-encounter',1,'gold-route-extra-1');
+    const extra=v2RouteEffectOperations(state.series).find(row=>row.operationId===openedExtra.actionId);
+    if(extra.resultId)throw Error('Extra Encounter skipped pre-roll Ball window');
+    await saveState({immediate:true,immediateBackend:true});await sendRouteActionCommand('encounter-ball',extra.opportunityId,'extra-dream','ability','Levitate');
+    await saveState({immediate:true,immediateBackend:true});
+    await drawV2PendingRouteOpportunity(extra.opportunityId);
+    const acquiredExtra=await sendRouteActionCommand('acquire',extra.operationId);
+    const extraPokemon=state.pokemonRecords.find(p=>p.id===acquiredExtra.pokemonRecordId);
+    if(!teambuilderGrantedAbilityOptionsForPokemon(extraPokemon).includes('Levitate'))throw Error('Extra Encounter lost Dream Ball grant');
+    const apex={id:'apex-test',name:'Mewtwo',naturalTier:'Master',routeEncounterMetadata:{}};
+    const opportunity=v2FindOpportunity(v2EnsureRouteSeriesState(state.series),opportunityId).opportunity;
+    opportunity.encounterBalls=[{id:'apex-choice',kind:'ability',name:'Huge Power',tokenInventoryId:'apex-token',consumedToken:{id:'apex-token',canonicalId:'dream-ball-token',name:'Dream Ball'}}];
+    v2ApplyEncounterBallGrants(apex,result);
+    if(apex.effectBuffs?.length||apex.routeEncounterMetadata.ballOutcomes[0].status!=='consumed'||state.players.find(p=>p.id==='gold').inventory.some(t=>t.id==='apex-token'))throw Error('Legacy Apex helper incorrectly refunded the Ball');
+    return {move:true,ability:true,reload:true,random:true};
+  })()`);
+  assert.deepEqual(checks,{move:true,ability:true,reload:true,random:true});
+  if (process.env.ROUTE_BALL_SCREENSHOT) {
+    await evaluate(`(async()=>{
+      state.players.find(p=>p.id==='gold').inventory.push({id:'beast-preview',canonicalId:'beast-ball-token',name:'Beast Ball'});
+      await takeV2RouteAction(1);
+      const ui=v2RouteEffectsUiState();ui.routeEffectsOpen=true;ui.routeEffectsExpandedId='beast-ball-token';render();
+    })()`);
+    const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(process.env.ROUTE_BALL_SCREENSHOT,Buffer.from(shot.data,'base64'));
+  }
+});
+
+test("Quick Ball and Honey resolve through the server with current-form copying, transfer and host undo", async () => {
+  await openRouteGame("ENCOUNTER-TOKENS");
+  const result = await evaluate(`(async()=>{
+    const ids={};
+    for(const playerId of ['gold','red']){
+      state.activePlayerId=playerId;
+      const action=v2CommitRouteAction(playerId,1).action;
+      v2DrawRouteActionEncounter(action.actionId,{actingPlayerId:playerId});
+      ids[playerId]=v2FinalizeRouteActionAcquisition(action.actionId,{actingPlayerId:playerId}).id;
+    }
+    const target=state.pokemonRecords.find(p=>p.id===ids.red);
+    Object.assign(target,{name:'Gardevoir',currentSpecies:'Gardevoir',baseSpecies:'Ralts',currentEvolutionStage:2});
+    target.effectBuffs=[{id:'test-permanent',type:'abilityGrant',abilityName:'Levitate',status:'active',duration:'permanent'}];
+    state.activePlayerId='gold';
+    state.players.find(p=>p.id==='gold').inventory.push({id:'honey-test',canonicalId:'honey-token',name:'Honey'},{id:'quick-test',canonicalId:'quick-ball-token',name:'Quick Ball'});
+    await saveState({immediate:true,immediateBackend:true});
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'encounter-host',password:'encounter-test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'encounter-host',requestId:'encounter-seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+    const originalAlert=window.alert;window.alert=message=>{throw Error(message);};
+    await useRouteEncounterToken('honey','honey-test',ids.red,'');
+    const copy=state.pokemonRecords.find(p=>p.honeySource?.pokemonId===ids.red);
+    if(!copy||copy.effectBuffs.length||copy.id===ids.red||copy.name!=='Gardevoir'||copy.baseSpecies!=='Gardevoir')throw Error('Honey did not preserve current evolution without development');
+    await loadBackendState();
+    if(state.pokemonRecords.find(p=>p.id===copy.id)?.name!=='Gardevoir')throw Error('Honey copy lost its species on reload');
+    const honeyLog=state.log.find(e=>e.type==='encounter-token'&&!e.undone);
+    await sendUndoCommand('undo',honeyLog.id);await loadBackendState();
+    if(state.pokemonRecords.some(p=>p.id===copy.id))throw Error('Honey undo retained copied Pokémon');
+    await useRouteEncounterToken('quick-ball','quick-test',ids.red,ids.gold);
+    if(state.pokemonRecords.find(p=>p.id===ids.gold).status!=='Released')throw Error('Quick Ball did not release own encounter');
+    const stolen=state.pokemonRecords.find(p=>p.id===ids.red);
+    if(stolen.trainerId!=='gold'||!stolen.effectBuffs.some(e=>e.id==='test-permanent'))throw Error('Quick Ball lost identity or permanent development');
+    const quickLog=state.log.find(e=>e.type==='encounter-token'&&!e.undone);
+    await sendUndoCommand('undo',quickLog.id);await loadBackendState();
+    if(state.pokemonRecords.find(p=>p.id===ids.red).trainerId!=='red'||state.pokemonRecords.find(p=>p.id===ids.gold).status!=='Active')throw Error('Quick Ball undo did not restore both rosters');
+    window.alert=originalAlert;return true;
+  })()`);
+  assert.equal(result,true);
+  if (process.env.ENCOUNTER_TOKEN_SCREENSHOT) {
+    await evaluate(`(()=>{const workspace=v2RouteWorkspaceState(state.series);workspace.screen='route-detail';workspace.selectedRouteNumber=1;
+      const ui=v2RouteEffectsUiState();ui.routeEffectsOpen=true;ui.routeEffectsExpandedId='honey-token';render();})()`);
+    const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(process.env.ENCOUNTER_TOKEN_SCREENSHOT,Buffer.from(shot.data,'base64'));
+  }
+});
+
 test("V2 normal Route Action persists and remains exactly once through reload", async () => {
   const marker = "V2-NORMAL";
   const gameId = await openRouteGame(marker);
+  const generation = await evaluate(`(() => {
+    const routes = v2EnsureRouteSeriesState(state.series).routes;
+    return { regional: V2_REGIONAL_VARIANCE_RULES.featuredPoolShare,
+      sizes: routes.map(route => route.residents.length),
+      early: routes.slice(0,2).map(route => ({quality:route.routeQuality || null,spread:route.generation.tierSpread})),
+      late: routes.slice(2).every(route => route.routeQuality && route.generation.tierSpread.length === 5
+        && route.residents.filter(r=>!r.premium).every(r=>r.generationProvenance.sourceRoute >= 1 && r.generationProvenance.sourceRoute <= 9)) };
+  })()`);
+  assert.equal(generation.regional, .65);
+  assert.deepEqual(generation.sizes, Array(9).fill(24));
+  assert.deepEqual(generation.early, [{quality:null,spread:[]},{quality:null,spread:[]}]);
+  assert.equal(generation.late,true);
   const before = await evaluate(`(() => {
     state.activePlayerId = "gold";
     const actionPhase = v2EnsureActionPhase(state.series);
@@ -411,7 +1495,7 @@ test("remote authoritative Route reload preserves client-local V2 Route workspac
       workspace: structuredClone(state.routeUiState.routeWorkspaceBySeriesId[state.series]),
       activePage: state.activePage,
       message: state.routeUiState.lastRouteAcquisitionMessage,
-      boardClass: document.querySelector("#actionLocationBoard")?.className || ""
+      boardClass: document.querySelector("[data-v2-action-destination-workspace]")?.className || ""
     };
   })()`);
   assert.equal(localBefore.workspace.screen, "result");
@@ -449,7 +1533,7 @@ test("remote authoritative Route reload preserves client-local V2 Route workspac
       activeRouteActionId: state.routeUiState.activeRouteActionIdBySeriesId[state.series],
       activePage: state.activePage,
       message: state.routeUiState.lastRouteAcquisitionMessage,
-      boardClass: document.querySelector("#actionLocationBoard")?.className || "",
+      boardClass: document.querySelector("[data-v2-action-destination-workspace]")?.className || "",
       discoveries: preview.discoveries,
       leakedWorkspace: Boolean(state.v2.routeWorkspaceBySeriesId),
       leakedActiveAction: Boolean(state.v2.activeRouteActionIdBySeriesId),
@@ -774,13 +1858,13 @@ test("V2 Action destination shell previews and selects without authoritative chu
       const defaultRoutes = shell?.dataset.v2ActionDestinationSelected === "routes"
         && shell?.dataset.v2ActionDestinationPreview === "routes"
         && destinationWorkspace?.dataset.v2ActionDestinationWorkspace === "routes"
-        && Boolean(destinationWorkspace?.querySelector(".v2-route-landing"))
+        && Boolean(destinationWorkspace?.querySelector(".v2-route-landing-copy"))
         && !destinationWorkspace?.querySelector("[data-v2-route-browser]")
-        && !destinationWorkspace?.querySelector(".v2-battle-tent-preview");
+        && !destinationWorkspace?.querySelector(".action-visit-workspace");
       battleButton.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: routesButton }));
       const hoverBattle = shell?.dataset.v2ActionDestinationPreview === "battle-tent"
         && destinationWorkspace?.dataset.v2ActionDestinationWorkspace === "battle-tent"
-        && Boolean(destinationWorkspace?.querySelector(".v2-battle-tent-preview"))
+        && Boolean(destinationWorkspace?.querySelector(".v2-battle-tent-copy"))
         && !destinationWorkspace?.querySelector("[data-v2-route-browser]");
       const navigatorDuringHover = rectFor(navigator);
       const routeRectDuringHover = rectFor(routesButton);
@@ -788,15 +1872,15 @@ test("V2 Action destination shell previews and selects without authoritative chu
       battleButton.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
       const mouseleaveRestoresRoutes = shell?.dataset.v2ActionDestinationPreview === "routes"
         && destinationWorkspace?.dataset.v2ActionDestinationWorkspace === "routes"
-        && Boolean(destinationWorkspace?.querySelector(".v2-route-landing"))
+        && Boolean(destinationWorkspace?.querySelector(".v2-route-landing-copy"))
         && !destinationWorkspace?.querySelector("[data-v2-route-browser]")
-        && !destinationWorkspace?.querySelector(".v2-battle-tent-preview");
+        && !destinationWorkspace?.querySelector(".action-visit-workspace");
       battleButton.click();
       const clickBattleSelected = shell?.dataset.v2ActionDestinationSelected === "battle-tent"
         && shell?.dataset.v2ActionDestinationPreview === "battle-tent"
         && state.routeUiState.selectedActionDestinationBySeriesId[state.series] === "battle-tent"
         && destinationWorkspace?.dataset.v2ActionDestinationWorkspace === "battle-tent"
-        && Boolean(destinationWorkspace?.querySelector(".v2-battle-tent-preview"))
+        && Boolean(destinationWorkspace?.querySelector(".v2-battle-tent-copy"))
         && !destinationWorkspace?.querySelector("[data-v2-route-browser]");
       const mutationsBeforeSelectedHover = previewMutations;
       battleButton.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body }));
@@ -804,35 +1888,37 @@ test("V2 Action destination shell previews and selects without authoritative chu
       routesButton.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: battleButton }));
       const hoverRoutesWhileBattleSelected = shell?.dataset.v2ActionDestinationPreview === "routes"
         && destinationWorkspace?.dataset.v2ActionDestinationWorkspace === "routes"
-        && Boolean(destinationWorkspace?.querySelector(".v2-route-landing"))
+        && Boolean(destinationWorkspace?.querySelector(".v2-route-landing-copy"))
         && !destinationWorkspace?.querySelector("[data-v2-route-browser]")
-        && !destinationWorkspace?.querySelector(".v2-battle-tent-preview");
+        && !destinationWorkspace?.querySelector(".action-visit-workspace");
       routesButton.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
       const mouseleaveRestoresBattle = shell?.dataset.v2ActionDestinationPreview === "battle-tent"
         && destinationWorkspace?.dataset.v2ActionDestinationWorkspace === "battle-tent"
-        && Boolean(destinationWorkspace?.querySelector(".v2-battle-tent-preview"))
+        && Boolean(destinationWorkspace?.querySelector(".v2-battle-tent-copy"))
         && !destinationWorkspace?.querySelector("[data-v2-route-browser]");
       const destinationExpectations = [
-        { id: "routes", selector: ".v2-route-landing", title: "Route Encounter", cta: "Explore Routes" },
-        { id: "battle-tent", selector: ".v2-battle-tent-preview", title: "Battle Frontier", cta: "Explore Battle Frontier" },
-        { id: "department-store", selector: ".v2-action-location-landing.plate-department-store", title: "Department Store", cta: "Enter Department Store" },
-        { id: "gamecorner", selector: ".v2-action-location-landing.plate-game-corner", title: "Game Corner", cta: "Enter Game Corner" },
-        { id: "graveyard", selector: ".v2-action-location-landing.plate-graveyard", title: "Graveyard", cta: "Enter Graveyard" },
-        { id: "ranger-base", selector: ".v2-action-location-landing.plate-ranger-base", title: "Ranger Base", cta: "Enter Ranger Base" },
-        { id: "pokemon-center", selector: ".v2-action-location-landing.plate-pokemon-center", title: "Pokémon Center", cta: "Enter Pokémon Center" },
-        { id: "bulletin-board", selector: ".v2-action-location-landing.plate-bulletin-board", title: "Bulletin Board", cta: "View Bulletin Board" }
+        { id: "routes", selector: ".v2-route-landing-copy", title: "Route Encounter", cta: "Browse Routes · Free Preview" },
+        { id: "battle-tent", selector: ".hero-copy", title: "Battle Frontier", cta: "Explore Battle Frontier" },
+        { id: "department-store", selector: ".hero-copy", title: "Department Store", cta: "Explore Department Store" },
+        { id: "gamecorner", selector: ".hero-copy", title: "Game Corner", cta: "Explore Game Corner" },
+        { id: "graveyard", selector: ".hero-copy", title: "Graveyard", cta: "Explore Graveyard" },
+        { id: "ranger-base", selector: ".hero-copy", title: "Ranger Base", cta: "Explore Ranger Base" },
+        { id: "pokemon-center", selector: ".hero-copy", title: "Pokémon Center", cta: "Explore Pokémon Center" },
+        { id: "bulletin-board", selector: ".hero-copy", title: "Bulletin Board", cta: "Explore Bulletin Board" }
       ];
-      const allDestinationsRender = destinationExpectations.every(({ id, selector, title, cta }) => {
+      const destinationResults = [];
+      const allDestinationsRender = destinationExpectations.map(({ id, selector, title, cta }) => {
         setV2ActionDestinationPreview(id);
         const workspace = document.querySelector("[data-v2-action-destination-workspace]");
         const landing = workspace?.querySelector(selector);
-        const titleText = landing?.querySelector("h2, h3")?.textContent?.trim();
+        const titleText = landing?.querySelector("h1, h2, h3")?.textContent?.replaceAll(" ", "").trim();
         const ctaText = landing?.querySelector("button")?.textContent?.trim();
+        destinationResults.push({ id, titleText, ctaText, found: Boolean(landing) });
         return shell?.dataset.v2ActionDestinationSelected === "battle-tent"
           && shell?.dataset.v2ActionDestinationPreview === id
           && workspace?.dataset.v2ActionDestinationWorkspace === id
           && Boolean(landing)
-          && titleText === title
+          && titleText === title.replaceAll(" ", "")
           && ctaText === cta
           && !workspace?.querySelector("[data-v2-route-browser]");
       });
@@ -840,7 +1926,7 @@ test("V2 Action destination shell previews and selects without authoritative chu
       const selectedSurvivesAllPreviews = shell?.dataset.v2ActionDestinationSelected === "battle-tent"
         && shell?.dataset.v2ActionDestinationPreview === "battle-tent"
         && state.routeUiState.selectedActionDestinationBySeriesId[state.series] === "battle-tent"
-        && Boolean(document.querySelector("[data-v2-action-destination-workspace]")?.querySelector(".v2-battle-tent-preview"));
+        && Boolean(document.querySelector("[data-v2-action-destination-workspace]")?.querySelector(".v2-battle-tent-copy"));
       const authoritativeAfter = JSON.stringify(createPersistableStateSnapshot(state));
       return {
         defaultRoutes,
@@ -849,13 +1935,15 @@ test("V2 Action destination shell previews and selects without authoritative chu
         clickBattleSelected,
         hoverRoutesWhileBattleSelected,
         mouseleaveRestoresBattle,
-        allDestinationsRender,
+        allDestinationsRender: allDestinationsRender.every(Boolean),
+        destinationResults,
         selectedSurvivesAllPreviews,
         selectedHoverNoPreviewMutation,
         noRenderAfterInitial: renderCount === 0,
         noSaveState: saveStateCount === 0,
         noSpend: actionPhase.spends.length === spendsBefore && ledger.spentActionIds.length === 0,
         authoritativeStable: authoritativeBefore === authoritativeAfter,
+        changedState: Object.keys(JSON.parse(authoritativeAfter)).filter(key => JSON.stringify(JSON.parse(authoritativeBefore)[key]) !== JSON.stringify(JSON.parse(authoritativeAfter)[key])).map(key => ({key, before: JSON.parse(authoritativeBefore)[key], after: JSON.parse(authoritativeAfter)[key]})),
         navigatorStable: JSON.stringify(navigatorBefore) === JSON.stringify(navigatorDuringHover),
         routeButtonStable: JSON.stringify(routeRectBefore) === JSON.stringify(routeRectDuringHover),
         battleButtonStable: JSON.stringify(battleRectBefore) === JSON.stringify(battleRectDuringHover)
@@ -872,13 +1960,13 @@ test("V2 Action destination shell previews and selects without authoritative chu
   assert.equal(summary.clickBattleSelected, true);
   assert.equal(summary.hoverRoutesWhileBattleSelected, true);
   assert.equal(summary.mouseleaveRestoresBattle, true);
-  assert.equal(summary.allDestinationsRender, true);
+  assert.equal(summary.allDestinationsRender, true, JSON.stringify(summary.destinationResults));
   assert.equal(summary.selectedSurvivesAllPreviews, true);
   assert.equal(summary.selectedHoverNoPreviewMutation, true);
   assert.equal(summary.noRenderAfterInitial, true);
   assert.equal(summary.noSaveState, true);
   assert.equal(summary.noSpend, true);
-  assert.equal(summary.authoritativeStable, true);
+  assert.equal(summary.authoritativeStable, true, JSON.stringify(summary.changedState));
   assert.equal(summary.navigatorStable, true);
   assert.equal(summary.routeButtonStable, true);
   assert.equal(summary.battleButtonStable, true);
@@ -910,15 +1998,15 @@ test("V2 Routes landing opens and exits the browser without spending Actions", a
     try {
       render();
       const authoritativeBefore = JSON.stringify(createPersistableStateSnapshot(state));
-      const landingBefore = Boolean(document.querySelector(".v2-route-landing"))
+      const landingBefore = Boolean(document.querySelector(".v2-route-landing-copy"))
         && Boolean(document.querySelector("[data-v2-route-enter]"))
         && !document.querySelector("[data-v2-route-browser]");
       document.querySelector("[data-v2-route-enter]")?.click();
       const browserAfterEnter = Boolean(document.querySelector("[data-v2-route-browser]"))
         && Boolean(document.querySelector("[data-v2-routes-landing]"))
-        && !document.querySelector(".v2-route-landing");
+        && !document.querySelector(".v2-route-landing-copy");
       document.querySelector("[data-v2-routes-landing]")?.click();
-      const landingAfterReturn = Boolean(document.querySelector(".v2-route-landing"))
+      const landingAfterReturn = Boolean(document.querySelector(".v2-route-landing-copy"))
         && Boolean(document.querySelector("[data-v2-route-enter]"))
         && !document.querySelector("[data-v2-route-browser]");
       const authoritativeAfter = JSON.stringify(createPersistableStateSnapshot(state));
@@ -942,7 +2030,7 @@ test("V2 Routes landing opens and exits the browser without spending Actions", a
   assert.equal(summary.noSaveState, true);
   assert.equal(summary.noCommit, true);
   assert.equal(summary.noSpend, true);
-  assert.equal(summary.authoritativeStable, true);
+  assert.equal(summary.authoritativeStable, true, JSON.stringify(summary.changedState));
 });
 
 test("transient Route public activity is local-only, deduped, failure-tolerant, and can notify obtained Pokemon", async () => {
@@ -2119,4 +3207,595 @@ test("V2 temporary Primary-Type injection stays scoped to one opportunity throug
     };
   })()`);
   assert.deepEqual(afterReload, { missingOperation: false, tempCount: 4, permanentHasTemp: false, publicTempCount: 0, operationStatus: "consumed", routePokemon: 1 });
+});
+
+test("Shop Badge linked purchase persists and host undo refunds",async()=>{
+ await openRouteGame('BADGE-SERVER');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  state.currentPhase='shop';ensureGymPhaseState(state.series,state.gym).currentPhase='shop';
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'badge-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'badge-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  state.currentPhase='shop';ensureGymPhaseState(state.series,state.gym).currentPhase='shop';await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  state.activeShop='items';
+  const checkoutBalance=activePlayer().balance,inventoryCount=activePlayer().inventory.length;
+  await buyItem(battleItemShopData.find(i=>i.id==='legacy-ticket'));await loadBackendState();
+  if(activePlayer().balance!==checkoutBalance-4000||activePlayer().inventory.length!==inventoryCount+1)throw Error('Server checkout failed');
+  const purchase=state.log.find(e=>e.undoData?.actionType==='undoServerShopPurchase');await sendUndoCommand('undo',purchase.id);await loadBackendState();
+  if(activePlayer().balance!==checkoutBalance||activePlayer().inventory.length!==inventoryCount)throw Error('Checkout refund failed');
+  state.activeShop='items';addToCart(battleItemShopData.find(i=>i.id==='legacy-ticket'));
+  await finalizeCartPurchase();await loadBackendState();
+  if(activePlayer().balance!==checkoutBalance-4000||currentCart().items.length)throw Error('Cart checkout failed');
+  const cartPurchase=state.log.find(e=>e.undoData?.actionType==='undoServerShopPurchase'&&!e.undone);await sendUndoCommand('undo',cartPurchase.id);await loadBackendState();
+  const balance=activePlayer().balance,points=Number(activePlayer().badgePoints||0),cost=getBadgePurchaseCost(activePlayer());
+  await purchaseBadgePoint('gold');await loadBackendState();
+  if(activePlayer().balance!==balance-cost||activePlayer().badgePoints!==points+1)throw Error('Badge purchase failed');
+  const d=state.log.find(e=>e.undoData?.actionType==='undoServerBadgePurchase');await sendUndoCommand('undo',d.id);await loadBackendState();
+  if(activePlayer().balance!==balance||Number(activePlayer().badgePoints||0)!==points)throw Error('Badge refund failed');
+ })()`);
+});
+
+test("Ditto linked inventory conversion persists and host undo restores",async()=>{
+ const gameId=await openRouteGame('DITTO-SERVER');
+ const file=path.join(server.dataDir,'games',gameId+'.json'),record=JSON.parse(fs.readFileSync(file,'utf8'));
+ record.state.players=record.state.players.filter(p=>p.id==='gold');
+ record.state.players[0].inventory.push({id:'server-ditto',name:'Ditto',type:'TOKEN'});
+ require('../provisional-declaration-runtime').actionGymState(record.state,{create:true}).turnOrderPlayerIds=['gold'];
+ fs.writeFileSync(file,JSON.stringify(record));
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  activePlayer().inventory.push({id:'server-ditto',name:'Ditto',type:'TOKEN'});
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'ditto-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'ditto-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  const count=activePlayer().inventory.length;
+  await resolveDittoInventoryCopyUse({actor:activePlayer(),actorPlayerId:'gold',tokenName:'Ditto',tokenInventoryId:'server-ditto',resourceDefinitionId:'rare-candy'},tokenEffectMetadataByName('Ditto'));
+  await loadBackendState();
+  if(activePlayer().inventory.some(i=>i.id==='server-ditto')||!activePlayer().inventory.some(i=>i.name==='Rare Candy'&&i.copied)||activePlayer().inventory.length!==count)throw Error('Ditto conversion failed');
+  const d=state.log.find(e=>e.undoData?.actionType==='undoInventoryConversion');await sendUndoCommand('undo',d.id);await loadBackendState();
+  if(!activePlayer().inventory.some(i=>i.id==='server-ditto')||activePlayer().inventory.length!==count)throw Error('Ditto refund failed');
+ })()`);
+});
+
+test("Bulletin linked quest payout persists and host undo restores",async()=>{
+ await openRouteGame('BULLETIN-SERVER');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  const [title,description]=bulletinQuestBank.easy[0];
+  state.bulletinBoardSessions=[{id:'test-board',playerId:'gold',series:state.series,gym:state.gym,status:'active',confirmed:true,quests:[{id:'test-quest',difficulty:'easy',title,description,reward:2000,status:'active',paid:false,completed:false}]}];
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'bulletin-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'bulletin-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  const balance=activePlayer().balance;
+  await completeBulletinQuest('test-quest');await loadBackendState();
+  if(activePlayer().balance!==balance+2000||!currentBulletinSession('gold').freeNextGymVisit)throw Error('Quest payment failed');
+  const d=state.log.find(e=>e.undoData?.actionType==='undoBulletinOutcome');await sendUndoCommand('undo',d.id);await loadBackendState();
+  if(activePlayer().balance!==balance||currentBulletinSession('gold').quests[0].paid)throw Error('Quest refund failed');
+  await failBulletinQuest('test-quest');await loadBackendState();if(currentBulletinSession('gold').quests[0].status!=='failed'||activePlayer().balance!==balance)throw Error('Quest failure failed');
+ })()`);
+});
+
+test("Bulletin linked server visit preserves quests after undo",async()=>{
+ await openRouteGame('BOARD-VISIT');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'board-visit-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'board-visit-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  await reserveAuthoritativeActionDestination({player:activePlayer(),location:actionLocationById('bulletin-board'),service:{id:'bulletin-board-take-quests'}});await takeBulletinBoardQuests();await loadBackendState();
+  const session=currentBulletinSession('gold');if(!session?.serverOwned||session.quests.length!==3)throw Error('Bulletin server start failed');
+  const original=session.quests[0].id;
+  await rerollBulletinQuest(original);await loadBackendState();const replacement=JSON.stringify(currentBulletinSession('gold').quests[0]);
+  let draftDecision=state.log.find(e=>e.undoData?.actionType==='undoBulletinDraft'&&!e.undone);await sendUndoCommand('undo',draftDecision.id);await loadBackendState();
+  await rerollBulletinQuest(original);await loadBackendState();if(JSON.stringify(currentBulletinSession('gold').quests[0])!==replacement)throw Error('Quest replay changed');
+  draftDecision=state.log.find(e=>e.undoData?.actionType==='undoBulletinDraft'&&!e.undone);await sendUndoCommand('undo',draftDecision.id);await loadBackendState();
+  await confirmBulletinQuests();await loadBackendState();
+  if(!currentBulletinSession('gold')?.confirmed||currentActionOperation())throw Error('Server confirmation did not finish Action');
+  await saveState({immediate:true,immediateBackend:true});
+  const confirmation=state.log.find(e=>e.type==='bulletin-confirm'&&!e.undone);await sendUndoCommand('undo',confirmation.id);await loadBackendState();
+  if(currentBulletinSession('gold').confirmed||!currentActionOperation())throw Error('Confirmation undo failed');
+  const quests=JSON.stringify(session.quests),d=state.log.find(e=>e.undoData?.actionType==='undoBulletinVisit');await sendUndoCommand('undo',d.id);await loadBackendState();if(currentBulletinSession('gold'))throw Error('Visit undo failed');
+ })()`);
+});
+
+test("Bulletin linked Gym rollover expires old quests and grants only the next free visit",async()=>{
+ await openRouteGame('BULLETIN-ROLLOVER');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  const [title,description]=bulletinQuestBank.easy[0];
+  state.bulletinBoardSessions=[{id:'test-board',playerId:'gold',series:state.series,gym:state.gym,status:'active',confirmed:true,quests:[{id:'test-quest',difficulty:'easy',title,description,reward:2000,status:'active',paid:false,completed:false}]}];
+  state.currentPhase='shop';ensureGymPhaseState(state.series,state.gym).currentPhase='shop';
+  state.bulletinBoardSessions.push({...structuredClone(state.bulletinBoardSessions[0]),id:'won-board',status:'completed',completedAll:true,freeNextGymVisit:true,quests:[]});
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'rollover-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'rollover-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  state.gym++;state.currentPhase='action';ensureGymPhaseState(state.series,state.gym).currentPhase='action';ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  const old=state.bulletinBoardSessions.find(v=>v.id==='test-board');if(old.status!=='expired'||old.quests[0].status!=='expired')throw Error('Old quest did not expire');
+  await saveState({immediate:true,immediateBackend:true});
+  await reserveAuthoritativeActionDestination({player:activePlayer(),location:actionLocationById('bulletin-board'),service:{id:'bulletin-board-take-quests'}});await takeBulletinBoardQuests();await loadBackendState();
+  if(currentBulletinSession('gold')?.actionCost!==0||actionUsedByPlayer('gold')!==0)throw Error('Earned free visit charged an Action');
+  const d=state.log.find(e=>e.undoData?.actionType==='undoBulletinVisit');await sendUndoCommand('undo',d.id);await loadBackendState();if(state.bulletinBoardSessions.find(v=>v.id==='won-board').freeVisitUsedBy)throw Error('Free visit not refunded');
+ })()`);
+});
+
+test("Roster linked release persists and host undo restores development",async()=>{
+ await openRouteGame('ROSTER-RELEASE');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  const source=state.pokemonRecords.find(p=>p.trainerId==='gold');if(!source)throw Error('Missing fixture Pokémon');state.pokemonRecords.push({...structuredClone(source),id:'release-test',name:'Bulbasaur',currentSpecies:'Bulbasaur',status:'Active',rosterType:'Active',teamLocked:false,seriesEvolutionLockSeriesId:'',temporarySpeciesOverlay:null});state.pokemonRecords=state.pokemonRecords.map(normalizePokemonRecord);syncPlayerPokemonLists();
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'roster-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'roster-host',requestId:'corner-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  window.confirm=()=>true;const before=JSON.stringify(state.pokemonRecords.find(p=>p.id==='release-test').effectBuffs||[]);
+  await releasePokemon(state.pokemonRecords.find(p=>p.id==='release-test'));await loadBackendState();
+  if(state.pokemonRecords.find(p=>p.id==='release-test').status!=='Released'||activePlayer().pokemonIds.includes('release-test'))throw Error('Roster release failed');
+  await saveState({immediate:true,immediateBackend:true});
+  const forged=structuredClone(state);forged.pokemonRecords.find(p=>p.id==='release-test').status='Active';
+  const rejected=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state:forged,expectedVersion:backendSync.version})});
+  if(rejected.status!==409||!(await rejected.json()).error.includes('Roster releases'))throw Error('Shared save bypassed roster release');
+  await loadBackendState();if(state.pokemonRecords.find(p=>p.id==='release-test').status!=='Released')throw Error('Rejected save changed record');
+  const d=state.log.find(e=>e.undoData?.actionType==='undoRosterRelease');await sendUndoCommand('undo',d.id);await loadBackendState();
+  const restored=state.pokemonRecords.find(p=>p.id==='release-test');if(restored.status!=='Active'||!activePlayer().pokemonIds.includes('release-test')||JSON.stringify(restored.effectBuffs||[])!==before)throw Error('Roster undo failed');
+  await evolvePokemonTo(restored,'Ivysaur');await loadBackendState();
+  if(state.pokemonRecords.find(p=>p.id==='release-test').currentSpecies!=='Ivysaur')throw Error('Server evolution failed');
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  if(JSON.stringify(state.pokemonRecords.find(p=>p.id==='release-test').effectBuffs||[])!==before)throw Error('Evolution lost development');
+  const evolution=state.log.find(e=>e.undoData?.actionType==='undoRosterEvolution');await sendUndoCommand('undo',evolution.id);await loadBackendState();
+  if(state.pokemonRecords.find(p=>p.id==='release-test').currentSpecies!=='Bulbasaur')throw Error('Evolution undo failed');
+  const oldPrompt=window.prompt;let prompts=['Pikachu','Restore omitted starting Pokémon'];window.prompt=()=>prompts.shift();
+  await addPokemonFromSheet();window.prompt=oldPrompt;await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  const repair=state.log.find(e=>e.type==='roster-repair-add'),added=state.pokemonRecords.find(p=>p.rosterCorrection?.decisionId===repair?.id);
+  if(!added||added.name!=='Pikachu')throw Error('Host correction did not persist');
+  openAdminTools();
+  const hostTools=document.getElementById('adminToolsModal');
+  if(hostTools.querySelector('#exportSaveData, #importSaveData, #restoreBackupSnapshot, #adminSimulateBattlePhase, [data-teambuilder-import-showdown]'))throw Error('Removed controls remain in Host Tools');
+  if(!hostTools.querySelector('#adminMaxAllPlayersForTesting')||!hostTools.querySelector('#adminDevelopmentReset')||!hostTools.querySelector('#recalculateDerivedStats'))throw Error('Retained host tools missing');
+  closeAdminTools();
+  await sendUndoCommand('undo',repair.id);await loadBackendState();if(state.pokemonRecords.some(p=>p.id===added.id))throw Error('Correction undo failed');
+ })()`);
+});
+
+
+test("Legacy linked interface retrieves with old Tickets and host undo restores",async()=>{
+ await openRouteGame('LEGACY-ACCESS');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  const source=state.pokemonRecords.find(p=>p.trainerId==='gold');if(!source)throw Error('Missing fixture Pokémon');
+  syncPlayerPokemonLists();
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'legacy-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'legacy-host',requestId:'legacy-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';legacyAccessView=legacyAccessKey();render();
+  if(currentPhase()!=='action')throw Error('Legacy fixture phase '+JSON.stringify({phase:currentPhase(),phaseState:state.phaseState,saveError:backendSync.saveError}));
+  if(!renderLegacyAccess().includes('Battle Box'))throw Error('Missing Legacy panel');
+  const normalizedSave=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state,expectedVersion:backendSync.version})});if(!normalizedSave.ok)throw Error('Normalize '+JSON.stringify(await normalizedSave.json()));await loadBackendState();
+  const diagnostic=await (await backendFetch('/api/games/'+backendSync.gameId+'/state')).json();if(provisionalDeclarationRuntime.phaseFor(diagnostic.state)!=='action')throw Error('Server phase '+JSON.stringify({currentPhase:diagnostic.state.currentPhase,phaseState:diagnostic.state.phaseState,saveError:backendSync.saveError}));
+  await sendLegacyAccessCommand('initialize');await loadBackendState();if(state.pokemonRecords.find(p=>p.id==='legacy-box').legacyPool!=='battle-box')throw Error('Initialization failed');
+  await sendLegacyAccessCommand('start');if(!legacyAccessSession())throw Error('Legacy start failed');
+  await sendLegacyAccessCommand('random');if(legacyAccessSession().selection.offerIds.length!==1)throw Error('One-Pokémon offer failed');
+  await sendLegacyAccessCommand('choose',{pokemonId:'legacy-box'});await loadBackendState();
+  if(state.pokemonRecords.find(p=>p.id==='legacy-box').rosterType!=='Active')throw Error('Retrieval failed');
+  await saveState({immediate:true,immediateBackend:true});
+  const d=state.log.find(e=>e.undoData?.actionType==='undoLegacyService'&&e.type==='legacy-choose');await sendUndoCommand('undo',d.id);await loadBackendState();
+  if(state.pokemonRecords.find(p=>p.id==='legacy-box').legacyPool!=='battle-box')throw Error('Legacy undo failed');
+  const reveal=state.log.find(e=>e.type==='legacy-random'&&!e.undone);await sendUndoCommand('undo',reveal.id);await loadBackendState();render();
+  if(!document.getElementById('legacyAccessTitle'))throw Error('Legacy panel is not mounted');
+ })()`);
+ const dir=path.resolve('artifacts/legacy-access');fs.mkdirSync(dir,{recursive:true});
+ const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(dir,'desktop.png'),Buffer.from(shot.data,'base64'));
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+ assert.equal(await evaluate("document.querySelector('.legacy-access-panel').scrollWidth<=document.querySelector('.legacy-access-panel').clientWidth+1"),true);
+ const mobile=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(dir,'mobile.png'),Buffer.from(mobile.data,'base64'));
+ await cdp.send('Emulation.clearDeviceMetricsOverride');
+});
+
+
+test("Legacy direct and transfer browser selectors persist and undo",async()=>{
+ await openRouteGame('LEGACY-SERVICES');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'legacy-services-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const bots=await (await backendFetch('/api/games/'+backendSync.gameId+'/test-members',{method:'POST',body:JSON.stringify({count:1})})).json();
+  if(!bots.added?.length)throw Error('Test account creation failed');
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:bots.added[0].id,requestId:'seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';legacyAccessView=legacyAccessKey();render();
+  const normalized=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state,expectedVersion:backendSync.version})});if(!normalized.ok)throw Error('Fixture normalization failed');await loadBackendState();
+  if(currentProfileCanControlPlayer(activePlayer()))throw Error('Test Trainer should be locked outside Demo');
+  state.testingTools.freeMode=true;state.testingTools.ignoreTurnOrder=true;
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  if(!currentProfileCanControlPlayer(activePlayer()))throw Error('Demo host cannot control generated test Trainer');
+  await sendLegacyAccessCommand('start');render();
+  const sessionBeforeClose=JSON.stringify(legacyAccessSession());
+  document.querySelector('[data-legacy-close]').click();
+  if(legacyAccessVisible()||document.querySelector('.legacy-access-panel'))throw Error('Legacy panel did not close');
+  if(JSON.stringify(legacyAccessSession())!==sessionBeforeClose)throw Error('Closing changed committed visit');
+  document.querySelector('[data-legacy-open]').click();
+  if(!legacyAccessVisible())throw Error('Cannot resume Legacy');
+  if(document.getElementById('legacyDirectPokemon').value!=='service-box')throw Error('Wrong Direct selector');
+  document.querySelector('[data-legacy-command="direct"]').click();
+ })()`);
+ await waitUntil("!legacyAccessBusy && state.pokemonRecords.find(p=>p.id==='service-box').rosterType==='Active'");
+ await evaluate(`(async()=>{
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  if(activePlayer().inventory.some(i=>i.id.startsWith('service-ticket-')))throw Error('Direct Tickets not spent');
+  const d=state.log.find(e=>e.type==='legacy-direct'&&!e.undone);await sendUndoCommand('undo',d.id);await loadBackendState();render();
+  if(document.getElementById('legacyIncomingPokemon').value!=='service-inactive'||document.getElementById('legacyOutgoingPokemon').value!=='service-box')throw Error('Wrong Transfer selectors');
+  document.querySelector('[data-legacy-command="transfer"]').click();
+ })()`);
+ await waitUntil("!legacyAccessBusy && state.pokemonRecords.find(p=>p.id==='service-inactive').legacyPool==='battle-box'");
+ await evaluate(`(async()=>{
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  if(activePlayer().inventory.filter(i=>i.id.startsWith('service-ticket-')).length!==1)throw Error('Transfer cost wrong');
+  if(state.pokemonRecords.find(p=>p.id==='service-box').legacyPool!=='inactive')throw Error('Outgoing Pokémon not stored');
+  const d=state.log.find(e=>e.type==='legacy-transfer'&&!e.undone);await sendUndoCommand('undo',d.id);await loadBackendState();
+  if(state.pokemonRecords.find(p=>p.id==='service-box').legacyPool!=='battle-box'||state.pokemonRecords.find(p=>p.id==='service-inactive').legacyPool!=='inactive')throw Error('Transfer undo failed');
+  if(activePlayer().inventory.filter(i=>i.id.startsWith('service-ticket-')).length!==2)throw Error('Tickets not restored');
+ })()`);
+});
+
+
+test("Route encounter retrieves existing Legacy copy and host undo preserves its history",async()=>{
+ await openRouteGame('LEGACY-ENCOUNTER');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
+  const routes=v2EnsureRouteSeriesState(state.series),source=state.pokemonRecords.find(p=>p.trainerId==='gold');
+  routes.routes.find(r=>r.routeNumber===1).residents.forEach((r,i)=>state.pokemonRecords.push({...structuredClone(source),id:'encounter-legacy-'+i,name:r.displayName,currentSpecies:r.displayName,baseSpecies:r.displayName,rosterType:'Legacy',status:'Active',effectBuffs:[{id:'kept-development',type:'moveGrant',moveNames:['Surf']}]}));syncPlayerPokemonLists();
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'legacy-encounter-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'legacy-encounter-host',requestId:'seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  const normalized=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state,expectedVersion:backendSync.version})});if(!normalized.ok)throw Error('Normalize failed');await loadBackendState();
+  const start=await sendRouteActionCommand('explore',1);if(!start.resultId)await sendRouteActionCommand('draw',start.opportunityId);render();
+  const button=document.querySelector('[data-legacy-copy]');if(!button)throw Error('Missing Legacy encounter choice');window.expectedLegacyId=button.dataset.legacyCopy;window.expectedRosterCount=state.pokemonRecords.length;button.click();
+ })()`);
+ await waitUntil("state.pokemonRecords.find(p=>p.id===window.expectedLegacyId)?.rosterType==='Active'");
+ await evaluate(`(async()=>{
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  if(state.pokemonRecords.length!==window.expectedRosterCount)throw Error('Created a duplicate instead of retrieving Legacy');
+  const p=state.pokemonRecords.find(p=>p.id===window.expectedLegacyId);if(!p.effectBuffs.some(b=>b.id==='kept-development'))throw Error('Development lost');
+  const d=state.log.find(e=>e.undoData?.actionType==='undoRouteAcquisition'&&!e.undone);await sendUndoCommand('undo',d.id);await loadBackendState();
+  if(state.pokemonRecords.find(p=>p.id===window.expectedLegacyId)?.rosterType!=='Legacy')throw Error('Legacy instance was not restored');
+ })()`);
+});
+
+
+test('Series carryover browser confirmation persists and host undo reopens choices',async()=>{
+ await openRouteGame('SERIES-CARRYOVER');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};window.confirm=()=>true;
+  state.gym=9;state.currentPhase='shop';state.phaseState={};state.activePage='playerHub';state.activeView='shop';state.activePlayerId='gold';render();
+  await saveState({immediate:true,immediateBackend:true});
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'carryover-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'carryover-host',requestId:'seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';state.activePage='playerHub';state.activeView='shop';render();
+  const normalized=await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state,expectedVersion:backendSync.version})});if(!normalized.ok)throw Error('Fixture normalization failed');await loadBackendState();render();
+  const input=document.querySelector('input[name="series-carryover"]');if(!input)throw Error('Missing choices '+JSON.stringify({phase:currentPhase(),gym:state.gym,linked:connectedUndoRoom(),panel:document.getElementById('seriesCarryoverPanel')?.textContent,own:state.pokemonRecords.filter(p=>p.trainerId==='gold').map(p=>({id:p.id,status:p.status,rosterType:p.rosterType}))}));input.checked=true;window.testCarryoverId=input.value;
+  document.querySelector('[data-confirm-carryover]').click();
+ })()`);
+ await waitUntil("!carryoverBusy && Boolean(state.seriesCarryoverChoices?.[state.series]?.gold)");
+ await evaluate(`(async()=>{
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  if(state.seriesCarryoverChoices[state.series].gold.pokemonIds[0]!==window.testCarryoverId)throw Error('Choice not persisted');
+  await sendUndoCommand('undo',state.seriesCarryoverChoices[state.series].gold.decisionId);await loadBackendState();render();
+  if(!document.querySelector('[data-confirm-carryover]'))throw Error('Undo did not reopen choices');
+  const p=activePlayer();p.badgePoints=8;p.badgePurchasesThisSeries=3;p.legacyTicketPurchasesThisSeries=2;
+  const payout=calculateGymResults();applyGymResultToPlayers(payout);
+  if(p.badgePoints!==8||p.badgePurchasesThisSeries!==3||p.legacyTicketPurchasesThisSeries!==2)throw Error('Gym 9 payout reset final-Shop resources');
+  render();
+ })()`);
+
+ await evaluate(`(async()=>{
+  state.gymResults=[];state.battleRecords=[];
+  for(let gym=1;gym<=9;gym++){
+   state.gymResults.push({id:'carryover-result-'+gym,key:state.series+':G'+gym,series:state.series,gym,finalizedAt:new Date().toISOString(),undone:false,placements:state.players.map((p,i)=>({playerId:p.id,rank:i+1}))});
+   for(let i=0;i<state.players.length;i++)for(let j=i+1;j<state.players.length;j++)state.battleRecords.push({id:'carryover-battle-'+gym+'-'+i+'-'+j,series:state.series,gym,player1Id:state.players[i].id,player2Id:state.players[j].id,winnerId:state.players[i].id,player1Differential:2,player2Differential:-2});
+  }
+  state.players.forEach((p,i)=>{p.sagaPoints=20-i;ensureSeriesPerformance(p).find(e=>e.label===state.series).sagaPoints=20-i;});
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();render();
+  state.currentPhase='battle-results';state.phase='battle-results';state.phaseState[state.series+':G9'].currentPhase='battle-results';state.phaseState[state.series+':G9'].flowState='victoryRoad';
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();render();
+  const withheld=state.battleRecords.pop();await saveState({immediate:true,immediateBackend:true});
+  const oldAlert=window.alert;window.alert=message=>{window.seriesSettlementError=message;};
+  await performPhaseAdvance({phase:'shop'});window.alert=oldAlert;
+  if(currentPhase()!=='battle-results'||state.seriesSettlements?.[state.series]||!window.seriesSettlementError)throw Error('Failed settlement advanced the room');
+  state.battleRecords.push(withheld);await saveState({immediate:true,immediateBackend:true});
+  await performPhaseAdvance({phase:'shop'});
+  if(currentPhase()!=='shop'||!state.seriesSettlements?.[state.series])throw Error('Final Shopping opened without Series payout');
+ })()`);
+ await waitUntil("!carryoverBusy && Boolean(state.seriesSettlements?.[state.series])");
+ await evaluate(`(async()=>{await saveState({immediate:true,immediateBackend:true});await loadBackendState();if(state.players[0].sagaPoints!==28)throw Error('Series payout not preserved');render();})()`);
+ const dir=path.join(__dirname,'..','artifacts','series-carryover');fs.mkdirSync(dir,{recursive:true});const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(dir,'desktop.png'),Buffer.from(shot.data,'base64'));
+});
+
+
+test('Series finalizer browser advances once and keeps archived drafts private',async()=>{
+ await openRouteGame('SERIES-FINALIZE');
+ await evaluate(`(async()=>{
+  window.alert=message=>{throw Error(message);};window.confirm=()=>true;
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'finalizer-host',password:'corner-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+ })()`);
+ await flushAndQuietCurrentPage();
+ const id=await evaluate('backendSync.gameId'),file=path.join(server.dataDir,'games',id+'.json');
+ const game=JSON.parse(fs.readFileSync(file,'utf8'));
+ const ready=JSON.parse(JSON.stringify(require('./series-transition-fixture.js')()).replaceAll('"a"','"gold"'));
+ game.state={...game.state,...ready.state,players:[{...game.state.players.find(p=>p.id==='gold'),...ready.state.players[0],siteUserId:'finalizer-host'}],interactionEvents:[],actionPhaseState:{},actionServiceSessions:[],activePage:'playerHub',activeView:'shop',activePlayerId:'gold',seriesChoiceRequired:false};
+ game.state.lingeringStatuses=[{id:'transition-rage',type:'rage-candy-enhancement',status:'active',series:'Kanto',gym:9,durationGyms:1}];
+ game.state.pokemonRecords[0].effectBuffs.push({id:'rage-grant',sourceStatusId:'transition-rage',status:'active',duration:'permanent',label:'Rage +5'});
+ game.state.pokemonRecords[0].buffs=['Rage +5'];
+ game.victoryRoad=ready.victoryRoad;game.serverLockedTeams=ready.serverLockedTeams;game.version++;
+ fs.writeFileSync(file,JSON.stringify(game));
+ const loaded=cdp.once('Page.loadEventFired',60000);await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+encodeURIComponent(id)+'&page=playerHub'});await loaded;await waitUntil("typeof state!=='undefined' && state.gym===9");
+ await evaluate(`(async()=>{await loadSiteShellData();await loadBackendState();render();await performPhaseAdvance({phase:'nextGym',selectedSeries:'Johto'});if(state.series!=='Johto')throw Error(JSON.stringify({series:state.series,gym:state.gym,busy:carryoverBusy,linked:connectedUndoRoom(),status:backendSync.saveStatus,error:backendSync.saveError}));})()`);
+ await waitUntil("state.series==='Johto' && !carryoverBusy");
+ await evaluate(`(async()=>{
+  if(state.gym!==1||currentPhase()!=='start')throw Error('Wrong incoming phase');
+  if(state.lingeringStatuses.find(e=>e.id==='transition-rage')?.status!=='expired'||state.pokemonRecords.find(p=>p.id==='keep').effectBuffs.find(e=>e.id==='rage-grant').status!=='expired')throw Error('Linked timer cleanup not applied');
+  if(state.pokemonRecords.find(p=>p.id==='keep').effectBuffs[0].move!=='Steam Eruption')throw Error('Permanent grant lost');
+  await saveState({immediate:true,immediateBackend:true});await loadBackendState();
+  const response=await (await backendFetch('/api/games/'+backendSync.gameId+'/state')).text();
+  if(response.includes('private draft')||response.includes('seriesDraftArchives'))throw Error('Private archive leaked');
+  if(state.series!=='Johto'||state.pokemonRecords.find(p=>p.id==='out').status!=='Released')throw Error('Transition did not persist');
+ })()`);
+ const persisted=JSON.parse(fs.readFileSync(file,'utf8'));
+ assert.equal(persisted.seriesDraftArchives.Kanto.teambuilder.buildsByPlayerId.gold.secret,'private draft');
+ assert.deepEqual(persisted.serverLockedTeams,ready.serverLockedTeams);
+});
+
+test('B6.4 paid Ball recovery production choice survives reload and acquisition undo',async()=>{
+ const gameId=await openRouteGame('BALL-RECOVERY');
+ await evaluate(`(async()=>{
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'recovery-host',password:'recovery-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'recovery-host',requestId:'recovery-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();
+ })()`);
+ // Deterministic isolated source: no user/runtime Saga data is touched.
+ const file=path.join(server.dataDir,'games',gameId+'.json'),game=JSON.parse(fs.readFileSync(file,'utf8'));
+ const route=game.state.v2.routeEncounterBySeriesId.Kanto.routes[0];
+ game.state.currentPhase='action';game.state.phaseState||={};game.state.phaseState['Kanto:G3']={...(game.state.phaseState['Kanto:G3']||{}),currentPhase:'action'};
+ route.residents=[{residentId:'recovery-abra',routeId:route.routeId,speciesId:'abra',displayName:'Abra',permanent:true,battleTier:{id:'lc'},encounterWeight:1}];
+ game.state.players[0].balance=3000;game.state.players[0].inventory=[{id:'recovery-dream',name:'Dream Ball',canonicalId:'dream-ball-token',type:'TOKEN'}];
+ fs.writeFileSync(file,JSON.stringify(game));
+ const actionId=await evaluate(`(async()=>{
+  await loadBackendState();state.activePlayerId='gold';
+  const opened=await sendRouteActionCommand('explore',1);
+  await sendRouteActionCommand('encounter-ball',opened.opportunityId,'recovery-dream','ability','Huge Power');
+  await sendRouteActionCommand('draw',opened.opportunityId);await loadBackendState();return opened.actionId;
+ })()`);
+ await evaluate(`void(window.recoveryOperation=sendRouteActionCommand('acquire',${JSON.stringify(actionId)}))`);
+ await waitUntil('Boolean(document.querySelector(".encounter-ball-recovery"))');
+ assert.equal(await evaluate('state.players[0].balance'),3000);
+ await evaluate('document.querySelector(".encounter-ball-recovery input").click()');
+ assert.match(await evaluate('document.querySelector("[data-recovery-total]").textContent'),/1,000/);
+ const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(os.tmpdir(),'rival-ball-recovery.png'),Buffer.from(shot.data,'base64'));
+ await evaluate('document.querySelector(".encounter-ball-recovery [type=submit]").click()');
+ await evaluate('window.recoveryOperation');
+ await evaluate('loadBackendState()');
+ assert.equal(await evaluate('state.players[0].balance'),2000);
+ assert.equal(await evaluate('state.players[0].inventory.filter(t=>t.id==="recovery-dream").length'),1);
+ await evaluate(`(async()=>{const log=state.log.find(e=>e.undoData?.actionType==='undoRouteAcquisition');await sendUndoCommand('undo',log.id);await loadBackendState();})()`);
+ assert.equal(await evaluate('state.players[0].balance'),3000);
+ assert.equal(await evaluate('state.players[0].inventory.filter(t=>t.id==="recovery-dream").length'),0);
+ await evaluate(`void(window.recoveryOperation=sendRouteActionCommand('acquire',${JSON.stringify(actionId)}))`);
+ await waitUntil('Boolean(document.querySelector(".encounter-ball-recovery"))');
+ await evaluate('document.querySelector("[data-recovery-cancel]").click()');await evaluate('window.recoveryOperation');
+ assert.equal(await evaluate('state.players[0].balance'),3000);
+ await evaluate(`void(window.recoveryOperation=sendRouteActionCommand('acquire',${JSON.stringify(actionId)}))`);
+ await waitUntil('Boolean(document.querySelector(".encounter-ball-recovery"))');
+ await evaluate('document.querySelector(".encounter-ball-recovery [type=submit]").click()');await evaluate('window.recoveryOperation');
+ await evaluate('loadBackendState()');
+ assert.equal(await evaluate('state.players[0].balance'),3000);
+ assert.equal(await evaluate('state.players[0].inventory.filter(t=>t.id==="recovery-dream").length'),0);
+});
+
+for(const theftCategory of ['item','money'])test('Infestation full declaration response Route '+theftCategory+' theft and ordered undo production flow',async()=>{
+  const gameId=await openRouteGame('INFESTATION-FLOW');
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'infestation-flow-host',password:'infestation-test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await(await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'infestation-flow-host',requestId:'theft-seat',expectedVersion:room.version})});
+  })()`);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),record=JSON.parse(fs.readFileSync(file,'utf8'));
+  record.state.players=record.state.players.filter(p=>['gold','red'].includes(p.id));
+  record.state.players.find(p=>p.id==='gold').inventory=[{id:'infestation-owned',name:'Infestation',type:'TOKEN',tokenDefinitionId:'infestation'}];
+  record.state.players.find(p=>p.id==='red').inventory=[{id:'theft-item',name:'Leftovers',type:'ITEM'}];
+  if(theftCategory==='money')record.state.players.find(p=>p.id==='red').balance=100;
+  record.state.testingTools={...record.state.testingTools,freeMode:true};
+  record.state.currentPhase='action';
+  require('../provisional-declaration-runtime').actionGymState(record.state,{create:true}).turnOrderPlayerIds=['gold','red'];
+  const routes=record.state.v2.routeEncounterBySeriesId[record.state.series];
+  routes.routes[0].residents=[];routes.routes[0].publicDiscoveryResidentIds=[];
+  require('../token-control-effects').resolvePayday(record.state,{actorPlayerId:'red',targetPlayerId:'red',sourceEffectId:'payday-fixture'});
+  fs.writeFileSync(file,JSON.stringify(record));
+  const declared=await evaluate(`(async()=>{
+    await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';liveRefereeQaSeat='';window.flowAlerts=[];window.alert=m=>window.flowAlerts.push(m);
+    window.confirm=()=>true;
+    await claimProvisionalEffect({playerId:'gold',inventoryRecordId:'infestation-owned',effectContractId:'infestation'});
+    state.liveRefereeEffectDraft={...state.liveRefereeEffectDraft,targetPlayerId:'red'};
+    const event=await confirmProvisionalDeclaration();if(!event?.id)throw Error('Infestation confirmation failed: '+JSON.stringify(window.flowAlerts));
+    if(state.lingeringStatuses.some(s=>s.type==='infestation'))throw Error('Hazard applied before responses');
+    for(let i=0;i<100;i++){
+      const activity=state.interactionEvents.find(row=>row.id===event.id);if(activity.status==='resolved')break;
+      const step=currentInteractionPromptStep(activity),priority=currentInteractionPromptPriority(activity,step,state);
+      if(priority.currentPriorityPlayerId)await handleLiveTablePass(activity.id,priority.currentPriorityPlayerId);else await new Promise(r=>setTimeout(r,30));
+    }
+    if(state.interactionEvents.find(row=>row.id===event.id).status!=='resolved')throw Error('Infestation did not resolve automatically: '+JSON.stringify(window.flowAlerts));
+    await loadBackendState();return {id:event.id,balances:state.players.map(p=>({id:p.id,balance:p.balance})),hazard:state.lingeringStatuses.find(s=>s.type==='infestation')};
+  })()`);
+  assert.ok(declared.hazard);assert.equal(declared.balances.find(p=>p.id==='gold').balance,9000);assert.equal(declared.balances.find(p=>p.id==='red').balance,theftCategory==='money'?1100:11000);
+  const saved=JSON.parse(fs.readFileSync(file,'utf8')),route=saved.state.v2.routeEncounterBySeriesId[saved.state.series].routes[0];
+  let seed;for(let n=0;n<100;n++)if(require('../infestation-runtime').draw(saved.state,'red',[],String(n)).category===theftCategory){seed=String(n);break;}
+  const key=JSON.stringify([saved.state.series,saved.state.gym,'red',route.routeId,'route-exploration',1]);
+  saved.routeDrawReplay={...saved.routeDrawReplay,[key]:{seed,signature:JSON.stringify({pool:[],hazards:[declared.hazard.id]}),declarations:[],allowBallChanges:false}};
+  fs.writeFileSync(file,JSON.stringify(saved));
+  await evaluate(`(async()=>{await loadBackendState();state.activePlayerId='red';await sendRouteActionCommand('explore',1);state.activePlayerId='gold';liveRefereeQaSeat='';state.liveRefereeCollapsed=false;render();})()`);
+  if(theftCategory==='item'){
+  await waitUntil('Boolean(document.querySelector("[data-infestation-confirm]"))');
+  await evaluate(`(()=>{const radio=document.querySelector('[name="infestation-resource"][value="theft-item"]');radio.checked=true;radio.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-infestation-confirm]').click();})()`);
+  await waitUntil('state.players.find(p=>p.id==="gold").inventory.some(i=>i.id==="theft-item") || window.flowAlerts.length>0');
+  }else{
+    await evaluate('loadBackendState()');
+    assert.equal(await evaluate("state.players.find(p=>p.id==='red').balance"),-1900);
+  }
+  assert.deepEqual(await evaluate('window.flowAlerts'),[]);
+  const finished=await evaluate(`(async()=>{
+    await loadBackendState();if(state.players.find(p=>p.id==='gold').balance!==${theftCategory==='money'?12000:9000})throw Error('Incorrect trigger settlement');
+    if(${theftCategory==='item'}){const choice=state.log.find(row=>row.type==='infestation-choice');await sendUndoCommand('undo',choice.id);await loadBackendState();}
+    const view=await(await backendFetch('/api/games/'+backendSync.gameId+'/undo')).json();
+    const route=state.log.find(row=>row.undoData?.actionType==='undoRouteStart'&&!row.undone);if(!route)throw Error('Route undo missing');
+    await sendUndoCommand('undo',route.id);await loadBackendState();
+    if(!state.lingeringStatuses.some(s=>s.type==='infestation'&&s.status==='active'))throw Error('Hazard not restored');
+    const rootView=await(await backendFetch('/api/games/'+backendSync.gameId+'/undo')).json();
+    const root=rootView.decisions.filter(row=>row.canUndoWholeTokenUse).at(-1);if(!root)throw Error('Root undo blocked: '+JSON.stringify(rootView.decisions));
+    await sendUndoCommand('undo-referee-use',root.id);await loadBackendState();
+    return {alerts:window.flowAlerts,token:state.players.find(p=>p.id==='gold').inventory.some(i=>i.id==='infestation-owned'),
+      gold:state.players.find(p=>p.id==='gold').balance,red:state.players.find(p=>p.id==='red').balance};
+  })()`)
+  ;assert.deepEqual(finished,{alerts:[],token:true,gold:10000,red:theftCategory==='money'?100:10000});
+});
+
+
+
+
+
+
+test('legacy Class wheel host cleanup production reload and undo',async()=>{
+ const gameId=await openRouteGame('CLASS-CHANGE');
+ const file=path.join(server.dataDir,'games',gameId+'.json'),record=JSON.parse(fs.readFileSync(file,'utf8'));
+ record.state.wheelSessions=[{id:'obsolete-wheel',wheelId:'trainerClassWheel',playerId:'gold',status:'review',rolls:[{id:'old-roll',result:'Sage'}]}];fs.writeFileSync(file,JSON.stringify(record));
+ await evaluate(`(async()=>{window.alert=m=>{throw Error(m)};window.confirm=()=>true;await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'cleanup-host',password:'cleanup-password',createOnly:true})});await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});await loadSiteShellData();await loadBackendState();state.liveRefereeCollapsed=false;render();liveRefereeSetScreen('host');})()`);
+ await waitUntil('Boolean(document.querySelector("[data-legacy-wheel-cleanup]"))');
+ assert.equal(await evaluate('document.querySelector(".pending-result-recovery").open'),false);
+ await evaluate('document.querySelector(".pending-result-recovery summary").click()');
+ await evaluate('document.querySelector("[data-legacy-wheel-cleanup]").click()');
+ await waitUntil('state.wheelSessions.find(s=>s.id==="obsolete-wheel")?.status==="cancelled"');
+ const result=await evaluate(`(async()=>{await loadBackendState();const row=state.log.find(e=>e.type==='legacy-wheel-cleanup');if(!row)throw Error('Missing cleanup audit');await sendUndoCommand('undo',row.id);await loadBackendState();return state.wheelSessions.find(s=>s.id==='obsolete-wheel');})()`);
+ assert.equal(result.status,'review');assert.equal(result.rolls[0].result,'Sage');
+});
+
+test('obsolete Token catalog cleanup preserves current entries and historical records',async()=>{
+ await openRouteGame('CLASS-CHANGE');
+ const result=await evaluate(`(()=>{
+  const old={catalog:[{id:'after-you',name:'After You',retired:false},{id:'lingering-aroma',name:'Lingering Aroma'},{id:'removed-custom',name:'Old Custom',retired:true},{id:'class-change',name:'Class Change',price:1}],inventory:[{id:'old-owned',catalogId:'after-you',name:'After You'}],log:[{tokenName:'After You'}],undo:{inventory:[{id:'old-owned',catalogId:'after-you'}]}};
+  const before=JSON.stringify(old),clean=normalizeTokenCatalog(old.catalog),fresh=normalizeTokenCatalog();
+  return {unchanged:JSON.stringify(old)===before,retired:clean.filter(t=>t.retired||['after-you','lingering-aroma','removed-custom'].includes(t.id)),freshRetired:fresh.filter(t=>t.retired),classPrice:clean.find(t=>t.id==='class-change')?.price,stable:JSON.stringify(normalizeTokenCatalog(clean))===JSON.stringify(clean)};
+ })()`);
+ assert.equal(result.unchanged,true);assert.deepEqual(result.retired,[]);assert.deepEqual(result.freshRetired,[]);assert.equal(result.classPrice,2500);assert.equal(result.stable,true);
+});
+
+for(const hostConfirmation of [false,true])test('Class Change production declaration wheel reload and undo'+(hostConfirmation?' with host confirmation':''),async()=>{
+ const gameId=await openRouteGame('CLASS-CHANGE');
+ const file=path.join(server.dataDir,'games',gameId+'.json'),record=JSON.parse(fs.readFileSync(file,'utf8'));
+ record.state.currentPhase='action';record.state.phaseState={};record.state.testingTools={freeMode:false,ignoreTurnOrder:false};record.state.players=record.state.players.filter(p=>p.id==='gold');record.state.players[0].trainerClass='Sage';record.state.players[0].inventory=[{id:'class-change-owned',name:'Class Change',type:'TOKEN',tokenDefinitionId:'class-change'}];
+ require('../provisional-declaration-runtime').actionGymState(record.state,{create:true}).turnOrderPlayerIds=['gold'];fs.writeFileSync(file,JSON.stringify(record));
+ await evaluate(`(async()=>{
+  window.alert=m=>{throw Error(m)};window.confirm=()=>true;
+  await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'class-host',password:'class-test-password',createOnly:true})});
+  await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+  const room=await(await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+  await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'class-host',requestId:'class-seat',expectedVersion:room.version})});
+  await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
+  await claimProvisionalEffect({playerId:'gold',inventoryRecordId:'class-change-owned',effectContractId:'class-change'});
+  state.liveRefereeEffectDraft={...state.liveRefereeEffectDraft,targetPlayerId:'gold'};
+  const event=await confirmProvisionalDeclaration();if(!event?.id)throw Error('No confirmed Class Change');
+  for(let i=0;i<100;i++){const a=state.interactionEvents.find(e=>e.id===event.id);if(a.status==='resolved')break;const step=currentInteractionPromptStep(a),priority=currentInteractionPromptPriority(a,step,state);if(priority.currentPriorityPlayerId)await handleLiveTablePass(a.id,priority.currentPriorityPlayerId);else await new Promise(r=>setTimeout(r,30));}
+  await loadBackendState();state.liveRefereeCollapsed=false;render();
+ })()`);
+ await waitUntil('Boolean(document.querySelector("[data-rebrand-command=roll]"))');await evaluate('document.querySelector("[data-rebrand-command=roll]").click()');
+ await waitUntil('Boolean(document.querySelector("[data-rebrand-command=lock]"))');
+ if(hostConfirmation){
+  await evaluate(`(async()=>{const room=await(await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();const response=await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'',requestId:'release-class-seat',expectedVersion:room.version})});if(!response.ok)throw Error(await response.text());await loadSiteShellData();await loadBackendState();render();})()`);
+  await waitUntil('document.querySelector("[data-rebrand-command=lock]")?.textContent.includes("Host")');
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-rebrand-command=reroll]"))'),false);
+ }
+ await evaluate('document.querySelector("[data-rebrand-command=lock]").click()');
+ await waitUntil('state.classAcquisitions.some(s=>s.status==="completed")');
+ const result=await evaluate(`(async()=>{await loadBackendState();const changed=activePlayer().trainerClass;if(changed==='Sage')throw Error('Class unchanged');const d=state.log.find(e=>e.type==='rebrand-lock'&&!e.undone);if(!d)throw Error('Missing Class undo');await sendUndoCommand('undo',d.id);await loadBackendState();return activePlayer().trainerClass;})()`);
+ assert.equal(result,'Sage');
+});
+
+
+test('B7.3 host reviews and confirms another seat Route result through production UI',async()=>{
+ const id=await openRouteGame('CLASS-CHANGE'),file=path.join(server.dataDir,'games',id+'.json'),g=JSON.parse(fs.readFileSync(file,'utf8'));
+ g.state.players=g.state.players.filter(p=>p.id==='gold');g.state.testingTools={freeMode:false,ignoreTurnOrder:false};g.state.currentPhase='action';g.state.phaseState={};require('../provisional-declaration-runtime').actionGymState(g.state,{create:true}).turnOrderPlayerIds=['gold'];fs.writeFileSync(file,JSON.stringify(g));
+ await evaluate(`(async()=>{window.alert=m=>{throw Error(m)};window.confirm=()=>true;await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'pending-host',password:'pending-password',createOnly:true})});await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});let room=await(await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'pending-host',requestId:'assign',expectedVersion:room.version})});await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';await sendRouteActionCommand('explore',1);room=await(await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'',requestId:'unassign',expectedVersion:room.version})});await loadSiteShellData();await loadBackendState();state.liveRefereeCollapsed=false;render();liveRefereeSetScreen('host');})()`);
+ await waitUntil('Boolean(document.querySelector("[data-review-pending-result]"))');await evaluate('document.querySelector(".pending-result-confirmation summary").click();document.querySelector("[data-review-pending-result]").click()');
+ await waitUntil('Boolean(document.querySelector("[data-v2-route-acquire]"))');await evaluate('document.querySelector("[data-v2-route-acquire]").click()');
+ await waitUntil('state.log.some(e=>e.undoData?.actionType==="undoRouteAcquisition")');
+ const restored=await evaluate(`(async()=>{await loadBackendState();const row=state.log.find(e=>e.undoData?.actionType==='undoRouteAcquisition');await sendUndoCommand('undo',row.id);await loadBackendState();return state.v2.actionPhaseBySeriesId[state.series].actions.some(a=>a.settlementStatus==='pending-acquisition');})()`);assert.equal(restored,true);
+});
+
+for(const kind of ['roulette','hunt'])test('B7.3 host confirms '+kind+' saved retired reward through production UI',async()=>{
+ const id=await openRouteGame('CLASS-CHANGE'),file=path.join(server.dataDir,'games',id+'.json'),g=JSON.parse(fs.readFileSync(file,'utf8'));
+ g.state.players=g.state.players.filter(p=>p.id==='gold');g.state.testingTools={freeMode:false,ignoreTurnOrder:false};g.state.currentPhase='action';g.state.phaseState={};g.state.actionServiceSessions=[];
+ const timing=require('../provisional-declaration-runtime');timing.actionGymState(g.state,{create:true}).turnOrderPlayerIds=['gold'];timing.reserveDestination(g.state,{playerId:'gold',locationId:'gamecorner',serviceId:'gamecorner-visit',actionNumber:1,requestId:'reserve'},'now');require('../game-corner-visit').start(g,'gold','now');
+ const v=g.state.actionServiceSessions[0],token={id:'after-you',name:'After You'};
+ if(kind==='roulette'){v.roulette={status:'playing',remainingSpins:0,rewards:[],spins:[],spaces:[]};v.serverRoulette=true;v.pending={type:'roulette-choice',count:1,options:[token]};}
+ else{const data=require('../legendary-hunt'),reward=Object.keys(data.rewards).find(k=>data.rewards[k].tokenCap&&!data.rewards[k].target);v.hunt={status:'playing',stage:'choice',round:1,offers:[{id:reward,label:data.rewards[reward].label,tokens:[token]}],rewards:[],bonusActions:0,rolls:[]};v.serverHunt=true;}
+ fs.writeFileSync(file,JSON.stringify(g));
+ await evaluate(`(async()=>{window.alert=m=>{throw Error(m)};window.confirm=()=>true;await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'reward-host-${kind}',password:'pending-password',createOnly:true})});await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});await loadSiteShellData();await loadBackendState();await ensurePokemonBuildDataLoaded({renderOnLoad:false});state.liveRefereeCollapsed=false;render();liveRefereeSetScreen('host');})()`);
+ await waitUntil('Boolean(document.querySelector("[data-review-pending-result]"))');await evaluate('document.querySelector(".pending-result-confirmation summary").click();document.querySelector("[data-review-pending-result]").click()');
+ const selector=kind==='roulette'?'[data-corner-roulette-choose]':'[data-hunt-claim]';assert.equal(await evaluate('Boolean(document.querySelector('+JSON.stringify(selector)+'))'),true,await evaluate('JSON.stringify({player:activePlayer().id,destination:v2SelectedActionDestination(),body:els.actionLocationBoard.textContent.slice(0,1800)})'));await waitUntil('Boolean(document.querySelector('+JSON.stringify(selector)+'))');
+ assert.equal(await evaluate('document.body.textContent.includes("retired; no replacement")'),true);
+ if(kind==='roulette')await evaluate('document.querySelector("[data-corner-token-choice]").click()');
+ await evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+ await waitUntil(`state.actionServiceSessions.some(s=>s.${kind}?.status==='completed')`);
+ await evaluate(`(async()=>{await loadBackendState();const row=state.log.find(e=>e.undoData?.actionType==='${kind==='roulette'?'undoTokenRoulette':'undoLegendaryHunt'}');if(!row)throw Error('Missing saved choice');await sendUndoCommand('undo',row.id);await loadBackendState();})()`);
+ assert.equal(await evaluate(`state.actionServiceSessions.find(s=>s.${kind}).${kind}.status`),'playing');
+});
+
+test('B7.3 obsolete random result recovery production reload and undo',async()=>{
+ const id=await openRouteGame('CLASS-CHANGE'),file=path.join(server.dataDir,'games',id+'.json'),g=JSON.parse(fs.readFileSync(file,'utf8'));
+ g.state.randomPokemonSessions=[{id:'old-random',sourceType:'game-corner-token',status:'pending',playerId:'gold',ownerPlayerId:'gold',resultOwnerPlayerId:'gold',resultDisplayName:'Eevee',resultPokemonName:'eevee',resultMetadata:{},series:g.state.series,gym:g.state.gym,rerollCount:0,rerollable:true,interactionLocked:false,rerollHistory:[]}];fs.writeFileSync(file,JSON.stringify(g));
+ await evaluate(`(async()=>{window.alert=m=>{throw Error(m)};window.confirm=()=>true;await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'random-cleanup-host',password:'cleanup-password',createOnly:true})});await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});await loadSiteShellData();await loadBackendState();state.liveRefereeCollapsed=false;render();liveRefereeSetScreen('host');})()`);
+ await waitUntil('Boolean(document.querySelector("[data-recovery-kind=random-pokemon]"))');await evaluate('document.querySelector(".pending-result-recovery summary").click();document.querySelector("[data-recovery-kind=random-pokemon]").click()');
+ await waitUntil('state.randomPokemonSessions.find(s=>s.id==="old-random")?.status==="cancelled"');
+ const restored=await evaluate(`(async()=>{await loadBackendState();const row=state.log.find(e=>e.type==='legacy-wheel-cleanup');await sendUndoCommand('undo',row.id);await loadBackendState();return state.randomPokemonSessions.find(s=>s.id==='old-random');})()`);assert.equal(restored.status,'pending');assert.equal(restored.resultDisplayName,'Eevee');
+});
+
+test('B7.3 old unspent declaration recovery production reload and undo',async()=>{
+ const id=await openRouteGame('CLASS-CHANGE'),file=path.join(server.dataDir,'games',id+'.json'),g=JSON.parse(fs.readFileSync(file,'utf8'));
+ g.state.interactionEvents=[{id:'old-event',type:'token',sourceType:'token',actorPlayerId:'gold',status:'open',payload:{tokenId:'after-you'},responses:[],transactions:[],promptPriority:{},promptResolutions:{}}];g.activity=structuredClone(g.state.interactionEvents);g.state.liveTable={...(g.state.liveTable||{}),currentPendingEventId:'old-event'};fs.writeFileSync(file,JSON.stringify(g));
+ await evaluate(`(async()=>{window.alert=m=>{throw Error(m)};window.confirm=()=>true;await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'event-cleanup-host',password:'cleanup-password',createOnly:true})});await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});await loadSiteShellData();await loadBackendState();state.liveRefereeCollapsed=false;render();liveRefereeSetScreen('host');})()`);
+ await waitUntil('Boolean(document.querySelector("[data-recovery-kind=legacy-event]"))');await evaluate('document.querySelector(".pending-result-recovery summary").click();document.querySelector("[data-recovery-kind=legacy-event]").click()');
+ await waitUntil('state.interactionEvents.find(s=>s.id==="old-event")?.status==="canceled"');
+ const restored=await evaluate(`(async()=>{await loadBackendState();const row=state.log.find(e=>e.type==='legacy-wheel-cleanup');await sendUndoCommand('undo',row.id);await loadBackendState();return state.interactionEvents.find(s=>s.id==='old-event');})()`);assert.equal(restored.status,'open');assert.equal(restored.payload.tokenId,'after-you');
 });

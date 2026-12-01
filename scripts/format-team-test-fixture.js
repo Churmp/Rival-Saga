@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict'),teams=require('../player-team-commands'),now='2026-11-30T20:00:00Z';
+function fixture(){const g={id:'formats',version:1,members:[{userId:'host',role:'owner'}],state:{series:'Kanto',gym:2,players:['a','b','c'].map(id=>({id,name:id,siteUserId:id,badgePoints:100,inventory:[]})),pokemonRecords:[],lingeringStatuses:[],interactionEvents:[],log:[],phaseState:{'Kanto:G2':{currentPhase:'battle',battlePhase:{substep:'teamPreparation',revisionWindows:[],revisionOperations:[]}}},teambuilder:{buildsByPlayerId:{},activeBuildByPlayerId:{}}}};
+ for(const p of g.state.players){const names=['Bulbasaur','Charmander','Squirtle','Pichu','Abra','Machop','Gastly','Dratini'];g.state.pokemonRecords.push(...names.map((name,i)=>({id:p.id+i,name,trainerId:p.id,status:'Active',rosterType:'Active'})));g.state.teambuilder.buildsByPlayerId[p.id]=[{id:p.id+'-draft',playerId:p.id,series:'Kanto',gym:2,slots:names.slice(0,p.id==='a'?8:6).map((name,i)=>({pokemonRecordId:p.id+i,moves:[],assignedBadgePoints:0}))}];g.state.teambuilder.activeBuildByPlayerId[p.id]=p.id+'-draft';}
+ for(const [playerId,format] of [['a','late-registration'],['b','open-roster'],['b','free-agent'],['c','open-roster']])g.state.lingeringStatuses.push(require('../victory-road-format').apply({state:{...g.state,gym:1}},{id:playerId+format,gateId:'format',sliceId:format,playerId,sliceAcceptedAt:now},[],now).patch.format);return g;
+}
+function command(g,playerId,command='submit-team',extra={}){return {command,playerId,buildId:playerId+'-draft',gymId:'Kanto:G2',requestId:command+g.version,expectedVersion:g.version,...extra};}
+function preview(){let g=fixture(),r=teams.execute(g,'a',command(g,'a'),now);assert.equal(r.ok,true,r.error);g=r.game;assert.equal(g.state.phaseState['Kanto:G2'].battlePhase.substep,'sabotage');r=require('../battle-preparation-commands').reveal(g,{userId:'host'},{command:'reveal-preview',gymId:'Kanto:G2',requestId:'preview',expectedVersion:g.version},now);assert.equal(r.ok,true,r.error);return r.game;}
+
+module.exports={fixture,preview,command};

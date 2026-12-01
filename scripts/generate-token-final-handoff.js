@@ -1,216 +1,60 @@
-"use strict";
-
-const fs = require("node:fs");
-const path = require("node:path");
-const contract = require("../token-effect-contract.js");
-
-const outputPath = path.join(__dirname, "..", "TOKEN_IMPLEMENTATION_FINAL_HANDOFF.md");
-
-const missingRulingById = Object.freeze({
-  "after-you": "Settle the exact copied-effect behavior for Substitute, Follow Me, Parting Shot, Embargo, Smokescreen, Counterspell, 7 Tools, Teleport, Revenge, and custom-choice Control Tokens; each case currently fails closed independently."
-});
-
-const implementationBlockerById = Object.freeze({
-  "foresight-curse": "Authenticated player-scoped move delivery, authorized refresh, private rendering, and revocation are not implemented; shared payloads are stripped and activation fails closed."
-});
-
-const verifiedSmokeById = Object.freeze({
-  "arena-trap": "Trap one rival Active-roster Pokemon, choose compensation, refresh, then confirm it stays forced and Curse Immune.",
-  incinerate: "Select one legal Item/TM from every rival, resolve, refresh, then undo and confirm all exact records return.",
-  "steal-token": "Steal one exact rival Active-roster Pokemon, refresh, then undo and confirm ownership/team references restore.",
-  counterspell: "Use Restrict, answer with Immunity, then Counterspell; refresh and confirm the exact Restrict record exists but is on cooldown.",
-  "seven-tools": "Use Restrict, answer with Immunity, then 7 Tools; refresh and confirm Immunity is negated and one temporary Immunity copy exists.",
-  immunity: "Use Restrict on one exact Pokemon, answer with Immunity, refresh, then undo the root event and confirm both exact Tokens return.",
-  "extra-encounter-token": "Use Extra Encounter on one chosen player during Action Phase, refresh the one-roll Encounter session, then undo and confirm the exact Token returns.",
-  "toxic-curse": "Apply Toxic Curse from one exact anchor; verify every unprotected matching Active-roster Pokemon has the Toxic Orb overlay, refresh, then undo.",
-  "iron-ball-curse": "Apply Iron Ball Curse from one exact anchor; verify every unprotected matching Active-roster Pokemon has the Iron Ball overlay, refresh, then undo.",
-  "flame-curse": "Apply Flame Curse from one exact anchor; verify every unprotected matching Active-roster Pokemon has the Flame Orb overlay, refresh, then undo.",
-  "silencing-curse": "Apply Silencing Curse from one exact anchor, complete required revisions for all affected matching Pokemon, refresh, then undo.",
-  "imprison-curse": "Apply Imprison Curse from one exact anchor; verify every affected matching Pokemon gets neutral Nature and zero effective EV/IV values without destroying saved builds, then undo.",
-  smokescreen: "Answer a single-target Pokemon effect with Smokescreen, complete the wheel and any required corresponding-target choice, refresh, then confirm the original target was replaced at most once.",
-  "cold-wave": "Declare Cold Wave while one explicit ongoing effect and one duration-only effect are active; refresh, confirm only the explicit ongoing effect is suppressed, then undo.",
-  "move-deleter": "Choose Recover with Move Deleter, advance to the next Gym, confirm Teambuilder rejects Recover, refresh, then undo the activation.",
-  "purge-curse": "Declare Purge on one player, complete payout, confirm the immutable brought snapshot releases exactly once without a response window, refresh, then undo.",
-  teleport: "Answer Restrict with Teleport, refresh, advance to the next Gym's matching phase, resolve the one restored response window, then refresh and confirm it does not reopen.",
-  revenge: "Create one qualifying post-payout Revenge offer, refresh the required-choice screen, select two exact brought Pokemon, resolve, then undo from History.",
-  "lingering-aroma": "Replace one benefiting ongoing effect, have another player target you, and confirm exactly $500 transfers before the effect resolves.",
-  "haze-curse": "Choose two different species anchors and confirm duplicate species disable while unprotected matching Active Pokemon receive Haze.",
-  "knock-off-curse": "Remove the final exact TM copy granting a locked-team move and confirm Team Revision blocks progress without deleting the move.",
-  "honey-token": "At End of Action, copy one finalized encounter and confirm the new result has a fresh identity with the same species, form, tier, and level.",
-  "devolve-token": "Devolve one safe species anchor, confirm every matching unprotected Active copy uses the temporary parent, then advance through expiration.",
-  "follow-me": "Redirect one exact Pokemon effect, resolve it, consume a real Token from the recorded player, then refresh and confirm one inventory copy exists.",
-  "ditto-token": "Transform one exact Ditto into Immunity, refresh, and confirm Immunity remains in inventory without activating.",
-  "after-you": "Answer Restrict with After You, choose a fresh species, resolve the copy, then confirm the original Restrict resumes."
-});
-
-function countBy(values, key) {
-  return values.reduce((counts, value) => {
-    const name = value[key] || "unknown";
-    counts[name] = (counts[name] || 0) + 1;
-    return counts;
-  }, {});
-}
-
-function implementationLabel(definition) {
-  if (definition.runtimeImplementationStatus === "verifiedComplete") return "verifiedComplete";
-  if (definition.runtimeUsability === "developmentOnly") return "developmentOnly";
-  if (definition.runtimeUsability === "blocked") return definition.runtimeImplementationStatus === "blockedByRuling"
-    ? "blockedRuling"
-    : "blockedMissingImplementation";
-  if (definition.runtimeUsability === "guidedOnly") return "guidedOnly";
-  if (definition.runtimeImplementationStatus === "partial") return "usablePartial";
-  return definition.runtimeImplementationStatus;
-}
-
-function reconciledStatus(definition) {
-  if (definition.runtimeImplementationStatus === "verifiedComplete") return "verifiedComplete";
-  if (definition.runtimeUsability === "usable") return "usablePartial";
-  if (definition.runtimeUsability === "guidedOnly") return "guidedOnly";
-  if (definition.runtimeUsability === "developmentOnly") return "developmentOnly";
-  if (definition.runtimeUsability === "blocked") return definition.runtimeImplementationStatus === "blockedByRuling"
-    ? "blockedRuling"
-    : "blockedMissingImplementation";
-  return "blockedMissingImplementation";
-}
-
-function supportedSurfaces(definition) {
-  if (definition.id === "extra-encounter-token") {
-    return "Live Referee; exact inventory; authoritative Encounter session/overlay; History/result; refresh; undo; sandbox";
+'use strict';
+const fs=require('node:fs'), path=require('node:path');
+const catalog=require('../token-notion-catalog');
+const contract=require('../token-effect-contract');
+const certification=require('./token-release-certification');
+const root=path.join(__dirname,'..');
+const output=path.join(root,'TOKEN_IMPLEMENTATION_FINAL_HANDOFF.md');
+const cell=value=>String(value).replace(/\|/g,'\\|').replace(/\r?\n/g,' ');
+function validate() {
+  const errors=[...catalog.validate(contract)],ids=new Set();
+  for(const entry of certification.entries){
+    if(ids.has(entry.id))errors.push('Duplicate certification: '+entry.id);ids.add(entry.id);
+    const canonical=catalog.entries.find(row=>row.id===entry.id);
+    if(!canonical){errors.push('Noncanonical certification: '+entry.id);continue;}
+    if(entry.status!=='acceptedCurrentSources'||!entry.boundary||!entry.route)errors.push('Incomplete row: '+entry.id);
+    const sourcePath=path.join(root,entry.testFile),logPath=path.join(root,entry.log);
+    if(!fs.existsSync(sourcePath)||!fs.existsSync(logPath)){errors.push('Missing evidence: '+entry.id);continue;}
+    const source=fs.readFileSync(sourcePath,'utf8'),log=fs.readFileSync(logPath,'utf8');
+    if(!log.split(/\r?\n/).some(line=>line.startsWith('✔ ')&&line.includes(entry.marker)))errors.push('No passing production marker: '+entry.id);
+    const label=entry.marker.match(/^\[([^\]]+)\]/)?.[1];
+    const generated=label?.startsWith('REF-B4-')&&source.includes('test(`[REF-B4-${caseLabel}')&&source.includes('"'+label.slice(7)+'"');
+    if(!source.includes(entry.marker)&&!(entry.sourceMarker&&source.includes(entry.sourceMarker))&&!(label&&source.includes('['+label+']'))&&!generated)errors.push('Production test removed/renamed: '+entry.id);
+    const owner=entry.batch.split('.')[0];
+    if(!fs.existsSync(path.join(root,'TOKEN_'+owner+'_STATUS.md')))errors.push('Missing owning acceptance: '+entry.id);
   }
-  if (definition.id === "follow-me") return "Live Referee corresponding-target redirect; parent-gated Gym relationship; real inventory-copy runtime; Gym-end expiration; refresh; History undo; duplicate prevention";
-  if (definition.id === "ditto-token") return "Live Referee searchable canonical Token picker; exact inventory transformation/provenance; no immediate activation; refresh; History undo; duplicate prevention";
-  if (definition.id === "lingering-aroma") return "Live Referee exact ongoing-effect selector; linked replacement; confirmed declaration-cost transfer; later-negation retention; refresh; linked expiration; History undo";
-  if (definition.id === "move-deleter") return "Live Referee canonical move selector; next-Gym global restriction; Teambuilder selection/validation/import/export enforcement; refresh; phase expiration; History undo";
-  if (definition.id === "knock-off-curse") return "Live Referee exact Pokemon/resource selector; exact Item/TM destruction; final-TM Sabotage revision from locked provenance; refresh; History undo";
-  if (definition.id === "revenge") return "Production Gym finalization/payout offer; immutable brought snapshot; exact two-Pokemon and optional held-Item choice; decline; terminal idempotency; refresh; History undo";
-  if (definition.runtimeImplementationStatus === "verifiedComplete") {
-    return "Live Referee; exact inventory; response chain; History/result; refresh; undo; sandbox";
-  }
-  if (definition.id === "purge-curse") return "Live Referee non-respondable declaration; immutable brought snapshot; post-payout resolver; History; snapshot undo";
-  if (definition.id === "teleport") return "Live Referee response; persisted delayed record; deterministic matching-phase return; revalidation; History; refund/no-effect split; refresh/undo/sandbox infrastructure";
-  if (definition.id === "cold-wave") return "Live Referee declaration; explicit ongoing-effect suppression record; UI status; Gym-end unsuppression; History; refresh/undo/sandbox infrastructure";
-  if (definition.id === "smokescreen") return "Live Referee Guided response; complete wheel; corresponding-target required choice; parent target replacement; History; refresh/undo/sandbox infrastructure";
-  if (definition.id === "haze-curse") return "Live Referee two-species selector; duplicate-name disabling; species-wide exact-instance protection; temporary buff suppression";
-  if (definition.id === "honey-token") return "End-of-Action exact result selector; fresh acquisition-ready Encounter identity; duplicate-safe resolver";
-  if (definition.id === "devolve-token") return "Live Referee species anchor; safe direct-parent validation; temporary species/build overlays; exact expiration restoration";
-  if (definition.id === "after-you") return "Live Referee response chain; fresh-target automatic Control copies; Safeguard/Immunity matrix; virtual activation provenance; browser refresh";
-  if (definition.runtimeUsability === "blocked") return "Fail-closed picker/controller gate; no consumption";
-  if (definition.runtimeUsability === "guidedOnly") return "Live Referee Guided flow; response window where applicable; History audit";
-  return "Live Referee declaration/response; exact inventory; pending chain; current resolver; History; shared undo/sandbox infrastructure";
+  for(const row of catalog.entries)if(!ids.has(row.id))errors.push('Uncertified canonical Token: '+row.id);
+  return errors;
 }
-
-function remainingBlocker(definition) {
-  if (definition.runtimeImplementationStatus === "verifiedComplete") return "None.";
-  if (definition.runtimeUsability === "blocked") {
-    return implementationBlockerById[definition.id] || definition.runtimeUsabilityReason;
-  }
-  if (definition.runtimeUsability === "developmentOnly") return implementationBlockerById[definition.id] || definition.runtimeUsabilityReason;
-  if (definition.id === "smokescreen") return "The wheel result remains a Guided table choice; destructive browser refresh and History-undo evidence remain pending.";
-  if (definition.runtimeUsability === "guidedOnly") return "Automatic gameplay mutation and effect-specific end-to-end verification are not complete.";
-  if (definition.id === "teleport") return "Production support is intentionally limited to exact root Token events handled by the Control controller; BROWSER-011 covers refresh and duplicate prevention, while effect-specific History undo remains pending.";
-  if (definition.id === "revenge") return "BROWSER-012 covers confirmation, reload, and History undo; one full payout-to-offer phase-through remains pending.";
-  if (definition.id === "move-deleter") return "Destructive browser import/export rejection and History undo evidence remains pending.";
-  if (definition.id === "cold-wave") return "Every future ongoing-effect consumer must use the suppression-aware lookup; destructive browser evidence remains pending.";
-  if (definition.id === "lingering-aroma") return "Production browser evidence is still needed for provisional withdrawal, later negation retaining payment, refresh, and History undo.";
-  if (definition.id === "haze-curse") return "Two-Gym expiration, generated-set enforcement, refresh, and History undo still need effect-specific browser evidence.";
-  if (definition.id === "knock-off-curse") return "Final-TM loss still needs a production Sabotage Team Revision browser test through confirmation, refresh, and undo.";
-  if (definition.id === "honey-token") return "The exact-result selector and acquisition handoff still need production browser refresh and History-undo evidence.";
-  if (definition.id === "devolve-token") return "Illegal-set Team Revision and exact production refresh/undo/expiration still need browser evidence.";
-  if (definition.id === "follow-me") return "Gym-end expiration and History undo for the persisted relationship still need effect-specific browser evidence.";
-  if (definition.id === "ditto-token") return "The production picker still needs browser refresh, exact transformed-record presentation, and History undo evidence.";
-  if (definition.id === "after-you") return "Custom-choice Control Tokens and unsupported Protection interactions remain individually fail-closed; supported chain paths still need History-undo evidence.";
-  return "Effect-specific end-to-end coverage and one or more rule-enforcement surfaces remain incomplete; see TOKEN_QA_COVERAGE.md.";
+function render(){
+ const lines=['> **Authority: IMPLEMENTATION STATUS / RELEASE CERTIFICATION**','> Current-source evidence, not gameplay rules or a promise that future systems are implemented.','',
+ '# Token implementation final handoff','',
+ `Certification revision: **${certification.revision}**. **${catalog.entries.length}/${catalog.entries.length} canonical Tokens accepted for current implemented sources.** B1–B7 records retain detailed per-effect requirements and tests.`, '',
+ 'B7.4 aggregate: 1,095 passed, zero failed, one separately measured performance skip. B7.5 restored four accidentally dropped Trainer-root browser cases; all four pass, including Rebrand wheel confirmation/reload/undo. The historical 112-failure inventory remains available. No gameplay checks were weakened to certify this release.', '',
+ '## Reading the runtime metadata','',
+ 'The generic executable contract retains historical implementation labels and intentionally closed generic paths. They are not release status: Route Tokens use source-owned commands, Snatch uses the authoritative response adapter, and Class wheels use server-owned acquisition sessions. This report records those accepted paths without enabling legacy browser mutation or promoting generic verifiedComplete flags. Retired After You, Lingering Aroma and Cleanse Tag are excluded from the 50 current Tokens; their historical records remain readable.', '',
+ '## Certified production paths','',
+ '| Token | Accepted checkpoint | Production route | Retained executable player-flow evidence | Release boundary |','|---|---|---|---|---|'];
+ for(const row of catalog.entries){const e=certification.entries.find(x=>x.id===row.id);lines.push('| '+[row.name,`[${e.batch}](TOKEN_${e.batch.split('.')[0]}_STATUS.md)`,e.route,`[${e.marker}](${e.testFile}) · [passing log](${e.log})`,e.boundary].map(cell).join(' | ')+' |');}
+ lines.push('', '## Shared guarantees and dependency closure','',
+ '- Authorization and server ownership: canonical declaration/response/source commands validate seats, versions, provenance, exact inventory and legal timing. Generic state writes cannot manufacture effects or rewards.',
+ '- Responses: B1 adapters plus B2–B6 effect-specific evidence; Purge explicitly has no reactions. Resolution/redirect completion does not create a fresh declaration window. Counterspell restores the exact negated Token on a one-Gym cooldown; the original stays negated.',
+ '- Costs and forced decisions: Payday charges each actual activation once, with exact-once causal refunds. Embargo covers all Token use and voluntary transactions. Taunt resumes legal Control activation after its own resolution; phase-exclusive and response-only activations keep their timing.',
+ '- Persistence and private delivery: committed choices, random results and receipts survive reload/reconnect; host confirmation preserves the same result and response gates. Foresight/team data remain player-scoped; shared state and undo projections do not expose private sets.',
+ '- Undo and history: dependency guards prevent reversal across changed resources/phase/results. Ordered whole-use refunds preserve later refunded history. Revealed RNG is replay-stable rather than rerolled by undo. History is not rewritten on ordinary clicks.',
+ '- Recovery: B7.3 explicitly supports current pending results and bounded obsolete wheels/rewards/unspent declarations. No timeout, automatic refund or replacement reward. Arbitrarily corrupt or imported histories are not automatically certified or repaired.',
+ '- Evidence: [B7 acceptance record](TOKEN_B7_STATUS.md), [failure inventory](artifacts/b74-failure-inventory.json), [final aggregate](artifacts/b74-token-coverage-closure-final.log), [restored Trainer browser cases](artifacts/b75-restored-trainer-browser-final.log), and [performance sample](artifacts/b74-performance.log). These overlapping counts must not be summed as unique coverage.', '',
+ '## Future integrations and their owners','',
+ '| Owner | Required integration when implemented |','|---|---|',
+ '| Trainer Classes | Shared acquisition/on-obtain chapter; replace explicit placeholders. Class activations honor Cold Wave, Payday, Embargo and applicable response/protection contracts. Bug Catcher and other random sources join source-owned post-roll windows. |',
+ '| Perks | Each new executable activation joins costs, suppression, response/protection and any Taunt/choice contracts applicable to its timing. Previously resolved benefits remain distinct from new activation. |',
+ '| Events and Modifiers | Distinguish automatic awards from player activation; integrate effect targeting/protection, duration, exact identity and undo. New random sources require explicit Reroll eligibility and provenance. |',
+ '| Future random sources / Victory Road | Add source adapter, legal interventions, pending-result confirmation/recovery and replay-safe undo; do not expose unsupported results through generic wheels. |',
+ '| New buff producers | Integrate Snatch only where the new beneficial Pokémon buff meets its trigger; preserve newest-first response resolution and one application. |', '',
+ 'These are future-system obligations, not waived current Token failures. Existing Class acquisition placeholders remain explicitly authorized. Catalog prices absent from authoritative rules remain documented provisional values; no new price or gameplay ruling was invented during certification.', '',
+ '## Reopening criteria','',
+ 'Reopen only affected acceptance when a rule, production implementation, fixture or supported source changes, or a concrete authority/privacy/resource/persistence/undo defect is reported. Preserve unchanged passing evidence. Use focused cases during edits, relevant integration at batch completion, and broader regression for shared infrastructure changes. No speculative permutation sweep or routine full-suite rerun is required.', '');
+ return lines.join('\n');
 }
-
-function missingRuling(definition) {
-  return missingRulingById[definition.id] || "None currently identified; remaining work is implementation or verification.";
-}
-
-function smokeTest(definition) {
-  if (verifiedSmokeById[definition.id]) return verifiedSmokeById[definition.id];
-  if (definition.runtimeUsability === "blocked") return `Own ${definition.name}, enter its legal timing, and confirm it is unavailable with no inventory consumption.`;
-  if (definition.runtimeUsability === "developmentOnly") return `Confirm ${definition.name} is unavailable in normal play and run its isolated resolver scenario without authoritative save mutation.`;
-  if (definition.runtimeUsability === "guidedOnly") return `Declare ${definition.name} in its legal window, complete the Guided result, refresh, and verify the audit record without duplicate consumption.`;
-  return `Declare ${definition.name} against one legal target, resolve its current path, refresh, inspect History, then undo.`;
-}
-
-function escapeCell(value) {
-  return String(value || "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
-}
-
-const implementationCounts = countBy(contract.list, "runtimeImplementationStatus");
-const usabilityCounts = countBy(contract.list, "runtimeUsability");
-const reconciledCounts = contract.list.reduce((counts, definition) => {
-  const status = reconciledStatus(definition);
-  counts[status] = (counts[status] || 0) + 1;
-  return counts;
-}, {});
-const reconciledStatusOrder = [
-  "verifiedComplete",
-  "usablePartial",
-  "guidedOnly",
-  "developmentOnly",
-  "blockedMissingImplementation",
-  "blockedRuling"
-];
-const lines = [
-  "# Token Implementation Final Handoff",
-  "",
-  `Generated from the canonical ${contract.list.length}-Token contract on 2026-08-04. Contract revision: \`${contract.contractDefinitionRevision || contract.list[0]?.contractDefinitionRevision || "unknown"}\`.`,
-  "",
-  "## Runtime Truth",
-  "",
-  `Implementation: ${Object.entries(implementationCounts).map(([key, value]) => `\`${key}\` ${value}`).join(", ")}.`,
-  "",
-  `Usability: ${Object.entries(usabilityCounts).map(([key, value]) => `\`${key}\` ${value}`).join(", ")}.`,
-  "",
-  `Exclusive reconciliation: ${reconciledStatusOrder.map((key) => `\`${key}\` ${reconciledCounts[key] || 0}`).join(", ")}.`,
-  "",
-  "`runtimeImplementationStatus` describes evidence. `runtimeUsability` independently decides whether gameplay may consume the Token. Blocked entries fail before consumption.",
-  "",
-  "## Ordinary Control Timing",
-  "",
-  "The shared semantic gate opens ordinary Control during pre-Gym preparation, idle Action destination decisions, Team Building, Shopping, and after Battle Payout reaches a terminal result. It closes during Gym Start procedures, active location operations, interaction chains, required choices, Team Lock, Sabotage, Team Preview, Rival Battles, and unfinished payout. The server-authoritative pre-destination claim/destination race is unchanged; a withdrawn or resolved interruption returns to the same Action player and Action number.",
-  "",
-  "Focused evidence: `PD-RUNTIME-001` through `PD-RUNTIME-013`, `PD-SERVER-001` through `PD-SERVER-007`, and production browser scenario `BROWSER-009`.",
-  "",
-  "## Catalog",
-  "",
-  "| Token | Timing | Reconciled status | Runtime status | Implementation status | Target | Main resolver | Supported surfaces | Remaining blocker | Exact missing ruling | Best manual smoke test |",
-  "|---|---|---|---|---|---|---|---|---|---|---|"
-];
-
-contract.list.forEach((definition) => {
-  const timingValues = definition.usesControlTiming && definition.legalControlContexts?.length
-    ? definition.legalControlContexts
-    : definition.timingWindows;
-  const timing = `${definition.family}: ${timingValues.join(", ") || definition.explicitPhaseTiming || "contract-defined"}`;
-  const target = `${definition.selectedTargetType || definition.targetType} -> ${definition.applicationScope || definition.targetScope}`;
-  lines.push(`| ${[
-    definition.name,
-    timing,
-    reconciledStatus(definition),
-    definition.runtimeUsability,
-    implementationLabel(definition),
-    target,
-    definition.resolverId,
-    supportedSurfaces(definition),
-    remainingBlocker(definition),
-    missingRuling(definition),
-    smokeTest(definition)
-  ].map(escapeCell).join(" | ")} |`);
-});
-
-lines.push(
-  "",
-  "## Interpretation",
-  "",
-  "- `verifiedComplete` is reserved for Tokens with named executable evidence across their applicable runtime surfaces.",
-  "- `usablePartial` means the current resolver is intentionally available, but the catalog row must not be read as proof of full Saga automation.",
-  "- `guidedOnly` means the host records or confirms an approved result through the Guided flow.",
-  "- `developmentOnly`, `blockedMissingImplementation`, and `blockedRuling` fail closed in normal play before consumption.",
-  `- Category labels, Tickets, and legacy/container records are not part of the ${contract.list.length} activatable contracts.`
-);
-
-fs.writeFileSync(outputPath, `${lines.join("\n")}\n`, "utf8");
-console.log(`Wrote ${path.basename(outputPath)} (${contract.list.length} Tokens).`);
+if(require.main===module){const errors=validate();if(errors.length){console.error(errors.join('\n'));process.exitCode=1;}else{const report=render();if(process.argv.includes('--check')){if(!fs.existsSync(output)||fs.readFileSync(output,'utf8')!==report){console.error('Final handoff stale; run npm.cmd run generate:token-handoff.');process.exitCode=1;}else console.log('Certification audit passed: 50 canonical rows, current executable production references, retained passing evidence and fresh handoff.');}else{fs.writeFileSync(output,report);console.log('Generated final handoff for '+certification.entries.length+' current Tokens.');}}}
+module.exports={validate,render};

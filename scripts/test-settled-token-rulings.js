@@ -101,7 +101,7 @@ test("[STR-002] Smokescreen contract and result safety enforce replacement-wheel
   }).ok, true);
 });
 
-test("[STR-003] Cold Wave suppresses only explicit ongoing effects and preserves records", () => {
+test("[STR-003] Cold Wave suppresses a Trainer system and preserves resolved effects", () => {
   const state = baseState();
   const explicit = effects.createStatus(state, {
     type: "class-aura",
@@ -116,9 +116,10 @@ test("[STR-003] Cold Wave suppresses only explicit ongoing effects and preserves
     duration: "Two Gyms",
     expiresAtGym: 5
   }, options({ makeId: () => "duration-only" }));
-  const cold = effects.resolveColdWave(state, { sourceEffectId: "cold-1" }, options({ makeId: () => "cold-status" }));
+  const cold = effects.resolveColdWave(state, { sourceEffectId: "cold-1", targetPlayerId: "gold", choiceKind: "class" }, options({ makeId: () => "cold-status" }));
   assert.equal(cold.result, "resolved");
-  assert.equal(effects.statusSuppressedByColdWave(state, explicit, options()), true);
+  assert.equal(effects.playerSystemSuppressed(state, "gold", "class", options()), true);
+  assert.equal(effects.statusSuppressedByColdWave(state, explicit, options()), false);
   assert.equal(effects.statusSuppressedByColdWave(state, durationOnly, options()), false);
   assert.equal(explicit.status, "active");
   assert.equal(explicit.expiresAtGym, 5);
@@ -175,14 +176,14 @@ test("[STR-004] Lingering Aroma replaces one benefiting ongoing record for its r
   assert.equal(state.lingeringStatuses.find((entry) => entry.id === explicit.id).status, "expired");
 });
 
-test("[STR-005] Move Deleter is a stable next-Gym global move restriction", () => {
+test("[STR-005] Move Deleter is a stable current-Gym global move restriction", () => {
   const state = baseState();
   const resolution = effects.resolveMoveDeleter(state, { sourceEffectId: "move-1", moveName: "Recover" }, options({ moveExists: (name) => name === "Recover" }));
   assert.equal(resolution.result, "resolved");
-  assert.equal(effects.moveRestrictionForName(state, "Recover", options()), null);
+  assert.equal(effects.moveRestrictionForName(state, "Recover", options())?.id, resolution.status.id);
   const nextGym = options({ gym: 4 });
-  assert.equal(effects.moveRestrictionForName(state, "recover", nextGym)?.id, resolution.status.id);
-  assert.equal(effects.expireMoveRestrictionsAtGymEnd(state, nextGym).length, 1);
+  assert.equal(effects.moveRestrictionForName(state, "recover", nextGym), null);
+  assert.equal(effects.expireMoveRestrictionsAtGymEnd(state, options()).length, 1);
   assert.equal(effects.moveRestrictionForName(state, "Recover", nextGym), null);
 });
 
@@ -227,7 +228,8 @@ test("[STR-006] copied activations use fresh declaration data, costs, provenance
 test("[STR-007] Purge releases the immutable brought snapshot absolutely and idempotently", () => {
   const state = baseState();
   effects.resolveSubstitutePlacement(state, { sourceEffectId: "sub-1", targetPokemonId: "red-a" }, options());
-  const marker = effects.resolvePurgeMarker(state, { sourceEffectId: "purge-1", actorPlayerId: "gold", targetPlayerId: "red" }, options());
+  const marker = effects.resolvePurgeMarker(state, { sourceEffectId: "purge-1", actorPlayerId: "gold", targetPlayerId: "red" }, options({ phase: "sabotage" }));
+  assert.equal(marker.result, "resolved");
   const snapshot = effects.createImmutableBroughtSnapshot(state, {
     id: "snapshot-1",
     broughtByPlayer: { red: ["red-a", "red-b"] }
@@ -348,19 +350,17 @@ test("[STR-011] Teleport has one persisted delayed-return production lifecycle",
   assert.match(appSource, /processDueTeleportDelayedEffects\(\)/);
 });
 
-test("[STR-012] Revenge has a persisted post-payout choice and atomic production resolver", () => {
-  const appSource = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+test("[STR-012] Revenge declares a normal response chain against two current offender-owned targets", () => {
   const definition = contract.definitionFor("revenge");
   assert.equal(contract.activationUsabilityFor(definition).ok, true);
-  assert.equal(definition.opensResponseWindow, false);
-  assert.equal(definition.mechanicContract.optionalOfferCanBeDeclinedWithoutConsumption, true);
-  assert.match(appSource, /function createRevengePostPayoutProcedures/);
-  assert.match(appSource, /function resolveRevengePostPayoutProcedureFromForm/);
-  assert.match(appSource, /data-revenge-procedure-confirm/);
-  assert.match(appSource, /Choose exactly two Pokemon from that player's immutable brought team/);
-  assert.match(appSource, /resolveRevengePostPayout\(state/);
-  assert.match(appSource, /consumeTokenForEffect\(\{/);
-  assert.match(appSource, /previousPostPayoutProcedures/);
-  assert.match(appSource, /previousPostPayoutInteractionEvents/);
-  assert.match(appSource, /createRevengePostPayoutProcedures\(broughtTeamSnapshot\)/);
+  assert.equal(definition.opensResponseWindow, true);
+  assert.equal(definition.usesControlTiming, true);
+  assert.equal(definition.createsPendingEvent, true);
+  assert.equal(definition.minTargets, 2);
+  assert.equal(definition.maxTargets, 2);
+  for (const guarantee of ['currentGymCurseRequired', 'completedBattleRequired', 'currentOffenderOwnershipRequired',
+    'destroyBothHeldItems', 'exactHeldInventoryReferenceRequired', 'atomicResolutionRequired',
+    'idempotentResolutionRequired', 'adminUndoRequired', 'productionChoiceScreenRequired']) {
+    assert.equal(definition.mechanicContract[guarantee], true, guarantee);
+  }
 });

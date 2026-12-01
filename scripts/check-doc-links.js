@@ -26,6 +26,8 @@ function markdownFiles(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     if (ignoredDirectories.has(entry.name)) return [];
     const fullPath = path.join(directory, entry.name);
+    // Isolated recovery snapshots are incomplete historical trees, not current project documentation.
+    if (directory === path.join(root, "artifacts") && entry.isDirectory() && entry.name.startsWith("recovery-")) return [];
     if (entry.isDirectory()) return markdownFiles(fullPath);
     return entry.isFile() && entry.name.toLowerCase().endsWith(".md") ? [fullPath] : [];
   });

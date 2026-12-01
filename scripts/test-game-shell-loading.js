@@ -102,10 +102,35 @@ test("authoritative progressed game appears with matching gym and phase", async 
   assert.equal(v2Lobby.actionPhaseVersion, "action-phase-v2-real-series");
 });
 
-test("opening a summary loads the exact same stable game ID", async () => {
-  const payload = await fetch(`${origin}/api/games/progressed-current/state`).then((response) => response.json());
+test("listing leaves every authoritative record unchanged", () => {
+  records.forEach(record => assert.equal(digest(path.join(gamesDir, record.id + ".json")), hashesBefore.get(record.id), record.id));
+});
+
+test("opening a legacy save only initializes missing server Routes once", async () => {
+  const file = path.join(gamesDir, "progressed-current.json");
+  const before = JSON.parse(fs.readFileSync(file, "utf8"));
+  const response = await fetch(origin + "/api/games/progressed-current/state");
+  assert.equal(response.status, 200);
+  const payload = await response.json();
   assert.equal(payload.gameId, "progressed-current");
   assert.equal(payload.state.series, "Hoenn");
+  const migrated = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(migrated.version, before.version + 1);
+  assert.ok(Number.isFinite(Date.parse(migrated.updatedAt)));
+  const routes = migrated.state.v2?.routeEncounterBySeriesId?.Hoenn;
+  assert.ok(routes?.routes?.length > 0, "Missing persisted server Routes");
+  const expected = structuredClone(before);
+  expected.version += 1;
+  expected.updatedAt = migrated.updatedAt;
+  expected.state.v2 = { routeEncounterBySeriesId: { Hoenn: routes } };
+  assert.deepEqual(migrated, expected, "Route initialization must preserve all existing game data");
+  const initializedHash = digest(file);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const reopened = await fetch(origin + "/api/games/progressed-current/state").then(response => response.json());
+    assert.equal(reopened.version, migrated.version);
+    assert.equal(digest(file), initializedHash, "Reopening must not rewrite or reroll Routes");
+  }
+  hashesBefore.set(before.id, initializedHash);
 });
 
 
@@ -136,7 +161,7 @@ test("retry succeeds after the backend becomes reachable", async () => {
   assert.equal((await response.json()).games.length, 6);
 });
 
-test("listing and opening do not modify authoritative records", () => {
+test("subsequent reads preserve initialized and untouched authoritative records", () => {
   records.forEach((record) => {
     assert.equal(digest(path.join(gamesDir, `${record.id}.json`)), hashesBefore.get(record.id), record.id);
   });
@@ -164,4 +189,34 @@ test("shell source preserves stale identities narrowly and never labels request 
   assert.match(source, /Games could not be loaded; use Retry above\./);
   assert.match(source, /data-site-retry-games/);
   assert.match(source, /backendSync\.staleTrainerId/);
+});
+
+test("versioned runtime scripts and styles revalidate instead of retaining incompatible cached code", async () => {
+  for (const file of ["app.js?v=493", "provisional-declaration-runtime.js?v=3", "styles.css?v=385"]) {
+    const response = await fetch(`${origin}/${file}`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-cache");
+    const etag = response.headers.get("etag");
+    await response.arrayBuffer();
+    const cached = await fetch(`${origin}/${file}`, { headers: { "if-none-match": etag } });
+    assert.equal(cached.status, 304);
+    assert.equal(cached.headers.get("cache-control"), "no-cache");
+  }
+});
+
+test("large compact saves retain owner and generated test-account membership in the lobby", async () => {
+ const id='large-compact-room',file=path.join(gamesDir,id+'.json');
+ const usersPath=path.join(tempRoot,'users.json'),originalUsers=fs.readFileSync(usersPath,'utf8');
+ const users=JSON.parse(originalUsers);users.users.push({id:id+'-test-player-1',loginId:id+'-test-player-1',displayName:'Test Player 1',role:'player',gameIds:[id]});
+ fs.writeFileSync(usersPath,JSON.stringify(users));
+ const game={id,name:'Large Compact',members:[{userId:'steven',role:'owner'},{userId:id+'-test-player-1',role:'player'}],state:{series:'Kalos',gym:3,currentPhase:'action',players:[{id:'bot',siteUserId:id+'-test-player-1'}],testingTools:{freeMode:true},padding:'x'.repeat(8*1024*1024)}};
+ fs.writeFileSync(file,JSON.stringify(game));const before=digest(file);
+ try {
+  const payload=await fetch(origin+'/api/site').then(r=>r.json());
+  const summary=contract.normalizeGameSummary(payload.games.find(g=>g.id===id)).summary;
+  assert.equal(summary.members.find(m=>m.userId==='steven').role,'owner');
+  assert.equal(summary.members.find(m=>m.userId===id+'-test-player-1').testAccount,true);
+  assert.deepEqual(require('../room-authority.js').controlledTrainerIds({...summary,state:game.state},'steven'),['bot']);
+  assert.equal(digest(file),before);
+ } finally {fs.unlinkSync(file);fs.writeFileSync(usersPath,originalUsers);}
 });

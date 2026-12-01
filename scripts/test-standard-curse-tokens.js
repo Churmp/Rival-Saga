@@ -79,8 +79,9 @@ function redBuild(state, pokemonId = "red-garchomp") {
   };
 }
 
-test("[SCL-001] the five standard Curse contracts use one Active-roster anchor and global-species application", () => {
+test("[SCL-001] standard Curse contracts use one Active-roster anchor and global-species application", () => {
   assert.deepEqual(STANDARD_CURSE_TOKEN_IDS, [
+    "inverse-candy",
     "toxic-curse",
     "iron-ball-curse",
     "flame-curse",
@@ -278,7 +279,7 @@ test("[SCL-007] phase-anchored Curse duration survives before the matching phase
   assert.equal(status.status, "expired");
 });
 
-test("[SCL-008] stale exact targets refund once, duplicate completion is inert, and undo restores the declaration snapshot", () => {
+test("[SCL-008] stale confirmed targets fizzle without refund, duplicate completion is inert, and undo restores the declaration snapshot", () => {
   const staleState = controlStateFixture("curse-stale");
   const staleController = controllerFor(staleState, { idPrefix: "curse-stale" });
   const before = inventoryCount(staleState, "steevee", "Toxic Curse");
@@ -291,11 +292,11 @@ test("[SCL-008] stale exact targets refund once, duplicate completion is inert, 
   assert.equal(declared.ok, true, declared.reason);
   findPokemon(staleController.getState(), "red-garchomp").rosterType = "Reserve";
   const failed = staleController.resolve(declared.event.id);
-  assert.equal(failed.resolution.result, "systemFailure");
-  assert.equal(failed.resolution.refunded, true);
-  assert.equal(inventoryCount(staleController.getState(), "steevee", "Toxic Curse"), before);
+  assert.equal(failed.resolution.result, "blocked");
+  assert.equal(failed.resolution.refundRequired, false);
+  assert.equal(inventoryCount(staleController.getState(), "steevee", "Toxic Curse"), before - 1);
   assert.equal(staleController.resolve(declared.event.id).ok, false);
-  assert.equal(inventoryCount(staleController.getState(), "steevee", "Toxic Curse"), before);
+  assert.equal(inventoryCount(staleController.getState(), "steevee", "Toxic Curse"), before - 1);
 
   const undoController = controllerFor(controlStateFixture("curse-undo"), { idPrefix: "curse-undo" });
   const result = declareAndResolve(undoController, {
@@ -312,6 +313,7 @@ test("[SCL-008] stale exact targets refund once, duplicate completion is inert, 
 
 test("[SCL-009] exact Curse state and non-destructive set configuration survive backend reload", async () => {
   const state = controlStateFixture("curse-reload");
+  state.perkSystem = {};
   redBuild(state);
   const controller = controllerFor(state, { idPrefix: "curse-reload" });
   declareAndResolve(controller, {

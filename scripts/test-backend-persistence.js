@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const gameStore = require("../game-record-store.js").createStore();
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rival-saga-persistence-"));
 const gamesDir = path.join(tempRoot, "games");
@@ -251,7 +252,7 @@ test("accepts a versioned state payload larger than the former 25 MiB ceiling", 
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.equal(payload.version, 8);
-  const stored = JSON.parse(fs.readFileSync(path.join(gamesDir, `${gameId}.json`), "utf8"));
+  const stored = gameStore.read(path.join(gamesDir, `${gameId}.json`));
   assert.equal(stored.version, 8);
   assert.equal(stored.state.persistenceProbe.length, 26 * 1024 * 1024);
   assert.equal(fs.readFileSync(path.join(gamesDir, `${gameId}.json`), "utf8").includes("\n"), false);
@@ -267,7 +268,7 @@ test("rejects a stale full-state overwrite without changing authoritative state"
   const payload = await response.json();
   assert.equal(payload.error, "version-conflict");
   assert.equal(payload.currentVersion, 8);
-  const stored = JSON.parse(fs.readFileSync(path.join(gamesDir, `${gameId}.json`), "utf8"));
+  const stored = gameStore.read(path.join(gamesDir, `${gameId}.json`));
   assert.equal(stored.version, 8);
   assert.equal(stored.state.persistenceProbe.length, 26 * 1024 * 1024);
 });
@@ -376,7 +377,7 @@ test("completes a manual location operation without uploading a full state snaps
   assert.equal(payload.version, 6);
   assert.equal(payload.commit.status, "completed");
   assert.equal(payload.operation.status, "completed");
-  assert.equal(payload.state, undefined);
+  assert.ok(payload.state, "completion delivers authoritative undo history with its new version");
   const stored = JSON.parse(fs.readFileSync(path.join(gamesDir, `${manualCompletionGameId}.json`), "utf8"));
   const gymState = stored.state.actionPhaseState.selections["Hoenn-G8"];
   assert.equal(gymState.activeActionOperationId, "");
@@ -386,15 +387,13 @@ test("completes a manual location operation without uploading a full state snaps
 });
 
 test("allows outgoing-gym Action completion while advancing to the next gym", async () => {
-  const advancedState = structuredClone(activeOutgoingActionState);
-  const gymState = advancedState.actionPhaseState.selections["Hoenn-G8"];
-  gymState.actionOperations[0].status = "completed";
-  gymState.actionOperations[0].completedAt = "2026-01-01T00:05:00.000Z";
-  gymState.activeActionOperationId = "";
-  gymState.destinationCommit.status = "completed";
-  gymState.destinationCommit.completedAt = "2026-01-01T00:05:00.000Z";
-  gymState.playerVisits["player-1"][0].actionOperationStatus = "completed";
-  advancedState.departmentStoreVisits[0].status = "completed";
+  const completed = await fetch(`${origin}/api/games/${outgoingCompletionGameId}/action-destination-commits/department-store-destination-1/complete`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ clientId: "phase-advance-client", expectedVersion: 13, operationId: "department-store-operation-1" })
+  });
+  const completion = await completed.json();
+  assert.equal(completed.status, 200, JSON.stringify(completion));
+  const advancedState = structuredClone(completion.state);
   advancedState.series = "Hoenn";
   advancedState.gym = 9;
   advancedState.currentPhase = "start";
@@ -402,12 +401,12 @@ test("allows outgoing-gym Action completion while advancing to the next gym", as
   const response = await fetch(`${origin}/api/games/${outgoingCompletionGameId}/state`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ clientId: "phase-advance-client", expectedVersion: 13, state: advancedState })
+    body: JSON.stringify({ clientId: "phase-advance-client", expectedVersion: completion.version, state: advancedState })
   });
 
   assert.equal(response.status, 200);
   const payload = await response.json();
-  assert.equal(payload.version, 14);
+  assert.equal(payload.version, completion.version + 1);
   const stored = JSON.parse(fs.readFileSync(path.join(gamesDir, `${outgoingCompletionGameId}.json`), "utf8"));
   assert.equal(stored.state.gym, 9);
   assert.equal(stored.state.actionPhaseState.selections["Hoenn-G8"].destinationCommit.status, "completed");

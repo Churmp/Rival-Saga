@@ -21,13 +21,13 @@ function deterministicWickedBlowPlan(state, pokemon, targetContext = {}) {
   if (state.wickedBlowNoPool) return { ok: false, reason: "No legal Pokemon are available in the replacement tier." };
   const finalEvolutionTier = pokemon.finalEvolutionTier || "Great Elite";
   const finalTierIndex = controllerTierOrder.indexOf(finalEvolutionTier);
-  const replacementTierIndex = finalTierIndex - 3;
-  if (replacementTierIndex < 0) return { ok: false, reason: "No Battle Tier exists three ordered steps below the final tier." };
+  const replacementTierIndex = finalTierIndex - 2;
+  if (replacementTierIndex < 0) return { ok: false, reason: "No Battle Tier exists two ordered steps below the final tier." };
   const tierCalculation = {
     finalEvolutionSpecies: [pokemon.finalEvolutionSpecies || pokemon.name],
     finalEvolutionTier,
     finalEvolutionTierIndex: finalTierIndex,
-    orderedStepsBelow: 3,
+    orderedStepsBelow: 2,
     replacementTier: controllerTierOrder[replacementTierIndex],
     replacementTierIndex
   };
@@ -81,6 +81,17 @@ const controllerConfig = {
 };
 let server;
 
+async function seedResolvedControllerState(gameId, state) {
+  // These are controller/storage fixtures, not online activation commands.
+  // The migrated server must reject importing these already-resolved effects.
+  await assert.rejects(saveGame(server.baseUrl, gameId, state, 0), /409/);
+  assert.match(gameId, /^[a-z0-9-]+$/);
+  const file = require('node:path').join(server.dataDir, 'games', `${gameId}.json`);
+  require('../game-record-store.js').createStore().write(file, {
+    id: gameId, version: 1, members: [], state: structuredClone(state), activity: [], updatedAt: new Date().toISOString()
+  });
+}
+
 function controllerFor(state, extras = {}) {
   return createScenarioController(state, { ...controllerConfig, ...extras });
 }
@@ -105,95 +116,25 @@ after(async () => {
   await stopTemporaryServer(server);
 });
 
-test("[TCI-001] Unban removes Restrict, mirrors one protection, blocks recurrence, reloads, expires, and undoes exactly", async () => {
+test("[TCI-001] Unban rejects Restrict-only targets without consuming a Token", async () => {
   const controller = controllerFor(controlStateFixture("unban-restrict"));
-  const restrict = declareAndResolve(controller, {
-    tokenId: "restrict-token",
-    actorPlayerId: "steevee",
-    tokenInventoryId: "steevee-restrict-1",
-    targetPokemonId: "red-garchomp",
-    speciesName: "Garchomp"
+  declareAndResolve(controller, {
+    tokenId: "restrict-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-restrict-1",
+    targetPokemonId: "red-garchomp", speciesName: "Garchomp"
   });
-  const restrictedState = controller.getState();
-  const restrictStatus = activeStatuses(restrictedState, "restrict")[0];
-  assert.equal(restrictStatus.sourceTokenId, "steevee-restrict-1");
-  assert.equal(restrictStatus.sourceTokenName, "Restrict");
-  assert.equal(restrictStatus.durationGyms, 6);
-  assert.equal(restrictStatus.expiresAtSeries, "Kanto");
-  assert.equal(restrictStatus.expiresAtGym, 7);
-  assert.equal(restrictedState.globalPokemonRules.garchomp.sourceStatusId, restrictStatus.id);
-  assert.equal(restrict.declared.event.currentPriorityPlayerId, "red");
-
-  const unban = declareAndResolve(controller, {
-    tokenId: "unban-token",
-    actorPlayerId: "steevee",
-    tokenInventoryId: "steevee-unban-1",
-    targetPokemonId: "red-garchomp",
-    speciesName: "Garchomp"
+  const before = inventoryCount(controller.getState(), "steevee", "Unban");
+  const result = controller.declare({
+    tokenId: "unban-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-unban-1",
+    targetPokemonId: "red-garchomp", speciesName: "Garchomp"
   });
-  const state = controller.getState();
-  const protections = activeStatuses(state, "unban-protection");
-  assert.equal(protections.length, 1);
-  assert.equal(restrictStatus.status, "removed");
-  assert.equal(controller.battleLegality("gold-garchomp").legal, true);
-  assert.equal(controller.battleLegality("red-garchomp").legal, true);
-  assert.equal(protections[0].durationGyms, 6);
-  assert.equal(protections[0].expiresAtGym, 7);
-  assert.equal(state.globalPokemonRules.garchomp.status, "Unbanned");
-  assert.equal(state.globalPokemonRules.garchomp.sourceStatusId, protections[0].id);
-  assert.equal(inventoryCount(state, "steevee", "Unban"), 1);
-  assert.equal(state.tokenConsumptions.find((entry) => entry.tokenName === "Unban").policy, "provisional-consume-on-legal-declaration");
-  assert.equal(state.tokenActivations.find((entry) => entry.id === unban.declared.activation.id).status, "resolved");
-
-  const inventoryBeforeBlocked = findPlayer(state, "steevee").inventory.length;
-  const blockedRestrict = controller.declare({
-    tokenId: "restrict-token",
-    actorPlayerId: "steevee",
-    tokenInventoryId: "steevee-restrict-2",
-    targetPokemonId: "red-garchomp",
-    speciesName: "Garchomp"
-  });
-  const blockedBan = controller.declare({
-    tokenId: "extra-ban-token",
-    actorPlayerId: "steevee",
-    tokenInventoryId: "steevee-extra-ban-1",
-    targetPokemonId: "red-garchomp"
-  });
-  assert.equal(blockedRestrict.ok, false);
-  assert.equal(blockedBan.ok, false);
-  assert.match(blockedRestrict.reason, /protected/i);
-  assert.match(blockedBan.reason, /protected/i);
-  assert.equal(findPlayer(state, "steevee").inventory.length, inventoryBeforeBlocked);
-
-  const unrelatedController = controllerFor(structuredClone(state), { idPrefix: "unban-unrelated" });
-  const unrelated = unrelatedController.declare({
-    tokenId: "restrict-token",
-    actorPlayerId: "steevee",
-    tokenInventoryId: "steevee-restrict-2",
-    targetPokemonId: "red-lucario",
-    speciesName: "Lucario"
-  });
-  assert.equal(unrelated.ok, true, unrelated.reason);
-
-  await saveGame(server.baseUrl, "unban-restrict", state, 0);
+  assert.equal(result.ok, false);
+  assert.equal(inventoryCount(controller.getState(), "steevee", "Unban"), before);
+  assert.equal(activeStatuses(controller.getState(), "restrict").length, 1);
+  assert.equal(activeStatuses(controller.getState(), "unban-protection").length, 0);
+  await saveGame(server.baseUrl, "unban-restrict", controller.getState(), 0);
   const reloaded = await loadGame(server.baseUrl, "unban-restrict");
-  assert.equal(reloaded.version, 1);
-  assert.equal(activeStatuses(reloaded.state, "unban-protection").length, 1);
-  assert.equal(reloaded.state.globalPokemonRules.garchomp.sourceStatusId, protections[0].id);
-
-  const undoController = controllerFor(reloaded.state, { idPrefix: "unban-reload" });
-  const undone = undoController.undo(unban.declared.activation.id);
-  assert.equal(undone.ok, true);
-  assert.equal(activeStatuses(undoController.getState(), "unban-protection").length, 0);
-  assert.equal(activeStatuses(undoController.getState(), "restrict").length, 1);
-  assert.equal(inventoryCount(undoController.getState(), "steevee", "Unban"), 2);
-  assert.equal(undoController.getState().tokenConsumptions.some((entry) => entry.tokenName === "Unban"), false);
-
-  const expiryController = controllerFor(reloaded.state, { idPrefix: "unban-expiry" });
-  expiryController.expireStartOfGym({ series: "Kanto", gym: 7 });
-  assert.equal(activeStatuses(expiryController.getState(), "unban-protection").length, 0);
-  assert.equal(expiryController.getState().globalPokemonRules.garchomp.status, "Normal");
-  assert.equal(expiryController.getState().globalPokemonRules.garchomp.expiredWithStatusId, protections[0].id);
+  assert.equal(activeStatuses(reloaded.state, "restrict").length, 1);
+  assert.equal(inventoryCount(reloaded.state, "steevee", "Unban"), before);
 });
 
 test("[TCI-002] Unban removes a universal Ban and applies the same six-Gym protection contract", () => {
@@ -216,6 +157,15 @@ test("[TCI-002] Unban removes a universal Ban and applies the same six-Gym prote
   assert.equal(controller.battleLegality("gold-lucario").legal, true);
   assert.equal(activeStatuses(controller.getState(), "unban-protection").length, 1);
   assert.equal(controller.getState().globalPokemonRules.lucario.status, "Unbanned");
+  const protectedController = controllerFor(structuredClone(controller.getState()), { idPrefix: 'ban-only-protection' });
+  const blockedBan = protectedController.declare({ tokenId:'extra-ban-token',actorPlayerId:'steevee',tokenInventoryId:'steevee-extra-ban-2',targetPokemonId:'red-lucario' });
+  assert.equal(blockedBan.ok,false);
+  assert.match(blockedBan.reason,/protect/i);
+  const restrict = protectedController.declare({tokenId:'restrict-token',actorPlayerId:'steevee',tokenInventoryId:'steevee-restrict-1',targetPokemonId:'red-lucario',speciesName:'Lucario'});
+  assert.equal(restrict.ok,true,restrict.reason);
+  const expiryController = controllerFor(structuredClone(controller.getState()), { idPrefix:'ban-only-expiry' });
+  expiryController.expireStartOfGym({series:'Kanto',gym:7});
+  assert.equal(activeStatuses(expiryController.getState(),'unban-protection').length,0);
   assert.equal(controller.undo(result.declared.activation.id).ok, true);
   assert.equal(activeStatuses(controller.getState(), "ban").length, 1);
   assert.equal(activeStatuses(controller.getState(), "unban-protection").length, 0);
@@ -353,7 +303,7 @@ test("[TCI-005] Arena Trap fails closed for own and non-Active targets and enfor
   assert.equal(controller.validateCurseTarget("red-garchomp").ok, false);
   assert.equal(controller.validateCurseTarget("red-garchomp-2").ok, true);
 
-  await saveGame(server.baseUrl, "arena-trap", controller.getState(), 0);
+  await seedResolvedControllerState("arena-trap", controller.getState());
   const reloaded = await loadGame(server.baseUrl, "arena-trap");
   const reloadedController = controllerFor(reloaded.state, { idPrefix: "arena-reload" });
   assert.equal(reloadedController.getState().teambuilder.buildsByPlayerId.red[0].slots.some((slot) => slot.pokemonRecordId === "red-garchomp"), true);
@@ -422,7 +372,7 @@ test("[TCI-005B] Arena Trap compensation blocks Team Lock, applies a move to the
   assert.equal(trappedSlot.moves[2], "Recover");
   assert.equal(controller.validateLockedTeam("red", ["red-lucario"]).valid, true);
 
-  await saveGame(server.baseUrl, "arena-trap-compensation", trappedState, 0);
+  await seedResolvedControllerState("arena-trap-compensation", trappedState);
   const reloaded = await loadGame(server.baseUrl, "arena-trap-compensation");
   assert.equal(findPlayer(reloaded.state, "red").moveAccessGrants[0].moveName, "Recover");
   assert.equal(reloaded.state.teambuilder.buildsByPlayerId.red[0].slots.find((slot) => slot.pokemonRecordId === "red-lucario").moves[2], "Recover");
@@ -455,8 +405,9 @@ test("[TCI-005C] Badge-illegal Arena Trap declarations reject before Token consu
   assert.equal(controller.getState().tokenActivations.length, 0);
 });
 
-test("[TCI-006] Clear Smog removes exact Rage buffs and move grants while preserving natural and player-wide state", async () => {
+test("[TCI-006] Clear Smog removes permanent development while preserving temporary Rage and player-wide state", async () => {
   const state = controlStateFixture("clear-smog");
+  state.perkSystem = { moveAccessGrantsByPlayerId: {}, persistentMarker: "keep-perks" };
   const controller = controllerFor(state, { idPrefix: "clear" });
   declareAndResolve(controller, {
     tokenId: "rage-candy-bar",
@@ -469,6 +420,8 @@ test("[TCI-006] Clear Smog removes exact Rage buffs and move grants while preser
   const untouchedBefore = structuredClone(untouched);
   target.buffs.push("Custom Buff");
   target.buffs.push("TM Move Pending");
+  const temporaryLabels = structuredClone(target.buffs);
+  target.effectBuffs.push({ id: 'permanent-level', type: 'levelBonus', amount: 2, status: 'active', duration: 'permanent', clearable: true, sourceDefinitionId: 'rare-candy' });
   findPlayer(controller.getState(), "gold").moveAccessGrants.push(
     { id: "exact-grant", pokemonRecordId: target.id, moveName: "Spore", status: "active", active: true },
     { id: "other-grant", pokemonRecordId: untouched.id, moveName: "Moonblast", status: "active", active: true }
@@ -496,10 +449,11 @@ test("[TCI-006] Clear Smog removes exact Rage buffs and move grants while preser
   });
   const cleared = findPokemon(controller.getState(), "gold-garchomp");
   assert.deepEqual(cleared.effectBuffs.map((buff) => [buff.type, buff.amount, buff.status]), [
-    ["levelBonus", 3, "removed"],
-    ["evCapBonus", 252, "removed"]
+    ["levelBonus", 3, "active"],
+    ["evCapBonus", 252, "active"],
+    ["levelBonus", 2, "removed"]
   ]);
-  assert.deepEqual(cleared.buffs, ["Custom Buff", "TM Move Pending"]);
+  assert.deepEqual(cleared.buffs, temporaryLabels);
   assert.equal(findPlayer(controller.getState(), "gold").moveAccessGrants.find((grant) => grant.id === "exact-grant").status, "removed");
   assert.equal(findPlayer(controller.getState(), "gold").moveAccessGrants.find((grant) => grant.id === "other-grant").status, "active");
   assert.deepEqual({
@@ -520,9 +474,9 @@ test("[TCI-006] Clear Smog removes exact Rage buffs and move grants while preser
   assert.deepEqual(untouched, untouchedBefore);
   assert.equal(effects.pokemonHasRestrictImmunity(controller.getState(), cleared, { series: "Kanto", gym: 1, phase: "action" }), true);
 
-  await saveGame(server.baseUrl, "clear-smog", controller.getState(), 0);
+  await seedResolvedControllerState("clear-smog", controller.getState());
   const reloaded = await loadGame(server.baseUrl, "clear-smog");
-  assert.equal(findPokemon(reloaded.state, "gold-garchomp").effectBuffs.every((buff) => buff.status === "removed"), true);
+  assert.deepEqual(findPokemon(reloaded.state, "gold-garchomp").effectBuffs.map(buff => buff.status), ['active', 'active', 'removed']);
   assert.equal(findPlayer(reloaded.state, "gold").moveAccessGrants.find((grant) => grant.id === "exact-grant").status, "removed");
 
   const undoController = controllerFor(reloaded.state, { idPrefix: "clear-undo" });
@@ -530,7 +484,8 @@ test("[TCI-006] Clear Smog removes exact Rage buffs and move grants while preser
   const restored = findPokemon(undoController.getState(), "gold-garchomp");
   assert.deepEqual(restored.effectBuffs.map((buff) => [buff.type, buff.amount, buff.status]), [
     ["levelBonus", 3, "active"],
-    ["evCapBonus", 252, "active"]
+    ["evCapBonus", 252, "active"],
+    ["levelBonus", 2, "active"]
   ]);
   assert.equal(findPlayer(undoController.getState(), "gold").moveAccessGrants.find((grant) => grant.id === "exact-grant").status, "active");
   assert.equal(activeStatuses(undoController.getState(), effects.CONTROL_STATUS_TYPES.RAGE_ENHANCEMENT).length, 1);
@@ -723,7 +678,7 @@ test("[TCI-010] Steal is blocked pre-consumption by Sticky Hold and intercepted 
   assert.equal(inventoryCount(controller.getState(), "steevee", "Steal"), 2);
 });
 
-test("[TCI-011] Steal transfers one exact Pokemon through reload and undo, while stale targets refund", async () => {
+test("[TCI-011] Steal transfers one exact Pokemon through reload and undo, while stale targets cannot transfer", async () => {
   const state = controlStateFixture("steal-transfer");
   findPlayer(state, "red").buffs = ["Safeguard"];
   state.battleTeams = { "Kanto:G1": { red: { selected: ["red-lucario", "red-garchomp"], badgeBoosts: [1, 0], locked: false } } };
@@ -780,14 +735,17 @@ test("[TCI-011] Steal transfers one exact Pokemon through reload and undo, while
   assert.equal(stale.ok, true, stale.reason);
   findPokemon(staleController.getState(), "red-lucario").status = "Removed";
   const staleResult = staleController.resolve(stale.event.id);
-  assert.equal(staleResult.resolution.result, "systemFailure");
-  assert.equal(staleResult.resolution.refunded, true);
-  assert.equal(inventoryCount(staleController.getState(), "steevee", "Steal"), staleBefore);
+  assert.equal(staleResult.resolution.result, "blocked");
+  assert.equal(staleResult.resolution.refundRequired, false);
+  assert.equal(inventoryCount(staleController.getState(), "steevee", "Steal"), staleBefore - 1);
+  assert.equal(findPokemon(staleController.getState(), "red-lucario").trainerId, "red");
+  assert.equal(findPokemon(staleController.getState(), "red-lucario").status, "Removed");
   assert.equal(staleController.getState().effectOperations.length, 0);
 });
 
-test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance without requiring a Battle Phase team", async () => {
+test("[TCI-012] Wicked Blow targets either player's exact brought instance and preserves identity", async () => {
   const outsideState = controlStateFixture("wicked-outside-team");
+  effects.createImmutableBroughtSnapshot(outsideState,{id:'brought-outside',broughtByPlayer:{red:['red-lucario']}},{series:'Kanto',gym:1});
   outsideState.battleTeams = {};
   const outsideInventoryBeforePreview = inventoryCount(outsideState, "steevee", "Wicked Blow");
   const outsidePreviewBefore = JSON.stringify(outsideState);
@@ -813,6 +771,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.deepEqual(outsideController.getState().battleTeams, {});
 
   const selfState = controlStateFixture("wicked-self");
+  effects.createImmutableBroughtSnapshot(selfState,{id:'brought-self',broughtByPlayer:{steevee:['steevee-alakazam']}},{series:'Kanto',gym:1});
   selfState.battleTeams = {};
   const selfController = controllerFor(selfState, { idPrefix: "wicked-self" });
   const selfResult = declareAndResolve(selfController, {
@@ -848,6 +807,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.equal(inventoryCount(nonActiveController.getState(), "steevee", "Wicked Blow"), nonActiveCount);
 
   const state = controlStateFixture("wicked-rival-exact");
+  state.perkSystem = {};
   state.battleTeams = {
     "Kanto:G1": {
       red: {
@@ -900,7 +860,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.equal(resolvedState.effectOperations[0].replacementObjectName, "Barbaracle");
   assert.equal(resolvedState.effectOperations[0].previousLocation, "activeRoster");
   assert.equal(resolvedState.effectOperations[0].tierCalculation.finalEvolutionTier, "Great Elite");
-  assert.equal(resolvedState.effectOperations[0].tierCalculation.replacementTier, "Poke");
+  assert.equal(resolvedState.effectOperations[0].tierCalculation.replacementTier, "Poke Elite");
   assert.equal(controller.resolve(result.declared.event.id).ok, false);
   assert.equal(resolvedState.effectOperations.length, 1);
 
@@ -916,6 +876,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.equal(undoController.getState().effectOperations.length, 0);
 
   const noPoolState = controlStateFixture("wicked-no-pool");
+  effects.createImmutableBroughtSnapshot(noPoolState,{id:'brought-empty',broughtByPlayer:{red:['red-lucario']}},{series:'Kanto',gym:1});
   noPoolState.wickedBlowNoPool = true;
   noPoolState.battleTeams = {};
   const noPoolController = controllerFor(noPoolState, { idPrefix: "wicked-no-pool" });
@@ -931,6 +892,7 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.equal(inventoryCount(noPoolController.getState(), "steevee", "Wicked Blow"), noPoolCount);
 
   const staleState = controlStateFixture("wicked-stale");
+  effects.createImmutableBroughtSnapshot(staleState,{id:'brought-stale',broughtByPlayer:{red:['red-lucario']}},{series:'Kanto',gym:1});
   staleState.battleTeams = {};
   const staleController = controllerFor(staleState, { idPrefix: "wicked-stale" });
   const staleCount = inventoryCount(staleController.getState(), "steevee", "Wicked Blow");
@@ -949,8 +911,9 @@ test("[TCI-012] Wicked Blow targets either player's exact Active Roster instance
   assert.equal(staleController.getState().effectOperations.length, 0);
 });
 
-test("[TCI-013] Move Deleter persists one canonical next-Gym restriction and undoes exactly", async () => {
+test("[TCI-013] Move Deleter persists one canonical current-Gym restriction and undoes exactly", async () => {
   const state = controlStateFixture("move-deleter-runtime");
+  state.perkSystem = {};
   findPlayer(state, "steevee").inventory.push({
     id: "steevee-move-deleter-1",
     canonicalId: "move-deleter",
@@ -966,20 +929,21 @@ test("[TCI-013] Move Deleter persists one canonical next-Gym restriction and und
   });
   const resolvedState = controller.getState();
   assert.equal(inventoryCount(resolvedState, "steevee", "Move Deleter"), 0);
-  assert.equal(effects.moveRestrictionForName(resolvedState, "Recover", { series: "Kanto", gym: 1 }), null);
-  assert.equal(effects.moveRestrictionForName(resolvedState, "recover", { series: "Kanto", gym: 2 })?.payload?.moveName, "Recover");
+  assert.equal(effects.moveRestrictionForName(resolvedState, "Recover", { series: "Kanto", gym: 1 })?.payload?.moveName, "Recover");
+  assert.equal(effects.moveRestrictionForName(resolvedState, "recover", { series: "Kanto", gym: 2 }), null);
 
   await saveGame(server.baseUrl, "move-deleter-runtime", resolvedState, 0);
   const reloaded = await loadGame(server.baseUrl, "move-deleter-runtime");
-  assert.equal(effects.moveRestrictionForName(reloaded.state, "RECOVER", { series: "Kanto", gym: 2 })?.payload?.moveName, "Recover");
+  assert.equal(effects.moveRestrictionForName(reloaded.state, "RECOVER", { series: "Kanto", gym: 1 })?.payload?.moveName, "Recover");
   const undoController = controllerFor(reloaded.state, { idPrefix: "move-deleter-undo" });
   assert.equal(undoController.undo(result.declared.activation.id).ok, true);
-  assert.equal(effects.moveRestrictionForName(undoController.getState(), "Recover", { series: "Kanto", gym: 2 }), null);
+  assert.equal(effects.moveRestrictionForName(undoController.getState(), "Recover", { series: "Kanto", gym: 1 }), null);
   assert.equal(inventoryCount(undoController.getState(), "steevee", "Move Deleter"), 1);
 });
 
-test("[TCI-014] Cold Wave suppresses explicit ongoing effects through reload without mutating them", async () => {
+test("[TCI-014] Cold Wave suppresses one Trainer system through reload without mutating resolved effects", async () => {
   const state = controlStateFixture("cold-wave-runtime");
+  state.perkSystem = {};
   findPlayer(state, "steevee").inventory.push({
     id: "steevee-cold-wave-1",
     canonicalId: "cold-wave",
@@ -1005,10 +969,11 @@ test("[TCI-014] Cold Wave suppresses explicit ongoing effects through reload wit
   const result = declareAndResolve(controller, {
     tokenId: "cold-wave",
     actorPlayerId: "steevee",
-    tokenInventoryId: "steevee-cold-wave-1"
+    tokenInventoryId: "steevee-cold-wave-1", targetPlayerId: "gold", choiceKind: "perks"
   });
   const resolvedState = controller.getState();
-  assert.equal(effects.statusSuppressedByColdWave(resolvedState, explicit, { series: "Kanto", gym: 1, phase: "action" }), true);
+  assert.equal(effects.playerSystemSuppressed(resolvedState, "gold", "perks"), true);
+  assert.equal(effects.statusSuppressedByColdWave(resolvedState, explicit, { series: "Kanto", gym: 1, phase: "action" }), false);
   assert.equal(effects.statusSuppressedByColdWave(resolvedState, durationOnly, { series: "Kanto", gym: 1, phase: "action" }), false);
   assert.equal(explicit.status, "active");
   assert.equal(explicit.expiresAtGym, 3);
@@ -1016,7 +981,8 @@ test("[TCI-014] Cold Wave suppresses explicit ongoing effects through reload wit
   await saveGame(server.baseUrl, "cold-wave-runtime", resolvedState, 0);
   const reloaded = await loadGame(server.baseUrl, "cold-wave-runtime");
   const reloadedExplicit = reloaded.state.lingeringStatuses.find((entry) => entry.id === explicit.id);
-  assert.equal(effects.statusSuppressedByColdWave(reloaded.state, reloadedExplicit, { series: "Kanto", gym: 1, phase: "action" }), true);
+  assert.equal(effects.playerSystemSuppressed(reloaded.state, "gold", "perks"), true);
+  assert.equal(effects.statusSuppressedByColdWave(reloaded.state, reloadedExplicit, { series: "Kanto", gym: 1, phase: "action" }), false);
   const undoController = controllerFor(reloaded.state, { idPrefix: "cold-wave-undo" });
   assert.equal(undoController.undo(result.declared.activation.id).ok, true);
   assert.equal(effects.statusSuppressedByColdWave(undoController.getState(), explicit, { series: "Kanto", gym: 1, phase: "action" }), false);

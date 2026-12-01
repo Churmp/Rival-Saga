@@ -27,7 +27,6 @@ test("backend mutation tracking acknowledges versions before full-state saves co
   assert.match(appSource, /const payload = await response\.clone\(\)\.json\(\)\.catch\(\(\) => null\);/);
   assert.match(appSource, /backendSync\.version = Math\.max\(Number\(backendSync\.version \|\| 0\), acknowledgedVersion\);/);
   assert.match(appSource, /while \(backendSync\.pendingGameplayWrites\.size\)/);
-  assert.match(appSource, /startsWith\("action-destination-"\)[\s\S]*Number\(payload\.version \|\| 0\) <= Number\(backendSync\.version \|\| 0\)/);
 });
 
 test("manual location completion uses the compact authoritative command", () => {

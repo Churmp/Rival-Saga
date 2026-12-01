@@ -113,7 +113,7 @@ test("visible V2 route render path exposes public discoveries but not hidden pop
   assert.doesNotMatch(body, /routeQuality|quality/i);
 });
 
-test("fresh V2 routes generate persisted variable populations without fixed 24 assumptions", () => {
+test("fresh V2 routes use the standard generation target while rendering saved populations dynamically", () => {
   const createBody = functionBody("v2CreateRouteSeriesState");
   const sizeBody = functionBody("v2RoutePopulationSize");
   assert.match(appJs, /const V2_ROUTE_POPULATION_MIN = 20/);
@@ -121,8 +121,8 @@ test("fresh V2 routes generate persisted variable populations without fixed 24 a
   assert.match(createBody, /const populationSize = v2RoutePopulationSize\(rng\)/);
   assert.match(createBody, /residents\.length < populationSize/);
   assert.match(createBody, /populationSize/);
-  assert.match(sizeBody, /V2_ROUTE_POPULATION_MIN/);
-  assert.match(sizeBody, /V2_ROUTE_POPULATION_MAX/);
+  assert.match(sizeBody, /RivalSagaRouteGenerationRules.targetResidentCount/);
+  assert.match(sizeBody, /V2_ROUTE_PREMIUM_RESIDENT_COUNT/);
   assert.doesNotMatch(appJs, /const V2_ROUTE_POPULATION_SIZE = 24/);
   assert.doesNotMatch(createBody, /residents\.length < 24|V2_ROUTE_POPULATION_SIZE/);
 });
@@ -420,7 +420,7 @@ test("V2 Action destination selector geometry is stable across previews", () => 
   const buttonRule = cssRule(".action-nav .slot");
   const selectedRule = cssRule(".action-nav .slot.selected");
   const hoverRule = cssSource.match(/\.action-nav \.slot:hover,[\s\S]*?\.action-nav \.slot\.previewed\s*\{[\s\S]*?\n\}/)?.[0] || "";
-  const screenRule = cssRule(".v2-action-phase-screen");
+  const screenRule = actionPhaseShellCss.match(/\.v2-action-phase-screen\s*\{([^}]*)\}/)?.[1] || "";
   const destinationGridRule = cssRule(".action-nav .grid");
   assert.match(actionNavRule, /overflow-anchor:\s*none/);
   assert.match(indexHtml, /styles\.css[^]*ui\/action-destination-bar\.css[^]*ui\/action-phase-shell\.css/);

@@ -133,10 +133,9 @@ function controlStateFixture(marker = "controller-fixture") {
     classStateByPlayerId: {
       gold: { classId: "professor", moveAccessGrants: [], persistentMarker: "keep-class" }
     },
-    perkSystem: {
-      moveAccessGrantsByPlayerId: {},
-      persistentMarker: "keep-perks"
-    },
+    // Token fixtures do not import Perk ownership through the new-game API.
+    // Tests needing Perk state must install it explicitly in their own fixture.
+    perkSystem: {},
     teambuilder: { moveAccessGrantsByPlayerId: {} },
     testingTools: { ignoreTurnOrder: false, freeMode: false, controlledPlayerId: "gold", activeScenario: null },
     activePlayerId: "gold",
