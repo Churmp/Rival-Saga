@@ -1,0 +1,412 @@
+function renderGraveyardProgress(player, session, selectedValue = 0) {
+  const threshold = playerHasActionPerk(player.id, "Undertaker") ? 5000 : 6000;
+  const total = session.sacrificeLocked ? Number(session.destroyValue || 0) : selectedValue;
+  return '<p class="eyebrow">Visit progress</p><h3>Graveyard</h3><dl><dt>Destroy Value available</dt><dd>$'+formatMoney(Math.max(0, Number(session.destroyValue || 0)-Number(session.spentValue || 0)))+'</dd><dt>Rites resolved</dt><dd>'+session.rites.filter(rite=>rite.status==='resolved').length+' / '+session.rites.length+'</dd>' +
+    (!session.sacrificeLocked ? '<dt>Selected value</dt><dd>$'+formatMoney(total)+'</dd><dt>Rites from selection</dt><dd>'+Math.floor(total/threshold)+'</dd><dt>Until next Rite</dt><dd>$'+formatMoney(threshold-total%threshold)+'</dd>' : '') +
+    (session.robberyRemaining > 0 ? '<dt>Token thefts available</dt><dd>'+session.robberyRemaining+'</dd>' : '') + '</dl>';
+}
+
+"use strict";
+
+// Current Action procedures. Cross-player effects finish through the shared
+// resolution record; Action effects do not allow opponent responses.
+const graveyardRiteFamilies = Object.freeze([
+  ["curse-ritual", "Curse Ritual"], ["badge-hex", "Badge Hex"], ["move-seal", "Move Seal"],
+  ["ability-seal", "Ability Seal"], ["item-burial", "Item Burial"], ["lingering-hex", "Lingering Hex"],
+  ["restrict-rite", "Restrict Rite"], ["grave-robbery", "Grave Robbery"]
+]);
+
+function graveyardRiteText(option) {
+  const tier = option.tier;
+  return {
+    "curse-ritual": `Roll ${tier === 1 ? 2 : 3} Curses; choose ${tier === 3 ? 2 : 1} to receive as Tokens.`,
+    "badge-hex": tier === 3 ? "One Pokémon permanently requires +1 Badge." : `${tier === 2 ? "Up to two Pokémon each require" : "One Pokémon requires"} +1 Badge this Gym.`,
+    "move-seal": tier === 3 ? "One Pokémon may submit only two Moves this Gym." : `${tier === 2 ? "Up to two Pokémon" : "One Pokémon"} may submit only three Moves this Gym.`,
+    "ability-seal": `${tier === 2 ? "Up to two Pokémon" : "One Pokémon"} may use only natural Abilities for ${tier} Gym${tier === 1 ? "" : "s"}.`,
+    "item-burial": `Up to ${tier} Pokémon cannot hold Items this Gym.`,
+    "lingering-hex": `Extend ${tier === 2 ? "up to two negative effects" : "one negative effect"} by ${tier === 3 ? 2 : 1} Gym${tier === 3 ? "s" : ""}.`,
+    "restrict-rite": `Restrict ${tier === 1 ? 1 : 2} Pokémon for ${tier === 3 ? 2 : 1} Gym${tier === 3 ? "s" : ""}.`,
+    "grave-robbery": `Steal the first ${tier === 3 ? 2 : 1} Token${tier === 3 ? "s" : ""} you would destroy this visit. Listed value still applies.`
+  }[option.family];
+}
+
+let pendingGraveyardStart=null;
+async function startCurrentGraveyardVisit() {
+  if(connectedUndoRoom())return sendGraveyardCommand('start');
+  if (SagaVendingRules.locationBlocked(state, activePlayer().id, 'graveyard')) return;
+  return createModernActionSession("graveyard", { graveyardLicense: SagaVendingRules.upgradeActive(state, activePlayer().id, 'graveyard'), sacrificeLocked: false, destroyValue: 0, spentValue: 0, sacrifices: [], rites: [], destroyedTokens: [], robberyRemaining: 0 });
+}
+
+function graveyardSacrificeValue(pokemon, playerId = activePlayer().id) {
+  const session = modernActionSession('graveyard', playerId);
+  return SagaVendingRules.graveyardValue(pokemonReleaseValue(pokemon), session ? session.graveyardLicense : SagaVendingRules.upgradeActive(state, playerId, 'graveyard'));
+}
+
+async function sendGraveyardCommand(command,selection={}) {
+  if(connectedUndoRoom()){
+    const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
+    const current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+    try{
+      const player=activePlayer();if(!requirePrivatePrepAccess(player,'Graveyard'))return;
+      const fingerprint=JSON.stringify([gameId,userId,epoch,player.id,command,selection]);
+      if(pendingGraveyardStart?.fingerprint!==fingerprint){await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
+        pendingGraveyardStart={fingerprint,body:{command,...selection,playerId:player.id,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};}
+      const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/graveyard',{method:'POST',body:JSON.stringify(pendingGraveyardStart.body)});
+      const result=await response.json();if(!current())return;
+      if(!response.ok){pendingGraveyardStart=null;throw Error(result.error||'Unable to start Graveyard.');}
+      pendingGraveyardStart=null;await loadBackendState({renderAfter:false});if(current() && activePlayer().id===player.id) v2SetSelectedActionDestination('graveyard');render();return modernActionSession('graveyard',player.id);
+    }catch(error){if(current())alert(error.message||'Unable to start Graveyard. Retry to recover the same request.');return null;}
+  }
+  return null;
+}
+
+function currentGraveyardSacrificePool(playerId) {
+  return frontierEligiblePokemon(playerId).filter((pokemon) => !pokemon.rental && !(state.rosterLoans||[]).some(l=>l.pokemonId===pokemon.id&&l.status==='active') && !pokemon.reserved && !pokemon.teamLocked && pokemonReleaseValue(pokemon) > 0);
+}
+
+function lockGraveyardSacrifices(ids) {
+  const session = modernActionSessionAccess("graveyard");
+  if (!session || session.sacrificeLocked) return;
+  const unique = [...new Set(ids)];
+  const pool = currentGraveyardSacrificePool(session.playerId);
+  const records = unique.map((id) => pool.find((pokemon) => pokemon.id === id));
+  if (!records.length || records.some((pokemon) => !pokemon)) return alert("Choose eligible Pokémon to sacrifice.");
+  const total = records.reduce((sum, pokemon) => sum + graveyardSacrificeValue(pokemon, session.playerId), 0);
+  if (!confirm(`Release ${records.map((pokemon) => pokemon.name).join(", ")} irrecoverably for ${formatMoney(total)} Destroy Value?`)) return;
+  if(connectedUndoRoom())return sendGraveyardCommand('sacrifice',{pokemonIds:unique});
+  records.forEach((pokemon) => {
+    session.sacrifices.push({ id: pokemon.id, name: pokemon.name, value: graveyardSacrificeValue(pokemon, session.playerId) });
+    Object.assign(pokemon, { status: "Released", rosterType: "Released", releaseReason: "Graveyard", unrecoverable: true,
+      releasedSeries: state.series, releasedGym: Number(state.gym), releasedAt: new Date().toISOString() });
+    addPokemonLog(pokemon, "Graveyard sacrifice", "Irrecoverable release");
+  });
+  session.destroyValue = total;
+  session.sacrificeLocked = true;
+  const threshold = playerHasActionPerk(session.playerId, "Undertaker") ? 5000 : 6000;
+  const weights = total >= 24000 ? [65, 27, 8] : total >= 18000 ? [70, 24, 6] : total >= 12000 ? [75, 21, 4] : [80, 18, 2];
+  session.rites = Array.from({ length: Math.floor(total / threshold) }, (_, index) => ({
+    id: `${session.id}-rite-${index + 1}`, status: "choice", options: Array.from({ length: session.graveyardLicense || playerHasActionPerk(session.playerId, "Grave Picker") ? 4 : 3 }, () => {
+      const roll = Math.random() * 100;
+      const tier = roll < weights[0] ? 1 : roll < weights[0] + weights[1] ? 2 : 3;
+      const family = randomEntry(graveyardRiteFamilies.filter(([id]) => tier > 1 || id !== "grave-robbery"));
+      return { family: family[0], name: family[1], tier };
+    })
+  }));
+  session.results.push(`Sacrificed ${records.map((pokemon) => pokemon.name).join(", ")}: ${formatMoney(total)} Destroy Value and ${session.rites.length} Rites`);
+  syncPlayerPokemonLists();
+  saveModernActionSession(session);
+}
+
+function currentGraveyardRite(session) {
+  return session?.rites?.find((rite) => !["resolved", "negated", "canceled"].includes(rite.status));
+}
+
+function rollGraveyardCurseOptions(catalog, count, random = Math.random) {
+  // Weighted sampling without replacement: Purge has half the weight of each
+  // other Curse on every draw. Persist the resulting offers on the Rite.
+  const pool = [...new Map(catalog.filter(token => token.tokenType === "curse" || /curse/i.test(token.category || ""))
+    .map(token => [token.id, token])).values()];
+  const result = [];
+  while (pool.length && result.length < count) {
+    const weight = token => token.id === "purge-curse" ? 1 : 2;
+    let roll = random() * pool.reduce((total, token) => total + weight(token), 0);
+    let index = pool.length - 1;
+    for (let i = 0; i < pool.length; i += 1) {
+      roll -= weight(pool[i]);
+      if (roll < 0) { index = i; break; }
+    }
+    const [token] = pool.splice(index, 1);
+    result.push({ id: token.id, name: token.name, description: token.description || "" });
+  }
+  return result;
+}
+
+function chooseGraveyardRite(index) {
+  if(connectedUndoRoom()){
+    const session=modernActionSessionAccess('graveyard'),rite=currentGraveyardRite(session);
+    if(!rite)return;
+    return sendGraveyardCommand('choose-rite',{riteId:rite.id,optionIndex:index});
+  }
+  const session = modernActionSessionAccess("graveyard");
+  const rite = currentGraveyardRite(session);
+  const option = rite?.options?.[index];
+  if (!option || rite.status !== "choice") return;
+  rite.choice = structuredClone(option);
+  rite.status = "targets";
+  if (option.family === "grave-robbery") {
+    session.robberyRemaining += option.tier === 3 ? 2 : 1;
+    rite.status = "resolved";
+    session.results.push(`${option.name} ${option.tier}: ${graveyardRiteText(option)}`);
+  }
+  if (option.family === "curse-ritual") {
+    rite.curseOptions = rollGraveyardCurseOptions(activeTokenCatalog(), option.tier === 1 ? 2 : 3);
+  }
+  saveModernActionSession(session);
+}
+
+function queueGraveyardEffect(session, payload, title, targetPlayerId = "") {
+  if (session.pendingEffectId) return;
+  const activity = createInteractionEvent({ type: "location-effect", title, message: payload.ruleText || title,
+    actorPlayerId: session.playerId, targetPlayerId, sourceType: "graveyard", sourceId: session.id,
+    responseTypes: [], eligiblePlayerIds: [],
+    payload: { ...payload, actionServiceSessionId: session.id, negativeEffect: true, isNegativeEffect: true, responsesAllowed: false, transactionsAllowed: false } });
+  session.pendingEffectId = activity.id;
+  session.results.push(`${title}: targets selected`);
+  if (graveyardHostCanResolve() && payload.choice?.family !== "curse-ritual") {
+    resolveInteractionActivity(activity.id, "resolved", { renderAfter: false });
+  }
+  saveModernActionSession(session);
+}
+
+function submitGraveyardRiteTargets(ids, curseIds = []) {
+  const session = modernActionSessionAccess("graveyard");
+  const rite = currentGraveyardRite(session);
+  if (!rite || (rite.status !== "targets" && !(rite.status === 'awaiting-resolution' && rite.choice?.family === 'curse-ritual'))) return;
+  const choice = rite.choice;
+  if (choice.family === "curse-ritual") return submitGraveyardCurseRitual(session,rite,curseIds);
+  if(connectedUndoRoom())return sendGraveyardCommand('resolve-rite',{riteId:rite.id,targetIds:[...new Set(ids)]});
+  const targets = [...new Set(ids)];
+  let noLegalTarget = false;
+  if (choice.family !== "curse-ritual") {
+    const validIds = choice.family === "lingering-hex" ? graveyardExtendableStatuses().map((status) => status.id) : graveyardRiteTargetPokemon().map((pokemon) => pokemon.id);
+    if (targets.some((id) => !validIds.includes(id))) return alert("A selected target is no longer eligible.");
+    noLegalTarget = validIds.length < (choice.family === "restrict-rite" && choice.tier > 1 ? 2 : 1);
+  }
+  const max = choice.family === "item-burial" ? choice.tier : choice.family === "restrict-rite" && choice.tier > 1 ? 2 : choice.tier === 2 && choice.family !== "curse-ritual" ? 2 : 1;
+  if (!noLegalTarget && choice.family !== "curse-ritual" && (!targets.length || targets.length > max)) return alert(`Choose between one and ${max} targets.`);
+  if (!noLegalTarget && choice.family === "restrict-rite" && targets.length !== max) return alert(`Choose exactly ${max} Pokémon.`);
+  if (choice.family === "curse-ritual" && (new Set(curseIds).size !== (choice.tier === 3 ? 2 : 1) || curseIds.some((id) => !rite.curseOptions.some((curse) => curse.id === id)))) return alert("Choose the required Curse results.");
+  rite.status = "awaiting-resolution";
+  queueGraveyardEffect(session, { kind: "rite", riteId: rite.id, choice, targetIds: targets, curseIds, noLegalTarget, ruleText: noLegalTarget ? "No legal target selection remains; resolve this Rite without an effect." : graveyardRiteText(choice) }, `${choice.name} · Tier ${choice.tier}`,
+    choice.family === "lingering-hex" ? "" : findPokemonRecord(targets[0])?.trainerId || "");
+}
+
+function renderGraveyardCurseChoices(rite) {
+  return '<div class="graveyard-curse-cards" data-curse-required="'+(rite.choice.tier===3?2:1)+'">'+rite.curseOptions.map(curse => {
+    const definition = activeTokenCatalog().find(token=>token.id===curse.id);
+    const description = definition?.description || curse.description || 'Effect description unavailable.';
+    return '<article class="graveyard-curse-card" data-ritual-curse="'+escapeHtml(curse.id)+'"><h3>'+escapeHtml(curse.name)+'</h3><p>'+escapeHtml(description)+'</p><button class="buy-button" type="button" data-take-graveyard-curse="'+escapeHtml(curse.id)+'" aria-pressed="false">Take this curse</button></article>';
+  }).join('')+'<p class="graveyard-curse-selection" aria-live="polite">'+(rite.choice.tier===3?'Choose two curses.':'')+'</p></div>';
+}
+function renderGraveyardRitualRecovery(rite) {
+  return '<section class="action-visit-feature"><h3>Curse Ritual</h3>'+renderGraveyardCurseChoices(rite)+'</section>';
+}
+async function takeGraveyardCurse(button) {
+  const container = button.closest('.graveyard-curse-cards');
+  if (!container || container.dataset.busy === 'true') return;
+  const selected = button.getAttribute('aria-pressed') !== 'true';
+  button.setAttribute('aria-pressed', String(selected));
+  button.textContent = selected ? 'Selected · click to change' : 'Take this curse';
+  const ids = [...container.querySelectorAll('[data-take-graveyard-curse][aria-pressed="true"]')].map(item=>item.dataset.takeGraveyardCurse);
+  const required = Number(container.dataset.curseRequired);
+  container.querySelector('.graveyard-curse-selection').textContent = ids.length+' / '+required+' selected';
+  if (ids.length !== required) return;
+  container.dataset.busy = 'true';
+  const buttons = [...container.querySelectorAll('button')]; buttons.forEach(item=>item.disabled=true);
+  try { await submitGraveyardRiteTargets([], ids); }
+  finally { if(container.isConnected){container.dataset.busy='false';buttons.forEach(item=>item.disabled=false);} }
+}
+async function submitGraveyardCurseRitual(session,rite,curseIds) {
+  if (!privatePrepControlIsEnforced()) return alert('Link your Trainer to an account before resolving a Curse Ritual. Rewards are saved by the server.');
+  const required=rite.choice.tier===3?2:1;
+  if (new Set(curseIds).size!==required) return alert(`Choose ${required} Curse${required>1?'s':''}.`);
+  const choices=curseIds.map(curseId=>({curseId}));
+  return requestServerTeamChange('resolve-graveyard-ritual',session.playerId,'','',{sessionId:session.id,riteId:rite.id,choices});
+}
+
+function graveyardDestroyableTokens(session) {
+  return state.players.flatMap((player) => sortInventoryByValue(player.inventory || []).filter((token) => itemIsTokenLike(token)
+    && !isLegacyTicket(token) && !token.cannotBeDestroyed && !token.reserved && tokenDisplayValue(token) > 0)
+    .map((token) => ({ player, token, value: tokenDisplayValue(token) })))
+    .filter((entry) => entry.value <= session.destroyValue - session.spentValue);
+}
+
+function submitGraveyardToken(choice) {
+  if(connectedUndoRoom()){const [ownerId,tokenId]=String(choice||'').split('::');return sendGraveyardCommand('remove-token',{ownerId,tokenId});}
+  const session = modernActionSessionAccess("graveyard");
+  if (!session?.sacrificeLocked || currentGraveyardRite(session)) return;
+  const target = graveyardDestroyableTokens(session).find((entry) => `${entry.player.id}::${entry.token.id}` === choice);
+  if (!target) return;
+  queueGraveyardEffect(session, { kind: "token", tokenId: target.token.id, ownerId: target.player.id, listedValue: target.value,
+    ruleText: `${session.robberyRemaining ? "Steal" : "Destroy"} ${target.player.name}'s ${target.token.name} for ${formatMoney(target.value)} Destroy Value.` }, "Graveyard Token removal", target.player.id);
+}
+
+function graveyardHostCanResolve(activity = null) {
+  const playerId=activity?.actorPlayerId || currentActionOperation()?.playerId || activePlayer()?.id;
+  return !privatePrepControlIsEnforced() || privatePrepAccessForPlayer(state.players.find(player=>player.id===playerId), 'Graveyard').allowed;
+}
+
+function applyGraveyardActivity(activity, mode, resolutionText = "") {
+  const session = (state.actionServiceSessions || []).find((entry) => entry.id === activity.payload?.actionServiceSessionId);
+  if (!session || activity.payload.graveyardApplied) return;
+  const payload = activity.payload;
+  const rite = session.rites?.find((entry) => entry.id === payload.riteId);
+  const actor = state.players.find((player) => player.id === session.playerId);
+  if (mode === "resolved" && payload.kind === "token") {
+    const target = graveyardDestroyableTokens(session).find((entry) => entry.player.id === payload.ownerId && entry.token.id === payload.tokenId);
+    if (target && !controlTokenEffects.playerHasStickyHold(state, target.player.id, controlTokenEffectOptions())
+      && !controlTokenEffects.playerHasActiveSafeguard(state, target.player.id, session.robberyRemaining > 0 ? "tokenSteal" : "tokenDestroy", controlTokenEffectOptions())) {
+      target.player.inventory = target.player.inventory.filter((token) => token.id !== target.token.id);
+      const stolen = session.robberyRemaining > 0;
+      if (stolen) { actor.inventory.unshift(target.token); session.robberyRemaining -= 1; }
+      session.spentValue += target.value;
+      session.destroyedTokens.push({ id: target.token.id, name: target.token.name, ownerId: target.player.id, value: target.value, stolen });
+      session.results.push(`${stolen ? "Stole" : "Destroyed"} ${target.token.name} · ${formatMoney(target.value)}`);
+    } else session.results.push("Token removal had no legal unprotected target at resolution.");
+  }
+  if (mode === "resolved" && rite && payload.noLegalTarget) session.results.push(`${rite.choice.name}: no legal target selection remained; no effect applied.`);
+  if (mode === "resolved" && rite && !payload.noLegalTarget) {
+    const choice = rite.choice;
+    if (choice.family === "curse-ritual") {
+      // Curse-specific targets and uncommon resolver procedures are adjudicated
+      // in the existing Referee result window in this rough draft.
+      rite.refereeResult = resolutionText;
+      session.results.push(`Curse Ritual: ${rite.curseOptions.filter((curse) => payload.curseIds.includes(curse.id)).map((curse) => curse.name).join(", ")} · ${resolutionText}`);
+    } else if (choice.family === "lingering-hex") {
+      payload.targetIds.forEach((id) => {
+        const status = graveyardExtendableStatuses().find((entry) => entry.id === id);
+        if (!status) return;
+        let position = { series: status.expiresAtSeries, gym: Number(status.expiresAtGym) };
+        for (let n = 0; n < (choice.tier === 3 ? 2 : 1); n += 1) position = nextSeriesGym(position.series, position.gym) || position;
+        status.expiresAtSeries = position.series;
+        status.expiresAtGym = position.gym;
+        session.results.push(`Extended ${status.name || status.type}`);
+      });
+    } else {
+      const options = controlTokenEffectOptions();
+      const interception = controlTokenEffects.interceptEffectWithSubstitute(state, { sourceEffectId: activity.id,
+        effectType: choice.family === "restrict-rite" ? "restrict" : choice.family, selectedTargetType: "pokemon",
+        applicationScope: "selectedRosterInstances", selectedRosterInstanceIds: payload.targetIds, affectedRosterInstanceIds: payload.targetIds }, options);
+      const excluded = new Set(interception.excludedRosterInstanceIds || []);
+      payload.targetIds.forEach((id) => {
+        const pokemon = findPokemonRecord(id);
+        if (!pokemon || !graveyardRiteTargetPokemon().some((entry) => entry.id === id) || excluded.has(id)) return;
+        const duration = choice.family === "ability-seal" ? choice.tier : choice.family === "restrict-rite" && choice.tier === 3 ? 2 : 1;
+        let expires = { series: state.series, gym: Number(state.gym) };
+        for (let n = 0; n < duration; n += 1) expires = nextSeriesGym(expires.series, expires.gym) || expires;
+        const permanent = choice.family === "badge-hex" && choice.tier === 3;
+        const status = { type: `graveyard-${choice.family}`, name: choice.name, sourceType: "graveyard", sourceEffectId: activity.id,
+          actorPlayerId: actor.id, targetPlayerId: pokemon.trainerId, targetPokemonId: id, targetPokemonName: pokemon.name,
+          selectedTargetType: "pokemon", applicationScope: "selectedRosterInstances", affectedRosterInstanceIds: [id],
+          duration: permanent ? "permanent" : "gym", durationGyms: permanent ? null : duration,
+          ...(permanent ? {} : { expiresAtSeries: expires.series, expiresAtGym: expires.gym, expiresAtPhase: "start" }),
+          payload: { badgeRequirementIncrease: choice.family === "badge-hex" ? 1 : 0,
+            maxMoves: choice.family === "move-seal" ? choice.tier === 3 ? 2 : 3 : 0,
+            naturalAbilitiesOnly: choice.family === "ability-seal", cannotHoldItem: choice.family === "item-burial" } };
+        if (choice.family === "restrict-rite") controlTokenEffects.createInstanceRestriction(state, { ...status, selectedRosterInstanceIds: [id] }, options);
+        else controlTokenEffects.createStatus(state, status, options);
+        session.results.push(`${pokemon.name}: ${choice.name} ${choice.tier}`);
+      });
+    }
+  }
+  if (rite) rite.status = mode;
+  if (mode !== "resolved") session.results.push(`${activity.title}: ${mode}; no effect applied`);
+  session.pendingEffectId = "";
+  payload.graveyardApplied = true;
+  // The interaction lifecycle saves after marking this response terminal.
+  // Avoid persisting a half-resolved activity from inside its resolver.
+  const log = (state.log || []).find((entry) => entry.actionServiceSessionId === session.id);
+  if (log) log.summary = ["Spent 1 Action at Graveyard", ...session.results].join("\n");
+}
+
+function graveyardRiteTargetPokemon() {
+  return sortPokemonLikePlayerSheet((state.pokemonRecords || []).filter((pokemon) => (pokemon.rosterType || "Active") === "Active" && !["Released", "Removed"].includes(pokemon.status)));
+}
+
+function graveyardExtendableStatuses() {
+  return controlTokenEffects.activeStatuses(state, controlTokenEffectOptions(), (status) => status.expiresAtSeries && status.expiresAtGym
+    && (status.isCurse || /restrict|seal|hex|burial|ban/i.test(status.type)));
+}
+
+function renderCurrentGraveyard(location, player) {
+  const session = modernActionSession("graveyard", player.id);
+  if (!session) return renderActionServicePreparation('graveyard', player) + '<p class="gc-rule-note">Start a visit to select and confirm your sacrifices. Starting alone does not release any Pokémon.</p><button class="buy-button" data-modern-start="graveyard">Start Visit — Spend 1 Action</button>';
+  const rite = currentGraveyardRite(session);
+  const targets = graveyardRiteTargetPokemon();
+  const statuses = graveyardExtendableStatuses();
+  return `
+    ${!session.sacrificeLocked ? `<h3>Choose sacrifices</h3><label class="graveyard-sacrifice-label">Select Pokémon below<select aria-label="Choose sacrifices" id="draftGraveyardSacrifices" multiple size="6">${currentGraveyardSacrificePool(player.id).map((pokemon) => `<option value="${escapeHtml(pokemon.id)}">${escapeHtml(pokemon.name)} · ${formatMoney(graveyardSacrificeValue(pokemon, player.id))}</option>`).join("")}</select></label><p>Releases are irrecoverable. Select the full sacrifice before rolling Rites.</p><button class="buy-button" data-draft-graveyard-sacrifice>Confirm Sacrifice</button>` : ""}
+    ${currentPrivateGameplayView()?.ritualUndoAvailable?.playerId === player.id ? `<button class="ghost-button" data-ritual-undo="${escapeHtml(player.id)}">Undo Latest Ritual</button>` : ''}
+    ${session.pendingEffectId ? (rite?.choice?.family === 'curse-ritual' ? renderGraveyardRitualRecovery(rite) : '<p class="gc-rule-note" role="status">Reopen this older pending selection, then confirm its targets in Graveyard. No effect is applied by recovery.</p><button class="buy-button" data-graveyard-recover>Reopen Saved Selection</button>') : rite?.status === "choice" ? `<div class="action-training-offers">${rite.options.map((option, index) => `<article class="action-training-offer"><p class="eyebrow">Tier ${option.tier}</p><h3>${option.name}</h3><p>${graveyardRiteText(option)}</p><button class="buy-button" data-draft-graveyard-rite="${index}" ${controlTokenEffects.ceasefireReason(state,option.family==='restrict-rite'?'restrict':'')?'disabled title="Ceasefire prevents new Restricts this Gym"':''}>Choose Rite</button></article>`).join("")}</div>` : rite?.status === "targets" ? `<section class="action-visit-feature"><h3>${escapeHtml(rite.choice.name || "Curse Ritual")}</h3><p>${graveyardRiteText(rite.choice)}</p>${rite.curseOptions ? renderGraveyardCurseChoices(rite) : `<select id="draftGraveyardTargets" multiple size="6">${(rite.choice.family === "lingering-hex" ? statuses : targets).map((target) => `<option data-player-id="${escapeHtml(target.trainerId || target.playerId || "")}" value="${escapeHtml(target.id)}">${escapeHtml(target.name || target.type)}${target.trainerId ? " · " + escapeHtml(state.players.find((entry) => entry.id === target.trainerId)?.name || "") : ""}</option>`).join("")}</select>`}${rite.curseOptions ? "" : '<button class="buy-button" data-draft-graveyard-targets>Apply Rite</button>'}</section>` : session.sacrificeLocked ? `<section class="action-visit-feature"><h3>Token ${session.robberyRemaining ? "Theft" : "Destruction"}</h3><select id="draftGraveyardToken">${graveyardDestroyableTokens(session).map(({ player: owner, token, value }) => `<option data-player-id="${escapeHtml(owner.id)}" value="${escapeHtml(owner.id + "::" + token.id)}">${escapeHtml(owner.name + " · " + token.name)} · ${formatMoney(value)}</option>`).join("")}</select><button class="buy-button" data-draft-graveyard-token>Apply Token Removal</button><p>Unspent Destroy Value expires when you leave.</p></section>` : ""}`;
+}
+
+function handleDraftActionClick(button) {
+  const data = button.dataset;
+  if (data.takeGraveyardCurse) { void takeGraveyardCurse(button); return true; }
+  if (Object.hasOwn(data,'ritualUndo')) {requestServerTeamChange('undo-graveyard-ritual',data.ritualUndo,'');return true;}
+  if (Object.hasOwn(data, "rangerReserveBuy")) { purchaseRangerReserve(); return true; }
+  if (Object.hasOwn(data, "draftGraveyardSacrifice")) { lockGraveyardSacrifices([...(currentActionServiceInput("#draftGraveyardSacrifices")?.selectedOptions || [])].map((option) => option.value)); return true; }
+  if (Object.hasOwn(data, 'graveyardRecover')) { void sendGraveyardCommand('recover-pending'); return true; }
+  if (Object.hasOwn(data, "draftGraveyardRite")) { chooseGraveyardRite(Number(data.draftGraveyardRite)); return true; }
+  if (Object.hasOwn(data, "draftGraveyardTargets")) { submitGraveyardRiteTargets([...(currentActionServiceInput("#draftGraveyardTargets")?.selectedOptions || [])].map((option) => option.value), [...button.closest(".action-visit-workspace").querySelectorAll("[data-draft-curse]:checked")].map((input) => input.value)); return true; }
+  if (Object.hasOwn(data, "draftGraveyardToken")) { submitGraveyardToken(currentActionServiceInput("#draftGraveyardToken")?.value); return true; }
+  return false;
+}
+
+function currentRangerReserveRegistration(playerId) {
+  return window.SagaTeamRuleContext.reserveRegistration(state,playerId);
+}
+
+function purchaseRangerReserve() {
+  if(connectedUndoRoom())return sendRangerCommand('reserve');
+  const session = modernActionSessionAccess("ranger-base");
+  const player = activePlayer();
+  const price = rangerFieldServicePrice(3000, player.id);
+  if (!session || currentRangerReserveRegistration(player.id) || Number(player.balance || 0) < price) return;
+  const money = applyPlayerMoneyChange(player, -price, { direction: "spend", sourceType: "ranger-base", sourceLabel: "Reserve Registration", actionVisitId: session.actionVisitId });
+  session.reserveRegistration = { purchasedAt: new Date().toISOString() };
+  session.purchases.push({ name: "Reserve Registration", paid: price, ledgerEntryId: money.ledgerEntry?.id || "" });
+  session.results.push("Reserve registered: bring and reveal seven Pokémon; choose your battle six before the first Rival Battle.");
+  saveModernActionSession(session);
+}
+
+function rangerReserveBattle(playerId) {
+  return currentBattleSchedule().generatedBattles.find((battle) => !battle.battleRecordId && [battle.player1Id, battle.player2Id].includes(playerId));
+}
+
+function renderRangerReservePreparation(player, team) {
+  if (!currentRangerReserveRegistration(player.id) || !team.locked || !battleTeamsRevealed()) return "";
+  const battle = rangerReserveBattle(player.id);
+  if (!battle) return '<p class="gc-rule-note">Reserve service complete for this Gym.</p>';
+  const reserve = team.rangerReserve;
+  const prepared = reserve?.preparedBattles?.[battle.id];
+  if (prepared) return `<p class="gc-rule-note">Battle six locked for Rival Battle ${battle.order}. Reserve: ${escapeHtml(findPokemonRecord(prepared.reserveId)?.name || "Unknown")}.</p>`;
+  const swapsLeft = Math.max(0, (playerHasActionPerk(player.id, "Reserve Captain") ? 2 : 1) - (reserve?.swaps?.length || 0));
+  const slots = (team.lockedSlots || []).filter((slot) => slot.pokemonRecordId);
+  return `<section class="action-visit-feature"><p class="eyebrow">Reserve Registration · Battle ${battle.order}</p><h3>${reserve ? `${swapsLeft} swaps remaining` : "Choose your starting six"}</h3>
+    <p>${reserve ? "Keep your lineup or choose the Pokémon leaving it. The incoming Reserve stays on your team." : "Select the seventh Pokémon to hold in Reserve. All seven count as brought this Gym."}</p>
+    <label>Reserve after this battle preparation<select data-ranger-reserve-select>${slots.filter((slot) => !reserve || swapsLeft > 0 || slot.pokemonRecordId === reserve.reserveId).map((slot) => `<option value="${escapeHtml(slot.pokemonRecordId)}" ${slot.pokemonRecordId === reserve?.reserveId ? "selected" : ""}>${escapeHtml(slot.selectedBattleSpecies || slot.pokemonName)}</option>`).join("")}</select></label>
+    <button type="button" class="buy-button" data-ranger-prepare="${escapeHtml(player.id)}" ${battle.status === "Not Started" ? "" : "disabled"}>Lock Battle Six</button></section>`;
+}
+
+function prepareRangerReserveBattle(playerId, reserveId) {
+  const player = state.players.find((entry) => entry.id === playerId);
+  if (!player || !requirePrivatePrepAccess(player, "Reserve lineup") || !currentRangerReserveRegistration(playerId) || !battleTeamsRevealed()) return;
+  const team = currentPhaseTeams()[playerId];
+  const battle = rangerReserveBattle(playerId);
+  const ids = (team?.lockedSlots || []).map((slot) => slot.pokemonRecordId).filter(Boolean);
+  if (!team?.locked || !battle || battle.status !== "Not Started" || ids.length !== 7 || new Set(ids).size !== 7 || !ids.includes(reserveId)) return;
+  if (privatePrepControlIsEnforced()) return requestServerTeamChange("prepare-reserve",playerId,"","",{battleId:battle.id,reserveId});
+  const reserve = team.rangerReserve || { currentIds: [], reserveId: "", swaps: [], preparedBattles: {} };
+  if (reserve.preparedBattles[battle.id]) return;
+  const isSwap = Boolean(reserve.reserveId && reserve.reserveId !== reserveId);
+  if (isSwap && reserve.swaps.length >= (playerHasActionPerk(playerId, "Reserve Captain") ? 2 : 1)) return alert("No Reserve swaps remain this Gym.");
+  if (isSwap) reserve.swaps.push({ battleId: battle.id, incomingId: reserve.reserveId, outgoingId: reserveId });
+  reserve.reserveId = reserveId;
+  reserve.currentIds = ids.filter((id) => id !== reserveId);
+  reserve.preparedBattles[battle.id] = { pokemonIds: [...reserve.currentIds], reserveId, preparedAt: new Date().toISOString() };
+  team.rangerReserve = reserve;
+  addLogEntry({ action: "battle", category: "battle", type: "ranger-reserve-lineup", playerId, player: player.name,
+    item: `${player.name} locked the battle six for Rival Battle ${battle.order}${isSwap ? " with a Reserve swap" : ""}.`, pokemonIds: [...reserve.currentIds], scheduledBattleId: battle.id });
+  saveState();
+  renderBattlePhase();
+}
+
+function rangerReserveLineup(playerId, battleId = state.pendingBattle?.scheduledBattleId) {
+  return currentPhaseTeams()[playerId]?.rangerReserve?.preparedBattles?.[battleId]?.pokemonIds || null;
+}
+
+function rangerReserveBattleReady(battle) {
+  if (!battle) return true;
+  return [battle.player1Id, battle.player2Id].every((id) => !currentRangerReserveRegistration(id) || rangerReserveLineup(id, battle.id)?.length === 6);
+}

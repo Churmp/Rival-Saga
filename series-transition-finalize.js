@@ -1,0 +1,37 @@
+"use strict";
+const {randomUUID}=require('node:crypto');
+function apply(game,nextSeries,now){
+ const plan=require('./series-transition-preview.js').preview(game,nextSeries);
+ if(plan.blockers.length)throw Error(plan.blockers.join(' '));
+ const s=game.state,series=s.series,key=series+':G9';
+ const cleanup=require('./series-transition-cleanup.js').apply(s,nextSeries,now);
+ for(const p of s.pokemonRecords||[])if((p.effectBuffs||[]).some(e=>!['expired','removed'].includes(e.status)&&e.duration&&!['gym','series','permanent'].includes(e.duration)))throw Error('A Pokémon effect needs its Series-end duration resolver.');
+ const choices=Object.fromEntries(s.players.map(p=>[p.id,s.seriesCarryoverChoices[series][p.id].pokemonIds]));
+ for(const p of s.pokemonRecords||[]){
+  for(const e of p.effectBuffs||[])if(['gym','series'].includes(e.duration)&&!['expired','removed'].includes(e.status)&&!e.persistsAcrossSeries){e.status='expired';e.expiredAt=now;e.expirationReason='Series ended';}
+  if(p.seriesEvolutionLockSeriesId===series)for(const f of ['seriesEvolutionLockSpeciesId','seriesEvolutionLockSpeciesName','seriesEvolutionLockSeriesId','seriesEvolutionLockCreatedAt'])p[f]='';
+  p.teamLocked=false;
+  if(p.rental){p.status='Released';p.rosterType='Released';p.rosterStatus='released';}
+ }
+ for(const p of s.players){
+  p.badgePoints=0;p.badgePurchasesThisSeries=0;p.legacyTicketPurchasesThisSeries=0;
+  p.inventory=(p.inventory||[]).filter(item=>item.tokenRuntimeState?.kind!=='temporaryCopy'||item.tokenRuntimeState.status!=='active');
+  for(const item of p.inventory){const r=item.tokenRuntimeState;if(r?.kind==='cooldown'&&r.status==='active'&&!r.persistsAcrossSeries){r.status='expired';r.completedAt=now;}}
+ }
+ const next=require('./series-transition-roster.js').apply(s,{nextSeries,choices,now});
+ (game.seriesDraftArchives||={})[series]={teambuilder:structuredClone(s.teambuilder||{}),archivedAt:now};
+ next.teambuilder={};
+ for(const entry of next.phaseState?.[key]?.phaseHistory||[])if(!entry.completedAt)entry.completedAt=now;
+ next.seriesOrder=next.seriesOrder?.length?[...next.seriesOrder,nextSeries]:[series,nextSeries];
+ next.series=nextSeries;next.gym=1;next.currentPhase='start';next.phase='start';next.battleLogView={series:nextSeries,gym:1};
+ (next.phaseState||={})[nextSeries+':G1']={series:nextSeries,gym:1,currentPhase:'start',flowState:'preGym',phaseHistory:[{series:nextSeries,gym:1,phase:'start',enteredAt:now,completedAt:null}]};
+ next.seriesRosterTransitions[series].expiredEffects=plan.temporaryEffectIds;
+ next.seriesRosterTransitions[series].cleanup=cleanup;
+ (next.log||=[]).unshift({id:randomUUID(),action:'phase',category:'series',type:'series-transition',series:nextSeries,gym:1,timestamp:now,item:'Completed '+series+' carryover and began '+nextSeries,undoable:false});
+ require('./victory-road-city').bindNextSeries(next,series,nextSeries);
+ require('./victory-road-ceasefire').bindNextSeries(next,series,nextSeries);
+ game.state=next;
+ require('./referee-teleport.js').bindNextSeries(game,series,nextSeries);
+ require('./referee-teleport.js').settle(game,{log:[]},now);
+}
+module.exports={apply};

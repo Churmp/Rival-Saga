@@ -7181,3 +7181,7 @@ globalThis.RIVAL_SAGA_BALANCE_TIER_ROWS = [
         "balanceTierOrder": 1
     }
 ];
+
+if (typeof module === "object" && module.exports) {
+  module.exports = {definitions:globalThis.RIVAL_SAGA_BALANCE_TIERS, rows:globalThis.RIVAL_SAGA_BALANCE_TIER_ROWS};
+}

@@ -51,21 +51,29 @@
     }) || SLOT_MACHINE_RESULTS[SLOT_MACHINE_RESULTS.length - 1];
   }
 
-  function normalDepartmentPrice(listedPrice, savingsUsed = 0) {
+  function normalDepartmentPrice(listedPrice, savingsUsed = 0, options = {}) {
     const listed = Math.max(0, Number(listedPrice) || 0);
-    const remaining = Math.max(0, 3000 - Math.max(0, Number(savingsUsed) || 0));
-    const discount = Math.min(Math.round(listed * 0.25), remaining);
+    const rate = Number.isFinite(options.discountRate) ? options.discountRate : 0.25;
+    const cap = Number.isFinite(options.savingsCap) ? options.savingsCap : 5000;
+    const remaining = Math.max(0, cap - Math.max(0, Number(savingsUsed) || 0));
+    const discount = Math.min(Math.round(listed * rate), remaining);
     return { listedPrice: listed, discount, finalPrice: listed - discount, remainingAllowance: remaining - discount };
   }
 
-  function clearancePrice(listedPrice) {
+  function clearancePrice(listedPrice, vip = false) {
     const listed = Math.max(0, Number(listedPrice) || 0);
-    const discount = Math.min(Math.round(listed * 0.5), 3000);
+    const discount = vip ? listed : Math.min(Math.round(listed * 0.5), 3000);
     return { listedPrice: listed, discount, finalPrice: listed - discount };
   }
 
-  function salePrice(listedPrice) {
-    return Math.round(Math.max(0, Number(listedPrice) || 0) * 0.75);
+  function salePrice(listedPrice, vip = false) {
+    return Math.round(Math.max(0, Number(listedPrice) || 0) * (vip ? 1 : 0.75));
+  }
+
+  function tokenCounterPrice(listedPrice) {
+    const listed = Math.max(0, Number(listedPrice) || 0);
+    const discount = Math.min(Math.round(listed * 0.25), 3000);
+    return { listedPrice: listed, discount, finalPrice: listed - discount };
   }
 
   function curseRolls(totalDestroyValue) {
@@ -80,7 +88,7 @@
     CONSOLIDATED_TIERS, TIER_LABELS, TICKET_TIERS, SLOT_MACHINE_RESULTS,
     GRAVEYARD_VALUES, SILPH_COSTS, DRAGON_DEN_COSTS,
     consolidatedTier, tierLabel, resultForRng, normalDepartmentPrice,
-    clearancePrice, salePrice, curseRolls,
+    clearancePrice, tokenCounterPrice, salePrice, curseRolls,
     silphTotalCost: (tiers) => summedTierCost(tiers, SILPH_COSTS)
   });
 });

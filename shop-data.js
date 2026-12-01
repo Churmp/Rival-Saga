@@ -6916,12 +6916,61 @@ const tmShopData = rawTmShopData.filter((entry) => !rivalSagaUnpurchasableMoveKe
   String(entry.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "")
 ));
 
+const gameCornerTicketUtilityData = Object.freeze([
+  { id: "safari-gc-ticket", name: "Safari Ticket", legacyNames: ["Safari GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 2000, gameCornerTierId: "safari", gameCornerTier: "Safari", description: "Game Corner Ticket for Safari Battle Tier Pokémon." },
+  { id: "poke-gc-ticket", name: "Poké Ticket", legacyNames: ["Poke GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 3000, gameCornerTierId: "poke", gameCornerTier: "Poké", description: "Game Corner Ticket for Poké and Poké Elite Battle Tier Pokémon." },
+  { id: "great-gc-ticket", name: "Great Ticket", legacyNames: ["Great GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 5000, gameCornerTierId: "great", gameCornerTier: "Great", description: "Game Corner Ticket for Great and Great Elite Battle Tier Pokémon." },
+  { id: "ultra-gc-ticket", name: "Ultra Ticket", legacyNames: ["Ultra GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 7000, gameCornerTierId: "ultra", gameCornerTier: "Ultra", description: "Game Corner Ticket for Ultra and Ultra Elite Battle Tier Pokémon." },
+  { id: "master-gc-ticket", name: "Master Ticket", legacyNames: ["Master GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 9000, gameCornerTierId: "master", gameCornerTier: "Master", description: "Game Corner Ticket for Master and Master Elite Battle Tier Pokémon." }
+]);
+const legacyTicketUtilityData = Object.freeze([
+  { id: "legacy-ticket", legacyIds: ["legacy-token"], name: "Legacy Ticket", tokenType: "legacy", type: "TICKET", tier: "Tickets", category: "Legacy Tickets", price: 4000, dynamicPrice: true, description: "Use at the PC for Legacy access. Cannot be stolen or destroyed. Cost starts at $4,000 and increases by $1,000 every time it is bought per series." }
+]);
+const utilityShopData = [
+  {
+    id: "utility-badge-point",
+    name: "Badge Point",
+    shopAction: "badge-point",
+    tier: "Utility",
+    category: "Progress",
+    price: 0,
+    dynamicPrice: true,
+    description: "Gain +1 Badge Point. Cost starts at $4,000 and increases by $1,000 per purchase this series."
+  },
+  ...gameCornerTicketUtilityData,
+  ...legacyTicketUtilityData
+];
+const trainerResourceItemShopData = Object.freeze([
+  {
+    ...legacyTicketUtilityData[0],
+    shopGroup: "held",
+    roles: ["utility"],
+    tags: ["build-enabling"],
+    shopType: "items",
+    shopPhaseOnly: true
+  },
+  {
+    id: "utility-badge-point",
+    name: "Badge Point",
+    shopAction: "badge-point",
+    tier: "Trainer Resources",
+    category: "Trainer Resources",
+    shopGroup: "held",
+    roles: ["utility"],
+    tags: ["build-enabling"],
+    price: 0,
+    dynamicPrice: true,
+    disableExternalSpriteLookup: true,
+    description: "Gain +1 Badge Point. Cost starts at $4,000 and increases by $1,000 per purchase this series."
+  }
+]);
+
 if (typeof window !== "undefined") {
-  window.rivalSagaShopData = { itemShopData, tmShopData, rawTmShopData, itemShopMetadataById };
+  window.rivalSagaShopData = { itemShopData, tmShopData, rawTmShopData, itemShopMetadataById, gameCornerTicketUtilityData, legacyTicketUtilityData, utilityShopData, trainerResourceItemShopData };
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { itemShopData, tmShopData, rawTmShopData, itemShopMetadataById };
+  module.exports = { itemShopData, tmShopData, rawTmShopData, itemShopMetadataById, gameCornerTicketUtilityData, legacyTicketUtilityData, utilityShopData, trainerResourceItemShopData };
 }
 
 
