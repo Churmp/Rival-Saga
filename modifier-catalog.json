@@ -1,0 +1,4064 @@
+{
+  "schemaVersion": 1,
+  "modifierRulesVersion": "notion-11-2026-10-01-f2",
+  "naturalGenerationEnabled": false,
+  "saturation": [
+    0.8,
+    0.8,
+    0.7,
+    0.45,
+    0.25,
+    0.1,
+    0.02
+  ],
+  "frequencyWeights": {
+    "Common": 10,
+    "Uncommon": 6,
+    "Rare": 3,
+    "Very Rare": 1
+  },
+  "entries": [
+    {
+      "id": "all-out-offense",
+      "name": "All-Out Offense",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "all-out-offense",
+      "parameterGenerator": "all-out-offense",
+      "applyHandler": "all-out-offense",
+      "expireHandler": "all-out-offense",
+      "implementationBatch": "M9.1",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Every Party Pokémon must know at least 2 damaging moves.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "torment",
+      "name": "Torment",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleExecution"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "torment",
+      "parameterGenerator": "torment",
+      "applyHandler": "torment",
+      "expireHandler": "torment",
+      "implementationBatch": "M11.1",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "A Pokémon cannot select the same move on consecutive turns.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "technical-battle",
+      "name": "Technical Battle",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "technical-battle",
+      "parameterGenerator": "technical-battle",
+      "applyHandler": "technical-battle",
+      "expireHandler": "technical-battle",
+      "implementationBatch": "M9.1",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Damaging moves with listed Base Power above 90 are illegal.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "item-clause",
+      "name": "Item Clause",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "item-clause",
+      "parameterGenerator": "item-clause",
+      "applyHandler": "item-clause",
+      "expireHandler": "item-clause",
+      "implementationBatch": "M9.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "No duplicate held items within a Party.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "ability-clause",
+      "name": "Ability Clause",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "ability-clause",
+      "parameterGenerator": "ability-clause",
+      "applyHandler": "ability-clause",
+      "expireHandler": "ability-clause",
+      "implementationBatch": "M9.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "No duplicate Abilities within a Party.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "no-setup",
+      "name": "No Setup",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "no-setup",
+      "parameterGenerator": "no-setup",
+      "applyHandler": "no-setup",
+      "expireHandler": "no-setup",
+      "implementationBatch": "M9.2",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Moves whose primary effect directly raises the user's stats are illegal. Secondary boosts from damaging moves remain legal.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "tier-diversity",
+      "name": "Tier Diversity",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "tier-diversity",
+      "parameterGenerator": "tier-diversity",
+      "applyHandler": "tier-diversity",
+      "expireHandler": "tier-diversity",
+      "implementationBatch": "M9.2",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "The Battle Party must contain Pokémon from at least 3 different Battle Tiers.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "restricted-division",
+      "name": "Restricted Division",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "restricted-division",
+      "parameterGenerator": "restricted-division",
+      "applyHandler": "restricted-division",
+      "expireHandler": "restricted-division",
+      "implementationBatch": "M9.3",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "No more than 2 Party Pokémon may exceed the current Natural Battle Tier through Badge access.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "tier-showcase",
+      "name": "Tier Showcase",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "tier-showcase",
+      "parameterGenerator": "tier-showcase",
+      "applyHandler": "tier-showcase",
+      "expireHandler": "tier-showcase",
+      "implementationBatch": "M9.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "At least 2 Party Pokémon must be exactly the current Natural Battle Tier.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "natural-league",
+      "name": "Natural League",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "natural-league",
+      "parameterGenerator": "natural-league",
+      "applyHandler": "natural-league",
+      "expireHandler": "natural-league",
+      "implementationBatch": "M9.3",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Every Party Pokémon must be at or below the current Natural Battle Tier. Above-tier Badge access is suppressed for the Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "open-preparation",
+      "name": "Open Preparation",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "long-match",
+        "late-registration"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "open-preparation",
+      "parameterGenerator": "open-preparation",
+      "applyHandler": "open-preparation",
+      "expireHandler": "open-preparation",
+      "implementationBatch": "M10.1",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Open Preparation adds a special Party Lock checkpoint inside Team Building.\n\n1. Team Building begins normally.\n2. Each player secretly selects exactly 6 Pokémon and submits a Party Lock.\n3. Party Lock fixes only the identities of those 6 Pokémon. Moves, Abilities, held items, forms, legal customization, leads, and other build details are not locked yet.\n4. Once all five players have Party Locked, all 30 selected Pokémon are revealed simultaneously.\n5. Team Building resumes. Players may continue customizing their six locked Pokémon using any legal options still available to them.\n6. Players then submit the normal Team Lock, which locks the finished teams as usual.\n\n\nModified sequence: Team Building begins → Secret Party Lock → Party Reveal → Team Building continues → Team Lock → Sabotage → Team Preview → Rival Battles.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "hidden-information",
+      "name": "Hidden Information",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "hidden-information",
+      "parameterGenerator": "hidden-information",
+      "applyHandler": "hidden-information",
+      "expireHandler": "hidden-information",
+      "implementationBatch": "M10.2",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Normal Team Preview is skipped; opposing Parties remain hidden until battle begins.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "tera-festival",
+      "name": "Tera Festival",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "tera-embargo"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "tera-festival",
+      "parameterGenerator": "tera-festival",
+      "applyHandler": "tera-festival",
+      "expireHandler": "tera-festival",
+      "implementationBatch": "M9.4",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "League-wide Terastallization access is opened for the Gym. Normal one-use battle limits still apply.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "tera-embargo",
+      "name": "Tera Embargo",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "tera-festival"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "tera-embargo",
+      "parameterGenerator": "tera-embargo",
+      "applyHandler": "tera-embargo",
+      "expireHandler": "tera-embargo",
+      "implementationBatch": "M9.4",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Terastallization cannot be used this Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "weather-license",
+      "name": "Weather License",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "weather-license",
+      "parameterGenerator": "weather-license",
+      "applyHandler": "weather-license",
+      "expireHandler": "weather-license",
+      "implementationBatch": "M9.4",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Roll Rain, Sun, Sand, or Snow. Each player may temporarily assign the matching weather-setting Ability to one Pokémon for the Gym: Drizzle, Drought, Sand Stream, or Snow Warning. No other weather-related Abilities are included.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "terrain-license",
+      "name": "Terrain License",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "terrain-license",
+      "parameterGenerator": "terrain-license",
+      "applyHandler": "terrain-license",
+      "expireHandler": "terrain-license",
+      "implementationBatch": "M9.5",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Roll Electric, Psychic, Grassy, or Misty Terrain. Each player may temporarily assign the matching Terrain-setting Ability to one Pokémon for the Gym: Electric Surge, Psychic Surge, Grassy Surge, or Misty Surge. No other Terrain-related Abilities are included.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "ability-draft",
+      "name": "Ability Draft",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "ability-draft",
+      "parameterGenerator": "ability-draft",
+      "applyHandler": "ability-draft",
+      "expireHandler": "ability-draft",
+      "implementationBatch": "M10.11",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "During Team Building, each player receives 5 random eligible temporary Abilities, chooses 1, and may assign it to one Pokémon for the Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "move-draft",
+      "name": "Move Draft",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "move-draft",
+      "parameterGenerator": "move-draft",
+      "applyHandler": "move-draft",
+      "expireHandler": "move-draft",
+      "implementationBatch": "M10.12",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "During Team Building, each player receives 5 random eligible temporary Moves, chooses 1, and may assign it to one Pokémon for the Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "type-tax",
+      "name": "Type Tax",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "type-tax",
+      "parameterGenerator": "type-tax",
+      "applyHandler": "type-tax",
+      "expireHandler": "type-tax",
+      "implementationBatch": "M9.5",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Roll 2 types. Each matching Party Pokémon incurs a $500 Battle Payout deduction, maximum $2,000.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "sponsored-types",
+      "name": "Sponsored Types",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "sponsored-types",
+      "parameterGenerator": "sponsored-types",
+      "applyHandler": "sponsored-types",
+      "expireHandler": "sponsored-types",
+      "implementationBatch": "M9.5",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Roll 2 types. Each matching Party Pokémon adds $500 to that player's Battle Payout. There is no payout cap.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "monotype-cup",
+      "name": "Monotype Cup",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 4,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym when active"
+      },
+      "tags": [
+        "Opening"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "type-clause",
+        "type-diversity"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "monotype-cup",
+      "parameterGenerator": "monotype-cup",
+      "applyHandler": "monotype-cup",
+      "expireHandler": "monotype-cup",
+      "implementationBatch": "M14.5",
+      "eligibilityText": "Gym 4+",
+      "displayEffect": "Every Pokémon in each trainer's required Battle Party must share at least one common type. Under normal battle structure this means all 6; a format that legally changes Battle Party size changes the number that must satisfy Monotype Cup.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "type-diversity",
+      "name": "Type Diversity",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "monotype-cup"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "type-diversity",
+      "parameterGenerator": "type-diversity",
+      "applyHandler": "type-diversity",
+      "expireHandler": "type-diversity",
+      "implementationBatch": "M9.6",
+      "eligibilityText": "Gym 3+ plus live legality check",
+      "displayEffect": "The finalized Battle Party must represent at least 8 distinct Pokémon types. The required count stays 8 even if another legal format changes Battle Party size.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "type-rivalry",
+      "name": "Type Rivalry",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "type-rivalry",
+      "parameterGenerator": "type-rivalry",
+      "applyHandler": "type-rivalry",
+      "expireHandler": "type-rivalry",
+      "implementationBatch": "M9.6",
+      "eligibilityText": "Gym 3+ plus live roster eligibility check",
+      "displayEffect": "Roll 2 types. Each Party must contain at least 1 Pokémon of each rolled type.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "clean-sweep",
+      "name": "Clean Sweep",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "clean-sweep",
+      "parameterGenerator": "clean-sweep",
+      "applyHandler": "clean-sweep",
+      "expireHandler": "clean-sweep",
+      "implementationBatch": "M9.6",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Win while losing no more than 2 Pokémon and gain +$1,000.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "prospect-showcase",
+      "name": "Prospect Showcase",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "prospect-showcase",
+      "parameterGenerator": "prospect-showcase",
+      "applyHandler": "prospect-showcase",
+      "expireHandler": "prospect-showcase",
+      "implementationBatch": "M9.7",
+      "eligibilityText": "Gym 3+ and only if every player owns at least one qualifying Pokémon",
+      "displayEffect": "Field at least one Pokémon acquired during the previous 2 Gyms to gain +$750 at Battle Payout.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "fresh-faces",
+      "name": "Fresh Faces",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "old-reliables"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "fresh-faces",
+      "parameterGenerator": "fresh-faces",
+      "applyHandler": "fresh-faces",
+      "expireHandler": "fresh-faces",
+      "implementationBatch": "M9.7",
+      "eligibilityText": "Gym 2+ plus live legality check",
+      "displayEffect": "No more than 2 Pokémon from your previous Battle Phase Party may return.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "old-reliables",
+      "name": "Old Reliables",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "fresh-faces"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "old-reliables",
+      "parameterGenerator": "old-reliables",
+      "applyHandler": "old-reliables",
+      "expireHandler": "old-reliables",
+      "implementationBatch": "M9.7",
+      "eligibilityText": "Gym 2+. It may roll only if, after all effects already active at Gym opening are considered, every player still owns and can legally field at least 3 Pokémon from their previous Battle Phase Party. Purges, releases, Restricts, Bans, Victory Road effects, or other removals can make Old Reliables ineligible.",
+      "displayEffect": "At least 3 Pokémon from your previous Battle Phase Party must return.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "open-format",
+      "name": "Open Format",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "open-format",
+      "parameterGenerator": "open-format",
+      "applyHandler": "open-format",
+      "expireHandler": "open-format",
+      "implementationBatch": "M9.8",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "High-tier/customization Moves and Abilities normally outside standard legality become available for legal customization during this Gym. Anything permanently created legally during Open Format remains usable afterward.  \n\n\n\nHard-forbidden rule: Open Format never bypasses Rival Saga's global forbidden list. Wonder Guard remains forbidden; future effects placed on the hard-forbidden list remain forbidden as well.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "move-embargo",
+      "name": "Move Embargo",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "move-embargo",
+      "parameterGenerator": "move-embargo",
+      "applyHandler": "move-embargo",
+      "expireHandler": "move-embargo",
+      "implementationBatch": "M9.8",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Custom/injected Moves are suppressed for the Gym. Normal legal learnset Moves remain usable.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "ability-embargo",
+      "name": "Ability Embargo",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "ability-embargo",
+      "parameterGenerator": "ability-embargo",
+      "applyHandler": "ability-embargo",
+      "expireHandler": "ability-embargo",
+      "implementationBatch": "M9.8",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Custom/injected Abilities are suppressed for the Gym. Natural/standard legal Abilities remain usable.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "power-creep",
+      "name": "Power Creep",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "power-recession"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "power-creep",
+      "parameterGenerator": "power-creep",
+      "applyHandler": "power-creep",
+      "expireHandler": "power-creep",
+      "implementationBatch": "M9.9",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Treat the Natural Battle Tier as 1 tier higher for everyone.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "power-recession",
+      "name": "Power Recession",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "power-creep"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "power-recession",
+      "parameterGenerator": "power-recession",
+      "applyHandler": "power-recession",
+      "expireHandler": "power-recession",
+      "implementationBatch": "M9.9",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Treat the Natural Battle Tier as 1 tier lower for everyone, never below LC.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "restricted-list",
+      "name": "Restricted List",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "restricted-list",
+      "parameterGenerator": "restricted-list",
+      "applyHandler": "restricted-list",
+      "expireHandler": "restricted-list",
+      "implementationBatch": "M9.9",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Each player secretly Restricts 2 Pokémon owned by other players for the current Gym. Reveal all selections simultaneously.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "type-lock",
+      "name": "Type Lock",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 4,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "type-lock",
+      "parameterGenerator": "type-lock",
+      "applyHandler": "type-lock",
+      "expireHandler": "type-lock",
+      "implementationBatch": "M9.10",
+      "eligibilityText": "Gym 4+ plus live roster eligibility check",
+      "displayEffect": "Roll 9 legal types. All Party Pokémon must possess at least one listed type.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "ceasefire",
+      "name": "Ceasefire",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "ceasefire",
+      "parameterGenerator": "ceasefire",
+      "applyHandler": "ceasefire",
+      "expireHandler": "ceasefire",
+      "implementationBatch": "M8.5",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "No Bans, Restricts, Curses, forced trades/releases or other negative effects against opposing Pokémon. Inventory and money theft remain legal.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "migration-shift",
+      "name": "Migration Shift",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Permanent Route-state change"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "migration-shift",
+      "parameterGenerator": "migration-shift",
+      "applyHandler": "migration-shift",
+      "expireHandler": "migration-shift",
+      "implementationBatch": "M7.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Permanently reroll 70% of every Route's unrevealed permanent residents. Revealed residents are untouched. Each replacement resident uses that Route's normal Regional Variance rules.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "loaner-program",
+      "name": "Loaner Program",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "loaner-program",
+      "parameterGenerator": "loaner-program",
+      "applyHandler": "loaner-program",
+      "expireHandler": "loaner-program",
+      "implementationBatch": "M7.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Reveal a shared pool of 5 Pokémon from the current Natural Battle Tier. Each player may choose to use 1 Pokémon from that revealed pool for the current Gym. Choosing a Loaner is optional. Multiple players may choose the same revealed species unless another rule specifically says otherwise.\n\nLoaners are temporary. They cannot be permanently modified, traded, released for value, moved into Legacy, or otherwise converted into permanent roster ownership. They disappear after Battle Payout.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "buyback-program",
+      "name": "Buyback Program",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "buyback-program",
+      "parameterGenerator": "buyback-program",
+      "applyHandler": "buyback-program",
+      "expireHandler": "buyback-program",
+      "implementationBatch": "M7.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Players may release up to 2 eligible evolved roster Pokémon for cash during the Gym. Unevolved Pokémon are not eligible for Buyback.\n\nBuyback value: LC Elite / Safari = $1,000, then +$500 for each Battle Tier step above that baseline.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "trading-season",
+      "name": "Trading Season",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "trading-season",
+      "parameterGenerator": "trading-season",
+      "applyHandler": "trading-season",
+      "expireHandler": "trading-season",
+      "implementationBatch": "M7.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "The first qualifying player-to-player Pokémon trade each trainer completes this Gym awards +$1,000 to both participants. Each trainer can earn this bonus only once.\n\nQualification: A pure cash transfer, cash-for-cash exchange, or other transaction whose only meaningful exchanged value is money does not count. A qualifying Trading Season trade must actually transfer Pokémon ownership between players.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "type-injection",
+      "name": "Type Injection",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route",
+        "MonotypeSupport"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": true,
+      "eligibilityHandler": "type-injection",
+      "parameterGenerator": "type-injection",
+      "applyHandler": "type-injection",
+      "expireHandler": "type-injection",
+      "implementationBatch": "M7.3",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every player receives 1 free standard Type Injection activation for the Gym. Choose a type and generate that Injection's normal temporary resident pool. The Injection uses the canonical Encounter Injection rule, so it becomes a personal Route overlay that persists across that player's later encounters for the remainder of the Gym's Action Phase.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "new-arrivals",
+      "name": "New Arrivals",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Permanent Route-state change"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "new-arrivals",
+      "parameterGenerator": "new-arrivals",
+      "applyHandler": "new-arrivals",
+      "expireHandler": "new-arrivals",
+      "implementationBatch": "M7.4",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every Route permanently gains 1 additional resident generated through that Route's normal Regional Variance rules. No existing resident is displaced.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "cross-regional-migration",
+      "name": "Cross-Regional Migration",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "cross-regional-migration",
+      "parameterGenerator": "cross-regional-migration",
+      "applyHandler": "cross-regional-migration",
+      "expireHandler": "cross-regional-migration",
+      "implementationBatch": "M7.4",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every Route gains 2 temporary non-native residents for the Gym. These visitors intentionally ignore the Route's normal native-region preference but still obey normal tier and encounter-generation legality.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "open-season",
+      "name": "Open Season",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "open-season",
+      "parameterGenerator": "open-season",
+      "applyHandler": "open-season",
+      "expireHandler": "open-season",
+      "implementationBatch": "M7.4",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Paid Extra Encounters cost $1,500 instead of $2,500 this Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "conservation-order",
+      "name": "Conservation Order",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "conservation-order",
+      "parameterGenerator": "conservation-order",
+      "applyHandler": "conservation-order",
+      "expireHandler": "conservation-order",
+      "implementationBatch": "M7.5",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Paid Extra Encounters cannot be purchased or spent this Gym. Normal Route Actions still grant their usual free encounter. Already-owned Extra Encounter resources remain stored and are not consumed.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "route-survey",
+      "name": "Route Survey",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Immediate information gain; revealed knowledge persists normally"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "route-survey",
+      "parameterGenerator": "route-survey",
+      "applyHandler": "route-survey",
+      "expireHandler": "route-survey",
+      "implementationBatch": "M7.5",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Each player chooses 1 Route and privately reveals 5 random unrevealed permanent residents from that Route without spending an Action. Surveyed residents remain in their normal Route positions and are not acquired or removed by the survey.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "repel-grant",
+      "name": "Repel Grant",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "repel-grant",
+      "parameterGenerator": "repel-grant",
+      "applyHandler": "repel-grant",
+      "expireHandler": "repel-grant",
+      "implementationBatch": "M7.5",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Each player gains 1 Gym-only Repel use. Choose a Route and actual Battle Tier; suppress exactly 5 eligible permanent residents of that tier when at least 5 eligible residents exist. Normal Repel legality applies, including Elite / Premium eligibility rules.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "mystery-adoption",
+      "name": "Mystery Adoption",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Permanent acquisition"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "mystery-adoption",
+      "parameterGenerator": "mystery-adoption",
+      "applyHandler": "mystery-adoption",
+      "expireHandler": "mystery-adoption",
+      "implementationBatch": "M7.6",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Each player receives 1 random permanent Pokémon at or below the current Natural Battle Tier. Normal duplicate-protection rules apply.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "type-bounty",
+      "name": "Type Bounty",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route",
+        "MonotypeSupport"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": true,
+      "eligibilityHandler": "type-bounty",
+      "parameterGenerator": "type-bounty",
+      "applyHandler": "type-bounty",
+      "expireHandler": "type-bounty",
+      "implementationBatch": "M7.6",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Roll 3 types. Whenever a player permanently acquires a Pokémon this Gym matching at least one rolled type, that player gains $1,000. A dual-type Pokémon pays only once even if both types match. There is no payout cap.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "type-draft",
+      "name": "Type Draft",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route",
+        "MonotypeSupport"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": true,
+      "eligibilityHandler": "type-draft",
+      "parameterGenerator": "type-draft",
+      "applyHandler": "type-draft",
+      "expireHandler": "type-draft",
+      "implementationBatch": "M7.7",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Roll 5 different types. In reverse Series Placement order, each player claims one of the five types. That player's first Route Action this Gym automatically receives a free standard Type Injection using their drafted type. There is no requirement to acquire a Pokémon of that type and no punishment for failing to do so.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "extended-hours",
+      "name": "Extended Hours",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Action"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "extended-hours",
+      "parameterGenerator": "extended-hours",
+      "applyHandler": "extended-hours",
+      "expireHandler": "extended-hours",
+      "implementationBatch": "M6.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every player gains +1 normal Action for the current Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "maintenance-day",
+      "name": "Maintenance Day",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Action"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "power-outage"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "maintenance-day",
+      "parameterGenerator": "maintenance-day",
+      "applyHandler": "maintenance-day",
+      "expireHandler": "maintenance-day",
+      "implementationBatch": "M6.1",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Randomly close 1 non-Route Action location for the current Gym. A closed location cannot be visited or used while Maintenance Day is active. Routes are never selected by Maintenance Day.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "power-outage",
+      "name": "Power Outage",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Action"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "maintenance-day"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "power-outage",
+      "parameterGenerator": "power-outage",
+      "applyHandler": "power-outage",
+      "expireHandler": "power-outage",
+      "implementationBatch": "M6.1",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Randomly close 2 different non-Route Action locations for the current Gym. Closed locations cannot be visited or used while Power Outage is active. Routes are never selected by Power Outage.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "city-festival",
+      "name": "City Festival",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Opening"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "city-festival",
+      "parameterGenerator": "city-festival",
+      "applyHandler": "city-festival",
+      "expireHandler": "city-festival",
+      "implementationBatch": "M14.4",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Randomly activate 2 different eligible positive facility Modifiers for the current Gym. The two selected bonuses must apply to different facilities. A facility that is already buffed or currently closed is not an eligible City Festival target. City Festival does not maintain a separate generic facility-bonus matrix; it uses the existing facility-specific bonus Modifiers.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "move-research-grant",
+      "name": "Move Research Grant",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "battle-frontier",
+      "monotypeSupport": false,
+      "eligibilityHandler": "move-research-grant",
+      "parameterGenerator": "move-research-grant",
+      "applyHandler": "move-research-grant",
+      "expireHandler": "move-research-grant",
+      "implementationBatch": "M5.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every Battle Frontier visit is guaranteed to include at least 1 move-focused Training Offer among its normal Training Offers.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "ability-research-grant",
+      "name": "Ability Research Grant",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "battle-frontier",
+      "monotypeSupport": false,
+      "eligibilityHandler": "ability-research-grant",
+      "parameterGenerator": "ability-research-grant",
+      "applyHandler": "ability-research-grant",
+      "expireHandler": "ability-research-grant",
+      "implementationBatch": "M5.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every Battle Frontier visit is guaranteed to include at least 1 Ability-focused Training Offer among its normal Training Offers.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "frontier-vip",
+      "name": "Frontier VIP",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "battle-frontier",
+      "monotypeSupport": false,
+      "eligibilityHandler": "frontier-vip",
+      "parameterGenerator": "frontier-vip",
+      "applyHandler": "frontier-vip",
+      "expireHandler": "frontier-vip",
+      "implementationBatch": "M5.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Battle Frontier visits reveal 4 Training Offers instead of 3, and the normal Training Credit is increased by $1,000 per visit.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "department-store-vip",
+      "name": "Department Store VIP",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "department-store",
+      "monotypeSupport": false,
+      "eligibilityHandler": "department-store-vip",
+      "parameterGenerator": "department-store-vip",
+      "applyHandler": "department-store-vip",
+      "expireHandler": "department-store-vip",
+      "implementationBatch": "M5.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "The Department Store's normal shopping discount improves from 25% to 40%, and the normal shopping savings cap increases from $5,000 to $8,000. Clearance and Token Counter remain separate and otherwise use their normal rules.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "center-subsidy",
+      "name": "Center Subsidy",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "pokemon-center",
+      "monotypeSupport": false,
+      "eligibilityHandler": "center-subsidy",
+      "parameterGenerator": "center-subsidy",
+      "applyHandler": "center-subsidy",
+      "expireHandler": "center-subsidy",
+      "implementationBatch": "M5.2",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "The Pokémon Center's normal free treatment removes up to 2 total Curses and/or Restricts instead of 1. Paid Curse Treatment and Restrict Treatment cost $1,000 instead of $2,000 while the Modifier is active.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "ranger-mobilization",
+      "name": "Ranger Mobilization",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "ranger-base",
+      "monotypeSupport": false,
+      "eligibilityHandler": "ranger-mobilization",
+      "parameterGenerator": "ranger-mobilization",
+      "applyHandler": "ranger-mobilization",
+      "expireHandler": "ranger-mobilization",
+      "implementationBatch": "M5.2",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Every Ranger Base visit receives its normal Battle Report plus 1 free Ranger Field Service.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "casino-night",
+      "name": "Casino Night",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "game-corner",
+      "monotypeSupport": false,
+      "eligibilityHandler": "casino-night",
+      "parameterGenerator": "casino-night",
+      "applyHandler": "casino-night",
+      "expireHandler": "casino-night",
+      "implementationBatch": "M5.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Every Game Corner visit grants +$2,000 additional House Credit.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "high-stakes",
+      "name": "High Stakes",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "high-stakes",
+      "parameterGenerator": "high-stakes",
+      "applyHandler": "high-stakes",
+      "expireHandler": "high-stakes",
+      "implementationBatch": "M5.3",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "All normal Rival Battle cash payouts are multiplied by 1.5× this Gym. Modifier-specific or bonus payouts are not multiplied unless they explicitly count as Rival Battle payout.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "curse-purge",
+      "name": "Curse Purge",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Instant"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "curse-purge",
+      "parameterGenerator": "curse-purge",
+      "applyHandler": "curse-purge",
+      "expireHandler": "curse-purge",
+      "implementationBatch": "M8.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "When this Modifier activates, all currently active Curses immediately expire.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "lingering-curses",
+      "name": "Lingering Curses",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym rule change"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "lingering-curses",
+      "parameterGenerator": "lingering-curses",
+      "applyHandler": "lingering-curses",
+      "expireHandler": "lingering-curses",
+      "implementationBatch": "M8.1",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Every Curse with a finite Gym duration lasts +1 additional Gym. This applies both to Curses already active when the Modifier begins and to Curses created during the Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "roster-amnesty",
+      "name": "Roster Amnesty",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "roster-amnesty",
+      "parameterGenerator": "roster-amnesty",
+      "applyHandler": "roster-amnesty",
+      "expireHandler": "roster-amnesty",
+      "implementationBatch": "M8.1",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Immediately remove all current Restricts. No new Restricts may be created for the remainder of the Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "total-amnesty",
+      "name": "Total Amnesty",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "total-amnesty",
+      "parameterGenerator": "total-amnesty",
+      "applyHandler": "total-amnesty",
+      "expireHandler": "total-amnesty",
+      "implementationBatch": "M8.2",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Ignore the Universal Ban List for Battle eligibility this Gym. No Pokémon is permanently Unbanned; normal Ban List legality returns when the Gym ends.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "roster-audit",
+      "name": "Roster Audit",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "roster-audit",
+      "parameterGenerator": "roster-audit",
+      "applyHandler": "roster-audit",
+      "expireHandler": "roster-audit",
+      "implementationBatch": "M8.2",
+      "eligibilityText": "Gym 3+ plus live legality check",
+      "displayEffect": "Randomly mark 3 currently legal Pokémon on each player's roster. That player's Battle Party must include at least 1 of their marked Pokémon.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "inventory-purge",
+      "name": "Inventory Purge",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 4,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "inventory-purge",
+      "parameterGenerator": "inventory-purge",
+      "applyHandler": "inventory-purge",
+      "expireHandler": "inventory-purge",
+      "implementationBatch": "M8.2",
+      "eligibilityText": "Gym 4+",
+      "displayEffect": "At Gym opening, randomly mark up to 2 consumable Tokens currently owned by each player. If a player owns only 1 eligible consumable Token, mark that 1. If they own none, nothing is marked. Any marked Token still unused at Gym end is destroyed. Tokens acquired after Gym opening are unaffected.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "trade-deadline",
+      "name": "Trade Deadline",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "trade-deadline",
+      "parameterGenerator": "trade-deadline",
+      "applyHandler": "trade-deadline",
+      "expireHandler": "trade-deadline",
+      "implementationBatch": "M8.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Each player must complete at least 1 qualifying Pokémon trade during the Gym or lose $3,000 at Gym end. Pure money transactions do not qualify.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "identity-crisis",
+      "name": "Identity Crisis",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "TrainerClass"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "open-enrollment"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "identity-crisis",
+      "parameterGenerator": "identity-crisis",
+      "applyHandler": "identity-crisis",
+      "expireHandler": "identity-crisis",
+      "implementationBatch": "M12.1",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Each player receives a random temporary eligible Trainer Class for the current Gym. Their normal Trainer Class returns after the Gym ends.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "victory-road-festival",
+      "name": "Victory Road Festival",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "VictoryRoad"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "victory-road-festival",
+      "parameterGenerator": "victory-road-festival",
+      "applyHandler": "victory-road-festival",
+      "expireHandler": "victory-road-festival",
+      "implementationBatch": "M13.1",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Each player rolls 2 different Victory Road Gates instead of 1, chooses which Gate to enter, then resolves that Gate's normal sub-spin and reward procedure.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "gate-breach",
+      "name": "Gate Breach",
+      "frequency": "Very Rare",
+      "weight": 1,
+      "earliestGym": 4,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "VictoryRoad"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "gate-breach",
+      "parameterGenerator": "gate-breach",
+      "applyHandler": "gate-breach",
+      "expireHandler": "gate-breach",
+      "implementationBatch": "M13.2",
+      "eligibilityText": "Gym 4+",
+      "displayEffect": "Roll 1 global Breached Gate when this Modifier activates. Each player still rolls their normal personal Gate, but may choose to enter either their own rolled Gate or the Breached Gate before resolving the selected Gate's normal sub-spin. Every player resolves their choice independently; there is no shared reward pool.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "event-forecast",
+      "name": "Event Forecast",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Opening"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "event-forecast",
+      "parameterGenerator": "event-forecast",
+      "applyHandler": "event-forecast",
+      "expireHandler": "event-forecast",
+      "implementationBatch": "M14.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Randomly choose 1 currently eligible Gym Event. That Event's Effective Pressure is multiplied by 1.75× for the current Gym's Event evaluation. The Event is still not guaranteed to trigger.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "family-forecast",
+      "name": "Family Forecast",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Opening"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "family-forecast",
+      "parameterGenerator": "family-forecast",
+      "applyHandler": "family-forecast",
+      "expireHandler": "family-forecast",
+      "implementationBatch": "M14.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Randomly choose 1 Event family with at least one currently eligible Event. Every eligible Event in that family has its Effective Pressure multiplied by 1.35× for the current Gym's Event evaluation.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "league-stimulus",
+      "name": "League Stimulus",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Immediate"
+      },
+      "tags": [
+        "Economy"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "league-stimulus",
+      "parameterGenerator": "league-stimulus",
+      "applyHandler": "league-stimulus",
+      "expireHandler": "league-stimulus",
+      "implementationBatch": "F1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every player immediately gains $3,000.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "prize-money",
+      "name": "Prize Money",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Economy"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "prize-money",
+      "parameterGenerator": "prize-money",
+      "applyHandler": "prize-money",
+      "expireHandler": "prize-money",
+      "implementationBatch": "M4.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "After normal Rival Battle payout multipliers resolve, every player's Rival Battle cash payout gains a flat +$1,000 this Gym. This Modifier bonus is not multiplied by High Stakes unless a future effect explicitly says otherwise.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "hazard-pay",
+      "name": "Hazard Pay",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Economy"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "hazard-pay",
+      "parameterGenerator": "hazard-pay",
+      "applyHandler": "hazard-pay",
+      "expireHandler": "hazard-pay",
+      "implementationBatch": "M4.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "At Battle Payout, every player gains +$500 for each point of the Gym's Modifier Load.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "cost-of-living",
+      "name": "Cost of Living",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Economy"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "cost-of-living",
+      "parameterGenerator": "cost-of-living",
+      "applyHandler": "cost-of-living",
+      "expireHandler": "cost-of-living",
+      "implementationBatch": "M4.1",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Cash prices charged by Action locations cost +$500 this Gym. Effects or services that are normally free remain free unless they explicitly have a listed cash price.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "sale-week",
+      "name": "Sale Week",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Economy"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "sale-week",
+      "parameterGenerator": "sale-week",
+      "applyHandler": "sale-week",
+      "expireHandler": "sale-week",
+      "implementationBatch": "M4.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Cash prices charged by Action locations cost $500 less this Gym, minimum $0. Effects or services that are normally free remain free.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "encounter-grant",
+      "name": "Encounter Grant",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Permanent resource gain"
+      },
+      "tags": [
+        "Resource"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "encounter-grant",
+      "parameterGenerator": "encounter-grant",
+      "applyHandler": "encounter-grant",
+      "expireHandler": "encounter-grant",
+      "implementationBatch": "M3.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every player receives 1 Extra Encounter.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "reroll-grant",
+      "name": "Reroll Grant",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Permanent resource gain until spent"
+      },
+      "tags": [
+        "Resource"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "reroll-grant",
+      "parameterGenerator": "reroll-grant",
+      "applyHandler": "reroll-grant",
+      "expireHandler": "reroll-grant",
+      "implementationBatch": "M3.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every player receives 1 Reroll.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "token-drop",
+      "name": "Token Drop",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Permanent resource gain until spent"
+      },
+      "tags": [
+        "Resource"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "token-drop",
+      "parameterGenerator": "token-drop",
+      "applyHandler": "token-drop",
+      "expireHandler": "token-drop",
+      "implementationBatch": "M3.1",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every player receives 1 random eligible consumable Token with a listed price of $3,000 or less from the normal Token pool. Token Drop uses price as its power filter; Tokens do not require a separate rarity tier system.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "badge-grant",
+      "name": "Badge Grant",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Resource"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "badge-grant",
+      "parameterGenerator": "badge-grant",
+      "applyHandler": "badge-grant",
+      "expireHandler": "badge-grant",
+      "implementationBatch": "M3.2",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Every player gains +1 temporary Badge for the current Gym. The temporary Badge may be spent only for normal Badge-access legality during this Gym and disappears at Gym end.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "battle-ready-week",
+      "name": "Battle Ready Week",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "battle-ready-week",
+      "parameterGenerator": "battle-ready-week",
+      "applyHandler": "battle-ready-week",
+      "expireHandler": "battle-ready-week",
+      "implementationBatch": "M9.10",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every player may apply Battle Ready to 1 Pokémon for free this Gym. This uses the normal Battle Ready effect and duration.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "stabmons-exhibition",
+      "name": "STABMons Exhibition",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "stabmons-exhibition",
+      "parameterGenerator": "stabmons-exhibition",
+      "applyHandler": "stabmons-exhibition",
+      "expireHandler": "stabmons-exhibition",
+      "implementationBatch": "M9.10",
+      "eligibilityText": "Gym 3+ plus live legality support",
+      "displayEffect": "Party Slots 1–2 for every player use STABMons legality. Each Pokémon in those slots may use otherwise-illegal Moves that match one of its own types, subject to the normal Rival Saga hard-forbidden rules. Temporary off-learnset Move access created by STABMons is treated as injected/custom Move access for Move Embargo and No-op Eligibility interactions.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "bluntmons-exhibition",
+      "name": "Bluntmons Exhibition",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "bluntmons-exhibition",
+      "parameterGenerator": "bluntmons-exhibition",
+      "applyHandler": "bluntmons-exhibition",
+      "expireHandler": "bluntmons-exhibition",
+      "implementationBatch": "M9.11",
+      "eligibilityText": "Gym 2+ plus live legality check",
+      "displayEffect": "Party Slots 1–2 for every player may not use Moves that match either of that Pokémon's own types.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "alphabet-cup-exhibition",
+      "name": "Alphabet Cup Exhibition",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "alphabet-cup-exhibition",
+      "parameterGenerator": "alphabet-cup-exhibition",
+      "applyHandler": "alphabet-cup-exhibition",
+      "expireHandler": "alphabet-cup-exhibition",
+      "implementationBatch": "M9.11",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Party Slots 1–2 for every player use Alphabet Cup legality. Each Pokémon in those slots may use otherwise-illegal Moves whose names begin with the same first letter as that Pokémon's species name, subject to the normal Rival Saga hard-forbidden rules. Temporary off-learnset Move access created by Alphabet Cup is treated as injected/custom Move access for Move Embargo and No-op Eligibility interactions.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "aaa-exhibition",
+      "name": "AAA Exhibition",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "aaa-exhibition",
+      "parameterGenerator": "aaa-exhibition",
+      "applyHandler": "aaa-exhibition",
+      "expireHandler": "aaa-exhibition",
+      "implementationBatch": "M9.11",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Each player may assign 1 Battle Party Pokémon any temporary Ability allowed under the canonical Almost Any Ability / Ability Injection legality rules. Rival Saga's hard-forbidden Ability rules still apply. The temporary Ability is injected/custom Ability access for Ability Embargo and No-op Eligibility interactions.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "inheritance-exhibition",
+      "name": "Inheritance Exhibition",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "inheritance-exhibition",
+      "parameterGenerator": "inheritance-exhibition",
+      "applyHandler": "inheritance-exhibition",
+      "expireHandler": "inheritance-exhibition",
+      "implementationBatch": "M9.12",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Each player may choose 1 Battle Party Pokémon to inherit from 1 different Pokémon currently in that player's roster. The recipient keeps its own species, typing, stats, level, item, and identity, but while Inheritance is active it may use the donor's legal movepool and 1 legal Ability available to that donor. The donor is not consumed or altered. The borrowed movepool and Ability count as injected/custom Move and Ability access; Move Embargo and Ability Embargo suppress their respective portions independently.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "half-monotype",
+      "name": "Half-Monotype",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding",
+        "MonotypeSupport"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "type-clause"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": true,
+      "eligibilityHandler": "half-monotype",
+      "parameterGenerator": "half-monotype",
+      "applyHandler": "half-monotype",
+      "expireHandler": "half-monotype",
+      "implementationBatch": "M9.12",
+      "eligibilityText": "Gym 2+ plus live legality check",
+      "displayEffect": "Party Slots 1–3 for every player must share at least 1 type. Each player chooses which shared type satisfies the rule.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "type-clause",
+      "name": "Type Clause",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 4,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "monotype-cup",
+        "half-monotype"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "type-clause",
+      "parameterGenerator": "type-clause",
+      "applyHandler": "type-clause",
+      "expireHandler": "type-clause",
+      "implementationBatch": "M9.12",
+      "eligibilityText": "Gym 4+ plus live legality check",
+      "displayEffect": "No type may appear on more than 1 Pokémon in a player's full Party. A dual-type Pokémon occupies both of its types for this restriction.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "late-registration",
+      "name": "Late Registration",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "open-preparation",
+        "long-match"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "late-registration",
+      "parameterGenerator": "late-registration",
+      "applyHandler": "late-registration",
+      "expireHandler": "late-registration",
+      "implementationBatch": "M10.3",
+      "eligibilityText": "Gym 3+ plus live roster legality check",
+      "displayEffect": "Every player creates an 8-Pokémon Team Lock Pool instead of the normal 6. After Team Preview, all players secretly choose which 6 of those 8 become the finalized Battle Party, then reveal those final six simultaneously. Under normal battle-size rules, that 6-Pokémon Battle Party also supplies the Battle Lineup.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "free-agency",
+      "name": "Free Agency",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "free-agency",
+      "parameterGenerator": "free-agency",
+      "applyHandler": "free-agency",
+      "expireHandler": "free-agency",
+      "implementationBatch": "M10.4",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "After Team Preview and after any required Battle Party selection from a larger Team Lock Pool, every player may secretly replace 1 Pokémon in their finalized Battle Party with any other eligible roster Pokémon. All replacements are revealed simultaneously. Declining to replace is allowed.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "no-recovery",
+      "name": "No Recovery",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "no-recovery",
+      "parameterGenerator": "no-recovery",
+      "applyHandler": "no-recovery",
+      "expireHandler": "no-recovery",
+      "implementationBatch": "M9.13",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Moves whose primary effect is restoring the user's or an ally's HP are illegal. Incidental healing from damaging Moves, Abilities, held items, drain effects, or other secondary mechanics remains legal unless another rule says otherwise.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "priority-ban",
+      "name": "Priority Ban",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "priority-ban",
+      "parameterGenerator": "priority-ban",
+      "applyHandler": "priority-ban",
+      "expireHandler": "priority-ban",
+      "implementationBatch": "M9.13",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Moves with positive inherent priority are illegal. Priority granted dynamically by an Ability, item, field state, or other effect does not make an otherwise-zero-priority Move illegal.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "protect-embargo",
+      "name": "Protect Embargo",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "protect-embargo",
+      "parameterGenerator": "protect-embargo",
+      "applyHandler": "protect-embargo",
+      "expireHandler": "protect-embargo",
+      "implementationBatch": "M9.13",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Moves whose primary effect is granting the user or its side a Protect-style full-turn shield against incoming Moves are illegal. This includes standard Protect-family defensive Moves; effects that merely reduce damage, grant immunity to a category, or create a field condition are not included unless they function as a direct Protect-style shield.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "route-rush",
+      "name": "Route Rush",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Action"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "route-rush",
+      "parameterGenerator": "route-rush",
+      "applyHandler": "route-rush",
+      "expireHandler": "route-rush",
+      "implementationBatch": "M6.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Each player's first Route Action this Gym costs 0 Actions. The Action still resolves normally and grants its normal encounter opportunity.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "transit-strike",
+      "name": "Transit Strike",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Action"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "transit-strike",
+      "parameterGenerator": "transit-strike",
+      "applyHandler": "transit-strike",
+      "expireHandler": "transit-strike",
+      "implementationBatch": "M6.2",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Randomly choose 1 eligible open non-Route Action location. Visiting that location costs 2 Actions instead of 1 this Gym. The location remains fully usable. A location already targeted by Express Service is not eligible for Transit Strike.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "express-service",
+      "name": "Express Service",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Action"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "express-service",
+      "parameterGenerator": "express-service",
+      "applyHandler": "express-service",
+      "expireHandler": "express-service",
+      "implementationBatch": "M6.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Randomly choose 1 eligible open non-Route Action location. Each player's first visit to that location this Gym costs 0 Actions. Later visits cost the normal amount. A location already targeted by Transit Strike is not eligible for Express Service.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "free-exploration",
+      "name": "Free Exploration",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Action"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "free-exploration",
+      "parameterGenerator": "free-exploration",
+      "applyHandler": "free-exploration",
+      "expireHandler": "free-exploration",
+      "implementationBatch": "M6.3",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Each player's first paid Extra Encounter this Gym costs $0. It is still an Extra Encounter and otherwise uses normal rules.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "native-season",
+      "name": "Native Season",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym temporary Route-state replacement"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "native-season",
+      "parameterGenerator": "native-season",
+      "applyHandler": "native-season",
+      "expireHandler": "native-season",
+      "implementationBatch": "M7.8",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "At Gym opening, temporarily replace 50% of each Route's currently unrevealed permanent resident slots with seasonal residents generated using that Route's normal tier/encounter legality but an intensified Regional Variance profile that heavily favors the Route's native region. Revealed permanent residents are never replaced. The original unrevealed residents are preserved underneath the seasonal state and return unchanged when the Gym ends. Seasonal residents exist only for this Gym; acquiring one is a normal permanent acquisition for the player, but does not delete or alter the preserved original resident beneath that temporary slot.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "token-holiday",
+      "name": "Token Holiday",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "token-holiday",
+      "parameterGenerator": "token-holiday",
+      "applyHandler": "token-holiday",
+      "expireHandler": "token-holiday",
+      "implementationBatch": "M8.4",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "The first consumable Token each player successfully activates this Gym resolves normally but is not consumed. That player's later consumable Token uses consume normally.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "token-embargo",
+      "name": "Token Embargo",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Control"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "token-embargo",
+      "parameterGenerator": "token-embargo",
+      "applyHandler": "token-embargo",
+      "expireHandler": "token-embargo",
+      "implementationBatch": "M8.5",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Consumable Tokens cannot be activated this Gym. Existing passive, permanent, or already-resolved Token effects remain in force according to their normal durations.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "curse-bounty",
+      "name": "Curse Bounty",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Economy"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "curse-bounty",
+      "parameterGenerator": "curse-bounty",
+      "applyHandler": "curse-bounty",
+      "expireHandler": "curse-bounty",
+      "implementationBatch": "M4.2",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "The first time each player successfully removes one of their own active Curses this Gym through a player-controlled treatment, Token, facility service, or other player-initiated effect, that player gains +$1,500. Automatic/global cleanup such as Curse Purge does not trigger Curse Bounty.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "curse-insurance",
+      "name": "Curse Insurance",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Economy"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "curse-insurance",
+      "parameterGenerator": "curse-insurance",
+      "applyHandler": "curse-insurance",
+      "expireHandler": "curse-insurance",
+      "implementationBatch": "M4.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "The first time each player receives a successful new Curse this Gym, the cursed player gains +$2,000.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "gate-closure",
+      "name": "Gate Closure",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "VictoryRoad"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "gate-closure",
+      "parameterGenerator": "gate-closure",
+      "applyHandler": "gate-closure",
+      "expireHandler": "gate-closure",
+      "implementationBatch": "M13.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Randomly close 1 eligible Victory Road Gate for the current Gym. If a player would roll the closed Gate, reroll until an open Gate is produced. The closed Gate cannot be chosen through Gate-selection effects while this Modifier is active.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "false-alarm",
+      "name": "False Alarm",
+      "frequency": "Very Rare",
+      "weight": 1,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "custom",
+        "text": "Current Gym's Event evaluation"
+      },
+      "tags": [
+        "Opening"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "false-alarm",
+      "parameterGenerator": "false-alarm",
+      "applyHandler": "false-alarm",
+      "expireHandler": "false-alarm",
+      "implementationBatch": "M14.1",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "No Gym Event may trigger during this Gym's Event evaluation. Event Pressure and family recovery/growth still update normally, and no Event Pressure is reset merely because False Alarm prevented triggering. The accumulated state carries forward into later Gyms.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "event-surge",
+      "name": "Event Surge",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "custom",
+        "text": "Current Gym's Event evaluation"
+      },
+      "tags": [
+        "Opening"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "event-surge",
+      "parameterGenerator": "event-surge",
+      "applyHandler": "event-surge",
+      "expireHandler": "event-surge",
+      "implementationBatch": "M14.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Multiply the Effective Pressure of every currently eligible Gym Event by 1.20× for this Gym's Event evaluation. Event Surge stacks multiplicatively with Event Forecast, Family Forecast, and other legal Effective Pressure multipliers unless an effect explicitly says otherwise.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "item-rental",
+      "name": "Item Rental",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Resource"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "item-rental",
+      "parameterGenerator": "item-rental",
+      "applyHandler": "item-rental",
+      "expireHandler": "item-rental",
+      "implementationBatch": "M3.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Reveal a shared pool of 5 eligible held items. Each player may borrow 1 revealed item for the Gym. Multiple players may choose the same revealed item unless another rule says otherwise. Rental items disappear after Battle Payout and cannot be sold, traded, or converted into permanent ownership.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "tm-giveaway",
+      "name": "TM Giveaway",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "immediate",
+        "text": "Permanent resource gain"
+      },
+      "tags": [
+        "Resource"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "tm-giveaway",
+      "parameterGenerator": "tm-giveaway",
+      "applyHandler": "tm-giveaway",
+      "expireHandler": "tm-giveaway",
+      "implementationBatch": "M3.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Every player receives 1 random eligible TM from the normal TM pool.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "move-tutor-day",
+      "name": "Move Tutor Day",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym opportunity; legal learned Move persists normally"
+      },
+      "tags": [
+        "Resource"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "move-tutor-day",
+      "parameterGenerator": "move-tutor-day",
+      "applyHandler": "move-tutor-day",
+      "expireHandler": "move-tutor-day",
+      "implementationBatch": "M3.3",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Each player may teach 1 Pokémon 1 normally legal Move this Gym without paying that Move's normal acquisition or training cost. This does not bypass move-legality restrictions or hard-forbidden rules.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "modifier-jackpot",
+      "name": "Modifier Jackpot",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "immediate",
+        "text": "Immediate conditional payout"
+      },
+      "tags": [
+        "Opening"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "modifier-jackpot",
+      "parameterGenerator": "modifier-jackpot",
+      "applyHandler": "modifier-jackpot",
+      "expireHandler": "modifier-jackpot",
+      "implementationBatch": "M14.2",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "If the Gym reaches Modifier Load 4 or higher, every player immediately gains $2,000 once. Check after the natural saturation loop and any other Gym-opening top-level Modifier generation is complete. Nested sub-effects do not increase Modifier Load. It does not pay again if the load later changes.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "knockout-bonus",
+      "name": "Knockout Bonus",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Economy"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "knockout-bonus",
+      "parameterGenerator": "knockout-bonus",
+      "applyHandler": "knockout-bonus",
+      "expireHandler": "knockout-bonus",
+      "implementationBatch": "M4.2",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Gain +$150 for every opposing Pokémon you KO across the Gym's Rival Battles.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "no-held-items",
+      "name": "No Held Items",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "no-held-items",
+      "parameterGenerator": "no-held-items",
+      "applyHandler": "no-held-items",
+      "expireHandler": "no-held-items",
+      "implementationBatch": "M9.14",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Held items cannot be used in Rival Battles this Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "choice-embargo",
+      "name": "Choice Embargo",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "choice-embargo",
+      "parameterGenerator": "choice-embargo",
+      "applyHandler": "choice-embargo",
+      "expireHandler": "choice-embargo",
+      "implementationBatch": "M9.14",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Choice Band, Choice Specs, and Choice Scarf cannot be used this Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "open-equipment",
+      "name": "Open Equipment",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "open-equipment",
+      "parameterGenerator": "open-equipment",
+      "applyHandler": "open-equipment",
+      "expireHandler": "open-equipment",
+      "implementationBatch": "M9.14",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Each player may temporarily use 1 otherwise legal held item they do not own on one Party Pokémon for this Gym. The item is not gained permanently.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "berry-season",
+      "name": "Berry Season",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "berry-season",
+      "parameterGenerator": "berry-season",
+      "applyHandler": "berry-season",
+      "expireHandler": "berry-season",
+      "implementationBatch": "M9.15",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Berry ownership requirements are ignored for the entire Battle Party this Gym. Each Party Pokémon may equip 1 otherwise legal Berry whether or not the trainer owns that Berry. Berries used through Berry Season are temporary access only and are not added to inventory.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "classless-gym",
+      "name": "Classless Gym",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "TrainerClass"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "classless-gym",
+      "parameterGenerator": "classless-gym",
+      "applyHandler": "classless-gym",
+      "expireHandler": "classless-gym",
+      "implementationBatch": "M12.2",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "All Trainer Class effects are suppressed for the Gym. Players retain their normal Classes and regain their effects when the Gym ends.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "double-major",
+      "name": "Double Major",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "TrainerClass"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "double-major",
+      "parameterGenerator": "double-major",
+      "applyHandler": "double-major",
+      "expireHandler": "double-major",
+      "implementationBatch": "M12.3",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Each player receives 1 random eligible secondary Trainer Class in addition to their current primary Trainer Class after any Class-replacement effects resolve. The secondary Class is drawn from eligible Classes other than that current primary Class. The temporary secondary Class disappears at Gym end.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "open-enrollment",
+      "name": "Open Enrollment",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "TrainerClass"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "identity-crisis"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "open-enrollment",
+      "parameterGenerator": "open-enrollment",
+      "applyHandler": "open-enrollment",
+      "expireHandler": "open-enrollment",
+      "implementationBatch": "M12.4",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "At Gym Start, each player may temporarily switch to any currently eligible Trainer Class for this Gym. Their normal Class returns afterward.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "open-books",
+      "name": "Open Books",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "open-books",
+      "parameterGenerator": "open-books",
+      "applyHandler": "open-books",
+      "expireHandler": "open-books",
+      "implementationBatch": "M10.5",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Team Preview also reveals the held item of every revealed Pokémon in the current Team Lock Pool. Pokémon hidden by a stronger information-hiding rule remain hidden.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "scouting-report",
+      "name": "Scouting Report",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "immediate",
+        "text": "Immediate information gain for the Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "scouting-report",
+      "parameterGenerator": "scouting-report",
+      "applyHandler": "scouting-report",
+      "expireHandler": "scouting-report",
+      "implementationBatch": "M10.5",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "After Team Lock, each player privately learns the Moves and Ability of 1 random locked Pokémon belonging to each opponent.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "partial-preview",
+      "name": "Partial Preview",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "partial-preview",
+      "parameterGenerator": "partial-preview",
+      "applyHandler": "partial-preview",
+      "expireHandler": "partial-preview",
+      "implementationBatch": "M10.5",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "At normal Team Preview, each player may keep 2 locked Pokémon hidden until battle. All other Pokémon in that player's current Team Lock Pool are revealed normally. If normal Team Preview has already been removed, Partial Preview is a no-op and is not eligible to be added later. Partial Preview is also ineligible while Open Preparation is already active, because Open Preparation's earlier Party Reveal has already exposed every locked Pokémon identity.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "public-inventory",
+      "name": "Public Inventory",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "public-inventory",
+      "parameterGenerator": "public-inventory",
+      "applyHandler": "public-inventory",
+      "expireHandler": "public-inventory",
+      "implementationBatch": "M10.6",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Each player's current consumable Token inventory is public information for the Gym. Acquisitions and expenditures update the visible information normally.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "open-leads",
+      "name": "Open Leads",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "open-leads",
+      "parameterGenerator": "open-leads",
+      "applyHandler": "open-leads",
+      "expireHandler": "open-leads",
+      "implementationBatch": "M10.7",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "After Team Preview and after any legal post-preview Battle Party changes are complete, every player secretly chooses 1 lead Pokémon for the Gym. All five leads are revealed simultaneously. That Pokémon is locked as that trainer's lead for every Rival Battle that Gym and must be included in any smaller per-battle Battle Lineup required by another format modifier.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "equal-road",
+      "name": "Equal Road",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "VictoryRoad"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "equal-road",
+      "parameterGenerator": "equal-road",
+      "applyHandler": "equal-road",
+      "expireHandler": "equal-road",
+      "implementationBatch": "M13.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Victory Road placement weighting is suspended this Gym. Every player uses the same neutral/base Gate and reward odds regardless of Gym Placement.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "gate-spotlight",
+      "name": "Gate Spotlight",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "VictoryRoad"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "gate-spotlight",
+      "parameterGenerator": "gate-spotlight",
+      "applyHandler": "gate-spotlight",
+      "expireHandler": "gate-spotlight",
+      "implementationBatch": "M13.3",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Randomly choose 1 currently open eligible Victory Road Gate. Its normal Gate-selection weight is doubled for this Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "detour",
+      "name": "Detour",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "VictoryRoad"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "detour",
+      "parameterGenerator": "detour",
+      "applyHandler": "detour",
+      "expireHandler": "detour",
+      "implementationBatch": "M13.4",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Randomly choose 1 currently open eligible Victory Road Gate. Its normal Gate-selection weight is halved for this Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "golden-road",
+      "name": "Golden Road",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "VictoryRoad"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "golden-road",
+      "parameterGenerator": "golden-road",
+      "applyHandler": "golden-road",
+      "expireHandler": "golden-road",
+      "implementationBatch": "M13.4",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "The normal 15% Shiny chance on each full Victory Road roll is doubled to 30% this Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "road-toll",
+      "name": "Road Toll",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "VictoryRoad"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "road-toll",
+      "parameterGenerator": "road-toll",
+      "applyHandler": "road-toll",
+      "expireHandler": "road-toll",
+      "implementationBatch": "M13.5",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "After a player's personal Victory Road Gate result(s) are rolled, that player may pay $2,000 to reroll 1 chosen personal Gate result once. The replacement result must be accepted in that slot. If Victory Road Festival produced two personal Gates, Road Toll rerolls only one of the two and the player still chooses normally among the resulting legal options.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "loyalty-program",
+      "name": "Loyalty Program",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "loyalty-program",
+      "parameterGenerator": "loyalty-program",
+      "applyHandler": "loyalty-program",
+      "expireHandler": "loyalty-program",
+      "implementationBatch": "M5.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Each player's second visit to the same eligible facility this Gym gains $1,000 location-specific credit usable during that visit. Eligible facilities are Battle Frontier, Graveyard, Game Corner, Ranger Base, and Pokémon Center. Routes and Department Store are not eligible. The credit follows that facility's normal spending restrictions, cannot create cash back, and expires unused if the visit contains no qualifying cash spend.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "city-pass",
+      "name": "City Pass",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "city-pass",
+      "parameterGenerator": "city-pass",
+      "applyHandler": "city-pass",
+      "expireHandler": "city-pass",
+      "implementationBatch": "M5.4",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "The first qualifying cash purchase or paid service each player completes at up to three different eligible facilities this Gym is $500 cheaper. Eligible facilities are Battle Frontier, Graveyard, Game Corner, Ranger Base, and Pokémon Center. The Department Store and Routes are not eligible. The discount cannot reduce a transaction below $0.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "public-transit",
+      "name": "Public Transit",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Action"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "public-transit",
+      "parameterGenerator": "public-transit",
+      "applyHandler": "public-transit",
+      "expireHandler": "public-transit",
+      "implementationBatch": "M6.3",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "After a player visits 3 different non-Route Action locations during this Gym, they immediately regain 1 Action. Each player may trigger Public Transit once.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "rescue-week",
+      "name": "Rescue Week",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "pokemon-center",
+      "monotypeSupport": false,
+      "eligibilityHandler": "rescue-week",
+      "parameterGenerator": "rescue-week",
+      "applyHandler": "rescue-week",
+      "expireHandler": "rescue-week",
+      "implementationBatch": "M5.4",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Pokémon Center restoration costs for eligible recently released Pokémon are 50% lower this Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "sellers-market",
+      "name": "Seller's Market",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "department-store",
+      "monotypeSupport": false,
+      "eligibilityHandler": "sellers-market",
+      "parameterGenerator": "sellers-market",
+      "applyHandler": "sellers-market",
+      "expireHandler": "sellers-market",
+      "implementationBatch": "M5.4",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Department Store resale value improves from 75% to 100% this Gym only for eligible TMs and Items the player already owned at Gym Start. Anything acquired during the current Gym uses the normal resale rate and all normal final-sale restrictions. This prevents discounted same-Gym purchases from being resold for profit.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "research-breakthrough",
+      "name": "Research Breakthrough",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "battle-frontier",
+      "monotypeSupport": false,
+      "eligibilityHandler": "research-breakthrough",
+      "parameterGenerator": "research-breakthrough",
+      "applyHandler": "research-breakthrough",
+      "expireHandler": "research-breakthrough",
+      "implementationBatch": "M5.5",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "The Battle Frontier's normal chance for a visit to upgrade an offer into a rare Training Offer is doubled this Gym.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "intensive-training",
+      "name": "Intensive Training",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "battle-frontier",
+      "monotypeSupport": false,
+      "eligibilityHandler": "intensive-training",
+      "parameterGenerator": "intensive-training",
+      "applyHandler": "intensive-training",
+      "expireHandler": "intensive-training",
+      "implementationBatch": "M5.5",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Battle Frontier Daycare training grants +4 levels instead of +3 this Gym. Other Daycare benefits remain normal.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "dark-moon",
+      "name": "Dark Moon",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Facility"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": true,
+      "facilityId": "graveyard",
+      "monotypeSupport": false,
+      "eligibilityHandler": "dark-moon",
+      "parameterGenerator": "dark-moon",
+      "applyHandler": "dark-moon",
+      "expireHandler": "dark-moon",
+      "implementationBatch": "M5.5",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Graveyard sacrifices are treated as one reward-quality step higher when determining their sabotage / negative-effect offer quality, capped at the Graveyard's highest normal reward-quality tier. This changes reward quality, not the Pokémon's actual sacrifice value or identity.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "trail-closure",
+      "name": "Trail Closure",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "trail-closure",
+      "parameterGenerator": "trail-closure",
+      "applyHandler": "trail-closure",
+      "expireHandler": "trail-closure",
+      "implementationBatch": "M7.8",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Randomly close 1 eligible Route for the Gym. The closed Route cannot be selected for Route Actions or encounter generation while this Modifier is active. Other Routes remain normal. A Route already specifically buffed by Route Festival is not an eligible Trail Closure target.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "explorers-luck",
+      "name": "Explorer's Luck",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "explorers-luck",
+      "parameterGenerator": "explorers-luck",
+      "applyHandler": "explorers-luck",
+      "expireHandler": "explorers-luck",
+      "implementationBatch": "M7.9",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "Each player's first normal Route encounter this Gym reveals 2 encounter candidates from that Route instead of 1; choose 1 to become the pending encounter result. Both candidate identities are revealed. The unchosen candidate is not acquired or consumed. If it is a permanent resident, it stays in its Route slot and remains revealed; if it came from a temporary encounter overlay, it remains or expires according to that overlay's normal rules.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "discovery-bonus",
+      "name": "Discovery Bonus",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "discovery-bonus",
+      "parameterGenerator": "discovery-bonus",
+      "applyHandler": "discovery-bonus",
+      "expireHandler": "discovery-bonus",
+      "implementationBatch": "M7.10",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "The first time each player permanently acquires a species they did not previously own this Gym, gain +$1,000.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "route-festival",
+      "name": "Route Festival",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "route-festival",
+      "parameterGenerator": "route-festival",
+      "applyHandler": "route-festival",
+      "expireHandler": "route-festival",
+      "implementationBatch": "M7.11",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Randomly choose 1 currently open eligible Route. Every normal Action spent exploring that Route grants 2 free encounters instead of 1 for this Gym. A Route already closed by Trail Closure cannot be selected.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "catch-release",
+      "name": "Catch & Release",
+      "frequency": "Common",
+      "weight": 10,
+      "earliestGym": 1,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Route"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "catch-release",
+      "parameterGenerator": "catch-release",
+      "applyHandler": "catch-release",
+      "expireHandler": "catch-release",
+      "implementationBatch": "M7.12",
+      "eligibilityText": "Gym 1+",
+      "displayEffect": "A Pokémon permanently acquired during this Gym may be immediately released for $1,000 instead of simply being discarded. Each acquisition may use this option only once.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "short-match",
+      "name": "Short Match",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "long-match"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "short-match",
+      "parameterGenerator": "short-match",
+      "applyHandler": "short-match",
+      "expireHandler": "short-match",
+      "implementationBatch": "M10.8",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Rival Battles are 4v4 instead of 6v6. Under otherwise-normal structure, each player still uses a 6-Pokémon Team Lock Pool / Battle Party, then chooses a 4-Pokémon Battle Lineup from that Party for each Rival Battle.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "long-match",
+      "name": "Long Match",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [
+        "short-match",
+        "open-preparation",
+        "late-registration"
+      ],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "long-match",
+      "parameterGenerator": "long-match",
+      "applyHandler": "long-match",
+      "expireHandler": "long-match",
+      "implementationBatch": "M10.9",
+      "eligibilityText": "Gym 3+ and only if every player can legally field 8 eligible Pokémon after all active rules are applied",
+      "displayEffect": "Rival Battles are 8v8 instead of 6v6. Each player uses an 8-Pokémon Team Lock Pool, 8-Pokémon Battle Party, and 8-Pokémon Battle Lineup for the Battle Phase.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "open-teamsheets",
+      "name": "Open Teamsheets",
+      "frequency": "Very Rare",
+      "weight": 1,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "BattleFormat"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "open-teamsheets",
+      "parameterGenerator": "open-teamsheets",
+      "applyHandler": "open-teamsheets",
+      "expireHandler": "open-teamsheets",
+      "implementationBatch": "M10.10",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "At Team Preview, the Moves, Ability, and held item of every Pokémon that is actually revealed by the current Team Preview rules are revealed to all players. A Pokémon kept hidden by Partial Preview or another stronger information-hiding effect remains fully hidden; Hidden Information suppresses the normal Team Preview entirely.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "level-equalizer",
+      "name": "Level Equalizer",
+      "frequency": "Rare",
+      "weight": 3,
+      "earliestGym": 3,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "level-equalizer",
+      "parameterGenerator": "level-equalizer",
+      "applyHandler": "level-equalizer",
+      "expireHandler": "level-equalizer",
+      "implementationBatch": "M9.15",
+      "eligibilityText": "Gym 3+",
+      "displayEffect": "Every Pokémon used in the Battle Phase is temporarily treated as Level 100 for this Gym. Actual stored Pokémon levels are unchanged.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "rule-echo",
+      "name": "Rule Echo",
+      "frequency": "Very Rare",
+      "weight": 1,
+      "earliestGym": 4,
+      "duration": {
+        "kind": "immediate",
+        "text": "Immediate extension effect"
+      },
+      "tags": [
+        "Opening"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "rule-echo",
+      "parameterGenerator": "rule-echo",
+      "applyHandler": "rule-echo",
+      "expireHandler": "rule-echo",
+      "implementationBatch": "M14.3",
+      "eligibilityText": "Gym 4+ and requires at least 1 other eligible one-Gym Modifier",
+      "displayEffect": "Randomly choose 1 other active one-Gym Modifier. Carry that same Modifier instance, including any already-rolled parameters or targets that remain meaningful, into the next Gym. At the next Gym opening, recheck its normal legality and eligibility against the new game state. If the carried instance cannot legally function, it expires without replacement. Otherwise it remains active for that Gym and then expires normally unless another effect extends it again. Rule Echo itself does not echo.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    },
+    {
+      "id": "type-specialization",
+      "name": "Type Specialization",
+      "frequency": "Uncommon",
+      "weight": 6,
+      "earliestGym": 2,
+      "duration": {
+        "kind": "current-gym",
+        "text": "1 Gym"
+      },
+      "tags": [
+        "Teambuilding"
+      ],
+      "stackable": false,
+      "hardConflictIds": [],
+      "cityFestivalEligible": false,
+      "facilityId": null,
+      "monotypeSupport": false,
+      "eligibilityHandler": "type-specialization",
+      "parameterGenerator": "type-specialization",
+      "applyHandler": "type-specialization",
+      "expireHandler": "type-specialization",
+      "implementationBatch": "M9.15",
+      "eligibilityText": "Gym 2+",
+      "displayEffect": "Roll 1 Pokémon type. Every Battle Party Pokémon that has the rolled type as part of its normal legal pre-battle typing may use any otherwise-legal Move of the rolled type, even if that Move is not normally in that Pokémon's movepool. This expanded access applies only to the rolled type and does not extend to the Pokémon's other type(s).\n\nExample: if Water is rolled, Swampert may use any otherwise-legal Water-type Move, but gains no expanded Ground-type movepool from this Modifier. If Ground is rolled, the reverse applies.\n\nTemporary off-learnset Move access created by Type Specialization is treated as injected/custom Move access for Move Embargo, No-op Eligibility, and normal hard-forbidden Move interactions. Terastallization or other in-battle type changes do not create eligibility for the expanded movepool; qualification is checked from the Pokémon's legal pre-battle typing.",
+      "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
+    }
+  ]
+}
