@@ -27,7 +27,7 @@ The legal timing name is `gymStartPreparationControl`, not the broad value `gymS
 
 ### Gym Start Preparation Priority
 
-Gym Start Preparation uses previous-Gym placement order. Gym 1 uses the established initial player order.
+Pre-Gym decisions, including Gym Start Preparation Control, use previous-Gym placement order, first through fifth, unless an effect explicitly specifies another order. Gym 1 uses the established initial player order. Steven reaffirmed this default on October 1, 2026; it also appears in Notion 2.2, 2.3 and 2.9.
 
 1. First place receives the first opportunity.
 2. That player may declare one legal Control effect or pass.
@@ -37,6 +37,10 @@ Gym Start Preparation uses previous-Gym placement order. Gym 1 uses the establis
 6. The window closes only after every player passes consecutively without a new Control declaration.
 
 Declaring an effect resets the consecutive-pass chain. It does not remove that player from later cycles. Protection and other legal responses use normal response-chain priority after a Control effect is declared.
+
+### Modifier Activation And Setup
+
+Approved October 1, 2026: a generated Modifier's ruleset takes effect immediately unless its text specifies later timing. Subsequent Modifier rolls and Event evaluation use the active rules, including applicable Forecast effects. Player choices and other setup procedures resolve in the opening Modifier/Event setup window after Event evaluation unless their written rules require earlier resolution. Activating a ruleset does not mean completing every associated setup procedure before the next roll.
 
 ## Battle Phase
 
@@ -59,6 +63,8 @@ The current application may expose a separate Battle Results surface. That is im
 
 ## End Of Battle Phase Procedure
 
+Approved October 1, 2026: finalize battle records and placements, then resolve effects that change rewards or payout inputs (including applicable Momentum changes), then calculate and pay Battle Payout. General End-of-Battle effects default to after payment unless their text explicitly specifies otherwise. Payout-input effects must finish before calculation; post-payout costs and transfers use balances after payment in their written order.
+
 `endOfBattlePhaseProcedure` has this exact order:
 
 1. Battle Payout resolves.
@@ -68,6 +74,8 @@ The current application may expose a separate Battle Results surface. That is im
 5. After all required effects and decisions finish, ordinary Control Timing reopens.
 
 This procedure is not ordinary post-Battle-Payout Control Timing and is not a separate phase the host must manually enter or pass.
+
+Required post-payout Events and effects must also finish in their written windows before Victory Road begins. This timing clarification does not establish a new relative order among effects sharing a window.
 
 ## Implementation Aliases
 

@@ -3,6 +3,10 @@
 
 # Battle Phase Architecture
 
+## Current private-report connection — 2026-09-30
+
+Ordinary Ranger Battle Reports now consume eligible current-Gym visits through the server player-team command during Team Preview. Selected frozen sets are copied to root-level private records and delivered only to the recipient Trainer's assigned account; hosts are not privileged viewers. The Battle tab renders this separate read model without merging it into game state. Scout Network expands the selection count. Adaptive Loadout's two-set report variant and Foresight remain unimplemented. See [the delivery matrix](VISIBILITY_AND_REVEAL_MATRIX.md) for the current boundary; older blockers below describe the earlier architecture stage.
+
 ## Authority Inventory
 
 The Teambuilder is the only team editor. Its draft owns exact roster-instance selection, forms, Badge Points, Item, Ability, moves, Tera Type, nature, EVs, IVs, forced members, legality, and revision work.
@@ -27,7 +31,7 @@ Existing Battle Phase ownership remains unchanged for the generated schedule, ba
 
 Durable grants live in `state.battleRevealGrants`. Grants identify the Gym, owner, exact roster instance, viewer scope, reveal level, source, phase, and expiration boundary. Supported scopes are one player, selected players, all opponents, public, and host.
 
-Team Preview creates public `PUBLIC_SUMMARY` grants. Owners and authorized host views receive `FULL_SET`. Hidden slots return only position and reveal level; species, sprite, set, and exact roster identity are omitted from rendered slot data.
+Team Preview creates public `PUBLIC_SUMMARY` grants. In account-linked rooms, only the assigned owner receives the full team collection; host/site-admin authority does not confer `FULL_SET`. Server-projected public slots cap client rendering at `PUBLIC_SUMMARY`, even if an old caller requests a host view. Before preview, rival team collections contain lock metadata without selected roster identities. Unlinked local fixtures retain development controls. The collection-level HTTP migration and remaining private effect/history gaps are documented in [Architecture](ARCHITECTURE.md).
 
 Replacing a hidden slot does not erase grants for other exact instances. A replacement receives visibility according to current grants and phase policy, so stale sprites cannot survive an exact-instance change.
 

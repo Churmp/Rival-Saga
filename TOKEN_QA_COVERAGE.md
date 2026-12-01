@@ -3,16 +3,24 @@
 
 # Token QA Coverage
 
-- Coverage revision: `2026-08-04-lifecycle-completion-slice-v3`
+## Current release certification
+
+**50/50 canonical Tokens accepted for current implemented sources at B7.5.** The [final handoff](TOKEN_IMPLEMENTATION_FINAL_HANDOFF.md) maps every Token to its production route, executable player-flow test, passing log and future-source boundary. The [B7 record](TOKEN_B7_STATUS.md) retains shared authority, private delivery, lifecycle, costs, recovery and undo verification.
+
+## Retained legacy scenario index
+
+The detailed index below predates the server migration and is retained for locating focused tests. Its generic runtime labels and historical gap descriptions are not current release blockers or certification claims. The final handoff supersedes them; do not enable a generic bypass or repeat accepted verification because of an old index label.
+
+- Coverage revision: `2026-11-20-b75-certified-current-sources`
 - Token contract revision: `2026-08-04-lifecycle-completion-slice-v3`
-- Tracked partial/verified Tokens: **36/36**
-- Current partial Tokens: **6**
-- Verified-complete Tokens with retained QA evidence: **30**
-- Contract definitions: **45**
-- Runtime usability: **35 usable**, **9 Guided only**, **0 development only**, **1 blocked**
+- Historical contract entries with detailed scenarios: **40**
+- Generic contract partial labels: **15**
+- Generic contract verifiedComplete labels: **24**
+- Contract definitions: **52**
+- Runtime usability: **39 usable**, **4 Guided only**, **0 development only**, **9 blocked**
 - Catalog/revision watchlist entries: **5**
-- Named scenarios: **164**
-- Unique executable Browser tests: **28**
+- Named scenarios: **166**
+- Unique executable Browser tests: **33**
 - Source: `scripts/token-qa-coverage-data.js`
 - Freshness check: `npm run test:token-coverage`
 - Regenerate after intentional inventory edits: `npm run generate:token-coverage`
@@ -35,7 +43,7 @@
 
 | Coverage | Count |
 | --- | ---: |
-| Covered | 149 |
+| Covered | 151 |
 | Partially Covered | 13 |
 | Static Only | 2 |
 | Manual Only | 0 |
@@ -57,9 +65,9 @@
 
 | Level | Count |
 | --- | ---: |
-| Unit | 72 |
-| Integration | 47 |
-| Browser | 43 |
+| Unit | 71 |
+| Integration | 46 |
+| Browser | 47 |
 | Manual-only | 0 |
 | Static Wiring | 2 |
 
@@ -71,18 +79,86 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 
 | Token | Runtime status | Runtime usability | Approved/revised behavior | Coverage | Evidence | Current gap |
 | --- | --- | --- | --- | --- | --- | --- |
-| Cold Wave | verifiedComplete | usable | Suppress all Ongoing Activated Effects table-wide until Gym end without removing or reviving records. | Covered | TLS-001, TCI-014, BROWSER-025, and TSB-027 | None within the explicit isOngoingEffect classification boundary; future ongoing-effect consumers must continue using the suppression-aware lookup. |
-| Counterspell | verifiedComplete | usable | Restore the user's exact negated Token and place that exact inventory record on a two-Gym phase-anchored cooldown. | Manual Only | TIR-003, TIR-004, and BROWSER-008 cover the implemented lifecycle | Normal five-client simultaneous priority remains manual validation. |
-| 7 Tools Of The Bandit | verifiedComplete | usable | Negate one just-activated Protection Token and create one same-Gym temporary copy for the responder. | Manual Only | TIR-001, TIR-002, TCF-019, and BROWSER-008 cover the implemented lifecycle | Normal five-client simultaneous priority remains manual validation. |
-| Smokescreen | partial | guidedOnly | Spin every player exactly once; the original player's target remains, while another landed player may replace one chosen target with one legal corresponding target. | Partially Covered | STR-001, STR-002, and TCF-020 | Pure wheel/replacement semantics and production guided wiring are covered; destructive browser refresh, History undo, and five-player execution remain unverified. |
-| Foresight Curse | textOnly | blocked | Reveal only matching brought-set moves to the Foresight user as private information, never through shared state, Live Referee, or History. | Not Covered | TCF-018, TCF-022, and SEB-008 prove fail-closed activation and recursive shared-payload stripping | Authenticated player-scoped delivery, authorized refresh, private rendering, six-target production resolution, and revocation are not implemented, so gameplay activation remains blocked. |
+| Cold Wave | partial | usable | Suppress selected Class instance or Perks; replacing Class ends its suppression. | Partially Covered | BROWSER-025; B7.5 restored Trainer-root flow; TOKEN_B2_STATUS.md | Current sources accepted. Future Class/Perk executors must integrate suppression in their own migrations. |
+| Counterspell | partial | usable | Restore exact negated Token on a one-Gym cooldown; original remains negated. | Covered | BROWSER-008-COUNTER; TOKEN_B1_STATUS.md | No current-source blocker; retain normal identity and priority guards for future response producers. |
+| 7 Tools Of The Bandit | verifiedComplete | usable | Brick Break negates a legal Protection response and grants its temporary canonical copy. | Covered | BROWSER-008; TOKEN_B1_STATUS.md | No current-source blocker; historical seven-tools identifier is not a separate current Token. |
+| Smokescreen | partial | guidedOnly | One server-owned roll and legal corresponding target; resolution does not open a fresh response window. | Partially Covered | STR-001, STR-002; REF-SMOKESCREEN production cases; TOKEN_B1_STATUS.md | Current sources accepted; future redirectable sources must supply their legal target adapter. |
+| Foresight Curse | textOnly | usable | Five exact targets; privately reveal complete brought sets, respecting Substitute and Parting Shot. | Covered | REF-B5-FORESIGHT and private-delivery suites; TOKEN_B5_STATUS.md; TOKEN_IMPLEMENTATION_FINAL_HANDOFF.md | No current-source blocker. Future brought-set sources must retain private delivery and exact-target eligibility. |
 
 ## Token Inventory
+
+### Rare Candy
+
+- **Token ID:** `rare-candy`
+- **Runtime status:** `partial`
+- **Runtime usability:** `usable` - This Token may be declared through its current runtime flow.
+- **Resolver:** `automatic` / `utilityEffect`
+
+#### Required Outcome Coverage
+
+| Required outcome | Coverage | Evidence | Current gap |
+| --- | --- | --- | --- |
+| Production resolution, reload and effect-specific interactions | Covered | REF-SNATCH-BROWSER | None recorded. |
+
+#### Named Scenarios
+
+##### RARE-CANDY-PRODUCTION - Server-owned Rare Candy and Snatch recipient
+
+- **Coverage:** Covered
+- **Test level:** Browser
+- **Test file:** `scripts/test-token-browser.js`
+- **Test ID:** `REF-SNATCH-BROWSER`
+- **Setup:** Effect-specific isolated linked production fixture.
+- **Action:** Use the canonical declaration and response/choice commands, then reload.
+- **Expected gameplay result:** Authoritative exact-target results survive reload.
+- **Exact assertions:**
+  - Effect-specific targets and ownership are checked.
+  - The command result survives backend reload.
+- **Reload tested:** Yes
+- **Undo tested:** No
+- **Sandbox discard tested:** No
+- **Sandbox commit tested:** No
+- **Teambuilder enforcement tested:** No
+- **Current gaps:** This entry maps existing executable evidence; it does not certify all combinations or promote the Token contract status.
+
+### Common Candy
+
+- **Token ID:** `common-candy`
+- **Runtime status:** `partial`
+- **Runtime usability:** `usable` - This Token may be declared through its current runtime flow.
+- **Resolver:** `automatic` / `utilityEffect`
+
+#### Required Outcome Coverage
+
+| Required outcome | Coverage | Evidence | Current gap |
+| --- | --- | --- | --- |
+| Production resolution, reload and effect-specific interactions | Covered | REF-COMMON-BROWSER | None recorded. |
+
+#### Named Scenarios
+
+##### COMMON-CANDY-PRODUCTION - Common Candy penalty and Substitute
+
+- **Coverage:** Covered
+- **Test level:** Browser
+- **Test file:** `scripts/test-token-browser.js`
+- **Test ID:** `REF-COMMON-BROWSER`
+- **Setup:** Effect-specific isolated linked production fixture.
+- **Action:** Use the canonical declaration and response/choice commands, then reload.
+- **Expected gameplay result:** Authoritative exact-target results survive reload.
+- **Exact assertions:**
+  - Effect-specific targets and ownership are checked.
+  - The command result survives backend reload.
+- **Reload tested:** Yes
+- **Undo tested:** No
+- **Sandbox discard tested:** No
+- **Sandbox commit tested:** No
+- **Teambuilder enforcement tested:** No
+- **Current gaps:** This entry maps existing executable evidence; it does not certify all combinations or promote the Token contract status.
 
 ### Restrict
 
 - **Token ID:** `restrict-token`
-- **Runtime status:** `verifiedComplete`
+- **Runtime status:** `partial`
 - **Runtime usability:** `usable` - This Token may be declared through its current runtime flow.
 - **Resolver:** `automatic` / `restrict`
 
@@ -255,7 +331,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** The universal post-negation consumption ruling remains provisional.
 
-##### RESTRICT-TOKEN-COMPLETION - Six-Gym canonical species Restrict with exact Rage immunity
+##### RESTRICT-TOKEN-COMPLETION - Two-Gym canonical species Restrict with exact Rage immunity
 
 - **Coverage:** Covered
 - **Test level:** Unit
@@ -263,7 +339,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Test ID:** `TCS-001`
 - **Setup:** Create the exact structured statuses, roster instances, buffs, grants, or player records required by the approved effect contract.
 - **Action:** Resolve the effect and assert its exact target identity, protected scope, enforcement, and expiration semantics.
-- **Expected gameplay result:** Six-Gym canonical species Restrict with exact Rage immunity
+- **Expected gameplay result:** Two-Gym canonical species Restrict with exact Rage immunity
 - **Exact assertions:**
   - Canonical punctuation and capitalization normalize to stable keys.
   - Only the exact Rage-enhanced instance remains legal.
@@ -275,7 +351,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** Yes
 - **Current gaps:** A result-level automated scenario is required.
 
-##### RESTRICT-TOKEN-BROWSER-019 - Production Six-Gym canonical species Restrict with exact Rage immunity
+##### RESTRICT-TOKEN-BROWSER-019 - Production Two-Gym canonical species Restrict with exact Rage immunity
 
 - **Coverage:** Covered
 - **Test level:** Browser
@@ -610,21 +686,21 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 ### Cold Wave
 
 - **Token ID:** `cold-wave`
-- **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - Cold Wave creates a same-Gym suppression record. Runtime effect checks ignore only records explicitly marked isOngoingEffect while preserving their state and expiration.
-- **Resolver:** `automatic` / `ongoingEffectSuppression`
+- **Runtime status:** `partial`
+- **Runtime usability:** `usable` - Suppresses the selected Trainer's Class abilities or Perks for this Gym; ownership and earned benefits remain intact.
+- **Resolver:** `automatic` / `trainerSystemSuppression`
 
 #### Required Outcome Coverage
 
 | Required outcome | Coverage | Evidence | Current gap |
 | --- | --- | --- | --- |
-| Explicit ongoing-only suppression without source mutation or revival | Covered | TLS-001, BROWSER-025, STR-003 and TCI-014 | None recorded. |
+| Single-Trainer Class/Perk suppression without changing resolved benefits | Covered | TLS-001, BROWSER-025, STR-003 and TCI-014 | None recorded. |
 | Production refresh, retry/idempotency, and causal History undo | Covered | BROWSER-025 | None recorded. |
 | Sandbox discard and idempotent commit candidate | Covered | TSB-027 | None recorded. |
 
 #### Named Scenarios
 
-##### COLD-WAVE-LIFECYCLE-001 - Explicit ongoing-only suppression without source mutation or revival exact lifecycle
+##### COLD-WAVE-LIFECYCLE-001 - Single-Trainer Class/Perk suppression without changing resolved benefits exact lifecycle
 
 - **Coverage:** Covered
 - **Test level:** Unit
@@ -634,10 +710,10 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Action:** Resolve the canonical exact-record operation, retry it, and inspect every linked record and fail-closed branch.
 - **Expected gameplay result:** The approved mutation occurs once, stale or unsupported inputs fail closed, and exact identities remain causally linked.
 - **Exact assertions:**
-  - Explicit isOngoingEffect records are suppressed.
-  - Duration-only records remain active.
-  - Follow Me consumption is suppression-aware.
-  - Naturally expired sources are not revived.
+  - Chosen system is suppressed.
+  - Resolved effects remain active.
+  - Legacy ongoing relationships remain intact.
+  - Expired sources are not revived.
 - **Reload tested:** No
 - **Undo tested:** No
 - **Sandbox discard tested:** No
@@ -645,7 +721,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** None within the approved supported runtime boundary.
 
-##### COLD-WAVE-BROWSER-025 - Explicit ongoing-only suppression without source mutation or revival in production
+##### COLD-WAVE-BROWSER-025 - Single-Trainer Class/Perk suppression without changing resolved benefits in production
 
 - **Coverage:** Covered
 - **Test level:** Browser
@@ -655,9 +731,9 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Action:** Use the production surface, persist, refresh, finish the lifecycle, refresh again, then undo from History.
 - **Expected gameplay result:** The exact effect persists and completes once; causal undo restores exact Token and effect records without replacing unrelated later state.
 - **Exact assertions:**
-  - Suppressed and unaffected records render distinctly.
+  - Chooser exposes Trainer and system.
   - Refresh preserves suppression.
-  - Gym-end expiration restores only surviving source behavior.
+  - Gym-end expiration ends suppression.
   - Causal undo removes only Cold Wave.
 - **Reload tested:** Yes
 - **Undo tested:** Yes
@@ -666,7 +742,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** None within the approved supported runtime boundary.
 
-##### COLD-WAVE-SANDBOX-027 - Explicit ongoing-only suppression without source mutation or revival sandbox isolation
+##### COLD-WAVE-SANDBOX-027 - Single-Trainer Class/Perk suppression without changing resolved benefits sandbox isolation
 
 - **Coverage:** Covered
 - **Test level:** Integration
@@ -705,8 +781,8 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 | Does not delete player-wide class/perk state | Covered | TCI-006 | None recorded. |
 | Reload | Covered | TCI-006 and BROWSER-003 | None recorded. |
 | Undo | Covered | TCI-006 | None recorded. |
-| Completion-slice effect contract | Covered | TCS-004, BROWSER-022, and TSB-026 | None recorded. |
-| Production Live Referee refresh and causal History undo | Covered | BROWSER-022 | None recorded. |
+| Completion-slice effect contract | Covered | TCS-004, REF-B3-CLEAR-SMOG, and TSB-026 | None recorded. |
+| Production Live Referee refresh and causal History undo | Covered | REF-B3-CLEAR-SMOG | None recorded. |
 | Sandbox discard and idempotent commit preparation | Covered | TSB-026 | None recorded. |
 
 #### Named Scenarios
@@ -795,12 +871,12 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** Yes
 - **Current gaps:** A result-level automated scenario is required.
 
-##### CLEAR-SMOG-BROWSER-022 - Production Provenance-only permanent Clear Smog removal
+##### CLEAR-SMOG-REF-B3-CLEAR-SMOG - Production Provenance-only permanent Clear Smog removal
 
 - **Coverage:** Covered
 - **Test level:** Browser
 - **Test file:** `scripts/test-token-browser.js`
-- **Test ID:** `BROWSER-022`
+- **Test ID:** `REF-B3-CLEAR-SMOG`
 - **Setup:** Load the real production page against an isolated authoritative backend with exact inventory and target records.
 - **Action:** Render the production picker and response UI, confirm the declaration, refresh, inspect the rendered result, and use History undo.
 - **Expected gameplay result:** The exact effect persists once through refresh and causal undo restores only its records and inventory without reopening the terminal chain.
@@ -1089,10 +1165,44 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** None within the settled Lingering Aroma contract; simultaneous multi-client declaration races remain covered by the shared authoritative declaration infrastructure rather than this effect-specific browser scenario.
 
+### Surging Strikes
+
+- **Token ID:** `surging-strikes`
+- **Runtime status:** `partial`
+- **Runtime usability:** `usable` - This Token may be declared through its current runtime flow.
+- **Resolver:** `automatic` / `surgingStrikes`
+
+#### Required Outcome Coverage
+
+| Required outcome | Coverage | Evidence | Current gap |
+| --- | --- | --- | --- |
+| Production resolution, reload and effect-specific interactions | Covered | REF-B3-SURGING | None recorded. |
+
+#### Named Scenarios
+
+##### SURGING-STRIKES-PRODUCTION - Surging Strikes owner choices and two-target resolution
+
+- **Coverage:** Covered
+- **Test level:** Browser
+- **Test file:** `scripts/test-token-browser.js`
+- **Test ID:** `REF-B3-SURGING`
+- **Setup:** Effect-specific isolated linked production fixture.
+- **Action:** Use the canonical declaration and response/choice commands, then reload.
+- **Expected gameplay result:** Authoritative exact-target results survive reload.
+- **Exact assertions:**
+  - Effect-specific targets and ownership are checked.
+  - The command result survives backend reload.
+- **Reload tested:** Yes
+- **Undo tested:** No
+- **Sandbox discard tested:** No
+- **Sandbox commit tested:** No
+- **Teambuilder enforcement tested:** No
+- **Current gaps:** This entry maps existing executable evidence; it does not certify all combinations or promote the Token contract status.
+
 ### Wicked Blow
 
 - **Token ID:** `wicked-blow`
-- **Runtime status:** `verifiedComplete`
+- **Runtime status:** `partial`
 - **Runtime usability:** `usable` - This Token may be declared through its current runtime flow.
 - **Resolver:** `automatic` / `wickedBlow`
 
@@ -1137,10 +1247,10 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Action:** Use the production surface, persist, refresh, finish the lifecycle, refresh again, then undo from History.
 - **Expected gameplay result:** The exact effect persists and completes once; causal undo restores exact Token and effect records without replacing unrelated later state.
 - **Exact assertions:**
-  - Own and rival targets resolve.
-  - Current team, locked slot, and Teambuilder references update only when already linked.
+  - An eligible rival target resolves through the server.
+  - Existing draft references retain exact identity and update species; historical completed-Battle targets remain immutable.
   - Refresh and duplicate completion are stable.
-  - Causal undo preserves later unrelated build fields.
+  - Server undo restores the original species and linked draft.
 - **Reload tested:** Yes
 - **Undo tested:** Yes
 - **Sandbox discard tested:** No
@@ -1795,7 +1905,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 | Required outcome | Coverage | Evidence | Current gap |
 | --- | --- | --- | --- |
 | Exact self-player declaration and response lifecycle | Covered | TCS-006 and BROWSER-024 | None recorded. |
-| All eight canonical protected categories | Covered | TCS-006 and BROWSER-024 | None recorded. |
+| Canonical protected categories including Items and TMs | Covered | TCS-006 and BROWSER-024 | None recorded. |
 | Explicit non-protected operation categories | Covered | TCS-006 and BROWSER-024 | None recorded. |
 | Refresh, expiration, causal History undo, and sandbox isolation | Covered | TCS-006, BROWSER-024, and TSB-026 | None recorded. |
 
@@ -1873,13 +1983,13 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 
 | Required outcome | Coverage | Evidence | Current gap |
 | --- | --- | --- | --- |
-| Exact root-Control delay, matching-phase return, and merged causal terminal undo | Covered | TLS-003, BROWSER-027, STR-009, STR-011, and BROWSER-011 | None recorded. |
-| Production refresh, retry/idempotency, and causal History undo | Covered | BROWSER-027 | None recorded. |
+| Exact root-Control delay, matching-phase return, and source-bounded undo | Covered | TLS-003, BROWSER-011, STR-009, STR-011, and BROWSER-011 | None recorded. |
+| Production refresh, retry/idempotency, and causal History undo | Covered | BROWSER-011 | None recorded. |
 | Sandbox discard and idempotent commit candidate | Covered | TSB-027 | None recorded. |
 
 #### Named Scenarios
 
-##### TELEPORT-LIFECYCLE-001 - Exact root-Control delay, matching-phase return, and merged causal terminal undo exact lifecycle
+##### TELEPORT-LIFECYCLE-001 - Exact root-Control delay, matching-phase return, and source-bounded undo exact lifecycle
 
 - **Coverage:** Covered
 - **Test level:** Unit
@@ -1900,20 +2010,20 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** None within the approved supported runtime boundary.
 
-##### TELEPORT-BROWSER-027 - Exact root-Control delay, matching-phase return, and merged causal terminal undo in production
+##### TELEPORT-BROWSER-011 - Exact root-Control delay, matching-phase return, and source-bounded undo in production
 
 - **Coverage:** Covered
 - **Test level:** Browser
 - **Test file:** `scripts/test-token-browser.js`
-- **Test ID:** `BROWSER-027`
+- **Test ID:** `BROWSER-011`
 - **Setup:** Load the production app against an isolated authoritative backend with exact Token and target records.
 - **Action:** Use the production surface, persist, refresh, finish the lifecycle, refresh again, then undo from History.
 - **Expected gameplay result:** The exact effect persists and completes once; causal undo restores exact Token and effect records without replacing unrelated later state.
 - **Exact assertions:**
   - Both exact Tokens are consumed once.
   - One delayed record and one return event survive refresh.
-  - Returned resolution merges with the original causal chain.
-  - Undo restores both Tokens without reopening the terminal event.
+  - The returned effect can be reversed and re-resolved without duplicating the delay.
+  - Returning resolution undo does not refund either original Token; independent cross-Gym whole-use refund is rejected.
 - **Reload tested:** Yes
 - **Undo tested:** Yes
 - **Sandbox discard tested:** No
@@ -1921,7 +2031,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** None within the approved supported runtime boundary.
 
-##### TELEPORT-SANDBOX-027 - Exact root-Control delay, matching-phase return, and merged causal terminal undo sandbox isolation
+##### TELEPORT-SANDBOX-027 - Exact root-Control delay, matching-phase return, and source-bounded undo sandbox isolation
 
 - **Coverage:** Covered
 - **Test level:** Integration
@@ -2213,11 +2323,11 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** The result module is asserted directly rather than through a five-player production HUD session.
 
-### Follow Me
+### Snatch
 
 - **Token ID:** `follow-me`
-- **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - Follow Me redirects one legal corresponding player or Pokemon target, then creates an idempotent Gym-long relationship that copies later real inventory Token consumption into inventory.
+- **Runtime status:** `partial`
+- **Runtime usability:** `blocked` - Snatch supports Substitute, Rare Candy and Rage Candy Bar, including Snatch counters, on server-managed tables. Other new Pokemon buff sources and local-only activation are not yet supported.
 - **Resolver:** `automatic` / `redirectParentToSelf`
 
 #### Required Outcome Coverage
@@ -2407,8 +2517,8 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 ### Counterspell
 
 - **Token ID:** `counterspell`
-- **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - Counterspell restores the exact negated owned Token on its persisted two-Gym phase-anchored cooldown.
+- **Runtime status:** `partial`
+- **Runtime usability:** `usable` - Counterspell restores the exact negated owned Token on its persisted one-Gym phase-anchored cooldown.
 - **Resolver:** `automatic` / `restoreNegatedTokenWithCooldown`
 
 #### Required Outcome Coverage
@@ -2449,7 +2559,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Coverage:** Covered
 - **Test level:** Browser
 - **Test file:** `scripts/test-token-browser.js`
-- **Test ID:** `BROWSER-008`
+- **Test ID:** `BROWSER-008-COUNTER`
 - **Setup:** Open production Rival Saga against a temporary backend with Restrict, Immunity, and Counterspell.
 - **Action:** Resolve Restrict -> Immunity -> Counterspell, refresh, inspect the exact cooldown record, then undo the terminal event.
 - **Expected gameplay result:** One exact Restrict record returns on cooldown; refresh creates no duplicate; undo restores all three original Tokens.
@@ -2614,20 +2724,20 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 
 - **Token ID:** `revenge`
 - **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - Revenge is offered after payout from exact current-Gym Curse anchors and the immutable brought-team snapshot. It consumes only after the affected player confirms two exact Pokemon and an optional eligible held Item.
+- **Runtime usability:** `usable` - This Token may be declared through its current runtime flow.
 - **Resolver:** `automatic` / `revengeRelease`
 
 #### Required Outcome Coverage
 
 | Required outcome | Coverage | Evidence | Current gap |
 | --- | --- | --- | --- |
-| Release exactly two offender brought-snapshot Pokemon and optionally destroy at most one exactly referenced eligible held item | Covered | STR-008 | None within the settled post-payout Revenge contract; BROWSER-012 begins with real Gym finalization and payout before the offer. |
-| Production browser lifecycle | Covered | BROWSER-012 | None within the settled post-payout Revenge contract; BROWSER-012 begins with real Gym finalization and payout before the offer. |
-| Refresh and administrative undo | Covered | BROWSER-012 | The production browser scenario covers backend refresh and History undo. |
+| Release exactly two eligible offender brought Pokemon and destroy their eligible held Items | Covered | STR-008 | The fixture supplies authoritative completed-Battle evidence; the production Control declaration replaces the obsolete automatic post-payout offer. |
+| Production browser lifecycle | Covered | REF-B5-REVENGE | The fixture supplies authoritative completed-Battle evidence; the production Control declaration replaces the obsolete automatic post-payout offer. |
+| Refresh and administrative undo | Covered | REF-B5-REVENGE | The production browser scenario covers backend refresh and History undo. |
 
 #### Named Scenarios
 
-##### REVENGE-SETTLED-001 - Release exactly two offender brought-snapshot Pokemon and optionally destroy at most one exactly referenced eligible held item
+##### REVENGE-SETTLED-001 - Release exactly two eligible offender brought Pokemon and destroy their eligible held Items
 
 - **Coverage:** Partially Covered
 - **Test level:** Unit
@@ -2646,14 +2756,14 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Sandbox discard tested:** No
 - **Sandbox commit tested:** No
 - **Teambuilder enforcement tested:** No
-- **Current gaps:** None within the settled post-payout Revenge contract; BROWSER-012 begins with real Gym finalization and payout before the offer.
+- **Current gaps:** The fixture supplies authoritative completed-Battle evidence; the production Control declaration replaces the obsolete automatic post-payout offer.
 
-##### REVENGE-BROWSER-001 - Release exactly two offender brought-snapshot Pokemon and optionally destroy at most one exactly referenced eligible held item in the production browser runtime
+##### REVENGE-BROWSER-001 - Release exactly two eligible offender brought Pokemon and destroy their eligible held Items in the production browser runtime
 
 - **Coverage:** Covered
 - **Test level:** Browser
 - **Test file:** `scripts/test-token-browser.js`
-- **Test ID:** `BROWSER-012`
+- **Test ID:** `REF-B5-REVENGE`
 - **Setup:** Load the production app against an isolated temporary authoritative backend.
 - **Action:** Complete the production flow, persist it, refresh, and inspect its terminal behavior.
 - **Expected gameplay result:** The required-choice screen survives refresh, consumes Revenge only on valid confirmation, releases the exact two snapshot records, closes terminally, and History undo restores the exact pre-choice state.
@@ -2662,20 +2772,20 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
   - Two exact roster IDs are released.
   - The event closes once.
   - Refresh preserves the terminal result.
-  - History undo restores both Pokemon, the Token, and the awaiting procedure.
+  - Server resolution undo restores both Pokemon and held resources.
 - **Reload tested:** Yes
 - **Undo tested:** Yes
 - **Sandbox discard tested:** No
 - **Sandbox commit tested:** No
 - **Teambuilder enforcement tested:** No
-- **Current gaps:** None within the settled post-payout Revenge contract; BROWSER-012 begins with real Gym finalization and payout before the offer.
+- **Current gaps:** The fixture supplies authoritative completed-Battle evidence; the production Control declaration replaces the obsolete automatic post-payout offer.
 
 ### Reroll
 
 - **Token ID:** `reroll-token`
-- **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - This Token may be declared through its current runtime flow.
-- **Resolver:** `automatic` / `reroll`
+- **Runtime status:** `partial`
+- **Runtime usability:** `blocked` - Reroll is resolved by the current contextual result UI (including Route and shared Random Pokemon results); generic Live Referee Encounter activation is intentionally blocked.
+- **Resolver:** `hostConfirmed` / `hostConfirmed`
 
 #### Required Outcome Coverage
 
@@ -2752,90 +2862,45 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 ### Extra Encounter Token
 
 - **Token ID:** `extra-encounter-token`
-- **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - Extra Encounter grants exactly one stable authoritative Encounter roll to the chosen player through the normal Encounter session lifecycle.
-- **Resolver:** `automatic` / `extraEncounter`
+- **Runtime status:** `missing`
+- **Runtime usability:** `blocked` - Extra Encounter is resolved only inside the current Route action through useV2ExtraEncounter; generic Token/Live Referee activation is intentionally blocked.
+- **Resolver:** `hostConfirmed` / `hostConfirmed`
 
 #### Required Outcome Coverage
 
 | Required outcome | Coverage | Evidence | Current gap |
 | --- | --- | --- | --- |
-| Action Phase and exact chosen-player validation before mutation | Covered | ETR-001 | None recorded. |
-| One-roll standalone authoritative Encounter session | Covered | ETR-002 | None recorded. |
-| Exactly one roll added to an existing open session | Covered | ETR-003 | None recorded. |
-| Stable grant identity and duplicate-completion prevention | Covered | ETR-004 and ETR-005 | None recorded. |
-| Production consumption, refresh, normal Encounter overlay, and History undo | Covered | BROWSER-010 | None recorded. |
-| Sandbox isolation and discard | Covered | TSB-024 | None recorded. |
+| Exact source-owned activation, single consumption and no additional Action cost | Covered | ROUTE-EXTRA-001 | None recorded. |
+| Production pending opportunity, reload and unrevealed-start undo | Covered | BROWSER-010 | None recorded. |
 
 #### Named Scenarios
 
-##### EXTRA-ENCOUNTER-RUNTIME-001 - Create or extend exactly one authoritative Encounter roll
-
-- **Coverage:** Covered
-- **Test level:** Unit
-- **Test file:** `scripts/test-encounter-token-runtime.js`
-- **Test ID:** `ETR-003`
-- **Setup:** Gold has an open two-roll Encounter session and is selected as the exact Extra Encounter target.
-- **Action:** Grant Extra Encounter through the shared Encounter Token runtime.
-- **Expected gameplay result:** The same session becomes pending with a maximum of exactly three rolls.
-- **Exact assertions:**
-  - No parallel session is created.
-  - The chosen player's session identity is retained.
-  - Exactly one roll is added.
-- **Reload tested:** No
-- **Undo tested:** No
-- **Sandbox discard tested:** No
-- **Sandbox commit tested:** No
-- **Teambuilder enforcement tested:** No
-- **Current gaps:** Standalone creation and illegal timing are covered by ETR-001 and ETR-002.
-
-##### EXTRA-ENCOUNTER-BROWSER-001 - Production consume, refresh, overlay continuation, and undo
+##### EXTRA-ENCOUNTER-CURRENT - Current Route source owns the extra opportunity
 
 - **Coverage:** Covered
 - **Test level:** Browser
 - **Test file:** `scripts/test-token-browser.js`
 - **Test ID:** `BROWSER-010`
-- **Setup:** Steevee owns one exact Extra Encounter Token and selects Gold during Action Phase in an isolated production game.
-- **Action:** Resolve the real app flow, persist and refresh the one-roll session, then use the History undo record.
-- **Expected gameplay result:** Gold's normal Encounter overlay remains pending after refresh; undo removes that exact session and restores Steevee's exact Token.
+- **Setup:** Gold owns Extra Encounter and an available Dream Ball in a linked room.
+- **Action:** Open the Route extra opportunity, reload and undo its unrevealed start.
+- **Expected gameplay result:** One exact Token is consumed; pending Ball choice survives reload; undo restores it once.
 - **Exact assertions:**
-  - Session target is Gold.
-  - Maximum rolls equals one.
-  - Grant identity survives refresh.
-  - Undo restores the Token and clears selected/open Encounter UI state.
+  - Server-owned opportunity exists.
+  - Token is absent after reload.
+  - Undo removes the opportunity and refunds exactly one Token.
 - **Reload tested:** Yes
 - **Undo tested:** Yes
 - **Sandbox discard tested:** No
 - **Sandbox commit tested:** No
 - **Teambuilder enforcement tested:** No
-- **Current gaps:** A result-level automated scenario is required.
-
-##### EXTRA-ENCOUNTER-SANDBOX-001 - Encounter grant stays isolated in the sandbox clone
-
-- **Coverage:** Covered
-- **Test level:** Integration
-- **Test file:** `scripts/test-token-sandbox.js`
-- **Test ID:** `TSB-024`
-- **Setup:** An empty authoritative Encounter-session baseline is cloned into a Token sandbox.
-- **Action:** Grant one exact Extra Encounter session, prepare a commit candidate, then discard.
-- **Expected gameplay result:** Only the clone and candidate contain the stable grant; discard returns to zero sessions.
-- **Exact assertions:**
-  - Baseline bytes never change.
-  - Candidate contains the exact grant ID.
-  - Discard removes the session.
-- **Reload tested:** No
-- **Undo tested:** No
-- **Sandbox discard tested:** Yes
-- **Sandbox commit tested:** No
-- **Teambuilder enforcement tested:** No
-- **Current gaps:** A result-level automated scenario is required.
+- **Current gaps:** Generic Encounter overlay is obsolete. Acquisition/replay and Ball integration remain separate Route tests.
 
 ### Honey
 
 - **Token ID:** `honey-token`
-- **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - Honey copies one immutable completed Encounter result at the End-of-Action checkpoint into a new acquisition-ready Encounter record without rerolling or copying ownership and transient history.
-- **Resolver:** `automatic` / `encounterCopy`
+- **Runtime status:** `partial`
+- **Runtime usability:** `blocked` - Honey uses the server encounter-token command from Route Effects; generic Token/Live Referee activation is blocked.
+- **Resolver:** `hostConfirmed` / `hostConfirmed`
 
 #### Required Outcome Coverage
 
@@ -2878,9 +2943,9 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Action:** Use the production surface, persist, refresh, finish the lifecycle, refresh again, then undo from History.
 - **Expected gameplay result:** The exact effect persists and completes once; causal undo restores exact Token and effect records without replacing unrelated later state.
 - **Exact assertions:**
-  - Two exact finalized choices render.
+  - A finalized current encounter is copied using the production command.
   - The selected source remains unchanged through refresh.
-  - The copy completes normal acquisition.
+  - The new roster copy retains current form without copying development.
   - Causal undo removes only the copy and acquired roster record while restoring exact Honey.
 - **Reload tested:** Yes
 - **Undo tested:** Yes
@@ -2912,22 +2977,22 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 ### Move Deleter
 
 - **Token ID:** `move-deleter`
-- **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - Move Deleter records one canonical global move restriction for the next Gym and the Teambuilder and validator enforce it.
+- **Runtime status:** `partial`
+- **Runtime usability:** `usable` - Move Deleter records one canonical global move restriction for the current Gym; Teambuilder and validation enforce it.
 - **Resolver:** `automatic` / `moveBan`
 
 #### Required Outcome Coverage
 
 | Required outcome | Coverage | Evidence | Current gap |
 | --- | --- | --- | --- |
-| Globally disable one exact canonical move for the next Gym | Covered | STR-005 | None within the settled canonical next-Gym move-restriction contract. |
+| Globally disable one exact canonical move for the current Gym | Covered | STR-005 | Current repair/expiry coverage is retained in REF-BROWSER-009 and B7 certification. |
 | Controller declaration, persistence, and undo | Covered | TCI-013 | None recorded. |
-| Production browser lifecycle | Covered | BROWSER-017 | None within the settled canonical next-Gym move-restriction contract. |
+| Production browser lifecycle | Covered | BROWSER-017 | Current repair/expiry coverage is retained in REF-BROWSER-009 and B7 certification. |
 | Refresh and administrative undo | Covered | BROWSER-017 | The production browser scenario covers backend refresh and History undo. |
 
 #### Named Scenarios
 
-##### MOVE-DELETER-SETTLED-001 - Globally disable one exact canonical move for the next Gym
+##### MOVE-DELETER-SETTLED-001 - Globally disable one exact canonical move for the current Gym
 
 - **Coverage:** Partially Covered
 - **Test level:** Unit
@@ -2935,19 +3000,19 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Test ID:** `STR-005`
 - **Setup:** Create the smallest isolated state required by the settled mechanic contract.
 - **Action:** Run the pure resolver or contract-safety boundary.
-- **Expected gameplay result:** The exact move is unavailable only during the next Gym and expires at its boundary.
+- **Expected gameplay result:** The exact move is unavailable for the rest of the current Gym and expires at its boundary.
 - **Exact assertions:**
   - Canonical move key is stable.
   - Every player is covered.
-  - The current and later Gyms are not incorrectly affected.
+  - Later Gyms are not affected.
 - **Reload tested:** No
 - **Undo tested:** No
 - **Sandbox discard tested:** No
 - **Sandbox commit tested:** No
 - **Teambuilder enforcement tested:** No
-- **Current gaps:** None within the settled canonical next-Gym move-restriction contract.
+- **Current gaps:** Current repair/expiry coverage is retained in REF-BROWSER-009 and B7 certification.
 
-##### MOVE-DELETER-INTEGRATION-001 - Globally disable one exact canonical move for the next Gym through the scenario controller
+##### MOVE-DELETER-INTEGRATION-001 - Globally disable one exact canonical move for the current Gym through the scenario controller
 
 - **Coverage:** Covered
 - **Test level:** Integration
@@ -2955,7 +3020,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Test ID:** `TCI-013`
 - **Setup:** Declare the owned exact Token through the scenario controller and persist the result through a temporary backend.
 - **Action:** Resolve, reload, verify the authoritative effect record, and undo the exact activation.
-- **Expected gameplay result:** The canonical move restriction is absent in the declaration Gym, active in the next Gym after backend reload, and removed by exact activation undo with the Token restored.
+- **Expected gameplay result:** The canonical move restriction is active in the declaration Gym after backend reload and removed by exact activation undo with the Token restored.
 - **Exact assertions:**
   - Canonical casing is stable.
   - The restriction persists through reload.
@@ -2966,9 +3031,9 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Sandbox discard tested:** No
 - **Sandbox commit tested:** No
 - **Teambuilder enforcement tested:** No
-- **Current gaps:** None within the settled canonical next-Gym move-restriction contract.
+- **Current gaps:** Current repair/expiry coverage is retained in REF-BROWSER-009 and B7 certification.
 
-##### MOVE-DELETER-BROWSER-001 - Globally disable one exact canonical move for the next Gym in the production browser runtime
+##### MOVE-DELETER-BROWSER-001 - Globally disable one exact canonical move for the current Gym in the production browser runtime
 
 - **Coverage:** Covered
 - **Test level:** Browser
@@ -2976,9 +3041,9 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Test ID:** `BROWSER-017`
 - **Setup:** Load the production app against an isolated temporary authoritative backend.
 - **Action:** Complete the production flow, persist it, refresh, and inspect its terminal behavior.
-- **Expected gameplay result:** The next-Gym restriction blocks selection and validation, rejects Showdown import/export, survives refresh, expires at the exact boundary, and History undo restores the Token with no restriction.
+- **Expected gameplay result:** The current-Gym restriction blocks selection and validation, rejects Showdown import/export, survives refresh, expires at the exact boundary, and History undo restores the Token with no restriction.
 - **Exact assertions:**
-  - Canonical Recover is active only in the next Gym.
+  - Canonical Recover is active only in the current Gym.
   - Validation reports Move Deleter.
   - Import returns false with an explicit rejection.
   - Export produces no illegal set.
@@ -2988,9 +3053,9 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Sandbox discard tested:** No
 - **Sandbox commit tested:** No
 - **Teambuilder enforcement tested:** Yes
-- **Current gaps:** None within the settled canonical next-Gym move-restriction contract.
+- **Current gaps:** Current repair/expiry coverage is retained in REF-BROWSER-009 and B7 certification.
 
-### Toxic Curse
+### Toxic Orb
 
 - **Token ID:** `toxic-curse`
 - **Runtime status:** `verifiedComplete`
@@ -3178,7 +3243,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** Yes
 - **Current gaps:** General idempotent server commit behavior remains covered by shared TSB-019 through TSB-021 infrastructure.
 
-### Iron Ball Curse
+### Iron Ball
 
 - **Token ID:** `iron-ball-curse`
 - **Runtime status:** `verifiedComplete`
@@ -3366,7 +3431,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** Yes
 - **Current gaps:** General idempotent server commit behavior remains covered by shared TSB-019 through TSB-021 infrastructure.
 
-### Flame Curse
+### Flame Orb
 
 - **Token ID:** `flame-curse`
 - **Runtime status:** `verifiedComplete`
@@ -3554,7 +3619,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** Yes
 - **Current gaps:** General idempotent server commit behavior remains covered by shared TSB-019 through TSB-021 infrastructure.
 
-### Silencing Curse
+### Silencing
 
 - **Token ID:** `silencing-curse`
 - **Runtime status:** `verifiedComplete`
@@ -3742,11 +3807,11 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** Yes
 - **Current gaps:** General idempotent server commit behavior remains covered by shared TSB-019 through TSB-021 infrastructure.
 
-### Knock Off Curse
+### Knock Off
 
 - **Token ID:** `knock-off-curse`
 - **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - Knock Off uses one exact Active-roster anchor and destroys its exact held Item or exact TM inventory grant, opening mandatory set revision when final TM access is lost.
+- **Runtime usability:** `usable` - Knock Off blindly guesses an Item or TM on one exact Active Pokemon. The server checks its saved set; misses consume the Token and no set choices are disclosed.
 - **Resolver:** `automatic` / `knockOff`
 
 #### Required Outcome Coverage
@@ -3754,8 +3819,8 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 | Required outcome | Coverage | Evidence | Current gap |
 | --- | --- | --- | --- |
 | Destroy one exact held Item or TM inventory grant from one exact Active Roster Pokemon | Covered | SEB-003 | None within the settled exact Item/TM and mandatory Team Revision contract. |
-| Production exact-resource destruction and mandatory Sabotage revision lifecycle | Covered | BROWSER-018 | None within the settled exact Item/TM and mandatory Team Revision contract. |
-| Refresh and duplicate completion | Covered | BROWSER-018 | None within the settled exact Item/TM and mandatory Team Revision contract. |
+| Production exact-resource destruction and mandatory Sabotage revision lifecycle | Covered | REF-B4-KNOCK-TM | None within the settled exact Item/TM and mandatory Team Revision contract. |
+| Refresh and duplicate completion | Covered | REF-B4-KNOCK-TM | None within the settled exact Item/TM and mandatory Team Revision contract. |
 
 #### Named Scenarios
 
@@ -3785,7 +3850,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Coverage:** Covered
 - **Test level:** Browser
 - **Test file:** `scripts/test-token-browser.js`
-- **Test ID:** `BROWSER-018`
+- **Test ID:** `REF-B4-KNOCK-TM`
 - **Setup:** Load the production app against an isolated temporary authoritative backend.
 - **Action:** Select one exact Active Roster Pokemon and its exact current-set TM record, resolve final-copy loss, refresh the blocking revision, then undo from History.
 - **Expected gameplay result:** The exact TM disappears, the move remains for explicit repair, one exact revision window survives refresh, and History undo restores the TM, Token, build, and revision state.
@@ -3802,11 +3867,11 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** Yes
 - **Current gaps:** None within the settled exact Item/TM and mandatory Team Revision contract.
 
-### Haze Curse
+### Haze
 
 - **Token ID:** `haze-curse`
-- **Runtime status:** `partial`
-- **Runtime usability:** `usable` - Haze selects two exact Active-roster anchors with different species and suppresses structured buffs across each species with per-instance protection.
+- **Runtime status:** `verifiedComplete`
+- **Runtime usability:** `usable` - Haze suppresses buffs on every Active copy of one or two selected species, with per-instance protection; Badge reductions remain active.
 - **Resolver:** `automatic` / `hazeCurse`
 
 #### Required Outcome Coverage
@@ -3861,7 +3926,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** Two-Gym browser expiration, generated-set enforcement, refresh, and History undo need effect-specific production evidence.
 
-### Imprison Curse
+### Imprison
 
 - **Token ID:** `imprison-curse`
 - **Runtime status:** `verifiedComplete`
@@ -4052,7 +4117,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 ### Devolve
 
 - **Token ID:** `devolve-token`
-- **Runtime status:** `partial`
+- **Runtime status:** `verifiedComplete`
 - **Runtime usability:** `usable` - Devolve validates one unambiguous safe direct pre-evolution, applies a temporary species overlay to unprotected matching Active instances, and restores exact records at expiration.
 - **Resolver:** `automatic` / `devolveCurse`
 
@@ -4091,15 +4156,15 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 
 - **Token ID:** `purge-curse`
 - **Runtime status:** `verifiedComplete`
-- **Runtime usability:** `usable` - Purge records an absolute target-player marker, then atomically releases that player's immutable brought-team snapshot after Gym payout.
+- **Runtime usability:** `usable` - Purge affects every Trainer's brought team, including the user, without a response window or Substitute protection.
 - **Resolver:** `automatic` / `purgeAfterBattle`
 
 #### Required Outcome Coverage
 
 | Required outcome | Coverage | Evidence | Current gap |
 | --- | --- | --- | --- |
-| Non-respondable immutable brought-snapshot release at the post-payout checkpoint | Covered | TLS-006, BROWSER-030, STR-007 and STR-010 | None recorded. |
-| Production refresh, retry/idempotency, and causal History undo | Covered | BROWSER-030 | None recorded. |
+| Non-respondable immutable brought-snapshot release at the post-payout checkpoint | Covered | TLS-006, REF-B5-PURGE, STR-007 and STR-010 | None recorded. |
+| Production refresh, retry/idempotency, and causal History undo | Covered | REF-B5-PURGE | None recorded. |
 | Sandbox discard and idempotent commit candidate | Covered | TSB-027 | None recorded. |
 
 #### Named Scenarios
@@ -4125,12 +4190,12 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** None within the approved supported runtime boundary.
 
-##### PURGE-CURSE-BROWSER-030 - Non-respondable immutable brought-snapshot release at the post-payout checkpoint in production
+##### PURGE-CURSE-BROWSER-PURGE - Non-respondable immutable brought-snapshot release at the post-payout checkpoint in production
 
 - **Coverage:** Covered
 - **Test level:** Browser
 - **Test file:** `scripts/test-token-browser.js`
-- **Test ID:** `BROWSER-030`
+- **Test ID:** `REF-B5-PURGE`
 - **Setup:** Load the production app against an isolated authoritative backend with exact Token and target records.
 - **Action:** Use the production surface, persist, refresh, finish the lifecycle, refresh again, then undo from History.
 - **Expected gameplay result:** The exact effect persists and completes once; causal undo restores exact Token and effect records without replacing unrelated later state.
@@ -4138,7 +4203,7 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
   - No response or Trade window opens.
   - Refresh preserves the immutable marker and snapshot.
   - Only exact snapshot members release after payout.
-  - Causal undo restores released records and exact Purge while preserving later unrelated edits.
+  - Host boundary undo restores released records and reverses the dependent payout.
 - **Reload tested:** Yes
 - **Undo tested:** Yes
 - **Sandbox discard tested:** No
@@ -4165,6 +4230,40 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Sandbox commit tested:** Yes
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** None within the shared sandbox isolation contract.
+
+### Foresight Curse
+
+- **Token ID:** `foresight-curse`
+- **Runtime status:** `textOnly`
+- **Runtime usability:** `usable` - Five exact targets resolve through the server and reveal privately at Team Preview.
+- **Resolver:** `guided` / `multiStatusEffect`
+
+#### Required Outcome Coverage
+
+| Required outcome | Coverage | Evidence | Current gap |
+| --- | --- | --- | --- |
+| Five-target production declaration and private server result | Covered | REF-B5-FORESIGHT | None recorded. |
+
+#### Named Scenarios
+
+##### FORESIGHT-PRODUCTION - Five exact targets and private delivery
+
+- **Coverage:** Covered
+- **Test level:** Browser
+- **Test file:** `scripts/test-token-browser.js`
+- **Test ID:** `REF-B5-FORESIGHT`
+- **Setup:** Linked production five-target fixture.
+- **Action:** Declare, resolve and inspect authorized delivery.
+- **Expected gameplay result:** Server-owned exact targets and private root; public state does not expose private sets.
+- **Exact assertions:**
+  - Five exact targets are selected.
+  - Server resolution and private root are asserted.
+- **Reload tested:** Yes
+- **Undo tested:** No
+- **Sandbox discard tested:** No
+- **Sandbox commit tested:** No
+- **Teambuilder enforcement tested:** No
+- **Current gaps:** See B5 and final handoff for private delivery, Substitute, revision and undo suites.
 
 ### Ditto
 
@@ -4226,16 +4325,16 @@ These entries are explicit non-coverage records. Catalog presence, contract meta
 - **Teambuilder enforcement tested:** No
 - **Current gaps:** None within the settled inventory-transformation contract.
 
-## Missing Automated Coverage Before The Next Token Batch
+## Historical index gaps superseded by B7 certification
 
 - **Rage Candy Bar:** Owned target only; Undo.
 - **Embargo:** Declared gameplay result.
 - **Smokescreen:** Production browser lifecycle; Refresh and administrative undo.
-- **Haze Curse:** Refresh and duplicate completion.
+- **Haze:** Refresh and duplicate completion.
 - **Devolve:** Production browser lifecycle; Refresh and duplicate completion.
 
 ## Minimal Manual Browser Smoke
 
 1. In the full Live Referee with normal multiplayer identity, declare one current-slice Token and verify the prompted response owner, visible resolution announcement, and inventory/log result.
-2. At real Gym boundaries, verify the approved final Token-consumption and multi-Gym expiration rulings once those universal lifecycle decisions are settled.
+2. For new sources or concrete regressions, verify affected Gym boundaries using the settled rules and retained lifecycle evidence. Existing B7 acceptance does not require repeating this manual checklist.
 

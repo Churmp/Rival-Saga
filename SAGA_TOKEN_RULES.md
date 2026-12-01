@@ -3,6 +3,8 @@
 
 # Rival Saga Token Rules
 
+> **Token reconciliation notice — 2026-10-27:** The detailed current Notion Chapter 7 sources govern under Steven's latest direction. This file contains legacy mechanics that have not yet been rewritten (including Follow Me, Cold Wave, Restrict, and Safeguard). Consult the current-source section of [TOKEN_EFFECT_MATRIX.md](TOKEN_EFFECT_MATRIX.md); the historical text below must not override it. Updating the reconciliation does not certify the older runtime or silently migrate saved effects.
+
 This document is the current human-authored Saga design authority for Token timing and interaction semantics.
 
 Implementation files have separate responsibilities:
@@ -293,7 +295,7 @@ Approved broad timing:
 
 > At End of Action Phase, choose an eligible Pokemon encountered during that Action Phase and copy that encounter.
 
-Honey is an optional `endOfActionPhaseProcedure` trigger, not an `encounterResult` response. Live Referee gathers exact finalized Encounter-result records, shows each eligible result, and lets the eligible player choose one or Skip before Team Building. The procedure is non-respondable.
+Current Route-era timing supersedes the older boundary-only flow: Honey may resolve during the Action Phase against a Route encounter another player obtained that phase, and must finish before Actions end. It is not an encounter-result response. The website exposes the choice through Route Effects; an unused optional Honey does not itself prevent phase advancement.
 
 Honey creates one acquisition-ready copy with a fresh stable result identity. It preserves the finalized species, form, Battle Tier, level, and intrinsic rolled properties only. It does not copy ownership, acquired or terminal state, the original session identity, transfer state, reroll History, consumed modifiers, bonuses, Items, UI state, or stale references. The copy enters the normal acquisition flow and cannot recursively become a Honey source.
 
@@ -310,15 +312,15 @@ The delayed-effect record, production phase-return scheduler, deterministic Live
 
 ## Move Deleter
 
-Move Deleter uses ordinary Control Timing and selects one exact canonical move. That move is globally unavailable during the next Gym. Teambuilder selection, import/export, validation, and generated sets must reject the move while the restriction is active. The restriction expires after that next Gym and does not affect the declaration Gym.
+Move Deleter uses ordinary Control Timing and selects one exact canonical move. That move is globally unavailable for the rest of the current Gym. Affected legal sets may revise their moves in response. Teambuilder selection, import/export, validation, and generated sets must reject the move while the restriction is active. The restriction expires at the current Gym's end. Source: Notion 7.4 Curses, revision 2026-09-23T21:27:06.318Z.
 
 ## Restrict, Extra Ban, And Unban
 
-Restrict selects one canonical Pokemon species and creates a six-Gym global species restriction. Canonical normalization covers display casing, punctuation, symbols, and registered form aliases. Every authoritative team-legality surface enforces it, except that an active Rage Candy Bar grants immunity only to its exact roster instance. Restrict expires once at the start-of-Gym duration checkpoint.
+Restrict selects one canonical Pokemon species and creates a two-Gym global species restriction under current Notion Chapter 7. Canonical normalization covers display casing, punctuation, symbols, and registered form aliases. An active Rage Candy Bar grants immunity only to its exact roster instance. Restrict expires once at the start-of-Gym duration checkpoint. Server-authoritative interaction resolution remains under migration; this rule does not certify every runtime surface.
 
 Extra Ban selects one exact Active-roster anchor and creates an indefinite global species Ban. Substitute is checked only on that selected anchor. A valid Substitute there negates the entire Ban and creates current-phase repeat-Ban protection; a Substitute on another matching instance is neither inspected nor consumed.
 
-Unban selects one exact active Ban or Restrict record, removes only that record, and creates six-Gym Ban/Restrict protection for the canonical species. Ambiguous or stale status choices fail before consumption. Undo restores the selected record with its original expiration metadata and does not change unrelated restriction schedules.
+Unban selects one active species Ban, removes that Ban, and creates six-Gym re-Ban protection for the canonical species. It does not remove or prevent Restrict. This protection belongs specifically to Unban Token, not paid or other Unban methods. Ambiguous or stale status choices fail before consumption. Undo restores the selected record with its original expiration metadata and does not change unrelated restriction schedules.
 
 ## Clear Smog
 

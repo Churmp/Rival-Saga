@@ -1,0 +1,57 @@
+{
+  "captured": "2026-11-22",
+  "authority": "SOURCE SNAPSHOT; Notion and explicit user rulings govern gameplay.",
+  "sources": [
+    {
+      "id": "3cfee8471dea81149a35f5af08654a14",
+      "title": "12.3.1.1 Action Replay",
+      "text": "Here is the result of \"fetch\" for the Page with URL https://app.notion.com/p/3cfee8471dea81149a35f5af08654a14 as of 2026-09-20T13:15:54.446Z:\n<page url=\"https://app.notion.com/p/3cfee8471dea81149a35f5af08654a14\">\n<ancestor-path></ancestor-path>\n<properties>\n{\"title\":\"12.3.1.1 Action Replay\"}\n</properties>\n<iconMetadata>null</iconMetadata>\n<content>\n<callout icon=\"✅\" color=\"green_bg\">\n<b>Approved</b>\n</callout>\n\nResolve the standard Day Care/Breeder development package <b>3 times immediately</b>.\n\n- Total potential value: <b>+9 Levels and 3 learnable TMs</b>.\n- Distribution follows the normal development-package rules.\n</content>\n</page>",
+      "url": "https://app.notion.com/p/3cfee8471dea81149a35f5af08654a14?pvs=204",
+      "metadata": {
+        "type": "page"
+      },
+      "cover": null,
+      "icon": null,
+      "full_width": false,
+      "path": "Rival Saga Rulebook / 12. Victory Road / 12.3 Gates / 12.3.1 Training Gate",
+      "verification": {
+        "state": "unverified"
+      },
+      "page_last_edited_at": "2026-09-20T13:15:54.446Z"
+    },
+    {
+      "id": "3cfee8471dea81528e99ebb9f840f938",
+      "title": "12.3.1.2 Starter Pack",
+      "text": "Here is the result of \"fetch\" for the Page with URL https://app.notion.com/p/3cfee8471dea81528e99ebb9f840f938 as of 2026-09-20T13:15:57.119Z:\n<page url=\"https://app.notion.com/p/3cfee8471dea81528e99ebb9f840f938\">\n<ancestor-path></ancestor-path>\n<properties>\n{\"title\":\"12.3.1.2 Starter Pack\"}\n</properties>\n<iconMetadata>null</iconMetadata>\n<content>\n<callout icon=\"✅\" color=\"green_bg\">\n<b>Approved</b>\n</callout>\n\nGain:\n\n- <b>1 Badge</b>\n- <b>1 Extra Encounter</b>\n- <b>2 Rerolls</b>\n</content>\n</page>",
+      "url": "https://app.notion.com/p/3cfee8471dea81528e99ebb9f840f938?pvs=204",
+      "metadata": {
+        "type": "page"
+      },
+      "cover": null,
+      "icon": null,
+      "full_width": false,
+      "path": "Rival Saga Rulebook / 12. Victory Road / 12.3 Gates / 12.3.1 Training Gate",
+      "verification": {
+        "state": "unverified"
+      },
+      "page_last_edited_at": "2026-09-20T13:15:57.119Z"
+    },
+    {
+      "id": "3cfee8471dea81e19a7adfbfee3027e0",
+      "title": "12.3.1.3 Lake of Rage",
+      "text": "Here is the result of \"fetch\" for the Page with URL https://app.notion.com/p/3cfee8471dea81e19a7adfbfee3027e0 as of 2026-09-20T13:15:58.623Z:\n<page url=\"https://app.notion.com/p/3cfee8471dea81e19a7adfbfee3027e0\">\n<ancestor-path></ancestor-path>\n<properties>\n{\"title\":\"12.3.1.3 Lake of Rage\"}\n</properties>\n<iconMetadata>null</iconMetadata>\n<content>\n<callout icon=\"✅\" color=\"green_bg\">\n<b>Approved</b>\n</callout>\n\nGain <b>2 Rage Candy Bar effects</b>.\n</content>\n</page>",
+      "url": "https://app.notion.com/p/3cfee8471dea81e19a7adfbfee3027e0?pvs=204",
+      "metadata": {
+        "type": "page"
+      },
+      "cover": null,
+      "icon": null,
+      "full_width": false,
+      "path": "Rival Saga Rulebook / 12. Victory Road / 12.3 Gates / 12.3.1 Training Gate",
+      "verification": {
+        "state": "unverified"
+      },
+      "page_last_edited_at": "2026-09-20T13:15:58.623Z"
+    }
+  ]
+}

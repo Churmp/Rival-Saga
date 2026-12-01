@@ -52,6 +52,8 @@ Use plain JavaScript, HTML, and CSS. Follow existing patterns before adding new 
 
 ## Visual Design Rules
 
+Follow [Shared UI decisions](UI_DECISIONS.md) for trainer-first browsing, hidden internal IDs, scrolling, grid density and player-facing copy. Reuse shared components rather than re-deciding these conventions per destination.
+
 Rival Saga should feel like a polished competitive Pokemon league control center, not a default admin dashboard.
 
 - Favor layered, premium game-dashboard composition: depth, gradients, glow, iconography, texture, and occasional asymmetry.
@@ -64,7 +66,7 @@ Rival Saga should feel like a polished competitive Pokemon league control center
 
 ## Testing Guidelines
 
-No formal test framework is configured. Validate changes by:
+Tests use Node's built-in `node:test` runner. Validate changes in proportion to risk by:
 
 - running `node --check` on changed JS files,
 - running the relevant focused audits and Node test scripts,
@@ -75,6 +77,16 @@ No formal test framework is configured. Validate changes by:
 For gameplay changes, verify undo, logging, ledger/state persistence, and backend reload behavior when relevant.
 
 Contract declarations, resolver names, and passing infrastructure tests are not enough to label an effect complete. Record runtime truth in `IMPLEMENTATION_STATUS.md` and require an effect-specific end-to-end test before using `verifiedComplete`.
+
+## Bounded Development Workflow
+
+- Start with the current batch and acceptance checklist in [Token migration plan](TOKEN_MIGRATION_PLAN.md), not the full chronological work history. Reuse this batch/checklist approach for other systems.
+- Complete a mechanic or closely related family through implementation and its agreed verification. Do not stop after every helper or additional test; stop at meaningful checkpoints, blockers, or required user decisions.
+- Run changed-case tests during edits, relevant integration tests at batch completion, and broader regression when shared infrastructure changes or a major milestone is reached.
+- Do not rerun unchanged successful tests or audits without a stated reason. Run documentation audits for documentation changes and contract audits for catalog/contract/matrix changes or final acceptance.
+- Preserve authorization, resource integrity, persistence/reload, retry and undo coverage. Shared guarantees may be referenced, but each effect still needs its own end-to-end evidence.
+- Keep current status, evidence, dependencies and the next action concise. Update a batch record rather than appending a progress essay for every small test. Prior results are invalidated by relevant code, rule, fixture or environment changes, not merely by a new chat turn.
+- Escalate testing for shared authority, normalization, private delivery, lifecycle or undo changes. New speculative combinations go to a backlog unless they expose a current-rule violation, data/security risk or an agreed acceptance failure.
 
 ## Commit & Pull Request Guidelines
 
@@ -87,4 +99,14 @@ Pull requests should include a short summary, changed systems, validation perfor
 
 ## Agent-Specific Instructions
 
+Before implementing a new Class, Perk, Event or reward mechanic, look for existing behavior by function, not just effect name. Consult ARCHITECTURE.md for reusable resolution, owner-choice, protection, lifecycle and undo boundaries. Reuse compatible contracts while keeping each source's gameplay rules explicit; similar behavior does not imply identical timing, scope or exceptions. Do not broaden a bounded checkpoint into a speculative shared-system refactor.
+
 Do not overwrite user/runtime data in `data/` unless the task explicitly involves backend save cleanup. Keep scope tight: avoid unrelated rewrites of Battle Phase, Shop, themes, or game rules while fixing focused bugs.
+
+## Performance guardrails
+
+Use [Performance plan](PERFORMANCE_PLAN.md) for the retained baseline and milestone checks. Prefer small authoritative updates and reuse existing rollback/cache contracts; do not add unconditional full-state requests or history copies to routine interactions. Preserve durable saves, private delivery and undo. Run performance measurements at relevant integration milestones or demonstrated regressions, not after every unrelated change. Current responsiveness is user-accepted for continuing B5.3; the lower engineering target is not a feature-work gate.
+
+## Current checkpoint cadence
+
+Complete two closely related bounded checkpoints together when practical, preserving each acceptance checklist and prior evidence. Default multi-target shortfalls to as many legal targets as possible under RULEBOOK.md; do not repeatedly ask the same shortfall question. Ask only for genuinely distinct unresolved rules.

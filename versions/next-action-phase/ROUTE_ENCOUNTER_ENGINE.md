@@ -103,8 +103,8 @@ Regional Variance implementation:
 - ordinary residents carry `regionalIdentity` derived from PokeAPI species generation metadata, with Alola/Galar/Paldea regional-form keys mapped to their form region;
 - Hisui-form identity is reported as unresolved because Hisui is not one of the approved Series regions in the current rules handoff;
 - `implementation/route-regional-variance.js` owns the recovered active weighting config and helper API;
-- the weighting model is a two-pool blend for each legal Battle Tier pool after same-Route duplicates are removed: every candidate receives universal-pool weight `0.5`; each featured/current-generation candidate also receives featured-pool bonus `0.5 * (legalCandidateCount / featuredCandidateCount)`;
-- this makes the dedicated featured pool equal to approximately 50% of fresh available selection weight while preserving featured-generation Pokemon inside the universal legal pool;
+- the weighting model is a two-pool blend for each legal Battle Tier pool after same-Route duplicates are removed: every candidate receives universal-pool weight `0.35`; each featured/current-generation candidate also receives featured-pool bonus `0.65 * (legalCandidateCount / featuredCandidateCount)`;
+- this makes the dedicated featured pool equal to 65% of fresh available selection weight while preserving featured-generation Pokemon inside the universal legal pool;
 - cross-Route repeat suppression multiplies any previously placed species by `0.25 ** priorPlacementCount`, so one prior placement is x0.25, two prior placements are x0.0625, and there is no hard cross-Route repeat cap;
 - generated route `generation` metadata records the Series region, Regional Variance rules id/status, and that Premium Residents are not governed by the modifier;
 - the audit simulates each supported Series region and reports featured-region composition, same-tier unbiased baseline, elevation over baseline, by-region composition, unresolved identity records, tier counts, duplicate checks, and structural failures.
@@ -174,7 +174,7 @@ Routes 3-9 also roll hidden Route Quality:
 | Strong | 20% | +1 |
 | Loaded | 5% | +2 |
 
-Quality shifts along the approved Route 3-9 base curves and clamps at the ends. For example, Route 6 with Weak quality uses the Route 5 curve, and Route 8 with Loaded quality uses the Route 9 curve.
+Quality is assigned only to Routes 3–9, shifts their effective curve, and clamps to 1–9. Each ordinary resident then independently selects that effective curve (70%), one below/above (10% each), or two below/above (5% each), also clamped to 1–9. Routes 1–2 skip both steps. New generation targets 24 total residents (22 ordinary plus 2 Premium); saved populations keep their original size. For example, Route 6 with Weak quality uses the Route 5 curve, and Route 8 with Loaded quality uses the Route 9 curve.
 
 Exact duplicate species are not allowed inside one Route. Species may repeat across different Routes, but repeated species are downweighted during later Route generation by `0.25 ** priorPlacementCount` rather than globally banned.
 

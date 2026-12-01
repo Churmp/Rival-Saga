@@ -1,0 +1,64 @@
+# Responsiveness implementation checkpoints
+
+Performance optimization is parked after the user accepted current responsiveness and authorized returning to B5.3. The engineering latency target below remains aspirational, not certified. Preserve authoritative validation, exact-once resource changes, durable acknowledgements, private delivery, complete history and undo. Existing migration evidence is retained unless a change invalidates it.
+
+## Guardrail checkpoint — complete
+
+User accepted current play responsiveness and authorized resuming B5.3 after this bounded checkpoint. Preserve previous passing evidence. No new optimization or broad regression run was needed.
+
+- Repeatable measurement: `npm run test:referee-performance -- data/games/beta8.json`. The source is read-only; browser Use, draft and confirmation and real Pass/save measurements run on isolated copies. Use `--help` for scope. Existing transport assertions guard against full-state Use fetches, oversized confirmation delivery, lost history/undo and failed journal reconstruction.
+- Focused invariants: `npm run test:referee-performance-contracts` covers update matching, recovery journals, archive integrity and Pass/undo. Run when these shared contracts change, not on every unrelated Token edit.
+- Retained native-history baseline: Use 682 ms; explicit draft 393 ms (includes queued work); confirmation 395 ms, with 379 ms in its request. Four cache writes total 13.4 ms. Pass resolver previously ~199 ms and incremental save ~58 ms are separately measured components, not end-to-end Pass latency. Evidence: artifacts/cache-journal-reload.log and earlier performance checkpoint records. No p95 acceptance claimed.
+- New Token paths reuse small authoritative command updates where available, private rollback archives, and bounded cache updates. Avoid adding unconditional state fetches, history copies, repeated normalization or full cache writes to routine clicks. New migrations must preserve durable confirmation, authorization, exact-once consumption, reload/retry and dependency-aware undo.
+- Check at integration milestones, changes to shared persistence/delivery/undo, materially larger saves, or reported slow clicks. Investigate a repeatable increase of both >25% and >100 ms against the same fixture/environment, or a new full-state round trip/oversized response. A single noisy timing sample is not a failure.
+- Remaining server history traversal, broader response/resolution deltas and multi-seat delivery are backlog items. Reopen only for a demonstrated regression or explicitly scheduled performance work; do not block B5.3 on the 250 ms target.
+
+## Acceptance targets
+
+Proposed engineering budgets on the supported local setup, measured with a Beta8-sized isolated copy:
+
+- Visible click/selection feedback within 100 ms; never show unconfirmed success.
+- Routine command click-to-authoritative visible result: p95 at or below 250 ms across at least 30 samples per representative action. Record median, p95 and worst sample, cold and warm conditions separately.
+- Routine commands do not require full-game downloads or rebuilds. Initial load, reconnection and stale-version recovery are separate measurements, not hidden exclusions from routine latency.
+- Include Pass, declaration/confirmation, response, final resolution and one ordinary Action Phase purchase. Report multi-step chain completion separately.
+- No acceptance based solely on compression ratio or tiny fixtures. Preserve authorization, private information, retries, crash/restart recovery, history and dependency-aware undo.
+
+These are targets, not currently achieved guarantees. Network-hosted deployment needs separate measurements.
+
+## P1 — Small authoritative command updates
+
+First slice implemented: No Response returns a version-bound interaction/log update. Apply only against a clean matching client version and independent save baseline. Unexpected state changes, stale state or duplicate requests fall back to full reconciliation. Existing privacy projections still apply. No gameplay authority moves to the client.
+
+Verified: browser confirms no full-state GET for the first Pass; automatic completion, Smokescreen, HTTP authorization/retries/undo and stale/dirty client fallback tests pass. This slice does not remove full server save encoding, synchronous browser cache encoding, full page rendering or other clients' refreshes. P1 overall remains open.
+
+Live Referee Use transport checkpoint (2026-11-17): removed unconditional claim prefetch, negotiated compact declaration responses, eliminated duplicate client decoding and direct-encoded the privacy-filtered response. Large-history isolated claim-to-render ~951 ms remains above target. Next priority is small version-bound claim/draft/confirm results; preserve concurrent-change and read/write-settlement recovery.
+
+Changed-record checkpoint (2026-11-17): claim/draft/confirm now negotiate version-bound changes; complete state is retained for recovery and privacy-scope changes. Native-history isolated samples: Use 786 ms, draft 628 ms, confirmation 2,152 ms. Claim/draft logical payloads ~3 KB; confirmation remains large because its new legacy rollback embeds previous events. Exact unchanged activity mirrors skip redundant deep copies. See latest implementation status for evidence and correction to the earlier synthetic-history benchmark. P1 latency acceptance remains open. Next: preserve declaration rollback by reference rather than copying history into each new event, then reduce remaining client normalization/cache work.
+
+Remaining: extend the proven update contract to responses, resolution and action commands without per-mechanic ad hoc synchronization. Preserve exact privacy scope and explicit fallback. Track the version of applied state separately from mere acknowledgements where needed.
+
+Confirmation archive checkpoint (2026-11-17): supported server-root confirmations now keep complete historical rollback rows in a private durable archive and send a reference plus the other existing rollback fields. Native-history confirmation sample fell from 2,152 ms to 552 ms; logical response ~20.15 MB to ~42 KB. Recovery/undo, privacy, retry and interrupted-commit checks pass. Existing snapshots remain readable; no archive pruning. The previous declaration rollback bottleneck is reduced, but initial capture, history scans and browser normalization/cache still prevent latency acceptance. B5.3 remains paused.
+
+## P2 — Durable storage without rewriting old history
+
+Storage-write checkpoint implemented and verified (2026-11-17): large games use immutable content-addressed chunks and atomic manifests. Full history/undo preserved; Beta8 migrated with a rollback backup and full equality. Actual Pass save preparation/write ~1,211 → 530 ms, but its resolver/undo capture remains ~1,176 ms; live full-state reads remain ~1.1 seconds. This is not latency acceptance.
+
+Pass cloning/undo checkpoint (2026-11-17): actual large-copy Pass resolver/capture reduced from ~1,176 to ~199 ms, with a compact new undo record and full legacy compatibility. Save step ~351 ms remains above the complete-interaction budget by itself. Other resolvers and full-state reconstruction are unchanged.
+
+Deferred-loading checkpoint (2026-11-17): same-file/same-manifest untouched section references bypass reconstruction and comparison. Actual isolated Pass save ~58 ms; live warm state requests ~692–728 ms versus ~1,152–1,161 ms immediately before deployment. Full-state delivery and most other command handlers remain above budget. Full server/integrity/undo/browser checks passed; end-to-end acceptance remains open.
+
+Remaining P2 priority: eliminate repeated whole-history cloning, undo capture and unchanged-record comparisons; separate immutable historical data from frequently updated state behind the existing storage boundary. Select a bounded durable transaction/journal design before changing persistence. Acknowledge only after durable commit; checkpoint outside routine command work. Do not solve latency by deleting history, trusting client changes, or deferring an acknowledged write unsafely.
+
+Acceptance: ordinary command writes scale with changed data, not total accumulated history. Existing saves migrate with full logical equality and rollback backup. Verify restart, interrupted commit, duplicate delivery and old/new undo. Avoid broad resolver rewrites; document any required exceptions.
+
+## P3 — Incremental browser and multi-seat synchronization
+
+Browser recovery journal slice (2026-11-17): accepted claim/draft/confirm deltas synchronously update a bounded local journal over a full lossless cache base. Exact reload reconstruction, interrupted writes, identity isolation and full-checkpoint fallback verified. Native-history cache processing fell from 364 to 13.4 ms over four writes. Latest confirmation sample 395 ms, including 379 ms in the request; Use remains 682 ms. Next priority is measured server history traversal/reconstruction. Normalization measured only ~5 ms and is unchanged. Overall latency and multi-seat incremental delivery acceptance remain open.
+
+Apply authoritative changes to affected views and a durable recovery cache without rebuilding unchanged history. Share the update contract with other seats; stale/gapped delivery triggers controlled recovery. Preserve local unsaved drafts and account/game isolation. No optimistic resource mutation or private cross-seat cache reuse.
+
+Acceptance: targeted render counts and network assertions; refresh/reconnect restores exactly the committed result; no repeated updates or stale rollback.
+
+## P4 — Measured acceptance
+
+Run the representative large-save latency scenarios and affected reliability suites. Record all budgets, failures and remaining slow paths. Resume feature migration only when routine interactions meet the agreed responsiveness requirement; implementation completion alone is insufficient.

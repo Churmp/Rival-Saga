@@ -1,0 +1,8 @@
+# Integrated volcanic preview
+
+Preview only; runtime selections remain unchanged. Created using the built-in image editing tool from `volcanic-obsidian-v2.png`.
+
+Asset: [volcanic-integrated-preview.png](volcanic-integrated-preview.png)
+
+Prompt: Use case: precise-object-edit. Refine this transparent volcanic trainer-card ornamental frame as ONE polished design, not variants. Preserve exact canvas aspect ratio and positions/sizes of all transparent openings: large raised name/title opening, circular central portrait, three stat rows on each side, two lower panels. Keep slender edges and maximum scenery visibility. Art direction: make the volcano an integral part of the frame rather than a tiny pasted-on cone. The top central crater should grow naturally from continuous layered basalt ridges sweeping into both shoulders; lava from its crater flows along those ridges into the frame's molten veins. Maintain name clearance underneath and no clipping above. Add richer material-specific color: charcoal basalt with deep aubergine/plum cooled-rock shadows, weathered copper and antique bronze rim accents, glowing crimson-to-orange lava with golden-yellow hot cores, restrained blue-green mineral deposits in a few cool crevices (small accents, not all-over teal). Distinct materials, varied local colors, sophisticated contrast, not a uniform two-color recolor. Organic volcanic geological texture and molten flow instead of repeated diamond jewel motifs. No large gemstone centerpiece. Keep thin ornate premium illustrated game aesthetic, not bulky rock blocks. No text, portrait, background or filled panels. True alpha transparency in every opening and exterior. No ornament hanging into portrait or text spaces. Only this one frame.
+
