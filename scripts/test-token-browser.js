@@ -1047,7 +1047,7 @@ test('[M3.1-MODIFIERS] production resource grants apply, reload and causally und
   const gameId=await navigateProduction(fixture,marker);await enableFixtureHost(gameId);
   await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('host')");
   for(const id of ['encounter-grant','reroll-grant','token-drop']) {
-    assert.equal(await evaluate(`Boolean(document.querySelector('[data-gym-modifier=apply][data-modifier-id="${id}"]'))`),true);
+    assert.equal(await evaluate(`Boolean(document.querySelector('[data-gym-modifier=apply][data-modifier-id="${id}"]'))`),true,`missing ${id}`);
     await evaluate(`document.querySelector('[data-gym-modifier=apply][data-modifier-id="${id}"]').click()`);
     await waitUntil(`state.modifierInstances?.some(row=>row.modifierId==='${id}'&&row.status==='resolved')&&!gymOpeningBusy`,30000);
   }
@@ -1116,12 +1116,14 @@ test('[M4.1-M4.3-MODIFIERS] production economy modifiers apply, reload and remai
 
 test('[M5.1-M5.2-MODIFIERS] production facility modifiers apply, reload and remain compact',async()=>{
   const errorStart=browserErrors.length,marker='m51-facility-modifiers';
+  await cdp.send('Network.clearBrowserCache');
   const fixture={...controlStateFixture(marker),perkSystem:{},gym:2,currentPhase:'start',phaseState:{'Kanto:G2':{currentPhase:'start',flowState:'preGym'}}};
   const gameId=await navigateProduction(fixture,marker);await enableFixtureHost(gameId);
   await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('host')");
   const ids=['move-research-grant','ability-research-grant','frontier-vip','department-store-vip','center-subsidy','ranger-mobilization'];
+  await waitUntil("Boolean(document.querySelector('[data-gym-modifier=apply][data-modifier-id=move-research-grant]'))",30000);
   for(const id of ids){
-    assert.equal(await evaluate(`Boolean(document.querySelector('[data-gym-modifier=apply][data-modifier-id="${id}"]'))`),true);
+    assert.equal(await evaluate(`Boolean(document.querySelector('[data-gym-modifier=apply][data-modifier-id="${id}"]'))`),true,`missing ${id}`);
     await evaluate(`document.querySelector('[data-gym-modifier=apply][data-modifier-id="${id}"]').click()`);
     await waitUntil(`state.modifierInstances?.some(row=>row.modifierId==='${id}'&&row.status==='active')&&!gymOpeningBusy`,30000);
   }

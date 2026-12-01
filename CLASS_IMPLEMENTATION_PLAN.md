@@ -4,6 +4,14 @@
 
 # Trainer Class implementation
 
+## Current bounded checkpoint — usable pre-Gym Class window
+
+The host can open Class preparation from Live Referee during Gym Start, after combined opening procedures when present. The production /class-window command serially resolves initial assignments, required nine-Gym replacements and optional Gym 1/Gym 5 free rerolls through the existing owner-controlled wheels. Painter locks prevent free rerolls but never prevent keeping the Class. Normal gameplay writes pause while the window is active.
+
+Class Age is committed once when leaving Gym Start, not when clicking Keep or completing a wheel. After a room adopts the Class window, every later Gym must complete its own window before normal play. Existing rooms are not silently opted in or assigned invented dates: missing acquisition history blocks opening with an explicit recovery message. The combined automatic Modifier/Event opening remains Demo QA only; this Class window does not bypass or enable those unrelated sources.
+
+Evidence: 101 focused Class/window/lifetime/undo checks; the Gym-opening HTTP suite (nine checks), including initial assignment, account denial, repeated start, phase-bypass rejection and persisted age advancement; one isolated browser component check with visual review. Runtime saves untouched. Next: explicit recovery workflow for older Class histories and source-window decision undo review; ongoing Class abilities remain separate.
+
 ## Current bounded checkpoint — Class lifetime handoff
 
 Acquisition work is complete for the 38 audited Class paths on Rebrand/Class Change and Promotion (18 reward bundles, 20 no-reward completions). Ongoing abilities remain separately unfinished.

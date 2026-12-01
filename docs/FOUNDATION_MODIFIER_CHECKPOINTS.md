@@ -7,7 +7,7 @@ Reviewed 2026-11-20. All **148** live Modifier entries from [Chapter 11](https:/
 
 ## Current checkpoint and execution order
 
-Foundations **F1, F2, E1, F3 and F4.3 are accepted**. **M3.1–M4.3 are accepted 2026-12-01** for controlled QA; natural weighted generation remains disabled. The next bounded pair is **M5.1 + M5.2**. Do not turn incomplete handlers into a reduced live pool.
+Foundations **F1, F2, E1, F3 and F4.3 are accepted**. **M3.1–M5.2 are accepted 2026-12-01** for controlled QA; natural weighted generation remains disabled. The next bounded pair is **M5.3 + M5.4**. Do not turn incomplete handlers into a reduced live pool.
 
 | Order | Checkpoints | Stop condition |
 |---|---|---|
@@ -15,17 +15,19 @@ Foundations **F1, F2, E1, F3 and F4.3 are accepted**. **M3.1–M4.3 are accepted
 | 2 | M3.2 + M3.3 | Accepted: saved TM/pool RNG, temporary Badge enforcement/expiry, shared rental pool with authenticated choices, compatible-move tutoring, payout correction and production browser flow. |
 | 3 | M4.1 + M4.2 | Accepted: authoritative payout evidence, post-service flat Action pricing, exact-once Curse Bounty, payout expiry/correction and production browser flow. |
 | 4 | M4.3 | Accepted: post-protection Curse success detection, multi-recipient exact-once awards, Referee undo, payout lifecycle and production browser flow. |
-| 5 | M5.1–M5.5 | Existing facility commands only; verify service caps, payment ordering, expiry and reload. |
-| 6 | M6.1–M6.3 | Action availability and visit budgets; verify current legal choices and phase recovery. |
-| 7 | M7.1–M7.12 | Route/acquisition families in listed order, pairing adjacent simple rows only. Preserve hidden residents and saved RNG. |
-| 8 | M8.1–M8.5 | Token, Curse, transaction and roster interactions through accepted source contracts. |
-| 9 | M9.1–M9.15 | Team legality/overlays in listed order; each row needs Team Lock plus import/export/effective-set evidence. |
-| 10 | M10.1–M10.12 | Begin only with F5 battle-structure authority; keep private Party/Lineup decisions private. |
-| 11 | M11.1 | Torment only after an agreed enforceable battle surface exists. |
-| 12 | M12.1–M12.4 | Begin after shared Class lifecycle, copy and suppression authority. |
-| 13 | M13.1–M13.5 | Begin after production VR entitlement/Gate-choice contracts. |
-| 14 | M14.1–M14.5 | Finish orchestration/carryover effects against complete compatible consumers. |
-| 15 | M15, then M16 | Roulette integration, then full 148-entry reconciliation and natural rollout acceptance. |
+| 5 | M5.1 + M5.2 | Accepted: Frontier guarantees/VIP, Store rate/cap, Center allowance/base price, Ranger free service, causal undo and payout lifecycle. |
+| 6 | M5.3 + M5.4 | Game Corner and remaining visit/reward facility effects with explicit ordering. |
+| 7 | M5.5 | Research/training facility effects. Stop before Action availability. |
+| 8 | M6.1–M6.3 | Action availability and visit budgets; verify current legal choices and phase recovery. |
+| 9 | M7.1–M7.12 | Route/acquisition families in listed order, pairing adjacent simple rows only. Preserve hidden residents and saved RNG. |
+| 10 | M8.1–M8.5 | Token, Curse, transaction and roster interactions through accepted source contracts. |
+| 11 | M9.1–M9.15 | Team legality/overlays in listed order; each row needs Team Lock plus import/export/effective-set evidence. |
+| 12 | M10.1–M10.12 | Begin only with F5 battle-structure authority; keep private Party/Lineup decisions private. |
+| 13 | M11.1 | Torment only after an agreed enforceable battle surface exists. |
+| 14 | M12.1–M12.4 | Begin after shared Class lifecycle, copy and suppression authority. |
+| 15 | M13.1–M13.5 | Begin after production VR entitlement/Gate-choice contracts. |
+| 16 | M14.1–M14.5 | Finish orchestration/carryover effects against complete compatible consumers. |
+| 17 | M15, then M16 | Roulette integration, then full 148-entry reconciliation and natural rollout acceptance. |
 
 Every effect checkpoint must prove source authorization, legal parameters, exact-once persistence/reload, lifecycle/expiry where applicable, causal undo, public/private delivery, real consumer enforcement and one production browser path. Passing catalog/handler declarations alone is not acceptance.
 
@@ -40,8 +42,8 @@ See [dependency review](../FOUNDATION_DEPENDENCY_REVIEW.md) for ordering, shared
 | M4.1 ✅ | Prize Money; Hazard Pay; Cost of Living | Accepted controlled QA. Saved flat/load payout breakdowns, canonical Modifier Load and shared positive Action-location cash-price adjustment. [Evidence](../GYM_MODIFIER_M41_M42_STATUS.md). |
 | M4.2 ✅ | Sale Week; Knockout Bonus; Curse Bounty | Accepted controlled QA. $0-clamped Action pricing, battle-record KO evidence, first player-controlled Center cleanse bounty, exact-once persistence and causal undo. [Evidence](../GYM_MODIFIER_M41_M42_STATUS.md). |
 | M4.3 ✅ | Curse Insurance | Accepted controlled QA. Post-protection successful-Curse detection, exact affected-Trainer awards, money history, Referee causal undo and payout correction. [Evidence](../GYM_MODIFIER_M43_STATUS.md). |
-| M5.1 | Move Research Grant; Ability Research Grant; Frontier VIP | Facility services: Existing location commands and price ordering. Apply, enforce, expire and reverse each effect through its real player path. |
-| M5.2 | Department Store VIP; Center Subsidy; Ranger Mobilization | Facility services: Existing location commands and price ordering. Apply, enforce, expire and reverse each effect through its real player path. |
+| M5.1 ✅ | Move Research Grant; Ability Research Grant; Frontier VIP | Accepted controlled QA. Composed saved offer guarantees, four-offer reveal, +$1,000 credit, replay and causal undo. [Evidence](../GYM_MODIFIER_M51_M52_STATUS.md). |
+| M5.2 ✅ | Department Store VIP; Center Subsidy; Ranger Mobilization | Accepted controlled QA. Normal Store rate/cap, Center allowance/base price and first free Ranger service through authoritative sessions. [Evidence](../GYM_MODIFIER_M51_M52_STATUS.md). |
 | M5.3 | Casino Night; High Stakes; Loyalty Program | Facility services: Existing location commands and price ordering. Apply, enforce, expire and reverse each effect through its real player path. |
 | M5.4 | City Pass; Rescue Week; Seller's Market | Facility services: Existing location commands and price ordering. Apply, enforce, expire and reverse each effect through its real player path. |
 | M5.5 | Research Breakthrough; Intensive Training; Dark Moon | Facility services: Existing location commands and price ordering. Apply, enforce, expire and reverse each effect through its real player path. |

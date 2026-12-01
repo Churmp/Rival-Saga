@@ -25,7 +25,7 @@ Passing declarations, helper tests or controlled QA alone do not make a system a
 | --- | --- | --- | --- | --- |
 | Repository/release baseline | **In progress** | Runtime data is ignored; private recovery snapshot exists; focused audits pass | Reviewable source commits, current matrix, clean reproducible checkout and disposable fixture | Complete this baseline and record validation/commit boundaries |
 | Accounts, rooms and persistence | **Partial** | Login, room ownership, seat authority, private projections, retry/version handling and segmented saves have focused evidence | Final five-account reconnect/privacy sweep; remove remaining broad shared-save aliases | Close remaining authoritative writer gaps with their owning systems |
-| Opening and phase coordinator | **Partial** | F1, F2, E1, F3 and F4.3 foundations accepted | One ordered production loop for opening work, Actions, teams, battles, payout, Victory Road, Shop, cleanup and Series/Saga transition | Reconcile current phase acceptance against the alpha loop |
+| Opening and phase coordinator | **Partial** | F1, F2, E1, F3 and F4.3 foundations accepted; production Pre-Gym Class window covers initial assignments, due replacements, Gym 1/5 rerolls and age entry | One ordered production loop for Modifier/Event work, Actions, teams, battles, payout, Victory Road, Shop, cleanup and Series/Saga transition | Reconcile current phase acceptance against the alpha loop |
 | Action Phase shared authority | **Partial** | Destination commands, Action accounting, pending-work gates and core undo paths exist | Close money/inventory/status/ownership snapshot bypasses and complete combined multiplayer acceptance | Follow ACTION_PHASE_CHECKLIST.md current unchecked items |
 | Routes / Legacy Access | **Partial** | Core exploration, acquisition, Route Tokens and Legacy services are implemented | Final combined browser/private-delivery pass and shared-writer closure | Resolve retained combined Legacy regression and final QA |
 | Battle Frontier | **Partial** | Main visit, Battle Ready, offers, research and permanent development are implemented | Verify every offer and downstream Player Sheet/Teambuilder consumer | Final production browser pass |
@@ -41,24 +41,24 @@ Passing declarations, helper tests or controlled QA alone do not make a system a
 | Ordinary Tokens | **Accepted for current sources** | Fifty current-source Tokens passed B7.4 aggregate certification; future-source obligations are recorded | Re-run only integrations affected by unfinished Classes, Perks, Events, Modifiers and Victory Road | Preserve TOKEN_IMPLEMENTATION_FINAL_HANDOFF.md obligations |
 | Victory Road: Training, Discovery, Mastery, Token, City, Sanctuary, Control, Roster, Format | **Accepted by Gate** | Individual and combined Gate certifications recorded | Retain evidence while unfinished Gates are completed | No restart unless shared code invalidates evidence |
 | Victory Road: Identity | **Partial / disabled** | Promotion, Perk offer/Ascension, Perk Rebrand and Loadout Reroll accepted | Classy, Dual Citizenship, Class Shuffle, Identity Crisis and combined certification | Shared Class ability-access boundary |
-| Victory Road: Risk | **Partial / disabled** | Risk.1-.3 accepted; Mortgage current-source integration verified | Mortgage dependency closure, All In, Tax Season, Advance Payment and combined certification | Resolve All In rulings, then V4-risk.5 |
+| Victory Road: Risk | **Partial / disabled** | Risk.1-.3 accepted; Mortgage current-source integration verified; All In kernel/lifecycle is in progress | Mortgage dependency closure, complete All In consequences, Tax Season, Advance Payment and combined certification | Finish V4-risk.5 consequence integration |
 | Victory Road: Chaos | **Partial / disabled** | Pandaemonium production resolver and Roster binding accepted | Every remaining Chaos result and combined natural-generation certification | Complete named outcomes through owning systems |
 | Trainer Class acquisition | **Accepted for audited acquisition inventory** | All 38 audited Classes have an implemented acquisition result: 18 reward bundles and 20 no-reward completions | Retain source-bound choice, retry and undo evidence while lifecycle/abilities are added | Shared Class lifetime and exact loss cleanup |
-| Trainer Class lifecycle and abilities | **Partial** | Selected acquisition cleanup and locks exist | Initial assignment, nine-Gym lifetime, Gym 1/5 rerolls, copied access, suppression and every ongoing ability | Implement shared lifecycle before broad abilities |
+| Trainer Class lifecycle and abilities | **Partial** | Initial assignment, due replacement, Gym 1/5 free rerolls, source-bound owner wheels and server-owned age entry have focused production evidence | Legacy recovery, entry-decision undo review, copied access, suppression, exact loss cleanup and every ongoing ability | Close recovery/undo boundaries, then broad abilities |
 | Perk acquisition/loadout | **Partial** | Offers, global uniqueness, claims, replacement, Ascension and loadout rerolls exist | Certify all ordinary Perk abilities and their phase consumers | Inventory current Perk ability gaps by trigger family |
-| Gym Modifiers | **Partial / natural generation disabled** | F1 plus M3.1-M3.3 and M4.1-M4.2 accepted in controlled QA | Complete all 148 catalog entries, orchestration and M16 natural rollout | M4.3 Curse Insurance |
+| Gym Modifiers | **Partial / natural generation disabled** | F1 plus M3.1-M3.3, M4.1-M4.3 and M5.1-M5.2 accepted in controlled QA | Complete all 148 catalog entries, orchestration and M16 natural rollout | M5.3 + M5.4 |
 | Events | **Partial / natural evaluation disabled** | Fifteen-entry catalog, Pressure engine and scheduling foundation accepted | Implement E2-E16 procedures and natural opening integration | First bounded Event procedure pair after its dependencies |
 | Performance | **Partial** | Storage/transport improvements and retained baseline exist | Meet PERFORMANCE_PLAN.md release measurements for routine interactions and large saves | Resume B5.3 only at relevant integration milestone |
 | Alpha acceptance | **Not started** | Many subsystem browser scenarios exist | One complete five-Trainer plus spectator campaign covering ordinary generation, reloads, corrections, privacy and Saga completion | Begin only after all live pools are resolvable |
 
 ## Release-baseline checklist
 
-- [ ] Current source is split into reviewable baseline commits.
+- [x] Current source is split into reviewable baseline commits.
 - [x] Obsolete chronological statements are explicitly retained as history and subordinated to this matrix.
 - [x] One current alpha matrix exists.
 - [ ] A clean checkout reproduces syntax, documentation, Token-contract and fixture checks.
-- [ ] The disposable five-account alpha fixture starts without reading or writing `data/`.
-- [ ] The baseline commit IDs and exact validation results are recorded below.
+- [x] The disposable five-account alpha fixture starts without reading or writing `data/`.
+- [x] The baseline commit IDs and exact validation results are recorded below.
 
 ## Validation record
 
@@ -66,13 +66,27 @@ Complete this table when the baseline commits exist. Do not copy historical resu
 
 | Check | Baseline result |
 | --- | --- |
-| Clean checkout / install | Pending |
-| `node --check app.js` and `server.js` | Pending baseline commit |
-| `npm.cmd run audit:docs` | Pending baseline commit |
-| `npm.cmd run audit:token-contract` | Pending baseline commit |
-| `npm.cmd run test:token-sandbox` | Pending baseline commit |
-| `npm.cmd run test:alpha-fixture` | Pending implementation |
-| Disposable server smoke | Pending implementation |
+| Clean checkout / install | Pending final clean-checkout verification |
+| `node --check app.js` and `server.js` | Passed 2026-12-01 |
+| `npm.cmd run audit:docs` | Passed: 126 Markdown files, 16 authority banners |
+| `npm.cmd run audit:token-contract` | Passed: 50 current-source Tokens, 52 reconciled legacy definitions |
+| `npm.cmd run test:token-sandbox` | Passed: 26/26 |
+| `npm.cmd run test:alpha-fixture` | Passed: 3/3 |
+| Newly landed Class/Modifier/Risk focused checks | Passed: 21/21 |
+| Disposable server smoke | Passed on port 4174 with five fixture members and isolated temporary data |
+
+Baseline commits through static assets:
+
+- `483b670` — exclude local browser profiles.
+- `73c0014` — documentation and source-evidence baseline.
+- `3f804db` — Action, Battle and Team services.
+- `4bee35f` — Token and Referee services.
+- `501f110` — identity, Modifier, Event and Victory Road services.
+- `914a408` — integrated client/server runtime.
+- `b244158` — automated verification and disposable fixture.
+- `a40e10d` — trainer presentation assets.
+
+The final baseline reference is the annotated Git tag `alpha-baseline-2026-12-01`, created after clean-checkout verification.
 
 ## Evidence routing
 
