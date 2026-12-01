@@ -19,6 +19,7 @@ function start(game, playerId, now) {
   // Undo refunds the decision rather than leaving a stale reservation blocking play.
   beforeGym.destinationCommit = null;
   const player = state.players.find(p => p.id === playerId);
+  const mobilization=require('./modifier-facilities').rangerRules(state);
   const visitId = randomUUID(), actionVisitId = randomUUID(), operationId = `action-operation-${actionVisitId}`;
   const action = { id: actionVisitId, playerId, locationId: "ranger-base", locationName: "Ranger",
     serviceId: "ranger-base-visit", serviceLabel: "Visit Ranger", actionCost: 1, series: state.series, gym: Number(state.gym),
@@ -31,7 +32,8 @@ function start(game, playerId, now) {
   accepted.status = timing.DESTINATION_STATES.RESOLVING; accepted.operationId = operationId;
   const visit = {id:visitId,actionVisitId,playerId,series:state.series,gym:Number(state.gym),locationId:'ranger-base',status:'active',createdAt:now,serverOwned:true,
     ...(vending.cityUpgrade(state,playerId,'ranger-base')?{cityGrantId:vending.cityUpgrade(state,playerId,'ranger-base').id}:{}),
-    purchases:[],results:[],permits:[],rangerContract:vending.upgradeActive(state,playerId,'ranger-base'),battleReport:{status:'available-at-preview'}};
+    purchases:[],results:[],permits:[],rangerContract:vending.upgradeActive(state,playerId,'ranger-base'),rangerMobilization:mobilization.active,
+    modifierInstanceId:mobilization.modifierId,freeFieldServiceUsed:false,battleReport:{status:'available-at-preview'}};
   (state.actionServiceSessions ||= []).unshift(visit);
   const id = randomUUID();
   (state.log ||= []).unshift({ id, action: "phase", category: "action", playerId, player: player.name,

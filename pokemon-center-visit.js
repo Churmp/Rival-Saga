@@ -7,6 +7,7 @@ function start(game, playerId, now) {
   const vending = require('./temporary-vending-rules.js');
   if (vending.locationBlocked(state, playerId, 'pokemon-center')) throw Error('Pokémon Center is unavailable this Gym after Malfunctioning Upgrade.');
   const centerPlatinum = vending.upgradeActive(state, playerId, 'pokemon-center');
+  const subsidy = require('./modifier-facilities').centerRules(state);
   if (timing.phaseFor(state) !== "action" || !gym?.turnOrderPlayerIds?.length || decision.operation
     || (!(state.testingTools?.freeMode || state.testingTools?.ignoreTurnOrder) && decision.currentPlayerId !== playerId) || timing.actionUsed(gym, playerId, state) >= timing.actionAllowance(state, playerId)) throw Error("Pokémon Center requires your available Action turn.");
   if (state.pokemonCenterSessions?.some(v => v.playerId === playerId && v.series === state.series && Number(v.gym) === Number(state.gym) && v.status === "active")) throw Error("Finish the existing Pokémon Center visit first.");
@@ -37,7 +38,8 @@ function start(game, playerId, now) {
     || (state.perkSystem?.assignments || []).some(p => p.playerId === playerId && p.status === 'active' && perkKey(p.perkName || p.name || p.perkId) === 'fullservice');
   const visit = { id: visitId, actionVisitId, playerId, series: state.series, gym: Number(state.gym), locationId:'pokemon-center', status:'active', serverOwned:true, createdAt:now,
     ...(vending.cityUpgrade(state,playerId,'pokemon-center')?{cityGrantId:vending.cityUpgrade(state,playerId,'pokemon-center').id}:{}),centerPlatinum, restorationCredit:centerPlatinum?4000:0, platinumImmunityUsed:false,
-    fullService, freeTreatmentTypes:[], freeCurseCleanseUsed:false, centerCredit:Number(player.pokemonCenterCredit || 0), carePackageGranted:false,
+    fullService, centerSubsidy:subsidy.active,modifierInstanceId:subsidy.modifierId,freeTreatmentLimit:subsidy.freeTreatmentLimit,
+    paidTreatmentPrice:subsidy.paidTreatmentPrice,freeTreatmentCount:0,freeTreatmentTypes:[], freeCurseCleanseUsed:false, centerCredit:Number(player.pokemonCenterCredit || 0), carePackageGranted:false,
     carePackageDiscountAvailable:false,carePackageDiscountUsed:false,restrictTreatmentUsed:false,restorationUsed:false,emergencyImmunityBought:false,
     services:[],tokenIds:[],tokenNames:[],ledgerEntryIds:[],restoredPokemonIds:[],restoredPokemonNames:[],removedStatuses:[],moneyChanges:[] };
   if (!Number.isFinite(visit.centerCredit) || visit.centerCredit < 0) throw Error('Invalid Center credit.');

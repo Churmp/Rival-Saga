@@ -1,6 +1,6 @@
-﻿// Generated from Rival Saga pasted move/ability lists.
+// Generated from Rival Saga pasted move/ability lists.
 // Silph Co imports normal moves and abilities from source lists, excluding Z-Moves, Max/G-Max moves, and doubles-only support abilities.
-window.rivalSagaSilphCoAbilityPool = Object.freeze([
+globalThis.rivalSagaSilphCoAbilityPool = Object.freeze([
     "Stench",
     "Drizzle",
     "Speed Boost",
@@ -295,7 +295,7 @@ window.rivalSagaSilphCoAbilityPool = Object.freeze([
     "Spicy Spray"
 ]);
 
-window.rivalSagaSilphCoMovePool = Object.freeze([
+globalThis.rivalSagaSilphCoMovePool = Object.freeze([
     "Pound",
     "Karate Chop",
     "Double Slap",
@@ -1146,7 +1146,7 @@ window.rivalSagaSilphCoMovePool = Object.freeze([
     "Nihil Light"
 ]);
 
-window.rivalSagaSilphCoExcludedDoublesAbilities = Object.freeze([
+globalThis.rivalSagaSilphCoExcludedDoublesAbilities = Object.freeze([
     "aromaveil",
     "battery",
     "commander",
@@ -1168,7 +1168,7 @@ window.rivalSagaSilphCoExcludedDoublesAbilities = Object.freeze([
     "symbiosis",
     "victorystar"
 ]);
-window.rivalSagaSilphCoExcludedDoublesMoves = Object.freeze([
+globalThis.rivalSagaSilphCoExcludedDoublesMoves = Object.freeze([
     "afteryou",
     "allyswitch",
     "aromaticmist",
@@ -1197,3 +1197,5 @@ window.rivalSagaSilphCoExcludedDoublesMoves = Object.freeze([
     "struggle",
     "wideguard"
 ]);
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { abilities: globalThis.rivalSagaSilphCoAbilityPool, moves: globalThis.rivalSagaSilphCoMovePool };

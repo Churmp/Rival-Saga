@@ -18,7 +18,8 @@ function pokemonCenterFreeTreatmentAvailable(session, type) {
   if (!session) return false;
   if (session.centerPlatinum) return true;
   if (session.fullService) return !(session.freeTreatmentTypes || []).includes(type);
-  return !session.freeTreatmentUsed && !session.freeCurseCleanseUsed;
+  const used=Number(session.freeTreatmentCount??((session.freeTreatmentUsed||session.freeCurseCleanseUsed)?1:0));
+  return used<Number(session.freeTreatmentLimit||1);
 }
 
 

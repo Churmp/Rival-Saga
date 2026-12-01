@@ -1,0 +1,91 @@
+/* Compact collection workspace; scenery and trainer card remain independent. */
+#sheetView .collection-layout { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,3fr); gap:14px; align-items:start; }
+#sheetView .collection-panel { min-width:0; min-height:0; padding:14px; border-radius:16px; background:color-mix(in srgb,var(--surface) max(calc(36% * var(--collection-decoration-opacity,1)),calc(84% * var(--collection-decoration-opacity,1) - 24%)),transparent); border:1px solid color-mix(in srgb,var(--brand) calc(24% * var(--collection-decoration-opacity,1)),transparent); box-shadow:0 8px 24px #0002; }
+#sheetView .collection-panel .panel-header { margin-bottom:10px; }
+#sheetView .collection-panel h2 { margin:0; font-size:18px; color:var(--ink); }
+#sheetView .collection-tabs { display:flex; gap:4px; padding:3px; margin-bottom:10px; border-radius:10px; background:color-mix(in srgb,var(--surface) calc(24% * var(--collection-decoration-opacity,1)),transparent); }
+#sheetView .collection-tabs button { flex:1; min-width:0; border:0; border-radius:8px; padding:9px 6px; color:var(--muted); background:transparent; font:inherit; font-size:12px; font-weight:750; cursor:pointer; }
+#sheetView .collection-tabs button[aria-selected=true] { color:var(--ink); background:color-mix(in srgb,var(--brand) calc(14% * var(--collection-decoration-opacity,1)),transparent); box-shadow:inset 0 -2px var(--brand); }
+#sheetView .collection-tabs button:focus-visible, #sheetView .pokemon-row:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+#sheetView .collection-tabs span { font-size:10px; opacity:.8; margin-left:3px; }
+#sheetView .collection-subtabs { max-width:420px; }
+#sheetView .collection-caption { color:var(--muted); font-size:12px; margin:0 0 10px; }
+#sheetView .collection-scroll { max-height:460px; max-height:min(52vh,520px); overflow:auto; scrollbar-width:thin; padding:3px; overscroll-behavior:contain; }
+#sheetView .pokemon-rows { display:block; }
+#sheetView [hidden] { display:none !important; }
+#sheetView .pokemon-section-rows { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:7px; }
+#sheetView .pokemon-row { display:flex; flex-direction:column; min-width:0; padding:8px 4px; border:1px solid color-mix(in srgb,var(--brand) calc(18% * var(--collection-decoration-opacity,1)),transparent); border-radius:10px; background:linear-gradient(150deg,color-mix(in srgb,var(--brand) calc(7% * var(--collection-decoration-opacity,1)),transparent),transparent); cursor:pointer; text-align:center; transition:background .15s,transform .15s; }
+#sheetView .pokemon-row:hover { background:color-mix(in srgb,var(--surface) calc(40% * var(--collection-decoration-opacity,1)),transparent); border-color:color-mix(in srgb,var(--brand) calc(65% * var(--collection-decoration-opacity,1)),transparent); }
+#sheetView .pokemon-main { display:flex; flex-direction:column; gap:3px; min-width:0; width:100%; }
+#sheetView .pokemon-main > div:last-child { min-width:0; display:grid; gap:2px; }
+#sheetView .pokemon-main strong { font-size:11px; overflow-wrap:anywhere; }
+#sheetView .pokemon-main span { font-size:10px; }
+#sheetView .pokemon-avatar { width:52px; height:48px; margin:auto; background:transparent; border:0; }
+#sheetView .pokemon-avatar img { width:100%; height:100%; object-fit:contain; }
+#sheetView .pokemon-rule-marker { display:inline-block; margin:2px 0; font-size:9px; }
+#sheetView .pokemon-section-rows > .empty-state { grid-column:1/-1; padding:26px 10px; }
+#sheetView .collection-inventory .resource-inventory-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(108px,1fr)); gap:6px; max-height:none; overflow:visible; }
+#sheetView .collection-inventory .inventory-table-row,
+#sheetView .collection-inventory .inventory-table-row.has-visual { display:flex; flex-direction:column; justify-content:center; align-items:center; min-width:0; min-height:88px; padding:8px 5px; gap:4px; border-radius:9px; text-align:center; background:linear-gradient(150deg,color-mix(in srgb,var(--brand) calc(10% * var(--collection-decoration-opacity,1)),transparent),transparent); }
+#sheetView .collection-inventory .inventory-table-row:hover { background:color-mix(in srgb,var(--surface) calc(40% * var(--collection-decoration-opacity,1)),transparent); }
+#sheetView .collection-inventory .inventory-table-row:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+#sheetView .collection-inventory .inventory-table-row strong { font-size:11px; line-height:1.2; overflow-wrap:anywhere; }
+#sheetView .collection-inventory .inventory-table-row > span:last-child { font-size:10px; white-space:nowrap; color:var(--muted); }
+#sheetView .collection-inventory .token-visual { width:30px; height:30px; min-width:0; flex-shrink:0; }
+#sheetView .collection-item-art, #sheetView .collection-item-art img { width:30px; height:30px; object-fit:contain; }
+#sheetView .collection-inventory .empty-state { grid-column:1/-1; }
+#sheetView .collection-intel { grid-column:1/-1; }
+
+@media(max-width:1200px) { #sheetView .pokemon-section-rows { grid-template-columns:repeat(6,minmax(0,1fr)); } }
+@media(max-width:850px) { #sheetView .collection-layout { grid-template-columns:1fr; } #sheetView .collection-scroll { max-height:420px; } }
+@media(max-width:500px) { #sheetView .pokemon-section-rows { grid-template-columns:repeat(4,minmax(0,1fr)); } #sheetView .collection-panel { padding:10px; } }
+
+/* Light surfaces keep the scenery visible; contrast is localized to labels. */
+#sheetView .collection-panel { text-shadow:0 1px 2px #000,0 0 5px #000b; }
+#sheetView .collection-tabs button:hover { color:var(--ink); background:color-mix(in srgb,var(--brand) calc(9% * var(--collection-decoration-opacity,1)),transparent); }
+#sheetView .collection-tabs button:focus-visible { outline-offset:-2px; }
+#sheetView .pokemon-row,
+#sheetView .collection-inventory .inventory-table-row { background:linear-gradient(180deg,transparent 35%,color-mix(in srgb,var(--surface) calc(19% * var(--collection-decoration-opacity,1)),transparent)); border-color:color-mix(in srgb,var(--brand) calc(18% * var(--collection-decoration-opacity,1)),transparent); box-shadow:none; }
+#sheetView .pokemon-row:hover,
+#sheetView .pokemon-row:focus,
+#sheetView .collection-inventory .inventory-table-row:hover,
+#sheetView .collection-inventory .inventory-table-row:focus { background:color-mix(in srgb,var(--surface) calc(40% * var(--collection-decoration-opacity,1)),transparent); border-color:color-mix(in srgb,var(--brand) calc(65% * var(--collection-decoration-opacity,1)),transparent); box-shadow:inset 0 0 12px color-mix(in srgb,var(--brand) calc(9% * var(--collection-decoration-opacity,1)),transparent); }
+#sheetView .collection-inventory .inventory-table-row > strong { flex:none; overflow:visible; }
+#sheetView .collection-inventory .inventory-table-row > span:not(.token-visual) { margin-left:0; }
+#sheetView .collection-inventory .inventory-table-row { gap:5px; padding:9px 6px; }
+#sheetView .collection-tabs span { opacity:1; color:var(--muted); }
+#sheetView .collection-scroll { scrollbar-color:color-mix(in srgb,var(--brand) calc(45% * var(--collection-decoration-opacity,1)),transparent) transparent; }
+@media(prefers-reduced-motion:reduce) { #sheetView .pokemon-row { transition:none; } }
+
+#sheetView .pokemon-row[data-detail-open] { border-color:var(--brand); background:color-mix(in srgb,var(--brand) calc(17% * var(--collection-decoration-opacity,1)),transparent); box-shadow:inset 0 -2px var(--brand); }
+/* Pass 3: consistent artwork wells and information hierarchy. */
+#sheetView .pokemon-avatar { width:60px; height:60px; max-width:100%; flex:none; }
+#sheetView .pokemon-main { gap:4px; }
+#sheetView .pokemon-main strong { font-size:12px; line-height:1.2; font-weight:650; }
+#sheetView .pokemon-main span { font-size:10.5px; font-weight:500; }
+#sheetView .collection-tabs button { font-size:12px; font-weight:650; }
+#sheetView .collection-inventory .inventory-table-row strong { font-size:12px; font-weight:650; line-height:1.25; }
+#sheetView .collection-inventory .token-visual,
+#sheetView .collection-inventory .shop-entry-visual,
+#sheetView .collection-item-art,
+#sheetView .collection-item-art img { width:34px; height:34px; flex:none; object-fit:contain; }
+#sheetView .collection-inventory .shop-entry-visual { margin:0; }
+#sheetView .collection-inventory .shop-entry-visual b { font-size:9px; }
+#sheetView .pokemon-avatar img,
+#sheetView .collection-item-art img,
+#sheetView .collection-inventory .token-visual,
+#sheetView .collection-inventory .shop-entry-visual { filter:drop-shadow(0 1px 2px #000b); }
+#sheetView .pokemon-main > div:last-child,
+#sheetView .collection-inventory .inventory-table-row strong { text-shadow:0 1px 2px #000,1px 0 2px #000,-1px 0 2px #000; }
+#sheetView .pokemon-row:hover,
+#sheetView .pokemon-row:focus-visible,
+#sheetView .collection-inventory .inventory-table-row:hover,
+#sheetView .collection-inventory .inventory-table-row:focus-visible { background:color-mix(in srgb,var(--surface) 35%,transparent); border-color:var(--brand); }
+#sheetView #collectionSort { width:auto; max-width:112px; min-height:30px; padding:4px 6px; font:inherit; font-size:11px; color:var(--ink); border:1px solid var(--line); border-radius:7px; background:color-mix(in srgb,var(--surface) 65%,transparent); }
+#sheetView #collectionSort option { background:var(--surface); }
+#sheetView #collectionSort:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+#sheetView .collection-panel .panel-header { flex-wrap:wrap; gap:8px; }
+#sheetView .collection-panel .panel-header .inline-actions { flex-wrap:wrap; gap:7px; }
+@media(max-width:500px) { #sheetView .pokemon-avatar { width:56px; height:56px; } }
+#sheetView .collection-tabs button { text-shadow:0 1px 2px #000,0 0 3px #000,1px 0 2px #000; }
+#sheetView .collection-tabs button[aria-selected=true] { box-shadow:inset 0 -2px var(--brand); }

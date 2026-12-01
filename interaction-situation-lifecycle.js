@@ -47,7 +47,8 @@
 
   function currentPriorityPlayerId(activity) {
     const entries = Object.values(activity?.promptPriority || {}).filter((entry) => entry && typeof entry === "object");
-    const active = entries.find((entry) => !entry.complete && entry.currentPriorityPlayerId);
+    const active = entries.find((entry) => !entry.complete && entry.currentPriorityPlayerId
+      && (!activity?.promptResolutions?.[entry.promptId]?.status || activity.promptResolutions[entry.promptId].status === "open"));
     return String(active?.currentPriorityPlayerId || "");
   }
 
@@ -78,7 +79,7 @@
     const tokenConsumed = source.tokenConsumed !== undefined
       ? Boolean(source.tokenConsumed)
       : Boolean(activity?.payload?.consumedTokenId || activity?.payload?.consumptionRecordId || activity?.payload?.tokenConsumptionIds?.length);
-    const actingPlayerId = String(source.actingPlayerId || currentPriorityPlayerId(activity) || "");
+    const actingPlayerId = TERMINAL_STATUSES.has(status) ? "" : String(source.actingPlayerId || currentPriorityPlayerId(activity) || "");
     const requiredAction = String(source.requiredAction || (
       status === STATUSES.AWAITING_RESPONSE
         ? "Respond or choose No Response."

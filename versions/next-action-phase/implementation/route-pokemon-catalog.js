@@ -149,6 +149,10 @@ function buildV2RoutePokemonCatalog(options = {}) {
   const seenSpeciesIds = new Map();
 
   (data.balanceTierRows || []).forEach((row, index) => {
+    if (require("../../../pokemon-acquisition-rules.js").isBattleOnly(row.displayName)) {
+      report.excluded.push({ displayName: row.displayName, reason: "Battle-only forms are not obtainable." });
+      return;
+    }
     const rowLabel = row.displayName || `(row ${index})`;
     const speciesId = canonicalPokemonKey(row.displayName);
     const battleTierId = canonicalPokemonKey(row.balanceTier);

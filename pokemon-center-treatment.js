@@ -31,8 +31,9 @@ function treat(game,player,session,c,now){
   if(!['curse','restrict'].includes(type)||typeof c.targetId!=='string'||c.targetId.length>200)throw Error('Invalid treatment selection.');
   const target=targets(s,player,type).find(t=>t.id===c.targetId);
   if(!target)throw Error('That treatment target is no longer available.');
-  const free=session.centerPlatinum||(session.fullService?!(session.freeTreatmentTypes||[]).includes(type):!session.freeTreatmentUsed&&!session.freeCurseCleanseUsed);
-  const credit=Number(session.centerCredit||0),cost=free?0:2000;
+  const savedCount=Number(session.freeTreatmentCount??((session.freeTreatmentUsed||session.freeCurseCleanseUsed)?1:0)),freeLimit=Number(session.freeTreatmentLimit||1);
+  const free=session.centerPlatinum||(session.fullService?!(session.freeTreatmentTypes||[]).includes(type):savedCount<freeLimit);
+  const credit=Number(session.centerCredit||0),cost=free?0:Number(session.paidTreatmentPrice||2000);
   if(!Number.isFinite(credit)||credit<0||!Number.isFinite(player.balance))throw Error('Invalid Center credit or balance.');
   const discount=Math.min(cost,credit),price=require('./modifier-economy').actionPrice(s,cost-discount),paid=price.finalPrice;
   if(player.balance<paid)throw Error('Insufficient funds for treatment.');
@@ -60,7 +61,8 @@ function treat(game,player,session,c,now){
   }
   const bounty=type==='curse'?require('./modifier-economy').awardCurseBounty(game,player.id,now,{actionVisitId:session.actionVisitId,sourceStatusId:target.id}):null;
   if(bounty){const balancePatch=[...patches].reverse().find(p=>p.path[0]==='players'&&p.path[1]===playerIndex&&p.path[2]==='balance');if(balancePatch)balancePatch.after=player.balance;else patches.push({path:['players',playerIndex,'balance'],entityId:player.id,before:bounty.money.balanceBefore,after:player.balance});}
-  if(free){(session.freeTreatmentTypes||=[]).push(type);session.freeTreatmentUsed=!session.fullService||['curse','restrict'].every(t=>session.freeTreatmentTypes.includes(t));}
+  if(free){(session.freeTreatmentTypes||=[]).push(type);if(!session.centerPlatinum&&!session.fullService)session.freeTreatmentCount=savedCount+1;
+    session.freeTreatmentUsed=session.fullService?['curse','restrict'].every(t=>session.freeTreatmentTypes.includes(t)):Number(session.freeTreatmentCount||0)>=freeLimit;}
   (session.removedStatuses||=[]).push({type,free,label:target.label,pokemonName:target.name||'',statusText:target.label});
   const item=(free?'Free treatment: ':'Paid treatment: ')+target.label+'. Spent $'+paid+'.';
   (session.services||=[]).push({type:type+'-treatment',detail:item});

@@ -1,5 +1,5 @@
-﻿const STORAGE_KEY = "rival-saga-shop-demo-v9";
-const ADMIN_BACKUP_KEY = "rival-saga-admin-backups-v1";
+let teambuilderAccessContextCache = null;
+const STORAGE_KEY = "rival-saga-shop-demo-v9";
 const TOKEN_IMAGE_SETTINGS_KEY = "rival-saga-token-images-v1";
 const BACKEND_GAME_ID_KEY = "rival-saga-backend-game-id";
 const SITE_PROFILE_ID_KEY = "rival-saga-site-profile-id";
@@ -38,6 +38,8 @@ const EMPTY_POKEMON_BUILD_DATA = Object.freeze({
   items: Object.freeze({}),
   natures: Object.freeze([])
 });
+let teambuilderEvolutionCatalogCache = null;
+let teambuilderPermissionRuntimeCache = null;
 const TOP_LEVEL_PAGE_IDS = Object.freeze([
   "playerHub",
   "actionPhase",
@@ -128,21 +130,21 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Routes",
     symbol: "RT",
     kicker: "Route Encounter",
-    description: "Scout permanent residents, shape encounter tools, and spend an Action only when exploring a Route."
+    description: "Explore The Region And Add Pokémon To Your Roster."
   },
   {
     id: "battle-tent",
     label: "Battle Frontier",
     symbol: "BF",
     kicker: "Battle Operations",
-    description: "Preview the future training, research, trials, and certification destination."
+    description: "Train A Pokémon To Push Past Its Limits."
   },
   {
     id: "department-store",
     label: "Department Store",
     symbol: "DS",
     kicker: "Action Market",
-    description: "Shop, sell, and hunt for discounted Item and TM inventory.",
+    description: "Hunt For Bargains And Recycle Old Items.",
     ctaLabel: "Enter Department Store",
     plateClass: "department-store"
   },
@@ -151,7 +153,7 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Game Corner",
     symbol: "GC",
     kicker: "Ticket Counter",
-    description: "Test your luck for Battle Tier Tickets and other Game Corner rewards.",
+    description: "Test Your Luck. Gamble For Rare Rewards.",
     ctaLabel: "Enter Game Corner",
     plateClass: "game-corner"
   },
@@ -160,7 +162,7 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Graveyard",
     symbol: "GY",
     kicker: "Release Grounds",
-    description: "Release Pokémon and turn their value into dangerous Curse rewards.",
+    description: "Release Pokémon To Destroy Tokens And Use Dangerous Curses.",
     ctaLabel: "Enter Graveyard",
     plateClass: "graveyard"
   },
@@ -169,7 +171,7 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Ranger Base",
     symbol: "RB",
     kicker: "Ranger Credits",
-    description: "Use specialized Ranger operations and build Ranger progression.",
+    description: "Enhance Your Strategies For A Limited Time.",
     ctaLabel: "Enter Ranger Base",
     plateClass: "ranger-base"
   },
@@ -178,7 +180,7 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Pokémon Center",
     symbol: "PC",
     kicker: "Recovery",
-    description: "Recover lost Pokémon and access emergency protection services.",
+    description: "Recover Your Team.",
     ctaLabel: "Enter Pokémon Center",
     plateClass: "pokemon-center"
   },
@@ -187,7 +189,7 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Bulletin Board",
     symbol: "BB",
     kicker: "Quests",
-    description: "Take on available challenges and claim their rewards.",
+    description: "Complete Quests & Earn Rewards.",
     ctaLabel: "View Bulletin Board",
     plateClass: "bulletin-board"
   }
@@ -197,11 +199,20 @@ const V2_ACTION_BONUS_DESTINATION = Object.freeze({
   label: "Bonus",
   symbol: "+",
   kicker: "Gym Modifier",
-  description: "Reserved for a future Gym modifier destination slot.",
+  description: "A hidden opportunity awaits the right Gym modifier.",
   bonus: true
 });
 const V2_ACTION_DESTINATIONS = Object.freeze([...V2_ACTION_STANDARD_DESTINATIONS, V2_ACTION_BONUS_DESTINATION]);
 const V2_ACTION_DESTINATION_IDS = Object.freeze(V2_ACTION_DESTINATIONS.map((destination) => destination.id));
+const V2_ACTION_DESTINATION_INSTRUCTIONS = Object.freeze({
+  "battle-tent": "Choose one Pokémon to prepare for battle.",
+  "department-store": "Choose what to buy or sell.",
+  "gamecorner": "Choose a game and spend your House Credit.",
+  "graveyard": "Choose Pokémon to sacrifice.",
+  "ranger-base": "Choose the Ranger support you want for the next battle.",
+  "pokemon-center": "Choose the care your team needs.",
+  "bulletin-board": "Draw your quests, then choose which ones to keep."
+});
 const RIVAL_SAGA_RULES = Object.freeze({
   allowMultiStageEvolutionOnTeamReveal: true
 });
@@ -397,7 +408,7 @@ const TM_BROWSE_FOLDER_IDS = new Set(TM_BROWSE_FOLDERS.map((entry) => entry.id))
 const TM_BROWSE_SHELF_IDS = new Set(TM_BROWSE_SHELVES.map((entry) => entry.id));
 const TM_BROWSE_MOVE_CLASSES = new Set(["All", "Physical", "Special", "Status"]);
 const TM_DAMAGE_QUICK_TYPES = Object.freeze(["Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy"]);
-const TM_DAMAGE_QUICK_MOVE_CLASSES = Object.freeze(["Physical", "Special"]);
+const TM_DAMAGE_QUICK_MOVE_CLASSES = Object.freeze(["Physical", "Special", "Status"]);
 const TM_BROWSE_SHELF_PROMINENCE = Object.freeze({ staples: 4, main: 3, niche: 2, junk: 1 });
 const TM_BROWSE_METADATA_WARNING_LIMIT = 12;
 const tmBrowseMetadataWarnings = new Set();
@@ -632,7 +643,7 @@ const ITEM_SHOP_FOLDERS = Object.freeze({
     items: ["Ring Target", "Sticky Barb", "Float Stone", "Light Clay", "Eviolite", "Assault Vest", "Heavy-Duty Boots", "Big Nugget"]
   }
 });
-const SAGA_TIERS = Object.freeze(["LC", "LC Elite", "Safari", "Safari Elite", "Poke", "Poke Elite", "Great", "Great Elite", "Ultra", "Ultra Elite", "Master", "Master Elite"]);
+const SAGA_TIERS = window.SagaTeamFormRules.tiers;
 const ACQUISITION_TIER_FAMILIES = Object.freeze([
   { id: "lc", label: "LC", battleTierIds: ["lc", "lc-elite"], rank: 1 },
   { id: "safari", label: "Safari", battleTierIds: ["safari", "safari-elite"], rank: 2 },
@@ -645,17 +656,7 @@ const ACQUISITION_TIER_FAMILY_BY_ID = new Map(ACQUISITION_TIER_FAMILIES.map((fam
 const ACQUISITION_FAMILY_ID_BY_BATTLE_TIER = new Map(ACQUISITION_TIER_FAMILIES
   .flatMap((family) => family.battleTierIds.map((tierId) => [tierId, family.id])));
 const ACQUISITION_TIER_RANK_BY_ID = new Map(ACQUISITION_TIER_FAMILIES.map((family) => [family.id, family.rank]));
-const NATURAL_GYM_TIER_CAPS = Object.freeze({
-  1: "LC",
-  2: "LC Elite",
-  3: "Safari",
-  4: "Safari Elite",
-  5: "Poke",
-  6: "Poke Elite",
-  7: "Great",
-  8: "Great Elite",
-  9: "Ultra"
-});
+const NATURAL_GYM_TIER_CAPS = window.SagaTeamFormRules.naturalCaps;
 const tierLevel = {
   "Safari Zone": 0,
   "Level 1": 0,
@@ -975,7 +976,7 @@ const TOKEN_TIMING_LEGACY_OVERRIDES = Object.freeze({
     targetType: EFFECT_TARGET_TYPES.POKEMON,
     targetScope: EFFECT_TARGET_SCOPES.MANUAL,
     preferredTimingWindow: TOKEN_PENDING_EVENT_TYPES.TEAM_LOCK_WINDOW,
-    migrationNote: "Move Deleter is ordinary Control timing and creates a next-Gym global canonical-move restriction."
+    migrationNote: "Move Deleter uses ordinary Control timing and restricts one canonical move for the current Gym."
   }),
   "protection": Object.freeze({
     ...TOKEN_TIMING_DEFAULTS[TOKEN_TIMING_CATEGORIES.PROTECTION],
@@ -1210,1084 +1211,7 @@ const PERK_TIER_META = Object.freeze({
   B: { id: "B", label: "Gold Tier", shortLabel: "Gold", slots: 2, order: 2 },
   A: { id: "A", label: "Crystal Tier", shortLabel: "Crystal", slots: 1, order: 3 }
 });
-const PERK_DEFINITIONS = Object.freeze([
-  {
-    "id": "wildcard",
-    "name": "Wildcard",
-    "tier": "A",
-    "description": "During Team Submission, You May Add 1 Temporary Pokemon You Do Not Own. Its Battle Tier May Be Up To 2 Tier Steps Above The Current Battle Tier Cap. It Expires At The End Of The Battle Phase.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "tera-specialist",
-    "name": "Tera Specialist",
-    "tier": "B",
-    "description": "You May Assign One Tera Type To One Pokemon On Your Battle Phase Team Without Owning That Tera Type.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "grotto-regular",
-    "name": "Grotto Regular",
-    "tier": "C",
-    "description": "Hidden Grotto Encounters Cost 750 Less For You.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "extra-action",
-    "name": "Extra Action",
-    "tier": "A",
-    "description": "During The Action Phase, You May Take One Extra Action.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "mega-specialist",
-    "name": "Mega Specialist",
-    "tier": "B",
-    "description": "You May Equip One Pokemon On Your Battle Phase Team With One Mega Stone Without Owning That Mega Stone",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "threat-assessment",
-    "name": "Threat Assessment",
-    "tier": "C",
-    "description": "During Team Preview, Choose One Pokemon On A Player's Team. That Pokemon's Set Is Publicly Revealed.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "master-class",
-    "name": "Master Class",
-    "tier": "A",
-    "description": "Choose One Trainer Class Ability That Can Be Copied. This Perk Becomes That Ability.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "z-move-specialist",
-    "name": "Z-Move Specialist",
-    "tier": "B",
-    "description": "You May Assign One Z-Move To One Pokemon On Your Battle Phase Team Without Owning That Z-Move.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "imposter",
-    "name": "Imposter",
-    "tier": "C",
-    "description": "At The Start Of Each Gym, You May Reroll Your Trainer Class.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "sneak-peek",
-    "name": "Sneak Peek",
-    "tier": "A",
-    "description": "You May Use Curses During Team Preview.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "small-sponsor",
-    "name": "Small Sponsor",
-    "tier": "C",
-    "description": "Gain 500 At The End Of The Battle Phase.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "meta-maker",
-    "name": "Meta Maker",
-    "tier": "A",
-    "description": "Once Per Gym, Choose Two Pokemon Owned By Other Players. Those Pokemon Are Restricted For The Next Two Gyms. Cannot Restrict 2 From The Same Player On Use.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "voodoo",
-    "name": "Voodoo",
-    "tier": "B",
-    "description": "You May Use One Curse Without Owning It. Each Specific Curse Can Only Be Chosen Once Per Series. You Cannot Choose Purge.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "bench-warmer",
-    "name": "Bench Warmer",
-    "tier": "C",
-    "description": "At The End Of Each Battle Phase, Choose One Pokemon You Did Not Bring. That Pokemon Gains +1 Level.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "shadow-realm",
-    "name": "Shadow Realm",
-    "tier": "A",
-    "description": "After You Win A Gym, You May Ban One Pokemon And Unban One Pokemon.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "champion-s-path",
-    "name": "Champion's Path",
-    "tier": "B",
-    "description": "When You Roll Victory Road, Roll It Twice And Choose Your Result.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "minor-inconvenience",
-    "name": "Minor Inconvenience",
-    "tier": "C",
-    "description": "Once Per Gym, Choose One Player. They Must Reveal A Pokemon They Will Submit During Teambuilding.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "team-rocket",
-    "name": "Team Rocket",
-    "tier": "A",
-    "description": "After You Win A Gym, Steal Another Player's Pokemon",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "sticky-hold",
-    "name": "Sticky Hold",
-    "tier": "B",
-    "description": "Players Cannot Steal From You.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "close-game",
-    "name": "Close Game",
-    "tier": "C",
-    "description": "Once Per Gym, If You Lose A Battle By 1 Pokemon, Gain 1500.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "encounter-pro",
-    "name": "Encounter Pro",
-    "tier": "A",
-    "description": "Once Per Action Phase Get A Free Hidden Grotto Encounter.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "iron-barbs",
-    "name": "Iron Barbs",
-    "tier": "B",
-    "description": "When A Player Uses An Effect That Effects You, You May Make Them Lose 1000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "hype-sponsor",
-    "name": "Hype Sponsor",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You 6-0'd A Player, Gain 2000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "magician",
-    "name": "Magician",
-    "tier": "A",
-    "description": "Once Per Gym, You May Change The Target Of Any Effect. This Does Not Work On Global Effects.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "heist",
-    "name": "Heist",
-    "tier": "B",
-    "description": "Steal 500 From Each Player After Each Battle Phase.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "type-sponsor",
-    "name": "Type Sponsor",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You Brought 3 Pokemon That Share A Type, Gain 2000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "coaching",
-    "name": "Coaching",
-    "tier": "A",
-    "description": "Twice Per Battle Phase, You May Change Any Parts Of One Pokemon's Moveset. This Change Is Permanent.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "herbalist",
-    "name": "Herbalist",
-    "tier": "B",
-    "description": "You Are Immune To Curses.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "specialist-bonus",
-    "name": "Specialist Bonus",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You Brought 4 Pokemon That Share A Type, All Of Them Gain A Level.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "beast-in-a-dream",
-    "name": "Beast In A Dream",
-    "tier": "A",
-    "description": "Once Per Gym, After You Roll An Encounter, You May Apply A Beast Ball Or Dream Ball Effect To That Encounter Without Owning That Token.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "badge-master",
-    "name": "Badge Master",
-    "tier": "B",
-    "description": "Every Time You Win 3 Battles, Gain 1 Badge. (Counts Series Win Record)",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "underdog-story",
-    "name": "Underdog Story",
-    "tier": "C",
-    "description": "Once Per Gym, If You Beat A Player Ranked Above You, Gain 1500.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "roid-rage",
-    "name": "Roid Rage",
-    "tier": "A",
-    "description": "Once Per 2 Gyms, You May Give One Pokemon A Rage Candy Bar",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "bench-boss",
-    "name": "Bench Boss",
-    "tier": "B",
-    "description": "Once Per Gym, After Team Preview, You May Swap One Pokemon On Your Team With One Pokemon On Your Bench.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "punching-up",
-    "name": "Punching Up",
-    "tier": "C",
-    "description": "Once Per Gym, If You Beat A Player With More Badges Than You, Gain 1 Badge.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "substitute-doll",
-    "name": "Substitute Doll",
-    "tier": "A",
-    "description": "Once Per 2 Gyms Equip A Pokemon With A Substitute Token.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "battle-pass",
-    "name": "Battle Pass",
-    "tier": "B",
-    "description": "Earn 650 More Every Time You Win A Battle And 350 More Every Time You Lose.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "beatdown",
-    "name": "Beatdown",
-    "tier": "C",
-    "description": "Once Per Gym Choose A Player WIth Less Badges Than You. If You Beat Them In Battle Gain A Gym Badge.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "black-market",
-    "name": "Black Market",
-    "tier": "A",
-    "description": "Once Per Gym Make A Purchase With A 50% Discount",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "pokerus",
-    "name": "Pokerus",
-    "tier": "B",
-    "description": "After The Battle Phase Ends, All Pokemon In Your Party Gain 50 Extra EVs. This Stacks After Every Battle Phase, But Pokemon Who Aren't Brought To The Gym Have Their Extra EVs Reset.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "grudge-match",
-    "name": "Grudge Match",
-    "tier": "C",
-    "description": "Choose One Player At The Start Of The Battle Phase. If They Beat You, Gain 1000. If You Beat Them, They Lose 1500.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "reinforcements",
-    "name": "Reinforcements",
-    "tier": "A",
-    "description": "You May Bring 7 Pokemon To Team Preview. Bring Any 6 To Any Battle.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "reroll",
-    "name": "Reroll",
-    "tier": "B",
-    "description": "Every Gym You May Use Three Reroll Tokens Without Owning A Reroll Token.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "spotlight-battle",
-    "name": "Spotlight Battle",
-    "tier": "C",
-    "description": "You May Challenge Players To Spotlight Battles At The Start Of The Battle Phase (TEAMBUILDING). Other Players Can Accept Or Deny Challenges. Only 1 Spotlight Battle May Happen Per Gym. The Player That Wins This Battle Steals A Pokemon From The Other Player.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "elite-sponsor",
-    "name": "Elite Sponsor",
-    "tier": "A",
-    "description": "At The Start Of Every Gym, Gain Money Equal To One Win Salary.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "foresight",
-    "name": "Foresight",
-    "tier": "B",
-    "description": "At The Start Of Each Gym, If You Have Fewer Than 3 Foresights In Your Inventory, Gain 1 Foresight Token.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "weak-spot",
-    "name": "Weak Spot",
-    "tier": "C",
-    "description": "Pokemon Above The Battle Tier Cap Have Their Items Revealed During Team Preview.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "final-gambit",
-    "name": "Final Gambit",
-    "tier": "A",
-    "description": "Once Per Gym, Before One Of Your Battles Begins, Choose One Pokemon You Brought And One Pokemon Your Opponent Brought. Neither Pokemon Can Be Used In That Battle.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "arena-trap",
-    "name": "Arena Trap",
-    "tier": "B",
-    "description": "At The Start Of Each Gym, If You Have Fewer Than 3 Arena Trap s In Your Inventory, Gain 1 Arena Trap.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "call-of-the-goated",
-    "name": "Call Of The Goated",
-    "tier": "C",
-    "description": "Add Any Pokemon To Your Active Roster. If Another Player Uses A Negative Effect On That Pokemon, Remove That Pokemon From Your Roster And Remove This Perk. If This Perk Is Removed The Pokemon Is Also Removed.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "champion-s-tribute",
-    "name": "Champion's Tribute",
-    "tier": "A",
-    "description": "After You Win A Gym, Release Another Player's Pokemon Brought To That Gym, Then Teach A Pokemon On Your Team Any Move Learned By That Pokemon.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "downgrade",
-    "name": "Downgrade",
-    "tier": "B",
-    "description": "Once Per Gym When A Pokemon On Your Team Is Hit With A Negative Effect, You May Exchange It For A Fully Evolved Pokemon From One Tier Lower Than Its Current Tier.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "old-reliable",
-    "name": "Old Reliable",
-    "tier": "C",
-    "description": "If You Bring A Pokemon To The Battle Phase For 3 Consecutive Gyms, Protect It With A Substitute Token.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "move-maniac",
-    "name": "Move Maniac",
-    "tier": "A",
-    "description": "All Your Pokemon Have Complete Access To Their Entire Moveset.",
-    "moveAccess": {
-      "mode": "full-compatible-movepool",
-      "scope": "all-pokemon"
-    },
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "income-perk",
-    "name": "Income Perk",
-    "tier": "B",
-    "description": "Your Salary Scales Twice The Amount.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "fresh-blood",
-    "name": "Fresh Blood",
-    "tier": "C",
-    "description": "Once Per Gym, A Pokemon You Are Bringing To The Battle Phase For The First Time (Game-Wide) Can Use Any Move. You Must Announce The Pokemon + Move During Teambuilding.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "competitive-battler",
-    "name": "Competitive Battler",
-    "tier": "A",
-    "description": "All Your Pokemon May Hold Any Item.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "pit-stop",
-    "name": "Pit Stop",
-    "tier": "B",
-    "description": "Once Per Gym, You May Change One Pokemon's Moveset.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "overextension",
-    "name": "Overextension",
-    "tier": "C",
-    "description": "Once Per Gym If Players Target You Or A Pokemon You Own Three Times, Gain An Immunity Token.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "limit-removal",
-    "name": "Limit Removal",
-    "tier": "A",
-    "description": "One Pokemon You Bring To Battle May Ignore The Current Battle Tier Cap.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "comeback-kid",
-    "name": "Comeback Kid",
-    "tier": "B",
-    "description": "After You Lose 3 Battles In One Gym, Gain 1 Badge And 1 Momentum.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "rnjesus",
-    "name": "RNJesus",
-    "tier": "C",
-    "description": "Once Per Gym, If You Lose A Battle After One Of Your Pokemon Was KO'd By A Critical Hit (That Wouldn't Normally KO) Or Was Unable To Move At A Pivotal Moment, Gain 2500. Majority Rules. Don't Be Lame.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "bill",
-    "name": "Bill",
-    "tier": "A",
-    "description": "Freely Move Pokemon Between Active And Legacy.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "emergency-exit",
-    "name": "Emergency Exit",
-    "tier": "B",
-    "description": "Once Per Gym, When A Pokemon On Your Team Is Hit With A Negative Effect, You May Move That Effect To Another Pokemon On Your Team.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "shop-plug",
-    "name": "Shop Plug",
-    "tier": "C",
-    "description": "Your Shop Level Is Always Treated As Max Level.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "gimmick-guy",
-    "name": "Gimmick Guy",
-    "tier": "A",
-    "description": "Choose Any Mega Stone, Z-Move, Or Tera Type And Add It To Your Bag.",
-    "isConsumable": true,
-    "uses": 3
-  },
-  {
-    "id": "mr-beast",
-    "name": "Mr. Beast",
-    "tier": "B",
-    "description": "At The Start Of Each Gym, If You Have Fewer Than 3 Beast Balls In Your Inventory, Gain 1 Beast Ball.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "tm-plug",
-    "name": "TM Plug",
-    "tier": "C",
-    "description": "Your TM Level Is Always Treated As Max Level.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "the-greater-reset",
-    "name": "The Greater Reset",
-    "tier": "A",
-    "description": "Use A Global Clear Smog Effect On Every Player Except Yourself.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "dreamer",
-    "name": "Dreamer",
-    "tier": "B",
-    "description": "At The Start Of Each Gym, If You Have Fewer Than 3 Dream Balls In Your Inventory, Gain 1 Dream Ball.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "interest",
-    "name": "Interest",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You Spent No Money This Gym, Gain 2000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "counter-team",
-    "name": "Counter Team",
-    "tier": "A",
-    "description": "Submit Your Team During Team Preview. Sneak Peak Works Before Counter Team.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "blockade",
-    "name": "Blockade",
-    "tier": "B",
-    "description": "At The Start Of Each Gym, If You Have Fewer Than 3 Embargo Tokens In Your Inventory, Gain 1 Embargo Token.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "low-tier-menace",
-    "name": "Low Tier Menace",
-    "tier": "C",
-    "description": "During The Battle Phase, One Pokemon You Brought Gains +1 Level For Each Tier It Is Below The Current Battle Tier Cap.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "invisibility-cloak",
-    "name": "Invisibility Cloak",
-    "tier": "B",
-    "description": "At The Start Of Each Gym, If You Have Fewer Than 3 Smokescreen Tokens In Your Inventory, Gain 1 Smokescreen Token.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "power-limiter",
-    "name": "Power Limiter",
-    "tier": "C",
-    "description": "When The Battle Phase Ends, You May Restrict One Pokemon That Was Above The Current Battle Tier Cap.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "max-guard",
-    "name": "Max Guard",
-    "tier": "B",
-    "description": "Safeguard Is Always Active.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "budget-build",
-    "name": "Budget Build",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You Brought No Pokemon Above The Current Battle Tier Cap, Gain 3000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "shop-regular",
-    "name": "Shop Regular",
-    "tier": "B",
-    "description": "Once Per Gym, Reduce One Purchase By 1500 Or 15%",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "matching-outfits",
-    "name": "Matching Outfits",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If 3 Pokemon You Brought Held The Same Item, Gain 2000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "badge-bandit",
-    "name": "Badge Bandit",
-    "tier": "B",
-    "description": "Once Per Gym Choose A Player You Beat In The Battle Phase, Remove A Badge From Their Inventory.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "homegrown",
-    "name": "Homegrown",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You Brought 3 Or More Pokemon That You Also Brought Last Gym, Those Pokemon Gain +1 Level. These Levels Are Lost If They Are Not Brought Next Gym.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "fan-favorite",
-    "name": "Fan Favorite",
-    "tier": "C",
-    "description": "If You Own A Pokemon Top 5 In The MVP Leaderboard, Gain 1500 At The End Of The Battle Phase.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "lucky-break",
-    "name": "Lucky Break",
-    "tier": "B",
-    "description": "Once Per Gym, After You Roll A Random Result, You May Move The Result Up Or Down By 1.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "the-move-deleter",
-    "name": "The Move Deleter",
-    "tier": "C",
-    "description": "Once Per Gym Use A Move Deleter Curse During Teambuilding.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "dark-magician",
-    "name": "Dark Magician",
-    "tier": "B",
-    "description": "Once Per Gym Make Yourself The Target Of An Effect.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "dark-sage",
-    "name": "Dark Sage",
-    "tier": "B",
-    "description": "At The Start Of A Gym, Flip A Coin For Each Other Player And Call The Result. If You Call A Flip Correctly, Destroy An Item From That Player. The Item Tier Level You May Destroy Is Equal To The Number Of Correct Coin Flips Called. For Each Missed Call, Lose 1000. This May Cause Debt.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "tax-collector",
-    "name": "Tax Collector",
-    "tier": "C",
-    "description": "When A Player Would Buff A Pokemon On Their Team; Make Them Pay 750. This May Cause Debt.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "backup-save",
-    "name": "Backup Save",
-    "tier": "B",
-    "description": "Once Per Gym, When One Of Your Pokemon Would Be Released, You May Put It Into Your Legacy Box Instead.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "secret-badge",
-    "name": "Secret Badge",
-    "tier": "C",
-    "description": "This Perk Acts As A Badge. Increase Your Badges By 1. Lose The Badge When You Lose This Perk.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "forced-retirement",
-    "name": "Forced Retirement",
-    "tier": "B",
-    "description": "Once Per Gym, When You Visit The PC, You May Spend 2000, Then; Choose 3 Pokemon On A Rival's Team. That Rival Chooses 1 Of Those Pokemon To Put Into Their Legacy Box Without You Spending Legacy Tickets.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "limit-testing",
-    "name": "Limit Testing",
-    "tier": "C",
-    "description": "Once Per Gym, You May Bring A Pokemon You Own Above The Current Tier Cap To Battle Phase. For Every Tier That Pokemon Is Above The Current Battle Tier, A Team Slot Is Restricted For That Many Gyms After This One. Using This Ability Again With A Slot Restricted Will Restrict Another Slot, Not Extend The Other Restriction.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "family-business",
-    "name": "Family Business",
-    "tier": "B",
-    "description": "At The Start Of Each Gym, If You Have Fewer Than 2 Legacy Tickets In Your Inventory, Gain 1 Legacy Ticket.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "legal-team",
-    "name": "Legal Team",
-    "tier": "C",
-    "description": "If You Brought No Pokemon To Battle Phase With Buffs Gain 1000",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "the-great-reset",
-    "name": "The Great Reset",
-    "tier": "B",
-    "description": "Use A Clear Smog Effect.",
-    "isConsumable": true,
-    "uses": 3
-  },
-  {
-    "id": "vulture",
-    "name": "Vulture",
-    "tier": "C",
-    "description": "Once Per Gym, If Another Player Releases A Pokemon, You May Pay 2000 To Add That Pokemon To Your Roster.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "promotion",
-    "name": "Promotion",
-    "tier": "B",
-    "description": "Choose One Trainer Class And Immediately Change To It.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "fresh-rotation",
-    "name": "Fresh Rotation",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You Brought 3 Pokemon You Did Not Bring Last Gym, Gain 2000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "super-soldier",
-    "name": "Super Soldier",
-    "tier": "B",
-    "description": "Steal And Fuse One Pokemon From Another Player's Active Party Into One Pokemon In Your Active Party, Taking All Of Its Moves And Abilities.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "stubborn",
-    "name": "Stubborn",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You Brought The Same 6 Pokemon As Last Gym, Gain 2500.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "cool-move",
-    "name": "Cool Move",
-    "tier": "B",
-    "description": "Give One Pokemon Any Move.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "fair-play-bonus",
-    "name": "Fair Play Bonus",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You Used No Tokens This Gym, Gain 1500.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "cool-ability",
-    "name": "Cool Ability",
-    "tier": "B",
-    "description": "Give One Pokemon Almost Any Ability.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "anti-carry",
-    "name": "Anti-Carry",
-    "tier": "C",
-    "description": "When The Battle Phase Ends, If The Pokemon With The Most Kills This Gym Besides Your Own Has Buffs, You May Clear Smog That Pokemon.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "class-training",
-    "name": "Class Training",
-    "tier": "B",
-    "description": "Use One Of Your Trainer Class Abilities An Extra Time.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "middleman",
-    "name": "Middleman",
-    "tier": "C",
-    "description": "Once Per Gym, When Two Other Players Make A Transaction, Gain 1000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "birthright",
-    "name": "Birthright",
-    "tier": "B",
-    "description": "Use The Inheritance Effect. Must Be Declared Before Battle Phase Begins.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "broke-boy-bonus",
-    "name": "Broke Boy Bonus",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, If You Have Less Money Than Every Other Player, Gain 2000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "a-bigger-blacker-market",
-    "name": "A Bigger Blacker Market",
-    "tier": "B",
-    "description": "You May Release Up To 3 Pokemon. For Each Pokemon Released This Way, Pay 3000 And Unban 1 Pokemon.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "last-place-luck",
-    "name": "Last Place Luck",
-    "tier": "C",
-    "description": "If You Are In Last Place Either Overall Or In The Current Series, Gain A Momentum (Not Two)",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "stabmons",
-    "name": "STABMons",
-    "tier": "B",
-    "description": "During The Next Battle Phase, The Pokemon In Your First Two Team Slots May Run Any Amount Of Illegal STAB Moves.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "iron-wall",
-    "name": "Iron Wall",
-    "tier": "C",
-    "description": "At The End Of The Battle Phase, Your Party Pokemon With 0 Kills Gain +2 Levels.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "bluntmons",
-    "name": "Bluntmons",
-    "tier": "B",
-    "description": "During The Next Battle Phase, All Other Players Cannot Bring STAB Moves On The Pokemon In Their First Two Team Slots.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "derek-magician",
-    "name": "Derek Magician",
-    "tier": "C",
-    "description": "Once Per Gym Use A Teleport Token Without Owning One, But They Can Only Be Used On Other Players.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "terminator",
-    "name": "Terminator",
-    "tier": "B",
-    "description": "Destroy Any Item",
-    "isConsumable": true,
-    "uses": 3
-  },
-  {
-    "id": "wheel-shark",
-    "name": "Wheel Shark",
-    "tier": "C",
-    "description": "Once Per Gym, After A Player Uses A Game Corner Ticket, Gain 1000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "safari-guide",
-    "name": "Safari Guide",
-    "tier": "C",
-    "description": "At The Start Of Each Gym, If You Have Fewer Than 3 Safari GC Tickets In Your Inventory, Gain 1 Safari GC Ticket.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "token-freeze",
-    "name": "Token Freeze",
-    "tier": "C",
-    "description": "Once Per Gym, Choose One Token In Another Player's Inventory. That Token Cannot Be Used This Gym.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "token-minimalist",
-    "name": "Token Minimalist",
-    "tier": "C",
-    "description": "At The End Of The Gym, If You Used No Tokens This Gym, Gain 1500.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "cursed-blessing",
-    "name": "Cursed Blessing",
-    "tier": "C",
-    "description": "Once Per Gym, If A Pokemon You Own Is Hit By A Curse And You Still Win A Battlw Gain 2000.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "old-friends",
-    "name": "Old Friends",
-    "tier": "C",
-    "description": "When You Use 1 Legacy Ticket At The PC, Roll 5 Random Pokemon From Your Legacy List Instead Of 3. Choose 1 To Add To Your Party.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "storage-upgrade",
-    "name": "Storage Upgrade",
-    "tier": "C",
-    "description": "When You Visit The PC, You May Release 1 Additional Pokemon From Your Legacy List.",
-    "isConsumable": false,
-    "uses": null
-  },
-  {
-    "id": "magical-cups",
-    "name": "Magical Cups",
-    "tier": "C",
-    "description": "After Victory Road Wheels Are Rolled, You May Consume This Perk To Redistribute The Wheel Results To Different Players.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "pc-pass",
-    "name": "PC Pass",
-    "tier": "C",
-    "description": "Visit The PC Without Using An Action.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "instant-fusion",
-    "name": "Instant Fusion",
-    "tier": "C",
-    "description": "Secretly Fuse Two Pokemon. During Team Preview, Reveal Your Fusion And Consume This Perk. At The End Of The Gym, Your Fusion Is Released And Unrecoverable.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "graveyard-pass",
-    "name": "Graveyard Pass",
-    "tier": "C",
-    "description": "Visit The Graveyard Without Using An Action.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "the-sell-mechanic",
-    "name": "The Sell Mechanic",
-    "tier": "C",
-    "description": "During The Shop Phase You May Use This. You May Sell Any Amount Of Items For Half Price.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "toxic-haze",
-    "name": "Toxic Haze",
-    "tier": "C",
-    "description": "During Team Preview, Haze Up To 6 Pokemon.",
-    "isConsumable": true,
-    "uses": 1
-  },
-  {
-    "id": "dragon-pass",
-    "name": "Dragon Pass",
-    "tier": "C",
-    "description": "Visit Dragon's Den Without Using An Action.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "ranger-pass",
-    "name": "Ranger Pass",
-    "tier": "C",
-    "description": "Visit Ranger Base Without Using An Action.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "breeder-pass",
-    "name": "Breeder Pass",
-    "tier": "C",
-    "description": "Visit The Daycare Without Using An Action.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "r-d-trial",
-    "name": "R&D Trial",
-    "tier": "C",
-    "description": "Visit Silph Co R&D Without Using An Action.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "grotto-pass",
-    "name": "Grotto Pass",
-    "tier": "C",
-    "description": "Visit The Hidden Grotto Without Using An Action.",
-    "isConsumable": true,
-    "uses": 2
-  },
-  {
-    "id": "team-medic",
-    "name": "Team Medic",
-    "tier": "C",
-    "description": "Visit The Pokemon Center Without Using An Action.",
-    "isConsumable": true,
-    "uses": 3
-  }
-]);
+const PERK_DEFINITIONS = window.SagaTeamAccessContext.perkDefinitions;
 const gymPayoutRules = {
   winBonus: 1250,
   lossBonus: 500,
@@ -2306,12 +1230,18 @@ const actionPhaseRules = Object.freeze({
   maxSeriesDiscountStacks: 5,
   locations: [
     {
+      id: "battle-tent",
+      name: "Battle Frontier",
+      category: "pokemon",
+      actionCost: 1,
+      summary: "Prepare one Pokémon with Battle Ready and choose from three training offers, with $2,500 toward one offer."
+    },
+    {
       id: "department-store",
       name: "Department Store",
       category: "shop",
       actionCost: 1,
-      visitLimit: { scope: "gym", count: 1 },
-      summary: "Sell one normal Item or TM, shop the full catalogs with up to $3,000 in 25% savings, and choose up to one Clearance product.",
+      summary: "Sell one Item or TM, save up to $5,000 on normal shopping, and browse separate Clearance and Token Counter offers.",
       effects: [{ type: "department-store-visit" }]
     },
     {
@@ -2333,7 +1263,7 @@ const actionPhaseRules = Object.freeze({
       category: "utility",
       actionCost: 1,
       repeatable: true,
-      summary: "Use multiple times for escalating Ranger effects. Each action grants 1 Ranger Credit.",
+      summary: "Visit for Field Permits, Reserve Registration, and a temporary Pokémon rental. Services use normal cash prices.",
       actionEffects: {
         1: "Scout a moveset from each player during Team Preview. This is only sent to you.",
         2: "Submit 7 battle-eligible Pokemon, then bench 1 after Team Preview.",
@@ -2370,7 +1300,7 @@ const actionPhaseRules = Object.freeze({
       name: "Game Corner",
       category: "tokens",
       actionCost: 1,
-      summary: "Buy or use Tickets and play the $2,000 Slot Machine.",
+      summary: "One Action opens the floor with $2,000 House Credit. Legendary Hunt is once per Gym; other games are once per visit.",
       wheelId: "gameCornerGamble",
       effects: [{ type: "slot-machine" }]
     },
@@ -2694,103 +1624,9 @@ function createCleanInitialState() {
 const initialState = createCleanInitialState();
 
 let battleItemShopData = itemShopData;
-const gameCornerTicketUtilityData = Object.freeze([
-  { id: "safari-gc-ticket", name: "Safari Ticket", legacyNames: ["Safari GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 2000, gameCornerTierId: "safari", gameCornerTier: "Safari", description: "Game Corner Ticket for Safari Battle Tier Pokémon." },
-  { id: "poke-gc-ticket", name: "Poké Ticket", legacyNames: ["Poke GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 3000, gameCornerTierId: "poke", gameCornerTier: "Poké", description: "Game Corner Ticket for Poké and Poké Elite Battle Tier Pokémon." },
-  { id: "great-gc-ticket", name: "Great Ticket", legacyNames: ["Great GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 5000, gameCornerTierId: "great", gameCornerTier: "Great", description: "Game Corner Ticket for Great and Great Elite Battle Tier Pokémon." },
-  { id: "ultra-gc-ticket", name: "Ultra Ticket", legacyNames: ["Ultra GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 7000, gameCornerTierId: "ultra", gameCornerTier: "Ultra", description: "Game Corner Ticket for Ultra and Ultra Elite Battle Tier Pokémon." },
-  { id: "master-gc-ticket", name: "Master Ticket", legacyNames: ["Master GC Ticket"], tokenType: "game-corner", type: "TICKET", tier: "Tickets", category: "Game Corner Tickets", price: 9000, gameCornerTierId: "master", gameCornerTier: "Master", description: "Game Corner Ticket for Master and Master Elite Battle Tier Pokémon." }
-]);
-const legacyTicketUtilityData = Object.freeze([
-  { id: "legacy-ticket", legacyIds: ["legacy-token"], name: "Legacy Ticket", tokenType: "legacy", type: "TICKET", tier: "Tickets", category: "Legacy Tickets", price: 4000, dynamicPrice: true, description: "Use at the PC for Legacy access. Cannot be stolen or destroyed. Cost starts at $4,000 and increases by $1,000 every time it is bought per series." }
-]);
-const utilityShopData = [
-  {
-    id: "utility-badge-point",
-    name: "Badge Point",
-    shopAction: "badge-point",
-    tier: "Utility",
-    category: "Progress",
-    price: 0,
-    dynamicPrice: true,
-    description: "Gain +1 Badge Point. Cost starts at $4,000 and increases by $1,000 per purchase this series."
-  },
-  ...gameCornerTicketUtilityData,
-  ...legacyTicketUtilityData
-];
-const trainerResourceItemShopData = Object.freeze([
-  {
-    ...legacyTicketUtilityData[0],
-    shopGroup: "held",
-    roles: ["utility"],
-    tags: ["build-enabling"],
-    shopType: "items",
-    shopPhaseOnly: true
-  },
-  {
-    id: "utility-badge-point",
-    name: "Badge Point",
-    shopAction: "badge-point",
-    tier: "Trainer Resources",
-    category: "Trainer Resources",
-    shopGroup: "held",
-    roles: ["utility"],
-    tags: ["build-enabling"],
-    price: 0,
-    dynamicPrice: true,
-    disableExternalSpriteLookup: true,
-    description: "Gain +1 Badge Point. Cost starts at $4,000 and increases by $1,000 per purchase this series."
-  }
-]);
 battleItemShopData = Object.freeze([...itemShopData, ...trainerResourceItemShopData]);
 
-const defaultTokenShopData = Object.freeze([
-    { id: "class-change", name: "Class Change", tokenType: "control", tier: "Control", category: "Control", price: 2500, description: "Roll the Trainer Class Wheel for yourself and take the new class." },
-    { id: "restrict-token", name: "Restrict", tokenType: "control", tier: "Control", category: "Control", price: 5000, description: "Prevent a Pokemon from being brought for 6 gyms." },
-    { id: "arena-trap", name: "Arena Trap", tokenType: "control", tier: "Control", category: "Control", price: 6500, description: "Force a rival party Pokemon to be brought this Battle Phase. The trapped Pokemon cannot be cursed." },
-    { id: "cold-wave", name: "Cold Wave", tokenType: "control", tier: "Control", category: "Control", price: 7500, description: "When Activated, Suppress All Ongoing Activated Effects Until The End Of This Gym. Suppressed Effects Have No Effect Until This Gym Ends, Then Return To Normal." },
-    { id: "clear-smog", name: "Clear Smog", tokenType: "control", tier: "Control", category: "Control", price: 8500, description: "Remove permanent buffs from a chosen Pokemon, including levels, illegal abilities, and illegal moves." },
-    { id: "rage-candy-bar", name: "Rage Candy Bar", tokenType: "control", tier: "Control", category: "Control", price: 9000, description: "Give one of your Pokemon +3 levels, +252 EV cap, and Restrict immunity for 2 gyms." },
-    { id: "lingering-aroma", name: "Lingering Aroma", tokenType: "control", tier: "Control", category: "Control", price: 10000, description: "Replace one exact active ongoing effect attached to or benefiting you. It stops applying. For its remaining lifetime, other players must pay you $500 to declare an effect that targets you." },
-    { id: "wicked-blow", name: "Wicked Blow", tokenType: "control", tier: "Control", category: "Control", price: 11000, description: "Choose a Pokemon on a player's team. Reroll it for a random Pokemon 3 Battle Tiers below its final evolution tier." },
-    { id: "rebrand", name: "Rebrand", tokenType: "control", tier: "Control", category: "Control", price: 11000, description: "Force a rival to roll the Trainer Class Wheel and change class. Trainer class abilities cannot respond." },
-    { id: "extra-ban-token", name: "Extra Ban", tokenType: "control", tier: "Control", category: "Control", price: 13500, description: "Ban any Pokemon from play." },
-    { id: "unban-token", name: "Unban", tokenType: "control", tier: "Control", category: "Control", price: 13500, description: "Unban a Pokemon. It cannot be banned again for 6 gyms." },
-    { id: "incinerate", name: "Incinerate", tokenType: "control", tier: "Control", category: "Control", price: 17000, description: "Choose one Item or TM from every other player except Masterball items and remove it from their bag" },
-    { id: "steal-token", name: "Steal", tokenType: "control", tier: "Control", category: "Control", price: 18000, description: "Steal a Pokemon from another player." },
-    { id: "safeguard", name: "Safeguard", tokenType: "protection", tier: "Protection", category: "Protection", price: 3000, description: "Your Money And Tokens Cannot Be Stolen, Destroyed, Or Copied. You Are Unaffected By Follow Me And Embargo." },
-    { id: "teleport", name: "Teleport", tokenType: "protection", tier: "Protection", category: "Protection", price: 3500, description: "Delay an effect until the start of the next matching phase during the next gym." },
-    { id: "substitute", name: "Substitute", tokenType: "protection", tier: "Protection", category: "Protection", price: 6500, description: "Choose a Pokemon to protect from one effect. If it would be banned, it is not banned and cannot be banned again during this phase." },
-    { id: "follow-me", name: "Follow Me", tokenType: "protection", tier: "Protection", category: "Protection", price: 5000, description: "When Another Player Or Another Player's Pokemon Is Targeted By An Effect, Change The Target To You Or One Of Your Legal Pokemon Instead. The New Target Must Be A Legal Target For The Original Effect. After This Effect Resolves, For The Rest Of This Gym, Copy Each Token Used By The Player Whose Effect You Redirected. Follow Me Cannot Redirect Global Effects Or Effects That Do Not Target A Player Or Pokemon." },
-    { id: "parting-shot", name: "Parting Shot", tokenType: "protection", tier: "Protection", category: "Protection", price: 4000, description: "During Team Preview, switch a previewed Pokemon for another party Pokemon. Cursed-swap retaliation is tracked manually." },
-    { id: "embargo", name: "Embargo", tokenType: "protection", tier: "Protection", category: "Protection", price: 7000, description: "Target player can only use one more token this gym. You cannot use another token after this resolves." },
-    { id: "counterspell", name: "Counterspell", tokenType: "protection", tier: "Protection", category: "Protection", price: 7000, description: "When One Of Your Tokens Is Negated, Use This Token. The Negated Token Is Not Consumed. That Token Cannot Be Used Again Until 2 Gyms Have Passed." },
-    { id: "after-you", name: "After You", tokenType: "protection", tier: "Protection", category: "Protection", price: 7000, description: "After a player declares an effect, copy and use it." },
-    { id: "smokescreen", name: "Smokescreen", tokenType: "protection", tier: "Protection", category: "Protection", price: 6000, description: "When You Or Your Pokemon Are Targetted For An Effect, Spin A Wheel With All Players. The Result Is The New Target Of That Effect. If Pokemon Are Targetted When This Is Used, Choose A Legal Target From That Player Landed On. Your Original Target Remains The Same." },
-    { id: "seven-tools", name: "7 Tools Of The Bandit", tokenType: "protection", tier: "Protection", category: "Protection", price: 9000, description: "When A Player Activates A Protection Token, Use This Token Immediately After. Negate That Protection Token, Then Copy It. The Copied Token Must Be Used During This Gym Or It Is Lost." },
-    { id: "immunity", name: "Immunity", tokenType: "protection", tier: "Protection", category: "Protection", price: 9000, description: "Negate any effect or global effect. Does not stop series restricts or bans." },
-    { id: "revenge", name: "Revenge", tokenType: "protection", tier: "Protection", category: "Protection", price: 10000, description: "After a Battle Phase where an opponent cursed a Pokemon you brought, release 2 Pokemon from their brought team and destroy the held item." },
-    { id: "reroll-token", name: "Reroll", tokenType: "reroll", tier: "Encounter", category: "Encounter", price: 1000, description: "Reroll an eligible unresolved Pokemon result." },
-    { id: "extra-encounter-token", name: "Extra Encounter Token", tokenType: "encounter", tier: "Encounter", category: "Encounter", price: 3500, description: "Gain one additional encounter opportunity on a currently legal Route." },
-    { id: "repel-token", name: "Repel", tokenType: "encounter", tier: "Encounter", category: "Encounter", price: 3500, description: "On a Route, suppress five eligible residents of a chosen Battle Tier." },
-    { id: "quick-ball-token", name: "Quick Ball Token", tokenType: "encounter", tier: "Encounter", category: "Encounter", price: 12500, description: "Route-era transfer rules pending review. Generic activation is currently unavailable." },
-    { id: "dream-ball-token", name: "Dream Ball Token", tokenType: "encounter", tier: "Encounter", category: "Encounter", price: 8000, description: "Route-era ability-grant rules pending review. Generic activation is currently unavailable." },
-    { id: "honey-token", name: "Honey", tokenType: "encounter", tier: "Encounter", category: "Encounter", price: 7000, description: "Route-era encounter-copy rules pending review. Generic activation is currently unavailable." },
-    { id: "master-ball-token", name: "Master Ball Token", tokenType: "encounter", tier: "Encounter", category: "Encounter", price: 12500, description: "Use a pending Route opportunity to choose a known eligible resident." },
-    { id: "beast-ball-token", name: "Beast Ball", tokenType: "encounter", tier: "Encounter", category: "Encounter", price: 8000, description: "Route-era move-grant rules pending review. Generic activation is currently unavailable." },
-    { id: "move-deleter", legacyIds: ["move-deleter-curse"], name: "Move Deleter", tokenType: "control", tier: "Control", category: "Control", price: 1500, description: "Ban one move from being brought for 1 week. Cannot be used after team submission." },
-    { id: "toxic-curse", name: "Toxic Curse", tokenType: "curse", tier: "Curses", category: "Curses", price: 3000, description: "Force a Pokemon to carry a Toxic Orb for 2 gyms." },
-    { id: "iron-ball-curse", name: "Iron Ball Curse", tokenType: "curse", tier: "Curses", category: "Curses", price: 3000, description: "Force a Pokemon to carry an Iron Ball for 2 gyms." },
-    { id: "flame-curse", name: "Flame Curse", tokenType: "curse", tier: "Curses", category: "Curses", price: 3000, description: "Force a Pokemon to carry a Flame Orb for 2 gyms." },
-    { id: "silencing-curse", name: "Silencing Curse", tokenType: "curse", tier: "Curses", category: "Curses", price: 4000, description: "Restrict a Pokemon to 2 move slots for 2 gyms." },
-    { id: "knock-off-curse", name: "Knock Off Curse", tokenType: "curse", tier: "Curses", category: "Curses", price: 4000, description: "Choose a Pokemon and an Item or TM move. If it is on the Pokemon, remove it from inventory. Masterball items are protected." },
-    { id: "haze-curse", name: "Haze Curse", tokenType: "curse", tier: "Curses", category: "Curses", price: 3000, description: "Select 2 Pokemon. Their buffs are negated for 2 gyms." },
-    { id: "imprison-curse", name: "Imprison Curse", tokenType: "curse", tier: "Curses", category: "Curses", price: 3000, description: "Selected Pokemon cannot have EVs or IVs and must use a neutral nature for 2 gyms." },
-    { id: "devolve-token", name: "Devolve", tokenType: "curse", tier: "Curses", category: "Curses", price: 5000, description: "Selected Pokemon is devolved for 1 gym. During team submission, the target may adjust its set before preview." },
-    { id: "purge-curse", name: "Purge Curse", tokenType: "curse", tier: "Curses", category: "Curses", price: 20000, description: "All Pokemon brought to this Battle Phase are released after battle completes. This token ignores other effects." },
-    { id: "foresight-curse", name: "Foresight Curse", tokenType: "curse", tier: "Curses", category: "Curses", price: 5000, description: "Choose 6 Pokemon. If Any Of Those Pokemon Are Brought To This Battle Phase, Their Sets Become Revealed To You. This Is Not A Nerf/Debuff." },
-    { id: "ditto-token", name: "Ditto", tokenType: "control", tier: "Control", category: "Control", price: 0, cannotPurchase: true, description: "Transforms into any token except Game Corner Tickets." }
-]);
+
 
 const shops = {
   items: battleItemShopData,
@@ -2818,13 +1654,16 @@ const tokenEffectDefinitions = Object.freeze({
 });
 
 const utilityTokenDefinitions = Object.freeze({
+  "rare-candy": { names: ["Rare Candy"], category: "control", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, selfOnly: true, effectType: "level-candy", note: "Permanently gives one owned Pokémon +1 Level." },
+  "common-candy": { names: ["Common Candy"], category: "control", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, effectType: "level-candy", note: "Permanently gives one Pokémon −1 Level. Can target rivals." },
   "class-change": { names: ["Class Change", "Class Change Token"], category: "control", targetMode: "player", effectType: "trainer-class-wheel", selfOnly: true, note: "Spin the Trainer Class Wheel for yourself." },
   "arena-trap": { names: ["Arena Trap"], category: "control", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, effectType: "arena-trap", note: "Must be brought this Battle Phase and cannot be cursed." },
-  "cold-wave": { names: ["Cold Wave"], category: "control", targetMode: "none", targetType: EFFECT_TARGET_TYPES.TABLE, targetScope: EFFECT_TARGET_SCOPES.TABLE_WIDE, effectType: "log", note: "Suppresses records explicitly classified as ongoing effects through this Gym without removing or expiring them." },
+  "cold-wave": { names: ["Cold Wave"], category: "control", targetMode: "player", targetType: EFFECT_TARGET_TYPES.PLAYER, targetScope: EFFECT_TARGET_SCOPES.SINGLE_PLAYER, effectType: "log", note: "Suppress one Trainer's Class abilities or Perks until Gym End; preserve ownership and resolved benefits." },
   "clear-smog": { names: ["Clear Smog"], category: "control", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, effectType: "clear-smog", note: "Clearable permanent buffs and exact-instance access grants are removed." },
   "rage-candy-bar": { names: ["Rage Candy Bar"], category: "control", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, applicationScope: EFFECT_APPLICATION_SCOPES.ROSTER_INSTANCE, effectType: "add-buffs", buffs: ["+3 Levels", "EV Cap +252"], note: "+3 Levels, EV Cap +252, and Restrict immunity share a 2-Gym duration. Reuse extends it by 2 Gyms without stacking." },
   "lingering-aroma": { names: ["Lingering Aroma"], category: "control", targetMode: "none", targetType: EFFECT_TARGET_TYPES.RESOURCE, targetScope: EFFECT_TARGET_SCOPES.SINGLE_RESOURCE, choiceLabel: "Ongoing Effect", effectType: "log", note: "Selects one active record explicitly classified as an ongoing effect and links its replacement text until that record ends." },
-  "wicked-blow": { names: ["Wicked Blow"], category: "control", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, effectType: "wicked-blow", note: "Reroll one exact Pokemon in any player's Active Roster three ordered Battle Tier steps below its final-evolution tier." },
+  "surging-strikes": { names: ["Surging Strikes"], category: "control", targetMode: "multi-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, effectType: "surging-strikes", note: "Reroll two historical Battle participants one tier below their current species." },
+  "wicked-blow": { names: ["Wicked Blow"], category: "control", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, effectType: "wicked-blow", note: "Reroll one Active Pokemon brought to the latest completed Battle Phase two Battle Tiers below its current species tier, preserving permanent development." },
   "rebrand": { names: ["Rebrand", "Rebrand Token"], category: "control", targetMode: "player", targetType: EFFECT_TARGET_TYPES.PLAYER, targetScope: EFFECT_TARGET_SCOPES.SINGLE_PLAYER, effectType: "trainer-class-wheel", note: "Spin the Trainer Class Wheel for a target player." },
   "incinerate": { names: ["Incinerate"], category: "control", targetMode: "none", targetType: EFFECT_TARGET_TYPES.RESOURCE, targetScope: EFFECT_TARGET_SCOPES.ALL_MATCHING_RESOURCES, choiceLabel: "One Item or TM per rival", effectType: "remove-from-rivals", note: "Removes one independently selected, stable-ID Item/TM record from each other player who has a legal target." },
   "steal-token": { names: ["Steal"], category: "control", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, effectType: "steal-pokemon", note: "Transfers the selected Pokemon to the token user." },
@@ -2833,10 +1672,11 @@ const utilityTokenDefinitions = Object.freeze({
   "teleport": { names: ["Teleport"], category: "protection", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "player-buff", buff: "Teleport Pending", note: "Delays one effect until matching phase next gym." },
   "substitute": { names: ["Substitute"], category: "protection", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.POKEMON, targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE, applicationScope: EFFECT_APPLICATION_SCOPES.ROSTER_INSTANCE, effectType: "add-buffs", buffs: ["Substitute Protection"], note: "Protects one owned roster instance from the next effect that would affect it." },
   "seven-tools": { names: ["7 Tools Of The Bandit", "7 Tools", "Seven Tools"], category: "protection", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "counter-response", note: "Negates the exact Protection response and creates one same-Gym temporary copy atomically." },
-  "counterspell": { names: ["Counterspell"], category: "protection", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "counter-response", note: "Restores the user's exact negated Token on a two-Gym phase-anchored cooldown." },
-  "follow-me": { names: ["Follow Me"], category: "protection", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "player-buff", buff: "Follow Me Pending", note: "Redirects one legal corresponding target, then copies later real Token consumption into inventory for this Gym." },
+  "counterspell": { names: ["Counterspell"], category: "protection", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "counter-response", note: "Restores your exact negated Token on a one-Gym cooldown." },
+  "follow-me": { names: ["Snatch", "Follow Me"], category: "control", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "player-buff", buff: "Snatch Pending", note: "Respond to another Trainer's beneficial self-targeted effect and redirect the benefit to a legal recipient. No ongoing Token copies." },
   "parting-shot": { names: ["Parting Shot"], category: "protection", targetMode: "single-pokemon", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "add-buffs", buffs: ["Parting Shot Swap Pending"], note: "Team Preview swap marker." },
-  "embargo": { names: ["Embargo"], category: "protection", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "player-nerf", nerf: "Embargo", note: "Only one more token this gym." },
+  "infestation": { names: ["Infestation"], category: "control", targetMode: "player", targetType: EFFECT_TARGET_TYPES.PLAYER, targetScope: EFFECT_TARGET_SCOPES.SINGLE_PLAYER, effectType: "player-nerf", nerf: "Infestation", note: "Place a persistent hazard in another Trainer’s Route encounters." },
+  "embargo": { names: ["Embargo"], category: "control", targetMode: "player", targetType: EFFECT_TARGET_TYPES.PLAYER, targetScope: EFFECT_TARGET_SCOPES.SINGLE_PLAYER, effectType: "player-nerf", nerf: "Embargo", note: "Until Gym End: no Token use or voluntary player transactions. System payments and forced transfers remain allowed." },
   "after-you": { names: ["After You"], category: "protection", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "player-buff", buff: "After You Pending", note: "Creates a fresh virtual copy of the current supported Token activation before the original resolves." },
   "smokescreen": { names: ["Smokescreen"], category: "protection", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "log", note: "Spins every player once and replaces the original target only when another player has a legal corresponding target." },
   "immunity": { names: ["Immunity", "Emergency Immunity Token"], category: "protection", targetMode: "player", targetType: EFFECT_TARGET_TYPES.CURRENT_PROMPT, targetScope: EFFECT_TARGET_SCOPES.CURRENT_PROMPT, effectType: "player-buff", buff: "Immunity", note: "Negates one effect/global effect." },
@@ -2844,10 +1684,10 @@ const utilityTokenDefinitions = Object.freeze({
   "extra-encounter-token": { names: ["Extra Encounter Token"], category: "encounter", targetMode: "none", targetType: EFFECT_TARGET_TYPES.MANUAL, targetScope: EFFECT_TARGET_SCOPES.MANUAL, effectType: "log", note: "Resolved directly inside the current Route action." },
   "repel-token": { names: ["Repel"], category: "encounter", targetMode: "none", targetType: EFFECT_TARGET_TYPES.MANUAL, targetScope: EFFECT_TARGET_SCOPES.MANUAL, effectType: "log", note: "Resolved directly inside the current Route action." },
   "quick-ball-token": { names: ["Quick Ball Token"], category: "encounter", targetMode: "none", targetType: EFFECT_TARGET_TYPES.MANUAL, targetScope: EFFECT_TARGET_SCOPES.MANUAL, effectType: "log", note: "Route-era transfer rules pending review; generic activation unavailable." },
-  "dream-ball-token": { names: ["Dream Ball Token"], category: "encounter", targetMode: "none", targetType: EFFECT_TARGET_TYPES.MANUAL, targetScope: EFFECT_TARGET_SCOPES.MANUAL, effectType: "log", note: "Route-era ability-grant rules pending review; generic activation unavailable." },
+  "dream-ball-token": { names: ["Dream Ball Token"], category: "encounter", targetMode: "none", targetType: EFFECT_TARGET_TYPES.MANUAL, targetScope: EFFECT_TARGET_SCOPES.MANUAL, effectType: "log", note: "Use Route Effects before a random encounter; generic activation unavailable." },
   "honey-token": { names: ["Honey"], category: "encounter", targetMode: "none", targetType: EFFECT_TARGET_TYPES.MANUAL, targetScope: EFFECT_TARGET_SCOPES.MANUAL, effectType: "log", note: "Route-era encounter-copy rules pending review; generic activation unavailable." },
   "master-ball-token": { names: ["Master Ball Token"], category: "encounter", targetMode: "none", targetType: EFFECT_TARGET_TYPES.MANUAL, targetScope: EFFECT_TARGET_SCOPES.MANUAL, effectType: "log", note: "Resolved directly inside the current Route action." },
-  "beast-ball-token": { names: ["Beast Ball"], category: "encounter", targetMode: "none", targetType: EFFECT_TARGET_TYPES.MANUAL, targetScope: EFFECT_TARGET_SCOPES.MANUAL, effectType: "log", note: "Route-era move-grant rules pending review; generic activation unavailable." }
+  "beast-ball-token": { names: ["Beast Ball"], category: "encounter", targetMode: "none", targetType: EFFECT_TARGET_TYPES.MANUAL, targetScope: EFFECT_TARGET_SCOPES.MANUAL, effectType: "log", note: "Use Route Effects before a random encounter; generic activation unavailable." }
 });
 
 const statusTokenDefinitions = Object.freeze({
@@ -2857,11 +1697,11 @@ const statusTokenDefinitions = Object.freeze({
     label: "Restrict Token",
     statusType: "restrict",
     statusName: "Restricted",
-    durationGyms: 6,
+    durationGyms: 2,
     targetMode: "single-pokemon",
     targetType: EFFECT_TARGET_TYPES.POKEMON,
     targetScope: EFFECT_TARGET_SCOPES.SPECIES,
-    note: "Cannot be brought for 6 gyms"
+    note: "Cannot be brought for 2 gyms"
   },
   "extra-ban-token": {
     names: ["Extra Ban Token", "Ban Token", "Extra Ban"],
@@ -2889,7 +1729,7 @@ const statusTokenDefinitions = Object.freeze({
     targetMode: "banned-pokemon",
     targetType: EFFECT_TARGET_TYPES.POKEMON,
     targetScope: EFFECT_TARGET_SCOPES.SPECIES,
-    note: "Clears Ban/Restrict and blocks Ban/Restrict for 6 gyms"
+    note: "Clears Ban and blocks re-Ban for 6 Gyms; Restrict is unaffected"
   },
   "move-deleter-curse": {
     names: ["Move Deleter", "Move Deleter Curse"],
@@ -2956,11 +1796,11 @@ const statusTokenDefinitions = Object.freeze({
     statusType: "curse-purge",
     statusName: "Curse: Purge",
     durationGyms: 1,
-    targetMode: "player",
-    targetType: EFFECT_TARGET_TYPES.PLAYER,
-    targetScope: EFFECT_TARGET_SCOPES.SINGLE_PLAYER,
-    note: "Absolute post-payout release uses the target player's immutable exact brought-team snapshot.",
-    payload: { releaseBroughtAfterBattlePhase: true, ignoresProtection: true, placeholderHook: true }
+    targetMode: "none",
+    targetType: "table",
+    targetScope: EFFECT_TARGET_SCOPES.TABLE_WIDE,
+    note: "During Sabotage, mark all brought Pokémon for unrecoverable release after battle. No responses, negation or reactions; Substitute does not protect.",
+    payload: { releaseBroughtAfterBattlePhase: true, globalPurge: true }
   },
   "toxic-curse": {
     names: ["Toxic Curse"],
@@ -3006,6 +1846,11 @@ const statusTokenDefinitions = Object.freeze({
     payloadFromChoice: "targetItemOrMoveName",
     placeholderHook: true
   },
+  "inverse-candy": {
+    names:["Inverse Candy"],category:"curse",label:"Inverse Candy",statusType:"curse-inverse-candy",statusName:"Inverse Candy",durationGyms:2,
+    targetMode:"single-pokemon",targetType:EFFECT_TARGET_TYPES.POKEMON,targetScope:EFFECT_TARGET_SCOPES.ROSTER_INSTANCE,
+    targetControllerRelation:"anyPlayer",note:"Reverse level bonuses and penalties for 2 Gyms.",payload:{invertLevels:true}
+  },
   "imprison-curse": {
     names: ["Imprison Curse"],
     category: "curse",
@@ -3041,7 +1886,7 @@ const statusTokenDefinitions = Object.freeze({
     statusName: "Foresight Marked",
     durationGyms: 1,
     targetMode: "multi-pokemon",
-    targetCount: 6,
+    targetCount: 5,
     targetType: EFFECT_TARGET_TYPES.POKEMON,
     targetScope: EFFECT_TARGET_SCOPES.ROSTER_INSTANCE,
     note: "Set revealed only to the Foresight Curse user if brought this Battle Phase",
@@ -3063,8 +1908,8 @@ const TOKEN_TIMING_ENGINE_DEFINITIONS = Object.freeze({
     resolutionPayloads: [TOKEN_RESOLUTION_PAYLOADS.LEGALITY_CHANGE, TOKEN_RESOLUTION_PAYLOADS.BUFF_NERF_APPLICATION],
     targetType: EFFECT_TARGET_TYPES.POKEMON,
     targetScope: EFFECT_TARGET_SCOPES.SPECIES,
-    duration: "sixGyms",
-    durationGyms: 6,
+    duration: "twoGyms",
+    durationGyms: 2,
     consumesOnLegalUse: true,
     consumeIfMisses: true,
     consumeIfBlocked: true,
@@ -3461,7 +2306,7 @@ function tokenEffectMetadataByName(tokenName = "") {
   };
 }
 
-function tokenRuntimeUsabilityCheck(metadataOrName = "") {
+function tokenRuntimeUsabilityCheck(metadataOrName = "", context = {}) {
   const metadata = typeof metadataOrName === "object" && metadataOrName
     ? metadataOrName
     : tokenEffectMetadataByName(metadataOrName);
@@ -3469,6 +2314,32 @@ function tokenRuntimeUsabilityCheck(metadataOrName = "") {
     ? metadata.definition
     : tokenContractDefinitionByName(metadata?.id || metadata?.name || metadataOrName);
   const contract = globalThis.rivalSagaTokenEffectContract;
+  if (["inverse-candy","silencing-curse","imprison-curse"].includes(definition?.id) && !(state.pokemonRecords || []).some(p=>controlTokenEffects.standardCurseTarget(state,p,controlTokenEffectOptions()).ok)) {
+    return {ok:false,status:"blocked",mayConsume:false,reason:`No Active Roster Pokemon is available for ${definition.name}.`};
+  }
+  if (["toxic-curse", "iron-ball-curse", "flame-curse"].includes(definition?.id) && !(state.pokemonRecords || []).some(p => controlTokenEffects.forcedItemCurseTarget(state,p,controlTokenEffectOptions()).ok)) {
+    return {ok:false,status:"blocked",mayConsume:false,reason:"No species is available for an item Curse."};
+  }
+  if (context.pendingEvent && serverOwnsRefereeActivity(context.pendingEvent) && definition?.id === "smokescreen") {
+    const activity = context.pendingEvent, step = currentInteractionPromptStep(activity);
+    const targets = state.pokemonRecords.filter(pokemon => pokemon.id === activity.payload?.targetPokemonId);
+    const ok = step?.kind === "event" && (activity.payload?.tokenId !== "haze-curse" || activity.payload.selectedRosterInstanceIds?.length === 1) && ((activity.sourceType==='victory-road-hostile'&&activity.payload?.tokenId==='surging-strikes'&&activity.payload.rewardCommitment?.choices?.length===1) || ["arena-trap", "inverse-candy", "devolve-token", "knock-off-curse", "haze-curse", "silencing-curse", "imprison-curse", "toxic-curse", "iron-ball-curse", "flame-curse", "common-candy", "clear-smog", "steal-token", "wicked-blow"].includes(activity.payload?.tokenId))
+      && targets.length === 1 && targets[0].trainerId === context.playerId
+      && !["Released", "Removed"].includes(targets[0].status);
+    return { ok, status: ok ? "usable" : "blocked", mayConsume: ok, serverOnly: true,
+      reason: ok ? "" : "Smokescreen needs a supported single-target effect aimed at your Pokemon." };
+  }
+  if (definition?.id === "follow-me" && context.playerId && context.pendingEvent
+    && serverOwnsRefereeActivity(context.pendingEvent)
+    && ["substitute", "rare-candy", "rage-candy-bar"].includes(context.pendingEvent.payload?.tokenId)
+    && (currentInteractionPromptStep(context.pendingEvent)?.kind === "event"
+      || currentInteractionPromptStep(context.pendingEvent)?.response?.tokenName === "Snatch")
+    && !(context.pendingEvent.responses || []).some(response => response.serverResolution?.kind === "snatch"
+      && response.snatchInput && context.pendingEvent.promptResolutions?.[response.promptStepId]?.status === "resolved")) {
+    const plan = followMeResponseResolutionPlan(context.pendingEvent, currentInteractionPromptStep(context.pendingEvent), context.playerId, { previewOnly: true });
+    if (plan.ok) return { ok: true, status: "usable", mayConsume: true, serverOnly: true, reason: "" };
+    return { ok: false, status: "blocked", mayConsume: false, reason: plan.reason };
+  }
   if (!definition || !contract?.activationUsabilityFor) {
     return { ok: true, status: "usable", mayConsume: true, reason: "" };
   }
@@ -3518,8 +2389,9 @@ function battlePayoutCompleteForState(targetState = state) {
     && Number(result.gym) === Number(targetState.gym));
 }
 
-function ordinaryControlTimingStatusForState(targetState = state) {
+function ordinaryControlTimingStatusForState(targetState = state, allowSabotageCurse = false) {
   return provisionalDeclarationRuntime.ordinaryControlTimingStatus(targetState, {
+    allowSabotageCurse,
     actionsPerPlayer: actionPhaseRules.actionsPerPlayer,
     isBlocking: interactionSituationLifecycle.isBlocking,
     battlePayoutComplete: battlePayoutCompleteForState(targetState),
@@ -3574,9 +2446,11 @@ function tokenTimingWindowsForContext(context = {}) {
 }
 
 function tokenUseTimingCheck({ player, tokenName, metadata = tokenEffectMetadataByName(tokenName), context = {} } = {}) {
+  const ceasefireReason=controlTokenEffects.ceasefireTokenReason(state,metadata);if(ceasefireReason)return {ok:false,reason:ceasefireReason};
   if (!player) return { ok: false, reason: "Choose a player before using this token." };
+  if (controlTokenEffects.playerHasEmbargo(state, player.id)) return { ok: false, reason: "Embargo prevents all Token use until Gym End." };
   if (!tokenName) return { ok: false, reason: "Choose a token before using it." };
-  const usability = tokenRuntimeUsabilityCheck(metadata);
+  const usability = tokenRuntimeUsabilityCheck(metadata, { playerId: player.id, pendingEvent: context.pendingEvent || getCurrentPendingEvent?.() || null });
   if (!usability.ok) return { ...usability, ok: false };
   if (!playerHasTokenForEffect(player, tokenName, metadata)) return { ok: false, reason: `${player.name} does not have ${tokenName}.` };
   const pendingEvent = context.pendingEvent || getCurrentPendingEvent?.() || null;
@@ -4132,7 +3006,15 @@ async function resolveImmediateTokenUse(draft, { context = {} } = {}) {
   return activation;
 }
 
-function resolveDittoInventoryCopyUse(draft, metadata) {
+async function resolveDittoInventoryCopyUse(draft, metadata) {
+  if (connectedUndoRoom()) {
+    const index=findInventoryTokenIndex(draft.actor,draft.tokenName,metadata.definition,draft.tokenInventoryId||'');
+    const inventoryId=draft.actor.inventory?.[index]?.id;
+    if(!inventoryId){alert('Choose an available owned Ditto Token.');return null;}
+    const result=await sendInventoryCommand('ditto',draft.actorPlayerId,{inventoryId,definitionId:draft.resourceDefinitionId});
+    if(result){resetLiveRefereeScreenState();render();}return result;
+  }
+  if (metadata.id === "surging-strikes" && !wickedBlowReadModel()) await wickedBlowViewCache.flight;
   const legality = controlTokenDraftLegality(draft, metadata);
   if (!legality.ok) { alert(legality.reason); return null; }
   const definition = globalThis.rivalSagaTokenEffectContract?.definitionFor?.(draft.resourceDefinitionId || "");
@@ -4516,9 +3398,11 @@ function restoreCausalTokenEffectUndoData(undoData) {
   });
   state.teambuilder.moveAccessGrantsByPlayerId ||= {};
   restoreGrantMap(state.teambuilder.moveAccessGrantsByPlayerId, undoData.teambuilderMoveGrants);
-  state.perkSystem ||= {};
-  state.perkSystem.moveAccessGrantsByPlayerId ||= {};
-  restoreGrantMap(state.perkSystem.moveAccessGrantsByPlayerId, undoData.perkMoveGrants);
+  if (undoData.perkMoveGrants?.length) {
+    state.perkSystem ||= {};
+    state.perkSystem.moveAccessGrantsByPlayerId ||= {};
+    restoreGrantMap(state.perkSystem.moveAccessGrantsByPlayerId, undoData.perkMoveGrants);
+  }
   state.classStateByPlayerId ||= {};
   (undoData.classMoveGrants || []).forEach(({ playerId, delta }) => {
     state.classStateByPlayerId[playerId] ||= {};
@@ -4719,38 +3603,20 @@ function wickedBlowReplacementPlan(targetState, pokemon, targetContext = {}) {
   ).trim();
   if (!selectedRosterSpecies) return { ok: false, reason: "Wicked Blow could not determine the selected Active Roster Pokemon's species." };
 
-  const finalEntries = wickedBlowFinalEvolutionEntries(pokemon, selectedRosterSpecies);
-  if (!finalEntries.length) {
-    return { ok: false, reason: `Wicked Blow needs loaded evolution data for ${selectedRosterSpecies} before it can resolve safely.` };
-  }
-  const finalTierDetails = finalEntries.map((entry) => {
-    const species = entry.name || pokemonDisplayName(entry.pokeapiKey || "");
-    const tier = pokemonSagaTier(species);
-    return { species, tier, tierIndex: getTierIndex(tier) };
-  });
-  if (finalTierDetails.some((entry) => entry.tierIndex < 0)) {
-    return { ok: false, reason: `Wicked Blow could not determine every final-evolution Battle Tier for ${selectedRosterSpecies}.` };
-  }
-  const finalTierIndexes = [...new Set(finalTierDetails.map((entry) => entry.tierIndex))];
-  if (finalTierIndexes.length !== 1) {
-    const branches = finalTierDetails.map((entry) => `${entry.species} (${entry.tier})`).join(", ");
-    return { ok: false, reason: `Wicked Blow cannot safely choose between final-evolution branches with different Battle Tiers: ${branches}.` };
-  }
-  const finalTierIndex = finalTierIndexes[0];
-  const replacementTierIndex = finalTierIndex - 3;
-  if (replacementTierIndex < 0) {
-    return { ok: false, reason: `${finalTierDetails[0].tier} has no Battle Tier three ordered steps below it.` };
-  }
+  const currentTier = pokemonSagaTier(selectedRosterSpecies), currentTierIndex = getTierIndex(currentTier);
+  if (currentTierIndex < 0) return { ok: false, reason: "The target's current Battle Tier is unavailable." };
+  const replacementTierIndex = currentTierIndex - 2;
+  if (replacementTierIndex < 0) return { ok: false, reason: "No Battle Tier exists two steps below the target's current tier." };
   const pool = wickedBlowReplacementPool(replacementTierIndex);
   if (!pool.length) {
     return { ok: false, reason: `No legal Pokemon are available in ${SAGA_TIERS[replacementTierIndex]} for Wicked Blow.` };
   }
   const tierCalculation = {
     selectedRosterSpecies,
-    finalEvolutionSpecies: finalTierDetails.map((entry) => entry.species),
-    finalEvolutionTier: SAGA_TIERS[finalTierIndex],
-    finalEvolutionTierIndex: finalTierIndex,
-    orderedStepsBelow: 3,
+    finalEvolutionSpecies: [selectedRosterSpecies],
+    finalEvolutionTier: currentTier,
+    finalEvolutionTierIndex: currentTierIndex,
+    orderedStepsBelow: 2,
     replacementTier: SAGA_TIERS[replacementTierIndex],
     replacementTierIndex
   };
@@ -4773,14 +3639,14 @@ function wickedBlowReplacementPlan(targetState, pokemon, targetContext = {}) {
     currentSpecies: receivedSpecies,
     currentEvolutionStage: teambuilderEvolutionStageIndex(receivedSpecies, { requestLoad: false }),
     evolutionLineId: teambuilderEvolutionLineId(receivedSpecies, { requestLoad: false }),
-    acquiredSpeciesId: acquisition.obtainedSpeciesId,
-    acquiredSpeciesName: acquisition.obtainedSpecies,
+    acquiredSpeciesId: acquisition.receivedSpeciesId,
+    acquiredSpeciesName: receivedSpecies,
     rosterSpeciesId: acquisition.receivedSpeciesId,
     rosterSpeciesName: receivedSpecies,
-    seriesEvolutionLockSpeciesId: acquisition.lockSpeciesId,
-    seriesEvolutionLockSpeciesName: acquisition.lockSpecies,
-    seriesEvolutionLockSeriesId: acquisition.lockCreated ? targetState.series : "",
-    seriesEvolutionLockCreatedAt: acquisition.lockCreated ? now : "",
+    seriesEvolutionLockSpeciesId: "",
+    seriesEvolutionLockSpeciesName: "",
+    seriesEvolutionLockSeriesId: "",
+    seriesEvolutionLockCreatedAt: "",
     seriesStartSpecies: receivedSpecies,
     resetsToSpecies: receivedSpecies,
     ruleStatus: "Normal",
@@ -4792,7 +3658,7 @@ function wickedBlowReplacementPlan(targetState, pokemon, targetContext = {}) {
     gameCornerMetadata: getPokemonGameCornerMetadata(rolled.displayName) || null
   });
   const assignedBadgePoints = teambuilderRequiredBadgePointsForSpecies(receivedSpecies, targetState.gym);
-  const notification = wickedBlowEvolutionLockNotification(owner, pokemon, acquisition, pokemon.name, now);
+  const notification = null;
   return {
     ok: true,
     replacementSpecies: receivedSpecies,
@@ -4818,19 +3684,14 @@ function wickedBlowReplacementPlan(targetState, pokemon, targetContext = {}) {
 }
 
 function moveDeleterTimingCheck() {
-  const phase = currentPhase();
-  if (["battle-results", "shop"].includes(phase)) {
-    return { ok: false, reason: "Move Deleter cannot be declared after team submission." };
-  }
-  if (phase === "battle" && !["teamPreparation", "teamSubmissionLock"].includes(battlePhaseSubstep())) {
-    return { ok: false, reason: "Move Deleter cannot be declared after team submission." };
-  }
+  // Normal Control timing governs; current Notion permits affected set repairs
+  // and does not add the legacy blanket post-submission prohibition.
   return { ok: true, reason: "" };
 }
 
 function purgeTimingCheck() {
-  if (["battle-results", "shop"].includes(currentPhase()) || finalizedGymResult(state.series, state.gym)) {
-    return { ok: false, reason: "Purge must be declared before this Gym reaches its Battle Payout checkpoint." };
+  if (!(currentPhase() === "sabotage" || (currentPhase() === "battle" && state.phaseState?.[currentPhaseKey()]?.battlePhase?.substep === "sabotage")) || finalizedGymResult(state.series, state.gym)) {
+    return { ok: false, reason: "Purge may only be declared during Sabotage." };
   }
   return { ok: true, reason: "" };
 }
@@ -4994,7 +3855,7 @@ function processDueTeleportDelayedEffects(now = new Date().toISOString()) {
   let changed = false;
   let opened = 0;
   state.delayedEffects
-    .filter((record) => record?.type === "teleport" && !teleportDelayedEffectIsTerminal(record))
+    .filter((record) => record?.type === "teleport" && !record.serverManaged && !teleportDelayedEffectIsTerminal(record))
     .forEach((record) => {
       const eventId = record.returnInteractionEventId || teleportReturnEventId(record);
       const existing = (state.interactionEvents || []).find((event) => event.id === eventId);
@@ -5088,6 +3949,14 @@ function processDueTeleportDelayedEffects(now = new Date().toISOString()) {
 function controlTokenDraftLegality(draft, metadata = tokenEffectMetadataByName(draft?.tokenName || "")) {
   if (!controlTokenEffects || !draft) return { ok: true, reason: "" };
   const definitionId = metadata.id || slugify(metadata.name || draft.tokenName);
+  if (definitionId === "revenge") {
+    const ids=draft.targetPokemonIds||[],offender=currentPrivateGameplayView()?.revengeOptions?.find(r=>r.playerId===draft.actorPlayerId)?.offenders?.find(r=>r.offenderPlayerId===draft.targetPlayerId);
+    return {ok:ids.length===2&&new Set(ids).size===2&&Boolean(offender)&&ids.every(id=>offender.pokemonIds.includes(id)),reason:'Choose two eligible Pokémon from one rival.'};
+  }
+  if (definitionId === "surging-strikes") {
+    const ids = draft.targetPokemonIds || [], legal = new Set((wickedBlowReadModel()?.surgingTargets || []).filter(row => row.preview.ok).map(row => row.pokemonId));
+    return { ok: ids.length === 2 && new Set(ids).size === 2 && ids.every(id => legal.has(id)), reason: "Choose two eligible Pokemon." };
+  }
   if (tokenControlController?.CONTROL_TOKEN_IDS?.includes(definitionId)) {
     return tokenControlController.validateDeclaration(state, {
       tokenId: definitionId,
@@ -5117,7 +3986,7 @@ function controlTokenDraftLegality(draft, metadata = tokenEffectMetadataByName(d
     && controlTokenEffects.pokemonHasArenaTrap?.(state, targetPokemon, options)) {
     return { ok: false, reason: `${targetPokemon.name} is Arena Trapped and cannot be cursed.` };
   }
-  if (["restrict-token", "extra-ban-token"].includes(definitionId) && targetName
+  if (definitionId === "extra-ban-token" && targetName
     && controlTokenEffects.speciesHasUnbanProtection(state, targetName, options)) {
     return { ok: false, reason: `${targetName} is protected from Ban and Restrict by Unban.` };
   }
@@ -5155,10 +4024,10 @@ function controlTokenDraftLegality(draft, metadata = tokenEffectMetadataByName(d
     }
   }
   if (definitionId === "unban-token") {
-    if (!targetName) return { ok: false, reason: "Choose a Banned or Restricted Pokemon species before using Unban." };
-    const hasStatus = controlTokenEffects.activeSpeciesStatuses(state, targetName, ["ban", "restrict"], options).length > 0;
+    if (!targetName) return { ok: false, reason: "Choose a Banned Pokemon species before using Unban." };
+    const hasStatus = controlTokenEffects.activeSpeciesStatuses(state, targetName, ["ban"], options).length > 0;
     const ruleStatus = currentPokemonRuleStatusByName(targetName);
-    if (!hasStatus && !["Banned", "Restricted"].includes(ruleStatus)) {
+    if (!hasStatus && ruleStatus !== "Banned") {
       return { ok: false, reason: `${targetName} has no active Ban or Restrict to remove.` };
     }
   }
@@ -5172,6 +4041,7 @@ function controlTokenDraftLegality(draft, metadata = tokenEffectMetadataByName(d
 
 function applyAutomaticControlFoundationActivity(activity, metadata) {
   if (!controlTokenEffects || ![
+    "rare-candy", "common-candy",
     "restrict-token",
     "arena-trap",
     "clear-smog",
@@ -5218,6 +4088,8 @@ function applyAutomaticControlFoundationActivity(activity, metadata) {
     if (!resolution) return null;
     if (metadata.id === "arena-trap" && resolution.result === "resolved") {
       addPokemonLog(resolution.pokemon, "Arena Trap", "Must be brought this Battle Phase; cannot be cursed while trapped.");
+    } else if (["rare-candy", "common-candy"].includes(metadata.id) && resolution.result === "resolved") {
+      addPokemonLog(resolution.pokemon, metadata.name, resolution.reason);
     } else if (metadata.id === "clear-smog" && resolution.result === "resolved") {
       addPokemonLog(resolution.pokemon, "Clear Smog", resolution.reason);
     } else if (metadata.id === "rage-candy-bar" && resolution.result === "resolved" && resolution.buffIds.length) {
@@ -5237,7 +4109,7 @@ function applyAutomaticControlFoundationActivity(activity, metadata) {
       addPokemonLog(
         resolution.pokemon,
         "Wicked Blow",
-        `${previousName} -> ${receivedName}${rolledName !== receivedName ? ` (rolled ${rolledName})` : ""}. ${resolution.tierCalculation?.finalEvolutionTier || "Unknown tier"} -> ${resolution.tierCalculation?.replacementTier || "Unknown tier"}.`
+        `${previousName} -> ${receivedName}${rolledName !== receivedName ? ` (rolled ${rolledName})` : ""}. ${resolution.tierCalculation?.currentTier || "Unknown tier"} -> ${resolution.tierCalculation?.replacementTier || "Unknown tier"}.`
       );
       (state.teambuilder?.buildsByPlayerId?.[resolution.targetOwnerPlayerId] || []).forEach((build) => syncTeambuilderBadgeAssignments(build));
     } else if (isStandardCurseTokenId(metadata.id) && resolution.result === "resolved") {
@@ -5355,7 +4227,7 @@ function applyAutomaticControlFoundationActivity(activity, metadata) {
   let resolution = null;
   if (metadata.id === "restrict-token") {
     const targetName = String(draft.targetPokemonName || draft.targetText || "").trim();
-    const expires = statusExpiresAt(6);
+    const expires = statusExpiresAt(2);
     resolution = controlTokenEffects.resolveRestrict(state, {
       ...source,
       speciesName: targetName,
@@ -5378,7 +4250,7 @@ function applyAutomaticControlFoundationActivity(activity, metadata) {
         sourceTokenId: source.sourceTokenId,
         sourceTokenName: metadata.name,
         sourceStatusId: resolution.status.id,
-        durationGyms: 6,
+        durationGyms: 2,
         expiresAtSeries: resolution.status.expiresAtSeries,
         expiresAtGym: resolution.status.expiresAtGym,
         applicationScope: resolution.status.applicationScope,
@@ -5432,12 +4304,12 @@ function applyAutomaticControlFoundationActivity(activity, metadata) {
       speciesName: targetName,
       eventId: activity.id,
       selectedStatusId: activity.payload?.selectedStatusId || draft.selectedStatusId || "",
-      hasLegacyRestriction: ["Banned", "Restricted"].includes(previousRuleStatus),
+      hasLegacyRestriction: previousRuleStatus === "Banned",
       expiresAtSeries: expires.expiresAtSeries,
       expiresAtGym: expires.expiresAtGym
     }, options);
     if (resolution.result === "resolved") {
-      recordPokemonRuleChange(targetName, "Unbanned", `${draft.actor?.name || "A player"} used ${metadata.name}.`, {
+      if (previousRuleStatus !== "Restricted") recordPokemonRuleChange(targetName, "Unbanned", `${draft.actor?.name || "A player"} used ${metadata.name}.`, {
         sourceType: "token",
         sourceTokenId: source.sourceTokenId,
         sourceTokenName: metadata.name,
@@ -5447,6 +4319,8 @@ function applyAutomaticControlFoundationActivity(activity, metadata) {
         expiresAtGym: resolution.status.expiresAtGym
       });
     }
+  } else if (["rare-candy", "common-candy"].includes(metadata.id)) {
+    resolution = controlTokenEffects.resolveLevelCandy(state, { ...source, sourceEffectId: activity.id, sourceDefinitionId: metadata.id, targetPokemonId: draft.targetPokemonId }, options);
   } else if (metadata.id === "rage-candy-bar") {
     const expires = statusExpiresAt(2);
     resolution = controlTokenEffects.resolveRageCandyBar(state, {
@@ -5506,7 +4380,7 @@ function applyAutomaticStatusTokenActivity(activity, metadata) {
     && controlTokenEffects?.pokemonHasArenaTrap?.(state, targetPokemon, controlTokenEffectOptions())) {
     return { result: "noEffect", details: [`${targetPokemon.name} is Arena Trapped and cannot be cursed.`], mutations: [], persistentStateIds: [] };
   }
-  if (["ban", "restrict"].includes(definition.statusType)
+  if (definition.statusType === "ban"
     && controlTokenEffects?.speciesHasUnbanProtection(state, targetName, controlTokenEffectOptions())) {
     return {
       result: "noEffect",
@@ -5538,7 +4412,7 @@ function applyAutomaticStatusTokenActivity(activity, metadata) {
   const removedStatusIds = [];
   if (definition.statusType === "unban-protection") {
     activeLingeringStatuses({ pokemonNameKey: pokemonRuleKey(targetName) })
-      .filter((status) => ["ban", "restrict"].includes(status.type))
+      .filter((status) => status.type === "ban")
       .forEach((status) => {
         status.status = "removed";
         status.removedAt = now;
@@ -5609,7 +4483,7 @@ function applyAutomaticStatusTokenActivity(activity, metadata) {
       excludedRosterInstanceIds: status.excludedRosterInstanceIds
     });
   } else if (definition.statusType === "unban-protection") {
-    recordPokemonRuleChange(targetName, "Unbanned", `${draft.actor?.name || "A player"} used ${metadata.name}.`, {
+    if (currentPokemonRuleStatusByName(targetName) !== "Restricted") recordPokemonRuleChange(targetName, "Unbanned", `${draft.actor?.name || "A player"} used ${metadata.name}.`, {
       sourceType: "token",
       sourceTokenId: activity.payload?.consumedTokenId || "",
       sourceTokenName: metadata.name,
@@ -16829,139 +15703,7 @@ const gameCornerTokenDefinitions = Object.freeze([
 const gameCornerTokenDefinitionByTierId = new Map(gameCornerTokenDefinitions
   .map((definition) => [definition.gameCornerTierId, definition]));
 
-const spriteAliasMap = Object.freeze({
-  "basculegion": "basculegion-male",
-  "basculegion-red": "basculegion-male",
-  "basculegion-blue": "basculegion-female",
-  "basculin-redblue": "basculin",
-  "basculin-bluered": "basculin",
-  "basculin-white-stripe": "basculin",
-  "basculin-white-striped": "basculin",
-  "brute-bonnet": "brute-bonnet",
-  "calyrex-ice": "calyrex-ice-rider",
-  "calyrex-icerider": "calyrex-ice-rider",
-  "calyrex-shadow": "calyrex-shadow-rider",
-  "calyrex-shadowrider": "calyrex-shadow-rider",
-  "darmanitan-galar": "darmanitan-galar-standard",
-  "darmanitan-galarian-form": "darmanitan-galar-standard",
-  "darmanitan-galar-zen": "darmanitan-galar-standard",
-  "farfetchd-g": "farfetchd-galar",
-  "ponyta-g": "ponyta-galar",
-  "geodude-a": "geodude-alola",
-  "voltorb-h": "voltorb-hisui",
-  "stunfisk-g": "stunfisk-galar",
-  "sandshrew-a": "sandshrew-alola",
-  "rattata-a": "rattata-alola",
-  "meowth-a": "meowth-alola",
-  "meowth-g": "meowth-galar",
-  "qwilfish-h": "qwilfish-hisui",
-  "yamask-g": "yamask-galar",
-  "wooper-p": "wooper-paldea",
-  "diglett-a": "diglett-alola",
-  "grimer-a": "grimer-alola",
-  "corsola-g": "corsola-galar",
-  "zigzagoon-g": "zigzagoon-galar",
-  "slowpoke-g": "slowpoke-galar",
-  "articuno-g": "articuno-galar",
-  "growlithe-h": "growlithe-hisui",
-  "vulpix-a": "vulpix-alola",
-  "zorua-h": "zorua-hisui",
-  "sneasel-h": "sneasel-hisui",
-  "moltres-g": "moltres-galar",
-  "zapdos-g": "zapdos-galar",
-  "darumaka-g": "darumaka-galar",
-  "tauros-p-aqua": "tauros-aqua-breed",
-  "tauros-p-blaze": "tauros-blaze-breed",
-  "tauros-p-combat": "tauros-combat-breed",
-  "ogerpon-no-mask": "ogerpon",
-  "ogerpon-h": "ogerpon-hearthflame-mask",
-  "ogerpon-w": "ogerpon-wellspring-mask",
-  "ogerpon-c": "ogerpon-cornerstone-mask",
-  "palkia-o": "palkia-origin",
-  "giratina-o": "giratina-origin",
-  "deoxys-a": "deoxys-attack",
-  "deoxys-attack-forme": "deoxys-attack",
-  "deoxys-d": "deoxys-defense",
-  "deoxys-defense-forme": "deoxys-defense",
-  "deoxys-normal-forme": "deoxys",
-  "deoxys-s": "deoxys-speed",
-  "deoxys-speed-forme": "deoxys-speed",
-  "eiscue-ice-face": "eiscue",
-  "eiscue-noice-face": "eiscue",
-  "enamorus-incarnate": "enamorus",
-  "flabebe": "flaba-ba",
-  "floette-eternal": "floette-eternal-flower",
-  "floette-az": "floette-eternal-flower",
-  "az-floette": "floette-eternal-flower",
-  "mega-floette": "floette-mega",
-  "hoopa-u": "hoopa-unbound",
-  "hoopa-hoopa-unbound": "hoopa-unbound",
-  "kyurem-black-kyurem": "kyurem-black",
-  "kyurem-white-kyurem": "kyurem-white",
-  "landorus-i": "landorus",
-  "landorus-incarnate": "landorus",
-  "landorus-t": "landorus-therian",
-  "lycanroc-day": "lycanroc",
-  "lycanroc-midday": "lycanroc",
-  "lycanroc-night": "lycanroc-midnight",
-  "meloetta-aria": "meloetta",
-  "meloetta-pirouette": "meloetta",
-  "meowstic-female": "meowstic",
-  "meowstic-male": "meowstic",
-  "nidorana": "nidoran-f",
-  "nidoran-female": "nidoran-f",
-  "nidoran-male": "nidoran-m",
-  "ogerpon-fire": "ogerpon-hearthflame-mask",
-  "ogerpon-heartflame": "ogerpon-hearthflame-mask",
-  "ogerpon-hearthflame": "ogerpon-hearthflame-mask",
-  "ogerpon-rock": "ogerpon-cornerstone-mask",
-  "ogerpon-cornerstone": "ogerpon-cornerstone-mask",
-  "ogerpon-water": "ogerpon-wellspring-mask",
-  "ogerpon-wellspring": "ogerpon-wellspring-mask",
-  "oricorio": "oricorio-baile",
-  "oricorio-paa-u-style": "oricorio-pau",
-  "oricorio-pau-style": "oricorio-pau",
-  "palafin-hero": "palafin",
-  "palafin-zero": "palafin",
-  "rotom-rotom": "rotom",
-  "tornadus-t": "tornadus-therian",
-  "tornadus-i": "tornadus",
-  "tornadus-incarnate": "tornadus",
-  "thundurus-i": "thundurus",
-  "thundurus-incarnate": "thundurus",
-  "thundurus-t": "thundurus-therian",
-  "enamorus-t": "enamorus-therian",
-  "shaymin-s": "shaymin-sky",
-  "shaymin-sky-forme": "shaymin-sky",
-  "kyurem-black": "kyurem-black",
-  "kyurem-white": "kyurem-white",
-  "tauros-paldea-aqua-breed": "tauros-aqua-breed",
-  "tauros-paldea-blaze-breed": "tauros-blaze-breed",
-  "tauros-paldea-combat-breed": "tauros-combat-breed",
-  "tauros-paldea-aqua": "tauros-aqua-breed",
-  "tauros-paldea-blaze": "tauros-blaze-breed",
-  "tauros-paldea-combat": "tauros-combat-breed",
-  "terapagos-normal": "terapagos",
-  "terapagos-terastal": "terapagos",
-  "toxtricity-amped": "toxtricity",
-  "toxtricity-low-key": "toxtricity",
-  "urshifu-rapid": "urshifu-rapid-strike-style",
-  "urshifu-single": "urshifu-single-strike-style",
-  "wormadam": "wormadam-plant-cloak",
-  "zacian-c": "zacian",
-  "zacian-crowned-sword": "zacian",
-  "zamazenta-c": "zamazenta",
-  "zamazenta-crowned-shield": "zamazenta",
-  "necrozma-dawn-wings": "necrozma-dawn",
-  "necrozma-dusk-mane": "necrozma-dusk",
-  "ursaluna-b": "ursaluna-bloodmoon",
-  "ursaluna-bloodmoon": "ursaluna-bloodmoon",
-  "zygarde-10": "zygarde-10-forme",
-  "zygarde-10-power-construct": "zygarde-10-forme",
-  "zygarde-50-forme": "zygarde",
-  "zygarde-complete-forme": "zygarde",
-  "zygarde-mega": "zygarde-mega"
-});
+const spriteAliasMap = window.SagaPokemonIdentity.spriteAliasMap;
 
 const rivalSagaPokemonDisplayNameMap = Object.freeze({
   "arcanine-hisui": "Arcanine-Hisui",
@@ -17025,163 +15767,7 @@ const rivalSagaPokemonDisplayNameMap = Object.freeze({
   "zygarde-mega": "Zygarde-Mega"
 });
 
-const pokemonIndexCollapsedAliasMap = Object.freeze({
-  "aegislash-blade-forme": "aegislash",
-  "aegislash-shield-forme": "aegislash",
-  "alcremie-vanilla-cream": "alcremie",
-  "arceus-arceus": "arceus",
-  "basculegion": "basculegion-male",
-  "basculegion-red": "basculegion-male",
-  "basculegion-blue": "basculegion-female",
-  "basculin-blue": "basculin",
-  "basculin-blue-striped": "basculin",
-  "basculin-bluered": "basculin",
-  "basculin-red": "basculin",
-  "basculin-red-striped": "basculin",
-  "basculin-redblue": "basculin",
-  "basculin-white-stripe": "basculin",
-  "basculin-white-striped": "basculin",
-  "burmy-plant-cloak": "burmy",
-  "burmy-sandy-cloak": "burmy",
-  "burmy-trash-cloak": "burmy",
-  "castform-rainy-form": "castform",
-  "castform-snowy-form": "castform",
-  "castform-sunny-form": "castform",
-  "cherrim-overcast-form": "cherrim",
-  "cherrim-sunshine-form": "cherrim",
-  "cramorant-gorging-form": "cramorant",
-  "cramorant-gulping-form": "cramorant",
-  "darmanitan-galarian-form": "darmanitan-galar-standard",
-  "darmanitan-galar-zen": "darmanitan-galar-standard",
-  "darmanitan-standard-mode": "darmanitan",
-  "darmanitan-zen-mode": "darmanitan",
-  "deerling-autumn-form": "deerling",
-  "deerling-spring-form": "deerling",
-  "deerling-summer-form": "deerling",
-  "deerling-winter-form": "deerling",
-  "deoxys-normal-forme": "deoxys",
-  "deoxys-attack-forme": "deoxys-attack",
-  "deoxys-defense-forme": "deoxys-defense",
-  "deoxys-speed-forme": "deoxys-speed",
-  "dialga-origin": "dialga",
-  "dudunsparce-three-segment-form": "dudunsparce",
-  "dudunsparce-two-segment-form": "dudunsparce",
-  "eiscue-ice-face": "eiscue",
-  "eiscue-noice-face": "eiscue",
-  "enamorus-incarnate": "enamorus",
-  "flaba-ba-blue-flower": "flaba-ba",
-  "flaba-ba-orange-flower": "flaba-ba",
-  "flaba-ba-red-flower": "flaba-ba",
-  "flaba-ba-white-flower": "flaba-ba",
-  "flaba-ba-yellow-flower": "flaba-ba",
-  "floette-blue-flower": "floette",
-  "floette-orange-flower": "floette",
-  "floette-red-flower": "floette",
-  "floette-white-flower": "floette",
-  "floette-yellow-flower": "floette",
-  "florges-blue-flower": "florges",
-  "florges-orange-flower": "florges",
-  "florges-red-flower": "florges",
-  "florges-white-flower": "florges",
-  "florges-yellow-flower": "florges",
-  "furfrou-natural-form": "furfrou",
-  "gastrodon-east-sea": "gastrodon",
-  "gastrodon-west-sea": "gastrodon",
-  "genesect-burn-drive": "genesect",
-  "genesect-chill-drive": "genesect",
-  "genesect-douse-drive": "genesect",
-  "genesect-shock-drive": "genesect",
-  "gimmighoul-chest-form": "gimmighoul",
-  "gimmighoul-roaming-form": "gimmighoul",
-  "giratina-altered": "giratina",
-  "giratina-origin": "giratina",
-  "hoopa-hoopa-confined": "hoopa",
-  "hoopa-hoopa-unbound": "hoopa-unbound",
-  "keldeo-ordinary": "keldeo",
-  "keldeo-resolute": "keldeo",
-  "koraidon-apex-build": "koraidon",
-  "kyurem-black-kyurem": "kyurem-black",
-  "kyurem-kyurem": "kyurem",
-  "kyurem-white-kyurem": "kyurem-white",
-  "landorus-incarnate": "landorus",
-  "lycanroc-day": "lycanroc",
-  "lycanroc-midday": "lycanroc",
-  "lycanroc-night": "lycanroc-midnight",
-  "maushold-family-of-four": "maushold",
-  "maushold-family-of-three": "maushold",
-  "meloetta-aria": "meloetta",
-  "meloetta-pirouette": "meloetta",
-  "meowstic-female": "meowstic",
-  "meowstic-male": "meowstic",
-  "mimikyu-busted-form": "mimikyu",
-  "mimikyu-disguised-form": "mimikyu",
-  "minior-blue": "minior",
-  "minior-blue-meteor": "minior",
-  "minior-meteor-form": "minior",
-  "minior-green": "minior",
-  "minior-green-meteor": "minior",
-  "minior-indigo": "minior",
-  "minior-indigo-meteor": "minior",
-  "minior-orange": "minior",
-  "minior-orange-meteor": "minior",
-  "minior-red": "minior",
-  "minior-red-core": "minior",
-  "minior-red-meteor": "minior",
-  "minior-violet": "minior",
-  "minior-violet-meteor": "minior",
-  "minior-yellow": "minior",
-  "minior-yellow-meteor": "minior",
-  "miraidon-ultimate-mode": "miraidon",
-  "morpeko-full-belly": "morpeko",
-  "morpeko-hangry": "morpeko",
-  "nidorana": "nidoran-f",
-  "ogerpon-teal-mask": "ogerpon",
-  "oricorio-paa-u-style": "oricorio-pau",
-  "oricorio-pau-style": "oricorio-pau",
-  "palkia-origin": "palkia",
-  "palafin-hero": "palafin",
-  "palafin-zero": "palafin",
-  "rotom-rotom": "rotom",
-  "sawsbuck-autumn-form": "sawsbuck",
-  "sawsbuck-spring-form": "sawsbuck",
-  "sawsbuck-summer-form": "sawsbuck",
-  "sawsbuck-winter-form": "sawsbuck",
-  "shaymin-land": "shaymin",
-  "shellos-east-sea": "shellos",
-  "shellos-west-sea": "shellos",
-  "silvally-type-normal": "silvally",
-  "squawkabilly-blue-plumage": "squawkabilly",
-  "squawkabilly-green-plumage": "squawkabilly",
-  "squawkabilly-white-plumage": "squawkabilly",
-  "squawkabilly-yellow-plumage": "squawkabilly",
-  "tauros-paldea-aqua-breed": "tauros-aqua-breed",
-  "tauros-paldea-blaze-breed": "tauros-blaze-breed",
-  "tauros-paldea-combat-breed": "tauros-combat-breed",
-  "tatsugiri-curly": "tatsugiri",
-  "tatsugiri-droopy": "tatsugiri",
-  "tatsugiri-stretchy": "tatsugiri",
-  "unown-one-form": "unown",
-  "terapagos-normal": "terapagos",
-  "terapagos-terastal": "terapagos",
-  "thundurus-incarnate": "thundurus",
-  "tornadus-incarnate": "tornadus",
-  "toxtricity-amped": "toxtricity",
-  "toxtricity-low-key": "toxtricity",
-  "vivillon-meadow-pattern": "vivillon",
-  "wishiwashi-school": "wishiwashi",
-  "wishiwashi-solo": "wishiwashi",
-  "xerneas-active-mode": "xerneas",
-  "xerneas-neutral-mode": "xerneas",
-  "wormadam": "wormadam-plant-cloak",
-  "zacian-crowned": "zacian",
-  "zacian-crowned-sword": "zacian",
-  "zacian-hero-of-many-battles": "zacian",
-  "zamazenta-hero-of-many-battles": "zamazenta",
-  "zamazenta-crowned": "zamazenta",
-  "zamazenta-crowned-shield": "zamazenta",
-  "zygarde-50-forme": "zygarde",
-  "zygarde-complete-forme": "zygarde"
-});
+const pokemonIndexCollapsedAliasMap = window.SagaPokemonIdentity.pokemonIndexCollapsedAliasMap;
 
 const pokemonIndexSeparateFormKeys = Object.freeze(new Set([
   "deoxys",
@@ -17354,16 +15940,11 @@ function getPokemonTierLabel(tier) {
 }
 
 function normalizePokemonName(name) {
-  return normalizePokemonApiName(name);
+  return window.SagaPokemonIdentity.normalizePokemonName(...arguments);
 }
 
 function getPokemonIndexKey(name) {
-  const key = normalizePokemonName(name);
-  if (!key) return "";
-  const spriteKey = spriteAliasMap[key] || key;
-  return pokemonIndexCollapsedAliasMap[key]
-    || pokemonIndexCollapsedAliasMap[spriteKey]
-    || spriteKey;
+  return window.SagaPokemonIdentity.getPokemonIndexKey(...arguments);
 }
 
 function getRivalSagaPokemonDisplayName(name) {
@@ -17421,14 +16002,7 @@ const rivalSagaPokemonBalanceTierRows = Array.isArray(globalThis.RIVAL_SAGA_BALA
   : [];
 let rivalSagaPokemonBalanceTierMapCache = null;
 
-const rivalSagaPokemonBalanceTierOverrides = Object.freeze({
-  "darmanitan-galar-standard": {
-    displayName: "Darmanitan-Galar",
-    balanceTier: "ultra-elite",
-    balanceTierLabel: "Ultra Elite",
-    balanceTierOrder: 10
-  }
-});
+
 
 function normalizeBalanceTierId(value) {
   return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -17454,43 +16028,14 @@ function pokemonTierOverrideFor(name, targetState = activeStateOrNull()) {
 }
 
 function buildPokemonBalanceTierMap() {
-  if (rivalSagaPokemonBalanceTierMapCache) return rivalSagaPokemonBalanceTierMapCache;
-  const map = {};
-  rivalSagaPokemonBalanceTierRows.forEach((row) => {
-    const displayName = String(row.displayName || "").trim();
-    if (!displayName) return;
-    const indexKey = getPokemonIndexKey(displayName) || normalizePokemonName(displayName);
-    if (!indexKey) return;
-    map[indexKey] = {
-      displayName,
-      balanceTier: normalizeBalanceTierId(row.balanceTier),
-      balanceTierLabel: formatPokemonBalanceTierLabel(row.balanceTierLabel || row.balanceTier || ""),
-      balanceTierOrder: Number(row.balanceTierOrder || 0)
-    };
-  });
-  Object.entries(rivalSagaPokemonBalanceTierOverrides).forEach(([key, override]) => {
-    const indexKey = getPokemonIndexKey(key) || normalizePokemonName(key);
-    if (!indexKey) return;
-    map[indexKey] = {
-      displayName: override.displayName || key,
-      balanceTier: normalizeBalanceTierId(override.balanceTier),
-      balanceTierLabel: formatPokemonBalanceTierLabel(override.balanceTierLabel || override.balanceTier || ""),
-      balanceTierOrder: Number(override.balanceTierOrder || 0)
-    };
-  });
-  Object.entries(normalizedPokemonTierOverrides()).forEach(([key, override]) => {
-    if (!override?.balanceTier) return;
-    const indexKey = getPokemonIndexKey(key) || normalizePokemonName(key);
-    if (!indexKey) return;
-    map[indexKey] = {
-      displayName: override.displayName || getRivalSagaPokemonDisplayName(indexKey),
-      balanceTier: normalizeBalanceTierId(override.balanceTier),
-      balanceTierLabel: formatPokemonBalanceTierLabel(override.balanceTierLabel || getPokemonBalanceTierLabel(override.balanceTier) || override.balanceTier || ""),
-      balanceTierOrder: Number(override.balanceTierOrder || rivalSagaPokemonBalanceTierDefinitionById.get(normalizeBalanceTierId(override.balanceTier))?.rank || 0)
-    };
-  });
-  rivalSagaPokemonBalanceTierMapCache = map;
-  return map;
+  if (!rivalSagaPokemonBalanceTierMapCache) {
+    rivalSagaPokemonBalanceTierMapCache = window.SagaTeamFormRules.buildTierMap({
+      rows:rivalSagaPokemonBalanceTierRows, definitions:rivalSagaPokemonBalanceTierDefinitions,
+      overrides:normalizedPokemonTierOverrides(), key:getPokemonIndexKey,
+      normalizeName:normalizePokemonName, displayName:getRivalSagaPokemonDisplayName
+    });
+  }
+  return rivalSagaPokemonBalanceTierMapCache;
 }
 
 function getPokemonBalanceTierEntry(name) {
@@ -17531,30 +16076,24 @@ function normalizeSagaTierId(tierName) {
 const SAGA_TIER_INDEX_BY_ID = new Map(SAGA_TIERS.map((tier, index) => [normalizeSagaTierId(tier), index]));
 
 function getTierIndex(tierName) {
-  const tierId = normalizeSagaTierId(tierName);
-  return SAGA_TIER_INDEX_BY_ID.get(tierId) ?? -1;
+  return window.SagaTeamFormRules.tierIndex(tierName);
 }
 
 function getTierNameByIndex(index) {
-  const clamped = Math.max(0, Math.min(Number(index) || 0, SAGA_TIERS.length - 1));
-  return SAGA_TIERS[clamped];
+  return window.SagaTeamFormRules.tierName(index);
 }
 
 function getNaturalGymTier(gymNumber) {
-  return NATURAL_GYM_TIER_CAPS[Number(gymNumber)] || "Ultra";
+  return window.SagaTeamFormRules.naturalTier(gymNumber);
 }
 
 
 function isTierAtOrBelow(candidateTier, allowedTier) {
-  const candidateIndex = getTierIndex(candidateTier);
-  const allowedIndex = getTierIndex(allowedTier);
-  if (candidateIndex < 0 || allowedIndex < 0) return false;
-  return candidateIndex <= allowedIndex;
+  return window.SagaTeamFormRules.atOrBelow(candidateTier, allowedTier);
 }
 
 function getSlotAllowedTier(gymNumber, badgeBoost = 0) {
-  const baseIndex = getTierIndex(getNaturalGymTier(gymNumber));
-  return getTierNameByIndex(baseIndex + Math.max(0, Number(badgeBoost) || 0));
+  return window.SagaTeamFormRules.slotTier(gymNumber, badgeBoost);
 }
 
 function pokemonSagaTier(pokemonOrName) {
@@ -17967,9 +16506,7 @@ function pokemonSpeciesNameOptions(filterMode = "all") {
   return [...names.values()]
     .filter((entry) => {
       if (filterMode !== "banned-or-restricted") return true;
-      return ["Banned", "Restricted"].includes(entry.status)
-        || pokemonNameHasActiveStatus(entry.displayName, "ban")
-        || pokemonNameHasActiveStatus(entry.displayName, "restrict");
+      return entry.status === "Banned" || pokemonNameHasActiveStatus(entry.displayName, "ban");
     })
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
@@ -18354,6 +16891,8 @@ const backendSync = {
   saveTimer: null,
   stateSaveAbortController: null,
   stateSaveInFlight: null,
+  draftRoutingBaseline: null,
+  saveIdentityEpoch: 0,
   saveRequestedRevision: 0,
   savePersistedRevision: 0,
   saveStatus: "saved",
@@ -18369,6 +16908,9 @@ const backendSync = {
 };
 const siteShellState = {
   open: false,
+  authenticatedUserId: "",
+  authBusy: false,
+  authError: "",
   loading: false,
   error: "",
   notice: "",
@@ -18496,9 +17038,7 @@ const els = {
   globalThemeMenu: document.querySelector("#globalThemeMenu"),
   themeToggle: document.querySelector("#themeToggle"),
   themeMenu: document.querySelector("#themeMenu"),
-  activeTrainerClass: document.querySelector("#activeTrainerClass"),
   activeTrainerClassDetail: document.querySelector("#activeTrainerClassDetail"),
-  activeClassOrigin: document.querySelector("#activeClassOrigin"),
   activeBulletinQuestSection: document.querySelector("#activeBulletinQuestSection"),
   activeBulletinQuests: document.querySelector("#activeBulletinQuests"),
   playerNotificationsToggle: document.querySelector("#playerNotificationsToggle"),
@@ -18512,19 +17052,10 @@ const els = {
   closeActivityResponseDrawer: document.querySelector("#closeActivityResponseDrawer"),
   trainerProfileToggle: document.querySelector("#trainerProfileToggle"),
   trainerProfilePanel: document.querySelector("#trainerProfilePanel"),
-  activePerks: document.querySelector("#activePerks"),
-  activeBuffs: document.querySelector("#activeBuffs"),
-  activeNerfs: document.querySelector("#activeNerfs"),
-  addPerk: document.querySelector("#addPerk"),
-  addBuff: document.querySelector("#addBuff"),
-  addNerf: document.querySelector("#addNerf"),
   activeSeriesRecord: document.querySelector("#activeSeriesRecord"),
   activeRecord: document.querySelector("#activeRecord"),
   activeMomentum: document.querySelector("#activeMomentum"),
   activeSagaPoints: document.querySelector("#activeSagaPoints"),
-  activeItemAccess: document.querySelector("#activeItemAccess"),
-  activeTmAccess: document.querySelector("#activeTmAccess"),
-  activeRangerCredits: document.querySelector("#activeRangerCredits"),
   activeBadgePoints: document.querySelector("#activeBadgePoints"),
   phaseConfirmModal: document.querySelector("#phaseConfirmModal"),
   phaseConfirmTitle: document.querySelector("#phaseConfirmTitle"),
@@ -18567,7 +17098,9 @@ const els = {
   itemShopAffordFilterGroup: document.querySelector("#itemShopAffordFilterGroup"),
   itemShopCanAffordFilter: document.querySelector("#itemShopCanAffordFilter"),
   itemShopAppliedFilters: document.querySelector("#itemShopAppliedFilters"),
+  tmBrowseControlDeck: document.querySelector("#tmBrowseControlDeck"),
   tmBrowseControls: document.querySelector("#tmBrowseControls"),
+  tmBrowseRefineBand: document.querySelector("#tmBrowseRefineBand"),
   tmBrowseFolderRail: document.querySelector("#tmBrowseFolderRail"),
   tmBrowseShelfRail: document.querySelector("#tmBrowseShelfRail"),
   tmDamageQuickFilters: document.querySelector("#tmDamageQuickFilters"),
@@ -18577,6 +17110,20 @@ const els = {
   tmTypeFilter: document.querySelector("#tmTypeFilter"),
   tmDamageClassFilter: document.querySelector("#tmDamageClassFilter"),
   tmCanAffordFilter: document.querySelector("#tmCanAffordFilter"),
+  tmPokemonFilterGroup: document.querySelector("#tmPokemonFilterGroup"),
+  tmPokemonFilterPicker: document.querySelector("#tmPokemonFilterPicker"),
+  tmPokemonFilterSearch: document.querySelector("#tmPokemonFilterSearch"),
+  tmPokemonInlineRoster: document.querySelector("#tmPokemonInlineRoster"),
+  tmPokemonInlinePager: document.querySelector("#tmPokemonInlinePager"),
+  tmPokemonInlinePageStatus: document.querySelector("#tmPokemonInlinePageStatus"),
+  tmPokemonInlinePrev: document.querySelector("#tmPokemonInlinePrev"),
+  tmPokemonInlineNext: document.querySelector("#tmPokemonInlineNext"),
+  tmPokemonFilterChips: document.querySelector("#tmPokemonFilterChips"),
+  tmPokemonFilterOptions: document.querySelector("#tmPokemonFilterOptions"),
+  tmPokemonPickerToggle: document.querySelector("#tmPokemonPickerToggle"),
+  tmPokemonPickerDone: document.querySelector("#tmPokemonPickerDone"),
+  tmPokemonFilterClear: document.querySelector("#tmPokemonFilterClear"),
+  tmPokemonFilterEmpty: document.querySelector("#tmPokemonFilterEmpty"),
   tmMoveFilters: document.querySelector("#tmMoveFilters"),
   shopSortSelect: document.querySelector("#shopSortSelect"),
   searchInput: document.querySelector("#searchInput"),
@@ -18825,18 +17372,7 @@ const els = {
   adminToolsModal: document.querySelector("#adminToolsModal"),
   closeAdminTools: document.querySelector("#closeAdminTools"),
   adminRulesetStatus: document.querySelector("#adminRulesetStatus"),
-  exportSaveData: document.querySelector("#exportSaveData"),
-  importSaveDataFile: document.querySelector("#importSaveDataFile"),
-  importSaveDataText: document.querySelector("#importSaveDataText"),
-  importSaveData: document.querySelector("#importSaveData"),
-  adminImportStatus: document.querySelector("#adminImportStatus"),
-  createBackupSnapshot: document.querySelector("#createBackupSnapshot"),
-  backupSnapshotSelect: document.querySelector("#backupSnapshotSelect"),
-  restoreBackupSnapshot: document.querySelector("#restoreBackupSnapshot"),
   recalculateDerivedStats: document.querySelector("#recalculateDerivedStats"),
-  adminBackupStatus: document.querySelector("#adminBackupStatus"),
-  adminSimulateBattlePhase: document.querySelector("#adminSimulateBattlePhase"),
-  adminBattleSimStatus: document.querySelector("#adminBattleSimStatus"),
   adminTestingActivePlayer: document.querySelector("#adminTestingActivePlayer"),
   adminIgnoreTurnOrder: document.querySelector("#adminIgnoreTurnOrder"),
   adminToggleFreeTesting: document.querySelector("#adminToggleFreeTesting"),
@@ -19151,7 +17687,22 @@ function createPersistableStateSnapshot(source = state) {
   return snapshot;
 }
 
-function writeStoredState(nextState = state, { sandboxSessionId = "" } = {}) {
+var refereeRecoveryCache; // Used by initial loadState before top-level initialization.
+function refereeCacheContext() {
+  try { return JSON.stringify([backendSync.gameId, backendSync.saveIdentityEpoch]); } catch { return ''; }
+}
+function clearStoredRecoveryCache() {
+  if (globalThis.SagaRefereeCache) globalThis.SagaRefereeCache.clear(localStorage, STORAGE_KEY);
+  else localStorage.removeItem(STORAGE_KEY);
+  refereeRecoveryCache = null;
+}
+function refereeCacheVersion() {
+  try { return backendSync.version; } catch { return 0; }
+}
+function refereeCacheWriter() {
+  return refereeRecoveryCache ||= globalThis.SagaRefereeCache?.create(localStorage, STORAGE_KEY, globalThis.SagaGameCodec);
+}
+function writeStoredState(nextState = state, { sandboxSessionId = "", authoritativeUpdate = null } = {}) {
   if (!tokenScenarioSandbox.canPersistGameplay({ sessionId: sandboxSessionId })) {
     try {
       writeClientUiState(nextState);
@@ -19161,7 +17712,32 @@ function writeStoredState(nextState = state, { sandboxSessionId = "" } = {}) {
     return false;
   }
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(createPersistableStateSnapshot(nextState)));
+    const recovery = refereeCacheWriter();
+    let journaled = false;
+    if (authoritativeUpdate) {
+      try { journaled = Boolean(recovery?.append(authoritativeUpdate, refereeCacheContext())); }
+      catch { /* A failed journal write still attempts the existing full checkpoint. */ }
+    }
+    if (journaled) {
+      writeClientUiState(nextState);
+      return true;
+    }
+    // Browser recovery keeps the full history without deep-cloning/compacting it
+    // again. The lossless encoder only reads its input. Shared server saves still
+    // use createPersistableStateSnapshot and its existing authority contract.
+    const cache = { ...nextState };
+    delete cache.routeUiState;
+    if (cache.v2 && typeof cache.v2 === 'object') {
+      cache.v2 = { ...cache.v2 };
+      delete cache.v2.routeWorkspaceBySeriesId;
+      delete cache.v2.activeRouteActionIdBySeriesId;
+      delete cache.v2.lastRouteAcquisitionMessage;
+    }
+    const encoded = globalThis.SagaGameCodec
+      ? globalThis.SagaGameCodec.stringify(cache)
+      : JSON.stringify(createPersistableStateSnapshot(nextState));
+    localStorage.setItem(STORAGE_KEY, encoded);
+    recovery?.recordFull(encoded, refereeCacheContext(), refereeCacheVersion());
   } catch (error) {
     if (error?.name === "QuotaExceededError") {
       console.info("Rival Saga local snapshot exceeds browser storage; authoritative backend persistence remains active.");
@@ -19211,7 +17787,10 @@ function loadState() {
   }
 
   try {
-    const normalized = restoreClientLocalState(normalizeState(JSON.parse(saved)), clientUiState);
+    const decoded = globalThis.SagaRefereeCache
+      ? globalThis.SagaRefereeCache.read(localStorage, STORAGE_KEY, globalThis.SagaGameCodec)
+      : globalThis.SagaGameCodec ? globalThis.SagaGameCodec.parse(saved) : JSON.parse(saved);
+    const normalized = restoreClientLocalState(normalizeState(decoded), clientUiState);
     writeStoredState(normalized);
     return normalized;
   } catch {
@@ -19241,29 +17820,66 @@ function backendClientId() {
 
 function backendRequestMutatesGameplay(path, options = {}) {
   const method = String(options.method || "GET").toUpperCase();
+  if (/^\/api\/games\/[^/]+\/chat\/(game|spectators|conversations|dm-[a-f0-9]{64})(?:\?|$)/.test(String(path || ""))) return false;
   return method !== "GET" && method !== "HEAD" && /^\/api\/games\//.test(String(path || ""));
 }
 
+const paydayConfirmedRequests = new Set();
+function confirmPaydayRequest(path, options) {
+  if (String(options.method || 'GET').toUpperCase() !== 'POST') return true;
+  let body; try { body = JSON.parse(options.body || '{}'); } catch { return true; }
+  const routes = { rebrand: ['reroll'], inventory: ['ditto'], 'route-roll': ['token-reroll'], 'route-action': ['extra-encounter','master-ball','repel','encounter-ball'], 'encounter-token': ['quick-ball','honey'] };
+  const endpoint = path.split('/').at(-1);
+  const taxable = /\/provisional-declarations\/[^/]+\/confirm$/.test(path) || /\/referee\/respond$/.test(path) || routes[endpoint]?.includes(body.command);
+  if (!taxable) return true;
+  const payerId = body.declaringPlayerId || body.playerId;
+  const context = { series: state.series, gym: Number(state.gym) };
+  const phase = state.phaseState?.[state.series + ':G' + state.gym] || state.phaseState?.[state.series + '-G' + state.gym];
+  if (phase?.flowState === 'endGym' || controlTokenEffects.playerHasActiveSafeguard(state, payerId, 'payday', context)) return true;
+  const charges = state.players.filter(p => p.id !== payerId).map(p => ({ player: p,
+    amount: 1000 * (state.lingeringStatuses || []).filter(row => row.type === 'payday' && row.targetPlayerId === p.id && row.series === state.series && Number(row.gym) === Number(state.gym) && controlTokenEffects.statusIsActive(row, context)).length })).filter(row => row.amount);
+  if (!charges.length) return true;
+  const key = JSON.stringify([currentBackendGameId(), path, body.requestId || body.expectedVersion, payerId]);
+  if (paydayConfirmedRequests.has(key)) return true;
+  const total = charges.reduce((sum,row) => sum + row.amount, 0);
+  const label = value => '$' + value.toLocaleString('en-US');
+  if (!window.confirm('Payday fee: ' + label(total) + '\n' + charges.map(row => label(row.amount) + ' to ' + row.player.name).join('\n') + '\nConfirm this effect?')) return false;
+  paydayConfirmedRequests.add(key); return true;
+}
+
 function backendFetch(path, options = {}) {
-  const { sandboxSessionId = "", ...fetchOptions } = options;
+  if (!confirmPaydayRequest(path, options)) return Promise.reject(new Error('Effect canceled before payment.'));
+
+  const { sandboxSessionId = "", deferVersionForRefereeUpdate = false, ...fetchOptions } = options;
   const mutatesGameplay = backendRequestMutatesGameplay(path, fetchOptions);
+  const compactStateRead = Boolean(globalThis.SagaGameCodec) && ((!mutatesGameplay && /\/state$/.test(String(path)))
+    || /\/provisional-declarations(?:\/|$)/.test(String(path)));
   if (mutatesGameplay
     && !tokenScenarioSandbox.canPersistGameplay({ sessionId: sandboxSessionId })) {
     return Promise.reject(new Error("Gameplay persistence is blocked while Token Sandbox Mode is active."));
   }
   const request = fetch(new URL(path, `${API_ORIGIN}/`).toString(), {
     ...fetchOptions,
+    credentials: "include",
     headers: {
       "content-type": "application/json",
+      ...(compactStateRead ? { accept: 'application/vnd.rival-saga.lossless+json' } : {}),
       ...(fetchOptions.headers || {})
     }
+  }).then(response => {
+    if (compactStateRead && response.headers.get('X-Saga-Encoding') === 'lossless-v1') {
+      let decoded;
+      response.json = () => decoded ||= response.text().then(text => globalThis.SagaGameCodec.parse(text));
+    }
+    return response;
   });
   if (!mutatesGameplay) return request;
   const trackedRequest = request
     .then(async (response) => {
-      const payload = await response.clone().json().catch(() => null);
+      const payload = await (compactStateRead && response.headers.get('X-Saga-Encoding') === 'lossless-v1'
+        ? response.json() : response.clone().json()).catch(() => null);
       const acknowledgedVersion = Number(payload?.version || payload?.currentVersion || 0);
-      if (acknowledgedVersion > 0) {
+      if (acknowledgedVersion > 0 && !(deferVersionForRefereeUpdate && response.ok && (payload?.refereeUpdate || payload?.stateUpdate))) {
         backendSync.version = Math.max(Number(backendSync.version || 0), acknowledgedVersion);
       }
       return response;
@@ -19337,6 +17953,7 @@ function setSiteShellVisible(showSiteShell) {
 
 function activeSiteUser() {
   const profileId = activeSiteProfileId();
+  if (profileId !== siteShellState.authenticatedUserId) return null;
   return siteShellState.users.find((user) => user.id === profileId) || null;
 }
 
@@ -19387,14 +18004,11 @@ function trainerSlotForLobbyMember(member, index, game = selectedSiteGame()) {
   const linkedPlayer = sameGame
     ? (state.players || []).find((player) => player.siteUserId && player.siteUserId === member.userId)
     : null;
-  const fallbackPlayer = sameGame ? (state.players || [])[index] : null;
-  const slotNumber = (linkedPlayer ? (state.players || []).indexOf(linkedPlayer) : index) + 1;
+  const slotNumber = linkedPlayer ? (state.players || []).indexOf(linkedPlayer) + 1 : 0;
   return {
     slotNumber,
-    player: linkedPlayer || fallbackPlayer || null,
-    label: linkedPlayer || fallbackPlayer
-      ? `Trainer ${slotNumber}: ${(linkedPlayer || fallbackPlayer).name || `Player ${slotNumber}`}`
-      : `Trainer ${slotNumber}`
+    player: linkedPlayer || null,
+    label: linkedPlayer ? `Trainer ${slotNumber}: ${linkedPlayer.name}` : "Room member · no linked Trainer shown"
   };
 }
 
@@ -19415,10 +18029,10 @@ function renderSiteGameCard(game, { currentGameId = currentBackendGameId(), site
   const memberOverflow = members.length > (compact ? 2 : 3) ? ` +${members.length - (compact ? 2 : 3)}` : "";
   const currentMember = siteGameMember(game);
   const owner = siteGameOwnerMember(game);
-  const accessLabel = currentMember ? siteRoleLabel(currentMember.role) : siteAdminAccess ? "Site Admin" : seats.full ? "Full" : "Open";
+  const accessLabel = currentMember ? siteRoleLabel(currentMember.role) : game.admission === "password" ? "Password-protected" : "Open";
   const actionPhaseLabel = actionPhaseVersionLabel(game.actionPhaseVersion);
   return `
-    <article class="${compact ? "site-profile-game-card" : "site-game-card"}${active ? " active" : ""}${menuOpen ? " menu-open" : ""}${seats.full ? " full" : ""}">
+    <article class="${compact ? "site-profile-game-card" : "site-game-card"}${active ? " active" : ""}${menuOpen ? " menu-open" : ""}">
       ${siteAdminAccess && !compact ? `
         <div class="site-game-menu">
           <button class="site-icon-button" type="button" aria-label="Game options" data-site-game-menu="${escapeHtml(game.id)}">...</button>
@@ -19440,7 +18054,7 @@ function renderSiteGameCard(game, { currentGameId = currentBackendGameId(), site
         <small>${owner ? `Owner: ${escapeHtml(owner.displayName || owner.userId)}` : "Unclaimed table"} · ${escapeHtml(memberPreview)}${escapeHtml(memberOverflow)} · ${escapeHtml(game.rulesetVersion || "S3-dev")}</small>
       </div>
       <div class="site-game-meta-row">
-        <span>${seats.filled} / ${seats.maxPlayers} seats · ${seats.open ? `${seats.open} open` : "Full"}</span>
+        <span>${seats.members.length} members · Public viewing</span>
         <span>${game.updatedAt ? escapeHtml(new Date(game.updatedAt).toLocaleDateString()) : "New"}</span>
       </div>
       <div class="site-game-actions">
@@ -19468,7 +18082,7 @@ function siteRoleAllowsSiteAdmin(role) {
 }
 
 function siteUserIsSiteAdmin(user = activeSiteUser()) {
-  return Boolean(user && (user.isSiteAdmin || siteRoleAllowsSiteAdmin(user.role) || user.id === "sagaadmin" || slugify(user.displayName) === "sagaadmin"));
+  return Boolean(user && siteShellState.authenticatedUserId === user.id && (user.isSiteAdmin || siteRoleAllowsSiteAdmin(user.role)));
 }
 
 function hasSiteAdminAccess() {
@@ -19483,8 +18097,8 @@ function siteGameHasAdminMember(game = {}) {
 
 function hasSiteAdminAccessForGame(game = selectedSiteGame()) {
   const profileId = activeSiteProfileId();
+  if (!profileId || profileId !== siteShellState.authenticatedUserId) return false;
   if (siteUserIsSiteAdmin()) return true;
-  if (siteRoleAllowsAdmin(activeSiteUser()?.role)) return true;
   return (game?.members || []).some((member) => member.userId === profileId && siteRoleAllowsAdmin(member.role));
 }
 
@@ -19551,14 +18165,14 @@ function renderGlobalAppShell() {
   els.globalAppShell.classList.toggle("in-game", inGame);
   els.globalAppShell.classList.toggle("outside-game", !inGame);
   if (els.globalShellGameName) els.globalShellGameName.textContent = gameLabel;
-  if (els.globalAccountName) els.globalAccountName.textContent = user?.displayName || "Not signed in";
+  if (els.globalAccountName) els.globalAccountName.textContent = siteAccountLabel(user?.id);
   if (els.globalAccountAvatar) els.globalAccountAvatar.textContent = (user?.displayName || "?").trim().charAt(0).toUpperCase() || "?";
   if (els.globalAccountLogout) els.globalAccountLogout.hidden = !user;
   if (els.globalAccountAdmin) els.globalAccountAdmin.hidden = !gameAdminAccess;
   if (els.gameHeaderGameName) els.gameHeaderGameName.textContent = gameLabel;
   if (els.gameHeaderContext) els.gameHeaderContext.textContent = `${state.series} · Gym ${state.gym}`;
   if (els.gameHeaderTrainerName) els.gameHeaderTrainerName.textContent = viewedPlayer?.name || "No trainer";
-  if (els.gameMenuAccountName) els.gameMenuAccountName.textContent = user?.displayName || "Not signed in";
+  if (els.gameMenuAccountName) els.gameMenuAccountName.textContent = siteAccountLabel(user?.id);
   if (els.gameMenuAccountAvatar) els.gameMenuAccountAvatar.textContent = (user?.displayName || "?").trim().charAt(0).toUpperCase() || "?";
   if (els.gameMenuLogout) els.gameMenuLogout.hidden = !user;
   if (els.gameMenuGameAdmin) els.gameMenuGameAdmin.hidden = !gameAdminAccess;
@@ -19769,8 +18383,7 @@ function siteMemberForTrainerSlot(player) {
   if (player.siteUserId) {
     return members.find((member) => member.userId === player.siteUserId) || null;
   }
-  const playerIndex = (state.players || []).findIndex((candidate) => candidate.id === player.id);
-  return playerIndex >= 0 ? members[playerIndex] || null : null;
+  return members.find((member) => member.playerId === player.id || member.trainerId === player.id) || null;
 }
 
 function siteUserLabel(userId, fallback = "Unlinked profile") {
@@ -19780,18 +18393,20 @@ function siteUserLabel(userId, fallback = "Unlinked profile") {
   return user?.displayName || member?.displayName || userId;
 }
 
+function siteAccountLabel(userId) {
+  return userId ? `${siteUserLabel(userId, userId)} (@${userId})` : "Not signed in";
+}
+
 function playerOwnerProfileId(player) {
-  return player?.siteUserId || siteMemberForTrainerSlot(player)?.userId || "";
+  return window.SagaRoomAuthority.trainerOwnerId({ members: activeSiteGame()?.members || [], state }, player?.id);
 }
 
 function currentProfileCanControlPlayer(player) {
   if (!player) return false;
-  if (demoControlsUnlocked()) return true;
   if (!privatePrepControlIsEnforced()) return true;
   const profileId = activeSiteProfileId();
-  if (!profileId) return false;
-  const ownerProfileId = playerOwnerProfileId(player);
-  return Boolean(ownerProfileId && ownerProfileId === profileId);
+  if (!profileId || profileId !== siteShellState.authenticatedUserId) return false;
+  return window.SagaRoomAuthority.controlledTrainerIds({ members: activeSiteGame()?.members || [], state }, profileId).includes(player.id);
 }
 
 function testingToolsState() {
@@ -19844,21 +18459,28 @@ function demoControlsUnlocked() {
 
 function privatePrepAccessForPlayer(player, surfaceLabel = "private prep") {
   const activeProfileId = activeSiteProfileId();
+  const signedIn = Boolean(activeSiteUser());
   const ownerProfileId = playerOwnerProfileId(player);
   const access = {
     allowed: currentProfileCanControlPlayer(player),
     enforced: privatePrepControlIsEnforced(),
     surfaceLabel,
     playerName: player?.name || "this trainer",
-    ownerLabel: siteUserLabel(ownerProfileId, "No linked profile"),
-    activeProfileLabel: activeProfileId ? siteUserLabel(activeProfileId, "Current profile") : "No profile logged in",
+    ownerProfileId,
+    ownerLabel: ownerProfileId ? siteAccountLabel(ownerProfileId) : "No linked account",
+    signedIn,
+    activeProfileLabel: signedIn ? siteAccountLabel(activeProfileId) : "Not signed in",
     reason: ""
   };
+  if (["teambuilder", "battle team lock"].includes(surfaceLabel) && access.enforced) {
+    access.allowed = Boolean(activeProfileId && activeProfileId === siteShellState.authenticatedUserId && (ownerProfileId === activeProfileId
+      || hostTestingOverrideEnabled() && liveRefereeQaPlayers().some(p=>p.id===player?.id)));
+  }
   if (access.allowed) return access;
   if (!access.enforced) {
     access.reason = "This local development game is not linked to site profiles yet.";
-  } else if (!activeProfileId) {
-    access.reason = `Log into the Site Shell profile linked to ${access.playerName} to use this ${surfaceLabel}.`;
+  } else if (!signedIn) {
+    access.reason = `Sign in to the account linked to ${access.playerName} to continue. Selecting a trainer does not sign you in.`;
   } else if (!ownerProfileId) {
     access.reason = `${access.playerName} is not linked to a Site Shell profile yet. Link the trainer slot before using private prep.`;
   } else {
@@ -19888,6 +18510,12 @@ function renderPrivatePrepLock(access, options = {}) {
           <span>Owner: <strong>${escapeHtml(access.ownerLabel)}</strong></span>
           <span>Current: <strong>${escapeHtml(access.activeProfileLabel)}</strong></span>
         </div>
+        <form class="private-prep-signin" data-private-signin>
+          <label>Account ID<input name="loginId" autocomplete="username" value="${escapeHtml(access.ownerProfileId || "")}" required></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="buy-button" type="submit" ${siteShellState.authBusy ? "disabled" : ""}>${siteShellState.authBusy ? "Signing in…" : access.signedIn ? "Switch Account & Continue" : "Sign In & Continue"}</button>
+          <p role="status">${escapeHtml(siteShellState.authError || "Use your existing website account. Your saved game will stay open.")}</p>
+        </form><button class="ghost-button" type="button" data-private-account>Manage Accounts</button>
       </div>
     </section>
   `;
@@ -19902,37 +18530,13 @@ function setPrivateSurfaceControlsDisabled(root, disabled) {
   });
 }
 
-function syncLobbyMembersToTrainerSlots(members = [], { force = false } = {}) {
-  if (!Array.isArray(members) || !members.length) return false;
-  state.players ||= cleanPlayerTemplates.map(createCleanPlayer);
-  let changed = false;
-  members.slice(0, state.players.length).forEach((member, index) => {
-    const player = state.players[index];
-    if (!player) return;
-    const displayName = String(member.displayName || `Player ${index + 1}`).trim() || `Player ${index + 1}`;
-    const genericSlotName = !String(player.name || "").trim() || /^Player\s+\d+$/i.test(String(player.name || ""));
-    if (member.userId && player.siteUserId !== member.userId) {
-      player.siteUserId = member.userId;
-      changed = true;
-    }
-    if (force || genericSlotName) {
-      if (player.name !== displayName) {
-        player.name = displayName;
-        changed = true;
-      }
-    }
-  });
-  if (members[0]?.userId && state.players[0]?.id) {
-    const activeMemberPlayer = state.players.find((player) => player.siteUserId === activeSiteProfileId());
-    const nextActivePlayerId = activeMemberPlayer?.id || state.players[0].id;
-    if (state.activePlayerId !== nextActivePlayerId) {
-      state.activePlayerId = nextActivePlayerId;
-      changed = true;
-    }
-  }
-  return changed;
+function syncLobbyMembersToTrainerSlots(members = []) {
+  // Membership order never assigns accounts, changes Trainer names, or writes
+  // ownership back into the save. Only the server's explicit assignment counts.
+  const owned = window.SagaRoomAuthority.controlledTrainerIds({ members, state }, activeSiteProfileId());
+  if (owned.length && !owned.includes(state.activePlayerId)) state.activePlayerId = owned[0];
+  return false;
 }
-
 function setSiteShellSection(section, options = {}) {
   const { updateUrl = true, replace = false } = options;
   const requested = String(section || "home");
@@ -20033,6 +18637,9 @@ async function loadSiteShellData() {
     }
     const payload = await response.json();
     const normalized = gameShellContract.normalizeGameIndex(payload.games);
+    if (siteShellState.authenticatedUserId !== (payload.currentUser?.id || "")) resetPlayerSaveIdentity();
+    siteShellState.authenticatedUserId = payload.currentUser?.id || "";
+    setActiveSiteProfileId(siteShellState.authenticatedUserId);
     siteShellState.users = Array.isArray(payload.users) ? payload.users : [];
     siteShellState.games = normalized.games;
     siteShellState.patches = Array.isArray(payload.rulesetPatches) ? payload.rulesetPatches : [];
@@ -20077,6 +18684,7 @@ async function loadSiteShellData() {
 
 function renderSiteShell() {
   if (!els.siteShellModal) return;
+  window.SagaRoomChatUI?.setContext({gameId: shouldShowGameExperience() ? currentBackendGameId() : "", userId: siteShellState.authenticatedUserId || "", fetch: backendFetch});
   document.body?.classList.toggle("site-shell-active", siteShellState.open);
   document.body?.classList.toggle("site-game-active", !siteShellState.open);
   els.siteShellModal.classList.toggle("hidden", !siteShellState.open);
@@ -20144,7 +18752,7 @@ function renderSiteShell() {
       <article>
         <span>Profile</span>
         <strong>${escapeHtml(currentUser?.displayName || "No profile selected")}</strong>
-        <small>${activeProfile ? "Login ID hidden" : "Create or log into a profile"}</small>
+        <small>${currentUser ? `Verified session · @${escapeHtml(currentUser.id)}` : "Sign in to control your trainer"}</small>
       </article>
       <article>
         <span>Access</span>
@@ -20161,7 +18769,10 @@ function renderSiteShell() {
   if (els.siteProfileSelect) {
     const previous = els.siteProfileSelect.value || activeProfile;
     const options = siteShellState.users.length
-      ? siteShellState.users.map((user) => new Option(`${user.displayName}${siteUserIsSiteAdmin(user) ? " (Site Admin)" : ""}`, user.id))
+      ? [new Option("Choose an account…", ""), ...siteShellState.users.filter((user) => user.hasPassword).map((user) => {
+        const membership = siteGameMember(activeSiteGame(), user.id);
+        return new Option(`${siteAccountLabel(user.id)} · ${user.isSiteAdmin ? "Site Admin" : "Player"}${membership ? ` · ${activeSiteGame().name}: ${siteRoleLabel(membership.role)}` : ""}`, user.id);
+      })]
       : [new Option("No profiles yet", "")];
     els.siteProfileSelect.replaceChildren(...options);
     if (siteShellState.users.some((user) => user.id === previous)) els.siteProfileSelect.value = previous;
@@ -20170,15 +18781,13 @@ function renderSiteShell() {
   if (els.siteCurrentProfileName) els.siteCurrentProfileName.textContent = currentUser?.displayName || "Not signed in";
   if (els.siteCurrentProfileMeta) {
     els.siteCurrentProfileMeta.textContent = currentUser
-      ? `${siteAdminAccess ? "Site Admin" : adminAccess ? "Host/Admin" : "Player"} account · Login ID hidden`
+      ? `Account ID: @${currentUser.id} · ${siteAdminAccess ? "Site Admin" : adminAccess ? "Host/Admin" : "Player"} · ${activeSiteGame()?.name || "Current game"}: ${siteGameMember(activeSiteGame(), currentUser.id) ? siteRoleLabel(siteGameMember(activeSiteGame(), currentUser.id).role) : "No trainer membership"}`
       : "Create or log into a local profile.";
   }
   if (els.siteProfileAvatar) {
     els.siteProfileAvatar.textContent = currentUser?.displayName?.trim()?.slice(0, 1)?.toUpperCase() || "?";
   }
-  if (currentUser && els.siteProfileName && !els.siteProfileName.value) {
-    els.siteProfileName.value = currentUser.displayName;
-  }
+  document.querySelectorAll("#siteAccountSettingsCard input, #siteAccountSettingsCard button").forEach((control) => { control.disabled = !currentUser; });
   if (els.siteAccountDisplayName && currentUser && !els.siteAccountDisplayName.value) {
     els.siteAccountDisplayName.value = currentUser.displayName;
   }
@@ -20246,6 +18855,17 @@ function renderSiteShell() {
 
 function renderSiteGameLobby() {
   const game = selectedSiteGame();
+  window.SagaRoomAuthorityUI.mount(document.getElementById("siteRoomAuthority"), game?.id, {
+    userId: siteShellState.authenticatedUserId, users: siteShellState.users, fetch: backendFetch,
+    beforeChange: async () => {
+      if (game?.id !== currentBackendGameId() || !backendSync.hydrated) return;
+      if (backendStateSaveIsDirty()) throw new Error("Finish saving the game before changing Trainer assignments.");
+    },
+    onChanged: async () => {
+      if (game?.id === currentBackendGameId()) await loadBackendState();
+      await loadSiteShellData();
+    }
+  });
   const activeProfile = activeSiteProfileId();
   const seats = siteGameSeatSummary(game);
   const members = seats.members;
@@ -20257,11 +18877,11 @@ function renderSiteGameLobby() {
   if (els.siteLobbyTitle) els.siteLobbyTitle.textContent = game?.name || "No game selected";
   if (els.siteLobbyMeta) {
     els.siteLobbyMeta.textContent = game
-      ? `${game.status || "lobby"} · ${members.length}/${maxPlayers} seats filled · ${owner ? `Owner ${owner.displayName || owner.userId}` : "Unclaimed"}`
+      ? `${game.status || "lobby"} · ${members.length} room members · ${owner ? `Owner ${owner.displayName || owner.userId}` : "Unclaimed"}`
       : "Choose a game from My Games.";
   }
   if (els.siteLobbySeatCount) {
-    els.siteLobbySeatCount.textContent = game ? `${members.length} / ${maxPlayers}` : "0 / 5";
+    els.siteLobbySeatCount.textContent = `${members.length} members`;
   }
   if (els.siteLobbyStatus) {
     els.siteLobbyStatus.innerHTML = game ? `
@@ -20271,9 +18891,9 @@ function renderSiteGameLobby() {
         <small>${escapeHtml(game.id || "unknown")}</small>
       </article>
       <article>
-        <span>Seats</span>
-        <strong>${members.length}/${maxPlayers}</strong>
-        <small>${seats.full ? "Lobby full" : `${seats.open} open`}</small>
+        <span>Room members</span>
+        <strong>${members.length}</strong>
+        <small>Trainer seats assigned separately</small>
       </article>
       <article>
         <span>Your Status</span>
@@ -20303,30 +18923,17 @@ function renderSiteGameLobby() {
             <strong>${escapeHtml(member.displayName || `Player ${index + 1}`)}</strong>
             <span>${escapeHtml(roleLabel)} · ${escapeHtml(slot.label)}</span>
           </div>
-          <small>${member.userId === activeProfile ? "You" : `Seat ${index + 1}`}</small>
-        </article>
-      `;
-    }) : [];
-    const openSeatCards = game ? Array.from({ length: seats.open }, (_, offset) => {
-      const seatNumber = members.length + offset + 1;
-      return `
-        <article class="site-lobby-member empty">
-          <div class="site-lobby-avatar" aria-hidden="true">${seatNumber}</div>
-          <div>
-            <strong>Open Seat</strong>
-            <span>Trainer ${seatNumber}</span>
-          </div>
-          <small>Open</small>
+          <small>${member.userId === activeProfile ? "You" : "Member"}</small>
         </article>
       `;
     }) : [];
     els.siteLobbyMemberList.innerHTML = game
-      ? [...occupiedSeatCards, ...openSeatCards].join("") || `<p class="empty-state compact">No seats configured for this lobby.</p>`
+      ? occupiedSeatCards.join("") || `<p class="empty-state compact">No members have joined this room.</p>`
       : `<p class="empty-state compact">No players have joined this lobby yet.</p>`;
   }
   if (els.siteLobbyJoinGame) {
-    els.siteLobbyJoinGame.disabled = !game || !activeProfile || Boolean(currentMember) || seats.full;
-    els.siteLobbyJoinGame.textContent = currentMember ? "Already Joined" : seats.full ? "Lobby Full" : "Join This Game";
+    els.siteLobbyJoinGame.disabled = !game || !activeProfile || Boolean(currentMember);
+    els.siteLobbyJoinGame.textContent = currentMember ? "Already Joined" : "Join This Room";
   }
   if (els.siteLobbyClaimGame) {
     els.siteLobbyClaimGame.hidden = !game || !activeProfile || hasAdminMember;
@@ -20361,61 +18968,115 @@ function shouldAutoOpenSiteShell() {
 }
 
 async function createSiteProfile() {
-  const loginId = els.siteLoginId?.value.trim() || "";
-  const password = els.sitePassword?.value || "";
+  const loginId = document.querySelector("#siteNewLoginId")?.value.trim() || "";
+  const password = document.querySelector("#siteNewPassword")?.value || "";
   const displayName = els.siteProfileName?.value.trim() || "";
-  if (!loginId || !password || !displayName) {
-    siteShellState.error = "Enter a login ID, password, and display name.";
-    if (els.siteProfileStatus) els.siteProfileStatus.textContent = siteShellState.error;
-    renderSiteShell();
+  const status = document.querySelector("#siteCreateAccountStatus");
+  if (password !== document.querySelector("#siteConfirmPassword")?.value) {
+    if (status) status.textContent = "Passwords do not match.";
     return;
   }
+  if (!loginId || !password || !displayName) {
+    if (status) status.textContent = "Enter an account ID, password and display name.";
+    return;
+  }
+  if (siteShellState.authBusy) return;
+  siteShellState.authBusy = true;
+  els.createSiteProfile.disabled = true;
+  try {
   const response = await backendFetch("/api/users", {
     method: "POST",
     body: JSON.stringify({ loginId, password, displayName, createOnly: true })
   });
   if (!response.ok) {
-    siteShellState.error = response.status === 409 ? "That login ID is already taken." : `Account create failed (${response.status}).`;
-    if (els.siteProfileStatus) els.siteProfileStatus.textContent = siteShellState.error;
-    renderSiteShell();
-    return;
+    throw new Error(response.status === 409 ? "That account ID already exists. Sign in instead, or choose another ID." : `Account creation failed (${response.status}).`);
   }
   const payload = await response.json();
   setActiveSiteProfileId(payload.user?.id || "");
-  if (els.sitePassword) els.sitePassword.value = "";
+  document.querySelector("#siteCreateAccountForm")?.reset();
   if (els.siteAccountDisplayName) els.siteAccountDisplayName.value = payload.user?.displayName || displayName;
-  if (els.siteProfileStatus) els.siteProfileStatus.textContent = "Account created. Login ID hidden; display name is public.";
+  if (status) status.textContent = `Account @${payload.user?.id} created. Join a game to claim a trainer seat.`;
   setSiteShellNotice(`Logged in as ${payload.user?.displayName || displayName}.`);
   await loadSiteShellData();
+  } catch (error) {
+    if (status) status.textContent = error.message || "Unable to create the account. Try again.";
+  } finally {
+    siteShellState.authBusy = false;
+    els.createSiteProfile.disabled = false;
+  }
 }
 
-async function loginSiteProfile() {
-  const loginId = els.siteLoginId?.value.trim() || "";
-  const password = els.sitePassword?.value || "";
+async function changeSitePassword(form) {
+  const user = activeSiteUser();
+  const status = document.querySelector("#sitePasswordStatus");
+  if (!user || siteShellState.authBusy) return;
+  const password = form.elements.newPassword.value;
+  if (password !== form.elements.confirmPassword.value) { status.textContent = "New passwords do not match."; return; }
+  siteShellState.authBusy = true;
+  const button = form.querySelector("button");
+  button.disabled = true;
+  try {
+    const response = await backendFetch("/api/users", { method: "POST", body: JSON.stringify({ id: user.id, password, currentPassword: form.elements.currentPassword.value }) });
+    if (!response.ok) throw new Error(response.status === 403 ? "The current password is incorrect, or your session has expired." : `Password update failed (${response.status}).`);
+    form.reset();
+    await loadSiteShellData();
+    status.textContent = "Password updated. Other sessions are signed out.";
+  } catch (error) {
+    status.textContent = error.message || "Unable to update the password. Try again.";
+  } finally {
+    siteShellState.authBusy = false;
+    button.disabled = !activeSiteUser();
+  }
+}
+
+async function loginSiteProfile(credentials = null) {
+  const inline = Boolean(credentials?.inline);
+  const loginId = credentials?.loginId?.trim() || els.siteLoginId?.value.trim() || "";
+  const password = credentials?.password || els.sitePassword?.value || "";
+  if (siteShellState.authBusy) return false;
   if (!loginId || !password) {
     siteShellState.error = "Enter your login ID and password.";
     if (els.siteProfileStatus) els.siteProfileStatus.textContent = siteShellState.error;
     renderSiteShell();
     return;
   }
-  const response = await backendFetch("/api/users/login", {
-    method: "POST",
-    body: JSON.stringify({ loginId, password })
-  });
-  if (!response.ok) {
-    siteShellState.error = "Login failed. Check the login ID and password.";
-    if (els.siteProfileStatus) els.siteProfileStatus.textContent = siteShellState.error;
-    renderSiteShell();
-    return;
+  siteShellState.authBusy = true;
+  siteShellState.authError = "";
+  try {
+    if (siteShellState.authenticatedUserId) await ensureBackendStateSavedBeforeAuthoritativeMutation();
+    const response = await backendFetch("/api/users/login", {
+      method: "POST",
+      body: JSON.stringify({ loginId, password })
+    });
+    if (!response.ok) {
+      throw new Error(response.status === 401 ? "Sign-in failed. Check your login ID and password." : `Sign-in is unavailable (${response.status}). Try again.`);
+    }
+    const payload = await response.json();
+    resetPlayerSaveIdentity();
+    siteShellState.authenticatedUserId = payload.user?.id || "";
+    setActiveSiteProfileId(payload.user?.id || "");
+    if (els.sitePassword) els.sitePassword.value = "";
+    if (els.siteAccountDisplayName && payload.user?.displayName) els.siteAccountDisplayName.value = payload.user.displayName;
+    if (els.siteProfileStatus) els.siteProfileStatus.textContent = `Logged in as ${payload.user?.displayName || "profile"}.`;
+    setSiteShellNotice(`Logged in as ${payload.user?.displayName || "profile"}.`);
+    const refreshed = await loadSiteShellData();
+    if (!refreshed || !activeSiteUser()) throw new Error("The browser session could not be confirmed. Check your connection and cookies, then sign in again.");
+    if (backendSync.hydrated) await loadBackendState({ renderAfter: false });
+    if (inline) {
+      const ownPlayer = state.players.find((player) => playerOwnerProfileId(player) === siteShellState.authenticatedUserId);
+      if (ownPlayer && !currentProfileCanControlPlayer(activePlayer())) switchActivePlayer(ownPlayer.id);
+    }
+    return true;
+  } catch (error) {
+    siteShellState.authError = error.message || "Sign-in failed. Check your connection and try again.";
+    siteShellState.error = siteShellState.authError;
+    if (els.siteProfileStatus) els.siteProfileStatus.textContent = siteShellState.authError;
+    return false;
+  } finally {
+    siteShellState.authBusy = false;
+    if (inline) render();
+    else renderSiteShell();
   }
-  const payload = await response.json();
-  setActiveSiteProfileId(payload.user?.id || "");
-  if (els.sitePassword) els.sitePassword.value = "";
-  if (els.siteProfileName && payload.user?.displayName) els.siteProfileName.value = payload.user.displayName;
-  if (els.siteAccountDisplayName && payload.user?.displayName) els.siteAccountDisplayName.value = payload.user.displayName;
-  if (els.siteProfileStatus) els.siteProfileStatus.textContent = `Logged in as ${payload.user?.displayName || "profile"}.`;
-  setSiteShellNotice(`Logged in as ${payload.user?.displayName || "profile"}.`);
-  await loadSiteShellData();
 }
 
 async function updateSiteDisplayName() {
@@ -20443,8 +19104,18 @@ async function updateSiteDisplayName() {
   await loadSiteShellData();
 }
 
-function logoutSiteProfile() {
+async function logoutSiteProfile() {
   const previousName = activeSiteUser()?.displayName || "account";
+  try { await ensureBackendStateSavedBeforeAuthoritativeMutation(); }
+  catch (error) { console.warn("Signing out with unsaved changes.", error.message); }
+  const response = await backendFetch("/api/users/logout", { method: "POST", body: "{}" });
+  if (!response.ok) { setSiteShellNotice("Logout could not be confirmed. Please try again."); renderSiteShell(); return; }
+  resetPlayerSaveIdentity();
+  if (storedStateSaveTimer) clearTimeout(storedStateSaveTimer);
+  storedStateSaveTimer = null;
+  storedStateSaveQueued = false;
+  clearStoredRecoveryCache();
+  siteShellState.authenticatedUserId = "";
   setActiveSiteProfileId("");
   if (els.sitePassword) els.sitePassword.value = "";
   if (els.siteProfileName) els.siteProfileName.value = "";
@@ -20501,13 +19172,15 @@ async function joinSiteGame() {
   }
   const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/members`, {
     method: "POST",
-    body: JSON.stringify({ userId: profileId, role: "player" })
+    body: JSON.stringify({ password: document.getElementById("siteRoomPassword")?.value || "" })
   });
   if (!response.ok) {
-    siteShellState.error = response.status === 404 ? "No game with that ID was found." : `Join game failed (${response.status}).`;
+    const error = await response.json().catch(() => ({}));
+    siteShellState.error = error.error || (response.status === 404 ? "No game with that ID was found." : `Join game failed (${response.status}).`);
     renderSiteShell();
     return;
   }
+  if (document.getElementById("siteRoomPassword")) document.getElementById("siteRoomPassword").value = "";
   if (els.siteJoinGameId) els.siteJoinGameId.value = "";
   localStorage.setItem(BACKEND_GAME_ID_KEY, gameId);
   siteShellState.selectedGameId = gameId;
@@ -20739,6 +19412,34 @@ function markBackendRemoteConflict(message, payload = {}) {
   setBackendSaveStatus("conflict", message);
 }
 
+function resetPlayerSaveIdentity() {
+  resetPrivateGameplayView();
+  window.SagaRoomChatUI?.reset();
+  backendSync.saveIdentityEpoch += 1;
+  backendSync.draftRoutingBaseline = null;
+  if (backendSync.saveTimer) clearTimeout(backendSync.saveTimer);
+  backendSync.saveTimer = null;
+  backendSync.stateSaveAbortController?.abort();
+  if (privatePrepControlIsEnforced()) {
+    const privateMaps = new Set(["buildsByPlayerId", "activeBuildByPlayerId", "selectedSlotByPlayerId", "inspectorByPlayerId", "battleTeams", "previousBattleTeams", "teamRepairByPlayerId", "setRepairByStatusId"]);
+    const privateLists = new Set(["revisionWindows", "revisionTasks", "battleTeamFields", "teambuilderFields"]);
+    const clear = value => {
+      if (!value || typeof value !== "object") return;
+      for (const key of Object.keys(value)) {
+        if (privateMaps.has(key)) value[key] = {};
+        else if (privateLists.has(key)) value[key] = [];
+        else if (key === "scopeBaseline") value[key] = null;
+        else clear(value[key]);
+      }
+    };
+    clear(state);
+    if (storedStateSaveTimer) clearTimeout(storedStateSaveTimer);
+    storedStateSaveTimer = null;
+    storedStateSaveQueued = false;
+    clearStoredRecoveryCache();
+  }
+}
+
 function scheduleBackendStateSave(delay = 350) {
   if (backendSync.saveTimer) clearTimeout(backendSync.saveTimer);
   backendSync.saveTimer = setTimeout(() => {
@@ -20779,36 +19480,77 @@ async function pushBackendState({ force = false } = {}) {
   if (backendSync.saveRequestedRevision <= backendSync.savePersistedRevision) return true;
 
   const savingRevision = backendSync.saveRequestedRevision;
+  const savingGameId = backendSync.gameId;
+  const savingUserId = siteShellState.authenticatedUserId;
+  const savingIdentityEpoch = backendSync.saveIdentityEpoch;
+  const sameSaveContext = () => savingGameId === backendSync.gameId
+    && savingUserId === siteShellState.authenticatedUserId && savingIdentityEpoch === backendSync.saveIdentityEpoch;
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const saveRequest = (async () => {
     try {
       setBackendSaveStatus("saving");
       await settlePendingGameplayWrites();
+      if (!sameSaveContext()) return false;
       const expectedVersion = Number(backendSync.version || 0);
-      const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/state`, {
-        method: "PUT",
+      const snapshot = createPersistableStateSnapshot(state);
+      const ownedIds = window.SagaRoomAuthority?.controlledTrainerIds({ members: activeSiteGame()?.members || [], state }, siteShellState.authenticatedUserId) || [];
+      const scopedDraft = window.SagaPlayerDraftRouting?.select(backendSync.draftRoutingBaseline, snapshot, ownedIds, CLIENT_LOCAL_STATE_KEYS);
+      const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/${scopedDraft ? "player-drafts" : "state"}`, {
+        method: scopedDraft ? "POST" : "PUT",
         signal: controller?.signal,
-        body: JSON.stringify({
+        body: JSON.stringify(scopedDraft ? {
+          command: "save-draft", ...scopedDraft, expectedVersion,
+          requestId: crypto.randomUUID(), clientId: backendSync.clientId
+        } : {
           clientId: backendSync.clientId,
           expectedVersion,
-          state: createPersistableStateSnapshot(state)
+          state: snapshot
         })
       });
       const payload = await response.json().catch(() => ({}));
+      if (!sameSaveContext()) return false;
       if (response.status === 409) {
         backendSync.version = Math.max(Number(backendSync.version || 0), Number(payload.currentVersion || 0));
-        const reason = payload.reason ? `${payload.reason} ` : "";
-        setBackendSaveStatus("conflict", `${reason}Save expected revision ${Number(payload.expectedVersion ?? expectedVersion)}, but the authoritative game is revision ${Number(payload.currentVersion || 0)}. Refresh to reconcile the authoritative state.`);
+        const reason = payload.reason || payload.error || "The save was rejected.";
+        const versionDetail = payload.currentVersion != null
+          ? ` Save expected revision ${Number(payload.expectedVersion ?? expectedVersion)}, but the authoritative game is revision ${Number(payload.currentVersion)}.`
+          : "";
+        setBackendSaveStatus("conflict", `${reason}${versionDetail} Refresh to reconcile the authoritative state.`);
         return false;
       }
       if (!response.ok) throw new Error(payload.error || `Backend save failed (${response.status})`);
-      backendSync.version = Number(payload.version || backendSync.version || 0);
+      if (window.rivalSagaRefereeLifecycle?.hasChanges(payload.tokenLifecycle)) {
+        const lifecycle = window.rivalSagaRefereeLifecycle;
+        if (!lifecycle.merge(state, payload.tokenLifecycle)) {
+          backendSync.version = Number(payload.version || backendSync.version);
+          setBackendSaveStatus("conflict", "Token expiry was saved, but an affected local record changed while saving. Refresh to reconcile.");
+          return false;
+        }
+        lifecycle.merge(snapshot, payload.tokenLifecycle);
+        queueMicrotask(() => { if (sameSaveContext()) render(); });
+      }
+      if (payload.perkSystem) {
+        state.perkSystem = structuredClone(payload.perkSystem);
+        snapshot.perkSystem = structuredClone(payload.perkSystem);
+        queueMicrotask(() => { if (sameSaveContext()) render(); });
+      }
+      if (payload.initializedRoutes && payload.initializedRouteSeries) {
+        state.v2 ||= {};
+        state.v2.routeEncounterBySeriesId ||= {};
+        state.v2.routeEncounterBySeriesId[payload.initializedRouteSeries] = payload.initializedRoutes;
+        snapshot.v2 ||= {};
+        snapshot.v2.routeEncounterBySeriesId ||= {};
+        snapshot.v2.routeEncounterBySeriesId[payload.initializedRouteSeries] = structuredClone(payload.initializedRoutes);
+        queueMicrotask(() => { if (sameSaveContext()) render(); });
+      }
+      backendSync.version = Number(payload.view?.version || payload.version || backendSync.version || 0);
+      backendSync.draftRoutingBaseline = snapshot;
       backendSync.savePersistedRevision = Math.max(backendSync.savePersistedRevision, savingRevision);
       backendSync.lastSavedAt = payload.updatedAt || new Date().toISOString();
       setBackendSaveStatus(backendSync.saveRequestedRevision > backendSync.savePersistedRevision ? "pending" : "saved");
       return true;
     } catch (error) {
-      if (error?.name !== "AbortError") {
+      if (sameSaveContext() && error?.name !== "AbortError") {
         console.warn("Rival Saga backend save failed; local changes are still unsaved.", error);
         setBackendSaveStatus("error", error?.message || "The authoritative save failed.");
       }
@@ -20823,7 +19565,7 @@ async function pushBackendState({ force = false } = {}) {
     return await saveRequest;
   } finally {
     if (backendSync.stateSaveInFlight === saveRequest) backendSync.stateSaveInFlight = null;
-    if (backendSync.saveRequestedRevision > backendSync.savePersistedRevision
+    if (sameSaveContext() && backendSync.saveRequestedRevision > backendSync.savePersistedRevision
       && !["error", "conflict"].includes(backendSync.saveStatus)) {
       scheduleBackendStateSave(0);
     }
@@ -20836,7 +19578,7 @@ async function ensureBackendStateSavedBeforeAuthoritativeMutation() {
   if (saved && !backendStateSaveIsDirty() && backendSync.saveStatus !== "conflict") return true;
   const error = new Error(
     backendSync.saveStatus === "conflict"
-      ? "This tab has unsaved local changes and another client has already changed the game. Refresh or recover before continuing."
+      ? backendSync.saveError || "This tab has an unresolved save conflict. Refresh or recover before continuing."
       : backendSync.saveError || "This tab has unsaved local changes that could not be saved yet."
   );
   error.code = "unsaved-state-before-authoritative-mutation";
@@ -20953,8 +19695,14 @@ function pushV2RoutePublicActivity(activity = {}) {
   });
 }
 
-async function loadBackendState({ renderAfter = true } = {}) {
+async function loadBackendState({ renderAfter = true, background = false } = {}) {
   if (tokenScenarioSandboxActive() || !backendSync.enabled) return false;
+  const loadingGameId = backendSync.gameId;
+  const loadingUserId = siteShellState.authenticatedUserId;
+  const loadingIdentityEpoch = backendSync.saveIdentityEpoch;
+  const loadingRevision = backendSync.saveRequestedRevision;
+  const sameLoadContext = () => backendSync.enabled && loadingGameId === backendSync.gameId
+    && loadingUserId === siteShellState.authenticatedUserId && loadingIdentityEpoch === backendSync.saveIdentityEpoch;
   try {
     const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/state`);
     if (!response.ok) {
@@ -20963,6 +19711,17 @@ async function loadBackendState({ renderAfter = true } = {}) {
       throw error;
     }
     const payload = await response.json();
+    if (!sameLoadContext() || tokenScenarioSandboxActive()) return false;
+    // A command/another load can install this revision while the GET is in
+    // flight and reset the local save counters. That is not an unsaved edit.
+    if (background && Number(payload.version || 0) < Number(backendSync.version || 0)) return false;
+    if (background && loadingRevision !== backendSync.saveRequestedRevision
+      && !backendStateSaveIsDirty()
+      && Number(payload.version || 0) === Number(backendSync.version || 0)) return false;
+    if (background && (backendStateSaveIsDirty() || loadingRevision !== backendSync.saveRequestedRevision)) {
+      markBackendRemoteConflict("The game changed while you were editing. Your local changes have been kept; refresh to reconcile.", payload);
+      return false;
+    }
     backendSync.pendingStorageCompaction = Boolean(payload.storageCompacted);
     backendSync.version = Number(payload.version || 0);
     backendSync.saveRequestedRevision = 0;
@@ -20970,6 +19729,7 @@ async function loadBackendState({ renderAfter = true } = {}) {
     backendSync.lastSavedAt = payload.updatedAt || "";
     setBackendSaveStatus("saved");
     if (!payload.state) {
+      resetPrivateGameplayView();
       backendSync.loadStatus = "empty";
       backendSync.applyingRemote = true;
       state = normalizeState(createCleanInitialState());
@@ -21004,6 +19764,8 @@ async function loadBackendState({ renderAfter = true } = {}) {
       backendSync.staleTrainerId = "";
     }
     state = restoreClientLocalState(normalizedRemoteState, localSnapshot);
+    acceptPrivateGameplayView(payload.privateGameplay);
+    backendSync.draftRoutingBaseline = createPersistableStateSnapshot(state);
     const membershipSynced = syncLobbyMembersToTrainerSlots(payload.members || []);
     backendSync.pendingMembershipSync = Boolean(backendSync.pendingMembershipSync || membershipSynced);
     mirrorTokenArtLibraryToLocal();
@@ -21021,6 +19783,8 @@ async function loadBackendState({ renderAfter = true } = {}) {
     backendSync.loadStatus = "success";
     return true;
   } catch (error) {
+    if (!sameLoadContext()) return false;
+    resetPrivateGameplayView();
     backendSync.applyingRemote = false;
     backendSync.loadStatus = error.status === 404 ? "missing" : error.status === 403 ? "access-denied" : "failed";
     if (backendSync.loadStatus === "missing") {
@@ -21086,11 +19850,12 @@ function applyAuthoritativeTimingPayload(payload, { renderAfter = true, hydrateD
   backendSync.applyingRemote = true;
   try {
     state = restoreClientLocalState(normalizeState(payload.state), localSnapshot);
+    if (payload.updatedDraftBaseline) backendSync.draftRoutingBaseline = payload.updatedDraftBaseline;
     backendSync.version = Number(payload.version || payload.currentVersion || backendSync.version || 0);
     backendSync.lastSavedAt = payload.updatedAt || backendSync.lastSavedAt || "";
     backendSync.hydrated = true;
     if (hydrateDeclaration) hydrateLiveRefereeFromProvisionalDeclaration();
-    writeStoredState(state);
+    writeStoredState(state, { authoritativeUpdate: payload.updatedDraftBaseline ? payload.stateUpdate : null });
   } finally {
     backendSync.applyingRemote = false;
   }
@@ -21099,20 +19864,199 @@ function applyAuthoritativeTimingPayload(payload, { renderAfter = true, hydrateD
   return true;
 }
 
-async function prepareAuthoritativeTimingMutation() {
+async function prepareAuthoritativeTimingMutation({ refresh = true } = {}) {
   if (!backendSync.enabled || !backendSync.gameId || !backendSync.hydrated) {
     throw new Error("The authoritative game backend is not ready.");
   }
   await ensureBackendStateSavedBeforeAuthoritativeMutation();
   await settlePendingGameplayWrites();
   await ensureBackendStateSavedBeforeAuthoritativeMutation();
+  if (!refresh) return { state, version: backendSync.version };
   const authoritative = await fetchAuthoritativeGameState();
   backendSync.version = authoritative.version;
   return authoritative;
 }
 
-async function readAuthoritativeTimingResponse(response) {
+// Server-owned interactions use this transport; unmigrated chains retain their
+// legacy path until all of their legal effects have authoritative resolvers.
+const refereeCommandFlights = new Map();
+let refereeAutoFlight = false;
+let refereeAutoAttempt = '';
+let refereeAutoError = '';
+function scheduleRefereeCompletion() {
+  if (refereeAutoFlight || refereeCommandFlights.size || !backendSync.hydrated || tokenScenarioSandboxActive()) return;
+  const activity = getCurrentLivePrompt()?.pendingEvent;
+  if (['pandaemonium-ballot','format-replacement','format-team-choice'].includes(activity?.sourceType)) return;
+  if (!serverOwnsRefereeActivity(activity) || activity.status !== 'open' || (activity.payload?.insurancePending||activity.payload?.guardianPending||activity.payload?.perkRedirectPending||activity.payload?.chairsPending||activity.payload?.roulettePending||activity.payload?.waiverPending)) return;
+  const step = currentInteractionPromptStep(activity);
+  if (!currentInteractionPromptPriority(activity, step, state)?.complete) return;
+  const gameId = currentBackendGameId();
+  const key = `${gameId}:${backendSync.version}:${activity.id}:${step.id}`;
+  if (refereeAutoAttempt === key) return;
+  refereeAutoAttempt = key;
+  refereeAutoError = '';
+  refereeAutoFlight = true;
+  setTimeout(async () => {
+    try {
+      const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/referee/advance`, {
+        method: 'POST', body: JSON.stringify({ activityId: activity.id, expectedVersion: backendSync.version, clientId: backendSync.clientId })
+      });
+      const result = await response.json();
+      if (currentBackendGameId() !== gameId) return;
+      if (!response.ok) {
+        if (response.status === 409) await loadBackendState({ renderAfter: true, background: true });
+        throw new Error(result.error || 'Automatic resolution needs attention.');
+      }
+      if (result.waiting === 'refresh') {
+        await loadBackendState({ renderAfter: false, background: true });
+        return;
+      }
+      if (result.steps?.length) {
+        await loadBackendState({ renderAfter: false, background: true });
+        resetLiveRefereeScreenState();
+      }
+      if (result.waiting === 'choice') {
+        state.liveRefereeCollapsed = false;
+        liveRefereeSetScreen('resolutionResult');
+      }
+      if (result.error) refereeAutoError = result.error;
+      renderLiveRefereePanel();
+    } catch (error) {
+      refereeAutoError = error.message;
+      renderLiveRefereePanel();
+    } finally {
+      refereeAutoFlight = false;
+      if (currentBackendGameId() === gameId) scheduleRefereeCompletion();
+    }
+  }, 0);
+}
+const authoritativeRefereeTokenIds = new Set(["class-change","infestation", "reroll-token", "purge-curse", "revenge", "parting-shot", "foresight-curse", "arena-trap", "inverse-candy", "devolve-token", "knock-off-curse", "haze-curse", "silencing-curse", "imprison-curse", "toxic-curse", "iron-ball-curse", "flame-curse", "surging-strikes", "wicked-blow", "steal-token", "clear-smog", "rebrand", "taunt", "payday", "embargo", "cold-wave", "restrict-token", "extra-ban-token", "unban-token", "substitute", "safeguard", "incinerate", "move-deleter", "rare-candy", "common-candy", "rage-candy-bar", "immunity", "counterspell", "brick-break", "teleport", "snatch", "follow-me", "smokescreen"]);
+function legacyRefereeMutationBlocked(tokenName) {
+  return backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()
+    && (authoritativeRefereeTokenIds.has(tokenEffectMetadataByName(tokenName)?.id) || authoritativeRefereeTokenIds.has(slugify(tokenName)));
+}
+function serverOwnsRefereeActivity(activity) {
+  return Boolean(activity && backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()
+    && (activity.payload?.serverRefereeOwned || String(activity.id || "").startsWith("referee-return:") || (activity.responses || []).some(response => /^referee-(pass|response):/.test(response.id || ""))
+      || (state.log || []).some(entry => entry.linkedEventId === activity.id && String(entry.id || "").startsWith("referee-"))));
+}
+async function runServerRefereeControl(command, activity, playerId, extra = {}) {
+  try {
+    const result = await sendRefereeCommand(command, { activityId: activity.id,
+      promptId: currentInteractionPromptStep(activity).id, playerId, ...extra, renderAfter: false });
+    resetLiveRefereeScreenState(); render();
+    return result;
+  } catch (error) {
+    alert(error?.message || "The Referee choice could not be saved. Retry the same choice.");
+    return null;
+  }
+}
+function serverRefereeTokenResponse(activity, playerId, name, inventoryRecordId = "", responseDraft = {}) {
+  const player = state.players.find(entry => entry.id === playerId);
+  const supported = { immunity: "Immunity", "brick-break": "Brick Break", counterspell: "Counterspell", teleport: "Teleport", smokescreen: "Smokescreen" };
+  const isSnatch = ["snatch", "follow me", "follow-me"].includes(String(name).toLowerCase());
+  if (isSnatch) {
+    const plan = followMeResponseResolutionPlan(activity, currentInteractionPromptStep(activity), playerId, responseDraft);
+    if (!plan.ok || !["substitute", "rare-candy", "rage-candy-bar"].includes(plan.sourceMetadata?.id)) {
+      alert(plan.reason || "This benefit does not yet support Snatch in server-managed windows."); return null;
+    }
+    const token = (player?.inventory || []).find(item => (!inventoryRecordId || item.id === inventoryRecordId)
+      && [item.tokenDefinitionId, item.canonicalDefinitionId, item.canonicalId, item.name].some(value => ["snatch", "follow-me", "follow me"].includes(String(value || "").toLowerCase()))
+      && tokenInventoryRuntime.itemAvailability(item, tokenInventoryRuntimeContext()).ok);
+    if (!token) { alert("Choose an available Snatch Token."); return null; }
+    return runServerRefereeControl("respond", activity, playerId, { inventoryRecordId: token.id, targetPokemonId: plan.targetPatch.targetPokemonId });
+  }
+  const token = (player?.inventory || []).find(item => (!inventoryRecordId || item.id === inventoryRecordId)
+    && Object.entries(supported).some(([id, label]) => (item.tokenDefinitionId === id || item.canonicalId === id || item.name === label)
+      && [id, label].some(value => value.toLowerCase() === String(name).toLowerCase()))
+    && tokenInventoryRuntime.itemAvailability(item, tokenInventoryRuntimeContext()).ok);
+  if (!token) { alert("Choose an available Token supported by this server-managed response window."); return null; }
+  return runServerRefereeControl("respond", activity, playerId, { inventoryRecordId: token.id });
+}
+async function sendRefereeCommand(command, { activityId, promptId, playerId, inventoryRecordId = "", targetPokemonId = "", renderAfter = true } = {}) {
+  if (!["pass", "resolve", "resolve-response", "respond"].includes(command) || !activityId || !promptId || !playerId
+    || (command === "respond" && !inventoryRecordId)) {
+    throw new Error("Choose a Referee interaction, prompt and Trainer.");
+  }
+  if (tokenScenarioSandboxActive() || !backendSync.enabled || !backendSync.hydrated) {
+    throw new Error("The server-backed Referee is unavailable in this session.");
+  }
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId || "";
+  const epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && userId === (siteShellState.authenticatedUserId || "") && epoch === backendSync.saveIdentityEpoch;
+  if (typeof targetPokemonId !== "string") throw new Error("Choose an exact Pokemon recipient.");
+  const fingerprint = JSON.stringify([gameId, userId, command, activityId, promptId, playerId, ...(command === "respond" ? [inventoryRecordId, ...(targetPokemonId ? [targetPokemonId] : [])] : targetPokemonId ? [targetPokemonId] : [])]);
+  const storageKey = `rival-saga:referee-request:${fingerprint}`;
+  if (refereeCommandFlights.has(fingerprint)) return refereeCommandFlights.get(fingerprint);
+  const flight = (async () => {
+    let pending;
+    try { pending = JSON.parse(sessionStorage.getItem(storageKey) || "null"); } catch { pending = null; }
+    if (!pending || pending.fingerprint !== fingerprint || !pending.body?.requestId) {
+      const authoritative = await prepareAuthoritativeTimingMutation({ refresh: false });
+      if (!current()) throw new Error("The active game or account changed.");
+      pending = { fingerprint, body: { requestId: crypto.randomUUID(), expectedVersion: authoritative.version,
+        activityId, promptId, playerId, ...(command === "respond" ? { inventoryRecordId } : {}), ...(targetPokemonId ? { targetPokemonId } : {}), clientId: backendSync.clientId } };
+      // Persist before sending so a lost acknowledgement or reload retries the
+      // same transaction. Storage failure must happen before any server write.
+      sessionStorage.setItem(storageKey, JSON.stringify(pending));
+    }
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/referee/${command}`, {
+      method: "POST", body: JSON.stringify(pending.body), deferVersionForRefereeUpdate: command === "pass"
+    });
+    const result = await response.json();
+    if (!current()) throw new Error("The active game or account changed. Reopen the original game to check its result.");
+    if (!response.ok) {
+      // Only a definitive rejection permits a fresh request. Network errors,
+      // malformed acknowledgements and server errors retain the receipt ID.
+      if (response.status >= 400 && response.status < 500) {
+        sessionStorage.removeItem(storageKey);
+        if (response.status === 409) await loadBackendState({ renderAfter: true, background: true });
+      }
+      const error = new Error(result.error || "The Referee request could not be completed. Retry the same choice.");
+      error.status = response.status;
+      throw error;
+    }
+    const updatedDirectly = command === "pass" && applyRefereePassUpdate(result.refereeUpdate, pending.body, result);
+    if (!updatedDirectly && !await loadBackendState({ renderAfter: false, background: true })) throw new Error("The response was saved, but refreshing needs attention. Your local edits were kept; reconcile them before retrying.");
+    if (!current()) throw new Error("The active game or account changed.");
+    sessionStorage.removeItem(storageKey);
+    if (renderAfter) render();
+    return result;
+  })();
+  refereeCommandFlights.set(fingerprint, flight);
+  try { return await flight; }
+  finally {
+    if (refereeCommandFlights.get(fingerprint) === flight) refereeCommandFlights.delete(fingerprint);
+    scheduleRefereeCompletion();
+  }
+}
+
+function applyRefereePassUpdate(update, request, result) {
+  if (!update || update.kind !== "referee-pass-v1" || result.duplicate
+    || backendStateSaveIsDirty() || backendSync.pendingMembershipSync
+    || Number(backendSync.version) !== update.baseVersion || request.expectedVersion !== update.baseVersion
+    || update.version !== update.baseVersion + 1 || result.version !== update.version
+    || update.activity?.id !== request.activityId || update.logEntry?.id !== `referee-pass-log:${request.requestId}`) return false;
+  const baseline = backendSync.draftRoutingBaseline;
+  const index = (state.interactionEvents || []).findIndex(entry => entry.id === request.activityId);
+  const baselineIndex = (baseline?.interactionEvents || []).findIndex(entry => entry.id === request.activityId);
+  if (index < 0 || baselineIndex < 0 || (state.log || []).some(entry => entry.id === update.logEntry.id)) return false;
+  // Keep the shared-save comparison baseline independent from editable UI state.
+  state.interactionEvents[index] = structuredClone(update.activity);
+  (state.log ||= []).unshift(structuredClone(update.logEntry));
+  baseline.interactionEvents[baselineIndex] = structuredClone(update.activity);
+  (baseline.log ||= []).unshift(structuredClone(update.logEntry));
+  backendSync.version = update.version;
+  backendSync.lastSavedAt = update.updatedAt || backendSync.lastSavedAt;
+  setBackendSaveStatus("saved");
+  hydrateLiveRefereeFromProvisionalDeclaration();
+  writeStoredState(state);
+  return true;
+}
+
+async function readAuthoritativeTimingResponse(response, { isCurrent = () => true } = {}) {
   const payload = await response.json().catch(() => ({}));
+  if (!isCurrent()) throw new Error("The active game or account changed. Reopen the original game to check its declaration.");
   if (!response.ok) {
     if (payload.state) applyAuthoritativeTimingPayload(payload);
     else if (payload.currentSituation || payload.currentVersion) await loadBackendState({ renderAfter: true });
@@ -21120,6 +20064,25 @@ async function readAuthoritativeTimingResponse(response) {
     error.status = response.status;
     error.payload = payload;
     throw error;
+  }
+  if (payload.stateUpdate) {
+    const update = payload.stateUpdate;
+    const matching = !backendStateSaveIsDirty() && !backendSync.pendingMembershipSync
+      && update.gameId === currentBackendGameId() && update.baseVersion === Number(backendSync.version)
+      && update.version === update.baseVersion + 1 && payload.version === update.version;
+    const next = matching && globalThis.SagaRefereeStateUpdate?.apply(state, update);
+    const baseline = next && globalThis.SagaRefereeStateUpdate?.apply(backendSync.draftRoutingBaseline, update);
+    if (next && baseline) {
+      payload.state = next;
+      payload.updatedDraftBaseline = baseline;
+    } else {
+      if (!await loadBackendState({ renderAfter: false, background: true })) throw new Error("The declaration was saved, but its state needs reconciliation before continuing.");
+      if (!isCurrent()) throw new Error("The active game or account changed.");
+      payload.state = state;
+      payload.version = backendSync.version;
+      payload.updatedAt = backendSync.lastSavedAt;
+    }
+    payload.activity = payload.state.interactionEvents?.find(entry => entry.id === payload.activityId) || null;
   }
   return payload;
 }
@@ -21139,8 +20102,15 @@ function provisionalClaimKey({ playerId, inventoryRecordId, effectContractId, de
 
 async function claimProvisionalEffect({ playerId, inventoryRecordId, effectContractId } = {}) {
   if (!playerId || !inventoryRecordId || !effectContractId) throw new Error("Choose one exact owned effect.");
-  const authoritative = await prepareAuthoritativeTimingMutation();
-  const timing = provisionalDeclarationRuntime.controlTimingStatus(authoritative.state, {
+  const gameId = backendSync.gameId, userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === backendSync.gameId && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  const authoritative = await prepareAuthoritativeTimingMutation({ refresh: false });
+  if (!current()) throw new Error("The active game or account changed.");
+  const metadata = tokenEffectMetadataByName(effectContractId);
+  const ordinaryTiming = authoritativeRefereeTokenIds.has(metadata?.id) && metadata.usesControlTiming && !metadata.isResponse
+    ? ordinaryControlTimingStatusForState(authoritative.state, metadata.definition?.timingPermissions?.sabotageCurseWindow === true || metadata.legalControlContexts?.includes("sabotageCurseWindow")) : null;
+  const partingTiming = effectContractId === "parting-shot" ? {open: authoritative.state.phaseState?.[currentPhaseKey()]?.currentPhase === "battle" && authoritative.state.phaseState?.[currentPhaseKey()]?.battlePhase?.substep === "teamPreview",reason:"Parting Shot requires Team Preview."} : null;
+  const timing = partingTiming || ordinaryTiming || provisionalDeclarationRuntime.controlTimingStatus(authoritative.state, {
     actionsPerPlayer: actionPhaseRules.actionsPerPlayer,
     isBlocking: interactionSituationLifecycle.isBlocking
   });
@@ -21150,9 +20120,11 @@ async function claimProvisionalEffect({ playerId, inventoryRecordId, effectContr
   }
   const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations`, {
     method: "POST",
+    headers: { Prefer: 'return=referee-update' }, deferVersionForRefereeUpdate: true,
     body: JSON.stringify({
       clientId: backendSync.clientId,
       expectedVersion: authoritative.version,
+      updateBaseVersion: authoritative.version,
       declarationId: `provisional-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       claimKey: provisionalClaimKey({ playerId, inventoryRecordId, effectContractId, decision: timing.decision }),
       declaringPlayerId: playerId,
@@ -21161,12 +20133,12 @@ async function claimProvisionalEffect({ playerId, inventoryRecordId, effectContr
       draftSelections: {}
     })
   });
-  const payload = await readAuthoritativeTimingResponse(response);
-  applyAuthoritativeTimingPayload(payload, { hydrateDeclaration: true });
+  const payload = await readAuthoritativeTimingResponse(response, { isCurrent: current });
+  applyAuthoritativeTimingPayload(payload, { hydrateDeclaration: true, renderAfter: false });
   state.liveRefereeCollapsed = false;
   state.liveRefereeWindowMode = "floating";
   saveClientUiState({ immediate: true });
-  renderLiveRefereePanel();
+  render();
   return payload.activity || currentProvisionalDeclaration();
 }
 
@@ -21186,23 +20158,28 @@ async function persistProvisionalDeclarationDraft({ immediate = false } = {}) {
   const activity = currentProvisionalDeclaration();
   if (!activity || String(activity.payload?.declaringPlayerId || "") !== liveRefereeControlledPlayerId(getCurrentLivePrompt())) return null;
   const requestedActivityId = activity.id;
+  const draftGameId = currentBackendGameId(), draftEpoch = backendSync.saveIdentityEpoch;
+  const sameDraftSession = () => currentBackendGameId() === draftGameId && backendSync.saveIdentityEpoch === draftEpoch;
   const requestedDraft = provisionalDraftFromLiveRefereeState(activity);
   const send = async () => {
     const previousRequest = provisionalDeclarationDraftInFlight;
     const request = (async () => {
       if (previousRequest) await previousRequest.catch(() => {});
+      if (!sameDraftSession()) return null;
       const current = currentProvisionalDeclaration();
       if (!current || current.id !== requestedActivityId || !provisionalDeclarationRuntime.isProvisionalActivity(current)) return null;
       const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations/${encodeURIComponent(current.id)}/draft`, {
         method: "PUT",
+        headers: { Prefer: 'return=referee-update' }, deferVersionForRefereeUpdate: true,
         body: JSON.stringify({
           clientId: backendSync.clientId,
+          updateBaseVersion: backendSync.version,
           declaringPlayerId: current.payload.declaringPlayerId,
           expectedDeclarationRevision: Number(current.payload.declarationRevision || 1),
           draftSelections: requestedDraft
         })
       });
-      const payload = await readAuthoritativeTimingResponse(response);
+      const payload = await readAuthoritativeTimingResponse(response, { isCurrent: sameDraftSession });
       applyAuthoritativeTimingPayload(payload, { renderAfter: false, hydrateDeclaration: true });
       return payload;
     })();
@@ -21250,24 +20227,35 @@ async function withdrawProvisionalDeclaration({ hostRelease = false } = {}) {
 }
 
 async function confirmProvisionalDeclaration(form) {
-  await persistProvisionalDeclarationDraft({ immediate: true });
-  const authoritative = await prepareAuthoritativeTimingMutation();
+  if (currentProvisionalDeclaration()?.payload?.effectContractId === "parting-shot") await preparePartingShotFromEditor();
+  const original = currentProvisionalDeclaration();
+  const gameId = currentBackendGameId(), epoch = backendSync.saveIdentityEpoch;
+  const draftSelections = provisionalDraftFromLiveRefereeState(original);
+  // Confirm already carries the final selections. Drain an existing draft write,
+  // but do not save the same draft and download the full game again first.
+  if (provisionalDeclarationDraftTimer) clearTimeout(provisionalDeclarationDraftTimer);
+  provisionalDeclarationDraftTimer = null;
+  if (provisionalDeclarationDraftInFlight) await provisionalDeclarationDraftInFlight;
+  const authoritative = await prepareAuthoritativeTimingMutation({ refresh: false });
+  if (currentBackendGameId() !== gameId || backendSync.saveIdentityEpoch !== epoch) throw new Error("The active game or account changed.");
   const activity = provisionalDeclarationRuntime.currentProvisional(authoritative.state);
-  if (!activity) {
+  if (!activity || activity.id !== original?.id) {
     applyAuthoritativeTimingPayload(authoritative);
     throw new Error("This declaration is no longer provisional.");
   }
   const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations/${encodeURIComponent(activity.id)}/confirm`, {
     method: "POST",
+    headers: { Prefer: 'return=referee-update' }, deferVersionForRefereeUpdate: true,
     body: JSON.stringify({
       clientId: backendSync.clientId,
       expectedVersion: authoritative.version,
+      updateBaseVersion: authoritative.version,
       expectedDeclarationRevision: Number(activity.payload?.declarationRevision || 1),
       declaringPlayerId: activity.payload?.declaringPlayerId || "",
-      draftSelections: provisionalDraftFromLiveRefereeState(activity)
+      draftSelections
     })
   });
-  const payload = await readAuthoritativeTimingResponse(response);
+  const payload = await readAuthoritativeTimingResponse(response, { isCurrent: () => currentBackendGameId() === gameId && backendSync.saveIdentityEpoch === epoch });
   resetLiveRefereeScreenState();
   applyAuthoritativeTimingPayload(payload, { hydrateDeclaration: false });
   return payload.activity || null;
@@ -21353,38 +20341,42 @@ function connectBackendEvents() {
   if (tokenScenarioSandboxActive() || !backendSync.enabled || !backendSync.gameId || typeof EventSource === "undefined") return;
   if (backendSync.eventSource) backendSync.eventSource.close();
   backendSync.eventSource = new EventSource(new URL(`/api/games/${encodeURIComponent(backendSync.gameId)}/events?clientId=${encodeURIComponent(backendSync.clientId)}`, `${API_ORIGIN}/`).toString());
+  const source = backendSync.eventSource;
+  let pendingVersion = 0;
+  let refreshing = false;
+  const refresh = async () => {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      while (backendSync.enabled && source === backendSync.eventSource && pendingVersion > Number(backendSync.version || 0)) {
+        if (backendStateSaveIsDirty()) {
+          markBackendRemoteConflict("Another client updated the game. Your local edits have been kept; refresh to reconcile.", { version: pendingVersion });
+          break;
+        }
+        if (!await loadBackendState({ renderAfter: true, background: true })) break;
+      }
+    } finally { refreshing = false; }
+  };
   backendSync.eventSource.onmessage = async (message) => {
     try {
+      if (!backendSync.enabled || source !== backendSync.eventSource) return;
       const payload = JSON.parse(message.data || "{}");
       if (tokenScenarioSandboxActive()) {
         tokenScenarioSandbox.bufferRemoteEvent(payload);
         return;
       }
       if (payload.type === "connected") {
-        const synchronization = await globalThis.rivalSagaTokenSandbox.synchronizeConnectedRevision({
-          connectedRevision: payload.version,
-          loadedRevision: backendSync.version,
-          loadAuthoritative: async () => {
-            await loadBackendState({ renderAfter: true });
-            return { version: backendSync.version };
-          }
-        });
-        backendSync.version = synchronization.revision;
+        pendingVersion = Math.max(pendingVersion, Number(payload.version || 0));
+        await refresh();
         return;
       }
-      if (payload.type === "activity-created") {
-        if (payload.clientId && payload.clientId === backendSync.clientId) return;
-        backendSync.version = Math.max(Number(backendSync.version || 0), Number(payload.version || 0));
-        console.info("Rival Saga live Activity received", payload.activity);
-        mergeInteractionActivity(payload.activity, { showToast: true, renderAfter: true });
-        return;
-      }
-      if (payload.type === "activity-response" || payload.type === "activity-status") {
-        if (payload.clientId && payload.clientId === backendSync.clientId) return;
-        backendSync.version = Math.max(Number(backendSync.version || 0), Number(payload.version || 0));
-        if (payload.activity) {
-          mergeInteractionActivity(payload.activity, { showToast: payload.type === "activity-response", renderAfter: true });
-        }
+      if (payload.type === "game-deleted") {
+        source.close();
+        backendSync.eventSource = null;
+        backendSync.hydrated = false;
+        backendSync.loadStatus = "missing";
+        resetPlayerSaveIdentity();
+        setGameHydrationState("failed", "This room was deleted. Return to the game library to choose another room.");
         return;
       }
       if (payload.type === "v2-route-public-activity") {
@@ -21392,37 +20384,11 @@ function connectBackendEvents() {
         presentV2RoutePublicActivity(payload.activity);
         return;
       }
-      if (String(payload.type || "").startsWith("provisional-declaration-")
-        || String(payload.type || "").startsWith("action-destination-")) {
-        if (payload.clientId && payload.clientId === backendSync.clientId) return;
-        if (Number(payload.version || 0) <= Number(backendSync.version || 0)) return;
-        if (backendStateSaveIsDirty()) {
-          markBackendRemoteConflict("Another client advanced Action Phase timing while this tab still had unsaved changes. Refresh to reconcile before continuing.", payload);
-          return;
-        }
-        backendSync.version = Math.max(Number(backendSync.version || 0), Number(payload.version || 0));
-        await loadBackendState({ renderAfter: true });
-        return;
-      }
-      if (payload.type === "ruleset-patch-applied") {
-        if (Number(payload.version || 0) <= Number(backendSync.version || 0)) return;
-        if (backendStateSaveIsDirty()) {
-          markBackendRemoteConflict("Ruleset content changed while this tab still had unsaved changes. Refresh to reconcile before continuing.", payload);
-          return;
-        }
-        backendSync.version = Math.max(Number(backendSync.version || 0), Number(payload.version || 0));
-        await loadBackendState({ renderAfter: true });
-        return;
-      }
       if (payload.type !== "state-updated") return;
       if (payload.clientId && payload.clientId === backendSync.clientId) return;
       if (Number(payload.version || 0) <= Number(backendSync.version || 0)) return;
-      if (backendStateSaveIsDirty()) {
-        markBackendRemoteConflict("Another client updated the game while this tab still had unsaved changes. Refresh to reconcile.", payload);
-        return;
-      }
-      console.info("Rival Saga backend update received", payload);
-      await loadBackendState({ renderAfter: true });
+      pendingVersion = Math.max(pendingVersion, Number(payload.version || 0));
+      await refresh();
     } catch (error) {
       console.warn("Rival Saga backend event failed.", error);
     }
@@ -21478,10 +20444,10 @@ async function setupBackendSync({ renderAfter = true } = {}) {
 async function bootGameExperience() {
   applyGameClientRouteFromUrl();
   setGameHydrationState("loading");
-  const [loaded] = await Promise.all([
-    setupBackendSync({ renderAfter: false }),
-    loadSiteShellData()
-  ]);
+  // Resolve the session before loading account-scoped state. Parallel loading
+  // could clear an accepted private view when the identity response arrived last.
+  const identityLoaded = await loadSiteShellData();
+  const loaded = identityLoaded ? await setupBackendSync({ renderAfter: false }) : false;
   if (loaded || backendSync.loadStatus === "empty") {
     enterGameExperience({ updateUrl: false });
     setGameHydrationState("ready");
@@ -21494,51 +20460,6 @@ async function bootGameExperience() {
   setSiteShellVisible(false);
   setGameHydrationState("failed");
   return false;
-}
-
-function adminExportPayload(snapshotState = state) {
-  return {
-    app: "Rival Saga",
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    storageKey: STORAGE_KEY,
-    state: createPersistableStateSnapshot(snapshotState)
-  };
-}
-
-function readAdminBackups() {
-  try {
-    const backups = JSON.parse(localStorage.getItem(ADMIN_BACKUP_KEY) || "[]");
-    return Array.isArray(backups) ? backups : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeAdminBackups(backups) {
-  if (tokenScenarioSandboxActive()) {
-    console.warn("Gameplay backup persistence is blocked while Token Sandbox Mode is active.");
-    return false;
-  }
-  localStorage.setItem(ADMIN_BACKUP_KEY, JSON.stringify(backups.slice(0, 20)));
-  return true;
-}
-
-function parseAdminImport(text) {
-  const parsed = JSON.parse(text);
-  const candidate = parsed?.state || parsed;
-  if (!candidate || !Array.isArray(candidate.players)) {
-    throw new Error("Import must include a Rival Saga state with a players array.");
-  }
-  return normalizeState(candidate);
-}
-
-function renderAdminBackups() {
-  const backups = readAdminBackups();
-  els.backupSnapshotSelect.replaceChildren(...(backups.length
-    ? backups.map((backup) => new Option(`${new Date(backup.createdAt).toLocaleString()} - ${backup.label}`, backup.id))
-    : [new Option("No backups yet", "")]));
-  els.restoreBackupSnapshot.disabled = backups.length === 0;
 }
 
 function addMoneyLedgerEntry(player, {
@@ -21616,7 +20537,7 @@ function nextEventOrder(targetState = state) {
 
 function transactionStatus(value) {
   const normalized = String(value || "").trim();
-  return ["draft", "submitted", "pendingAcceptance", "completed", "declined", "canceled", "reversed", "manualOnly", "partiallyApplied", "promised", "failed"].includes(normalized)
+  return ["draft", "submitted", "pendingAcceptance", "completed", "countered", "declined", "canceled", "reversed", "manualOnly", "partiallyApplied", "promised", "failed"].includes(normalized)
     ? normalized
     : "pendingAcceptance";
 }
@@ -21739,6 +20660,15 @@ function normalizeTransactionRecord(transaction) {
     type: "trade",
     linkedEventId: String(transaction.linkedEventId || transaction.activityId || transaction.parentEventId || ""),
     submittedByPlayerId: String(transaction.submittedByPlayerId || fromPlayerId || ""),
+    counterOf: String(transaction.counterOf || ""),
+    counteredBy: String(transaction.counteredBy || ""),
+    requested: {
+      moneyAmount: Number(transaction.requested?.moneyAmount || 0),
+      pokemon: normalizeTransactionPokemonList(transaction.requested?.pokemon || [], toPlayerId, fromPlayerId),
+      items: normalizeTransactionItemList(transaction.requested?.items || [], toPlayerId, fromPlayerId),
+      tms: normalizeTransactionTmList(transaction.requested?.tms || [], toPlayerId, fromPlayerId),
+      tokens: normalizeTransactionTokenList(transaction.requested?.tokens || [], toPlayerId, fromPlayerId)
+    },
     fromPlayerId,
     toPlayerId,
     moneyAmount,
@@ -21981,7 +20911,7 @@ function normalizeState(nextState) {
   nextState.perkSystem.assignments ||= [];
   nextState.perkSystem.assignments.forEach((assignment) => {
     assignment.tier = normalizePerkTier(assignment.tier);
-    assignment.status = ["active", "removed", "consumed", "replaced"].includes(assignment.status) ? assignment.status : "active";
+    assignment.status = ["active", "removed", "consumed", "replaced", "expired"].includes(assignment.status) ? assignment.status : "active";
   });
   nextState.perkSystem.aTierSafetyTriggered = Boolean(nextState.perkSystem.aTierSafetyTriggered);
   nextState.perkSystem.aTierSafetyTriggeringPlayerId ||= "";
@@ -22060,7 +20990,9 @@ function normalizeState(nextState) {
   nextState.departmentStoreVisits.forEach((visit) => {
     visit.status = ["active", "completed", "undone"].includes(visit.status) ? visit.status : "active";
     visit.clearanceProducts ||= [];
-    visit.normalSavingsUsed = Math.max(0, Math.min(3000, Number(visit.normalSavingsUsed || 0)));
+    visit.normalSavingsUsed = Math.max(0, Math.min(5000, Number(visit.normalSavingsUsed || 0)));
+    visit.tokenProducts ||= [];
+    visit.tokenPurchases ||= [];
     visit.normalPurchases ||= [];
     visit.clearancePurchase ||= null;
     visit.soldProduct ||= null;
@@ -22097,7 +21029,7 @@ function normalizeState(nextState) {
   });
   nextState.lingeringStatuses ||= [];
   nextState.lingeringStatuses.forEach((status) => {
-    status.status = ["active", "expired", "removed", "undone"].includes(status.status) ? status.status : "active";
+    status.status = ["active", "expired", "removed", "undone", "consumed", "replaced", "resolved"].includes(status.status) ? status.status : "active";
     status.payload ||= {};
     status.isCurse = Boolean(status.isCurse || String(status.type || "").startsWith("curse-"));
     status.phase ||= "action";
@@ -22417,11 +21349,7 @@ function normalizeState(nextState) {
 }
 
 function slugify(value) {
-  return String(value || "")
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
+  return window.SagaPokemonIdentity.slugify(...arguments);
 }
 
 function escapeHtml(value) {
@@ -22615,15 +21543,18 @@ function normalizeTokenCatalog(catalog = [], defaults = defaultTokenShopData) {
   const sourceEntries = Array.isArray(catalog) && catalog.length ? catalog : defaultEntries;
   const seen = new Set();
   const normalized = [];
-  sourceEntries.forEach((entry) => {
+  [...sourceEntries, ...defaultEntries].forEach((entry) => {
     if (!entry || typeof entry !== "object") return;
-    if (isDeprecatedTokenCatalogEntry(entry)) return;
+    if (isDeprecatedTokenCatalogEntry(entry) || entry.retired) return;
     const id = slugify(entry.id || entry.name || "");
     if (!id || seen.has(id)) return;
     seen.add(id);
     const base = defaultById.get(id) || {};
+    if (base.retired) return;
     const merged = { ...base, ...entry, id };
-    const price = Number(merged.price);
+    // Built-in offers use the same listed price as authoritative checkout.
+    // Historical inventory/purchase records are not catalog entries.
+    const price = Number(base.price ?? merged.price);
     normalized.push({
       ...merged,
       name: String(merged.name || base.name || id),
@@ -22632,12 +21563,9 @@ function normalizeTokenCatalog(catalog = [], defaults = defaultTokenShopData) {
       category: String(merged.category || base.category || merged.tier || "Tokens"),
       price: Number.isFinite(price) && price >= 0 ? Math.round(price) : Number(base.price || 0),
       description: String(merged.description || ""),
-      cannotPurchase: Boolean(merged.cannotPurchase)
+      retired: Boolean(base.retired || merged.retired),
+      cannotPurchase: Boolean(merged.cannotPurchase || base.retired || base.cannotPurchase)
     });
-  });
-  defaultEntries.forEach((entry) => {
-    if (!entry?.id || seen.has(entry.id)) return;
-    normalized.push(structuredClone(entry));
   });
   return normalized;
 }
@@ -23042,6 +21970,7 @@ function normalizePokemonRecord(pokemon) {
     resetsToSpecies,
     status,
     rosterType,
+    ...(['battle-box','inactive'].includes(pokemon.legacyPool) ? {legacyPool:pokemon.legacyPool} : {}),
     rosterStatus: pokemon.rosterStatus || rosterType.toLowerCase(),
     facilityStatus: pokemon.facilityStatus || "",
     unavailableUntil: pokemon.unavailableUntil || null,
@@ -23066,11 +21995,17 @@ function normalizePokemonRecord(pokemon) {
       .filter((buff) => slugify(buff) !== "link-cable")
       .map((buff) => /^Egg\s+Move\s+Pending$/i.test(String(buff)) ? "TM Move Pending" : buff),
     effectBuffs: Array.isArray(pokemon.effectBuffs) ? pokemon.effectBuffs : [],
+    ...(pokemon.fusionHistory ? {fusionHistory:pokemon.fusionHistory} : {}),
     nerfs: pokemon.nerfs || [],
     breederStatus: pokemon.breederStatus || null,
     dragonDenStatus: pokemon.dragonDenStatus || null,
+    ...(pokemon.rosterCorrection ? {rosterCorrection:pokemon.rosterCorrection} : {}),
     routeEncounterMetadata: pokemon.routeEncounterMetadata || null,
+    ...(pokemon.honeySource ? { honeySource: pokemon.honeySource } : {}),
+    ...(pokemon.releasedAt ? { releasedSeries: pokemon.releasedSeries, releasedGym: pokemon.releasedGym, releasedAt: pokemon.releasedAt, releaseReason: pokemon.releaseReason, ...(pokemon.unrecoverable || pokemon.releaseReason === "Graveyard" ? { unrecoverable: true } : {}) } : {}),
+    ...(pokemon.releasedByEffectId ? { releasedByEffectId: pokemon.releasedByEffectId } : {}),
     acquisitionMetadata: pokemon.acquisitionMetadata || null,
+    ...(pokemon.shiny ? {shiny:true,...(pokemon.shinySourceId?{shinySourceId:pokemon.shinySourceId}:{})} : {}),
     evolutionHistory: Array.isArray(pokemon.evolutionHistory) ? pokemon.evolutionHistory : [],
     log: pokemon.log || []
   };
@@ -23116,12 +22051,7 @@ function expandInventoryCategoryRecords(entry = {}) {
 }
 
 function syncPlayerPokemonLists(targetState = state) {
-  targetState.players.forEach((player) => {
-    const ownedPokemon = targetState.pokemonRecords
-      .filter((pokemon) => pokemon.trainerId === player.id && !["Released", "Removed"].includes(pokemon.status));
-    player.pokemon = ownedPokemon.map((pokemon) => pokemon.name);
-    player.pokemonIds = ownedPokemon.map((pokemon) => pokemon.id).filter(Boolean);
-  });
+  window.SagaTeamRuleContext.syncOwnershipLists(targetState);
 }
 
 function addPokemonLog(pokemon, action, notes = "", series = state.series, gym = state.gym) {
@@ -23157,6 +22087,11 @@ function createInteractionEvent({
   phase = currentPhase()
 }) {
   state.interactionEvents ||= [];
+  if (provisionalDeclarationRuntime.isActionLocationActivity({ type, sourceType, payload })) {
+    payload = { ...payload, responsesAllowed: false, transactionsAllowed: false };
+    responseTypes = [];
+    eligiblePlayerIds = [];
+  }
   const allowedResponseTypes = payload.responsesAllowed === false
     ? []
     : [...new Set(responseTypes.length ? responseTypes : activityResponseTypesFor({ type, sourceType, payload }))];
@@ -23272,6 +22207,7 @@ function activityRuleKey(activity) {
 }
 
 function activityResponseTypesFor(activity) {
+  if (provisionalDeclarationRuntime.isActionLocationActivity(activity)) return [];
   const rule = activityResponseRules[activityRuleKey(activity)];
   return [...(activity?.responseTypes || []), ...(rule?.responseTypes || [])].filter(Boolean);
 }
@@ -23302,6 +22238,7 @@ function normalizeInteractionResponse(activity, response) {
 
 function syncInteractionSituation(activity, patch = {}, targetState = state) {
   if (!activity || interactionSituationLifecycle.isMisroutedResponseActivity(activity)) return null;
+  if (provisionalDeclarationRuntime.isProvisionalActivity(activity) && !Object.keys(patch).length) return activity.situation;
   const current = interactionSituationLifecycle.normalizeSituation(activity);
   if (interactionSituationLifecycle.isTerminal(activity)) {
     return interactionSituationLifecycle.syncActivity(activity, patch);
@@ -23346,6 +22283,12 @@ function syncInteractionSituation(activity, patch = {}, targetState = state) {
 }
 
 function normalizeInteractionActivity(activity, targetState = state) {
+  // Unconfirmed declarations are server-owned choices, not response chains.
+  // Rendering must not manufacture response progress or rewrite their situation.
+  if (provisionalDeclarationRuntime.isProvisionalActivity(activity)) return activity;
+  if (provisionalDeclarationRuntime.isActionLocationActivity(activity)) {
+    activity = { ...activity, payload: { ...activity.payload, responsesAllowed: false, transactionsAllowed: false }, responseTypes: [], eligiblePlayerIds: [] };
+  }
   const rawStatus = activity?.status === "pending" ? "open" : activity?.status;
   const event = {
     ...activity,
@@ -23496,12 +22439,12 @@ function renderActivityToasts() {
 }
 
 function activityEligiblePlayerIds(activity) {
-  if (activity?.payload?.responsesAllowed === false) return [];
+  if (provisionalDeclarationRuntime.isActionLocationActivity(activity) || activity?.payload?.responsesAllowed === false) return [];
   return [...new Set([activity?.targetPlayerId, ...(activity?.eligiblePlayerIds || [])].filter(Boolean))];
 }
 
 function activityResponsesAllowed(activity) {
-  return Boolean(activity?.status === "open" && activity?.payload?.responsesAllowed !== false);
+  return Boolean(!provisionalDeclarationRuntime.isActionLocationActivity(activity) && activity?.status === "open" && activity?.payload?.responsesAllowed !== false);
 }
 
 function activityTransactionsAllowed(activity) {
@@ -23758,6 +22701,7 @@ function transactionStatusLabel(status) {
     submitted: "Submitted",
     pendingAcceptance: "Waiting for Acceptance",
     completed: "Completed",
+    countered: "Counter Offer Sent",
     declined: "Declined",
     canceled: "Canceled",
     reversed: "Reversed",
@@ -23778,6 +22722,17 @@ function transactionSummary(transaction) {
     const auditLabel = label === "Promise / Note" || label === "Service" ? "audit note" : "tracked transfer";
     parts.push(`${label}: ${value} (${auditLabel})`);
   });
+  const requested = transaction.requested;
+  if (requested) {
+    const resources = [
+      Number(requested.moneyAmount) > 0 ? formatMoney(requested.moneyAmount) : "",
+      ...(requested.pokemon || []).map(row => row.displayName),
+      ...(requested.items || []).map(row => row.itemName),
+      ...(requested.tms || []).map(row => row.moveName),
+      ...(requested.tokens || []).map(row => row.tokenName)
+    ].filter(Boolean);
+    if (resources.length) parts.push(`In exchange: ${resources.join(", ")}`);
+  }
   return parts.join(" / ") || "No resources listed";
 }
 
@@ -24140,7 +23095,44 @@ function addTransactionLogEntry(transaction, activity) {
   });
 }
 
+function connectedTransactionRoom() {
+  return backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive();
+}
+let pendingTransactionCommand = null;
+async function sendTransactionCommand(command, playerId, details = {}) {
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  try {
+    // Normalize away generated draft IDs so a retry of the same offer reuses its
+    // private request identity instead of creating a second transaction.
+    const draft = details.draft ? { fromPlayerId: details.draft.fromPlayerId, toPlayerId: details.draft.toPlayerId,
+      linkedEventId: details.draft.linkedEventId, promptId: details.draft.promptId, moneyAmount: details.draft.moneyAmount,
+      pokemon: details.draft.pokemon, items: details.draft.items, tms: details.draft.tms, tokens: details.draft.tokens,
+      notes: details.draft.notes, services: details.draft.services, requested: details.draft.requested, counterOf: details.draft.counterOf } : undefined;
+    const payload = { ...details, ...(draft ? { draft } : {}) };
+    const fingerprint = JSON.stringify([gameId, userId, epoch, command, playerId, payload]);
+    if (pendingTransactionCommand?.fingerprint !== fingerprint) {
+      await ensureBackendStateSavedBeforeAuthoritativeMutation(); if (!current()) return null;
+      pendingTransactionCommand = { fingerprint, body: { command, playerId, ...payload, requestId: crypto.randomUUID(), expectedVersion: backendSync.version, clientId: backendSync.clientId } };
+    }
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/transaction`, { method: "POST", body: JSON.stringify(pendingTransactionCommand.body) });
+    const result = await response.json(); if (!current()) return null;
+    if (!response.ok) { pendingTransactionCommand = null; throw Error(result.error || "Trade failed."); }
+    pendingTransactionCommand = null;
+    await loadBackendState(); resetLiveRefereeScreenState(); render();
+    return transactionById(result.outcome.transactionId);
+  } catch (error) { if (current()) alert(error.message || "Unable to save the trade. Retry the same choice."); return null; }
+}
+
 function recordTransactionDraft(activity, transactionInput) {
+  if ([transactionInput.fromPlayerId, transactionInput.toPlayerId].some(id => controlTokenEffects.playerHasEmbargo(state, id))) {
+    alert("Embargo prevents voluntary trades with this Trainer until Gym End.");
+    return null;
+  }
+  if (connectedTransactionRoom()) {
+    const draft = normalizeTransactionRecord({ ...transactionInput, linkedEventId: activity?.id || transactionInput.linkedEventId || "" });
+    return sendTransactionCommand("offer", draft.fromPlayerId, { draft });
+  }
   if (activity && activity.status !== "open") {
     alert("This response window is no longer open.");
     return null;
@@ -24232,6 +23224,7 @@ function buildTransactionTransferPlan(transaction) {
   const from = state.players.find((player) => player.id === transaction.fromPlayerId);
   const to = state.players.find((player) => player.id === transaction.toPlayerId);
   if (!from || !to || from.id === to.id) return { ok: false, reason: "The trade players are no longer valid." };
+  if ([from.id, to.id].some(id => controlTokenEffects.playerHasEmbargo(state, id))) return { ok: false, reason: "Embargo prevents this voluntary trade until Gym End." };
   const amount = Number(transaction.money?.amount ?? transaction.moneyAmount ?? 0);
   if (amount > Number(from.balance || 0)) return { ok: false, reason: `${from.name} no longer has ${formatMoney(amount)}.` };
   const pokemon = (transaction.pokemon || []).map((entry) => ({ entry, record: resolveTransactionPokemonEntry(entry, from.id) }));
@@ -24246,6 +23239,7 @@ function buildTransactionTransferPlan(transaction) {
 }
 
 function applyAcceptedTransaction(transaction, acceptingPlayerId) {
+  if (connectedTransactionRoom()) return { ok: false, reason: "Use the server trade acceptance command." };
   if (!transaction || transaction.status !== "pendingAcceptance") return { ok: false, reason: "This trade is no longer waiting for acceptance." };
   if (acceptingPlayerId !== transaction.toPlayerId) return { ok: false, reason: "Only the receiving player can accept this trade." };
   const plan = buildTransactionTransferPlan(transaction);
@@ -24285,6 +23279,7 @@ function applyAcceptedTransaction(transaction, acceptingPlayerId) {
 function acceptLiveTransaction(transactionId) {
   const transaction = transactionById(transactionId);
   const controlledPlayerId = liveRefereeControlledPlayerId();
+  if (connectedTransactionRoom()) return sendTransactionCommand("accept", controlledPlayerId, { transactionId });
   const result = applyAcceptedTransaction(transaction, controlledPlayerId);
   if (!result.ok) {
     alert(result.reason);
@@ -24303,6 +23298,7 @@ function acceptLiveTransaction(transactionId) {
 function declineLiveTransaction(transactionId) {
   const transaction = transactionById(transactionId);
   const controlledPlayerId = liveRefereeControlledPlayerId();
+  if (connectedTransactionRoom()) return sendTransactionCommand("decline", controlledPlayerId, { transactionId });
   if (!transaction || transaction.status !== "pendingAcceptance") return false;
   if (controlledPlayerId !== transaction.toPlayerId) {
     alert("Only the receiving player can decline this trade.");
@@ -24320,7 +23316,7 @@ function declineLiveTransaction(transactionId) {
   return true;
 }
 
-function recordTransactionFromDrawer(button) {
+async function recordTransactionFromDrawer(button) {
   const form = button.closest("[data-transaction-form]");
   if (!form) return;
   if (form.closest("#liveRefereePanel")) {
@@ -24337,7 +23333,7 @@ function recordTransactionFromDrawer(button) {
     alert("Trades can only be linked to a pending timing window.");
     return;
   }
-  const draft = recordTransactionDraft(activity, transactionDraftFromForm(form));
+  const draft = await recordTransactionDraft(activity, transactionDraftFromForm(form));
   if (!draft) return;
   saveState({ immediate: true });
   render();
@@ -24463,6 +23459,21 @@ function resolveInteractionActivity(activityId, mode = "resolved", {
 } = {}) {
   const activity = (state.interactionEvents || []).find((event) => event.id === activityId);
   if (!activity) return false;
+  if (legacyRefereeMutationBlocked(activity.payload?.tokenId || activity.payload?.tokenName || activity.sourceId)) {
+    alert("Use the server Referee controls to resolve this Token. Older pending Token chains require recovery before play can continue.");
+    return false;
+  }
+  if (activity.sourceType === "graveyard" && !activity.payload?.graveyardApplied) {
+    if(connectedUndoRoom()){
+      if(!graveyardHostCanResolve(activity)){alert('The acting Trainer must recover this Graveyard selection.');return false;}
+      void sendGraveyardCommand('recover-pending');
+      return false;
+    }
+    if (!graveyardHostCanResolve(activity)) { alert("The acting Trainer must resolve this Graveyard effect."); return false; }
+    if (mode === "resolved" && activity.payload?.choice?.family === "curse-ritual") {
+      alert("Claim Curse Ritual rewards in Graveyard; a written result does not award the Tokens."); return false;
+    }
+  }
   syncInteractionSituation(activity);
   if (interactionSituationLifecycle.isTerminal(activity)) return true;
   if (activity.status !== "open") return false;
@@ -24531,6 +23542,7 @@ function resolveInteractionActivity(activityId, mode = "resolved", {
   }
   let tokenResolution = null;
   try {
+    if (activity.sourceType === "graveyard") applyGraveyardActivity(activity, mode, resolutionText);
     tokenResolution = mode === "resolved" ? applyResolvedTokenPendingEvent(activity, { resolutionText }) : null;
   } catch (error) {
     const reason = `Resolution failed before it could safely finish: ${error?.message || "Unknown controller error"}`;
@@ -24733,6 +23745,10 @@ function interactionPromptStepTokenUsability(activity, step = currentInteraction
 }
 
 function smokescreenResponseResolutionPlan(activity, step = currentInteractionPromptStep(activity)) {
+  const historical = activity?.payload?.tokenId === "wicked-blow" && serverOwnsRefereeActivity(activity) ? wickedBlowReadModel() : null;
+  if (activity?.payload?.tokenId === "wicked-blow" && serverOwnsRefereeActivity(activity) && !historical) {
+    return {result:"awaitingRequiredChoice",candidates:[],reason:"Loading eligible historical targets…"};
+  }
   if (!activity || step?.kind !== "response" || !controlTokenEffects?.resolveSmokescreenRedirect) {
     return { result: "systemFailure", refundRequired: true, reason: "The Smokescreen resolver is unavailable." };
   }
@@ -24758,10 +23774,19 @@ function smokescreenResponseResolutionPlan(activity, step = currentInteractionPr
   }, {
     isLegalPlayer: playerIsCorresponding,
     isLegalPokemon: (pokemon) => playerIsCorresponding(state.players.find((player) => player.id === pokemon.trainerId))
+      && (!historical || (historical.redirects[activity.id] || []).includes(pokemon.id))
+      && (!["toxic-curse", "iron-ball-curse", "flame-curse"].includes(activity.payload.tokenId) || controlTokenEffects.forcedItemCurseTarget(state,pokemon,controlTokenEffectOptions()).ok)
   });
 }
 
 function teleportDelayableParentPlan(activity, step = currentInteractionPromptStep(activity)) {
+  if(activity?.sourceType==='victory-road-hostile')return {ok:step?.kind==='event',reason:step?.kind==='event'?'':'Teleport requires the reward root.'};
+  if (activity && serverOwnsRefereeActivity(activity)) {
+    const parent = step?.kind === "event" ? step : parentInteractionPromptStep(activity, step);
+    const supported = ["class-change", "infestation", "reroll-token", "purge-curse", "revenge", "parting-shot", "foresight-curse", "arena-trap", "inverse-candy", "devolve-token", "knock-off-curse", "haze-curse", "silencing-curse", "imprison-curse", "toxic-curse", "iron-ball-curse", "flame-curse", "surging-strikes", "wicked-blow", "steal-token", "clear-smog", "rebrand", "taunt", "payday", "embargo", "cold-wave", "restrict-token", "extra-ban-token", "unban-token", "substitute", "safeguard", "incinerate", "move-deleter", "rare-candy", "common-candy", "rage-candy-bar"];
+    const ok = parent?.kind === "event" && supported.includes(activity.payload?.tokenId);
+    return { ok, reason: ok ? "" : "Teleport requires a supported pending Root declaration." };
+  }
   if (!activity || step?.kind !== "response") {
     return { ok: false, reason: "Teleport needs an open Token effect to delay." };
   }
@@ -24930,7 +23955,9 @@ function applySpecialTokenResponseInventoryEffect(activity, step, metadata) {
       };
     }
 
-    const restoredToken = tokenInventoryRuntime.cooldownRestoration(plan.sourceItem, {
+    const restoredToken = tokenInventoryRuntime.restoreConsumedToken(state, {
+      consumptionId: plan.sourceConsumption.id,
+      restoringResponseId: step.response.id,
       ownerPlayerId: responder.id,
       sourceDefinitionId: plan.sourceDefinition.id,
       sourceActivationId: plan.sourceStep.kind === "response" ? plan.sourceStep.response?.id : activity.id,
@@ -24939,21 +23966,13 @@ function applySpecialTokenResponseInventoryEffect(activity, step, metadata) {
       gym: context.gym,
       phase: context.phase,
       anchorPhase: context.phase,
-      cooldownGyms: 2
+      cooldownGyms: 1
     });
-    if ((state.players || []).some((player) => (player.inventory || []).some((item) => item.id === restoredToken.id))) {
-      throw new Error("The exact negated Token already exists in an inventory.");
-    }
-    responder.inventory.unshift(restoredToken);
-    plan.sourceConsumption.status = "restored-cooldown";
-    plan.sourceConsumption.restoredTokenId = restoredToken.id;
-    plan.sourceConsumption.restoredByResponseId = step.response.id;
-    plan.sourceConsumption.restoredAt = new Date().toISOString();
     step.response.restoredTokenId = restoredToken.id;
     step.response.restoredTokenName = plan.sourceDefinition.name;
-    step.response.cooldownGyms = 2;
+    step.response.cooldownGyms = 1;
     step.response.cooldownAnchorPhase = context.phase;
-    mutations.push(`Restored exact ${plan.sourceDefinition.name} inventory record on a two-Gym cooldown`);
+    mutations.push(`Restored exact ${plan.sourceDefinition.name} inventory record on a one-Gym cooldown`);
     persistentStateIds.push(restoredToken.id);
     return {
       handled: true,
@@ -24963,7 +23982,7 @@ function applySpecialTokenResponseInventoryEffect(activity, step, metadata) {
       resultData: {
         restoredTokenId: restoredToken.id,
         restoredTokenName: plan.sourceDefinition.name,
-        cooldownGyms: 2,
+        cooldownGyms: 1,
         cooldownAnchorPhase: context.phase
       }
     };
@@ -25226,39 +24245,10 @@ function applyTokenResponseParentInteraction(activity, step, resolutionText = ""
     };
   }
   if (metadata.resolverId === "redirectParentToSelf" && parentSource) {
-    const plan = specialPlan;
-    if (!plan?.ok || plan.kind !== "followMeRedirect") {
-      return { metadata, mutations: [], persistentStateIds: [], blocked: true, refundRequired: true, reason: plan?.reason || "Follow Me could not preserve a legal corresponding target." };
-    }
-    const responder = plan.responder;
-    parentSource.targetPlayerId = responder.id;
-    parentSource.targetPlayerName = responder.name || "";
-    parentSource.targetPokemonId = plan.pokemon?.id || "";
-    parentSource.targetPokemonName = plan.pokemon?.name || "";
-    parentSource.targetText = plan.pokemon ? `${responder.name}'s ${plan.pokemon.name}` : responder.name;
-    parentSource.targetType = plan.pokemon ? EFFECT_TARGET_TYPES.POKEMON : EFFECT_TARGET_TYPES.PLAYER;
-    parentSource.targetScope = plan.pokemon ? EFFECT_TARGET_SCOPES.ROSTER_INSTANCE : EFFECT_TARGET_SCOPES.SINGLE_PLAYER;
-    const relationship = controlTokenEffects.createFollowMeCopyRelationship(state, {
-      sourceEffectId: step.response.id,
-      activateAfterEffectId: activity.id,
-      sourcePlayerId: plan.sourcePlayerId,
-      beneficiaryPlayerId: responder.id
-    }, controlTokenEffectOptions());
-    if (relationship.result !== "resolved" || !relationship.record) {
-      return { metadata, mutations: [], persistentStateIds: [], blocked: true, refundRequired: true, reason: relationship.reason || "Follow Me could not create its required copy relationship." };
-    }
-    step.response.ongoingCopyRelationshipId = relationship.record.id;
-    step.response.redirectedTargetPlayerId = responder.id;
-    step.response.redirectedTargetPokemonId = plan.pokemon?.id || "";
-    mutations.push(`Redirected the parent effect to ${parentSource.targetText}`);
-    mutations.push(`Queued Follow Me's Token-copy relationship for activation after the parent resolves`);
-    persistentStateIds.push(relationship.record.id);
-    resultData = {
-      redirectedTargetPlayerId: responder.id,
-      redirectedTargetPokemonId: plan.pokemon?.id || "",
-      ongoingCopyRelationshipId: relationship.record.id,
-      relationshipStatus: relationship.record.status
-    };
+    // Do not mutate the parent or grant the benefit while resolving its response.
+    // The authoritative parent continuation must apply the redirect after negation checks.
+    return { metadata, mutations: [], persistentStateIds: [], blocked: true, refundRequired: true,
+      reason: specialPlan?.ok ? "Snatch requires authoritative parent-continuation support before it can resolve." : specialPlan?.reason || "Snatch has no legal recipient." };
   }
   const audit = tokenEffectAuditRecord({
     stage: "resolution",
@@ -25325,6 +24315,9 @@ function cancelFailedTokenResponseAndRefund(activity, step, reason = "This Token
 
 function resolveCurrentInteractionPrompt(activity, { force = false, source = "live-referee", resolutionText = "", suppressAnnouncement = false } = {}) {
   if (!activity || activity.status !== "open") return { resolved: false, closed: false };
+  if (legacyRefereeMutationBlocked(activity.payload?.tokenId || activity.payload?.tokenName || activity.sourceId)) {
+    return { resolved: false, closed: false, blocked: true, reason: "Use the authoritative Referee command; legacy Token resolution is disabled online." };
+  }
   const step = currentInteractionPromptStep(activity);
   const usability = interactionPromptStepTokenUsability(activity, step);
   if (!usability.ok) {
@@ -25552,7 +24545,9 @@ function liveGameflowModeLabel(mode = liveGameflowMode()) {
 }
 
 function getCurrentPendingEvent(targetState = state) {
-  return (targetState.interactionEvents || [])
+  const events=targetState.interactionEvents||[];
+  return events
+    .filter(event=>event.sourceType!=="format-replacement"||!events.some(child=>child.payload?.formatReplacementId===event.id&&child.id!==event.id&&interactionSituationLifecycle.isBlocking(child)))
     .filter((event) => sandboxInteractionEventVisible(event, targetState))
     .filter((event) => interactionSituationLifecycle.isBlocking(event))
     .sort((a, b) => Number(a.eventOrder || 0) - Number(b.eventOrder || 0)
@@ -25746,11 +24741,9 @@ function interactionPromptStepIsOpen(activity, step) {
 }
 
 function currentInteractionPromptStep(activity) {
-  const chain = interactionPromptChain(activity);
-  return [...chain].reverse().find((step) => interactionPromptStepIsOpen(activity, step))
-    || interactionRootPromptStep(activity);
+  if (provisionalDeclarationRuntime.isProvisionalActivity(activity)) activity = structuredClone(activity);
+  return globalThis.SagaRefereePriority.currentInteractionPromptStep(activity);
 }
-
 function interactionPromptStepById(activity, promptId = "") {
   return interactionPromptChain(activity).find((step) => step.id === promptId) || null;
 }
@@ -25789,6 +24782,7 @@ function interactionPromptStepTokenMetadata(activity, step) {
 }
 
 function playerMatchesEffectTargetRelation(playerId, sourcePlayerId, metadata = {}) {
+  if(controlTokenEffects.witnessTokenReason(state,metadata.id,sourcePlayerId,playerId))return false;
   if (!playerId) return false;
   const relation = String(metadata.targetControllerRelation || "");
   if (metadata.selfOnly || relation === "self" || relation === "sameController") return playerId === sourcePlayerId;
@@ -25798,42 +24792,36 @@ function playerMatchesEffectTargetRelation(playerId, sourcePlayerId, metadata = 
 }
 
 function followMeResponseResolutionPlan(activity, respondingToStep, responderPlayerId, responseDraft = {}) {
-  const sourceMetadata = interactionPromptStepTokenMetadata(activity, respondingToStep);
-  const parentSource = respondingToStep?.kind === "response" ? respondingToStep.response : activity?.payload;
+  const nestedSnatch = respondingToStep?.kind === "response" && respondingToStep.response?.tokenName === "Snatch";
+  const sourceMetadata = interactionPromptStepTokenMetadata(activity, nestedSnatch ? { kind: "event" } : respondingToStep);
+  const parentSource = nestedSnatch ? { ...activity.payload, id: respondingToStep.response.id,
+    targetPlayerId: respondingToStep.actorPlayerId, targetPokemonId: respondingToStep.response.snatchTargetPokemonId || "",
+    resolutionStatus: respondingToStep.response.resolutionStatus }
+    : respondingToStep?.kind === "response" ? respondingToStep.response : activity?.payload;
   const sourcePlayerId = respondingToStep?.actorPlayerId || activity?.actorPlayerId || "";
   const responder = state.players.find((player) => player.id === responderPlayerId);
   if (!activity || !respondingToStep || !parentSource || !sourceMetadata || !responder) {
-    return { ok: false, applies: true, reason: "Follow Me needs one exact pending Token target and responding player." };
+    return { ok: false, applies: true, reason: "Snatch needs one exact pending effect and responding Trainer." };
   }
-  if (sourcePlayerId === responderPlayerId) {
-    return { ok: false, applies: true, reason: "Follow Me can only redirect another player's effect." };
-  }
-  if (hasProtectionAgainst(state, responderPlayerId, { protectionKeys: ["followMe"] })) {
-    return { ok: false, applies: true, reason: "Safeguard prevents this player from becoming a Follow Me target." };
-  }
-  const targetType = normalizeEffectTargetType(parentSource.targetType || sourceMetadata.targetType);
   const targetScope = normalizeEffectTargetScope(parentSource.targetScope || sourceMetadata.targetScope);
-  if (targetScope === EFFECT_TARGET_SCOPES.ROSTER_INSTANCE && targetType === EFFECT_TARGET_TYPES.POKEMON) {
-    if (responseDraft.previewOnly) {
-      return { ok: true, applies: true, kind: "followMeRedirect", sourceMetadata, sourcePlayerId, responder, pokemon: null, parentSource, requiresPokemonChoice: true };
-    }
-    const pokemon = findPokemonRecord(responseDraft.targetPokemonId || "");
-    if (!pokemon || pokemon.trainerId !== responderPlayerId || ["Released", "Removed"].includes(pokemon.status)
-      || (pokemon.rosterType && pokemon.rosterType !== "Active")) {
-      return { ok: false, applies: true, reason: "Choose one exact Active Roster Pokemon owned by the Follow Me user." };
-    }
-    if (!playerMatchesEffectTargetRelation(pokemon.trainerId, sourcePlayerId, sourceMetadata)) {
-      return { ok: false, applies: true, reason: `${pokemon.name} is not a legal corresponding target for the original effect.` };
-    }
-    return { ok: true, applies: true, kind: "followMeRedirect", sourceMetadata, sourcePlayerId, responder, pokemon, parentSource };
+  const parent = { id: respondingToStep.kind === "response" ? parentSource.id : activity.id,
+    ...(nestedSnatch ? { pendingBuffOwnerPlayerId: sourcePlayerId } : {}),
+    status: activity.status === "open" && !parentSource.appliedTokenEffectId && !parentSource.tokenEffectBlocked
+      && !["resolved", "negated", "canceled"].includes(parentSource.resolutionStatus) ? "pending" : "resolved",
+    definitionId: sourceMetadata.id, actorPlayerId: sourcePlayerId, targetScope,
+    targetPlayerId: parentSource.targetPlayerId || "", targetPokemonId: parentSource.targetPokemonId || "" };
+  const requiresPokemonChoice = targetScope === EFFECT_TARGET_SCOPES.ROSTER_INSTANCE;
+  const candidates = responseDraft.previewOnly && requiresPokemonChoice
+    ? (state.pokemonRecords || []).filter(pokemon => pokemon.trainerId === responderPlayerId).map(pokemon => pokemon.id)
+    : [responseDraft.targetPokemonId || ""];
+  let plan = { ok: false, reason: "No legal Pokemon can receive this benefit." };
+  for (const targetPokemonId of candidates) {
+    plan = controlTokenEffects.planSupportedSnatchResponse(state, { parent, responderPlayerId, targetPokemonId }, controlTokenEffectOptions());
+    if (plan.ok) break;
   }
-  if (targetScope === EFFECT_TARGET_SCOPES.SINGLE_PLAYER && targetType === EFFECT_TARGET_TYPES.PLAYER) {
-    if (!playerMatchesEffectTargetRelation(responderPlayerId, sourcePlayerId, sourceMetadata)) {
-      return { ok: false, applies: true, reason: `${responder.name} is not a legal corresponding target for the original effect.` };
-    }
-    return { ok: true, applies: true, kind: "followMeRedirect", sourceMetadata, sourcePlayerId, responder, pokemon: null, parentSource };
-  }
-  return { ok: false, applies: true, reason: "Follow Me can only redirect one exact player or Active Roster Pokemon target. Global and targetless effects are not legal." };
+  if (!plan.ok) return { ...plan, applies: true };
+  return { ...plan, applies: true, kind: "snatchRedirect", parent, sourceMetadata, sourcePlayerId, responder,
+    pokemon: responseDraft.previewOnly ? null : findPokemonRecord(plan.targetPatch.targetPokemonId), parentSource, requiresPokemonChoice };
 }
 
 function afterYouResponseResolutionPlan(activity, respondingToStep, responderPlayerId, responseDraft = {}) {
@@ -26101,46 +25089,9 @@ function calculatedInteractionPromptPriorityOrder(activity, promptStep, targetSt
 }
 
 function ensureInteractionPromptPriority(activity, promptStep = currentInteractionPromptStep(activity), targetState = state) {
-  if (!activity || !promptStep?.id) return null;
-  activity.promptPriority ||= {};
-  const existing = activity.promptPriority[promptStep.id];
-  const stored = existing && typeof existing === "object" && !Array.isArray(existing) ? existing : {};
-  const eligiblePlayerIds = activityEligiblePlayerIdsForPrompt(activity, promptStep, targetState);
-  const calculatedOrder = calculatedInteractionPromptPriorityOrder(activity, promptStep, targetState);
-  const storedOrder = Number(stored.priorityModelVersion || 0) >= 2 && Array.isArray(stored.priorityOrderPlayerIds)
-    ? stored.priorityOrderPlayerIds.filter((playerId) => eligiblePlayerIds.includes(playerId))
-    : [];
-  const priorityOrderPlayerIds = [...new Set([
-    ...(storedOrder.length ? storedOrder : calculatedOrder),
-    ...calculatedOrder,
-    ...eligiblePlayerIds
-  ])];
-  const answers = interactionResponsesInOrder(activity)
-    .filter((response) => !interactionResponseCanceled(response))
-    .filter((response) => interactionResponseAnswerPromptId(activity, response) === promptStep.id);
-  const passedPlayerIds = [...new Set(answers.filter((response) => response.type === "pass").map((response) => response.playerId).filter(Boolean))];
-  const respondedPlayerIds = [...new Set(answers.filter((response) => response.type !== "pass").map((response) => response.playerId).filter(Boolean))];
-  const answeredPlayerIds = new Set([...passedPlayerIds, ...respondedPlayerIds]);
-  const remainingPlayerIds = priorityOrderPlayerIds.filter((playerId) => !answeredPlayerIds.has(playerId));
-  const currentPriorityPlayerId = remainingPlayerIds[0] || "";
-  const record = {
-    ...stored,
-    priorityModelVersion: 2,
-    promptId: promptStep.id,
-    eligiblePlayerIds,
-    priorityOrderPlayerIds,
-    currentPriorityPlayerId,
-    priorityIndex: currentPriorityPlayerId ? priorityOrderPlayerIds.indexOf(currentPriorityPlayerId) : priorityOrderPlayerIds.length,
-    remainingPlayerIds,
-    passedPlayerIds,
-    respondedPlayerIds,
-    complete: !currentPriorityPlayerId,
-    initializedAt: stored.initializedAt || promptStep.createdAt || activity.createdAt || new Date().toISOString()
-  };
-  activity.promptPriority[promptStep.id] = record;
-  return record;
+  if (provisionalDeclarationRuntime.isProvisionalActivity(activity)) activity = structuredClone(activity);
+  return globalThis.SagaRefereePriority.ensureInteractionPromptPriority(activity, promptStep, targetState);
 }
-
 function normalizeInteractionPromptPriorities(activity, targetState = state) {
   activity.promptPriority ||= {};
   interactionPromptChain(activity).forEach((promptStep) => ensureInteractionPromptPriority(activity, promptStep, targetState));
@@ -26215,6 +25166,24 @@ function getCurrentLivePrompt(targetState = state) {
   const pendingEvent = getCurrentPendingEvent(targetState);
   const phase = currentPhase();
   const flowMode = liveGameflowMode();
+  if(['format-replacement','format-team-choice'].includes(pendingEvent?.sourceType)){const owner=pendingEvent.actorPlayerId;return {id:'live-'+pendingEvent.id,type:'required-choice',statusLabel:'Replacement reward',title:'Collect your Format',body:pendingEvent.message,phase,gameflowMode:flowMode,currentActorPlayerId:owner,activePlayerIds:[owner],requiredPlayerIds:[owner],waitingOnPlayerIds:[owner],passedPlayerIds:[],respondedPlayerIds:[],currentPriorityPlayerId:'',priorityOrderPlayerIds:[],priorityComplete:false,currentPromptId:'event:'+pendingEvent.id,currentPendingEventId:pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false};}
+  if(pendingEvent?.sourceType==='pandaemonium-ballot'){const ids=pendingEvent.payload.waitingPlayerIds||[];return {id:'live-'+pendingEvent.id,type:'ballot',statusLabel:'Ban ballot',title:'Pandaemonium',body:pendingEvent.message,phase,gameflowMode:flowMode,currentActorPlayerId:ids[0]||pendingEvent.actorPlayerId,activePlayerIds:ids,requiredPlayerIds:ids,waitingOnPlayerIds:ids,passedPlayerIds:[],respondedPlayerIds:[],currentPriorityPlayerId:'',priorityOrderPlayerIds:[],priorityComplete:false,currentPromptId:'event:'+pendingEvent.id,currentPendingEventId:pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false};}
+  if(pendingEvent?.payload?.waiverPending){const ownerId=pendingEvent.payload.waiverPending.playerId;return {id:'live-'+pendingEvent.id,type:'waiver-choice',statusLabel:'Review allocation',title:'Waiver Claim',body:'Choose a Pokémon to claim.',phase,gameflowMode:flowMode,currentActorPlayerId:ownerId,activePlayerIds:[ownerId],requiredPlayerIds:[ownerId],waitingOnPlayerIds:[ownerId],passedPlayerIds:[],respondedPlayerIds:[],currentPriorityPlayerId:'',priorityOrderPlayerIds:[],priorityComplete:false,currentPromptId:'event:'+pendingEvent.id,currentPendingEventId:pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false};}
+  if(pendingEvent?.payload?.roulettePending){const ownerId=pendingEvent.payload.roulettePending.playerId;return {id:'live-'+pendingEvent.id,type:'roulette-choice',statusLabel:'Review allocation',title:'Roster Roulette',body:'Choose your group.',phase,gameflowMode:flowMode,currentActorPlayerId:ownerId,activePlayerIds:[ownerId],requiredPlayerIds:[ownerId],waitingOnPlayerIds:[ownerId],passedPlayerIds:[],respondedPlayerIds:[],currentPriorityPlayerId:'',priorityOrderPlayerIds:[],priorityComplete:false,currentPromptId:'event:'+pendingEvent.id,currentPendingEventId:pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false};}
+  if(pendingEvent?.payload?.chairsPending){const ownerId=pendingEvent.payload.chairsPending.playerId;return {id:'live-'+pendingEvent.id,type:'chairs-choice',statusLabel:'Review allocation',title:'Musical Chairs',body:'Keep the results or swap two incoming Pokémon.',phase,gameflowMode:flowMode,currentActorPlayerId:ownerId,activePlayerIds:[ownerId],requiredPlayerIds:[ownerId],waitingOnPlayerIds:[ownerId],passedPlayerIds:[],respondedPlayerIds:[],currentPriorityPlayerId:'',priorityOrderPlayerIds:[],priorityComplete:false,currentPromptId:'event:'+pendingEvent.id,currentPendingEventId:pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false};}
+  if(pendingEvent?.payload?.perkRedirectPending){const ownerId=pendingEvent.payload.perkRedirectPending.playerId;return {id:'live-'+pendingEvent.id,type:'perk-choice',statusLabel:'Choose a Perk',title:'Perk Rebrand',body:'Choose a Perk on the redirected Trainer.',phase,gameflowMode:flowMode,currentActorPlayerId:ownerId,activePlayerIds:[ownerId],requiredPlayerIds:[ownerId],waitingOnPlayerIds:[ownerId],passedPlayerIds:[],respondedPlayerIds:[],currentPriorityPlayerId:'',priorityOrderPlayerIds:[],priorityComplete:false,currentPromptId:'event:'+pendingEvent.id,currentPendingEventId:pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false};}
+  if(pendingEvent?.payload?.insurancePending||pendingEvent?.payload?.guardianPending){
+    const ownerId=(pendingEvent.payload.guardianPending||pendingEvent.payload.insurancePending).playerId;
+    return {id:'live-'+pendingEvent.id,type:'insurance-choice',statusLabel:'Choose protection',title:pendingEvent.payload.guardianPending?'Guardian Angel':'Insurance Policy',body:'Choose who stays.',helperText:'Choose the Pokémon to protect.',phase,gameflowMode:flowMode,currentActorPlayerId:ownerId,activePlayerIds:[ownerId],requiredPlayerIds:[ownerId],waitingOnPlayerIds:[ownerId],passedPlayerIds:[],respondedPlayerIds:[],currentPriorityPlayerId:'',priorityOrderPlayerIds:[],priorityComplete:false,currentPromptId:'event:'+pendingEvent.id,currentPendingEventId:pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false};
+  }
+  if (pendingEvent?.sourceType === 'infestation-choice') return {
+    id:'live-'+pendingEvent.id,type:'infestation-choice',statusLabel:'Resource choice',title:'Infestation',
+    body:pendingEvent.title,helperText:'Choose the stolen resource.',phase,gameflowMode:flowMode,
+    currentActorPlayerId:pendingEvent.actorPlayerId,activePlayerIds:[pendingEvent.actorPlayerId],
+    requiredPlayerIds:[pendingEvent.actorPlayerId],waitingOnPlayerIds:[pendingEvent.actorPlayerId],passedPlayerIds:[],respondedPlayerIds:[],
+    currentPriorityPlayerId:'',priorityOrderPlayerIds:[],priorityComplete:false,currentPromptId:'event:'+pendingEvent.id,
+    currentPendingEventId:pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false
+  };
   if (pendingEvent) {
     const resultSession = liveResultSessionForActivity(pendingEvent, targetState);
     const promptChain = interactionPromptChain(pendingEvent);
@@ -26311,7 +25280,7 @@ function getCurrentLivePrompt(targetState = state) {
         : turn.resolving
           ? `Action ${turn.operation?.actionNumber || actionUsedByPlayer(turn.currentPlayerId)} at ${turn.operation?.locationName || "the selected location"} is committed and still resolving.`
           : `Waiting on ${currentActor?.name || "the current player"} to choose Action ${Math.min(actionPhaseRules.actionsPerPlayer, actionUsedByPlayer(turn.currentPlayerId) + 1)}.`,
-      helperText: "Nothing is pending yet. When an action creates something respondable, create a manual event or use the advanced controls.",
+      helperText: "Choose a destination to use your Action. Native Action visits do not open response windows.",
       phase,
       gameflowMode: flowMode,
       currentActorPlayerId: turn.currentPlayerId || "",
@@ -26507,7 +25476,8 @@ function liveResponseSourceOptions(selected = "manual") {
 }
 
 function liveProtectionTypeOptions(selected = "immunity") {
-  const options = [
+  const options = serverOwnsRefereeActivity(getCurrentPendingEvent())
+    ? [["immunity", "Immunity"], ["brick-break", "Brick Break"], ["counterspell", "Counterspell"], ["teleport", "Teleport"]] : [
     ["immunity", "Immunity"],
     ["protection-token", "Protection"],
     ["cleanse-tag", "Cleanse Tag"],
@@ -26745,6 +25715,7 @@ function handleLiveTablePass(activityId, playerId = activePlayer().id, { openAdv
     return;
   }
   const passer = state.players.find((player) => player.id === playerId);
+  if (serverOwnsRefereeActivity(activity)) return runServerRefereeControl("pass", activity, playerId);
   if (!playerCanRespondToActivity(activity, passer?.id)) {
     alert("Choose a player who is eligible and still waiting before recording No Response.");
     if (openAdvancedOnMissing) openLiveTimingControls({ activityId: activity.id });
@@ -26818,6 +25789,14 @@ async function handleLiveTableResolve(activityId, { resolutionText = "" } = {}) 
     return;
   }
   const currentStep = currentInteractionPromptStep(activity);
+  if (serverOwnsRefereeActivity(activity)) {
+    if (currentStep.kind === "response" && currentStep.response?.tokenName === "Smokescreen"
+      && !currentStep.response?.serverResolution) {
+      liveRefereeSetScreen("resolutionResult");
+      return { awaitingRequiredChoice: true };
+    }
+    return runServerRefereeControl(currentStep.kind === "response" ? "resolve-response" : "resolve", activity, currentStep.actorPlayerId);
+  }
   if (currentStep.kind === "response") {
     if (!liveCanFinalizeActivity(activity)) return;
     resolveCurrentInteractionPrompt(activity, { force: true, source: "host", resolutionText });
@@ -27241,6 +26220,9 @@ function createLiveManualEventFromForm(form) {
 function recordLiveResponseFromForm(form) {
   const activityId = form.dataset.liveResponseForm || "";
   const activity = liveActivityById(activityId);
+  if (serverOwnsRefereeActivity(activity)) {
+    alert("Use the Protection or No Response controls for this server-managed interaction."); return null;
+  }
   if (!activity) {
     alert("Responses can only be linked to a pending event.");
     return null;
@@ -27400,6 +26382,14 @@ function addTokenTimingLog({ activity, draft, title, type = "interaction-created
 }
 
 function createTokenPendingEventFromUse(draft) {
+  if (legacyRefereeMutationBlocked(draft.tokenName)) {
+    alert("Declare this Token through the server Referee. This legacy activation path is unavailable online.");
+    return null;
+  }
+  if (controlTokenEffects.playerHasEmbargo(state, draft.actorPlayerId || draft.actor?.id)) {
+    alert("Embargo prevents all Token use until Gym End.");
+    return null;
+  }
   const type = tokenPendingWindowType(draft.category);
   const targetLabel = tokenUseTargetLabel(draft);
   const categoryLabel = tokenTimingCategoryLabel(draft.category);
@@ -27543,6 +26533,7 @@ function recordTokenResponseToActivity(activity, draft, responseType) {
     alert("Tokens can only be recorded against an open pending event.");
     return null;
   }
+  if (serverOwnsRefereeActivity(activity)) return serverRefereeTokenResponse(activity, draft.actorPlayerId, draft.tokenName, draft.tokenInventoryId || "", draft);
   if (!activityResponsesAllowed(activity)) {
     alert("Responses are not open for this event.");
     return null;
@@ -27710,11 +26701,16 @@ function handleTokenUseFormChange(event) {
     renderLiveRefereePanel();
     return;
   }
+  if (target?.matches?.("[data-knock-off-trainer]")) {
+    const draft=liveRefereeEffectDraftFor();draft.targetPlayerId=target.value;draft.targetPokemonId="";draft.inventoryRecordId="";
+    state.liveRefereeEffectDraft=draft;saveClientUiState({immediate:true});
+    persistProvisionalDeclarationDraft({immediate:true})?.catch(error=>console.warn("Knock Off draft save failed.",error));renderLiveRefereePanel();return;
+  }
   if (target?.matches?.("[data-knock-off-target]")) {
     const form = target.closest("[data-live-referee-effect-form]");
     const draft = liveRefereeEffectDraftFor();
     draft.targetPokemonId = target.value || "";
-    draft.choiceKind = "";
+    draft.choiceKind = "item";
     draft.inventoryRecordId = "";
     draft.moveName = "";
     state.liveRefereeEffectDraft = draft;
@@ -27782,47 +26778,19 @@ function handleLiveRefereeTransientInput(event) {
 }
 
 function liveTransactionDraftFromForm(form) {
-  const read = (field) => liveReadFormField(form, `[data-live-transaction-field="${field}"]`);
-  const checked = (resource) => [...form.querySelectorAll(`[data-live-transaction-resource="${resource}"]:checked`)].map((input) => input.value);
-  const fromPlayerId = read("fromPlayerId");
-  const fromPlayer = state.players.find((player) => player.id === fromPlayerId);
-  const pokemonIds = checked("pokemon");
-  const itemIds = checked("item");
-  const tmIds = checked("tm");
-  const tokenIds = checked("token");
-  const draft = {
-    linkedEventId: form.dataset.liveTransactionForm || "",
-    promptId: form.dataset.liveTransactionPrompt || "",
-    fromPlayerId,
-    toPlayerId: read("toPlayerId"),
-    status: "pendingAcceptance",
-    moneyAmount: Number(read("moneyAmount") || 0),
-    pokemon: pokemonIds.map((pokemonRecordId) => {
-      const pokemon = (state.pokemonRecords || []).find((record) => record.id === pokemonRecordId && record.trainerId === fromPlayerId);
-      return { pokemonRecordId, displayName: pokemon?.name || pokemonRecordId, fromPlayerId, toPlayerId: read("toPlayerId") };
-    }),
-    items: itemIds.map((itemId) => {
-      const item = (fromPlayer?.inventory || []).find((entry) => entry.id === itemId);
-      return { itemId, itemName: item?.name || itemId, fromPlayerId, toPlayerId: read("toPlayerId") };
-    }),
-    tms: tmIds.map((moveId) => {
-      const item = (fromPlayer?.inventory || []).find((entry) => entry.id === moveId);
-      return { moveId, moveName: item?.name || moveId, fromPlayerId, toPlayerId: read("toPlayerId") };
-    }),
-    tokens: tokenIds.map((tokenRecordId) => {
-      const item = (fromPlayer?.inventory || []).find((entry) => entry.id === tokenRecordId);
-      return { tokenRecordId, tokenName: item?.name || tokenRecordId, fromPlayerId, toPlayerId: read("toPlayerId") };
-    }),
-    promiseText: read("promiseText")
-  };
-  return draft;
+  const read=name=>liveReadFormField(form,'[data-live-transaction-field="'+name+'"]');
+  const side=id=>{const panel=form.querySelector('[data-trade-side="'+id+'"]')||form;const result={moneyAmount:Number(panel.querySelector('input[type="number"]')?.value||0)};for(const [kind,type,key] of [['pokemon','pokemon','pokemonRecordId'],['items','item','itemId'],['tms','tm','moveId'],['tokens','token','tokenRecordId']]) result[kind]=[...panel.querySelectorAll('[data-live-transaction-resource="'+type+'"]:checked')].map(input=>({[key]:input.value}));return result;};
+  return {...side('offered'),requested:side('requested'),counterOf:form.dataset.tradeCounter||'',fromPlayerId:read('fromPlayerId'),toPlayerId:read('toPlayerId'),linkedEventId:form.dataset.liveTransactionForm||'',promptId:form.dataset.liveTransactionPrompt||'',promiseText:read('promiseText')};
 }
 
-function recordLiveTransactionFromForm(form) {
+async function recordLiveTransactionFromForm(form) {
   const activityId = form.dataset.liveTransactionForm || "";
   const activity = liveActivityById(activityId);
-  const draft = recordTransactionDraft(activity, liveTransactionDraftFromForm(form));
+  const input = liveTransactionDraftFromForm(form);
+  if (!connectedTransactionRoom()) { alert('Connect to the game server to exchange resources.'); return null; }
+  const draft = await recordTransactionDraft(activity, input);
   if (!draft) return null;
+  liveTradeCounter=null;
   resetLiveRefereeScreenState();
   saveState({ immediate: true });
   render();
@@ -27858,6 +26826,7 @@ function renderLiveRefereeStatusRow(prompt) {
 }
 
 function liveRefereeCurrentDecisionPlayerId(prompt = getCurrentLivePrompt(), targetState = state) {
+  if(['infestation-choice','insurance-choice','required-choice'].includes(prompt?.type))return prompt.currentActorPlayerId;
   const provisional = currentProvisionalDeclaration(targetState);
   const provisionalDeclarerId = String(provisional?.payload?.declaringPlayerId || provisional?.actorPlayerId || "");
   if (provisionalDeclarerId) return provisionalDeclarerId;
@@ -27879,11 +26848,12 @@ function liveRefereeCurrentDecisionPlayerId(prompt = getCurrentLivePrompt(), tar
     .sort((a, b) => Number(b.priority || 0) - Number(a.priority || 0)
       || new Date(a.createdAt || 0) - new Date(b.createdAt || 0))[0];
   if (requiredTask?.playerId) return requiredTask.playerId;
+  if (!prompt?.pendingEvent && targetState.openingFlow?.stage === 'pre-gym') return targetState.openingFlow.currentPlayerId || '';
   const flowState = currentLiveRefereeFlowState();
   if ([LIVE_REFEREE_FLOW_STATES.TEAM_BUILD, LIVE_REFEREE_FLOW_STATES.TEAM_LOCK].includes(flowState)) {
     const teams = currentPhaseTeams();
     const decisionPlayerId = placementTurnOrderPlayerIds(targetState.series)
-      .find((playerId) => !teams[playerId]?.locked);
+      .find((playerId) => !teams[playerId]?.locked&&!window.SagaTeamRuleContext.partyFormats(targetState,playerId).includes("open-roster"));
     if (decisionPlayerId) return decisionPlayerId;
   }
   return "";
@@ -27901,6 +26871,32 @@ function activeArenaTrapCustomizationStatus(playerId = "", targetState = state) 
     .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))[0] || null;
 }
 
+let liveRefereeQaSeat = '';
+function liveRefereeQaPlayers(targetState = state) {
+  if (!hostTestingOverrideEnabled()) return [];
+  const game = {members:activeSiteGame()?.members || [],state:targetState};
+  const userId = siteShellState.authenticatedUserId;
+  if (currentBackendGameId() && (!userId || window.SagaRoomAuthority.ownerId(game) !== userId)) return [];
+  const ids = currentBackendGameId() ? window.SagaRoomAuthority.controlledTrainerIds(game,userId) : targetState.players.map(p=>p.id);
+  return targetState.players.filter(p=>ids.includes(p.id));
+}
+
+function liveRefereeQaControlsMarkup(prompt) {
+  const players = liveRefereeQaPlayers();
+  if (!players.length) return '';
+  const context = getLiveRefereeControlledPlayerContext(state,prompt);
+  const selected = players.find(p=>p.id===context.controlledPlayerId);
+  const current = players.find(p=>p.id===context.currentDecisionPlayerId);
+  return `<details class="live-referee-qa-controls" data-referee-disclosure="demo" aria-label="Demo Trainer controls">
+    <summary class="live-referee-qa-heading"><span class="eyebrow">Demo</span><strong>Testing as ${escapeHtml(selected?.name || 'your Trainer')}</strong><span>${!liveRefereeQaSeat ? 'Following choice' : 'Manual seat'}</span></summary>
+    <div class="live-referee-qa-seats" role="group" aria-label="Act as Trainer">
+      <button type="button" class="mini-button ${!liveRefereeQaSeat ? 'active' : ''}" data-live-qa-seat="" aria-pressed="${!liveRefereeQaSeat}">Follow current choice</button>
+      ${players.map(p=>`<button type="button" class="mini-button ${liveRefereeQaSeat===p.id ? 'active' : ''}" data-live-qa-seat="${escapeHtml(p.id)}" aria-pressed="${liveRefereeQaSeat===p.id}">${escapeHtml(p.name)}</button>`).join('')}
+    </div>
+    ${current && current.id!==selected?.id ? `<button type="button" class="mini-button primary" data-live-qa-seat="${escapeHtml(current.id)}">Control ${escapeHtml(current.name)}’s choice</button>` : ''}
+  </details>`;
+}
+
 function getLiveRefereeControlledPlayerContext(targetState = state, prompt = getCurrentLivePrompt(targetState)) {
   const viewerProfileId = activeSiteProfileId();
   const viewerLinkedPlayer = (targetState.players || []).find((player) => viewerProfileId
@@ -27915,18 +26911,19 @@ function getLiveRefereeControlledPlayerContext(targetState = state, prompt = get
   const ordinaryControlOpen = Boolean(ordinaryControlTiming.open
     && !prompt?.pendingEvent
     && !currentProvisionalDeclaration(targetState));
-  const controlledPlayerId = ordinaryControlOpen
+  const qaPlayers = liveRefereeQaPlayers(targetState);
+  const qaSeat = qaPlayers.find(p=>p.id===liveRefereeQaSeat)?.id;
+  const qaDecision = qaPlayers.find(p=>p.id===currentDecisionPlayerId)?.id;
+  const controlledPlayerId = qaSeat || (!liveRefereeQaSeat && qaDecision) || (ordinaryControlOpen
     ? viewerLinkedPlayerId
-    : freeTesting && currentDecisionPlayerId
-      ? currentDecisionPlayerId
-      : viewerLinkedPlayerId;
+    : qaDecision || viewerLinkedPlayerId);
   return {
     viewerProfileId,
     viewerLinkedPlayerId,
     currentDecisionPlayerId,
     controlledPlayerId,
     ordinaryControlOpen,
-    controlMode: ordinaryControlOpen ? "ordinaryControlDeclaration" : freeTesting && currentDecisionPlayerId ? "freeTestingDecisionOwner" : "profile",
+    controlMode: qaPlayers.some(p=>p.id===controlledPlayerId) ? "qaTrainer" : ordinaryControlOpen ? "ordinaryControlDeclaration" : "profile",
     reason: ordinaryControlOpen
       ? "Ordinary Control Timing lets the linked or selected trainer begin a legal declaration."
       : freeTesting && currentDecisionPlayerId
@@ -27957,9 +26954,7 @@ function liveRefereeControlAccess(prompt = getCurrentLivePrompt()) {
   const ownsCurrentDecision = context.ordinaryControlOpen
     || !context.currentDecisionPlayerId
     || context.controlledPlayerId === context.currentDecisionPlayerId;
-  const profileAllowed = context.controlMode === "freeTestingDecisionOwner"
-    || context.controlMode === "ordinaryControlDeclaration"
-    || Boolean(controlledPlayer && currentProfileCanControlPlayer(controlledPlayer));
+  const profileAllowed = Boolean(controlledPlayer && currentProfileCanControlPlayer(controlledPlayer));
   return {
     ...context,
     controlledPlayer,
@@ -27994,6 +26989,7 @@ function liveRefereeInventoryTokenContract(item) {
 
 function tokenInventoryRuntimeContext(targetState = state) {
   return {
+    state:targetState, playerId:targetState.activePlayerId,
     series: targetState.series || "",
     gym: Number(targetState.gym || 1),
     phase: currentPhase(),
@@ -28065,17 +27061,29 @@ function liveRefereeTokenCanUseNow(group, prompt, player) {
   if (!timingCheck.ok) return false;
   if (prompt?.pendingEvent && !playerCanRespondToActivity(prompt.pendingEvent, player.id)) return false;
   const step = prompt?.currentPromptStep || currentInteractionPromptStep(prompt?.pendingEvent);
+  if(prompt?.pendingEvent?.sourceType==='victory-road-hostile'&&step?.kind==='event'){
+    if(['bluntmons','monotype','type-clause','total-embargo','rebrand','loadout-reroll','perk-rebrand'].includes(prompt.pendingEvent.payload.rewardCommitment?.sliceId))return ['smokescreen','immunity','teleport'].includes(group.metadata?.id)&&(group.metadata?.id==='smokescreen'?prompt.pendingEvent.payload.rewardCommitment.choices.length===1&&prompt.pendingEvent.payload.targetPlayerId===player.id:(prompt.pendingEvent.payload.targetPlayerIds||[prompt.pendingEvent.payload.targetPlayerId]).includes(player.id))&&!prompt.pendingEvent.payload.rewardExcludedPlayerIds?.includes(player.id);
+    if(group.metadata?.id==='smokescreen')return ['the-smog-thickens','wicked-blow','surging-strikes','no-escape','end-of-the-road','hostile-takeover','loan-shark','waiver-claim'].includes(prompt.pendingEvent.payload.rewardCommitment?.sliceId)&&prompt.pendingEvent.payload.rewardCommitment.choices.length===1&&state.pokemonRecords.some(p=>p.id===prompt.pendingEvent.payload.targetPokemonId&&p.trainerId===player.id);
+    if(!['immunity','delayParent'].includes(group.metadata?.resolverId))return false;
+    const payload=prompt.pendingEvent.payload,species=new Set((payload.rewardCommitment?.choices||[]).map(c=>pokemonRuleKey(c.speciesName)));
+    if(['incinerate','asset-seizure'].includes(payload.rewardCommitment?.sliceId))return !payload.rewardExcludedPlayerIds?.includes(player.id)&&payload.resourceSelections?.some(c=>c.playerId===player.id&&player.inventory?.some(r=>r.id===c.resourceId));
+    if(payload.chairsDelayed)return false;
+    if(payload.rewardCommitment?.sliceId==='forced-trade'&&payload.rewardExcludedPokemonIds?.length)return false;
+    const exact=['the-smog-thickens','wicked-blow','surging-strikes','new-tricks','no-escape','forced-trade','end-of-the-road','hostile-takeover','loan-shark','musical-chairs','roster-roulette','waiver-claim'].includes(payload.rewardCommitment?.sliceId)?(payload.rewardCommitment.choices.length===1?[payload.targetPokemonId]:payload.targetPokemonIds):null;
+    if(!state.pokemonRecords.some(p=>p.trainerId===player.id&&p.status==='Active'&&p.rosterType==='Active'
+      &&(exact?exact.includes(p.id):species.has(pokemonRuleKey(p.currentSpecies||p.name)))&&!(payload.rewardExcludedPokemonIds||[]).includes(p.id)))return false;
+  }
   if (step?.kind === "response") {
     const targetMetadata = tokenEffectMetadataByName(step.response?.tokenName || livePromptStepResponseLabel(step.response));
     if (targetMetadata.timingCategory === TOKEN_TIMING_CATEGORIES.PROTECTION
-      && !["counterProtection", "restoreNegatedTokenWithCooldown", "copyParentEffect"].includes(group.metadata?.resolverId)) return false;
+      && !["immunity", "counterProtection", "restoreNegatedTokenWithCooldown", "copyParentEffect"].includes(group.metadata?.resolverId)) return false;
   }
   if (["counterProtection", "restoreNegatedTokenWithCooldown", "redirectParentToSelf", "copyParentEffect"].includes(group.metadata?.resolverId)) {
     const plan = specialTokenResponseResolutionPlan(prompt?.pendingEvent, step, player.id, group.metadata, { previewOnly: true });
     if (!plan.ok) return false;
   }
   if (group.metadata?.resolverId === "delayParent"
-    && !teleportDelayableParentPlan(prompt?.pendingEvent, step).ok) return false;
+    && (step?.kind !== "event" || !teleportDelayableParentPlan(prompt?.pendingEvent, step).ok)) return false;
   if (group.metadata?.timingWindows?.includes(TOKEN_TIMING_WINDOWS.WHEEL_WINDOW)) return liveRefereePromptHasPokemonResult(prompt);
   return true;
 }
@@ -28096,6 +27104,7 @@ function liveRefereeEffectHasRequiredTargets(group, player) {
   }
   if (definition.targetScope === EFFECT_TARGET_SCOPES.SINGLE_PLAYER) {
     return (state.players || []).some((candidate) => {
+      if(controlTokenEffects.witnessTokenReason(state,definition.id,player?.id,candidate.id))return false;
       if (definition.selfOnly || definition.targetControllerRelation === "self") return candidate.id === player?.id;
       if (definition.otherPlayerOnly || ["rival", "otherPlayer", "differentController"].includes(definition.targetControllerRelation)) return candidate.id !== player?.id;
       return true;
@@ -28121,7 +27130,7 @@ function getUsableEffectsForContext({
     ? "sabotageCurseWindow"
     : "");
   const evaluated = (player ? liveRefereeTokenInventoryGroups(player) : []).map((group) => {
-    const runtime = tokenRuntimeUsabilityCheck(group.metadata);
+    const runtime = tokenRuntimeUsabilityCheck(group.metadata, { playerId, pendingEvent });
     const timing = tokenUseTimingCheck({
       player,
       tokenName: group.name,
@@ -28142,6 +27151,7 @@ function getUsableEffectsForContext({
       && !group.definition?.timingPermissions?.sabotageCurseWindow) {
       reason = "This effect is not permitted during the Sabotage Curse Window.";
     }
+    if(!reason&&group.definition?.id==='revenge'&&!currentPrivateGameplayView()?.revengeOptions?.find(r=>r.playerId===playerId)?.offenders?.length)reason='No qualifying completed Battle targets.';
     if (!reason && !timing.ok) reason = timing.reason;
     if (!reason && !liveRefereeTokenCanUseNow(group, prompt, player)) reason = "This effect cannot answer the current prompt.";
     if (!reason && !liveRefereeEffectHasRequiredTargets(group, player)) reason = "No legal target currently exists.";
@@ -28183,6 +27193,7 @@ function normalizeLiveRefereeScreenName(screen) {
     "deal",
     "manualEffect",
     "resolutionResult",
+    "format-replacement",
     "arenaTrapAbility",
     "arenaTrapMove",
     "host",
@@ -28228,7 +27239,7 @@ function normalizeLiveRefereeEffectDraft(value) {
     targetText: String(value.targetText || ""),
     notes: String(value.notes || ""),
     resourceDefinitionId: String(value.resourceDefinitionId || ""),
-    choiceKind: ["item", "tm"].includes(String(value.choiceKind || "").toLowerCase()) ? String(value.choiceKind).toLowerCase() : "",
+    choiceKind: ["item", "tm", "class", "perks"].includes(String(value.choiceKind || "").toLowerCase()) ? String(value.choiceKind).toLowerCase() : "",
     inventoryRecordId: String(value.inventoryRecordId || ""),
     moveName: String(value.moveName || ""),
     resourceSelections: Array.isArray(value.resourceSelections) ? value.resourceSelections.map((entry) => ({
@@ -28265,6 +27276,7 @@ function liveRefereeScreenNeedsNavigation(screen) {
 
 function liveRefereeCanShowScreen(screen, prompt = getCurrentLivePrompt()) {
   if (screen === "play") return true;
+  if (screen === "format-replacement") return true;
   if (!state.players?.length) return false;
   if (!prompt?.pendingEvent && currentBlockingBattleRevisionOperation()
     && ["effects", "tokens", "tokenTarget", "manualEffect"].includes(screen)) return false;
@@ -28290,6 +27302,7 @@ function liveRefereeCanShowScreen(screen, prompt = getCurrentLivePrompt()) {
     return Boolean(liveRefereeSelectedEffectGroup(prompt, selectedPlayerId));
   }
   if (screen === "declareEffects") {
+    if (state.openingFlow?.stage === 'pre-gym') return provisionalDeclarationRuntime.ordinaryControlTimingStatus(state, { isBlocking: interactionSituationLifecycle.isBlocking }).open;
     return provisionalDeclarationRuntime.controlTimingStatus(state, {
       actionsPerPlayer: actionPhaseRules.actionsPerPlayer,
       isBlocking: interactionSituationLifecycle.isBlocking
@@ -28354,7 +27367,7 @@ function liveRefereeSetScreen(screen = "play", effectName = "") {
     clearLiveRefereeNavigation();
   }
   saveClientUiState({ immediate: true });
-  render();
+  renderLiveRefereePanel();
 }
 
 function resetLiveRefereeScreenState() {
@@ -28458,7 +27471,7 @@ function liveRefereeEffectsSourceMarkup(prompt, selectedPlayerId = liveRefereeCo
 }
 
 function liveRefereeProvisionalEffectChooserMarkup(prompt, selectedPlayerId = liveRefereeControlledPlayerId()) {
-  const timing = provisionalDeclarationRuntime.controlTimingStatus(state, {
+  const timing = (state.openingFlow?.stage === 'pre-gym' ? provisionalDeclarationRuntime.ordinaryControlTimingStatus : provisionalDeclarationRuntime.controlTimingStatus)(state, {
     actionsPerPlayer: actionPhaseRules.actionsPerPlayer,
     isBlocking: interactionSituationLifecycle.isBlocking
   });
@@ -28569,8 +27582,8 @@ function liveRefereeControlSpeciesOptions(tokenName = "") {
   const key = slugify(tokenName);
   if (key === "unban") {
     const names = [
-      ...activeLingeringStatuses().filter((status) => ["ban", "restrict"].includes(status.type)).map((status) => status.targetPokemonName),
-      ...Object.values(state.globalPokemonRules || {}).filter((rule) => ["Banned", "Restricted"].includes(rule.status) && !ruleIsExpired(rule)).map((rule) => rule.name)
+      ...activeLingeringStatuses().filter((status) => status.type === "ban").map((status) => status.targetPokemonName),
+      ...(controlTokenEffects?.legacyBanChoices?.(state, controlTokenEffectOptions()) || []).map(status => status.targetPokemonName)
     ].filter(Boolean);
     return [...new Map(names.map((name) => [pokemonRuleKey(name), { displayName: name }])).values()]
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
@@ -28686,7 +27699,7 @@ function liveRefereeIncineratePlayerCardMarkup(player, draft = null) {
 
 function liveRefereeIncinerateTargetScreenMarkup({ prompt, tokenName, metadata, actor } = {}) {
   const draft = liveRefereeEffectDraftFor(tokenName, actor?.id || "");
-  const rivals = (state.players || []).filter((player) => player.id !== actor?.id);
+  const rivals = (state.players || []).filter((player) => player.id !== actor?.id && !controlTokenEffects.witnessProtectionReason(state,actor?.id,player.id));
   const requiredCount = rivals.filter((player) => liveRefereeIncinerateTargetsForPlayer(player).length).length;
   const noTargetCount = rivals.length - requiredCount;
   return `
@@ -28798,6 +27811,13 @@ function requestLiveRefereeWickedBlowData() {
 }
 
 function liveRefereeWickedBlowActiveRosterTargets() {
+  if (backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()) {
+    const view = wickedBlowReadModel();
+    return (state.players || []).map(player => ({ player, targets:(view?.targets || []).filter(row=>row.playerId===player.id).map(row=>{
+      const pokemon = (state.pokemonRecords || []).find(p=>p.id===row.pokemonId);
+      return pokemon ? {pokemon,rosterSpecies:pokemonCommittedSpecies(pokemon),battleTier:pokemonSagaTier(pokemonCommittedSpecies(pokemon)),preview:row.preview} : null;
+    }).filter(Boolean) })).filter(row=>row.targets.length);
+  }
   if (!liveRefereeWickedBlowDataReady()) return [];
   return (state.players || []).map((player) => {
     const targets = activeRosterForPlayer(player.id).map((pokemon, index) => {
@@ -28830,7 +27850,7 @@ function liveRefereeWickedBlowPlayerCardMarkup(entry, selectedId, actorPlayerId)
       </header>
       <div class="live-referee-wicked-targets" role="radiogroup" aria-label="Choose one Pokemon from ${escapeHtml(player.name)}'s Active Roster">
         ${targets.map(({ pokemon, battleTier, preview }) => {
-          const finalTier = preview.tierCalculation?.finalEvolutionTier || "Unknown";
+          const finalTier = preview.tierCalculation?.currentTier || "Unknown";
           const replacementTier = preview.tierCalculation?.replacementTier || "Unavailable";
           const selected = preview.ok && pokemon.id === selectedId;
           return `
@@ -28839,7 +27859,7 @@ function liveRefereeWickedBlowPlayerCardMarkup(entry, selectedId, actorPlayerId)
               <span class="live-referee-wicked-sprite${pokemonSpriteClassSuffix(pokemon)}">${renderPokemonSpriteContent(pokemon)}</span>
               <span class="live-referee-wicked-identity">
                 <strong>${escapeHtml(pokemon.name || pokemonCommittedSpecies(pokemon))}</strong>
-                <small>Active Roster · Exact ID ${escapeHtml(String(pokemon.id).slice(-8))}</small>
+                <small>Active Roster</small>
               </span>
               <span class="live-referee-wicked-tier">
                 <b>${escapeHtml(battleTier)}</b>
@@ -28853,8 +27873,98 @@ function liveRefereeWickedBlowPlayerCardMarkup(entry, selectedId, actorPlayerId)
   `;
 }
 
+var partingShotEditor = {key:'',set:{}};
+function partingShotEditorState(){
+ const activity=currentProvisionalDeclaration(),key=[currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch,activity?.id].join(':');
+ if(partingShotEditor.key!==key){const saved=currentPrivateGameplayView()?.partingShotPreparations?.find(r=>r.activityId===activity?.id);partingShotEditor={key,set:saved?structuredClone(saved.incomingSet):{moves:['','','',''],evs:{},ivs:{}}};}
+ return partingShotEditor.set;
+}
+function partingShotPickerMarkup({prompt,tokenName,metadata,actor}){
+ const draft=liveRefereeEffectDraftFor(tokenName,actor?.id||''),ids=draft.targetPokemonIds||[],team=state.battleTeams?.[currentPhaseKey()]?.[actor?.id],set=partingShotEditorState();
+ const owned=(state.pokemonRecords||[]).filter(p=>p.trainerId===actor?.id && (p.rosterType||'Active')==='Active'&&!['Released','Removed'].includes(p.status));
+ const locked=new Set((team?.lockedSlots||[]).map(s=>s.pokemonRecordId));
+ const grid=(rows,side)=>'<div class="surging-target-grid">'+rows.map(p=>'<button type="button" class="live-referee-choice-button '+(ids[side]===p.id?'selected':'')+'" data-parting-choice="'+escapeHtml(p.id)+'" data-parting-side="'+side+'"><span class="live-referee-wicked-sprite">'+renderPokemonSpriteContent(p)+'</span><strong>'+escapeHtml(p.name)+'</strong></button>').join('')+'</div>';
+ const field=(label,key,value)=>'<label><span>'+label+'</span><input data-parting-set="'+key+'" value="'+escapeHtml(value||'')+'" autocomplete="off"></label>';
+ return liveRefereeEffectTargetScreenMarkup({prompt,tokenName,metadata,situation:'Replace one Party member.',submitLabel:'Confirm Parting Shot',submitDisabled:ids.length!==2||!ids.every(Boolean),fields:
+ ids.map(id=>'<input type="hidden" data-surging-selected value="'+escapeHtml(id)+'">').join('')+'<h3>Leaving the Party</h3>'+grid(owned.filter(p=>locked.has(p.id)),0)+'<h3>Joining the Party</h3>'+grid(owned.filter(p=>!locked.has(p.id)),1)+
+ '<h3>Incoming set</h3><p>Uses the outgoing slot’s Badges. Your set stays private.</p>'+field('Battle species','selectedBattleSpecies',set.selectedBattleSpecies)+field('Ability','ability',set.ability)+field('Held item','item',set.item)+field('Nature','nature',set.nature)+field('Tera type','teraType',set.teraType)+
+ [0,1,2,3].map(i=>field('Move '+(i+1),'move'+i,set.moves?.[i])).join('')+
+ '<details><summary>EVs and IVs</summary>'+['hp','atk','def','spa','spd','spe'].map(k=>field(k.toUpperCase()+' EV','ev-'+k,set.evs?.[k]??0)+field(k.toUpperCase()+' IV','iv-'+k,set.ivs?.[k]??31)).join('')+'</details>'});
+}
+document.addEventListener('input',event=>{
+ const key=event.target.dataset?.partingSet;if(!key)return;const set=partingShotEditorState(),value=event.target.value;
+ if(key.startsWith('move')){set.moves||=[];set.moves[Number(key.slice(4))]=value;}else if(key.startsWith('ev-')||key.startsWith('iv-')){const group=key.startsWith('ev-')?'evs':'ivs';set[group]||={};set[group][key.slice(3)]=Number(value);}else set[key]=value;
+});
+document.addEventListener('click',event=>{
+ const button=event.target.closest?.('[data-parting-choice]');if(button){const draft=state.liveRefereeEffectDraft;if(draft?.effectId!=='parting-shot')return;const ids=draft.targetPokemonIds||['',''];ids[Number(button.dataset.partingSide)]=button.dataset.partingChoice;draft.targetPokemonIds=ids;draft.targetPokemonId=ids[0];if(button.dataset.partingSide==='1'){const pokemon=findPokemonRecord(ids[1]);partingShotEditor.set={selectedBattleSpecies:pokemon?.currentSpecies||pokemon?.name||'',moves:['','','',''],evs:{},ivs:{}};}persistProvisionalDeclarationDraft({immediate:true}).catch(error=>alert(error.message));renderLiveRefereePanel();}
+ const ack=event.target.closest?.('[data-parting-reconfirm]');if(ack)requestServerTeamChange('reconfirm-parting-shot',ack.dataset.playerId,'','',{activityId:ack.dataset.partingReconfirm});
+});
+async function preparePartingShotFromEditor(){
+ const contextKey=[currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch].join(":");
+ const checkContext=()=>{if(contextKey!==[currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch].join(":"))throw Error("The game or account changed.");};
+ const activity=currentProvisionalDeclaration(),set=structuredClone(partingShotEditorState()),draft=provisionalDraftFromLiveRefereeState(activity);
+ const form=document.querySelector('[data-live-referee-effect-form]');if(form){const selected=liveRefereeEffectDraftFromForm(form);if(selected.targetPokemonIds?.length===2){draft.targetPokemonIds=selected.targetPokemonIds;draft.targetPokemonId=selected.targetPokemonIds[0];}}
+ if(provisionalDeclarationDraftTimer)clearTimeout(provisionalDeclarationDraftTimer);provisionalDeclarationDraftTimer=null;
+ if(provisionalDeclarationDraftInFlight)await provisionalDeclarationDraftInFlight;
+ checkContext();const current=currentProvisionalDeclaration();if(current?.id!==activity.id)throw Error('The declaration changed.');
+ if(JSON.stringify(current.payload.draftSelections?.targetPokemonIds)!==JSON.stringify(draft.targetPokemonIds)){
+  const response=await backendFetch('/api/games/'+encodeURIComponent(currentBackendGameId())+'/provisional-declarations/'+encodeURIComponent(activity.id)+'/draft',{method:'PUT',headers:{Prefer:'return=referee-update'},deferVersionForRefereeUpdate:true,body:JSON.stringify({clientId:backendSync.clientId,updateBaseVersion:backendSync.version,declaringPlayerId:activity.actorPlayerId,expectedDeclarationRevision:current.payload.declarationRevision,draftSelections:draft})});
+  const payload=await readAuthoritativeTimingResponse(response);checkContext();applyAuthoritativeTimingPayload(payload,{renderAfter:false,hydrateDeclaration:true});
+ }
+ const response=await backendFetch('/api/games/'+encodeURIComponent(currentBackendGameId())+'/player-teams',{method:'POST',body:JSON.stringify({command:'prepare-parting-shot',activityId:activity.id,playerId:activity.actorPlayerId,incomingSet:set,expectedVersion:backendSync.version,requestId:crypto.randomUUID(),clientId:backendSync.clientId})});
+ const payload=await response.json();checkContext();if(!response.ok)throw Error(payload.error||'The replacement set is not legal.');backendSync.version=payload.version;
+}
+function partingShotReconfirmationMarkup(){
+ const window=state.phaseState?.[currentPhaseKey()]?.battlePhase?.revisionWindows?.find(w=>w.revisionType==='partingShotReconfirmation'&&w.status==='open'&&privatePrepAccessForPlayer(state.players.find(p=>p.id===w.affectedPlayerId))?.allowed);
+ if(!window)return '';return '<section class="live-referee-game-screen"><h2>Reconfirm your Party</h2><p>Your replacement is revealed. Confirm this Party before Rival Battles.</p><button class="live-referee-choice-button" data-parting-reconfirm="'+escapeHtml(window.sourceEffectId)+'" data-player-id="'+escapeHtml(window.affectedPlayerId)+'">Reconfirm Party</button></section>';
+}
+
+var surgingTrainerFilter = "";
+function liveRefereeSurgingStrikesMarkup({ prompt, tokenName, metadata, actor }) {
+  const revenge = metadata.id === "revenge", foresight = metadata.id === "foresight-curse", count = foresight ? 5 : 2;
+  const draft = liveRefereeEffectDraftFor(tokenName, actor?.id || ""), model = revenge ? {surgingTargets:(currentPrivateGameplayView()?.revengeOptions?.find(r=>r.playerId===actor?.id)?.offenders||[]).flatMap(r=>r.pokemonIds.map(pokemonId=>({pokemonId,playerId:r.offenderPlayerId,preview:{ok:true}})))} : foresight ? { surgingTargets: (state.pokemonRecords || []).filter(p => (p.rosterType || "Active") === "Active" && !["Released", "Removed"].includes(p.status) && !p.breederStatus?.status && !p.dragonDenStatus?.status).map(p => ({pokemonId:p.id,playerId:p.trainerId,preview:{ok:true}})) } : wickedBlowReadModel();
+  if (!model) return `<section class="live-referee-game-screen"><h2>Surging Strikes</h2><p role="status">${escapeHtml(wickedBlowViewCache.error || "Loading Battle participants…")}</p>${wickedBlowViewCache.error ? '<button data-wicked-view-retry>Retry</button>' : ''}</section>`;
+  const rows = (model.surgingTargets || []).filter(row => row.preview.ok && !controlTokenEffects.ceasefirePokemonReason(state,metadata.id,actor?.id,[row.pokemonId])), legal = new Set(rows.map(row => row.pokemonId));
+  draft.targetPokemonIds = (draft.targetPokemonIds || []).filter(id => legal.has(id)).slice(0, count);
+  draft.targetPokemonId = draft.targetPokemonIds[0] || "";
+  state.liveRefereeEffectDraft = draft;
+  const trainers = state.players.filter(player => rows.some(row => row.playerId === player.id));
+  if (!trainers.some(player => player.id === surgingTrainerFilter)) surgingTrainerFilter = trainers[0]?.id || "";
+  const selected = new Set(draft.targetPokemonIds);
+  return liveRefereeEffectTargetScreenMarkup({ prompt, tokenName, metadata,
+    situation: revenge ? "Choose two Pokémon from one rival’s Battle team." : foresight ? "Choose five Pokémon to scout at Team Preview." : "Choose two Battle participants to reroll one tier down.", className: "surging-target-screen",
+    fields: `<div class="surging-selection" aria-live="polite"><strong>${selected.size}/${count} selected</strong>${draft.targetPokemonIds.map(id => {
+      const pokemon = state.pokemonRecords.find(record => record.id === id), owner = state.players.find(player => player.id === pokemon?.trainerId);
+      return `<input type="hidden" data-surging-selected value="${escapeHtml(id)}"><button type="button" class="ghost-button" data-surging-toggle="${escapeHtml(id)}">${escapeHtml(owner?.name || "")} · ${escapeHtml(pokemon?.name || "Pokémon")} ×</button>`;
+    }).join("")}<small>${revenge ? "Held Items are handled automatically." : "Selections stay when switching Trainers."}</small></div>
+    <div class="button-row">${trainers.map(player => `<button type="button" class="ghost-button" data-surging-trainer="${escapeHtml(player.id)}" aria-pressed="${player.id === surgingTrainerFilter}">${escapeHtml(player.name)}</button>`).join("")}</div>
+    <div class="surging-target-grid" tabindex="0" aria-label="Eligible Pokémon">${rows.filter(row => row.playerId === surgingTrainerFilter).map(row => {
+      const pokemon = state.pokemonRecords.find(record => record.id === row.pokemonId);
+      if (!pokemon) return "";
+      return `<button type="button" class="live-referee-choice-button${selected.has(pokemon.id) ? " selected" : ""}" data-surging-toggle="${escapeHtml(pokemon.id)}" aria-pressed="${selected.has(pokemon.id)}" ${selected.size === count && !selected.has(pokemon.id) ? "disabled" : ""}><span class="live-referee-wicked-sprite">${renderPokemonSpriteContent(pokemon)}</span><strong>${escapeHtml(pokemon.name)}</strong><small>${foresight || revenge ? "" : `${escapeHtml(row.preview.tierCalculation.currentTier)} → ${escapeHtml(row.preview.tierCalculation.replacementTier)}`}</small></button>`;
+    }).join("") || '<p class="empty-state">No eligible Pokémon.</p>'}</div>`,
+    submitLabel: revenge ? "Confirm Revenge" : foresight ? "Confirm Foresight" : "Confirm Surging Strikes", submitDisabled: selected.size !== count });
+}
+document.addEventListener("click", event => {
+  const trainer = event.target.closest?.("[data-surging-trainer]"), target = event.target.closest?.("[data-surging-toggle]");
+  if (trainer) { if(state.liveRefereeEffectDraft?.effectId==='revenge'&&surgingTrainerFilter!==trainer.dataset.surgingTrainer){state.liveRefereeEffectDraft.targetPokemonIds=[];state.liveRefereeEffectDraft.targetPokemonId='';} surgingTrainerFilter = trainer.dataset.surgingTrainer; renderLiveRefereePanel(); }
+  if (!target || target.disabled) return;
+  const draft = state.liveRefereeEffectDraft;
+  if (!["revenge", "surging-strikes", "foresight-curse"].includes(draft?.effectId)) return;
+  const count = draft.effectId === "foresight-curse" ? 5 : 2;
+  const ids = new Set(draft.targetPokemonIds || []), id = target.dataset.surgingToggle;
+  if (ids.has(id)) ids.delete(id); else if (ids.size < count) ids.add(id);
+  draft.targetPokemonIds = [...ids]; draft.targetPokemonId = draft.targetPokemonIds[0] || "";
+  if(draft.effectId==='revenge')draft.targetPlayerId=state.pokemonRecords.find(p=>p.id===draft.targetPokemonId)?.trainerId||'';
+  persistProvisionalDeclarationDraft({ immediate: true }).catch(error => console.warn("Token selection was not saved.", error));
+  renderLiveRefereePanel();
+});
+
 function liveRefereeWickedBlowTargetScreenMarkup({ tokenName, metadata, actor } = {}) {
   const draft = liveRefereeEffectDraftFor(tokenName, actor?.id || "");
+  if (backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive() && !wickedBlowReadModel()) {
+    return `<section class="live-referee-game-screen live-referee-effect-screen"><h2>Wicked Blow</h2><p role="status">${escapeHtml(wickedBlowViewCache.error || "Loading the latest completed Battle targets…")}</p>${wickedBlowViewCache.error ? '<button class="ghost-button" data-wicked-view-retry>Retry</button>' : ''}</section>`;
+  }
   if (!pokemonBuildDataReady()) {
     requestLiveRefereeWickedBlowData();
     const failed = liveRefereeWickedBlowDataState === "error";
@@ -28862,7 +27972,7 @@ function liveRefereeWickedBlowTargetScreenMarkup({ tokenName, metadata, actor } 
       <section class="live-referee-game-screen live-referee-effect-screen live-referee-wicked-screen loading" data-live-referee-effect-form data-wicked-blow-loading-state="${failed ? "error" : "loading"}">
         ${liveRefereeSituationMarkup(
           failed ? "Wicked Blow reference data is unavailable." : "Loading Wicked Blow targets...",
-          failed ? liveRefereeWickedBlowDataError : "Checking evolution families, final evolutions, and Battle Tiers."
+          failed ? liveRefereeWickedBlowDataError : "Checking current species and Battle Tiers."
         )}
         <div class="live-referee-data-loading" role="status" aria-live="polite">
           <span aria-hidden="true"></span>
@@ -28878,21 +27988,21 @@ function liveRefereeWickedBlowTargetScreenMarkup({ tokenName, metadata, actor } 
   }
   liveRefereeWickedBlowDataState = "ready";
   liveRefereeWickedBlowDataError = "";
-  const rosters = liveRefereeWickedBlowActiveRosterTargets();
+  const rosters = liveRefereeWickedBlowActiveRosterTargets().filter(row=>!controlTokenEffects.ceasefirePokemonReason(state,'wicked-blow',actor?.id,row.targets.map(t=>t.pokemon.id)));
   const legalIds = new Set(rosters.flatMap((entry) => entry.targets.filter((target) => target.preview.ok).map((target) => target.pokemon.id)));
   const selectedId = legalIds.has(draft.targetPokemonId) ? draft.targetPokemonId : "";
   draft.targetPokemonId = selectedId;
   const legalCount = legalIds.size;
   return `
     <section class="live-referee-game-screen live-referee-effect-screen live-referee-wicked-screen" data-live-referee-effect-form data-wicked-blow-target-form>
-      ${liveRefereeSituationMarkup("Use Wicked Blow on which Active Roster Pokemon?")}
+      ${liveRefereeSituationMarkup("Use Wicked Blow on which brought Pokemon?")}
       ${liveRefereeEffectHiddenFields(tokenName, metadata)}
       <input type="hidden" data-live-referee-effect-field="targetPokemonId" value="${escapeHtml(selectedId)}">
       <div class="live-referee-wicked-grid">
         ${rosters.map((entry) => liveRefereeWickedBlowPlayerCardMarkup(entry, selectedId, actor?.id || "")).join("") || `<p class="empty-state compact">No player has a legal Active Roster target.</p>`}
       </div>
       <div class="live-referee-wicked-confirmation">
-        <strong data-wicked-blow-selection-summary>${selectedId ? "1 exact Active Roster Pokemon selected" : legalCount ? "Choose 1 exact Active Roster Pokemon" : "No legal Wicked Blow targets"}</strong>
+        <strong data-wicked-blow-selection-summary>${selectedId ? "1 Battle Phase Pokemon selected" : legalCount ? "Choose 1 Battle Phase Pokemon" : "No legal Wicked Blow targets"}</strong>
         ${liveRefereeNavActionsMarkup(liveRefereeEffectNavigationChoices(tokenName, {
           confirmLabel: `Confirm ${tokenName}`,
           confirmAttrs: "data-live-referee-effect-submit data-wicked-blow-confirm",
@@ -28937,10 +28047,10 @@ function isStandardCurseTokenId(tokenId = "") {
   return ids.includes(slugify(tokenId));
 }
 
-function liveRefereeStandardCurseActiveRosterTargets() {
+function liveRefereeStandardCurseActiveRosterTargets(tokenId = "") {
   return (state.players || []).map((player) => {
     const targets = activeRosterForPlayer(player.id).map((pokemon) => {
-      const legality = controlTokenEffects?.standardCurseTarget?.(state, pokemon, controlTokenEffectOptions())
+      const legality = (controlTokenEffects?.standardCurseDefinition(tokenId)?.payload?.forcedItem ? controlTokenEffects.forcedItemCurseTarget : controlTokenEffects?.standardCurseTarget)?.(state, pokemon, controlTokenEffectOptions())
         || { ok: false, reason: "Curse targeting is unavailable." };
       const species = String(pokemonCommittedSpecies(pokemon) || pokemon.name || "").trim();
       const protectedByCurseImmunity = Boolean(controlTokenEffects?.pokemonHasCurseImmunity?.(state, pokemon, controlTokenEffectOptions()));
@@ -28974,7 +28084,7 @@ function liveRefereeStandardCursePlayerCardMarkup(entry, selectedId, actorPlayer
               <span class="live-referee-wicked-sprite${pokemonSpriteClassSuffix(pokemon)}">${renderPokemonSpriteContent(pokemon)}</span>
               <span class="live-referee-wicked-identity">
                 <strong>${escapeHtml(pokemon.name || pokemonCommittedSpecies(pokemon))}</strong>
-                <small>Active Roster · Exact ID ${escapeHtml(String(pokemon.id).slice(-8))}</small>
+                <small>Active Roster</small>
               </span>
               <span class="live-referee-wicked-tier">
                 <b>${escapeHtml(battleTier)}</b>
@@ -28990,7 +28100,7 @@ function liveRefereeStandardCursePlayerCardMarkup(entry, selectedId, actorPlayer
 
 function liveRefereeStandardCurseTargetScreenMarkup({ tokenName, metadata, actor } = {}) {
   const draft = liveRefereeEffectDraftFor(tokenName, actor?.id || "");
-  const rosters = liveRefereeStandardCurseActiveRosterTargets();
+  const rosters = liveRefereeStandardCurseActiveRosterTargets(metadata.id);
   const legalIds = new Set(rosters.flatMap((entry) => entry.targets.filter((target) => target.legality.ok).map((target) => target.pokemon.id)));
   const selectedId = legalIds.has(draft.targetPokemonId) ? draft.targetPokemonId : "";
   draft.targetPokemonId = selectedId;
@@ -29090,7 +28200,7 @@ function liveRefereeEffectNavigationChoices(tokenName, {
 } = {}) {
   if (currentProvisionalDeclaration()) {
     return [
-      liveRefereeChoiceButtonMarkup({ label: "Withdraw Declaration", attrs: "data-provisional-declaration-withdraw" }),
+      liveRefereeChoiceButtonMarkup({ label: currentProvisionalDeclaration()?.payload?.tauntParentId ? "Release unavailable use" : "Withdraw Declaration", attrs: "data-provisional-declaration-withdraw" }),
       liveRefereeChoiceButtonMarkup({ label: confirmLabel || `Confirm ${tokenName}`, attrs: confirmAttrs, variant: "primary", disabled: confirmDisabled })
     ];
   }
@@ -29138,7 +28248,7 @@ function liveRefereeMoveDeleterTargetScreenMarkup({ prompt, tokenName, metadata,
     prompt,
     tokenName,
     metadata,
-    situation: "Which move will be unavailable during the next Gym?",
+    situation: "Which move will be unavailable for the rest of this Gym?",
     fields: `
       <label class="wide">
         <span>Move</span>
@@ -29184,7 +28294,7 @@ function liveRefereeHazeTargetScreenMarkup({ tokenName, metadata, actor } = {}) 
   const groups = liveRefereeStandardCurseActiveRosterTargets();
   return `
     <section class="live-referee-game-screen live-referee-effect-screen live-referee-wicked-screen" data-live-referee-effect-form data-haze-curse-target-form>
-      ${liveRefereeSituationMarkup("Choose two different Pokemon names.")}
+      ${liveRefereeSituationMarkup("Choose one or two Pokémon of different species.")}
       ${liveRefereeEffectHiddenFields(tokenName, metadata)}
       <div class="live-referee-haze-selected" aria-label="Selected Haze Pokemon names">
         <strong>Selected names</strong>
@@ -29207,7 +28317,7 @@ function liveRefereeHazeTargetScreenMarkup({ tokenName, metadata, actor } = {}) 
                 return `<label class="${disabled ? "unavailable" : ""}${checked ? " selected" : ""}" data-haze-curse-target-row>
                   <input type="checkbox" value="${escapeHtml(pokemon.id)}" data-haze-curse-target data-species-key="${escapeHtml(speciesKey)}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}>
                   <span class="live-referee-wicked-sprite${pokemonSpriteClassSuffix(pokemon)}">${renderPokemonSpriteContent(pokemon)}</span>
-                  <span class="live-referee-wicked-identity"><strong>${escapeHtml(pokemon.name)}</strong><small>Exact ID ${escapeHtml(String(pokemon.id).slice(-8))}</small></span>
+                  <span class="live-referee-wicked-identity"><strong>${escapeHtml(pokemon.name)}</strong></span>
                   <span class="live-referee-wicked-tier"><b>${escapeHtml(battleTier)}</b><small>${duplicateSpecies ? "Species already selected" : legality.ok ? "Species anchor" : escapeHtml(legality.reason)}</small></span>
                 </label>`;
               }).join("")}
@@ -29216,7 +28326,7 @@ function liveRefereeHazeTargetScreenMarkup({ tokenName, metadata, actor } = {}) 
       </div>
       <div class="live-referee-wicked-confirmation">
         <strong data-haze-selection-summary>${selected.size} of 2 names selected</strong>
-        ${liveRefereeNavActionsMarkup(liveRefereeEffectNavigationChoices(tokenName, { confirmLabel: `Confirm ${tokenName}`, confirmAttrs: "data-live-referee-effect-submit data-haze-confirm", confirmDisabled: selected.size !== 2 }), { compact: true })}
+        ${liveRefereeNavActionsMarkup(liveRefereeEffectNavigationChoices(tokenName, { confirmLabel: `Confirm ${tokenName}`, confirmAttrs: "data-live-referee-effect-submit data-haze-confirm", confirmDisabled: selected.size < 1 || selected.size > 2 }), { compact: true })}
       </div>
     </section>`;
 }
@@ -29239,26 +28349,15 @@ function liveRefereeKnockOffChoices(targetPokemonId = "") {
 }
 
 function liveRefereeKnockOffTargetScreenMarkup({ tokenName, metadata, actor } = {}) {
-  const draft = liveRefereeEffectDraftFor(tokenName, actor?.id || "");
-  const choices = liveRefereeKnockOffChoices(draft.targetPokemonId);
-  const selectedKey = `${draft.choiceKind}|${draft.inventoryRecordId}|${draft.moveName}`;
-  return liveRefereeEffectTargetScreenMarkup({
-    tokenName, metadata,
-    situation: draft.targetPokemonId ? "What will Knock Off remove?" : "Choose one exact Active Roster Pokemon.",
-    fields: `
-      <label class="wide"><span>Active Roster Pokemon</span><select data-live-referee-effect-field="targetPokemonId" data-knock-off-target>${liveRefereeRosterPokemonOptions(draft.targetPokemonId, { actorPlayerId: actor?.id || "", targetControllerRelation: "anyPlayer", activeOnly: true })}</select></label>
-      ${draft.targetPokemonId ? `<label class="wide"><span>Held Item or TM move</span><select data-knock-off-choice><option value="">Choose exact record</option>${choices.map((choice) => {
-        const key = `${choice.kind}|${choice.inventoryRecordId}|${choice.moveName}`;
-        return `<option value="${escapeHtml(key)}" ${key === selectedKey ? "selected" : ""}>${escapeHtml(choice.label)}</option>`;
-      }).join("")}</select></label>` : ""}
-      <input type="hidden" data-live-referee-effect-field="choiceKind" value="${escapeHtml(draft.choiceKind || "")}">
-      <input type="hidden" data-live-referee-effect-field="inventoryRecordId" value="${escapeHtml(draft.inventoryRecordId || "")}">
-      <input type="hidden" data-live-referee-effect-field="moveName" value="${escapeHtml(draft.moveName || "")}">
-    `,
-    submitLabel: `Confirm ${tokenName}`,
-    submitDisabled: !draft.targetPokemonId || !choices.length || !draft.inventoryRecordId,
-    className: "knock-off-target"
-  });
+  const draft=liveRefereeEffectDraftFor(tokenName,actor?.id || "");
+  const trainer=state.players.find(p=>p.id===draft.targetPlayerId);
+  const roster=(state.pokemonRecords || []).filter(p=>p.trainerId===trainer?.id && controlTokenEffects.standardCurseTarget(state,p,controlTokenEffectOptions()).ok);
+  return liveRefereeEffectTargetScreenMarkup({tokenName,metadata,situation:"Guess an Item or TM move. A miss still spends the Token.",
+    fields:`<label class="wide"><span>Trainer</span><select data-knock-off-trainer data-live-referee-effect-field="targetPlayerId"><option value="">Choose Trainer</option>${state.players.map(p=>`<option value="${escapeHtml(p.id)}" ${p.id===trainer?.id?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></label>
+      <label class="wide"><span>Pokémon</span><select data-knock-off-target data-live-referee-effect-field="targetPokemonId"><option value="">Choose Pokémon</option>${roster.map(p=>`<option value="${escapeHtml(p.id)}" ${p.id===draft.targetPokemonId?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></label>
+      <label><span>Guess type</span><select data-live-referee-effect-field="choiceKind"><option value="item" ${draft.choiceKind!=='tm'?'selected':''}>Held Item</option><option value="tm" ${draft.choiceKind==='tm'?'selected':''}>TM move</option></select></label>
+      <label><span>Name</span><input type="text" maxlength="120" data-live-referee-effect-field="moveName" value="${escapeHtml(draft.moveName || '')}" placeholder="Item or move name"></label>`,
+    submitLabel:"Confirm guess",submitDisabled:!draft.targetPokemonId,className:"knock-off-target"});
 }
 
 function liveRefereeDittoTargetScreenMarkup({ tokenName, metadata, actor } = {}) {
@@ -29430,9 +28529,31 @@ function liveRefereeEffectUseScreenMarkup(prompt, selectedPlayerId = liveReferee
       className: "current-prompt"
     });
   }
+  if (metadata.id === "taunt") {
+    const draft = liveRefereeEffectDraftFor(tokenName, actor?.id || "");
+    const choices = (currentProvisionalDeclaration()?.payload?.tauntChoices || []).filter(row => row.playerId === draft.targetPlayerId);
+    const selected = choices.find(row => row.inventoryRecordId === draft.inventoryRecordId && row.available);
+    return liveRefereeEffectTargetScreenMarkup({ prompt, tokenName, metadata,
+      situation: "Choose a Trainer and a Token. They choose how to use it.",
+      fields: `<label><span>Trainer</span><select data-live-referee-effect-field="targetPlayerId"><option value="">Choose Trainer</option>${state.players.filter(player => player.id !== actor?.id && !controlTokenEffects.witnessTokenReason(state,metadata.id,actor?.id,player.id)).map(player => `<option value="${escapeHtml(player.id)}"${draft.targetPlayerId === player.id ? " selected" : ""}>${escapeHtml(player.name)}</option>`).join("")}</select></label>
+        <label><span>Token</span><select data-live-referee-effect-field="inventoryRecordId"><option value="">Choose Token</option>${choices.map(row => `<option value="${escapeHtml(row.inventoryRecordId)}"${draft.inventoryRecordId === row.inventoryRecordId ? " selected" : ""}${row.available ? "" : " disabled"}>${escapeHtml(row.name)}${row.available ? "" : " — unavailable"}</option>`).join("")}</select></label>`,
+      submitLabel: "Confirm Taunt", submitDisabled: !selected
+    });
+  }
+  if (metadata.id === "cold-wave") {
+    const draft = liveRefereeEffectDraftFor(tokenName, actor?.id || "");
+    return liveRefereeEffectTargetScreenMarkup({ prompt, tokenName, metadata,
+      situation: "Suppress one Trainer's Class abilities or Perks until Gym End.",
+      fields: `<label><span>Trainer</span><select data-live-referee-effect-field="targetPlayerId"><option value="">Choose Trainer</option>${state.players.filter(player=>!controlTokenEffects.witnessTokenReason(state,metadata.id,actor?.id,player.id)).map(player => `<option value="${escapeHtml(player.id)}"${draft.targetPlayerId === player.id ? " selected" : ""}>${escapeHtml(player.name)}</option>`).join("")}</select></label>
+        <label><span>Suppress</span><select data-live-referee-effect-field="choiceKind"><option value="">Choose system</option><option value="class"${draft.choiceKind === "class" ? " selected" : ""}>Trainer Class</option><option value="perks"${draft.choiceKind === "perks" ? " selected" : ""}>Perks</option></select></label>`,
+      submitLabel: "Confirm Cold Wave", submitDisabled: !draft.targetPlayerId || !["class", "perks"].includes(draft.choiceKind)
+    });
+  }
   if (metadata.id === "incinerate") {
     return liveRefereeIncinerateTargetScreenMarkup({ prompt, tokenName, metadata, actor });
   }
+  if (metadata.id === "parting-shot") return partingShotPickerMarkup({prompt,tokenName,metadata,actor});
+  if (["revenge", "surging-strikes", "foresight-curse"].includes(metadata.id)) return liveRefereeSurgingStrikesMarkup({ prompt, tokenName, metadata, actor });
   if (metadata.id === "wicked-blow") {
     return liveRefereeWickedBlowTargetScreenMarkup({ prompt, tokenName, metadata, actor });
   }
@@ -29462,20 +28583,21 @@ function liveRefereeEffectUseScreenMarkup(prompt, selectedPlayerId = liveReferee
       const speciesOptions = liveRefereeControlSpeciesOptions(tokenName);
       const isUnban = slugify(tokenName) === "unban";
       const unbanStatuses = isUnban
-        ? (controlTokenEffects?.activeStatuses?.(state, controlTokenEffectOptions(), (status) => ["ban", "restrict"].includes(status.type)) || [])
+        ? [...(controlTokenEffects?.activeStatuses?.(state, controlTokenEffectOptions(), (status) => status.type === "ban") || []),
+          ...(controlTokenEffects?.legacyBanChoices?.(state, controlTokenEffectOptions()) || [])]
         : [];
       const selectedUnbanStatus = unbanStatuses.find((status) => status.id === effectDraft.selectedStatusId) || null;
       return liveRefereeEffectTargetScreenMarkup({
         prompt,
         tokenName,
         metadata,
-        situation: isUnban ? "Remove which active Ban or Restrict?" : `Use ${tokenName} on which Pokemon species?`,
+        situation: isUnban ? "Remove which active Ban?" : `Use ${tokenName} on which Pokemon species?`,
         fields: isUnban ? `
           <label class="wide">
-            <span>Exact Active Ban or Restrict</span>
+            <span>Exact Active Ban</span>
             <select data-live-referee-effect-field="selectedStatusId" ${!unbanStatuses.length ? "disabled" : ""}>
               <option value="">Choose an exact status</option>
-              ${unbanStatuses.map((status) => `<option value="${escapeHtml(status.id)}" data-species-name="${escapeHtml(status.targetPokemonName || status.speciesId || "")}"${status.id === effectDraft.selectedStatusId ? " selected" : ""}>${escapeHtml(status.targetPokemonName || status.speciesId || "Pokemon")} — ${status.type === "ban" ? "Ban" : "Restrict"} — ${escapeHtml(String(status.id).slice(-8))}</option>`).join("")}
+              ${unbanStatuses.map((status) => `<option value="${escapeHtml(status.id)}" data-species-name="${escapeHtml(status.targetPokemonName || status.speciesId || "")}"${status.id === effectDraft.selectedStatusId ? " selected" : ""}>${escapeHtml(status.targetPokemonName || status.speciesId || "Pokemon")} — Ban</option>`).join("")}
             </select>
             <input type="hidden" data-live-referee-effect-field="targetText" value="${escapeHtml(selectedUnbanStatus?.targetPokemonName || selectedUnbanStatus?.speciesId || effectDraft.targetText || "")}">
           </label>
@@ -29511,13 +28633,15 @@ function liveRefereeEffectUseScreenMarkup(prompt, selectedPlayerId = liveReferee
               selfOnly: metadata.selfOnly,
               otherPlayerOnly: metadata.otherPlayerOnly,
               activeOnly: Boolean(metadata.mechanicContract?.activeRosterRequired || ["arena-trap", "extra-ban-token", "clear-smog"].includes(metadata.id)),
-              eligibility: metadata.id === "arena-trap"
-                ? (pokemon) => arenaTrapBringLegalityForPokemon(pokemon, actor?.id || "")
-                : null
+              eligibility: (pokemon) => {
+                const reason=controlTokenEffects.ceasefirePokemonReason(state,metadata.id,actor?.id,[pokemon.id]);
+                return reason ? {ok:false,reason} : metadata.id === "arena-trap" ? arenaTrapBringLegalityForPokemon(pokemon,actor?.id || "") : {ok:true};
+              }
             })}</select>
           </label>
         `,
         submitLabel: `Use ${tokenName}`,
+        submitDisabled: !effectDraft.targetPokemonId,
         className: "roster-target"
       });
     }
@@ -29542,10 +28666,11 @@ function liveRefereeEffectUseScreenMarkup(prompt, selectedPlayerId = liveReferee
       fields: `
         <label class="wide">
           <span>Target Player</span>
-          <select data-live-referee-effect-field="targetPlayerId">${playerOptionsMarkup(effectDraft.targetPlayerId || "", { includeBlank: true, blankLabel: "Choose player" })}</select>
+          <select data-live-referee-effect-field="targetPlayerId">${`<option value="">Choose player</option>`+(state.players||[]).filter(p=>playerMatchesEffectTargetRelation(p.id,actor?.id,metadata)).map(p=>`<option value="${escapeHtml(p.id)}"${p.id===effectDraft.targetPlayerId?" selected":""}>${escapeHtml(p.name)}</option>`).join("")}</select>
         </label>
       `,
       submitLabel: `Use ${tokenName}`,
+      submitDisabled: !effectDraft.targetPlayerId,
       className: "player-target"
     });
   }
@@ -30055,6 +29180,16 @@ async function pickLiveRefereeEffect(button) {
   const tokenName = button?.dataset?.liveRefereeEffectPick || "";
   if (!tokenName) return;
   const metadata = tokenEffectMetadataByName(tokenName);
+  if (authoritativeRefereeTokenIds.has(metadata.id) && (metadata.usesControlTiming || metadata.id === "parting-shot") && !metadata.isResponse
+    && backendSync.enabled && !tokenScenarioSandboxActive() && !currentProvisionalDeclaration()) {
+    const playerId = liveRefereeControlledPlayerId(getCurrentLivePrompt());
+    const group = getUsableEffectsForContext({ playerId, gymId: Number(state.gym), phase: currentPhase() }).groups.find(entry => entry.definition?.id === metadata.id);
+    try {
+      if (metadata.id === "move-deleter" && !pokemonBuildDataReady()) await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
+      await claimProvisionalEffect({ playerId, inventoryRecordId: group?.items?.[0]?.id, effectContractId: metadata.id });
+    } catch (error) { alert(error.message || "This Token could not be declared."); }
+    return;
+  }
   liveRefereeSetScreen(liveRefereeEffectScreenForMetadata(metadata), tokenName);
   if (metadata.id === "wicked-blow") await requestLiveRefereeWickedBlowData();
   if (metadata.id === "move-deleter" && !pokemonBuildDataReady()) {
@@ -30092,7 +29227,7 @@ function liveRefereeEffectDraftFromForm(form) {
   const metadata = tokenEffectMetadataByName(tokenName);
   const actorPlayerId = liveRefereeSelectedPlayerId(form);
   const actor = state.players.find((player) => player.id === actorPlayerId) || null;
-  const targetPokemonIds = [...form.querySelectorAll("[data-haze-curse-target]:checked")].map((input) => input.value).filter(Boolean);
+  const targetPokemonIds = [...form.querySelectorAll("[data-haze-curse-target]:checked, [data-surging-selected]")].map((input) => input.value).filter(Boolean);
   const targetPokemonId = read("targetPokemonId") || targetPokemonIds[0] || "";
   const targetPokemon = (state.pokemonRecords || []).find((pokemon) => pokemon.id === targetPokemonId);
   const explicitTargetPlayerId = read("targetPlayerId");
@@ -30168,6 +29303,7 @@ async function recordLiveRefereeEffectFromForm(form) {
     alert("Choose a target player before using this effect.");
     return null;
   }
+  if (metadata.id === "surging-strikes" && !wickedBlowReadModel()) await wickedBlowViewCache.flight;
   const legality = controlTokenDraftLegality(draft, metadata);
   if (!legality.ok) {
     alert(legality.reason);
@@ -30252,6 +29388,7 @@ function recordLiveRefereeProtectionFromForm(form) {
   }
   const tokenKey = liveReadFormField(form, '[data-live-referee-protection-field="tokenName"]') || "immunity";
   const tokenLabel = form.querySelector('[data-live-referee-protection-field="tokenName"]')?.selectedOptions?.[0]?.textContent?.trim() || tokenKey;
+  if (serverOwnsRefereeActivity(activity)) return serverRefereeTokenResponse(activity, playerId, tokenLabel);
   const metadata = tokenEffectMetadataByName(tokenLabel);
   const usability = tokenRuntimeUsabilityCheck(metadata);
   if (!usability.ok) {
@@ -30318,6 +29455,9 @@ function recordLiveRefereeProtectionFromForm(form) {
 function recordLiveRefereeOtherResponseFromForm(form) {
   const activityId = form?.dataset.liveRefereeOtherResponseForm || "";
   const activity = liveActivityById(activityId);
+  if (serverOwnsRefereeActivity(activity)) {
+    alert("Use the Protection or No Response controls for this server-managed interaction."); return null;
+  }
   if (!activity) {
     alert("Responses can only be recorded against a pending event.");
     return null;
@@ -30596,7 +29736,7 @@ function liveTradeResourceChoices(player, resourceType) {
   if (resourceType === "pokemon") {
     entries = (state.pokemonRecords || [])
       .filter((pokemon) => pokemon.trainerId === player.id && !["Released", "Removed"].includes(pokemon.status))
-      .map((pokemon) => ({ id: pokemon.id, name: pokemon.name }));
+      .map((pokemon) => ({ id: pokemon.id, name: pokemon.name, pokemon }));
   } else {
     entries = (player.inventory || [])
       .filter((item) => resourceType === "item"
@@ -30604,17 +29744,18 @@ function liveTradeResourceChoices(player, resourceType) {
         : resourceType === "tm"
           ? item.type === "TM"
           : itemIsTokenLike(item) && !isKeyItemTicket(item))
-      .map((item) => ({ id: item.id, name: item.name || item.id }));
+      .map((item) => ({ id: item.id, name: item.name || "Unnamed resource" }));
   }
   if (!entries.length) return "";
   return `
-    <fieldset class="live-trade-resource-group">
+    <fieldset class="live-trade-resource-group" data-trade-category="${resourceType}">
       <legend>${escapeHtml({ pokemon: "Pokemon", item: "Items", tm: "TMs", token: "Tokens" }[resourceType] || resourceType)}</legend>
       <div>
-        ${entries.map((entry) => `
-          <label>
+        ${entries.map((entry, index) => `
+          <label data-trade-search-name="${escapeHtml(entry.name.toLowerCase())}">
             <input type="checkbox" value="${escapeHtml(entry.id)}" data-live-transaction-resource="${escapeHtml(resourceType)}">
-            <span>${escapeHtml(entry.name)}</span>
+            ${entry.pokemon ? `<span class="live-trade-sprite">${renderPokemonSpriteContent(entry.pokemon)}</span>` : ""}
+            <span>${escapeHtml(entry.name)}${entries.filter(other => other.name === entry.name).length > 1 ? ` · Copy ${entries.slice(0,index + 1).filter(other => other.name === entry.name).length}` : ""}</span>
           </label>
         `).join("")}
       </div>
@@ -30632,11 +29773,11 @@ function liveRefereePendingTradeScreenMarkup(transaction) {
     situation: canDecide
       ? `${from?.name || "A player"} offered you a trade.`
       : `Waiting for ${to?.name || "the recipient"} to review this trade.`,
-    detail: transactionSummary(transaction),
+    body: liveTradeTermsMarkup(transaction) + (transaction.counterOf ? '<details><summary>Previous offer</summary>'+liveTradeTermsMarkup((state.transactions||[]).find(t=>t.id===transaction.counterOf)||{})+'</details>' : ''),
     choices: liveRefereeNavActionsMarkup([
-      canDecide ? liveRefereeChoiceButtonMarkup({ label: "Decline", attrs: `data-live-transaction-decline="${escapeHtml(transaction.id)}"` }) : "",
-      canDecide ? liveRefereeChoiceButtonMarkup({ label: "Accept Trade", attrs: `data-live-transaction-accept="${escapeHtml(transaction.id)}"`, variant: "primary" }) : "",
-      liveRefereeChoiceButtonMarkup({ label: "Back", screen: "play" })
+      canDecide ? liveRefereeChoiceButtonMarkup({ label: "No", attrs: `data-live-transaction-decline="${escapeHtml(transaction.id)}"` }) : "",
+      canDecide ? liveRefereeChoiceButtonMarkup({ label: "Yes", attrs: `data-live-transaction-accept="${escapeHtml(transaction.id)}"`, variant: "primary" }) : "",
+      canDecide ? liveRefereeChoiceButtonMarkup({label:"Counter Offer",attrs:`data-live-trade-counter="${escapeHtml(transaction.id)}"`}) : liveRefereeChoiceButtonMarkup({ label: "Back", screen: "play" })
     ].filter(Boolean))
   });
 }
@@ -30652,51 +29793,34 @@ function currentLiveRefereePendingTrade(prompt = getCurrentLivePrompt()) {
       || new Date(a.createdAt || 0) - new Date(b.createdAt || 0))[0] || null;
 }
 
+let liveTradeCounter = null;
+function liveTradeSideMarkup(player, side) {
+  const requested = side === 'requested';
+  return '<section class="live-trade-side" data-trade-side="'+side+'"><h3>'+(requested?'You request':'You give')+' <small>'+escapeHtml(player?.name || 'Trainer')+'</small></h3>'+
+    '<label><span>Money</span><input type="number" min="0" step="1" data-live-transaction-field="'+(requested?'requestedMoneyAmount':'moneyAmount')+'" placeholder="0"></label>'+
+    '<div class="live-trade-browse"><div class="live-trade-category-tabs" aria-label="Offer categories">'+[['pokemon','Pokémon'],['item','Items'],['tm','TMs'],['token','Tokens']].map(([id,label])=>'<button type="button" data-trade-filter="'+id+'">'+label+'</button>').join('')+'</div><input type="search" data-trade-search placeholder="Search resources…" aria-label="Search '+(requested?'requested':'offered')+' resources"></div>'+
+    '<div class="live-trade-resource-picker">'+['pokemon','item','tm','token'].map(kind=>liveTradeResourceChoices(player,kind)).join('')+'</div></section>';
+}
+function liveTradeTermsMarkup(trade) {
+  const side = (value, label) => '<section><h3>'+escapeHtml(label)+'</h3><div class="live-trade-payment"><span>Money</span><strong>'+formatMoney(value.moneyAmount || value.money?.amount || 0)+'</strong></div>'+[['pokemon','Pokémon','displayName'],['items','Items','itemName'],['tms','TMs','moveName'],['tokens','Tokens','tokenName']].map(([key,label,name])=>value[key]?.length?'<h3>'+label+'</h3><ul>'+value[key].map(row=>'<li>'+escapeHtml(row[name]||'Resource')+'</li>').join('')+'</ul>':'').join('')+'</section>';
+  return '<div class="live-trade-review live-trade-two-sides">'+side(trade,livePlayerName(trade.fromPlayerId)+' gives')+side(trade.requested||{},livePlayerName(trade.toPlayerId)+' gives')+'</div>';
+}
 function liveRefereeDealScreenMarkup(prompt, selectedPlayerId = liveRefereeControlledPlayerId()) {
-  if (prompt.currentPendingEventId && !prompt.transactionsAllowed) {
-    return liveRefereeGameScreenMarkup({
-      className: "live-referee-deal-screen",
-      situation: "Trades are closed right now.",
-      choices: liveRefereeNavActionsMarkup([
-        liveRefereeChoiceButtonMarkup({ label: "Back", screen: "play" })
-      ])
-    });
-  }
-  const pendingTrade = currentLiveRefereePendingTrade(prompt);
-  if (pendingTrade) return liveRefereePendingTradeScreenMarkup(pendingTrade);
-  const fromPlayer = state.players.find((player) => player.id === selectedPlayerId) || null;
-  const otherPlayerId = state.players.find((player) => player.id !== selectedPlayerId)?.id || selectedPlayerId;
-  return `
-    <section class="live-referee-game-screen live-referee-deal-screen" data-live-transaction-form="${escapeHtml(prompt.currentPendingEventId || "")}" data-live-transaction-prompt="${escapeHtml(prompt.currentPromptId || "")}">
-      ${liveRefereeSituationMarkup(prompt.currentPendingEventId ? "Offer a trade before this resolves." : "Offer a Trade.", "The receiving player must accept before tracked resources move.")}
-      <div class="live-referee-menu-form">
-        <input type="hidden" value="${escapeHtml(selectedPlayerId)}" data-live-transaction-field="fromPlayerId">
-        <div class="live-trade-from"><span>From</span><strong>${escapeHtml(fromPlayer?.name || "Player")}</strong></div>
-        <label>
-          <span>To</span>
-          <select data-live-transaction-field="toPlayerId">${playerOptionsMarkup(otherPlayerId)}</select>
-        </label>
-        <label>
-          <span>Money</span>
-          <input type="number" min="0" step="1" data-live-transaction-field="moneyAmount" placeholder="0">
-        </label>
-        <div class="live-trade-resource-picker wide">
-          ${liveTradeResourceChoices(fromPlayer, "pokemon")}
-          ${liveTradeResourceChoices(fromPlayer, "item")}
-          ${liveTradeResourceChoices(fromPlayer, "tm")}
-          ${liveTradeResourceChoices(fromPlayer, "token")}
-        </div>
-        <label class="wide">
-          <span>Promise / Terms</span>
-          <input type="text" data-live-transaction-field="promiseText" placeholder="Optional promise or table note">
-        </label>
-      </div>
-      ${liveRefereeNavActionsMarkup([
-        liveRefereeChoiceButtonMarkup({ label: "Back", screen: "play" }),
-        liveRefereeChoiceButtonMarkup({ label: "Send Trade Offer", attrs: "data-live-transaction-submit", variant: "primary" })
-      ])}
-    </section>
-  `;
+  if (prompt.currentPendingEventId && !prompt.transactionsAllowed) return liveRefereeGameScreenMarkup({className:'live-referee-deal-screen',situation:'Trades are closed right now.',choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Back',screen:'play'})])});
+  const counter = liveTradeCounter?.gameId === currentBackendGameId() ? (state.transactions||[]).find(t=>t.id===liveTradeCounter.id&&t.status==='pendingAcceptance'&&t.toPlayerId===selectedPlayerId) : null;
+  const pending = currentLiveRefereePendingTrade(prompt);
+  if (pending && !counter) return liveRefereePendingTradeScreenMarkup(pending);
+  const from = state.players.find(p=>p.id===selectedPlayerId), to = state.players.find(p=>p.id===(counter?.fromPlayerId || state.players.find(p=>p.id!==selectedPlayerId)?.id));
+  return '<section class="live-referee-game-screen live-referee-deal-screen" data-live-transaction-form="'+escapeHtml(counter?.linkedEventId || prompt.currentPendingEventId || '')+'" data-live-transaction-prompt="'+escapeHtml(prompt.currentPromptId || '')+'" data-trade-counter="'+escapeHtml(counter?.id||'')+'">'+
+    liveRefereeSituationMarkup((counter?'Counter offer':'Trade')+' · '+(from?.name||'Your offer'))+
+    '<input type="hidden" data-live-transaction-field="fromPlayerId" value="'+escapeHtml(selectedPlayerId)+'">'+
+    '<label class="live-trade-recipient"><span>Trade with</span><select data-live-transaction-field="toPlayerId" '+(counter?'disabled':'')+'>'+state.players.filter(p=>p.id!==selectedPlayerId).map(p=>'<option value="'+escapeHtml(p.id)+'" '+(p.id===to?.id?'selected':'')+'>'+escapeHtml(p.name)+'</option>').join('')+'</select></label>'+
+    (counter?'<details class="live-trade-previous"><summary>Previous offer</summary>'+liveTradeTermsMarkup(counter)+'</details>':'')+
+    '<div class="live-trade-two-sides">'+liveTradeSideMarkup(from,'offered')+liveTradeSideMarkup(to,'requested')+'</div>'+
+    '<details class="live-trade-note"><summary>Add a note</summary><label><span>Optional · not enforced</span><input type="text" data-live-transaction-field="promiseText"></label></details>'+
+    '<div class="live-trade-confirmation"><p data-trade-selection-summary aria-live="polite"></p>'+liveRefereeNavActionsMarkup([
+      liveRefereeChoiceButtonMarkup({label:'Cancel',attrs:'data-live-trade-cancel'}),
+      liveRefereeChoiceButtonMarkup({label:counter?'Send Counter Offer':'Send Trade Offer',attrs:'data-live-transaction-submit',variant:'primary'})])+'</div></section>';
 }
 
 function liveRefereeOtherResponseScreenMarkup(prompt) {
@@ -30741,7 +29865,7 @@ function liveRefereePlaySituationText(prompt, actorName = "Table") {
     if (prompt.canAdvance) return "Action Phase is complete.";
     if (prompt.turn?.resolving) return `${actorName} is resolving their Action.`;
     return prompt.currentActorPlayerId
-      ? `${actorName} is taking Action ${Math.min(actionPhaseRules.actionsPerPlayer, actionUsedByPlayer(prompt.currentActorPlayerId) + 1)}.`
+      ? `${actorName} is taking Action ${Math.min(provisionalDeclarationRuntime.actionAllowance(state, prompt.currentActorPlayerId), actionUsedByPlayer(prompt.currentActorPlayerId) + 1)}.`
       : `${flowLabel} is active.`;
   }
   if (prompt.type === "phase-control") return `${flowLabel} is active.`;
@@ -30782,7 +29906,7 @@ function liveRefereePlayDetailText(prompt, { pending = false, actorName = "Table
       }
       return prompt.currentPromptStep?.kind === "response"
         ? `${livePromptStepResponseLabel(prompt.currentPromptStep.response)} is ready to resolve.`
-        : "Everyone has passed. Host can complete this event.";
+        : "Responses are complete. Resolving the event…";
     }
     const priorityName = livePlayerName(prompt.currentPriorityPlayerId, "the next player");
     return `${priorityName}, you're up.`;
@@ -31015,6 +30139,9 @@ function completeArenaTrapCustomizationFromForm(form) {
   const read = (field) => form?.querySelector(`[data-arena-trap-customization-field="${field}"]`)?.value || "";
   const prompt = getCurrentLivePrompt();
   const actorPlayerId = liveRefereeControlledPlayerId(prompt);
+  if (currentBackendGameId()) return requestServerTeamChange('arena-trap-choice',actorPlayerId,'','',{
+    sourceStatusId:read('statusId'),kind:read('kind'),name:read('name').trim(),moveSlotIndex:Number(read('moveSlotIndex'))
+  });
   const resolution = controlTokenEffects?.applyArenaTrapCustomization?.(state, {
     statusId: read("statusId"),
     actorPlayerId,
@@ -31326,7 +30453,7 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
     situation,
     detail: !pending && ordinaryControlTiming.open
       ? ordinaryControlTiming.provisionalDestinationRace
-        ? `Control Timing Open. A legal Control effect may be declared before ${actorName} commits a destination.`
+        ? `Use an available effect before ${actorName} commits to a destination.`
         : "Control Timing Open. Legal effects may be declared before gameplay advances."
       : detail,
     choices: liveRefereeChoiceGridMarkup(choices, { compact: pending && !selectedCanRespond })
@@ -31405,7 +30532,140 @@ function liveRefereeHistoryScreenMarkup(prompt) {
   `;
 }
 
+let pendingClassWindowCommand = null;
+let classWindowBusy = false;
+async function sendClassWindowCommand(command,playerId='') {
+  if(classWindowBusy)return;
+  classWindowBusy=true;
+  const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
+  const current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+  try{
+    await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
+    const gymKey=`${state.series}:G${state.gym}`;
+    if(!pendingClassWindowCommand||pendingClassWindowCommand.gameId!==gameId||pendingClassWindowCommand.userId!==userId||pendingClassWindowCommand.body.gymKey!==gymKey||pendingClassWindowCommand.body.command!==command||pendingClassWindowCommand.body.playerId!==playerId)
+      pendingClassWindowCommand={gameId,userId,body:{command,playerId,gymKey,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};
+    const response=await backendFetch(`/api/games/${encodeURIComponent(gameId)}/class-window`,{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(pendingClassWindowCommand.body)});
+    if(!current())return;
+    if(!response.ok)pendingClassWindowCommand=null;
+    const payload=await readAuthoritativeTimingResponse(response,{isCurrent:current});pendingClassWindowCommand=null;
+    if(payload.duplicate)await loadBackendState({renderAfter:true});else applyAuthoritativeTimingPayload(payload);
+  }catch(error){if(current())alert(error.message);}finally{classWindowBusy=false;}
+}
+let pendingGymOpeningCommand = null;
+let gymOpeningBusy = false;
+async function sendGymOpeningCommand(command, flowOptions = null) {
+  if (gymOpeningBusy) return;
+  gymOpeningBusy = true;
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  try {
+    await ensureBackendStateSavedBeforeAuthoritativeMutation();
+    if (!current()) return;
+    const gymKey = `${state.series}:G${state.gym}`;
+    if (!pendingGymOpeningCommand || pendingGymOpeningCommand.gameId !== gameId || pendingGymOpeningCommand.userId !== userId
+      || pendingGymOpeningCommand.scope !== Boolean(flowOptions) || pendingGymOpeningCommand.body.command !== command || pendingGymOpeningCommand.body.gymKey !== gymKey
+      || (pendingGymOpeningCommand.body.playerId || '') !== (flowOptions?.playerId || '') || (pendingGymOpeningCommand.body.profile || '') !== (flowOptions?.profile || '')) {
+      pendingGymOpeningCommand = { gameId, userId, scope: Boolean(flowOptions), body: { ...flowOptions, command, gymKey, requestId: crypto.randomUUID(),
+        expectedVersion: backendSync.version, clientId: backendSync.clientId } };
+    }
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/${flowOptions ? 'opening-flow' : 'gym-opening'}`, {
+      method: 'POST', deferVersionForRefereeUpdate: true, body: JSON.stringify(pendingGymOpeningCommand.body)
+    });
+    if (!current()) return;
+    if (!response.ok) pendingGymOpeningCommand = null;
+    const payload = await readAuthoritativeTimingResponse(response, { isCurrent: current });
+    pendingGymOpeningCommand = null;
+    if (payload.duplicate) await loadBackendState({ renderAfter: true });
+    else applyAuthoritativeTimingPayload(payload);
+  } catch (error) { if (current()) alert(error.message); }
+  finally { gymOpeningBusy = false; }
+}
+async function sendGymModifierCommand(command, modifierId, extras = {}) {
+  if (gymOpeningBusy) return;
+  gymOpeningBusy = true;
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  try {
+    await ensureBackendStateSavedBeforeAuthoritativeMutation();
+    if (!current()) return;
+    const body = { command, modifierId, ...extras, gymKey: `${state.series}:G${state.gym}`, requestId: crypto.randomUUID(),
+      expectedVersion: backendSync.version, clientId: backendSync.clientId };
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/gym-modifiers`, {
+      method: 'POST', deferVersionForRefereeUpdate: true, body: JSON.stringify(body)
+    });
+    const payload = await readAuthoritativeTimingResponse(response, { isCurrent: current });
+    if (payload.duplicate) await loadBackendState({ renderAfter: true });
+    else applyAuthoritativeTimingPayload(payload);
+  } catch (error) { if (current()) alert(error.message); }
+  finally { gymOpeningBusy = false; }
+}
+document.addEventListener('click', event => {
+  const classButton=event.target.closest?.('[data-class-window]');
+  if(classButton){event.preventDefault();sendClassWindowCommand(classButton.dataset.classWindow,classButton.dataset.classPlayer||'');return;}
+  const flowButton = event.target.closest?.('[data-opening-flow]');
+  if (flowButton) { event.preventDefault(); sendGymOpeningCommand(flowButton.dataset.openingFlow, { profile: flowButton.dataset.openingProfile || '', playerId: flowButton.dataset.openingPlayer || '' }); return; }
+  if (event.target.closest?.('[data-opening-use]')) {
+    liveRefereeQaSeat = state.openingFlow.currentPlayerId;
+    state.liveRefereeSelectedPlayerId = state.openingFlow.currentPlayerId;
+    liveRefereeSetScreen('declareEffects'); return;
+  }
+  const button = event.target.closest?.('[data-gym-opening]');
+  if (button) { event.preventDefault(); sendGymOpeningCommand(button.dataset.gymOpening); }
+  const modifierButton = event.target.closest?.('[data-gym-modifier]');
+  if (modifierButton) { event.preventDefault(); sendGymModifierCommand(modifierButton.dataset.gymModifier, modifierButton.dataset.modifierId); }
+  const modifierChoice = event.target.closest?.('[data-gym-modifier-choice]');
+  if (modifierChoice) { event.preventDefault(); sendGymModifierCommand('choose', modifierChoice.dataset.modifierId, {
+    playerId: modifierChoice.dataset.playerId, optionId: modifierChoice.dataset.optionId || '',
+    pokemonId: modifierChoice.dataset.pokemonId || '', moveName: modifierChoice.closest('[data-modifier-tutor-row]')?.querySelector('[data-modifier-tutor-move]')?.value || ''
+  }); }
+});
+
 function liveRefereeHostScreenMarkup(prompt, context = {}) {
+  if (connectedUndoRoom() && currentUserCanUndo() && state.testingTools?.freeMode
+    && currentPhase() === 'start' && state.gymOpening?.gymKey !== `${state.series}:G${state.gym}`) {
+    const gymKey = `${state.series}:G${state.gym}`;
+    const modifierDefinitions = [['encounter-grant','Encounter Grant','Extra Encounter'],['reroll-grant','Reroll Grant','Reroll'],['token-drop','Token Drop','Random Token ≤ $3,000'],
+      ['tm-giveaway','TM Giveaway','Random TM'],['badge-grant','Badge Grant','+1 temporary Badge'],['item-rental','Item Rental','Shared pool of 5'],['move-tutor-day','Move Tutor Day','One compatible move'],
+      ['prize-money','Prize Money','+$1,000 payout'],['hazard-pay','Hazard Pay','+$500 × Modifier Load'],['cost-of-living','Cost of Living','+$500 Action prices'],
+      ['sale-week','Sale Week','−$500 Action prices'],['knockout-bonus','Knockout Bonus','+$150 per KO'],['curse-bounty','Curse Bounty','+$1,500 first cleanse'],
+      ['curse-insurance','Curse Insurance','+$2,000 first Curse'],['move-research-grant','Move Research Grant','Guaranteed move offer'],
+      ['ability-research-grant','Ability Research Grant','Guaranteed Ability offer'],['frontier-vip','Frontier VIP','4 offers · +$1,000 credit'],
+      ['department-store-vip','Department Store VIP','40% · $8,000 cap'],['center-subsidy','Center Subsidy','2 free · $1,000 paid'],
+      ['ranger-mobilization','Ranger Mobilization','1 free Field Service']];
+    const modifierActions = modifierDefinitions.map(([id,name]) => {
+      const active = (state.modifierInstances || []).some(row => row.gymKey === gymKey && row.modifierId === id && row.status === 'resolved');
+      const staged = (state.modifierInstances || []).some(row => row.gymKey === gymKey && row.modifierId === id && row.status === 'active');
+      return liveRefereeChoiceButtonMarkup({ label: `${active || staged ? 'Undo' : 'Test'} ${name}`,
+        attrs: `data-gym-modifier="${active || staged ? 'undo' : 'apply'}" data-modifier-id="${id}"` });
+    });
+    const activeModifierDefinitions = modifierDefinitions.filter(([id]) => (state.modifierInstances || []).some(row => row.gymKey === gymKey && row.modifierId === id && ['resolved','active'].includes(row.status)));
+    const summaryDefinitions = activeModifierDefinitions.length ? activeModifierDefinitions : modifierDefinitions.slice(0,3);
+    const modifierSummary = `<div class="live-referee-resolution-summary">${summaryDefinitions.map(([id,name,reward]) => {
+      const active = (state.modifierInstances || []).some(row => row.gymKey === gymKey && row.modifierId === id && ['resolved','active'].includes(row.status));
+      return `<span><small>${active ? 'Active' : 'Ready'} · ${escapeHtml(name)}</small><strong>${escapeHtml(reward)}${['item-rental','move-tutor-day'].includes(id) ? '' : ' per Trainer'}</strong></span>`;
+    }).join('')}</div>`;
+    const controlledId = liveRefereeControlledPlayerId(), controlled = state.players.find(player => player.id === controlledId);
+    const itemRental = (state.modifierInstances || []).find(row => row.gymKey === gymKey && row.modifierId === 'item-rental' && row.status === 'active');
+    const tutor = (state.modifierInstances || []).find(row => row.gymKey === gymKey && row.modifierId === 'move-tutor-day' && row.status === 'active');
+    if (tutor && !pokemonBuildDataReady()) ensurePokemonBuildDataLoaded();
+    const rentalChoice = controlled && itemRental && !itemRental.completedPlayerIds?.includes(controlled.id)
+      ? `<section class="token-choice-summary"><p><strong>Item Rental · ${escapeHtml(controlled.name)}</strong></p><div class="live-referee-choice-grid">${(itemRental.parameters?.pool || []).map(option => liveRefereeChoiceButtonMarkup({label:option.name,attrs:`data-gym-modifier-choice data-modifier-id="item-rental" data-player-id="${escapeHtml(controlled.id)}" data-option-id="${escapeHtml(option.id)}"`})).join('')}</div></section>` : '';
+    const tutorChoice = controlled && tutor && !tutor.completedPlayerIds?.includes(controlled.id)
+      ? !pokemonBuildDataReady() ? '<section class="token-choice-summary"><p><strong>Move Tutor Day</strong> · Loading compatible moves…</p></section>'
+      : `<section class="token-choice-summary"><p><strong>Move Tutor Day · ${escapeHtml(controlled.name)}</strong></p>${battleRosterForPlayer(controlled.id).map(pokemon => {
+        const owned = new Set(legalMoveOptionsForPokemon(pokemon,controlled,{pokemonRecord:pokemon}).map(move => teambuilderCanonicalMoveKey(move.name)));
+        const moves = tmMoveOptionsForPokemon(pokemon,controlled,{pokemonRecord:pokemon,includeUnavailable:true}).filter(move => !owned.has(teambuilderCanonicalMoveKey(move.name)));
+        return moves.length ? `<div data-modifier-tutor-row><strong>${escapeHtml(pokemon.name)}</strong><select data-modifier-tutor-move>${moves.map(move=>`<option value="${escapeHtml(move.name)}">${escapeHtml(move.name)}</option>`).join('')}</select>${liveRefereeChoiceButtonMarkup({label:'Teach move',attrs:`data-gym-modifier-choice data-modifier-id="move-tutor-day" data-player-id="${escapeHtml(controlled.id)}" data-pokemon-id="${escapeHtml(pokemon.id)}"`,variant:'primary'})}</div>` : '';
+      }).join('')}</section>` : '';
+    return liveRefereeGameScreenMarkup({ situation: 'Gym opening', detail: 'Controlled setup · choose exact Modifier grants or test the combined opening flow.', body: modifierSummary + rentalChoice + tutorChoice,
+      choices: liveRefereeNavActionsMarkup([
+        liveRefereeChoiceButtonMarkup({ label: 'Stage League Stimulus', attrs: 'data-gym-opening="stage"', variant: 'primary' }),
+        ...modifierActions,
+        liveRefereeChoiceButtonMarkup({ label: 'Test opening · Forecasts', attrs: 'data-opening-flow="start" data-opening-profile="forecasts"' }),
+        liveRefereeChoiceButtonMarkup({ label: 'Test opening · False Alarm', attrs: 'data-opening-flow="start" data-opening-profile="prevented"', disabled: Number(state.gym) < 3 }),
+        liveRefereeChoiceButtonMarkup({ label: 'Back', screen: 'play' })
+      ], { compact: true }) });
+  }
   const pending = prompt.pendingEvent || null;
   const provisional = currentProvisionalDeclaration();
   if (provisional) {
@@ -31433,7 +30693,7 @@ function liveRefereeHostScreenMarkup(prompt, context = {}) {
   const needsRecordedResult = Boolean(pending && !prompt.resultSession && resolutionMode !== EFFECT_RESOLUTION_MODES.AUTOMATIC);
   const resolveLabel = canCancelCurrentResponse
     ? `Resolve ${livePromptStepResponseLabel(prompt.currentPromptStep.response)}`
-    : "Finalize Event";
+    : serverOwnsRefereeActivity(pending) ? "Resume Resolution" : "Finalize Event";
   const choices = recoveryRequired ? [
     liveRefereeChoiceButtonMarkup({
       label: "Cancel Event And Refund",
@@ -31469,7 +30729,7 @@ function liveRefereeHostScreenMarkup(prompt, context = {}) {
     situation: recoveryRequired
       ? situation.failureReason || "This event needs host recovery."
       : pending ? "Host controls for this event." : "Host controls.",
-    choices: liveRefereeNavActionsMarkup(choices, { compact: true })
+    choices: liveRefereeNavActionsMarkup(choices, { compact: true }) + pendingResultRecoveryMarkup()
   });
 }
 
@@ -31484,6 +30744,77 @@ function liveRefereeChatScreenMarkup() {
 }
 
 function renderLiveRefereeScreenBody(prompt, context = {}) {
+  const opening = state.openingFlow?.gymKey === `${state.series}:G${state.gym}` ? state.openingFlow : null;
+  const classWindow=state.classWindow?.gymKey===`${state.series}:G${state.gym}`?state.classWindow:null;
+  if(currentPhase()==='start'&&(!opening||opening.stage==='pre-gym')&&classWindow?.status!=='complete'&&!prompt.pendingEvent
+    &&!(state.classAcquisitions||[]).some(s=>s.status!=='completed')&&['play','host'].includes(liveRefereeCurrentScreen())){
+    const owner=state.players.find(p=>p.id===classWindow?.currentPlayerId),canChoose=owner&&currentProfileCanControlPlayer(owner);
+    return liveRefereeGameScreenMarkup({situation:'Prepare Trainer Classes',
+      detail:owner?`${owner.name} · ${owner.trainerClass||'Choose a Class'} · Trainer ${classWindow.position} of ${classWindow.total}`:'Resolve required Class rolls and optional free rerolls before this Gym begins.',
+      body:owner?`<div class="token-choice-summary"><strong>${escapeHtml(owner.trainerClass||'No Class assigned')}</strong><p>${canChoose?'Keep your Class or use an available free reroll.':'Waiting for '+escapeHtml(owner.name)+' to decide.'}</p></div>`:'',
+      choices:liveRefereeNavActionsMarkup(owner?[
+        liveRefereeChoiceButtonMarkup({label:'Keep Class · Continue',attrs:`data-class-window="keep" data-class-player="${escapeHtml(owner.id)}"`,disabled:!canChoose,variant:'primary'}),
+        ...(classWindow.freeAvailable?[liveRefereeChoiceButtonMarkup({label:'Use free Class reroll',attrs:`data-class-window="free" data-class-player="${escapeHtml(owner.id)}"`,disabled:!canChoose})]:[])
+      ]:[liveRefereeChoiceButtonMarkup({label:'Open Class preparation',attrs:'data-class-window="start"',disabled:!currentUserCanUndo(),variant:'primary'})])});
+  }
+  if (opening && opening.stage !== 'complete' && !prompt.pendingEvent
+    && !(state.classAcquisitions || []).some(row => row.status !== 'completed')
+    && ['play','host'].includes(liveRefereeCurrentScreen())) {
+    const labels = { incoming:'Incoming effects', 'gym-start':'Gym-Start effects', modifiers:'Gym Modifiers',events:'Gym Events',setup:'Opening procedures','pre-gym':'Pre-Gym decisions' };
+    const player = state.players.find(row => row.id === opening.currentPlayerId);
+    const canPass = player && currentProfileCanControlPlayer(player);
+    return liveRefereeGameScreenMarkup({ situation: labels[opening.stage],
+      detail: player ? `${player.name} may use a legal effect or finish their pre-Gym decisions.` : 'Resolve any pending choices, then continue opening.',
+      body: `<div class="token-choice-summary">${opening.modifiers.map(row => `<p><strong>${escapeHtml(row.name)}</strong>${row.detail ? ` · ${escapeHtml(row.detail)}` : ''}</p>`).join('')}${(opening.events || []).map(row=>`<p><strong>${escapeHtml(row.name)}</strong> · ${row.timing==='gym-opening'?'Opening procedure pending':row.timing==='post-payout'?'After Gym payouts':'At Victory Road'}</p>`).join('')}</div>`,
+      choices: liveRefereeNavActionsMarkup([
+        ...(player ? [liveRefereeChoiceButtonMarkup({label:'Use effect',attrs:'data-opening-use',disabled:!canPass}),
+          liveRefereeChoiceButtonMarkup({label:'Done',attrs:`data-opening-flow="pass" data-opening-player="${escapeHtml(player.id)}"`,variant:'primary',disabled:!canPass})]
+          : [liveRefereeChoiceButtonMarkup({label:'Continue opening',attrs:'data-opening-flow="advance"',variant:'primary',disabled:!currentUserCanUndo()})]),
+        liveRefereeChoiceButtonMarkup({label:'History',screen:'history'})
+      ],{compact:true}) });
+  }
+  if (!opening && state.gymOpening?.gymKey === `${state.series}:G${state.gym}` && currentPhase() === 'start'
+    && !['history'].includes(liveRefereeCurrentScreen())) {
+    const resolved = state.gymOpening.status === 'resolved';
+    return liveRefereeGameScreenMarkup({ situation: 'League Stimulus',
+      detail: resolved ? 'Every Trainer received $3,000. Opening complete.' : 'Every Trainer gains $3,000 when opening resolves.',
+      body: `<div class="token-choice-summary">${state.players.map(player => `<p><strong>${escapeHtml(player.name)}</strong> · ${resolved ? 'Received' : 'Receives'} $3,000</p>`).join('')}</div>`,
+      choices: liveRefereeNavActionsMarkup(currentUserCanUndo() ? [
+        resolved ? liveRefereeChoiceButtonMarkup({ label: nextPhaseTarget().label, attrs: 'data-live-advance-phase', variant: 'primary' })
+          : liveRefereeChoiceButtonMarkup({ label: 'Resolve opening', attrs: 'data-gym-opening="resolve"', variant: 'primary' }),
+        ...(resolved ? [liveRefereeChoiceButtonMarkup({ label: 'Undo grant', attrs: 'data-gym-opening="undo"' })] : []),
+        liveRefereeChoiceButtonMarkup({ label: 'History', screen: 'history' })
+      ] : [liveRefereeChoiceButtonMarkup({ label: 'Waiting for host', disabled: true })], { compact: true }) });
+  }
+  const formatTeamEvent=(state.interactionEvents||[]).find(e=>e.sourceType==='format-team-choice'&&e.status==='open');
+  if(formatTeamEvent&&!['host','history'].includes(liveRefereeCurrentScreen()))return renderFormatTeamChoice();
+  if(liveRefereeCurrentScreen()==='format-replacement'&&!(state.interactionEvents||[]).some(e=>e.status==='open'&&e.sourceType!=='format-replacement'))return renderFormatReplacement({id:''});
+  const formatEvent=(state.interactionEvents||[]).find(e=>e.sourceType==='format-replacement'&&(e.status==='open'||liveRefereeCurrentScreen()==='format-replacement'));
+  if(formatEvent&&!['host','history'].includes(liveRefereeCurrentScreen())&&!(state.interactionEvents||[]).some(e=>e.id!==formatEvent.id&&e.status==='open'))return renderFormatReplacement(formatEvent);
+  const ballotEvent=(state.interactionEvents||[]).find(e=>e.status==='open'&&e.sourceType==='pandaemonium-ballot');
+  if(ballotEvent&&!['host','history'].includes(liveRefereeCurrentScreen()))return renderPandaemoniumBallot(ballotEvent);
+  const waiverEvent=(state.interactionEvents||[]).find(e=>e.status==='open'&&e.payload?.waiverPending);
+  if(waiverEvent&&!['host','history'].includes(liveRefereeCurrentScreen()))return renderWaiverChoice(waiverEvent);
+  const rouletteEvent=(state.interactionEvents||[]).find(e=>e.status==='open'&&e.payload?.roulettePending);
+  if(rouletteEvent&&!['host','history'].includes(liveRefereeCurrentScreen()))return renderRouletteChoice(rouletteEvent);
+  const chairsEvent=(state.interactionEvents||[]).find(e=>e.status==='open'&&e.payload?.chairsPending);
+  if(chairsEvent&&!['host','history'].includes(liveRefereeCurrentScreen()))return renderChairsChoice(chairsEvent);
+  const perkEvent=(state.interactionEvents||[]).find(e=>e.status==='open'&&e.payload?.perkRedirectPending);
+  if(perkEvent&&!['host','history'].includes(liveRefereeCurrentScreen()))return renderPerkRedirectChoice(perkEvent);
+  const insuranceEvent=(state.interactionEvents||[]).find(e=>e.status==='open'&&(e.payload?.insurancePending||e.payload?.guardianPending));
+  if(insuranceEvent&&!["host","history"].includes(liveRefereeCurrentScreen()))return renderInsuranceChoice(insuranceEvent);
+  const infestationChoice=(state.interactionEvents||[]).find(row=>row.sourceType==="infestation-choice"&&row.status==="open");
+  if(infestationChoice && !["host","history"].includes(liveRefereeCurrentScreen()))return renderInfestationChoice(infestationChoice,context.selectedActingId||liveRefereeResponderId(prompt));
+  const partingAck = partingShotReconfirmationMarkup();
+  if (partingAck) return partingAck;
+  if (backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()
+    && (state.interactionEvents || []).some(event=>event.status==='open' && event.payload?.tokenId==='wicked-blow')) {
+    const choice = wickedBlowReadModel()?.pending?.[0];
+    if (choice) return renderWickedBlowOwnerChoice(choice);
+  }
+  const wheel = (state.classAcquisitions || []).find(row => row.status !== "completed");
+  const wheelResponse=(state.interactionEvents||[]).some(e=>e.status==='open'&&e.payload?.rebrandSessionId===wheel?.id&&e.payload?.tokenId==='reroll-token');
+  if (wheel && !wheelResponse && backendSync.enabled && (backendSync.hydrated || backendSync.loadStatus === "success")) return renderRebrandWheel(wheel);
   const screen = liveRefereeCurrentScreen();
   const selectedActingId = context.selectedActingId || liveRefereeResponderId(prompt);
   const provisional = currentProvisionalDeclaration();
@@ -31729,7 +31060,8 @@ function liveRefereeContextChipsMarkup(prompt) {
   const flowState = currentLiveRefereeFlowState();
   if (prompt.type === "action-turn" && prompt.currentActorPlayerId && !prompt.canAdvance) {
     const used = actionUsedByPlayer(prompt.currentActorPlayerId);
-    chips.push(`Action ${Math.min(actionPhaseRules.actionsPerPlayer, used + 1)} of ${actionPhaseRules.actionsPerPlayer}`);
+    const allowance = provisionalDeclarationRuntime.actionAllowance(state, prompt.currentActorPlayerId);
+    chips.push(`Action ${Math.min(allowance, used + 1)} of ${allowance}`);
   }
   if (prompt.pendingEvent) chips.push("Effect Pending");
   if (prompt.responsesAllowed && !prompt.priorityComplete) chips.push("Responses Open");
@@ -31787,7 +31119,8 @@ function liveRefereePhaseRailMarkup(prompt) {
 
 function deriveLiveRefereeHudViewModel(prompt, resolutionAnnouncement = null) {
   const priorityOwnerId = prompt.currentPriorityPlayerId || "";
-  const actorId = priorityOwnerId || prompt.currentActorPlayerId || "";
+  const opening = !prompt.pendingEvent && state.openingFlow?.stage !== 'complete' ? state.openingFlow : null;
+  const actorId = priorityOwnerId || prompt.currentActorPlayerId || opening?.currentPlayerId || "";
   const lockedCount = currentLiveRefereeFlowState() === LIVE_REFEREE_FLOW_STATES.TEAM_LOCK
     ? state.players.filter((player) => currentPhaseTeams()[player.id]?.locked).length
     : 0;
@@ -31797,7 +31130,7 @@ function deriveLiveRefereeHudViewModel(prompt, resolutionAnnouncement = null) {
     phaseLabel: liveRefereeCompactPhaseLabel(prompt),
     actorId,
     actorLabel: priorityOwnerId ? "Response Priority" : prompt.currentActorPlayerId ? "Acting Player" : "Table State",
-    actorName: actorId ? livePlayerName(actorId) : resolutionAnnouncement ? "Resolution" : "No decision pending",
+    actorName: actorId ? livePlayerName(actorId) : opening ? "Gym opening" : resolutionAnnouncement ? "Resolution" : "No decision pending",
     waitingCount: prompt.waitingOnPlayerIds?.length || 0,
     lockedCount,
     showLockedProgress: currentLiveRefereeFlowState() === LIVE_REFEREE_FLOW_STATES.TEAM_LOCK,
@@ -31822,8 +31155,8 @@ function liveRefereePersistentHeaderMarkup(prompt, viewModel) {
         </span>
       </div>
       <div class="live-referee-context-progress">
-        <small>${prompt.pendingEvent ? "Priority" : viewModel.showLockedProgress ? "Confirmed" : "Progress"}</small>
-        <strong>${prompt.pendingEvent ? `${Math.max(0, viewModel.playerCount - viewModel.waitingCount)} / ${viewModel.playerCount}` : viewModel.showLockedProgress ? `${viewModel.lockedCount} / ${viewModel.playerCount}` : prompt.canAdvance ? "Ready" : "Live"}</strong>
+        <small>${["infestation-choice","insurance-choice","required-choice"].includes(prompt.type) ? "Choice" : prompt.pendingEvent ? "Priority" : viewModel.showLockedProgress ? "Confirmed" : "Progress"}</small>
+        <strong>${["infestation-choice","insurance-choice","required-choice"].includes(prompt.type) ? "Pending" : prompt.pendingEvent ? `${Math.max(0, viewModel.playerCount - viewModel.waitingCount)} / ${viewModel.playerCount}` : viewModel.showLockedProgress ? `${viewModel.lockedCount} / ${viewModel.playerCount}` : prompt.canAdvance ? "Ready" : "Live"}</strong>
       </div>
     </section>
   `;
@@ -31901,8 +31234,15 @@ function syncLiveRefereePlayerTargetHooks() {
   });
 }
 
+const liveRefereeDisclosureMemory = new Map();
 function renderLiveRefereePanel() {
   if (!els.liveRefereePanel) return;
+  const previousDisclosureKey = els.liveRefereePanel.dataset.disclosureRoom;
+  els.liveRefereePanel.classList.remove('has-persistent-actions');
+  if (previousDisclosureKey && liveRefereeDisclosureMemory.has(previousDisclosureKey)) {
+    const remembered = liveRefereeDisclosureMemory.get(previousDisclosureKey);
+    els.liveRefereePanel.querySelectorAll('[data-referee-disclosure]').forEach(detail => { remembered[detail.dataset.refereeDisclosure] = detail.open; });
+  }
   const prompt = getCurrentLivePrompt();
   const phaseLabel = phaseLabels[prompt.phase] || "Phase";
   const pending = prompt.pendingEvent || null;
@@ -31917,7 +31257,9 @@ function renderLiveRefereePanel() {
       ? "Ready to finalize"
       : prompt.currentActorPlayerId
         ? actorName
-        : "No player waiting";
+        : state.openingFlow?.stage !== 'complete' && state.openingFlow
+          ? state.openingFlow.currentPlayerId ? `Waiting for ${livePlayerName(state.openingFlow.currentPlayerId)}` : 'Opening in progress'
+          : "No player waiting";
   const passableIds = pending && prompt.responsesAllowed
     ? (prompt.waitingOnPlayerIds || []).filter((playerId) => playerCanRespondToActivity(pending, playerId))
     : [];
@@ -31952,6 +31294,7 @@ function renderLiveRefereePanel() {
   els.liveRefereePanel.dataset.liveRefereeScreen = refereeScreen;
   els.liveRefereePanel.dataset.liveRefereeSurface = surfaceType;
   applyLiveRefereePresentation(surfaceType);
+  scheduleRefereeCompletion();
   if (collapsed) {
     els.liveRefereeColumn.hidden = true;
     els.liveRefereePanel.replaceChildren();
@@ -31960,11 +31303,18 @@ function renderLiveRefereePanel() {
     return;
   }
   els.liveRefereeColumn.hidden = false;
+  const disclosureKey = currentBackendGameId() || 'local';
+  if (!liveRefereeDisclosureMemory.has(disclosureKey)) {
+    if (liveRefereeDisclosureMemory.size > 20) liveRefereeDisclosureMemory.clear();
+    liveRefereeDisclosureMemory.set(disclosureKey, {});
+  }
+  const disclosures = liveRefereeDisclosureMemory.get(disclosureKey);
+  els.liveRefereePanel.dataset.disclosureRoom = disclosureKey;
   els.liveRefereePanel.innerHTML = `
     <header class="live-referee-header">
       <div class="live-referee-title" data-live-referee-drag-handle title="Drag Live Referee">
         <p class="eyebrow">Live Referee</p>
-        <h2>${resolutionAnnouncement ? "Result" : pending ? (prompt.currentPriorityPlayerId ? `${escapeHtml(livePlayerName(prompt.currentPriorityPlayerId))}'s Choice` : "Responses Complete") : "No Pending Event"}</h2>
+        <h2>${(state.classAcquisitions || []).some(s => s.status !== "completed") ? ((state.classAcquisitions || []).some(s => s.status === "awaiting-on-obtain") ? "Choose your Class reward" : "Choose the replacement Class") : resolutionAnnouncement ? "Result" : pending ? (prompt.currentPriorityPlayerId ? `${escapeHtml(livePlayerName(prompt.currentPriorityPlayerId))}'s Choice` : "Responses Complete") : "No Pending Event"}</h2>
       </div>
       <div class="live-referee-header-actions">
         <span>${escapeHtml(liveRefereeCompactGymCode())} / ${escapeHtml(compactPhaseLabel)}</span>
@@ -31974,29 +31324,37 @@ function renderLiveRefereePanel() {
       </div>
     </header>
     <div class="live-referee-body">
+      ${liveRefereeQaControlsMarkup(prompt)}
       ${tokenScenarioSandboxActive() ? `<strong class="live-referee-test-banner">TEST SANDBOX - ${escapeHtml(state.testingTools?.activeScenario?.label || "Token Scenario")}</strong>` : ""}
       <div class="live-referee-hud-shell">
         ${liveRefereePersistentHeaderMarkup(prompt, hudViewModel)}
-        <div class="live-referee-context-strip">
-          ${liveRefereeContextChipsMarkup(prompt)}
-          ${liveRefereePromptTrailMarkup(prompt)}
-        </div>
+        <div class="live-referee-context-strip">${liveRefereePromptTrailMarkup(prompt)}</div>
         ${liveRefereeAnnouncementMarkup(prompt, resolutionAnnouncement)}
         <div class="live-referee-hud-main">
           <main class="live-referee-stage" aria-label="Current situation and choices">
             ${renderLiveRefereeScreenBody(prompt, screenContext)}
           </main>
           <button class="live-referee-pane-divider" type="button" data-live-referee-pane-divider aria-label="Resize Situation and player table panes" title="Drag to resize panes"></button>
-          <aside class="live-referee-arena" aria-label="Player table">
+          <details class="live-referee-arena live-referee-table-details" data-referee-disclosure="table" aria-label="Player table">
+            <summary><span>${escapeHtml(waitingText)}</span><span>Table details</span></summary>
+            ${liveRefereeContextChipsMarkup(prompt)}
             ${liveRefereePlayerPentagonMarkup(prompt)}
             ${liveRefereeEffectBadgeMarkup(prompt, { animate: animatePrompt, announcement: resolutionAnnouncement })}
-          </aside>
+          </details>
         </div>
-        ${liveRefereePhaseRailMarkup(prompt)}
+        <details class="live-referee-progress-details" data-referee-disclosure="progress">
+          <summary><span>${escapeHtml(compactPhaseLabel)} · ${escapeHtml(state.series)} Gym ${Number(state.gym || 1)}</span><span>Gym progress</span></summary>
+          ${liveRefereePhaseRailMarkup(prompt)}
+        </details>
       </div>
     </div>
     <span class="live-referee-resize-handle" data-live-referee-resize-handle title="Resize Live Referee" aria-hidden="true"></span>
   `;
+  els.liveRefereePanel.querySelectorAll('[data-referee-disclosure]').forEach(detail => {
+    const key = detail.dataset.refereeDisclosure;
+    detail.open = Boolean(disclosures[key]);
+    detail.addEventListener('toggle', () => { if (detail.isConnected) disclosures[key] = detail.open; });
+  });
   applyLiveRefereeSize();
   applyLiveRefereePosition();
   syncLiveRefereePlayerTargetHooks();
@@ -32007,6 +31365,168 @@ function renderLiveRefereePanel() {
   }
   const wickedBlowForm = els.liveRefereePanel.querySelector("[data-wicked-blow-target-form]");
   if (wickedBlowForm) updateLiveRefereeWickedBlowSelectionUi(wickedBlowForm);
+  enhanceTokenChoiceUi(els.liveRefereePanel);
+  keepLiveRefereeActionsVisible();
+  wireLiveTradeUi();
+  if (refereeAutoError && getCurrentLivePrompt()?.pendingEvent) {
+    const notice = document.createElement('p');
+    notice.className = 'token-choice-summary';
+    notice.setAttribute('role', 'status');
+    notice.textContent = refereeAutoError;
+    els.liveRefereePanel.querySelector('.live-referee-stage')?.prepend(notice);
+  }
+  scheduleRefereeCompletion();
+}
+
+function wireLiveTradeUi() {
+  const form=els.liveRefereePanel.querySelector('.live-referee-deal-screen[data-live-transaction-form]');if(!form)return;
+  const summary=()=>{const side=id=>{const node=form.querySelector('[data-trade-side="'+id+'"]');return node.querySelectorAll('[data-live-transaction-resource]:checked').length+' selected · '+formatMoney(Number(node.querySelector('input[type="number"]').value||0));};form.querySelector('[data-trade-selection-summary]').textContent='Give: '+side('offered')+' / Request: '+side('requested');};
+  const wire=panel=>{let category=panel.querySelector('[data-trade-category]')?.dataset.tradeCategory||'pokemon';const update=()=>{const query=panel.querySelector('[data-trade-search]').value.toLowerCase().trim();panel.querySelectorAll('[data-trade-category]').forEach(group=>{group.hidden=group.dataset.tradeCategory!==category;group.querySelectorAll('[data-trade-search-name]').forEach(row=>row.hidden=!row.dataset.tradeSearchName.includes(query));});panel.querySelectorAll('[data-trade-filter]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.tradeFilter===category));button.disabled=!panel.querySelector('[data-trade-category="'+button.dataset.tradeFilter+'"]');});summary();};panel.querySelectorAll('[data-trade-filter]').forEach(button=>button.addEventListener('click',()=>{category=button.dataset.tradeFilter;update();}));panel.addEventListener('input',update);panel.addEventListener('change',update);update();};
+  form.querySelectorAll('[data-trade-side]').forEach(wire);
+  form.querySelector('[data-live-transaction-field="toPlayerId"]').addEventListener('change',event=>{const player=state.players.find(p=>p.id===event.target.value),old=form.querySelector('[data-trade-side="requested"]');old.outerHTML=liveTradeSideMarkup(player,'requested');wire(form.querySelector('[data-trade-side="requested"]'));});
+  const counter=(state.transactions||[]).find(t=>t.id===form.dataset.tradeCounter);
+  if(counter){for(const [id,value] of [['offered',counter.requested||{}],['requested',counter]]){const panel=form.querySelector('[data-trade-side="'+id+'"]');panel.querySelector('input[type="number"]').value=value.moneyAmount||0;const ids=new Set([...(value.pokemon||[]).map(r=>r.pokemonRecordId),...(value.items||[]).map(r=>r.itemId),...(value.tms||[]).map(r=>r.moveId),...(value.tokens||[]).map(r=>r.tokenRecordId)]);panel.querySelectorAll('[data-live-transaction-resource]').forEach(input=>input.checked=ids.has(input.value));}form.querySelector('[data-live-transaction-field="promiseText"]').value=counter.notes||counter.promiseText||'';summary();}
+}
+
+function keepLiveRefereeActionsVisible() {
+  els.liveRefereePanel.classList.remove('has-persistent-actions');
+  const stage = els.liveRefereePanel.querySelector('.live-referee-stage');
+  const screen = stage?.querySelector(':scope > .live-referee-game-screen');
+  const actions = screen?.querySelector('.live-referee-nav-actions:last-child');
+  if (!actions) return;
+  let footer = actions;
+  while (footer.parentElement !== screen) footer = footer.parentElement;
+  if (footer === screen.firstElementChild) return;
+  const content = document.createElement('div');
+  content.className = 'live-referee-scroll-content';
+  content.tabIndex = 0;
+  content.setAttribute('aria-label', 'Effect choices');
+  for (const child of [...screen.childNodes]) if (child !== footer) content.append(child);
+  screen.prepend(content);
+  footer.classList.add('live-referee-persistent-actions');
+  screen.classList.add('live-referee-fixed-actions-screen');
+  els.liveRefereePanel.classList.add('has-persistent-actions');
+}
+
+// Presentation adapter: native fields remain the sole selection source for the
+// existing draft, eligibility and authoritative command handlers.
+const tokenChoiceUiMemory = new Map();
+function enhanceTokenChoiceUi(root) {
+  const create = (tag,className,text) => { const el=document.createElement(tag);el.className=className;if(text)el.textContent=text;return el; };
+  const screen = root.querySelector('.live-referee-effect-screen, [data-arena-trap-customization-form], [data-smokescreen-resolution-form]');
+  if (!screen) return;
+  screen.classList.add('token-choice-screen');
+  const key = `${currentBackendGameId()}:${liveRefereeControlledPlayerId()}:${state.liveRefereeSelectedEffectName || screen.dataset.arenaTrapCustomizationForm || 'choice'}`;
+  if (!tokenChoiceUiMemory.has(key)) { if(tokenChoiceUiMemory.size>40)tokenChoiceUiMemory.clear();tokenChoiceUiMemory.set(key,{}); }
+  const memory = tokenChoiceUiMemory.get(key);
+  const searchBox = (label,callback) => {
+    const search=create('input','token-choice-search');search.type='search';search.placeholder=label;search.setAttribute('aria-label',label);
+    search.addEventListener('input',event=>{event.stopPropagation();callback(search.value);});return search;
+  };
+  for (const field of screen.querySelectorAll('select, input[list]')) {
+    if(field.dataset.choiceEnhanced)continue;
+    const list=field.tagName==='SELECT' ? field : document.getElementById(field.getAttribute('list'));
+    if(!list)continue;
+    field.dataset.choiceEnhanced='true';
+    const isSelect=field.tagName==='SELECT';
+    const options=Array.from(list.options).filter(o=>o.value);
+    const fieldKey=field.hasAttribute('data-smokescreen-replacement-target') ? 'targetPokemonId' : field.dataset.liveRefereeEffectField || field.dataset.arenaTrapCustomizationField || field.name || field.id;
+    const pokemonField=fieldKey==='targetPokemonId';
+    const heading=field.closest('label')?.querySelector('span')?.textContent || 'Choose an option';
+    const host=create('div','token-choice-picker'),tabs=create('div','token-choice-tabs'),grid=create('div','token-choice-grid');
+    host.dataset.choiceField=fieldKey;grid.tabIndex=0;grid.setAttribute('role','group');grid.setAttribute('aria-label',heading);
+    const summary=create('div','token-choice-summary');summary.setAttribute('aria-live','polite');
+    let visibleLimit = 48;
+    const search=searchBox(`Search ${pokemonField?'Pokémon':heading.toLowerCase()}…`,()=>{visibleLimit=48;draw();});
+    // Avoid nested buttons inside label elements; the original field stays in
+    // its label for the legacy event handlers, while the visible picker follows it.
+    const label=field.closest('label');(label || field).after(host);
+    if(isSelect){field.hidden=true;field.tabIndex=-1;}else{field.removeAttribute('list');field.placeholder='Type a name or choose below';}
+    host.append(tabs);if(isSelect)host.append(search);host.append(summary,grid);
+    const rows=options.map(option=>{
+      const pokemon=pokemonField ? findPokemonRecord(option.value) : null;
+      return {option,pokemon,owner:pokemon?.trainerId || '',label:pokemon ? (pokemon.nickname || pokemon.name) : (option.label || option.textContent || option.value)};
+    });
+    const choiceKind = field.closest('[data-arena-trap-customization-form]')?.querySelector('[data-arena-trap-customization-field="kind"]')?.value;
+    const detailKind = choiceKind === 'ability' || /abilit/i.test(fieldKey + heading) ? 'abilities'
+      : choiceKind === 'move' || /move/i.test(fieldKey + heading) ? 'moves' : '';
+    const catalog = detailKind ? teambuilderDataSource({requestLoad:false})[detailKind] || {} : {};
+    const displayName = row => {
+      if (!row.pokemon) return row.label;
+      const copies = rows.filter(r=>r.owner===row.owner && r.pokemon?.name===row.pokemon.name);
+      return row.label + (copies.length>1 ? ` · Copy ${copies.indexOf(row)+1}` : '');
+    };
+    const owners=state.players.filter(p=>rows.some(r=>r.owner===p.id));
+    const selectedRow=rows.find(r=>r.option.value===field.value);
+    let trainer=owners.some(p=>p.id===memory[fieldKey]) ? memory[fieldKey] : selectedRow?.owner || owners[0]?.id;
+    const choose=value=>{
+      field.value=value;
+      if(field.dataset.liveRefereeEffectField){
+        const draft=liveRefereeEffectDraftFor();draft[fieldKey]=value;
+        if(fieldKey==='selectedStatusId')draft.targetText=field.selectedOptions?.[0]?.dataset.speciesName || '';
+      }
+      if(!isSelect)field.dispatchEvent(new Event('input',{bubbles:true}));
+      field.dispatchEvent(new Event('change',{bubbles:true}));
+      if(host.isConnected && field.dataset.liveRefereeEffectField)renderLiveRefereePanel();
+      else if(host.isConnected)draw();
+    };
+    for(const player of owners){const tab=create('button','token-choice-tab',player.name);tab.type='button';tab.dataset.choiceTrainer=player.id;
+      tab.addEventListener('click',()=>{trainer=player.id;memory[fieldKey]=trainer;search.value='';if(field.value && rows.find(r=>r.option.value===field.value)?.owner!==trainer)choose('');draw();});tabs.append(tab);}
+    function draw(){
+      const query=(isSelect?search.value:field.value).trim().toLowerCase();
+      const matching=rows.filter(r=>(!owners.length || r.owner===trainer) && (!query || r.label.toLowerCase().includes(query)));
+      grid.replaceChildren();grid.classList.toggle('pokemon',pokemonField);
+      tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.choiceTrainer===trainer)));
+      const selected=rows.find(r=>r.option.value===field.value);
+      summary.replaceChildren();
+      summary.classList.toggle('has-selection',Boolean(selected));
+      summary.append(create('span','',selected ? `Selected: ${displayName(selected)}${selected.owner ? ' · '+livePlayerName(selected.owner) : ''}` : matching.length ? `${matching.length} available choice${matching.length===1?'':'s'}` : 'No matching choices'));
+      if(selected){const clear=create('button','token-choice-clear','Clear');clear.type='button';clear.disabled=field.disabled;clear.setAttribute('aria-label',`Clear ${heading.toLowerCase()} selection`);clear.addEventListener('click',()=>choose(''));summary.append(clear);}
+      for(const row of matching.slice(0,visibleLimit)) {
+        const button=create('button','token-choice-card');button.type='button';button.disabled=field.disabled || row.option.disabled || row.option.parentElement?.disabled;button.dataset.choiceValue=row.option.value;
+        button.setAttribute('aria-pressed',String(field.value===row.option.value));
+        if(row.pokemon){const sprite=create('span','token-choice-sprite');sprite.innerHTML=renderPokemonSpriteContent(row.pokemon);button.append(sprite);}
+        const text=create('span','token-choice-card-copy');text.append(create('strong','',row.label));
+        if(row.pokemon){const copies=rows.filter(r=>r.owner===row.owner && r.pokemon?.name===row.pokemon.name);const copy=copies.length>1?` · Copy ${copies.indexOf(row)+1}`:'';text.append(create('small','',`${pokemonSagaTier(pokemonCommittedSpecies(row.pokemon)) || 'Active Roster'}${copy}${row.option.disabled?' · Unavailable':''}`));}
+        const detail = catalog[teambuilderDataKey(row.option.value)];
+        if(detail){
+          const stats=detailKind==='moves' ? [detail.type,detail.category,detail.basePower ? `${detail.basePower} power` : '',typeof detail.accuracy==='number' ? `${detail.accuracy}% accuracy` : ''].filter(Boolean).join(' · ') : 'Ability';
+          text.append(create('small','token-choice-stats',stats));
+          if(detail.shortDesc || detail.desc)text.append(create('small','token-choice-description',detail.shortDesc || detail.desc));
+        }
+        button.append(text);button.addEventListener('click',()=>choose(row.option.value));grid.append(button);
+      }
+      if(matching.length>visibleLimit){const more=create('button','token-choice-more',`Show more · ${matching.length-visibleLimit} remaining`);more.type='button';more.addEventListener('click',()=>{visibleLimit+=48;draw();grid.querySelectorAll('[data-choice-value]')[visibleLimit-48]?.focus();});grid.append(more);}
+      if(!matching.length)grid.append(create('p','token-choice-empty','Try another search or Trainer.'));
+    }
+    if(!isSelect)field.addEventListener('input',()=>draw());
+    draw();
+  }
+  for(const roster of screen.querySelectorAll('.live-referee-wicked-grid, .live-referee-incinerate-grid')) {
+    const cards=Array.from(roster.children).filter(c=>c.matches('.live-referee-wicked-player, .live-referee-incinerate-player'));
+    if(!cards.length || roster.dataset.choiceEnhanced)continue;
+    roster.dataset.choiceEnhanced='true';roster.classList.add('token-choice-rosters');
+    const tabs=create('div','token-choice-tabs');roster.before(tabs);
+    let selected=Number(memory.roster || 0);if(selected>=cards.length)selected=0;
+    const multi=Boolean(roster.querySelector('input[type="checkbox"]')) || roster.classList.contains('live-referee-incinerate-grid');
+    if(multi)tabs.after(create('p','token-choice-summary','Selections stay selected when you switch Trainers.'));
+    cards.forEach((card,index)=>{
+      const name=card.querySelector('header strong')?.textContent || 'Trainer';
+      const button=create('button','token-choice-tab',name);button.type='button';tabs.append(button);
+      const targets=card.querySelector('.live-referee-wicked-targets, .live-referee-incinerate-list');
+      if(targets){targets.tabIndex=0;
+        if(!card.querySelector('input[type="search"]')){const search=searchBox(`Search ${name}’s Pokémon…`,value=>{for(const row of targets.children)row.hidden=!row.textContent.toLowerCase().includes(value.toLowerCase());});targets.before(search);}
+      }
+      button.addEventListener('click',()=>{
+        selected=index;memory.roster=index;
+        if(!multi)for(const other of cards.filter(c=>c!==card))for(const input of other.querySelectorAll('input:checked')){input.checked=false;input.dispatchEvent(new Event('change',{bubbles:true}));}
+        update();
+      });
+    });
+    function update(){cards.forEach((card,index)=>{card.hidden=index!==selected;const button=tabs.children[index];button.setAttribute('aria-pressed',String(index===selected));const count=card.querySelectorAll('input:checked').length;button.textContent=(card.querySelector('header strong')?.textContent || 'Trainer')+(multi && count ? ` · ${count} selected` : '');});}
+    roster.addEventListener('change',update);
+    update();
+  }
 }
 
 function liveClosestEventTarget(event, selector) {
@@ -32081,6 +31601,9 @@ function clampV2RouteEffectsPosition(x, y, panel = null) {
 function applyV2RouteEffectsPosition(panel = null) {
   const target = panel || document.querySelector("[data-v2-route-effects-window]");
   if (!target) return;
+  // Keep the floating controls outside the Route artwork's clipping masks,
+  // while retaining the board's delegated input/click handlers.
+  if (els.actionLocationBoard && target.parentElement !== els.actionLocationBoard) els.actionLocationBoard.appendChild(target);
   const uiState = v2RouteEffectsUiState();
   const hasSavedPosition = Number(uiState.routeEffectsX || 0) > 0 || Number(uiState.routeEffectsY || 0) > 0;
   if (!hasSavedPosition) {
@@ -32234,6 +31757,15 @@ function setLiveRefereePreference(group, value) {
 
 async function handleLiveTableClick(event) {
   if (!liveTableEventTarget(event)) return;
+  const qaSeat = liveClosestEventTarget(event,'[data-live-qa-seat]');
+  if (qaSeat) {
+    event.preventDefault();
+    const id = qaSeat.dataset.liveQaSeat || '';
+    if (!liveRefereeQaPlayers().length || (id && !liveRefereeQaPlayers().some(p=>p.id===id))) return;
+    liveRefereeQaSeat = id;
+    liveRefereeSetScreen('play');
+    return;
+  }
   const refereeReset = liveClosestEventTarget(event, "[data-live-referee-reset]");
   if (refereeReset) {
     event.preventDefault();
@@ -32344,6 +31876,10 @@ async function handleLiveTableClick(event) {
       alert("The Smokescreen wheel cannot be created for this response.");
       return;
     }
+    if (serverOwnsRefereeActivity(activity)) {
+      alert("The server has already recorded this wheel result. Refresh to retrieve it.");
+      return;
+    }
     const landed = players[Math.floor(Math.random() * players.length)];
     step.response.smokescreenWheelPlayerIds = players.map((player) => player.id);
     step.response.smokescreenWheelResultPlayerId = landed.id;
@@ -32360,6 +31896,12 @@ async function handleLiveTableClick(event) {
     const activity = liveActivityById(form?.dataset.smokescreenResolutionForm || "");
     const step = currentInteractionPromptStep(activity);
     if (!activity || step?.kind !== "response") return;
+    if (serverOwnsRefereeActivity(activity)) {
+      await runServerRefereeControl("resolve-response", activity, step.actorPlayerId, {
+        targetPokemonId: form?.querySelector("[data-smokescreen-replacement-target]")?.value || ""
+      });
+      return;
+    }
     step.response.smokescreenReplacementTargetId = form?.querySelector("[data-smokescreen-replacement-target]")?.value || "";
     const plan = smokescreenResponseResolutionPlan(activity, step);
     if (["systemFailure", "awaitingRequiredChoice"].includes(plan.result)) {
@@ -32519,6 +32061,9 @@ async function handleLiveTableClick(event) {
     if (form) recordLiveRefereeOtherResponseFromForm(form);
     return;
   }
+  const counterTrade = liveClosestEventTarget(event, '[data-live-trade-counter]');
+  if (counterTrade) { event.preventDefault(); liveTradeCounter={gameId:currentBackendGameId(),id:counterTrade.dataset.liveTradeCounter}; liveRefereeSetScreen('deal'); return; }
+  if (liveClosestEventTarget(event, '[data-live-trade-cancel]')) { event.preventDefault(); liveTradeCounter=null; liveRefereeSetScreen('play'); return; }
   const transactionSubmit = liveClosestEventTarget(event, "[data-live-transaction-submit]");
   if (transactionSubmit) {
     event.preventDefault();
@@ -32699,6 +32244,10 @@ function restoreStatusTokenActivationUndoData(undoData) {
 }
 
 async function useImmunityOnActivity(activityId, responderId = activePlayer().id) {
+  if (controlTokenEffects.playerHasEmbargo(state, responderId)) {
+    alert("Embargo prevents Token responses until Gym End.");
+    return;
+  }
   const activity = (state.interactionEvents || []).find((event) => event.id === activityId);
   if (!activity || activity.status !== "open") return;
   if (!playerCanRespondToActivity(activity, responderId)) {
@@ -32979,40 +32528,7 @@ function closeAddTokenModal() {
 }
 
 function normalizePokemonApiName(name) {
-  const specialCases = new Map([
-    ["mr mime", "mr-mime"],
-    ["mime jr", "mime-jr"],
-    ["type null", "type-null"],
-    ["nidoran f", "nidoran-f"],
-    ["nidoran female", "nidoran-f"],
-    ["nidoran♀", "nidoran-f"],
-    ["nidoranâ™€", "nidoran-f"],
-    ["nidoran m", "nidoran-m"],
-    ["nidoran male", "nidoran-m"],
-    ["nidoran♂", "nidoran-m"],
-    ["nidoranâ™‚", "nidoran-m"],
-    ["farfetchd", "farfetchd"],
-    ["farfetchâ€™d", "farfetchd"],
-    ["farfetch'd", "farfetchd"]
-  ]);
-  const cleaned = String(name || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .replace(/[.â€™']/g, "")
-    .replace(/:/g, "")
-    .replace(/♀/g, " f")
-    .replace(/♂/g, " m")
-    .replace(/â™€/g, " f")
-    .replace(/â™‚/g, " m")
-    .replace(/\s+/g, " ");
-  if (specialCases.has(cleaned)) return specialCases.get(cleaned);
-  return cleaned
-    .replace(/[^a-z0-9- ]+/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/(^-|-$)/g, "");
+  return window.SagaPokemonIdentity.normalizePokemonApiName(...arguments);
 }
 
 async function fetchPokemonSpriteUrl(name) {
@@ -33096,7 +32612,7 @@ function pokemonDisplayName(value) {
 }
 
 function pokemonRuleKey(name) {
-  return getPokemonIndexKey(name || "") || normalizePokemonApiName(name || "").toLowerCase();
+  return window.SagaPokemonIdentity.pokemonRuleKey(...arguments);
 }
 
 function pokemonGlobalRuleStatus(pokemon) {
@@ -33115,16 +32631,11 @@ function banlistActionToStatus(action) {
 }
 
 function ruleIsExpired(rule) {
-  if (!rule || !["Restricted", "Unbanned"].includes(rule.status) || !rule.durationGyms) return false;
-  return gymDistanceFromPlacement(rule.lastSeries, rule.lastGym, state.series, state.gym) >= Number(rule.durationGyms || 0);
+  return window.SagaTeamRuleContext.ruleIsExpired(state,rule,seriesNames);
 }
 
 function activeGlobalPokemonRule(name) {
-  const key = pokemonRuleKey(name);
-  const legacyKey = normalizePokemonApiName(name || "").toLowerCase();
-  const rule = state.globalPokemonRules?.[key] || (legacyKey !== key ? state.globalPokemonRules?.[legacyKey] : null);
-  if (!rule || rule.status === "Normal" || ruleIsExpired(rule)) return null;
-  return rule;
+  return window.SagaTeamRuleContext.globalRule(state,name,window.SagaPokemonIdentity,seriesNames);
 }
 
 function recordPokemonRuleChange(name, action, notes = "", options = {}) {
@@ -33230,10 +32741,23 @@ async function evolutionOptionsForPokemon(pokemon) {
   await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
   let options = localEvolutionOptions(pokemon.name);
   if (!options.length) options = await fetchEvolutionOptions(pokemon.name);
-  return options.filter((option) => pokemonEvolutionAllowedBySeriesLock(pokemon, option.label || option.name));
+  return options.filter((option) => pokemonEvolutionAllowedBySeriesLock(pokemon, option.label || option.name)
+    && !window.SagaTeamFormRules.evolutionCeilingReason(state,pokemon,pokemonSagaTier(option.label || option.name)));
 }
 
 async function addPokemonFromSheet() {
+  if (connectedUndoRoom()) {
+    if (siteGameOwnerMember(activeSiteGame() || {})?.userId !== siteShellState.authenticatedUserId) {
+      alert('Ask the host to make a manual roster correction. Normal Pokémon acquisition uses the Action destinations.');
+      return;
+    }
+    const species = prompt('Pokémon species for host roster correction');
+    if (!species?.trim()) return;
+    const reason = prompt('Reason for this roster correction');
+    if (!reason?.trim()) return;
+    await sendRosterCommand('repair-add', activePlayer().id, {species:species.trim(),reason:reason.trim()});
+    return;
+  }
   const player = activePlayer();
   const name = prompt("Pokemon name");
   if (!name?.trim()) return;
@@ -33276,7 +32800,7 @@ function findOwnedPokemon(player, name) {
 }
 
 function findPokemonRecord(pokemonId) {
-  return state.pokemonRecords.find((pokemon) => pokemon.id === pokemonId);
+  return window.SagaTeamRuleContext.findPokemon(state, pokemonId);
 }
 
 function logPokemonAction(pokemon, action, notes) {
@@ -33295,6 +32819,7 @@ function logPokemonAction(pokemon, action, notes) {
 }
 
 function closePokemonActionMenu() {
+  document.querySelectorAll("#sheetView .pokemon-row[data-detail-open]").forEach(row => row.removeAttribute("data-detail-open"));
   activePokemonActionId = null;
   objectActionDraft = null;
   els.pokemonActionMenu.classList.add("hidden");
@@ -33305,6 +32830,9 @@ function closePokemonActionMenu() {
 function openPokemonActionMenu(pokemonId, event) {
   const pokemon = findPokemonRecord(pokemonId);
   if (!pokemon) return;
+  document.querySelectorAll("#sheetView .pokemon-row").forEach(row => {
+    row.toggleAttribute("data-detail-open", row.dataset.pokemonId === pokemonId);
+  });
   activePokemonActionId = pokemonId;
   objectActionDraft = null;
   const moveLabel = pokemon.rosterType === "Legacy" ? "Move to Active" : "Move to Legacy";
@@ -33390,8 +32918,13 @@ function movePokemonRoster(pokemon) {
 
 function releasePokemon(pokemon) {
   if (!confirm(`Release ${pokemon.name}?`)) return;
+  if(connectedUndoRoom())return sendRosterCommand('release',pokemon.trainerId,{pokemonId:pokemon.id});
   pokemon.status = "Released";
   pokemon.rosterType = "Released";
+  pokemon.releasedSeries = state.series;
+  pokemon.releasedGym = Number(state.gym);
+  pokemon.releasedAt = new Date().toISOString();
+  pokemon.releaseReason = "Roster release";
   logPokemonAction(pokemon, "Released", "Released from roster");
   syncPlayerPokemonLists();
   saveState();
@@ -33417,6 +32950,10 @@ function tradePokemonPlaceholder(pokemon) {
 }
 
 async function evolvePokemonTo(pokemon, evolvedName) {
+  if (connectedUndoRoom()) {
+    if (await sendRosterCommand('evolve', pokemon.trainerId, {pokemonId:pokemon.id,targetSpecies:evolvedName})) closeEvolutionModal();
+    return;
+  }
   if (!pokemonEvolutionAllowedBySeriesLock(pokemon, evolvedName)) {
     const lock = activeSeriesEvolutionLock(pokemon);
     alert(`${pokemon.name} is locked to the ${lock?.speciesName || "selected"} evolution branch for the current Series.`);
@@ -33508,6 +33045,8 @@ function handlePokemonAction(action) {
 
 function saveState({ immediate = false, immediateBackend = false } = {}) {
   if (tokenScenarioSandboxActive()) return;
+  SagaTemporaryDelayedRewards.applyDue(state);
+  SagaVendingRules.applyDue(state);
   if (immediate) flushStoredStateSave(state);
   else queueStoredStateSave();
   const queued = queueBackendStateSave({ delay: immediateBackend ? 0 : 350 });
@@ -33649,10 +33188,7 @@ function inventoryTypeForShop(shopType, item = {}) {
 }
 
 function inventoryEntryIsTm(item = {}) {
-  if (String(item.type || "").toUpperCase() === "TM") return true;
-  if (/^tm-/i.test(String(item.catalogId || ""))) return true;
-  return /^tm-/i.test(String(item.id || ""))
-    && Boolean(teambuilderTmShopEntryForMove(item.moveName || item.name));
+  return teambuilderAccessContext().inventoryEntryIsTm(...arguments);
 }
 
 function normalizeTmInventoryEntry(item = {}) {
@@ -33929,6 +33465,7 @@ function generatePerkRollOffer(player, threshold) {
 }
 
 function awardPendingPerkRollsForPlayer(player) {
+  if (backendSync.enabled && !tokenScenarioSandboxActive()) return []; // Awarded atomically by the server save.
   if (!player) return [];
   if (!perkDefinitions().length) {
     addPerkSystemWarning("No perk definitions have been imported yet, so pending perk rolls were not created.");
@@ -33954,6 +33491,10 @@ function awardPendingPerkRollsForAllPlayers() {
 }
 
 function createManualPerkRollForPlayer(playerId) {
+  if (backendSync.enabled && !tokenScenarioSandboxActive()) {
+    void sendPerkCommand('manual', playerId);
+    return null;
+  }
   const player = state.players.find((entry) => entry.id === playerId) || activePlayer();
   if (!player) return null;
   const existingOffer = (state.perkSystem?.pendingRolls || [])
@@ -34113,7 +33654,7 @@ function focusPerkTestRollerOffer(rollId) {
 }
 
 function perkSlotUsage(playerId, tier) {
-  return activePerkAssignments(playerId).filter((assignment) => assignment.tier === normalizePerkTier(tier)).length;
+  return activePerkAssignments(playerId).filter((assignment) => !assignment.beyondSlots && assignment.tier === normalizePerkTier(tier)).length;
 }
 
 function removePlayerPerkName(player, perkName) {
@@ -34121,7 +33662,60 @@ function removePlayerPerkName(player, perkName) {
   player.perks = (player.perks || []).filter((perk) => String(typeof perk === "string" ? perk : perk?.name || "").toLowerCase() !== lower);
 }
 
+let perkCommandBusy = false, pendingPerkCommand = null;
+async function sendPerkCommand(command, playerId, selection = {}) {
+  if (perkCommandBusy) return;
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  const fingerprint = JSON.stringify([gameId, userId, epoch, command, playerId, selection]);
+  perkCommandBusy = true;
+  try {
+    if (pendingPerkCommand?.fingerprint !== fingerprint) {
+      await ensureBackendStateSavedBeforeAuthoritativeMutation();
+      if (!current()) return;
+      pendingPerkCommand = { fingerprint, body: { command, playerId, ...selection, requestId: crypto.randomUUID(), expectedVersion: backendSync.version, clientId: backendSync.clientId } };
+    }
+    const response = await backendFetch('/api/games/' + encodeURIComponent(gameId) + '/perk', { method: 'POST', body: JSON.stringify(pendingPerkCommand.body) });
+    const result = await response.json();
+    if (!current()) return;
+    if (!response.ok) {
+      pendingPerkCommand = null;
+      if (response.status === 409) await loadBackendState();
+      throw Error(result.error || 'Unable to resolve this Perk offer.');
+    }
+    pendingPerkCommand = null;
+    await loadBackendState();
+    if (current()) {
+      render(); renderPerkTestRoller();
+      if (result.outcome === 'refreshed') alert('This offer changed because a Perk became unavailable. Please choose again.');
+    }
+  } catch (error) { if (current()) alert(error.message || 'Unable to choose the Perk. Retry the same selection.'); }
+  finally { perkCommandBusy = false; }
+}
+async function chooseServerPerk(rollId, perkId) {
+  const roll = state.perkSystem?.pendingRolls?.find(r => r.rollId === rollId);
+  const choice = roll?.choices?.find(c => c.perkId === perkId);
+  if (!choice || roll.claimed || perkCommandBusy) return;
+  const tier = normalizePerkTier(choice.tier);
+  const replaceable = activePerkAssignments(roll.playerId).filter(a => !a.beyondSlots && normalizePerkTier(a.tier) === tier && window.SagaPerkRuntime.activeAssignment(state, a));
+  for (const d of perkDefinitions().filter(d => d.tier === tier)) {
+    if (window.SagaPerkRuntime.sources(state, roll.playerId, d.name).some(s => s.legacy)) replaceable.push({ id: `legacy-perk:${roll.playerId}:${d.id}`, perkName: d.name });
+  }
+  let replacementId = '';
+  if (replaceable.length >= PERK_TIER_META[tier].slots) {
+    const answer = prompt(`${perkTierShortLabel(tier)} slots are full. Choose the number of the Perk to replace:\n${replaceable.map((a, i) => `${i + 1}. ${a.perkName}`).join('\n')}`);
+    const selected = replaceable[Number(answer) - 1];
+    if (!selected) return;
+    replacementId = selected.id;
+  }
+  await sendPerkCommand('claim', roll.playerId, { rollId, perkId, replacementId });
+}
+
 function choosePerkRoll(rollId, perkId) {
+  if (backendSync.enabled && !tokenScenarioSandboxActive()) {
+    void chooseServerPerk(rollId, perkId);
+    return;
+  }
   const roll = (state.perkSystem?.pendingRolls || []).find((entry) => entry.rollId === rollId);
   const player = state.players.find((entry) => entry.id === roll?.playerId);
   const choice = roll?.choices?.find((entry) => entry.perkId === perkId);
@@ -34137,7 +33731,7 @@ function choosePerkRoll(rollId, perkId) {
   const tier = normalizePerkTier(choice.tier);
   const limit = PERK_TIER_META[tier].slots;
   if (perkSlotUsage(player.id, tier) >= limit) {
-    const replaceable = activePerkAssignments(player.id).filter((assignment) => assignment.tier === tier);
+    const replaceable = activePerkAssignments(player.id).filter((assignment) => !assignment.beyondSlots && assignment.tier === tier);
     const promptText = replaceable.map((assignment, index) => `${index + 1}. ${assignment.perkName}`).join("\n");
     const answer = prompt(`${perkTierShortLabel(tier)} perk slots are full. Enter the number of the perk to replace, or cancel to skip choosing now:\n${promptText}`);
     const index = Number(answer) - 1;
@@ -34181,6 +33775,11 @@ function choosePerkRoll(rollId, perkId) {
 }
 
 function skipPerkRoll(rollId) {
+  if (backendSync.enabled && !tokenScenarioSandboxActive()) {
+    const pending = state.perkSystem?.pendingRolls?.find(r => r.rollId === rollId);
+    if (pending) void sendPerkCommand('decline', pending.playerId, { rollId });
+    return;
+  }
   const roll = (state.perkSystem?.pendingRolls || []).find((entry) => entry.rollId === rollId);
   if (!roll || roll.claimed) return;
   const player = state.players.find((entry) => entry.id === roll.playerId);
@@ -34526,8 +34125,7 @@ function ensureActionSeriesTracker(series = state.series, playerId = activePlaye
 
 function actionVisitsForPlayer(playerId = activePlayer().id, series = state.series, gym = state.gym) {
   const gymState = ensureActionPhaseGymState(series, gym);
-  gymState.playerVisits[playerId] ||= [];
-  return gymState.playerVisits[playerId];
+  return gymState.playerVisits[playerId] || [];
 }
 
 function isActiveActionVisit(visit) {
@@ -34550,12 +34148,11 @@ function activeActionVisitsForPlayer(playerId = activePlayer().id, series = stat
 }
 
 function actionUsedByPlayer(playerId = activePlayer().id, series = state.series, gym = state.gym) {
-  return activeActionVisitsForPlayer(playerId, series, gym)
-    .reduce((total, visit) => total + Number(visit.actionCost || 1), 0);
+  return provisionalDeclarationRuntime.actionUsed(ensureActionPhaseGymState(series, gym), playerId, state);
 }
 
 function actionRemainingForPlayer(playerId = activePlayer().id, series = state.series, gym = state.gym) {
-  return Math.max(0, actionPhaseRules.actionsPerPlayer - actionUsedByPlayer(playerId, series, gym));
+  return Math.max(0, provisionalDeclarationRuntime.actionAllowance(state, playerId, series, gym, actionPhaseRules.actionsPerPlayer) - actionUsedByPlayer(playerId, series, gym));
 }
 
 function currentActionOperation(series = state.series, gym = state.gym) {
@@ -34610,7 +34207,8 @@ function beginActionOperation(visit) {
 
 function commitActionVisit(visit) {
   if (!visit?.id) return null;
-  const visits = actionVisitsForPlayer(visit.playerId, visit.series || state.series, visit.gym || state.gym);
+  const gymState = ensureActionPhaseGymState(visit.series || state.series, visit.gym || state.gym);
+  const visits = gymState.playerVisits[visit.playerId] ||= [];
   if (!visits.some((entry) => entry.id === visit.id)) visits.push(visit);
   beginActionOperation(visit);
   return visit;
@@ -34628,6 +34226,7 @@ function linkActionOperation(visitId, { featureType = "", featureSessionId = "",
 function linkedActionOperationSession(operation) {
   if (!operation?.linkedFeatureSessionId) return null;
   const collections = {
+    "action-service": state.actionServiceSessions,
     wheel: state.wheelSessions,
     "silph-co": state.silphCoSessions,
     "bulletin-board": state.bulletinBoardSessions,
@@ -34660,6 +34259,7 @@ function actionOperationBlockReason(operation) {
   const session = linkedActionOperationSession(operation);
   if (!session) return "";
   const status = String(session.status || "").toLowerCase();
+  if (operation.linkedFeatureType === "action-service") return modernActionFinishBlockReason(session) || (session.actionOperationReady ? "" : "The location visit is still open.");
   if (operation.linkedFeatureType === "bulletin-board") return session.confirmed ? "" : "The required quest confirmation is still open.";
   if (["breeder", "game-corner", "pokemon-center", "graveyard", "pc", "department-store"].includes(operation.linkedFeatureType)) {
     return session.actionOperationReady ? "" : "The location visit is still open.";
@@ -34723,18 +34323,24 @@ async function finishCurrentActionOperation() {
     if (!operation) return;
   }
   const session = linkedActionOperationSession(operation);
-  if (session && ["breeder", "game-corner", "pokemon-center", "graveyard", "pc", "department-store"].includes(operation.linkedFeatureType)) {
+  const previousSession = session ? structuredClone(session) : null;
+  if (operation.linkedFeatureType === "action-service" && modernActionFinishBlockReason(session)) return alert(modernActionFinishBlockReason(session));
+  if (session && ["breeder", "game-corner", "pokemon-center", "graveyard", "pc", "department-store", "action-service"].includes(operation.linkedFeatureType)) {
     session.actionOperationReady = true;
     session.actionOperationFinishedAt = new Date().toISOString();
     session.status = "completed";
     session.completedAt ||= session.actionOperationFinishedAt;
+    if (session.locationId === "battle-tent") { session.expiredTrainingCredit = session.trainingCredit || 0; session.trainingCredit = 0; }
+    if (session.locationId === "gamecorner" && session.houseCredit !== undefined) { session.expiredHouseCredit = session.houseCredit; session.houseCredit = 0; }
   }
   const blocker = actionOperationBlockReason(operation);
   if (blocker) {
+    if (session && previousSession) { Object.keys(session).forEach((key) => delete session[key]); Object.assign(session, previousSession); }
     alert(blocker);
     return;
   }
   if (backendSync.enabled && backendSync.hydrated) {
+    if (session && previousSession) { Object.keys(session).forEach((key) => delete session[key]); Object.assign(session, previousSession); }
     try {
       const gymState = ensureActionPhaseGymState();
       const commit = gymState.destinationCommit;
@@ -34749,7 +34355,17 @@ async function finishCurrentActionOperation() {
       });
       const payload = await readAuthoritativeTimingResponse(response);
       if (!applyAuthoritativeTimingPayload(payload, { renderAfter: true, hydrateDeclaration: false })) {
+        const currentGym = ensureActionPhaseGymState();
+        const currentOperation = currentGym.actionOperations.find((entry) => entry.id === payload.operation?.id);
+        if (currentOperation) Object.assign(currentOperation, payload.operation);
+        if (currentGym.destinationCommit?.id === payload.commit?.id) Object.assign(currentGym.destinationCommit, payload.commit);
+        const currentSession = linkedActionOperationSession(currentOperation);
+        if (currentSession && payload.linkedSession?.id === currentSession.id) Object.assign(currentSession, payload.linkedSession);
+        if (currentGym.activeActionOperationId === payload.operation?.id && payload.operation.status === "completed") currentGym.activeActionOperationId = "";
+        const visit = actionVisitById(payload.operation.visitId, payload.operation.playerId);
+        if (visit) visit.actionOperationStatus = payload.operation.status;
         backendSync.lastSavedAt = payload.updatedAt || backendSync.lastSavedAt || "";
+        writeStoredState(state);
         setBackendSaveStatus("saved");
         render();
       }
@@ -34767,7 +34383,8 @@ async function finishCurrentActionOperation() {
 function actionTurnInfo(series = state.series, gym = state.gym) {
   const orderIds = actionPhaseTurnOrderPlayerIds(series, gym);
   const totalActionUnits = orderIds.reduce((total, playerId) => total + actionUsedByPlayer(playerId, series, gym), 0);
-  const operation = currentActionOperation(series, gym);
+  const pendingRoute = provisionalDeclarationRuntime.currentRouteActions(state, series, gym).find((action) => action.settlementStatus !== "settled");
+  const operation = currentActionOperation(series, gym) || (pendingRoute ? { playerId: pendingRoute.playerId, locationName: "Route", locationId: "routes" } : null);
   if (operation && orderIds.includes(operation.playerId)) {
     return {
       orderIds,
@@ -34817,6 +34434,9 @@ function actionLocationById(locationId) {
 
 function actionLocationCanConfirm(location, playerId = activePlayer().id, actionCost = Number(location?.actionCost || 1)) {
   if (!location) return { ok: false, reason: "Choose a location first." };
+  if(SagaVendingRules.locationBlocked(state,playerId,location.id))return {ok:false,reason:location.name+' is unavailable this Gym after Malfunctioning Upgrade.'};
+  const pendingRoute = provisionalDeclarationRuntime.currentRouteActions(state).find((action) => action.settlementStatus !== "settled");
+  if (pendingRoute) return { ok: false, reason: "Finish the current Route encounter before choosing another destination." };
   if (currentPhase() !== "action") {
     return { ok: false, reason: `Current phase is ${phaseLabels[currentPhase()]}. Action visits are normally made during Action Phase.` };
   }
@@ -34825,7 +34445,7 @@ function actionLocationCanConfirm(location, playerId = activePlayer().id, action
     const declarer = state.players.find((player) => player.id === provisional.payload?.declaringPlayerId);
     return {
       ok: false,
-      reason: `${declarer?.name || "A player"} is completing a ${provisional.payload?.effectName || "Control effect"} declaration. Withdraw or confirm it before choosing a destination.`
+      reason: `${declarer?.name || "A player"} is completing a ${provisional.payload?.effectName || "Control effect"} declaration. ${provisional.payload?.tauntParentId ? "Complete the required Token use" : "Withdraw or confirm it"} before choosing a destination.`
     };
   }
   const acceptedDestination = provisionalDeclarationRuntime.activeDestinationCommit(ensureActionPhaseGymState());
@@ -34841,7 +34461,7 @@ function actionLocationCanConfirm(location, playerId = activePlayer().id, action
     const currentTurnPlayer = state.players.find((player) => player.id === turn.currentPlayerId);
     return { ok: false, reason: `It is ${currentTurnPlayer?.name || "another trainer"}'s Action Phase turn.` };
   }
-  if (actionRemainingForPlayer(playerId) < Number(actionCost || 1)) {
+  if (actionRemainingForPlayer(playerId) < Number(actionCost ?? 1)) {
     return { ok: false, reason: "No actions remaining for this trainer." };
   }
   if (location.visitLimit?.scope === "exploration-phase") {
@@ -35133,6 +34753,7 @@ function applyWheelReward(player, wheel, outcome, rollId, session, visit) {
 }
 
 function completeTrainerClassWheelSpin(session, outcome) {
+  if(backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()) { alert('This legacy Class wheel requires recovery. Use the Live Referee for Rebrand.'); return false; }
   if (!session || !["pending", "review"].includes(session.status) || session.wheelId !== "trainerClassWheel") return false;
   const wheel = wheelDefinitionById("trainerClassWheel");
   const player = state.players.find((candidate) => candidate.id === session.playerId) || activePlayer();
@@ -35550,7 +35171,7 @@ function closeWheelPanel() {
 }
 
 function actionStatusLabel(playerId) {
-  return `${actionUsedByPlayer(playerId)}/${actionPhaseRules.actionsPerPlayer}`;
+  return `${actionUsedByPlayer(playerId)}/${provisionalDeclarationRuntime.actionAllowance(state, playerId)}`;
 }
 
 function actionLocationIcon(location) {
@@ -35609,43 +35230,18 @@ function statusExpiresAt(durationGyms) {
 }
 
 function remainingStatusGyms(status) {
+  if (status?.type === "substitute-attached") return null;
   if (!status?.durationGyms) return null;
   const elapsed = gymDistanceFromPlacement(status.series, status.gym, state.series, state.gym);
   return Math.max(0, Number(status.durationGyms || 0) - elapsed);
 }
 
 function activeLingeringStatuses(filter = {}) {
-  return (state.lingeringStatuses || []).filter((status) => {
-    if (status.status !== "active") return false;
-    if (controlTokenEffects?.statusIsActive) {
-      if (!controlTokenEffects.statusIsActive(status, controlTokenEffectOptions())) return false;
-    } else if (status.durationGyms && remainingStatusGyms(status) <= 0) return false;
-    const phaseScope = status.payload?.phaseScope;
-    if (phaseScope && ((phaseScope.series && phaseScope.series !== state.series)
-      || (phaseScope.gym && Number(phaseScope.gym) !== Number(state.gym))
-      || (phaseScope.phase && phaseScope.phase !== currentPhase()))) return false;
-    if (filter.playerId && status.targetPlayerId !== filter.playerId && status.actorPlayerId !== filter.playerId) return false;
-    if (filter.targetPlayerId && status.targetPlayerId !== filter.targetPlayerId) return false;
-    if (filter.pokemonId && status.targetPokemonId !== filter.pokemonId) return false;
-    if (filter.pokemonNameKey && (status.targetPokemonNameKey || pokemonRuleKey(status.targetPokemonName)) !== filter.pokemonNameKey) return false;
-    if (filter.type && status.type !== filter.type) return false;
-    if (filter.isCurse !== undefined && Boolean(status.isCurse) !== Boolean(filter.isCurse)) return false;
-    return true;
-  });
+  return window.SagaTeamRuleContext.activeStatuses(state, filter, controlTokenEffects, controlTokenEffectOptions());
 }
 
 function pokemonLingeringStatuses(pokemonId) {
-  const pokemon = (state.pokemonRecords || []).find((record) => record.id === pokemonId);
-  if (!pokemon) return [];
-  if (controlTokenEffects?.statusAffectsPokemon) {
-    return activeLingeringStatuses().filter((status) => (
-      controlTokenEffects.statusAffectsPokemon(status, pokemon, controlTokenEffectOptions())
-    ));
-  }
-  const excluded = (status) => (status.excludedRosterInstanceIds || status.payload?.excludedRosterInstanceIds || []).includes(pokemonId);
-  const idStatuses = activeLingeringStatuses({ pokemonId }).filter((status) => !excluded(status));
-  const nameStatuses = activeLingeringStatuses({ pokemonNameKey: pokemonRuleKey(pokemon.name) }).filter((status) => !excluded(status));
-  return [...new Map([...idStatuses, ...nameStatuses].map((status) => [status.id, status])).values()];
+  return window.SagaTeamRuleContext.pokemonStatuses(state, pokemonId, controlTokenEffects, controlTokenEffectOptions());
 }
 
 function playerLingeringStatuses(playerId) {
@@ -35687,6 +35283,7 @@ function statusDisplayLabel(status) {
     "curse-toxic-orb": "Curse: Toxic Orb",
     "curse-flame-orb": "Curse: Flame Orb",
     "curse-knock-off": status.payload?.targetItemOrMoveName ? `Curse: Knock Off ${status.payload.targetItemOrMoveName}` : "Curse: Knock Off",
+    "curse-inverse-candy": "Inverse Candy",
     "curse-imprison": "Curse: Imprisoned",
     "curse-devolve": "Devolved",
     "curse-foresight": "Foresight Marked"
@@ -35700,6 +35297,9 @@ function statusDisplayLabel(status) {
 
 function expireLingeringStatuses() {
   const options = controlTokenEffectOptions();
+  if (backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()) {
+    options.canExpireStatus = status => !window.rivalSagaRefereeLifecycle?.managedStatus(status);
+  }
   const expired = controlTokenEffects?.expireAtPhaseBoundary
     ? controlTokenEffects.expireAtPhaseBoundary(state, options)
     : [];
@@ -35721,6 +35321,8 @@ function expireLingeringStatuses() {
     });
   }
   Object.values(state.globalPokemonRules || {}).forEach((rule) => {
+    if (backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()
+      && window.rivalSagaRefereeLifecycle?.managedStatus({ id: rule.sourceStatusId })) return;
     if (["Restricted", "Unbanned"].includes(rule.status) && ruleIsExpired(rule)) {
       const previousStatus = rule.status;
       rule.status = "Normal";
@@ -35749,7 +35351,9 @@ function expireLingeringStatuses() {
 
 function expireTokenInventoryRuntimeRecords() {
   if (!tokenInventoryRuntime?.expireInventory) return { removedTemporaryCopies: [], completedCooldowns: [] };
-  const result = tokenInventoryRuntime.expireInventory(state.players || [], tokenInventoryRuntimeContext());
+  const managed = backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()
+    ? window.rivalSagaRefereeLifecycle?.managedInventoryIds(state) || new Set() : new Set();
+  const result = tokenInventoryRuntime.expireInventory(state.players || [], tokenInventoryRuntimeContext(), { canExpireItem: item => !managed.has(item.id) });
   (result.removedTemporaryCopies || []).forEach(({ playerId, item }) => {
     const player = state.players.find((entry) => entry.id === playerId);
     addLogEntry({
@@ -35774,7 +35378,7 @@ function expireTokenInventoryRuntimeRecords() {
       player: player?.name || "Token Inventory",
       item: `${itemName} completed its Counterspell cooldown and is usable again.`,
       title: "Counterspell cooldown completed",
-      summary: `Exact Token inventory ID: ${itemId}`,
+      summary: "The restored Token is available again.",
       type: "token-cooldown-completed",
       categories: ["tokens", "inventory"],
       tags: ["counterspell", "cooldown", "phase-anchor"],
@@ -35804,6 +35408,10 @@ function statusTokenTargetLimit(definition) {
 
 function inventoryItemMatchesTokenDefinition(item, definition, tokenName = "") {
   if (!itemIsTokenLike(item)) return false;
+  const contract = globalThis.rivalSagaTokenEffectContract;
+  const ownedDefinition = contract?.inventoryDefinitionFor(item);
+  const requestedDefinition = contract?.definitionFor(definition?.id || tokenName);
+  if (ownedDefinition && requestedDefinition) return ownedDefinition.id === requestedDefinition.id;
   const candidateKeys = new Set([
     item.id,
     item.name,
@@ -35812,6 +35420,9 @@ function inventoryItemMatchesTokenDefinition(item, definition, tokenName = "") {
   const targetKeys = new Set([
     tokenName,
     displayInventoryTokenName(tokenName),
+    definition?.id,
+    definition?.name,
+    ...(definition?.aliases || []),
     ...(definition?.names || []),
     definition ? tokenDefinitionId(utilityTokenDefinitions, definition) : ""
   ].map(slugify).filter(Boolean));
@@ -35819,6 +35430,7 @@ function inventoryItemMatchesTokenDefinition(item, definition, tokenName = "") {
 }
 
 function findInventoryTokenIndex(player, tokenName, definition = null, preferredTokenId = "") {
+  if(controlTokenEffects.protectionTokenUseReason(state,player?.id,tokenContractDefinitionByName(tokenName)||definition))return -1;
   const inventory = player?.inventory || [];
   if (preferredTokenId) {
     const exactIndex = inventory.findIndex((item) => item.id === preferredTokenId);
@@ -35873,7 +35485,9 @@ function addTokenConsumptionRecord({ player, token, tokenName, metadata = tokenE
 }
 
 function consumeTokenForEffect({ player, tokenName, metadata = tokenEffectMetadataByName(tokenName), linkedEventId = "", linkedResponseId = "", promptId = "", preferredTokenId = "", source = "live-referee-token" }) {
+  if (legacyRefereeMutationBlocked(tokenName)) return null;
   if (!player) return null;
+  if (controlTokenEffects.playerHasEmbargo(state, player.id)) return null;
   const consumedToken = consumeInventoryToken(player, tokenName, metadata?.definition || null, preferredTokenId);
   if (!consumedToken) return null;
   const consumption = addTokenConsumptionRecord({
@@ -36117,20 +35731,21 @@ function activePokemonCenterSession(playerId = activePlayer().id) {
 }
 
 function pokemonCenterRestorationCost(pokemon) {
-  const tier = normalizeGameCornerTierId(pokemon?.acquisitionTier || getPokemonFamilyAcquisitionTier(pokemon?.name || "") || getPokemonAcquisitionTier(pokemon?.name || ""));
-  const costs = {
-    safari: 1000,
-    poke: 2000,
-    great: 3000,
-    ultra: 4000,
-    master: 5000
-  };
+  const tier = pokemonConsolidatedBattleTier(pokemon);
+  const costs = { safari: 1000, poke: 2000, great: 3000, ultra: 4000, master: 5000 };
   return { tier, cost: costs[tier] || 0 };
 }
 
-function pokemonCenterDiscountedCost(session, cost) {
-  const discount = session?.carePackageDiscountAvailable && !session?.carePackageDiscountUsed ? 1000 : 0;
-  return { discount, finalCost: Math.max(0, Number(cost || 0) - discount) };
+function pokemonCenterRestorationEligible(pokemon, playerId = activePlayer().id) {
+  if (!pokemon || pokemon.trainerId !== playerId || !["Released"].includes(pokemon.status) && pokemon.rosterType !== "Released") return false;
+  if (pokemon.unrecoverable || pokemon.releaseReason === "Graveyard" || (state.graveyardSessions || []).some((session) => session.status !== "undone" && session.releasedPokemonIds?.includes(pokemon.id))) return false;
+  if (!pokemon.releasedSeries || !Number.isFinite(Number(pokemon.releasedGym))) return false;
+  const distance = gymDistanceFromPlacement(pokemon.releasedSeries, pokemon.releasedGym);
+  return distance >= 0 && distance <= 1;
+}
+
+function pokemonCenterDiscountedCost(session, cost, restoration = false) {
+  return SagaVendingRules.centerQuote(session, Math.max(0, Number(cost || 0)), restoration);
 }
 
 function playerStatusTargets(player, pattern, statusType) {
@@ -36142,6 +35757,7 @@ function playerStatusTargets(player, pattern, statusType) {
     .forEach((pokemon) => pokemonLingeringStatuses(pokemon.id).forEach((status) => statusMap.set(status.id, status)));
   statusMap.forEach((status) => {
     if (statusType === "curse" && !status.isCurse) return;
+    if(statusType==="curse"){const retained=controlTokenEffects.curseRemovalRetainedIds(state,status),owned=(state.pokemonRecords||[]).filter(p=>p.trainerId===player.id&&!["Released","Removed"].includes(p.status)&&controlTokenEffects.statusAffectsPokemon(status,p,controlTokenEffectOptions()));if(retained.length&&owned.every(p=>retained.includes(p.id)))return;}
     if (statusType === "restrict" && status.type !== "restrict") return;
     const pokemon = status.targetPokemonId
       ? (state.pokemonRecords || []).find((record) => record.id === status.targetPokemonId)
@@ -36164,6 +35780,7 @@ function playerStatusTargets(player, pattern, statusType) {
   (state.pokemonRecords || [])
     .filter((pokemon) => pokemon.trainerId === player.id && !["Released", "Removed"].includes(pokemon.status))
     .forEach((pokemon) => {
+      if(statusType==="curse"&&controlTokenEffects.riskContractActive(state,"devil-s-contract",pokemon.id))return;
       const globalRuleStatus = currentPokemonRuleStatusByName(pokemon.name);
       if (statusType === "restrict" && globalRuleStatus === "Restricted") {
         targets.push({
@@ -36284,11 +35901,13 @@ function actionSystemSnapshot(playerId = activePlayer().id) {
     previousPlayerInventories: Object.fromEntries((state.players || []).map((entry) => [entry.id, structuredClone(entry.inventory || [])])),
     previousPokemonRecords: structuredClone(state.pokemonRecords || []),
     previousPlayerNotifications: structuredClone(state.playerNotifications || []),
+    previousLingeringStatuses: structuredClone(state.lingeringStatuses || []),
     previousGraveyardSessions: structuredClone(state.graveyardSessions || []),
     previousDepartmentStoreVisits: structuredClone(state.departmentStoreVisits || []),
     previousPcSessions: structuredClone(state.pcSessions || []),
     previousRangerBaseSessions: structuredClone(state.rangerBaseSessions || []),
     previousPokemonCenterSessions: structuredClone(state.pokemonCenterSessions || []),
+    previousActionServiceSessions: structuredClone(state.actionServiceSessions || []),
     previousGlobalPokemonRules: structuredClone(state.globalPokemonRules || {}),
     previousBanlistHistory: structuredClone(state.banlistHistory || []),
     previousActionSeriesTrackers: structuredClone(state.actionPhaseState?.seriesTrackers || {}),
@@ -36337,9 +35956,7 @@ function playerLegacyTokens(player) {
 }
 
 function tokenDisplayValue(token) {
-  if (Number(token?.tokenValue || 0)) return Number(token.tokenValue);
-  const normalized = String(token?.name || token?.id || "").toLowerCase().replace(/poké/g, "poke").replace(/[^a-z0-9]+/g, " ").trim();
-  return tokenValueFallbacks[normalized] || 1500;
+  return SagaTokenValue.listedValue(token, defaultTokenShopData);
 }
 
 function pokemonReleaseValue(pokemon) {
@@ -36348,9 +35965,7 @@ function pokemonReleaseValue(pokemon) {
 }
 
 function activeRosterForPlayer(playerId) {
-  return (state.pokemonRecords || []).filter((pokemon) => pokemon.trainerId === playerId
-    && !["Released", "Removed"].includes(pokemon.status)
-    && (pokemon.rosterType || "Active") === "Active");
+  return sortPokemonLikePlayerSheet(window.SagaTeamRuleContext.activeRoster(state, playerId));
 }
 
 function legacyRosterForPlayer(playerId) {
@@ -36410,92 +36025,57 @@ function teambuilderDataSource({ requestLoad = true } = {}) {
 }
 
 function teambuilderDataKey(value) {
-  return slugify(String(value || "").replace(/\bGalarian\b/gi, "Galar").replace(/\bAlolan\b/gi, "Alola"));
+  return window.SagaPokemonIdentity.teambuilderDataKey(...arguments);
 }
 
 function teambuilderPokemonKey(pokemonOrName) {
-  const rawName = typeof pokemonOrName === "string" ? pokemonOrName : pokemonOrName?.name;
-  return teambuilderDataKey(getPokemonIndexKey(rawName || "") || rawName || "");
+  return teambuilderAccessContext().teambuilderPokemonKey(...arguments);
+}
+
+function teambuilderAccessContext() {
+  if (!teambuilderAccessContextCache) teambuilderAccessContextCache = window.SagaTeamAccessContext.create({
+    formatAbilityPool:globalThis.rivalSagaSilphCoAbilityPool||[],customizationLegality:controlTokenEffects.customizationLegality,
+    getState:() => state, getData:teambuilderDataSource, identity:window.SagaPokemonIdentity,
+    classification:globalThis.rivalSagaMoveClassification || {}, tmShopData,
+    ruleContext:teambuilderRuleContextForPokemon, grantIsActive:teambuilderMoveAccessGrantIsActive,
+    accessRules:window.SagaTeamAccessRules, committedSpecies:pokemonCommittedSpecies
+  });
+  return teambuilderAccessContextCache;
 }
 
 function normalizeBuildMoveName(move) {
-  return String(typeof move === "string" ? move : move?.name || "").trim();
+  return teambuilderAccessContext().normalizeBuildMoveName(...arguments);
 }
 
 function normalizeTeraType(value) {
-  const raw = String(value || "").trim();
-  if (!raw) return "";
-  const cleaned = raw
-    .replace(/\s+tera\s+type$/i, "")
-    .replace(/^tera\s+/i, "")
-    .trim();
-  const key = teambuilderDataKey(cleaned);
-  return shopChoicePokemonTypes.find((type) => teambuilderDataKey(type) === key) || "";
+  return window.SagaTeamPermissionRules.normalizeType(value, shopChoicePokemonTypes, teambuilderDataKey);
+}
+
+function teambuilderPermissionRuntime() {
+  if (!teambuilderPermissionRuntimeCache) teambuilderPermissionRuntimeCache = window.SagaTeamPermissionRules.create({
+    getState: () => state, teambuilderDataKey, normalizeTeraType, actionPokemonHasTeraCrown, teambuilderPokemonForSlot, battlePayoutCompleteForState, staticShopChoiceDefinitionByName, slugify, shopChoicePokemonTypes, battleItemShopData
+  });
+  return teambuilderPermissionRuntimeCache;
 }
 
 function playerHasTeraSpecialistAccess(player) {
-  return teambuilderDataKey(player?.trainerClass || "") === "tera-specialist";
+  return teambuilderPermissionRuntime().playerHasTeraSpecialistAccess(...arguments);
 }
 
 function playerOwnedTeraTypeInfo(player) {
-  const types = new Set();
-  let genericCount = 0;
-  (player?.inventory || []).forEach((item) => {
-    const explicitType = normalizeTeraType(item.teraType);
-    const namedType = normalizeTeraType(item.name);
-    const parentName = String(item.parentShopItemName || item.sourceItemName || "").trim();
-    if (explicitType || namedType) {
-      types.add(explicitType || namedType);
-      return;
-    }
-    if (
-      teambuilderDataKey(item.name) === "one-tera-type"
-      || teambuilderDataKey(item.catalogId) === "one-tera-type"
-      || teambuilderDataKey(parentName) === "one-tera-type"
-    ) {
-      genericCount += 1;
-    }
-  });
-  return { types, genericCount };
+  return teambuilderPermissionRuntime().playerOwnedTeraTypeInfo(...arguments);
 }
 
 function playerDirectTeraTypeAccess(player, teraType) {
-  const normalizedType = normalizeTeraType(teraType);
-  if (!normalizedType) return { ok: true, status: "none", label: "No Tera Type" };
-  const owned = playerOwnedTeraTypeInfo(player);
-  if (owned.types.has(normalizedType)) return { ok: true, status: "owned", label: "Owned" };
-  if (owned.genericCount > 0) return { ok: true, status: "generic", label: "One Tera Type voucher" };
-  return { ok: false, status: "missing", label: "Not owned" };
+  return teambuilderPermissionRuntime().playerDirectTeraTypeAccess(...arguments);
 }
 
 function teambuilderSlotTeraAccess(player, slot, build) {
-  const normalizedType = normalizeTeraType(slot?.teraType);
-  const directAccess = playerDirectTeraTypeAccess(player, normalizedType);
-  if (!normalizedType || directAccess.ok) return { ...directAccess, type: normalizedType };
-  if (!playerHasTeraSpecialistAccess(player)) return { ...directAccess, type: normalizedType };
-  const classCoveredSlot = (build?.slots || []).find((candidate) => {
-    const candidateType = normalizeTeraType(candidate?.teraType);
-    return candidateType && !playerDirectTeraTypeAccess(player, candidateType).ok;
-  });
-  const isCoveredByClass = classCoveredSlot && Number(classCoveredSlot.slotIndex) === Number(slot?.slotIndex);
-  return {
-    ok: Boolean(isCoveredByClass),
-    status: isCoveredByClass ? "class" : "class-limit",
-    label: isCoveredByClass ? "Tera Specialist" : "Tera Specialist already used",
-    type: normalizedType
-  };
+  return teambuilderPermissionRuntime().teambuilderSlotTeraAccess(...arguments);
 }
 
 function teambuilderAvailableTeraTypes(player, slot, build) {
-  const owned = playerOwnedTeraTypeInfo(player);
-  const otherClassTeraSlot = (build?.slots || []).some((candidate) => {
-    if (Number(candidate?.slotIndex) === Number(slot?.slotIndex)) return false;
-    const candidateType = normalizeTeraType(candidate?.teraType);
-    return candidateType && !playerDirectTeraTypeAccess(player, candidateType).ok;
-  });
-  const canChooseAnyType = owned.genericCount > 0
-    || (playerHasTeraSpecialistAccess(player) && !otherClassTeraSlot);
-  return shopChoicePokemonTypes.filter((type) => canChooseAnyType || owned.types.has(normalizeTeraType(type)));
+  return teambuilderPermissionRuntime().teambuilderAvailableTeraTypes(...arguments);
 }
 
 function renderTeambuilderTeraTypeOptions(player, slot, build) {
@@ -36510,163 +36090,91 @@ function renderTeambuilderTeraTypeOptions(player, slot, build) {
 }
 
 function buildMoveKey(move) {
-  return teambuilderDataKey(normalizeBuildMoveName(move));
+  return teambuilderAccessContext().buildMoveKey(...arguments);
 }
 
 function teambuilderPokemonData(pokemonOrName) {
-  const data = teambuilderDataSource();
-  return data.pokemon?.[teambuilderPokemonKey(pokemonOrName)] || null;
+  return teambuilderAccessContext().teambuilderPokemonData(...arguments);
+}
+
+function teambuilderBattleFormRules() {
+  return window.SagaTeamFormRules.createBattleForms({getState:() => state,
+    catalog:teambuilderEvolutionCatalog(), key:teambuilderDataKey, tier:pokemonSagaTier,
+    allowMultiStage:RIVAL_SAGA_RULES.allowMultiStageEvolutionOnTeamReveal});
 }
 
 function pokemonCommittedSpecies(pokemon) {
-  return String(pokemon?.temporarySpeciesOverlay?.status === "active"
-    ? pokemon.temporarySpeciesOverlay.speciesName
-    : pokemon?.currentSpecies || pokemon?.name || "").trim();
+  return window.SagaTeamFormRules.committedSpecies(pokemon);
 }
 
 function pokemonBaseSpecies(pokemon) {
   return String(pokemon?.baseSpecies || pokemon?.seriesStartSpecies || pokemonCommittedSpecies(pokemon)).trim();
 }
 
+function teambuilderEvolutionCatalog(options = {}) {
+  const data = teambuilderDataSource(options);
+  if (teambuilderEvolutionCatalogCache?.data !== data) {
+    teambuilderEvolutionCatalogCache = {data, catalog:window.SagaTeamFormRules.createCatalog(data, {
+      key:teambuilderDataKey, displayName:pokemonDisplayName, apiName:normalizePokemonApiName
+    })};
+  }
+  return teambuilderEvolutionCatalogCache.catalog;
+}
+
 function teambuilderSpeciesEntries({ requestLoad = true } = {}) {
-  const data = teambuilderDataSource({ requestLoad });
-  return Object.values(data.species || {});
+  return teambuilderEvolutionCatalog({requestLoad}).teambuilderSpeciesEntries(...arguments);
 }
 
 function teambuilderSpeciesById(speciesId, options = {}) {
-  const id = String(speciesId || "");
-  if (!id) return null;
-  return teambuilderSpeciesEntries(options).find((entry) => String(entry.speciesId || "") === id || String(entry.pokeapiKey || "") === id) || null;
+  return teambuilderEvolutionCatalog(options).teambuilderSpeciesById(...arguments);
 }
 
 function teambuilderSpeciesByName(name, options = {}) {
-  const key = teambuilderDataKey(name);
-  if (!key) return null;
-  return teambuilderSpeciesEntries(options).find((entry) => (
-    teambuilderDataKey(entry.name) === key
-    || teambuilderDataKey(entry.pokeapiKey) === key
-    || String(entry.speciesId || "") === String(name || "")
-  )) || null;
+  return teambuilderEvolutionCatalog(options).teambuilderSpeciesByName(...arguments);
 }
 
 function teambuilderEvolutionChildrenByParent(options = {}) {
-  const children = new Map();
-  teambuilderSpeciesEntries(options).forEach((entry) => {
-    const parentId = String(entry.evolvesFrom || "");
-    if (!parentId) return;
-    if (!children.has(parentId)) children.set(parentId, []);
-    children.get(parentId).push(entry);
-  });
-  return children;
+  return teambuilderEvolutionCatalog(options).teambuilderEvolutionChildrenByParent(...arguments);
 }
 
 function teambuilderEvolutionRoot(species, options = {}) {
-  let current = species;
-  const seen = new Set();
-  while (current?.evolvesFrom && !seen.has(String(current.speciesId || current.pokeapiKey || current.name))) {
-    seen.add(String(current.speciesId || current.pokeapiKey || current.name));
-    const parent = teambuilderSpeciesById(current.evolvesFrom, options);
-    if (!parent) break;
-    current = parent;
-  }
-  return current || species || null;
+  return teambuilderEvolutionCatalog(options).teambuilderEvolutionRoot(...arguments);
 }
 
 function collectTeambuilderEvolutionOptions(species, childrenByParent, depth = 0, result = []) {
-  if (!species) return result;
-  result.push({
-    species: species.name || pokemonDisplayName(species.pokeapiKey || ""),
-    pokeapiKey: species.pokeapiKey || "",
-    speciesId: String(species.speciesId || ""),
-    stage: depth,
-    lineId: ""
-  });
-  (childrenByParent.get(String(species.speciesId || "")) || []).forEach((child) => {
-    collectTeambuilderEvolutionOptions(child, childrenByParent, depth + 1, result);
-  });
-  return result;
+  return teambuilderEvolutionCatalog({requestLoad:false}).collectTeambuilderEvolutionOptions(...arguments);
 }
 
 function teambuilderReachableEvolutionOptions(name, options = {}) {
-  const species = teambuilderSpeciesByName(name, options);
-  if (!species) {
-    const fallback = String(name || "").trim();
-    return fallback ? [{ species: pokemonDisplayName(fallback), pokeapiKey: normalizePokemonApiName(fallback), speciesId: "", stage: 0, lineId: "" }] : [];
-  }
-  const root = teambuilderEvolutionRoot(species, options);
-  const rootId = String(root?.speciesId || species.speciesId || "");
-  const childrenByParent = teambuilderEvolutionChildrenByParent(options);
-  const allFromRoot = collectTeambuilderEvolutionOptions(root, childrenByParent, 0, []);
-  const current = allFromRoot.find((entry) => String(entry.speciesId || "") === String(species.speciesId || "")) || {
-    species: species.name,
-    pokeapiKey: species.pokeapiKey || "",
-    speciesId: String(species.speciesId || ""),
-    stage: 0,
-    lineId: rootId
-  };
-  const currentNode = teambuilderSpeciesById(current.speciesId, options) || species;
-  return collectTeambuilderEvolutionOptions(currentNode, childrenByParent, current.stage, [])
-    .map((entry) => ({ ...entry, lineId: rootId }));
+  return teambuilderEvolutionCatalog(options).teambuilderReachableEvolutionOptions(...arguments);
 }
 
 function teambuilderEvolutionStageIndex(name, options = {}) {
-  const species = teambuilderSpeciesByName(name, { requestLoad: false, ...options });
-  if (!species) return 0;
-  const root = teambuilderEvolutionRoot(species, { requestLoad: false, ...options });
-  const allFromRoot = collectTeambuilderEvolutionOptions(root, teambuilderEvolutionChildrenByParent({ requestLoad: false, ...options }), 0, []);
-  return allFromRoot.find((entry) => String(entry.speciesId || "") === String(species.speciesId || ""))?.stage || 0;
+  return teambuilderEvolutionCatalog({requestLoad:false, ...options}).teambuilderEvolutionStageIndex(...arguments);
 }
 
 function teambuilderEvolutionLineId(name, options = {}) {
-  const species = teambuilderSpeciesByName(name, { requestLoad: false, ...options });
-  if (!species) return "";
-  return String(teambuilderEvolutionRoot(species, { requestLoad: false, ...options })?.speciesId || species.speciesId || "");
+  return teambuilderEvolutionCatalog({requestLoad:false, ...options}).teambuilderEvolutionLineId(...arguments);
 }
 
 function teambuilderEvolutionEntryKey(entry) {
-  return String(entry?.speciesId || entry?.pokeapiKey || teambuilderDataKey(entry?.species || entry?.name || ""));
+  return teambuilderEvolutionCatalog({requestLoad:false}).teambuilderEvolutionEntryKey(...arguments);
 }
 
 function teambuilderEvolutionSpeciesPathToTarget(startSpecies, targetSpecies, childrenByParent, path = []) {
-  if (!startSpecies || !targetSpecies) return null;
-  const nextPath = [...path, startSpecies];
-  if (String(startSpecies.speciesId || "") === String(targetSpecies.speciesId || "")) return nextPath;
-  for (const child of childrenByParent.get(String(startSpecies.speciesId || "")) || []) {
-    const childPath = teambuilderEvolutionSpeciesPathToTarget(child, targetSpecies, childrenByParent, nextPath);
-    if (childPath) return childPath;
-  }
-  return null;
+  return teambuilderEvolutionCatalog({requestLoad:false}).teambuilderEvolutionSpeciesPathToTarget(...arguments);
 }
 
 function teambuilderEvolutionPathEntries(fromSpeciesName, toSpeciesName, options = {}) {
-  const requestOptions = { requestLoad: false, ...options };
-  const fromSpecies = teambuilderSpeciesByName(fromSpeciesName, requestOptions);
-  const toSpecies = teambuilderSpeciesByName(toSpeciesName, requestOptions);
-  if (!fromSpecies || !toSpecies) return [];
-  const childrenByParent = teambuilderEvolutionChildrenByParent(requestOptions);
-  const path = teambuilderEvolutionSpeciesPathToTarget(fromSpecies, toSpecies, childrenByParent, []);
-  if (!path) return [];
-  return path.map((entry, index) => ({
-    species: entry.name || pokemonDisplayName(entry.pokeapiKey || ""),
-    pokeapiKey: entry.pokeapiKey || "",
-    speciesId: String(entry.speciesId || ""),
-    stage: index,
-    lineId: String(teambuilderEvolutionRoot(entry, requestOptions)?.speciesId || "")
-  }));
+  return teambuilderEvolutionCatalog({requestLoad:false, ...options}).teambuilderEvolutionPathEntries(...arguments);
 }
 
 function teambuilderEvolutionLineHasBranchOnPath(pathEntries, options = {}) {
-  if (!pathEntries.length) return false;
-  const requestOptions = { requestLoad: false, ...options };
-  const childrenByParent = teambuilderEvolutionChildrenByParent(requestOptions);
-  const pathIds = new Set(pathEntries.map((entry) => String(entry.speciesId || "")).filter(Boolean));
-  return pathEntries.some((entry) => {
-    const children = childrenByParent.get(String(entry.speciesId || "")) || [];
-    return children.length > 1 && children.some((child) => !pathIds.has(String(child.speciesId || "")));
-  });
+  return teambuilderEvolutionCatalog({requestLoad:false, ...options}).teambuilderEvolutionLineHasBranchOnPath(...arguments);
 }
 
 function resolvePokemonAcquisitionSpecies(obtainedName, options = {}) {
+  globalThis.SagaPokemonAcquisitionRules.assertObtainable(obtainedName);
   const obtainedSpecies = String(obtainedName || "").trim();
   const obtainedEntry = teambuilderSpeciesByName(obtainedSpecies, { requestLoad: false });
   if (!obtainedEntry) {
@@ -36702,20 +36210,11 @@ function resolvePokemonAcquisitionSpecies(obtainedName, options = {}) {
 }
 
 function activeSeriesEvolutionLock(pokemon, series = state.series) {
-  if (!pokemon?.seriesEvolutionLockSpeciesId || pokemon.seriesEvolutionLockSeriesId !== series) return null;
-  return {
-    speciesId: String(pokemon.seriesEvolutionLockSpeciesId || ""),
-    speciesName: String(pokemon.seriesEvolutionLockSpeciesName || pokemon.acquiredSpeciesName || ""),
-    seriesId: pokemon.seriesEvolutionLockSeriesId
-  };
+  return teambuilderBattleFormRules().activeSeriesEvolutionLock(pokemon, series);
 }
 
 function seriesEvolutionLockPathEntries(pokemon, series = state.series) {
-  const lock = activeSeriesEvolutionLock(pokemon, series);
-  if (!lock) return [];
-  const startSpecies = pokemon.seriesStartSpecies || pokemon.baseSpecies || pokemon.resetsToSpecies || pokemon.name;
-  const targetSpecies = lock.speciesName || pokemon.acquiredSpeciesName || lock.speciesId;
-  return teambuilderEvolutionPathEntries(startSpecies, targetSpecies, { requestLoad: false });
+  return teambuilderBattleFormRules().seriesEvolutionLockPathEntries(pokemon, series);
 }
 
 function pokemonEvolutionAllowedBySeriesLock(pokemon, targetSpeciesName, series = state.series) {
@@ -36728,7 +36227,7 @@ function pokemonEvolutionAllowedBySeriesLock(pokemon, targetSpeciesName, series 
 }
 
 function teambuilderSlotAssignedBadgePoints(slot = {}) {
-  return Math.max(0, Math.floor(Number(slot.assignedBadgePoints ?? slot.badgeBoost ?? 0) || 0));
+  return window.SagaTeamFormRules.assignedBadges(slot);
 }
 
 function teambuilderSlotHasPokemon(slot = {}) {
@@ -36759,17 +36258,14 @@ function teambuilderPokemonForSlot(slot = {}, playerId = "") {
 }
 
 function teambuilderRequiredBadgePointsForSpecies(speciesName, gymNumber = state.gym) {
-  const pokemonTierIndex = getTierIndex(pokemonSagaTier(speciesName));
-  const naturalTierIndex = getTierIndex(getNaturalGymTier(gymNumber));
-  if (pokemonTierIndex < 0 || naturalTierIndex < 0) return 0;
-  return Math.max(0, pokemonTierIndex - naturalTierIndex);
+  return window.SagaTeamFormRules.requiredBadges(pokemonSagaTier(speciesName), gymNumber);
 }
 
 function teambuilderRequiredBadgePointsForSlot(slot = {}, gymNumber = state.gym) {
   if (!teambuilderSlotHasPokemon(slot)) return 0;
   const pokemon = teambuilderPokemonForSlot(slot);
   const species = teambuilderSelectedBattleSpecies(slot, pokemon);
-  return teambuilderRequiredBadgePointsForSpecies(species, gymNumber);
+  return window.SagaTeamFormRules.requiredSlotBadges(pokemonSagaTier(species), gymNumber, window.SagaTeamFormRules.ironmanRules(state,pokemon?.trainerId,slot,teambuilderRuleContextForPokemon(pokemon)));
 }
 
 function arenaTrapBringLegalityForPokemon(pokemon, actorPlayerId = "") {
@@ -36784,6 +36280,11 @@ function arenaTrapBringLegalityForPokemon(pokemon, actorPlayerId = "") {
   }
   const owner = state.players.find((player) => player.id === pokemon.trainerId);
   if (!owner) return { ok: false, reason: "The target Pokemon's owner could not be found." };
+  const lockReason = controlTokenEffects.opposingTeamLockReason(state, owner.id, actorPlayerId, {seriesOrder:seriesNames});
+  if (lockReason) return {ok:false,reason:lockReason};
+  if ((state.lingeringStatuses || []).some(s=>s.type==='arena-trap' && s.targetPlayerId===owner.id && s.series===state.series && Number(s.gym)===Number(state.gym) && !['canceled','refunded'].includes(s.status)))
+    return {ok:false,reason:'This Trainer has already received Arena Trap this Gym.'};
+  if (pokemon.breederStatus?.status || pokemon.dragonDenStatus?.status) return {ok:false,reason:'Choose an available Active Roster Pokemon.'};
   const speciesName = pokemonCommittedSpecies(pokemon);
   const options = {
     keyForSpecies: pokemonRuleKey,
@@ -36846,7 +36347,7 @@ function arenaTrapBringLegalityForPokemon(pokemon, actorPlayerId = "") {
     forcedBadgePoints,
     availableBadgePoints,
     pokemonBattleTier: pokemonSagaTier(speciesName),
-    naturalBattleTier: getNaturalGymTier(state.gym)
+    naturalBattleTier: window.SagaTeamFormRules.personalNaturalTier(state,pokemon.trainerId)
   };
 }
 
@@ -36865,7 +36366,8 @@ function teambuilderBadgeBudget(build, player) {
 }
 
 function teambuilderSlotTierCap(slot = {}, gymNumber = state.gym) {
-  return getSlotAllowedTier(gymNumber, teambuilderSlotAssignedBadgePoints(slot));
+  const pokemon = teambuilderPokemonForSlot(slot);
+  return window.SagaTeamFormRules.slotCap(slot, gymNumber, window.SagaTeamFormRules.ironmanRules(state,pokemon?.trainerId,slot,teambuilderRuleContextForPokemon(pokemon)));
 }
 
 function teambuilderSelectedBattleSpecies(slot = {}, pokemon = null) {
@@ -36883,45 +36385,7 @@ function teambuilderBattlePokemonForSlot(slot = {}, pokemon = null) {
 }
 
 function getBattleFormOptionsForSlot(pokemon, slotTierCap, context = {}) {
-  const currentSpecies = pokemonCommittedSpecies(pokemon);
-  if (!pokemon || !currentSpecies) return [];
-  const allowMultiStage = context.allowMultiStageEvolutionOnTeamReveal ?? RIVAL_SAGA_RULES.allowMultiStageEvolutionOnTeamReveal;
-  const currentStage = teambuilderEvolutionStageIndex(currentSpecies);
-  const currentKey = teambuilderDataKey(currentSpecies);
-  const reachable = teambuilderReachableEvolutionOptions(currentSpecies);
-  const forms = reachable.length ? reachable : [{ species: currentSpecies, stage: currentStage, lineId: teambuilderEvolutionLineId(currentSpecies) }];
-  const lockPath = seriesEvolutionLockPathEntries(pokemon);
-  const lockedSpeciesKeys = lockPath.length ? new Set(lockPath.map((entry) => teambuilderDataKey(entry.species))) : null;
-  const seen = new Set();
-  return forms
-    .filter((form) => {
-      const key = teambuilderDataKey(form.species);
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      if (lockedSpeciesKeys && !lockedSpeciesKeys.has(key)) return false;
-      if (!allowMultiStage && Number(form.stage || 0) > currentStage + 1) return false;
-      return Number(form.stage || 0) >= currentStage;
-    })
-    .map((form) => {
-      const battleTier = pokemonSagaTier(form.species);
-      const tierLegal = !battleTier || isTierAtOrBelow(battleTier, slotTierCap);
-      const speciesKey = teambuilderDataKey(form.species);
-      const wouldEvolve = speciesKey !== currentKey;
-      return {
-        species: form.species,
-        stage: Number(form.stage || 0),
-        battleTier,
-        isCurrentCommittedForm: !wouldEvolve,
-        wouldEvolve,
-        isLegal: tierLegal,
-        illegalReasons: tierLegal ? [] : [`${form.species} requires ${formatPokemonBalanceTierLabel(battleTier)}, but this slot only allows ${formatPokemonBalanceTierLabel(slotTierCap)}.`],
-        pendingEvolution: {
-          wouldEvolve,
-          fromSpecies: currentSpecies,
-          toSpecies: form.species
-        }
-      };
-    });
+  return teambuilderBattleFormRules().getBattleFormOptionsForSlot(pokemon, slotTierCap, context);
 }
 
 function battleFormOptionForSlot(slot = {}, pokemon = null, context = {}) {
@@ -36933,80 +36397,38 @@ function battleFormOptionForSlot(slot = {}, pokemon = null, context = {}) {
 }
 
 function teambuilderMoveData(move) {
-  const data = teambuilderDataSource();
-  const name = normalizeBuildMoveName(move);
-  const key = teambuilderCanonicalMoveKey(name);
-  const shopMove = teambuilderTmShopEntryForMove(name);
-  return {
-    ...(shopMove ? {
-      name: shopMove.name,
-      type: shopMove.type,
-      category: shopMove.category,
-      description: shopMove.description,
-      source: "tm-shop"
-    } : {}),
-    ...(data.moves?.[key] || {}),
-    name
-  };
+  return teambuilderAccessContext().teambuilderMoveData(...arguments);
 }
 
-const teambuilderMoveNameAliases = Object.freeze({
-  accupressure: "Acupressure",
-  octozooka: "Octazooka"
-});
+const teambuilderMoveNameAliases = window.SagaTeamAccessContext.teambuilderMoveNameAliases;
 
 function teambuilderCanonicalMoveKey(moveName) {
-  const rawKey = buildMoveKey(moveName);
-  return buildMoveKey(teambuilderMoveNameAliases[rawKey] || moveName);
+  return teambuilderAccessContext().teambuilderCanonicalMoveKey(...arguments);
 }
 
-const rivalSagaMoveClassificationData = globalThis.rivalSagaMoveClassification || {};
-const rivalSagaExcludedMoveKeySet = new Set(
-  [
-    ...(rivalSagaMoveClassificationData.singlesExcludedMoves || []),
-    ...(rivalSagaMoveClassificationData.removedMoves || [])
-  ].map(teambuilderCanonicalMoveKey)
-);
-const rivalSagaNaturalizedRareTmByKey = new Map(
-  (rivalSagaMoveClassificationData.naturalizedRareTmMoves || [])
-    .map((entry) => [teambuilderCanonicalMoveKey(entry.name), entry])
-    .filter(([key]) => Boolean(key))
-);
 
 function rivalSagaMoveIsExcluded(moveName) {
-  return rivalSagaExcludedMoveKeySet.has(teambuilderCanonicalMoveKey(moveName));
+  return teambuilderAccessContext().rivalSagaMoveIsExcluded(...arguments);
 }
 
 function rivalSagaNaturalizedRareTmEntry(moveName) {
-  return rivalSagaNaturalizedRareTmByKey.get(teambuilderCanonicalMoveKey(moveName)) || null;
+  return teambuilderAccessContext().rivalSagaNaturalizedRareTmEntry(...arguments);
 }
 
 function rivalSagaMoveIsNaturalizedRareTm(moveName) {
-  return Boolean(rivalSagaNaturalizedRareTmEntry(moveName));
+  return teambuilderAccessContext().rivalSagaMoveIsNaturalizedRareTm(...arguments);
 }
 
 function teambuilderCanonicalMoveName(moveName) {
-  const rawName = normalizeBuildMoveName(moveName);
-  const rawKey = buildMoveKey(rawName);
-  const aliasName = teambuilderMoveNameAliases[rawKey] || rawName;
-  const key = buildMoveKey(aliasName);
-  const importedName = teambuilderDataSource().moves?.[key]?.name;
-  const shopName = typeof tmShopData === "undefined"
-    ? ""
-    : (tmShopData || []).find((item) => teambuilderCanonicalMoveKey(item.name) === key)?.name;
-  return String(importedName || shopName || aliasName).trim();
+  return teambuilderAccessContext().teambuilderCanonicalMoveName(...arguments);
 }
 
 function teambuilderTmShopEntryForMove(moveName) {
-  const key = teambuilderCanonicalMoveKey(moveName);
-  if (!key || typeof tmShopData === "undefined") return null;
-  return (tmShopData || []).find((item) => teambuilderCanonicalMoveKey(item.name) === key) || null;
+  return teambuilderAccessContext().teambuilderTmShopEntryForMove(...arguments);
 }
 
 function teambuilderKnownMoveName(moveName) {
-  const key = teambuilderCanonicalMoveKey(moveName);
-  if (!key) return false;
-  return Boolean(teambuilderDataSource().moves?.[key] || teambuilderTmShopEntryForMove(moveName));
+  return teambuilderAccessContext().teambuilderKnownMoveName(...arguments);
 }
 
 function teambuilderAbilityData(abilityName) {
@@ -37020,39 +36442,11 @@ function teambuilderAbilityData(abilityName) {
 }
 
 function teambuilderMoveSourceKey(move) {
-  const source = String(move?.source || "").toLowerCase();
-  if (source === "natural") return "natural";
-  if (source === "tm-owned") return "tm-owned";
-  if (source === "tm-unowned") return "tm-unowned";
-  if (source === "tm-compatible") return "tm-compatible";
-  if (source === "class") return "class";
-  if (source === "perk") return "perk";
-  if (source === "location") return "location";
-  if (source === "manual") return "manual";
-  if (source.includes("level")) return "level-up";
-  if (source.includes("tm")) return "tm";
-  if (source.includes("buff")) return "buff";
-  return source || "other";
+  return teambuilderAccessContext().teambuilderMoveSourceKey(...arguments);
 }
 
 function teambuilderMoveSourceLabel(moveOrSource) {
-  if (moveOrSource && typeof moveOrSource === "object" && moveOrSource.sourceLabel) return moveOrSource.sourceLabel;
-  const source = typeof moveOrSource === "string" ? moveOrSource : teambuilderMoveSourceKey(moveOrSource);
-  return {
-    all: "All",
-    natural: "Natural",
-    "level-up": "Level-Up",
-    tm: "TM",
-    "tm-owned": "Owned TM",
-    "tm-unowned": "TM",
-    "tm-compatible": "TM",
-    buff: "Buff",
-    class: "Class",
-    perk: "Perk",
-    location: "Location",
-    manual: "Manual",
-    other: "Other"
-  }[source] || capitalize(source || "Move");
+  return teambuilderAccessContext().teambuilderMoveSourceLabel(...arguments);
 }
 
 function teambuilderMoveSearchTokens(query) {
@@ -37200,209 +36594,56 @@ function withTeambuilderMoveUsefulness(moveOptions = [], pokemon = null, slot = 
   }));
 }
 
+function teambuilderAccessRuntime() {
+  return teambuilderAccessContext().runtime;
+}
+
 function naturalMoveDetailsForSpecies(species) {
-  const levelUpMoves = Array.isArray(species?.levelUpMoveDetails) && species.levelUpMoveDetails.length
-    ? species.levelUpMoveDetails
-    : (species?.levelUpMoves || []).map((name) => ({ name }));
-  const tmMoves = Array.isArray(species?.tmMoveDetails) && species.tmMoveDetails.length
-    ? species.tmMoveDetails
-    : (species?.tmMoves || []).map((name) => ({ name }));
-  const naturalizedRareMoves = tmMoves
-    .filter((move) => rivalSagaMoveIsNaturalizedRareTm(move.name || move.move))
-    .map((move) => ({
-      ...move,
-      naturalizedRareTm: true,
-      formerLearnMethod: move.learnMethod || "machine"
-    }));
-  return [...levelUpMoves, ...naturalizedRareMoves];
+  return teambuilderAccessRuntime().naturalMoveDetailsForSpecies(...arguments);
 }
 
 function levelUpMoveOptionsForPokemon(pokemonOrName) {
-  const species = teambuilderPokemonData(pokemonOrName);
-  const detailedMoves = naturalMoveDetailsForSpecies(species);
-  const seen = new Set();
-  return detailedMoves
-    .map((move) => {
-      const naturalizedRareTm = Boolean(move.naturalizedRareTm);
-      return {
-        ...teambuilderMoveData(move.name || move.move),
-        name: normalizeBuildMoveName(move.name || move.move),
-        level: Number(move.level || 0),
-        source: naturalizedRareTm ? "natural" : "level-up",
-        sourceLabel: naturalizedRareTm ? "Natural" : "Level-Up",
-        assignable: true,
-        naturalizedRareTm,
-        formerLearnMethod: move.formerLearnMethod || ""
-      };
-    })
-    .filter((move) => {
-      const key = buildMoveKey(move.name);
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+  return teambuilderAccessRuntime().levelUpMoveOptionsForPokemon(...arguments);
 }
 
 function tmMoveOptionsForPlayer(player) {
-  return [...new Set((player?.inventory || [])
-    .filter(inventoryEntryIsTm)
-    .map((item) => normalizeBuildMoveName(item.moveName || item.name))
-    .filter(Boolean))]
-    .map((name) => ({ ...teambuilderMoveData(name), name, source: "tm" }));
+  return teambuilderAccessRuntime().tmMoveOptionsForPlayer(...arguments);
 }
 
 function teambuilderOwnedTmMoveKeySet(player) {
-  return new Set((player?.inventory || [])
-    .filter(inventoryEntryIsTm)
-    .map((item) => teambuilderCanonicalMoveKey(item.moveName || item.name))
-    .filter(Boolean));
+  return teambuilderAccessRuntime().teambuilderOwnedTmMoveKeySet(...arguments);
 }
 
 function tmMoveOptionsForPokemon(pokemon, player, options = {}) {
-  const includeUnavailable = options.includeUnavailable !== false;
-  const species = teambuilderPokemonData(pokemon);
-  const detailedMoves = Array.isArray(species?.tmMoveDetails) && species.tmMoveDetails.length
-    ? species.tmMoveDetails
-    : (species?.tmMoves || []).map((name) => ({ name }));
-  const ownedTmKeys = teambuilderOwnedTmMoveKeySet(player);
-  const seen = new Set();
-  return detailedMoves
-    .map((move) => {
-      const name = normalizeBuildMoveName(move.name || move.move);
-      const key = teambuilderCanonicalMoveKey(name);
-      if (!key || seen.has(key) || rivalSagaMoveIsExcluded(name) || rivalSagaMoveIsNaturalizedRareTm(name)) return null;
-      seen.add(key);
-      const owned = ownedTmKeys.has(key);
-      const inventoryRecord = owned ? (player?.inventory || []).find((item) => (
-        String(item.type || "").toUpperCase() === "TM"
-        && teambuilderCanonicalMoveKey(item.moveName || item.name) === key
-      )) : null;
-      if (!owned && !includeUnavailable) return null;
-      return {
-        ...teambuilderMoveData(name),
-        name,
-        source: owned ? "tm-owned" : "tm-unowned",
-        sourceLabel: owned ? "Owned TM" : "TM",
-        assignable: owned,
-        inventoryRecordId: inventoryRecord?.id || "",
-        unavailableReason: owned ? "" : "TM not in this player's inventory.",
-        versionGroup: move.versionGroup || "",
-        learnMethod: move.learnMethod || "machine"
-      };
-    })
-    .filter(Boolean);
+  return teambuilderAccessRuntime().tmMoveOptionsForPokemon(...arguments);
 }
 
 function normalizeBuffMoveName(buffText) {
-  return String(buffText || "")
-    .replace(/^Daycare\s+TM\s+Move:\s*/i, "")
-    .replace(/^Dragon's Den\s+(?:Move|Ability):\s*/i, "")
-    .replace(/^(?:TM|Move|Buff Move|Learned Move)\s*:\s*/i, "")
-    .trim();
+  return teambuilderAccessRuntime().normalizeBuffMoveName(...arguments);
 }
 
 function buffMoveOptionsForPokemon(pokemon) {
-  const rawBuffs = pokemon ? teambuilderRuleContextForPokemon(pokemon).buffs.map((buff) => String(buff || "")) : [];
-  const seen = new Set();
-  return rawBuffs
-    .map((buff) => {
-      const name = normalizeBuffMoveName(buff);
-      const key = buildMoveKey(name);
-      if (!key || seen.has(key) || !teambuilderKnownMoveName(name)) return null;
-      seen.add(key);
-      return {
-        ...teambuilderMoveData(name),
-        name,
-        source: "buff",
-        sourceLabel: "Buff",
-        assignable: true,
-        grantDetail: buff
-      };
-    })
-    .filter(Boolean);
+  return teambuilderAccessRuntime().buffMoveOptionsForPokemon(...arguments);
 }
 
 function teambuilderMoveNamesFromGrant(grant = {}) {
-  return [
-    ...(Array.isArray(grant.moveNames) ? grant.moveNames : []),
-    ...(Array.isArray(grant.moves) ? grant.moves : []),
-    grant.moveName,
-    grant.move
-  ].map((name) => teambuilderCanonicalMoveName(name)).filter(Boolean);
+  return teambuilderAccessContext().teambuilderMoveNamesFromGrant(...arguments);
 }
 
-const teambuilderMoveAccessGrantModes = Object.freeze([
-  "specific-moves",
-  "compatible-movepool",
-  "full-compatible-movepool",
-  "entire-moveset",
-  "all-moves",
-  "any-move"
-]);
+const teambuilderMoveAccessGrantModes = window.SagaTeamAccessContext.teambuilderMoveAccessGrantModes;
 
-const teambuilderMoveAccessGrantSourceTypes = Object.freeze([
-  "buff",
-  "class",
-  "item",
-  "location",
-  "manual",
-  "perk",
-  "pokemon",
-  "token"
-]);
+const teambuilderMoveAccessGrantSourceTypes = window.SagaTeamAccessContext.teambuilderMoveAccessGrantSourceTypes;
 
 function normalizeTeambuilderMoveAccessGrant(grant = {}, defaults = {}) {
-  if (!grant || typeof grant !== "object") return null;
-  const modeValue = String(grant.mode || grant.grantMode || defaults.mode || "specific-moves").toLowerCase();
-  const mode = teambuilderMoveAccessGrantModes.includes(modeValue) ? modeValue : "specific-moves";
-  const sourceValue = String(grant.sourceType || defaults.sourceType || "manual").toLowerCase();
-  const sourceType = teambuilderMoveAccessGrantSourceTypes.includes(sourceValue) ? sourceValue : "manual";
-  const moveNames = [...new Set(teambuilderMoveNamesFromGrant(grant))];
-  const sourceRefId = String(grant.sourceRefId || grant.notificationId || defaults.sourceRefId || "");
-  const pokemonRecordId = String(grant.pokemonRecordId || grant.pokemonId || defaults.pokemonRecordId || "");
-  const sourceName = String(grant.sourceName || grant.sourceLabel || defaults.sourceName || teambuilderMoveSourceLabel(sourceType));
-  const idBasis = [sourceType, sourceRefId || sourceName, pokemonRecordId, moveNames.join("-")].filter(Boolean).join("-");
-  return {
-    ...grant,
-    id: String(grant.id || defaults.id || `move-grant-${slugify(idBasis) || "manual"}`),
-    playerId: String(grant.playerId || defaults.playerId || ""),
-    sourceType,
-    sourceName,
-    sourceLabel: String(grant.sourceLabel || defaults.sourceLabel || sourceName),
-    sourceRefType: String(grant.sourceRefType || defaults.sourceRefType || ""),
-    sourceRefId,
-    mode,
-    moveNames,
-    pokemonRecordId,
-    speciesName: String(grant.speciesName || grant.pokemonName || defaults.speciesName || ""),
-    duration: String(grant.duration || defaults.duration || "permanent"),
-    series: String(grant.series || defaults.series || ""),
-    gym: Number.isFinite(Number(grant.gym ?? defaults.gym)) ? Number(grant.gym ?? defaults.gym) : null,
-    status: String(grant.status || defaults.status || "active").toLowerCase(),
-    active: grant.active !== false,
-    createdAt: String(grant.createdAt || defaults.createdAt || "")
-  };
+  return teambuilderAccessContext().normalizeTeambuilderMoveAccessGrant(...arguments);
 }
 
 function normalizeTeambuilderMoveAccessGrantList(grants = [], defaults = {}) {
-  const byId = new Map();
-  (Array.isArray(grants) ? grants : []).forEach((grant) => {
-    const normalized = normalizeTeambuilderMoveAccessGrant(grant, defaults);
-    if (normalized?.id) byId.set(normalized.id, normalized);
-  });
-  return [...byId.values()];
+  return teambuilderAccessContext().normalizeTeambuilderMoveAccessGrantList(...arguments);
 }
 
 function teambuilderMoveAccessGrantIsActive(grant = {}) {
-  if (!grant || grant.active === false) return false;
-  if (["canceled", "consumed", "expired", "removed", "replaced"].includes(String(grant.status || "").toLowerCase())) return false;
-  if (grant.usesRemaining !== undefined && Number(grant.usesRemaining) <= 0) return false;
-  if (grant.expiresAt && Date.parse(grant.expiresAt) <= Date.now()) return false;
-  const duration = String(grant.duration || "permanent").toLowerCase();
-  if (duration === "series" && grant.series && String(grant.series) !== String(state.series)) return false;
-  if (duration === "gym" && (grant.series && String(grant.series) !== String(state.series)
-    || grant.gym !== null && grant.gym !== "" && Number.isFinite(Number(grant.gym)) && Number(grant.gym) !== Number(state.gym))) return false;
-  return true;
+  return window.SagaTeamRuleContext.grantIsActive(state, grant);
 }
 
 function grantTeambuilderMoveAccess(player, grant = {}) {
@@ -37431,200 +36672,55 @@ function revokeTeambuilderMoveAccess(player, grantId, reason = "Removed") {
 }
 
 function teambuilderMoveGrantTargetsPokemon(grant = {}, pokemon = null, pokemonRecord = pokemon) {
-  const recordIds = [
-    grant.pokemonRecordId,
-    grant.pokemonId,
-    ...(Array.isArray(grant.pokemonRecordIds) ? grant.pokemonRecordIds : []),
-    ...(Array.isArray(grant.pokemonIds) ? grant.pokemonIds : [])
-  ].map(String).filter(Boolean);
-  if (recordIds.length && !recordIds.includes(String(pokemonRecord?.id || ""))) return false;
-  const speciesKeys = [
-    grant.speciesName,
-    grant.pokemonName,
-    ...(Array.isArray(grant.speciesNames) ? grant.speciesNames : []),
-    ...(Array.isArray(grant.pokemonNames) ? grant.pokemonNames : [])
-  ].map(teambuilderDataKey).filter(Boolean);
-  if (!speciesKeys.length) return true;
-  return [pokemon?.name, pokemonRecord?.name, pokemonCommittedSpecies(pokemonRecord)]
-    .map(teambuilderDataKey)
-    .some((key) => speciesKeys.includes(key));
+  return teambuilderAccessRuntime().teambuilderMoveGrantTargetsPokemon(...arguments);
 }
 
 function teambuilderStoredMoveAccessGrants(player) {
-  const playerId = player?.id || "";
-  return normalizeTeambuilderMoveAccessGrantList([
-    ...(Array.isArray(player?.moveAccessGrants) ? player.moveAccessGrants : []),
-    ...(Array.isArray(state.teambuilder?.moveAccessGrantsByPlayerId?.[playerId]) ? state.teambuilder.moveAccessGrantsByPlayerId[playerId] : []),
-    ...(Array.isArray(state.perkSystem?.moveAccessGrantsByPlayerId?.[playerId]) ? state.perkSystem.moveAccessGrantsByPlayerId[playerId] : []),
-    ...(Array.isArray(state.classStateByPlayerId?.[playerId]?.moveAccessGrants) ? state.classStateByPlayerId[playerId].moveAccessGrants : [])
-  ], { playerId }).filter(teambuilderMoveAccessGrantIsActive);
+  return teambuilderAccessContext().teambuilderStoredMoveAccessGrants(...arguments);
 }
 
 function teambuilderPerkMoveAccessGrants(player) {
-  const ownedPerks = [
-    ...(player?.perks || []),
-    ...activePerkAssignments(player?.id).map((assignment) => assignment.perkName || assignment.perkId)
-  ];
-  return [...new Set(ownedPerks
-    .map((perk) => typeof perk === "string" ? perk : perk?.name)
-    .filter(Boolean))]
-    .map((name) => perkDefinitionById(slugify(name)))
-    .filter((definition) => definition?.moveAccess)
-    .map((definition) => ({
-      ...definition.moveAccess,
-      id: `perk:${definition.id}`,
-      sourceType: "perk",
-      sourceName: definition.name,
-      sourceLabel: definition.name
-    }));
+  return teambuilderAccessContext().teambuilderPerkMoveAccessGrants(...arguments);
 }
 
 function teambuilderMoveAccessGrantsForPokemon(pokemon, player, pokemonRecord = pokemon) {
-  return [
-    ...teambuilderPerkMoveAccessGrants(player),
-    ...teambuilderStoredMoveAccessGrants(player)
-  ].filter((grant) => teambuilderMoveGrantTargetsPokemon(grant, pokemon, pokemonRecord));
+  return teambuilderAccessContext().teambuilderMoveAccessGrantsForPokemon(...arguments);
 }
 
 function effectGrantedMoveOptionsForPokemon(pokemon, player, options = {}) {
-  const data = teambuilderDataSource();
-  const species = teambuilderPokemonData(pokemon);
-  const compatibleMoveNames = Array.isArray(species?.tmMoveDetails) && species.tmMoveDetails.length
-    ? species.tmMoveDetails.map((move) => move.name || move.move)
-    : species?.tmMoves || [];
-  const legalCompatibleMoveNames = compatibleMoveNames.filter((moveName) => (
-    !rivalSagaMoveIsExcluded(moveName) && !rivalSagaMoveIsNaturalizedRareTm(moveName)
-  ));
-  const grants = teambuilderMoveAccessGrantsForPokemon(pokemon, player, options.pokemonRecord || pokemon);
-  const byKey = new Map();
-  grants.forEach((grant) => {
-    const mode = String(grant.mode || grant.grantMode || "specific-moves").toLowerCase();
-    let moveNames = teambuilderMoveNamesFromGrant(grant);
-    if (["compatible-movepool", "full-compatible-movepool", "entire-moveset"].includes(mode)) {
-      moveNames = legalCompatibleMoveNames;
-    } else if (["all-moves", "any-move"].includes(mode)) {
-      moveNames = Object.values(data.moves || {}).map((move) => move.name);
-    }
-    moveNames.forEach((rawName) => {
-      const name = normalizeBuildMoveName(rawName);
-      const key = teambuilderCanonicalMoveKey(name);
-      if (!key || byKey.has(key) || !teambuilderKnownMoveName(name)) return;
-      const rawSourceType = String(grant.sourceType || "").toLowerCase();
-      const sourceType = teambuilderMoveAccessGrantSourceTypes.includes(rawSourceType) ? rawSourceType : "manual";
-      byKey.set(key, {
-        ...teambuilderMoveData(name),
-        name,
-        source: sourceType,
-        sourceLabel: String(grant.sourceLabel || grant.sourceName || grant.name || teambuilderMoveSourceLabel(sourceType)),
-        assignable: true,
-        grantDetail: String(grant.note || grant.description || "")
-      });
-    });
-  });
-  return [...byKey.values()];
+  return teambuilderAccessRuntime().effectGrantedMoveOptionsForPokemon(...arguments);
 }
 
 function mergeTeambuilderMoveOptions(moveGroups) {
-  const byKey = new Map();
-  moveGroups.flat().forEach((move) => {
-    const key = buildMoveKey(move.name);
-    if (!key || rivalSagaMoveIsExcluded(move.name)) return;
-    const existing = byKey.get(key);
-    if (!existing) {
-      byKey.set(key, move);
-      return;
-    }
-    if (existing.assignable === false && move.assignable !== false) byKey.set(key, move);
-  });
-  return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return teambuilderAccessRuntime().mergeTeambuilderMoveOptions(...arguments);
 }
 
 function moveOptionsForPokemon(pokemon, player, options = {}) {
-  return mergeTeambuilderMoveOptions([
-    levelUpMoveOptionsForPokemon(pokemon),
-    effectGrantedMoveOptionsForPokemon(pokemon, player, options),
-    buffMoveOptionsForPokemon(options.pokemonRecord || (typeof pokemon === "object" ? pokemon : null)),
-    tmMoveOptionsForPokemon(pokemon, player, options)
-  ]);
+  return teambuilderAccessRuntime().moveOptionsForPokemon(...arguments);
 }
 
 function legalMoveOptionsForPokemon(pokemon, player, options = {}) {
-  return moveOptionsForPokemon(pokemon, player, { ...options, includeUnavailable: false })
-    .filter((move) => move.assignable !== false);
+  return teambuilderAccessRuntime().legalMoveOptionsForPokemon(...arguments);
 }
 
 function legalHeldItemOptionsForPlayer(player) {
-  return (player?.inventory || [])
-    .filter((item) => String(item.type || "").toUpperCase() === "ITEM")
-    .filter((item) => !staticShopChoiceDefinitionByName(item.name)?.options?.length)
-    .map((item) => ({
-      id: item.id || slugify(item.name),
-      name: item.name || item.id || "Item",
-      source: "inventory",
-      quantity: Number(item.quantity || 1)
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  return teambuilderPermissionRuntime().legalHeldItemOptionsForPlayer(...arguments);
+}
+
+function teamSetRules() {
+  return window.SagaTeamSetRules.create({teambuilderRuleContextForPokemon,findPokemonRecord,teambuilderDatabaseCandidatePokemon,teambuilderSlotAssignedBadgePoints,pokemonCommittedSpecies,teambuilderDataKey,normalizeTeraType,normalizeBuildMoveName});
 }
 
 function teambuilderUsableEvCap(maxValue) {
-  return Math.max(0, Math.floor(Number(maxValue || 0) / TEAM_BUILD_EV_STEP) * TEAM_BUILD_EV_STEP);
+  return teamSetRules().teambuilderUsableEvCap(...arguments);
 }
 
 function teambuilderRuleContextForPokemon(pokemon) {
-  const statuses = pokemon?.id ? pokemonLingeringStatuses(pokemon.id) : [];
-  const globalMoveRestrictionStatuses = controlTokenEffects?.activeMoveRestrictions?.(state, controlTokenEffectOptions()) || [];
-  const payloads = [...statuses, ...globalMoveRestrictionStatuses].map((status) => status.payload || {});
-  const rawBuffs = pokemon ? withCurrentBreederBuffs(pokemon).map((buff) => String(buff || "")) : [];
-  const buffsNegated = payloads.some((payload) => payload.negateBuffs);
-  const buffs = buffsNegated ? [] : rawBuffs;
-  const effectBuffs = buffsNegated ? [] : (pokemon?.effectBuffs || []).filter((buff) => !["removed", "expired", "replaced", "consumed"].includes(buff?.status));
-  const restrictImmune = payloads.some((payload) => payload.restrictImmune)
-    || buffs.some((buff) => /restrict immune/i.test(buff));
-  const evCapBonuses = effectBuffs
-    .filter((buff) => buff.type === "evCapBonus")
-    .map((buff) => ({ id: buff.id, label: buff.label || `EV Cap +${Number(buff.amount || 0)}`, amount: Number(buff.amount || 0) }));
-  const structuredEvLabels = new Set(evCapBonuses.map((entry) => entry.label.toLowerCase()));
-  buffs.forEach((buff) => {
-    const match = buff.match(/EV\s*Cap\s*\+(\d+)/i);
-    if (match && !structuredEvLabels.has(buff.toLowerCase())) evCapBonuses.push({ label: buff, amount: Number(match[1] || 0) });
-  });
-  const levelBonuses = effectBuffs
-    .filter((buff) => buff.type === "levelBonus")
-    .map((buff) => ({ id: buff.id, label: buff.label || `+${Number(buff.amount || 0)} Levels`, amount: Number(buff.amount || 0) }));
-  const structuredLevelLabels = new Set(levelBonuses.map((entry) => entry.label.toLowerCase()));
-  buffs.forEach((buff) => {
-    const match = buff.match(/^\+(\d+)\s+Levels$/i);
-    if (match && !structuredLevelLabels.has(buff.toLowerCase())) levelBonuses.push({ label: buff, amount: Number(match[1] || 0) });
-  });
-  const maxMoves = payloads.reduce((lowest, payload) => {
-    const value = Number(payload.maxMoves || 0);
-    return value > 0 ? Math.min(lowest, value) : lowest;
-  }, 4);
-  return {
-    statuses,
-    rawBuffs,
-    buffs,
-    effectBuffs,
-    buffsNegated,
-    evCapBonuses,
-    levelBonuses,
-    restrictImmune,
-    forcedItem: payloads.find((payload) => payload.forcedItem)?.forcedItem || "",
-    maxMoves: Math.max(0, Math.min(4, maxMoves)),
-    noEvs: payloads.some((payload) => payload.noEvs),
-    noIvs: payloads.some((payload) => payload.noIvs),
-    neutralNature: payloads.some((payload) => payload.neutralNature),
-    bannedMoveNames: payloads.map((payload) => payload.moveName).filter(Boolean),
-    blockedItemOrMoveNames: payloads.map((payload) => payload.targetItemOrMoveName).filter(Boolean),
-    devolved: payloads.some((payload) => payload.devolved),
-    revealSetIfBrought: payloads.some((payload) => payload.revealSetIfBrought)
-  };
+  return window.SagaTeamRuleContext.pokemonRules(state, pokemon, controlTokenEffects, controlTokenEffectOptions());
 }
 
 function teambuilderEffectiveLevelForPokemon(pokemon) {
-  const bonus = teambuilderRuleContextForPokemon(pokemon).levelBonuses
-    .reduce((total, entry) => total + Number(entry.amount || 0), 0);
-  return Math.max(1, TEAM_BUILD_DEFAULT_LEVEL + bonus);
+  return teamSetRules().teambuilderEffectiveLevelForPokemon(...arguments);
 }
 
 function pokemonHasRestrictImmunity(pokemon) {
@@ -37632,98 +36728,28 @@ function pokemonHasRestrictImmunity(pokemon) {
 }
 
 function teambuilderEvCapsForSlot(slot = {}, pokemon = null, options = {}) {
-  const rules = teambuilderRuleContextForPokemon(pokemon);
-  if (rules.noEvs && !options?.ignoreCurseOverrides) {
-    return {
-      perStat: 0,
-      total: 0,
-      sources: ["Imprison Curse"]
-    };
-  }
-  const bonus = rules.evCapBonuses.reduce((total, entry) => total + Number(entry.amount || 0), 0);
-  return {
-    perStat: TEAM_BUILD_DEFAULT_EV_STAT_CAP + bonus,
-    total: TEAM_BUILD_DEFAULT_EV_TOTAL_CAP + bonus,
-    sources: rules.evCapBonuses.map((entry) => entry.label)
-  };
+  return teamSetRules().teambuilderEvCapsForSlot(...arguments);
 }
 
 function normalizeTeamBuildEvValue(value, maxValue = TEAM_BUILD_DEFAULT_EV_STAT_CAP) {
-  const usableMax = teambuilderUsableEvCap(maxValue);
-  const numeric = Number(value);
-  const raw = Math.max(0, Math.min(usableMax, Math.floor(Number.isFinite(numeric) ? numeric : 0)));
-  return Math.max(0, Math.min(usableMax, Math.round(raw / TEAM_BUILD_EV_STEP) * TEAM_BUILD_EV_STEP));
+  return teamSetRules().normalizeTeamBuildEvValue(...arguments);
 }
 
 function normalizeTeamBuildEvs(evs = {}, caps = teambuilderEvCapsForSlot()) {
-  const totalCap = Number.isFinite(Number(caps?.total)) ? Number(caps.total) : TEAM_BUILD_DEFAULT_EV_TOTAL_CAP;
-  const perStatCap = Number.isFinite(Number(caps?.perStat)) ? Number(caps.perStat) : TEAM_BUILD_DEFAULT_EV_STAT_CAP;
-  let remaining = Math.max(0, totalCap);
-  return Object.fromEntries(teambuilderEvStats.map((stat) => {
-    const value = normalizeTeamBuildEvValue(evs?.[stat.id], Math.min(perStatCap, remaining));
-    remaining = Math.max(0, remaining - value);
-    return [stat.id, value];
-  }));
+  return teamSetRules().normalizeTeamBuildEvs(...arguments);
 }
 
 function normalizeTeamBuildIvs(ivs = {}, rules = {}) {
-  if (rules.noIvs) {
-    return Object.fromEntries(teambuilderEvStats.map((stat) => [stat.id, 0]));
-  }
-  return Object.fromEntries(teambuilderEvStats.map((stat) => [
-    stat.id,
-    Math.max(0, Math.min(31, Math.floor(Number.isFinite(Number(ivs?.[stat.id])) ? Number(ivs?.[stat.id]) : 31)))
-  ]));
+  return teamSetRules().normalizeTeamBuildIvs(...arguments);
 }
 
 function normalizeTeamBuildSlot(slot = {}, playerId = "") {
-  const databaseSpeciesName = String(
-    slot.databaseSpeciesName
-    || (!slot.pokemonRecordId ? slot.selectedBattleSpecies : "")
-    || ""
-  ).trim();
-  const pokemon = slot.pokemonRecordId
-    ? findPokemonRecord(slot.pokemonRecordId)
-    : teambuilderDatabaseCandidatePokemon({ ...slot, databaseSpeciesName }, playerId);
-  const moves = Array.isArray(slot.moves) ? slot.moves.map(normalizeBuildMoveName).filter(Boolean).slice(0, 4) : [];
-  const rawMoveProvenance = Array.isArray(slot.moveProvenance) ? slot.moveProvenance : [];
-  const assignedBadgePoints = teambuilderSlotAssignedBadgePoints(slot);
-  const committedSpecies = pokemonCommittedSpecies(pokemon);
-  const selectedBattleSpecies = String(slot.selectedBattleSpecies || committedSpecies || "").trim();
-  return {
-    pokemonRecordId: String(slot.pokemonRecordId || ""),
-    databaseSpeciesKey: slot.pokemonRecordId ? "" : String(slot.databaseSpeciesKey || teambuilderDataKey(databaseSpeciesName) || ""),
-    databaseSpeciesName: slot.pokemonRecordId ? "" : databaseSpeciesName,
-    slotIndex: Number.isFinite(Number(slot.slotIndex)) ? Math.max(0, Math.floor(Number(slot.slotIndex))) : 0,
-    assignedBadgePoints,
-    selectedBattleSpecies,
-    selectedBattleForm: String(slot.selectedBattleForm || selectedBattleSpecies || ""),
-    level: pokemon && !pokemon.databaseCandidate
-      ? teambuilderEffectiveLevelForPokemon(pokemon)
-      : TEAM_BUILD_DEFAULT_LEVEL,
-    teraType: normalizeTeraType(slot.teraType || slot.tera || ""),
-    ability: String(slot.ability || ""),
-    item: String(slot.item || ""),
-    itemInventoryItemId: String(slot.itemInventoryItemId || ""),
-    moves: Array.from({ length: 4 }, (_, index) => moves[index] || ""),
-    moveProvenance: Array.from({ length: 4 }, (_, index) => {
-      const entry = rawMoveProvenance[index] || {};
-      return {
-        moveName: moves[index] || "",
-        source: String(entry.source || ""),
-        inventoryRecordId: String(entry.inventoryRecordId || ""),
-        grantId: String(entry.grantId || "")
-      };
-    }),
-    nature: String(slot.nature || ""),
-    evs: normalizeTeamBuildEvs(slot.evs, teambuilderEvCapsForSlot(slot, pokemon, { ignoreCurseOverrides: true })),
-    ivs: normalizeTeamBuildIvs(slot.ivs),
-    notes: String(slot.notes || "")
-  };
+  return teamSetRules().normalizeTeamBuildSlot(...arguments);
 }
 
 function teambuilderEffectiveSlot(slot = {}, pokemon = null) {
   const rules = teambuilderRuleContextForPokemon(pokemon);
+  if (pokemon && !pokemon.databaseCandidate) slot = { ...slot, level: teambuilderEffectiveLevelForPokemon(pokemon) };
   return controlTokenEffects?.applyStandardCurseSetOverrides
     ? controlTokenEffects.applyStandardCurseSetOverrides(slot, rules)
     : structuredClone(slot);
@@ -37740,6 +36766,7 @@ function normalizeTeamBuildDraft(build = {}, playerId = "") {
     gym: Math.max(1, Math.min(9, Number(build.gym || 1))),
     format: String(build.format || "singles"),
     slotCount,
+    ...(build.adaptiveLoadout ? { adaptiveLoadout: { pokemonRecordId: String(build.adaptiveLoadout.pokemonRecordId || ""), alternateBuildId: String(build.adaptiveLoadout.alternateBuildId || "") } } : {}),
     slots: Array.from({ length: slotCount }, (_, index) => normalizeTeamBuildSlot({ ...(rawSlots[index] || {}), slotIndex: index }, playerId)),
     createdAt: build.createdAt || new Date().toISOString(),
     updatedAt: build.updatedAt || new Date().toISOString()
@@ -37762,7 +36789,7 @@ function createTeamBuildDraft(playerId = activePlayer().id) {
 function reconcileTeamBuildDatabaseCandidates(build, playerId = build?.playerId || activePlayer().id) {
   if (!build?.slots?.length) return build;
   const usedIds = new Set(build.slots.map((slot) => slot.pokemonRecordId).filter(Boolean));
-  const availableRoster = activeRosterForPlayer(playerId);
+  const availableRoster = battleRosterForPlayer(playerId);
   let changed = false;
   build.slots.forEach((slot, index) => {
     if (slot.pokemonRecordId || !teambuilderSlotHasPokemon(slot)) return;
@@ -37912,11 +36939,32 @@ function renderTeambuilderStatusRow(arena, rules, pokemon) {
 
 function activeSilencingRepairForBuild(rules, pokemon, build) {
   const status = (rules?.statuses || []).find((entry) => entry.type === "curse-silencing" && entry.status === "active");
-  const repair = status ? state.teambuilder?.setRepairByStatusId?.[status.id] : null;
+  const repair = status ? Object.values(state.teambuilder?.setRepairByStatusId || {}).find(r=>r.sourceStatusId===status.id && r.playerId===pokemon.trainerId) || state.teambuilder?.setRepairByStatusId?.[status.id] : null;
   const affected = (repair?.affectedBuilds || []).find((entry) => entry.buildId === build?.id
     && entry.rosterInstanceId === pokemon?.id
     && entry.status === "required");
-  return status && repair?.status === "required" && affected ? { status, repair, affected } : null;
+  if (status && repair?.status === "required" && affected) return {status,repair,affected};
+  const slotIndex=(build?.slots || []).findIndex(s=>s.pokemonRecordId===pokemon?.id);
+  return status && slotIndex>=0 && (build.slots[slotIndex].moves || []).filter(Boolean).length>2
+    ? {status,repair:{recovery:true},affected:{slotIndex}} : null;
+}
+
+function renderSilencingLockedRecovery(player, build) {
+  if (!backendSync.enabled || tokenScenarioSandboxActive()) return "";
+  const locked = state.battleTeams?.[`${state.series}:G${state.gym}`]?.[player.id];
+  if (!locked?.locked) return "";
+  const statusIds = new Set();
+  for (const slot of locked.lockedSlots || []) {
+    if ((slot.setSnapshot?.moves || []).filter(Boolean).length <= 2) continue;
+    const pokemon = findPokemonRecord(slot.pokemonRecordId);
+    if (pokemon?.trainerId !== player.id) continue;
+    const draft = build?.slots?.find(s => s.pokemonRecordId === pokemon.id);
+    if (draft && JSON.stringify(draft.moves) === JSON.stringify(slot.setSnapshot.moves)) continue;
+    for (const status of teambuilderRuleContextForPokemon(pokemon).statuses || []) {
+      if (status.type === "curse-silencing" && status.status === "active") statusIds.add(status.id);
+    }
+  }
+  return [...statusIds].map(id => `<div class="teambuilder-forced-repair" data-silencing-repair-player-id="${escapeHtml(player.id)}" data-silencing-repair-status-id="${escapeHtml(id)}" data-build-id="${escapeHtml(build?.id || '')}"><strong>Silencing move choice</strong><span>Restore your locked set to choose two moves.</span><button type="button" class="mini-button primary" data-recover-silencing-repair>Restore move choice</button></div>`).join("");
 }
 
 function renderTeambuilderSilencingRepair(slot, pokemon, build, rules) {
@@ -37924,10 +36972,11 @@ function renderTeambuilderSilencingRepair(slot, pokemon, build, rules) {
   if (!context || (slot.moves || []).filter(Boolean).length <= rules.maxMoves) return "";
   const moveNames = (slot.moves || []).filter(Boolean);
   return `
-    <div class="teambuilder-silencing-repair" data-silencing-repair-status-id="${escapeHtml(context.status.id)}" data-build-id="${escapeHtml(build.id)}" data-roster-instance-id="${escapeHtml(pokemon.id)}" data-slot-index="${escapeHtml(context.affected.slotIndex)}">
+    <div class="teambuilder-silencing-repair" data-silencing-repair-player-id="${escapeHtml(pokemon.trainerId)}" data-silencing-repair-status-id="${escapeHtml(context.status.id)}" data-build-id="${escapeHtml(build.id)}" data-roster-instance-id="${escapeHtml(pokemon.id)}" data-slot-index="${escapeHtml(context.affected.slotIndex)}">
       <strong>Choose ${escapeHtml(rules.maxMoves)} moves to keep</strong>
       <div>${moveNames.map((move) => `<label><input type="checkbox" value="${escapeHtml(move)}" data-silencing-repair-move> <span>${escapeHtml(move)}</span></label>`).join("")}</div>
-      <button type="button" class="mini-button primary" data-confirm-silencing-repair>Confirm</button>
+      ${context.repair.recovery ? "" : '<button type="button" class="mini-button primary" data-confirm-silencing-repair>Confirm</button>'}
+      <button type="button" class="mini-button" data-recover-silencing-repair>${context.repair.recovery ? "Restore move choice" : "Refresh choices"}</button>
     </div>
   `;
 }
@@ -37980,7 +37029,7 @@ function setSelectedTeamBuildSlotIndex(slotIndex, playerId = activePlayer().id) 
 function addPokemonToTeamBuild(pokemonRecordId, slotIndex = -1, playerId = activePlayer().id) {
   const player = state.players.find((entry) => entry.id === playerId) || activePlayer();
   if (!currentProfileCanControlPlayer(player)) return false;
-  const pokemon = activeRosterForPlayer(player.id).find((entry) => entry.id === pokemonRecordId);
+  const pokemon = battleRosterForPlayer(player.id).find((entry) => entry.id === pokemonRecordId);
   if (!pokemon) return false;
   const build = activeTeamBuildDraftForPlayer(player.id, { create: true });
   if (!build) return false;
@@ -38006,7 +37055,7 @@ function addPokemonToTeamBuild(pokemonRecordId, slotIndex = -1, playerId = activ
 function setPokemonInTeamBuildSlot(pokemonRecordId, slotIndex = selectedTeamBuildSlotIndex(), playerId = activePlayer().id) {
   const player = state.players.find((entry) => entry.id === playerId) || activePlayer();
   if (!currentProfileCanControlPlayer(player)) return false;
-  const pokemon = activeRosterForPlayer(player.id).find((entry) => entry.id === pokemonRecordId);
+  const pokemon = battleRosterForPlayer(player.id).find((entry) => entry.id === pokemonRecordId);
   const build = activeTeamBuildDraftForPlayer(player.id, { create: true });
   if (!pokemon || !build || slotIndex < 0 || slotIndex >= build.slots.length) return false;
   const forcedStatus = teambuilderSlotForcedMemberStatus(build.slots[slotIndex]);
@@ -38039,7 +37088,7 @@ function addDatabaseSpeciesToTeamBuild(speciesKey, playerId = activePlayer().id)
   const build = activeTeamBuildDraftForPlayer(player.id, { create: true });
   if (!build) return { ok: false, reason: "The active draft could not be opened." };
 
-  const matchingRoster = activeRosterForPlayer(player.id)
+  const matchingRoster = battleRosterForPlayer(player.id)
     .filter((pokemon) => [pokemon.name, pokemonCommittedSpecies(pokemon)]
       .some((name) => teambuilderDataKey(name) === entry.indexKey));
   const existingOwnedSlot = build.slots.findIndex((slot) => matchingRoster.some((pokemon) => pokemon.id === slot.pokemonRecordId));
@@ -38247,116 +37296,36 @@ function clearTeamBuildSlot(slotIndex, playerId = activePlayer().id) {
 }
 
 function validateTeamBuildDraft(build, playerId = build?.playerId || activePlayer().id) {
-  const player = state.players.find((entry) => entry.id === playerId) || activePlayer();
-  const activeRoster = activeRosterForPlayer(player.id);
-  const ownedPokemonIds = new Set(activeRoster.map((pokemon) => pokemon.id));
-  const itemNames = new Set(legalHeldItemOptionsForPlayer(player).map((item) => item.name.toLowerCase()));
-  const issues = [];
-  const usedPokemon = new Set();
-  const availableBadgePoints = Math.max(0, Number(player?.badgePoints || 0));
-  const assignedBadgePoints = (build?.slots || []).reduce((total, slot) => total + teambuilderSlotAssignedBadgePoints(slot), 0);
-  if (assignedBadgePoints > availableBadgePoints) {
-    issues.push({
-      slot: 0,
-      severity: "error",
-      message: `This battle party needs ${assignedBadgePoints} Badge Points, but ${availableBadgePoints} are available.`
-    });
+  if (!pokemonBuildDataReady()) {
+    ensurePokemonBuildDataLoaded();
+    return {valid:false, issues:[{slot:0, severity:"error", message:"Pokemon build data is still loading. Wait for it to finish before confirming your team."}]};
   }
-  (build?.slots || []).forEach((slot, index) => {
-    if (!teambuilderSlotHasPokemon(slot)) return;
-    const pokemon = teambuilderPokemonForSlot(slot, player.id);
-    const databaseCandidate = Boolean(pokemon?.databaseCandidate);
-    if (databaseCandidate) {
-      issues.push({
-        slot: index,
-        severity: "error",
-        message: `${pokemon.name} is a database candidate with no Active Roster record or implemented access grant.`
-      });
-    } else {
-      if (!ownedPokemonIds.has(slot.pokemonRecordId)) issues.push({ slot: index, severity: "error", message: "Pokemon is not on this player's active roster." });
-      if (usedPokemon.has(slot.pokemonRecordId)) issues.push({ slot: index, severity: "error", message: "Pokemon is already used in this draft." });
-      usedPokemon.add(slot.pokemonRecordId);
-    }
-    if (!pokemon) {
-      issues.push({ slot: index, severity: "error", message: "Pokemon record could not be found." });
-      return;
-    }
-    const slotTierCap = teambuilderSlotTierCap(slot, build?.gym || state.gym);
-    const selectedBattleSpecies = teambuilderSelectedBattleSpecies(slot, pokemon);
-    const battleFormOption = battleFormOptionForSlot(slot, pokemon, { slotTierCap, gym: build?.gym || state.gym });
-    if (!battleFormOption) {
-      issues.push({ slot: index, severity: "error", message: `${selectedBattleSpecies || "Selected battle form"} is not reachable from ${pokemonCommittedSpecies(pokemon)}.` });
-    } else if (!battleFormOption.isLegal) {
-      battleFormOption.illegalReasons.forEach((message) => issues.push({ slot: index, severity: "error", message }));
-    }
-    const battlePokemon = teambuilderBattlePokemonForSlot(slot, pokemon);
-    const rules = teambuilderRuleContextForPokemon(pokemon);
-    const effectiveSlot = teambuilderEffectiveSlot(slot, pokemon);
-    const battleSpeciesName = battlePokemon?.name || pokemon.name;
-    const ruleStatus = currentPokemonRuleStatusByName(battleSpeciesName);
-    const structuredLegality = !databaseCandidate && controlTokenEffects?.battleLegality
-      ? controlTokenEffects.battleLegality(state, pokemon, battleSpeciesName, controlTokenEffectOptions())
-      : null;
-    const hasStructuredBan = !databaseCandidate && Boolean(controlTokenEffects?.activeSpeciesStatuses(state, battleSpeciesName, "ban", controlTokenEffectOptions()).length);
-    const hasStructuredRestrict = !databaseCandidate && Boolean(controlTokenEffects?.activeSpeciesStatuses(state, battleSpeciesName, "restrict", controlTokenEffectOptions()).length);
-    const banned = structuredLegality?.banned
-      || ((!databaseCandidate && pokemonHasActiveStatus(pokemon.id, "ban")) || (ruleStatus === "Banned" && !hasStructuredBan));
-    const restricted = structuredLegality?.restricted
-      || ((!databaseCandidate && pokemonHasActiveStatus(pokemon.id, "restrict")) || (ruleStatus === "Restricted" && !hasStructuredRestrict));
-    if (banned) {
-      issues.push({ slot: index, severity: "error", message: "Pokemon is currently banned." });
-    }
-    if (restricted && !rules.restrictImmune) {
-      issues.push({ slot: index, severity: "error", message: "Pokemon is currently restricted." });
-    }
-    const selectedMoveCount = (slot.moves || []).filter(Boolean).length;
-    if (selectedMoveCount > rules.maxMoves) {
-      issues.push({ slot: index, severity: "error", message: `Silencing Curse limits this Pokemon to ${rules.maxMoves} moves.` });
-    }
-    const teraAccess = teambuilderSlotTeraAccess(player, slot, build);
-    if (slot.teraType && !teraAccess.ok) {
-      issues.push({ slot: index, severity: "error", message: `${slot.teraType} Tera Type is not currently accessible for this player.` });
-    }
-    const legalMoves = new Set(legalMoveOptionsForPokemon(battlePokemon || pokemon, player, { pokemonRecord: pokemon }).map((move) => move.name.toLowerCase()));
-    const bannedMoves = new Set(rules.bannedMoveNames.map((move) => move.toLowerCase()));
-    const blockedNames = new Set(rules.blockedItemOrMoveNames.map((name) => name.toLowerCase()));
-    const usedMoves = new Set();
-    (effectiveSlot.moves || []).forEach((move) => {
-      const moveKey = String(move || "").toLowerCase();
-      if (!moveKey) return;
-      if (usedMoves.has(moveKey)) issues.push({ slot: index, severity: "warning", message: `${move} is selected more than once.` });
-      usedMoves.add(moveKey);
-      if (!legalMoves.has(moveKey)) issues.push({ slot: index, severity: "error", message: `${move} is not available from natural moves, compatible owned TMs, buffs, or class/manual grants.` });
-      if (bannedMoves.has(moveKey)) issues.push({ slot: index, severity: "error", message: `${move} is unavailable because of Move Deleter.` });
-      if (blockedNames.has(moveKey)) issues.push({ slot: index, severity: "error", message: `${move} is blocked by Knock Off Curse.` });
-    });
-    const abilityOptions = teambuilderAbilityOptionsForPokemon(battlePokemon || pokemon, { pokemonRecord: pokemon }).map((ability) => ability.toLowerCase());
-    if (slot.ability && abilityOptions.length && !abilityOptions.includes(slot.ability.toLowerCase())) {
-      issues.push({ slot: index, severity: "warning", message: `${slot.ability} is not in this Pokemon's imported ability list.` });
-    }
-    if (effectiveSlot.item && blockedNames.has(effectiveSlot.item.toLowerCase())) {
-      issues.push({ slot: index, severity: "error", message: `${effectiveSlot.item} is blocked by Knock Off Curse.` });
-    }
-    if (effectiveSlot.item && effectiveSlot.item !== rules.forcedItem && !itemNames.has(effectiveSlot.item.toLowerCase())) issues.push({ slot: index, severity: "warning", message: `${effectiveSlot.item} is not in this player's item inventory.` });
-    if (rules.buffsNegated) issues.push({ slot: index, severity: "warning", message: "Haze Curse is negating this Pokemon's buffs." });
-    if (rules.devolved) issues.push({ slot: index, severity: "warning", message: "Devolve is active for this Pokemon." });
-    if (rules.revealSetIfBrought) issues.push({ slot: index, severity: "warning", message: "Foresight will reveal this set to the Foresight Curse user if brought." });
+  return window.SagaTeamBuildValidation.validate(build, playerId, {
+    state, controlTokenEffects, tokenControlController,
+    battleRosterForPlayer,
+    legalHeldItemOptionsForPlayer,
+    teambuilderSlotAssignedBadgePoints,
+    teambuilderSlotHasPokemon,
+    teambuilderPokemonForSlot,
+    teambuilderRequiredBadgePointsForSlot,
+    teambuilderSlotTierCap,
+    teambuilderSelectedBattleSpecies,
+    battleFormOptionForSlot,
+    pokemonCommittedSpecies,
+    teambuilderBattlePokemonForSlot,
+    teambuilderRuleContextForPokemon,
+    teambuilderEffectiveSlot,
+    currentPokemonRuleStatusByName,
+    controlTokenEffectOptions,
+    pokemonHasActiveStatus,
+    teambuilderSlotTeraAccess,
+    legalMoveOptionsForPokemon,
+    teambuilderAbilityOptionsForPokemon,
+    formatInheritanceErrors:teambuilderAccessContext().formatInheritanceErrors,
+    formatTeamErrors:teambuilderAccessContext().formatTeamErrors,
+    findPokemonRecord,
+    rangerPermitItemValidation
   });
-  const arenaTrapValidation = tokenControlController?.validateDraftArenaTrapRequirements
-    ? tokenControlController.validateDraftArenaTrapRequirements(state, player.id, [...usedPokemon], controlTokenEffectOptions())
-    : { valid: true, missingPokemonIds: [] };
-  const firstRepairSlot = Math.max(0, (build?.slots || []).findIndex((slot) => !teambuilderSlotHasPokemon(slot)));
-  (arenaTrapValidation.errors || []).forEach((message) => {
-    if (issues.some((issue) => issue.message === message)) return;
-    const missingId = (arenaTrapValidation.missingPokemonIds || []).find((pokemonId) => message.includes(findPokemonRecord(pokemonId)?.name || "\0"));
-    const missingSlot = missingId ? (build?.slots || []).findIndex((slot) => slot.pokemonRecordId === missingId) : -1;
-    issues.push({
-      slot: missingSlot >= 0 ? missingSlot : firstRepairSlot,
-      severity: "error",
-      message
-    });
-  });
-  return { valid: !issues.some((issue) => issue.severity === "error"), issues };
 }
 
 function activePcVisit(playerId) {
@@ -38450,12 +37419,7 @@ function breederPickupEligible(deposit, series = state.series, gym = state.gym) 
 }
 
 function gymDistanceFromPlacement(startSeries, startGym, endSeries = state.series, endGym = state.gym) {
-  const startIndex = seriesNames.indexOf(startSeries);
-  const endIndex = seriesNames.indexOf(endSeries);
-  if (startIndex < 0 || endIndex < 0) return startSeries === endSeries ? Number(endGym) - Number(startGym) : 1;
-  if (endIndex < startIndex) return 0;
-  if (startIndex === endIndex) return Number(endGym) - Number(startGym);
-  return ((9 - Number(startGym)) + Number(endGym)) + ((endIndex - startIndex - 1) * 9);
+  return window.SagaTeamRuleContext.gymDistance(startSeries,startGym,endSeries,endGym,seriesNames);
 }
 
 function breederLevelBonus(deposit, series = state.series, gym = state.gym) {
@@ -38467,7 +37431,13 @@ function breederLevelBuffLabel(deposit, series = state.series, gym = state.gym) 
 }
 
 function withCurrentBreederBuffs(pokemon) {
-  return pokemon.buffs || [];
+  return [...new Set([
+    ...(pokemon.buffs || []),
+    ...(pokemon.effectBuffs || [])
+      .filter(effect => window.SagaTeamRuleContext.grantIsActive(state, effect))
+      .map(effect => effect.label || "")
+      .filter(Boolean)
+  ])];
 }
 
 function activeBreederVisit(playerId) {
@@ -38530,103 +37500,6 @@ function ensureBreederVisit(player, serviceLabel = "Use Daycare") {
   return { visit, isNewVisit };
 }
 
-const bulletinQuestRewards = Object.freeze({
-  easy: 2000,
-  medium: 3000,
-  hard: 4000,
-  master: 5000
-});
-
-const bulletinQuestBank = Object.freeze({
-  easy: [
-    ["Pokemon Hunt", "Spin The Encounter Wheel Twice"],
-    ["Find An Item", "Visit The Department Store & Buy An Item"],
-    ["Ranger Check-In", "Visit The Ranger Base"],
-    ["Help Me", "Discard A Pokemon At The Cemetry"],
-    ["Babysitter", "Leave A Pokemon In The Daycare"],
-    ["Silph Testing", "Leave A Pokemon In Silph Co"],
-    ["Training Request", "Visit The Dojo And Buy A TM"],
-    ["PC Maintenance", "Visit The PC & Use A Legacy Ticket"],
-    ["Participant", "Win One Rival Battle"],
-    ["Sabotage", "Use A Negative Effect On Any Other Player"],
-    ["Voice Acting", "Choose A Pokemon In Your Party And Imitate What It Would Sound Like. Money Is Not Awarded Until The Crowd Says Your Imitation Is Sufficient. You May Not Repeat Imitations From Any Players For The Entire Game."],
-    ["Research Assistant", "Visit 3 Different Locations"],
-    ["Health Check-Up", "Visit The Pokemon Center"],
-    ["Plan Ahead", "Use A Token During The Preparation Phase"],
-    ["Close A Trade", "Make A Trade With Another Player"],
-    ["Artist", "Draw A Pokemon In Your Party In MS Paint In 30 Seconds"],
-    ["Scout Report", "Correctly Guess A Pokemon A Player Will Bring Before Team Preview (1 Guess)"],
-    ["Ragebait", "Make A Player Mad. Money Is Not Awarded Until The Crowd Says Your Ragebait Is Sufficient."],
-    ["Who's That Pokemon", "Guess 5 Random Pokemon In 30 Seconds (https://gearoid.me/pokemon/) (Ultra Mode)"],
-    ["First Come First Served", "Don't Use Any Reroll Tokens"],
-    ["Its Time To Play The Game", "Immediately Use An Effect Now"],
-    ["New Power", "Bring A Pokemon To Battle You Obtained This Gym"]
-  ],
-  medium: [
-    ["Off My Meds", "Visit The Pokemon Center & Use A Center's Paid Option."],
-    ["Prize Pokemon", "Win At The Game Corner Or Use A Game Corner Ticket."],
-    ["Tracking The Beast", "Catch A Pokemon From The Hidden Grotto"],
-    ["The Dragon's Discount", "Leave A Pokemon In The Dragons Den"],
-    ["Supply Run", "Spend 9K"],
-    ["Gravekeeper Complaint", "Release 10K (1000 BST) Worth Of Pokemon"],
-    ["Change The Weather?", "Use Any Weather Token"],
-    ["Bounty Hunter", "Declare A Player At Team Preview Then Beat Them In The Battle Phase"],
-    ["Perfect Prep", "Bring No Repeating Types To Battle Phase"],
-    ["Contender", "Win 2 Rival Battles"],
-    ["Aim For The Crown", "Beat The Highest Ranking Player Last Gym (Besides Yourself)"],
-    ["Dual Wield", "Bring 2 Pokemon With The Same Type"],
-    ["Overtime", "Activate 5 Different Effects"],
-    ["Illegal Play", "Give A Pokemon An Illegal Move Or Ability"],
-    ["Go For Gold", "Obtain A Saga Point From The Battle Phase"],
-    ["Specialist", "Win A Rival Battle With 2 Pokemon Of The Same Type."],
-    ["Guts & Glory", "Declare A Lead Before A Rival Battle Begins"],
-    ["Taboo", "Place A Curse On A Pokemon & The Cursed Pokemon Appears In The Battle Phase"],
-    ["Mixed Attacker", "Use A Physical And Special Attack With The Same Pokemon"]
-  ],
-  hard: [
-    ["Upcoming Rival", "Win 3 Rival Battles"],
-    ["Special Delivery", "Spend 12K"],
-    ["Paper Jam", "Visit The Ranger Base Twice"],
-    ["Immovable Object", "Use An Immunity Token On An Opponents Effect"],
-    ["Clean Sweep", "Win A Battle 6-0"],
-    ["Hard Read", "Before Spinning A Wheel Guess The Result. You Can Guess Every Wheel And Guess On Rerolls."],
-    ["Fearless", "Reveal 3 Pokemon You Will Bring To Rival Battles At The Start Of Team Preparation."],
-    ["Connoisseur", "Obtain 5 New Pokemon"],
-    ["Purist", "Only Bring Pokemon To The Battle Phase Who Know Their Level-Up Movesets And Normal Abilities."],
-    ["Prove Your Skills", "Don't Activate Any Tokens & Win A Battle"],
-    ["Public Enemy", "Two Different Players Target You With Effects"],
-    ["Gym Leader Apprentice", "Win A Rival Battle With 3 Pokemon Of The Same Type."],
-    ["Master Baiter", "Make Two Players Mad. Money Is Not Awarded Until The Crowd Says Your Ragebait Is Sufficient."],
-    ["Stall", "Have A Pokemon Out For 10 Turns In A Row"],
-    ["Locked-In", "Reveal Your Team Before Team Submission"],
-    ["Bills Apprentice", "Use 3 Legacy Tickets"],
-    ["The Anchor", "Win A Battle With 1 Pokemon Remaining"],
-    ["Skillful Victory", "Win A Battle Without Boosting Your Own Stats"],
-    ["Think Long Term", "Leave Two Pokemon In Different Locations (Daycare, Silph Co, Dragons Den)"]
-  ],
-  master: [
-    ["Be The Best", "Win 4 Rival Battles"],
-    ["MVP Award", "Use One Pokemon To Get 10 KOs"],
-    ["Token Mastery", "Use A Token Of Every Type"],
-    ["Disruptive", "Remove 4 Different Pokemon From Other Players Teams. (Includes Encounters, Does Not Include Series Bans)"],
-    ["Spammer", "Activate 10 Different Effects."],
-    ["Monotype Master", "Win A Rival Battle With 4 Pokemon Of The Same Type."],
-    ["Challenge Mode", "Bring 5 Pokemon To The Battle Phase"],
-    ["Raw Talent", "Don't Activate Any Effects"],
-    ["Untouchable", "You And Your Pokemon Make It Through The Gym Without Being Effected Negtatively By Another Player."],
-    ["Reverse Sweep", "Use A Pokemon To KO At Least 3 Pokemon In A Row When You Are Down To Your Last One Or Two Pokemon And Win The Match."],
-    ["Top Dog", "Beat A Player Who Brought A Pokemon That's In Your Active Party To Battle Phase."],
-    ["Quality Hunter", "Obtain A Pokemon Who's Final Evolution BST Is Above 535"],
-    ["Jackpot", "Spin The Slot Machine 3 Times In One Action And Win On Every Spin."],
-    ["Weary Spirits", "Release 5 Pokemon At The Graveyard"],
-    ["Status Master", "Apply Sleep, Paralysis, Poison, & Burn"],
-    ["Bluntmons", "Win A Battle Without Using A Single STAB Move"],
-    ["Cheator Mastery", "Get 12 KOs With Pokemon Who Have An Illegal Move, Ability, Or Extra EVs"],
-    ["Bully", "Use A Targetting Negative Effects On Every Player"],
-    ["Ferocity", "Win A Battle In 10 Turns Or Less"]
-  ]
-});
-
 function bulletinDifficultyLabel(difficulty) {
   const normalized = String(difficulty || "easy").toLowerCase();
   return normalized.charAt(0).toUpperCase() + normalized.slice(1);
@@ -38670,7 +37543,7 @@ function summarizeBulletinBoardLog(entry, session) {
   const earned = quests.filter((quest) => quest.paid).reduce((total, quest) => total + Number(quest.reward || 0), 0);
   if (!session?.confirmed) {
     entry.summary = [
-      "Spent 1 Action at Bulletin Board",
+      session.actionCost === 0 ? "Used earned free Bulletin Board visit" : "Spent 1 Action at Bulletin Board",
       `Rolled ${quests.length} Quest Option${quests.length === 1 ? "" : "s"}`,
       session?.freeRerollUsed ? "Rerolled 1 Quest" : "",
       "Awaiting Confirmation"
@@ -38683,7 +37556,7 @@ function summarizeBulletinBoardLog(entry, session) {
     return;
   }
   entry.summary = [
-    "Spent 1 Action at Bulletin Board",
+    session.actionCost === 0 ? "Used earned free Bulletin Board visit" : "Spent 1 Action at Bulletin Board",
     `Confirmed ${quests.length} Quest${quests.length === 1 ? "" : "s"}`,
     `Completed ${completed} Quest${completed === 1 ? "" : "s"}`,
     failed ? `Failed ${failed} Quest${failed === 1 ? "" : "s"}` : "",
@@ -38752,30 +37625,35 @@ function departmentStoreSellableInventory(player) {
 function updateDepartmentStoreLog(visit) {
   const entry = (state.log || []).find((log) => log.departmentStoreVisitId === visit.id);
   if (!entry) return;
-  const remaining = Math.max(0, 3000 - Number(visit.normalSavingsUsed || 0));
+  const remaining = Math.max(0, 5000 - Number(visit.normalSavingsUsed || 0));
   entry.summary = [
     "Spent 1 Action at Department Store",
-    visit.soldProduct ? `Sold ${visit.soldProduct.name} for ${formatMoney(visit.soldProduct.salePrice)}` : "Sold no product",
+    departmentVisitSales(visit).length ? departmentVisitSales(visit).map(sale => `Sold ${sale.name} for ${formatMoney(sale.salePrice)}`).join('; ') : "Sold no product",
     `${(visit.normalPurchases || []).length} normal purchase${(visit.normalPurchases || []).length === 1 ? "" : "s"}; ${formatMoney(visit.normalSavingsUsed || 0)} saved`,
     visit.clearancePurchase ? `Clearance: ${visit.clearancePurchase.name} for ${formatMoney(visit.clearancePurchase.finalPrice)}` : "No Clearance purchase",
+    `Token Counter: ${(visit.tokenPurchases || []).map((purchase) => purchase.name).join(", ") || "No purchases"}`,
     `Normal discount allowance remaining: ${formatMoney(remaining)}`
   ].join("\n");
   entry.details = [
     `Clearance rolls: ${(visit.clearanceProducts || []).map((product) => product.name).join(", ") || "none"}`,
     ...(visit.normalPurchases || []).map((purchase) => `${purchase.name}: ${formatMoney(purchase.listedPrice)} - ${formatMoney(purchase.discount)} = ${formatMoney(purchase.finalPrice)}`),
-    visit.soldProduct ? `Sold inventory ${visit.soldProduct.inventoryId}: ${visit.soldProduct.name}` : "",
-    visit.clearancePurchase ? `Final sale inventory ${visit.clearancePurchase.inventoryId}: ${visit.clearancePurchase.name}` : ""
+    ...departmentVisitSales(visit).map(sale => `Sold ${sale.name}`),
+    visit.clearancePurchase ? `Final sale: ${visit.clearancePurchase.name}` : ""
   ].filter(Boolean);
 }
 
 function startDepartmentStoreVisit() {
+  if (connectedUndoRoom()) return sendDepartmentStoreCommand("start", "");
   const player = activePlayer();
+  if (!requirePrivatePrepAccess(player, "Department Store")) return null;
   if (activeDepartmentStoreVisit(player.id)) return activeDepartmentStoreVisit(player.id);
+  if (SagaVendingRules.locationBlocked(state, player.id, 'department-store')) return alert('Department Store is unavailable this Gym after Malfunctioning Upgrade.');
+  const departmentVip = SagaVendingRules.upgradeActive(state, player.id, 'department-store');
   const location = actionLocationById("department-store");
   const snapshot = actionSystemSnapshot(player.id);
   const visitRecord = createLocationActionVisit(player, location, "department-store-primary", "Visit Department Store");
   if (!visitRecord) return null;
-  const rolls = randomUniqueSample(departmentStoreCatalog(), Math.min(3, departmentStoreCatalog().length))
+  const rolls = randomUniqueSample(departmentStoreCatalog(), Math.min(departmentVip ? 5 : playerHasActionPerk(player.id, "Clearance Hunter") ? 4 : 3, departmentStoreCatalog().length))
     .map((product) => ({ productKey: product.productKey, id: product.id, shopType: product.shopType, name: product.name, listedPrice: Number(product.price || 0) }));
   const visit = {
     id: `department-store-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -38785,6 +37663,11 @@ function startDepartmentStoreVisit() {
     gym: Number(state.gym),
     status: "active",
     clearanceProducts: rolls,
+    departmentVip,
+    soldProducts: [],
+    tokenProducts: randomUniqueSample(activeTokenCatalog().filter((token) => !token.retired && !token.disabled && !token.cannotPurchase && Number(token.price) > 0), 3)
+      .map((token) => ({ ...structuredClone(token), catalogId: token.id })),
+    tokenPurchases: [],
     normalSavingsUsed: 0,
     normalPurchases: [],
     clearancePurchase: null,
@@ -38814,20 +37697,48 @@ function departmentStoreInventoryEntry(product, pricing, visit, { clearance = fa
     id: createInventoryEntryId(product.id), catalogId: product.id, name: product.name,
     type: inventoryTypeForShop(product.shopType, product), moveType: product.shopType === "tms" ? product.type || "" : undefined,
     tier: product.tier, price: pricing.finalPrice, originalPrice: Number(product.price || 0),
-    discountPercent: clearance ? 50 : 25, description: product.description || "",
+    discountPercent: clearance ? visit.departmentVip ? 100 : 50 : 25, description: product.description || "",
     departmentStoreVisitId: visit.id, clearance, finalSale: clearance, purchasedAt: new Date().toISOString()
   };
 }
 
+let pendingDepartmentStoreCommand = null;
+async function sendDepartmentStoreCommand(command, selection) {
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  try {
+    const player = activePlayer(), visit = activeDepartmentStoreVisit(player.id);
+    if ((!visit && command !== "start") || !requirePrivatePrepAccess(player, "Department Store")) return;
+    const fingerprint = JSON.stringify([gameId, userId, epoch, player.id, visit?.id || "", command, selection]);
+    if (pendingDepartmentStoreCommand?.fingerprint !== fingerprint) {
+      await ensureBackendStateSavedBeforeAuthoritativeMutation();
+      if (!current()) return;
+      pendingDepartmentStoreCommand = { fingerprint, body: { command, selection, visitId: visit?.id || "", playerId: player.id,
+        expectedVersion: backendSync.version, requestId: crypto.randomUUID(), clientId: backendSync.clientId } };
+    }
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/department-store`, {
+      method: "POST", body: JSON.stringify(pendingDepartmentStoreCommand.body) });
+    const result = await response.json();
+    if (!current()) return;
+    if (!response.ok) { pendingDepartmentStoreCommand = null; throw new Error(result.error || "Store transaction failed."); }
+    pendingDepartmentStoreCommand = null;
+    await loadBackendState();
+    render();
+    return activeDepartmentStoreVisit(player.id);
+  } catch (error) { if (current()) alert(error.message || "Unable to complete the store transaction. Retry the same choice."); }
+}
+
 function buyDepartmentStoreProduct(productKey, clearance = false) {
+  if (connectedUndoRoom()) return sendDepartmentStoreCommand(clearance ? "clearance" : "buy", productKey);
   const player = activePlayer();
+  if (!requirePrivatePrepAccess(player, "Department Store")) return;
   const visit = activeDepartmentStoreVisit(player.id);
   const product = departmentStoreProduct(productKey);
   if (!visit || !product) return;
   if (clearance && visit.clearancePurchase) return alert("Only one Clearance product may be purchased per visit.");
   if (clearance && !(visit.clearanceProducts || []).some((entry) => entry.productKey === productKey)) return;
   const pricing = clearance
-    ? globalThis.rivalSagaActionPhaseBalance.clearancePrice(product.price)
+    ? globalThis.rivalSagaActionPhaseBalance.clearancePrice(product.price, visit.departmentVip)
     : globalThis.rivalSagaActionPhaseBalance.normalDepartmentPrice(product.price, visit.normalSavingsUsed);
   if (Number(player.balance || 0) < pricing.finalPrice) return alert(`${player.name} cannot afford ${product.name}.`);
   const change = applyPlayerMoneyChange(player, -pricing.finalPrice, {
@@ -38849,55 +37760,113 @@ function buyDepartmentStoreProduct(productKey, clearance = false) {
 }
 
 function sellDepartmentStoreInventory(inventoryId) {
+  if (connectedUndoRoom()) return sendDepartmentStoreCommand("sell", inventoryId);
   const player = activePlayer();
+  if (!requirePrivatePrepAccess(player, "Department Store")) return;
   const visit = activeDepartmentStoreVisit(player.id);
-  if (!visit || visit.soldProduct) return alert("Only one product may be sold per Department Store visit.");
+  if (!visit || departmentVisitSales(visit).length >= (visit.departmentVip ? 3 : 1)) return alert("This visit's sale limit has been reached.");
   const sellable = departmentStoreSellableInventory(player).find((entry) => entry.id === inventoryId);
   if (!sellable) return alert("That product is not available for sale.");
   const type = String(sellable.type || "").toUpperCase();
   const product = departmentStoreCatalog().find((entry) => entry.id === sellable.catalogId
     || (entry.shopType === (type.includes("TM") ? "tms" : "items") && slugify(entry.name) === slugify(sellable.name)));
   if (!product) return;
-  const salePrice = globalThis.rivalSagaActionPhaseBalance.salePrice(product.price);
+  const salePrice = globalThis.rivalSagaActionPhaseBalance.salePrice(product.price, visit.departmentVip);
   player.inventory = player.inventory.filter((entry) => entry.id !== sellable.id);
   const change = applyPlayerMoneyChange(player, salePrice, {
     direction: "gain", sourceType: "department-store-sale", sourceLabel: sellable.name,
     actionVisitId: visit.actionVisitId, departmentStoreVisitId: visit.id
   });
+  visit.soldProducts = [...departmentVisitSales(visit)];
   visit.soldProduct = { inventoryId: sellable.id, name: sellable.name, listedPrice: Number(product.price || 0), salePrice, ledgerEntryId: change.ledgerEntry?.id || "" };
+  visit.soldProducts.push(visit.soldProduct);
   updateDepartmentStoreLog(visit);
   saveState();
   render();
+}
+
+const departmentShopUi = { context: "", tab: "items", category: "all", shelf: "staples", search: "", sort: "name" };
+function renderDepartmentShop(player, visit) {
+  const context = [currentBackendGameId(), player.id, state.series, state.gym].join(":");
+  if (departmentShopUi.context !== context) Object.assign(departmentShopUi, { context, tab: "items", category: "all", shelf: "staples", search: "", sort: "name" });
+  const ui = departmentShopUi;
+  const catalog = departmentStoreCatalog().filter(p => p.shopType === ui.tab);
+  const folderId = ui.category === "all" ? "root" : ui.category;
+  const children = ui.tab === "items" ? itemShopFolderChildIds(folderId) : [];
+  const collectionCards = children.map(id => createShopFolderCard(itemShopFolderById(id), player).outerHTML.replace('data-item-shop-folder=', 'data-department-category=')).join("");
+  const browse = ui.tab === "tms"
+    ? '<nav class="department-shop-tabs" aria-label="TM roles">' + TM_BROWSE_FOLDERS.map(folder => '<button class="ghost-button" data-department-category="'+folder.id+'" aria-pressed="'+(ui.category===folder.id)+'">'+folder.label+'</button>').join('') + '</nav><nav class="department-shop-tabs" aria-label="TM shelves">' + TM_BROWSE_SHELVES.map(shelf => '<button class="ghost-button" data-department-shelf="'+shelf.id+'" aria-pressed="'+(ui.shelf===shelf.id)+'">'+shelf.label+' '+tmShopShelfCounts(ui.category)[shelf.id]+'</button>').join('')+'</nav>'
+    : '<nav class="department-shop-tabs" aria-label="Item collection breadcrumb"><button class="ghost-button" data-department-category="all">Main Shop</button>' + itemShopFolderPathForId(folderId).map(id => '<button class="ghost-button" data-department-category="'+id+'">'+escapeHtml(itemShopFolderById(id).title)+'</button>').join('')+'</nav>';
+  const collections = ui.tab === "items" && !ui.search && children.length ? '<section class="department-collections"><h3>Collections</h3><p>Browse specialized item families.</p><div class="shop-card-grid">'+collectionCards+'</div></section>' : '';
+  const pricing = p => globalThis.rivalSagaActionPhaseBalance.normalDepartmentPrice(p.price, visit?.normalSavingsUsed || 0);
+  const products = catalog.filter(p => (ui.tab === "tms"
+    ? tmBrowsePlacementShelf(p, ui.category) === ui.shelf
+    : ui.search ? itemShopItemBelongsInFolderTree(p, folderId) : itemShopItemBelongsDirectlyToFolder(p, folderId))
+    && (!ui.search || shopEntrySearchText(p).includes(ui.search.toLowerCase())));
+  products.sort((a,b) => ui.sort === "price" ? pricing(a).finalPrice - pricing(b).finalPrice || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
+  return '<section class="department-shop" aria-label="Department Store shop">' +
+    '<header class="department-shop-header"><div><p class="eyebrow">Regular catalog</p><h2>Shop the departments</h2><p>' + (visit ? 'Purchases use this visit. No additional Action is spent.' : 'Browse freely. Start the visit below to unlock purchases and special counters.') + '</p></div><div class="action-visit-stats"><span>Balance <strong>'+formatMoney(player.balance||0)+'</strong></span><span>Savings left <strong>'+formatMoney(Math.max(0,5000-Number(visit?.normalSavingsUsed||0)))+'</strong></span></div></header>' +
+    '<nav class="department-shop-tabs" aria-label="Shop departments">'+[['items','Items'],['tms','TMs']].map(([id,label])=>'<button class="ghost-button" data-department-tab="'+id+'" aria-pressed="'+(ui.tab===id)+'">'+label+'</button>').join('')+'</nav>'+
+    '<div class="department-shop-toolbar"><label>Search catalog<input data-department-search placeholder="Name or effect…" value="'+escapeHtml(ui.search)+'"></label><button class="ghost-button" data-department-sort>Sort: '+(ui.sort==='name'?'A–Z':'Price: low to high')+'</button></div>'+
+    browse + collections + '<div class="department-shop-results"><div><p role="status">'+products.length+' products</p><div class="department-shop-products">'+products.map(product=>{
+      const price=pricing(product);
+      return '<article class="department-product"><div class="department-product-heading">'+renderShopEntryVisual(product)+'<div><small>'+escapeHtml(product.category||product.tier||'')+'</small><h3>'+escapeHtml(product.name)+'</h3></div></div><p>'+escapeHtml(product.description||product.effect||'')+'</p><details><summary>Product details</summary><p>'+escapeHtml(shopEntrySearchText(product))+'</p></details><footer><div><strong>'+formatMoney(price.finalPrice)+'</strong><small>List '+formatMoney(price.listedPrice)+' · Save '+formatMoney(price.discount)+'</small></div>'+(visit?'<button class="buy-button" data-department-product="'+escapeHtml(product.productKey)+'" '+(Number(player.balance||0)<price.finalPrice?'disabled':'')+'>Buy</button>':'<span class="preview">Preview only</span>')+'</footer></article>';
+    }).join('')+'</div>'+(products.length?'':'<p class="empty-state">No products match. Try another category or search.</p>')+'</div></div></section>';
+}
+
+function departmentVisitSales(visit) {
+  return visit?.soldProducts || (visit?.soldProduct ? [visit.soldProduct] : []);
+}
+
+function departmentSaleQuote(entry, visit = activeDepartmentStoreVisit(activePlayer().id)) {
+  const type = String(entry?.type || "").toUpperCase();
+  const product = departmentStoreCatalog().find(product => product.id === entry?.catalogId
+    || (product.shopType === (type.includes("TM") ? "tms" : "items") && slugify(product.name) === slugify(entry?.name || "")));
+  return { listedPrice: Number(product?.price || 0), salePrice: globalThis.rivalSagaActionPhaseBalance.salePrice(product?.price || 0, visit?.departmentVip) };
+}
+function renderDepartmentSaleQuote(entry, visit = activeDepartmentStoreVisit(activePlayer().id)) {
+  const quote = departmentSaleQuote(entry, visit);
+  return '<span>Usual value <strong>$'+formatMoney(quote.listedPrice)+'</strong></span><span>You receive · '+(visit?.departmentVip ? '100%' : '75%')+' <strong>$'+formatMoney(quote.salePrice)+'</strong></span>';
 }
 
 function renderDepartmentStoreDetails(location, player) {
   const visit = activeDepartmentStoreVisit(player.id);
   if (!visit) return `
     <div><span>Catalog Access</span><strong>All Items + all TMs</strong></div>
-    <div><span>Normal Savings Cap</span><strong>${formatMoney(3000)}</strong></div>
-    <p class="gc-rule-note">One visit per Gym. Sell up to one normal product, make any number of normal purchases with 25% savings capped at $3,000, and buy up to one final-sale Clearance product.</p>
-    <button class="buy-button" type="button" data-department-start>Start Department Store Visit</button>`;
+    <div><span>Normal Savings Cap</span><strong>${formatMoney(5000)}</strong></div>
+    <p class="gc-rule-note">Each visit costs 1 Action. ${SagaVendingRules.upgradeActive(state, player.id, 'department-store') ? 'VIP: choose one of five free Clearance offers (no resale) and sell up to three Items/TMs at full value.' : 'Sell one Item or TM and choose one final-sale Clearance product.'} Normal shopping savings and the Token Counter remain available.</p>
+    <button class="buy-button" type="button" data-department-start>Start Visit — Spend 1 Action</button>
+    ${renderDepartmentShop(player, null)}`;
   const catalog = departmentStoreCatalog();
   const sellable = departmentStoreSellableInventory(player);
-  const remaining = Math.max(0, 3000 - Number(visit.normalSavingsUsed || 0));
+  const remaining = Math.max(0, 5000 - Number(visit.normalSavingsUsed || 0));
   return `
     <div><span>Balance</span><strong>${formatMoney(player.balance || 0)}</strong></div>
     <div><span>Normal Savings Remaining</span><strong>${formatMoney(remaining)}</strong></div>
+    ${renderDepartmentShop(player, visit)}
     <section class="department-store-composition">
       <div class="department-store-feature">
-        <p class="eyebrow">Clearance Drop</p><h3>Three fixed offers</h3>
+        <p class="eyebrow">Clearance Drop</p><h3>${visit?.clearanceProducts?.length || (playerHasActionPerk(player.id, "Clearance Hunter") ? 4 : 3)} fixed offers</h3>
+        ${visit.appliedPerks?.some(p=>p.perkId==='clearance-hunter')?'<small>Clearance Hunter · Choose one product</small>':''}
         ${(visit.clearanceProducts || []).map((roll) => {
           const product = departmentStoreProduct(roll.productKey);
-          const pricing = globalThis.rivalSagaActionPhaseBalance.clearancePrice(product?.price || roll.listedPrice);
-          return `<article class="location-service-card clearance-product"><div><strong>${escapeHtml(roll.name)}</strong><p><s>${formatMoney(pricing.listedPrice)}</s> - ${formatMoney(pricing.discount)} Clearance = ${formatMoney(pricing.finalPrice)}</p></div><button class="buy-button mini-button" data-department-buy-clearance="${escapeHtml(roll.productKey)}" ${visit.clearancePurchase ? "disabled" : ""}>${visit.clearancePurchase?.productKey === roll.productKey ? "Purchased" : "Buy Final Sale"}</button></article>`;
+          const pricing = globalThis.rivalSagaActionPhaseBalance.clearancePrice(product?.price || roll.listedPrice, visit.departmentVip);
+          return `<article class="location-service-card clearance-product"><div><strong>${escapeHtml(roll.name)}</strong><p><s>${formatMoney(pricing.listedPrice)}</s> - ${formatMoney(pricing.discount)} Clearance = ${formatMoney(pricing.finalPrice)}</p></div><button class="buy-button mini-button" data-department-buy-clearance="${escapeHtml(roll.productKey)}" ${visit.clearancePurchase ? "disabled" : ""}>${visit.clearancePurchase?.productKey === roll.productKey ? "Purchased" : visit.departmentVip ? "Claim Free · No Resale" : "Buy Final Sale"}</button></article>`;
         }).join("")}
       </div>
       <div class="department-store-workbench">
-        <h3>Sell One Product</h3>
-        ${visit.soldProduct ? `<p>Sold ${escapeHtml(visit.soldProduct.name)} for ${formatMoney(visit.soldProduct.salePrice)}.</p>` : sellable.length ? `<select id="departmentSellSelect">${sellable.map((entry) => `<option value="${escapeHtml(entry.id)}">${escapeHtml(entry.name)}</option>`).join("")}</select><button class="ghost-button" data-department-sell>Sell for 75%</button>` : `<p class="empty-state compact">No sellable Items or TMs.</p>`}
-        <h3>Full Catalog</h3>
-        <select id="departmentBuySelect">${catalog.map((product) => { const price = globalThis.rivalSagaActionPhaseBalance.normalDepartmentPrice(product.price, visit.normalSavingsUsed); return `<option value="${escapeHtml(product.productKey)}">${escapeHtml(product.name)} - ${formatMoney(price.listedPrice)} - ${formatMoney(price.discount)} = ${formatMoney(price.finalPrice)}</option>`; }).join("")}</select>
-        <button class="buy-button" data-department-buy-normal>Buy with Visit Discount</button>
+        <h3>Token Counter</h3>
+        <p class="gc-rule-note">25% off each revealed Token, capped at $3,000 per Token. Separate from your shopping allowance.</p>
+        ${(visit.tokenProducts || []).map((product) => {
+          const pricing = globalThis.rivalSagaActionPhaseBalance.tokenCounterPrice(product.price);
+          const purchased = (visit.tokenPurchases || []).some((entry) => entry.catalogId === product.catalogId);
+          return `<article class="location-service-card"><div><strong>${escapeHtml(product.name)}</strong><p>${formatMoney(pricing.finalPrice)} · Save ${formatMoney(pricing.discount)}</p></div><button class="buy-button mini-button" data-department-buy-token="${escapeHtml(product.catalogId)}" ${purchased || Number(player.balance || 0) < pricing.finalPrice ? "disabled" : ""}>${purchased ? "Purchased" : "Buy Token"}</button></article>`;
+        }).join("") || '<p class="empty-state compact">No Token Counter offers were rolled for this older visit.</p>'}
+        <h3>${visit.departmentVip ? 'VIP Sales' : 'Sell One Product'}</h3>
+        <p>${departmentVisitSales(visit).length} / ${visit.departmentVip ? 3 : 1} sold</p>
+        ${departmentVisitSales(visit).map(sale => `<p>Sold ${escapeHtml(sale.name)} for ${formatMoney(sale.salePrice)}.</p>`).join('')}
+        ${departmentVisitSales(visit).length >= (visit.departmentVip ? 3 : 1) ? '<p>Sale limit reached.</p>' : sellable.length ? `<select id="departmentSellSelect">${sellable.map((entry) => `<option value="${escapeHtml(entry.id)}">${escapeHtml(entry.name)} · Value $${formatMoney(departmentSaleQuote(entry, visit).listedPrice)} · Sell $${formatMoney(departmentSaleQuote(entry, visit).salePrice)}</option>`).join("")}</select><div class="department-sale-quote" aria-live="polite">${renderDepartmentSaleQuote(sellable[0], visit)}</div><button class="ghost-button" data-department-sell>Confirm Sale · ${visit.departmentVip ? '100%' : '75%'} of usual value</button>` : `<p class="empty-state compact">No sellable Items or TMs.</p>`}
+
       </div>
     </section>`;
 }
@@ -39145,56 +38114,31 @@ function renderRangerBaseDetails(location, player, tracker) {
 
 function renderPokemonCenterDetails(location, player) {
   const session = activePokemonCenterSession(player.id);
-  const curseTargets = playerStatusTargets(player, /curse|cursed/i, "curse");
-  const restrictTargets = playerStatusTargets(player, /restrict|restricted/i, "restrict");
-  const released = (state.pokemonRecords || []).filter((pokemon) => pokemon.trainerId === player.id && (pokemon.status === "Released" || pokemon.rosterType === "Released"));
-  const tracker = ensureActionSeriesTracker(state.series, player.id);
-  const carePackageReceived = (tracker.pokemonCenterCarePackages || []).includes(Number(state.gym));
+  const released = (state.pokemonRecords || []).filter((pokemon) => pokemonCenterRestorationEligible(pokemon, player.id));
+  const free = session && ["curse", "restrict"].some((type) => pokemonCenterFreeTreatmentAvailable(session, type));
+  const immunityCost = 4000 + 2000 * Number(session?.emergencyImmunityCount ?? (session?.emergencyImmunityBought ? 1 : 0));
+  const platinum = session ? session.centerPlatinum : SagaVendingRules.upgradeActive(state, player.id, 'pokemon-center');
   return `
-    <div><span>Action Cost</span><strong>1 Action</strong></div>
-    <div><span>Session</span><strong>${session ? "Active" : "Not started"}</strong></div>
-    <div><span>Care Package</span><strong>${session?.carePackageGranted ? "Granted this visit" : carePackageReceived ? "Already received this Gym" : "Checked on visit"}</strong></div>
-    <div><span>Center Discount</span><strong>${session?.carePackageDiscountAvailable && !session?.carePackageDiscountUsed ? "$1,000 available" : "None"}</strong></div>
-    <p class="gc-rule-note">Start a Pokemon Center visit to use its services. Nurse Joy's Care Package is an automatic once-per-gym check for trainers recovering from a rough cursed gym: if eligible, it grants +1 Momentum, 1 Reroll Token, and a $1,000 discount on one paid Pokemon Center service during this visit.</p>
-    ${session ? "" : `<button class="buy-button" type="button" data-pokemon-center-start="true">Visit Pokemon Center</button>`}
-    <section class="location-services">
-      <h3>Free Curse Cleanse</h3>
-      ${curseTargets.length ? `
-        <label class="action-select-label">Curse Target
-          <select id="pokemonCenterCurseSelect">${curseTargets.map((target) => `<option value="${escapeHtml(target.id)}">${escapeHtml(target.label)}</option>`).join("")}</select>
-        </label>
-        <button class="ghost-button" type="button" data-pokemon-center-cleanse="true" ${session && !session.freeCurseCleanseUsed ? "" : "disabled"}>Remove Curse</button>
-      ` : `<p class="empty-state compact">No current Curse records found.</p>`}
+    <div class="action-visit-stats"><span>Center Credit <strong>${formatMoney(session?.centerCredit || 0)}</strong></span><span>Free Treatment <strong>${free ? "Available" : session ? "Used" : "Included"}</strong></span></div>
+    <p class="gc-rule-note">${platinum ? 'Platinum: all eligible Curse and Restrict treatments are free.' : (session?.fullService || (!session && playerHasActionPerk(player.id, "Full Service")) ? "Full Service: one free Curse treatment and one free Restrict treatment" : "One free Curse or Restrict treatment") + ' per visit. Further treatments cost $2,000 each.'}</p>
+    ${session ? "" : '<button class="buy-button" data-pokemon-center-start>Start Visit — Spend 1 Action</button>'}
+    ${["curse", "restrict"].map((type) => {
+      const targets = playerStatusTargets(player, type === "curse" ? /curse|cursed/i : /restrict|restricted/i, type);
+      const label = type === "curse" ? "Curse" : "Restrict";
+      const free = pokemonCenterFreeTreatmentAvailable(session, type);
+      return `<section class="location-services"><h3>${label} Treatment</h3>
+        ${targets.length ? `<select id="pokemonCenter${label}Select">${targets.map((target) => `<option value="${escapeHtml(target.id)}">${escapeHtml(target.label)}</option>`).join("")}</select>
+        <button class="ghost-button" data-pokemon-center-${type === "curse" ? "cleanse" : "restrict"} ${session ? "" : "disabled"}>${free ? "Use Free Treatment" : "Treat · " + formatMoney(pokemonCenterDiscountedCost(session, 2000).finalCost)}</button>` : '<p class="empty-state compact">No eligible treatment targets.</p>'}</section>`;
+    }).join("")}
+    <section class="location-services"><h3>Pokémon Restoration</h3>
+      ${platinum ? `<p class="eyebrow">Restoration credit · $${formatMoney(session?.restorationCredit ?? 4000)} remaining this visit</p>` : ''}
+      <p class="gc-rule-note">Current or previous Gym releases only. Graveyard sacrifices cannot be restored. Elite Pokémon use their parent tier's price.</p>
+      ${released.length ? `<select id="pokemonCenterRestoreSelect">${released.map((pokemon) => `<option value="${escapeHtml(pokemon.id)}">${escapeHtml(pokemon.name)} · ${formatMoney(pokemonCenterDiscountedCost(session, pokemonCenterRestorationCost(pokemon).cost, true).finalCost)}</option>`).join("")}</select><button class="ghost-button" data-pokemon-center-restore ${session ? "" : "disabled"}>Restore Pokémon</button>` : '<p class="empty-state compact">No eligible recent releases.</p>'}
     </section>
-    <section class="location-services">
-      <h3>Restrict Treatment</h3>
-      ${restrictTargets.length ? `
-        <label class="action-select-label">Restrict Target
-          <select id="pokemonCenterRestrictSelect">${restrictTargets.map((target) => `<option value="${escapeHtml(target.id)}">${escapeHtml(target.label)}</option>`).join("")}</select>
-        </label>
-        <button class="ghost-button" type="button" data-pokemon-center-restrict="true" ${session && !session.restrictTreatmentUsed ? "" : "disabled"}>Pay ${formatMoney(pokemonCenterDiscountedCost(session, 2000).finalCost)} - Treat Restrict</button>
-      ` : `<p class="empty-state compact">No Restrict records found.</p>`}
-    </section>
-    <section class="location-services">
-      <h3>Pokemon Restoration</h3>
-      ${released.length ? `
-        <label class="action-select-label">Released Pokemon
-          <select id="pokemonCenterRestoreSelect">
-            ${released.map((pokemon) => {
-              const tier = pokemonCenterRestorationCost(pokemon);
-              return `<option value="${escapeHtml(pokemon.id)}">${escapeHtml(pokemon.name)} - Acquisition: ${escapeHtml(getPokemonTierLabel(tier.tier) || "Unresolved")} - ${tier.cost ? formatMoney(pokemonCenterDiscountedCost(session, tier.cost).finalCost) : "Tier required"}</option>`;
-            }).join("")}
-          </select>
-        </label>
-        <button class="ghost-button" type="button" data-pokemon-center-restore="true" ${session && !session.restorationUsed ? "" : "disabled"}>Restore Pokemon</button>
-      ` : `<p class="empty-state compact">No released Pokemon eligible for MVP restoration.</p>`}
-    </section>
-    <section class="location-services">
-      <h3>Emergency Immunity</h3>
-      <p class="gc-rule-note">Buy one Emergency Immunity Token that expires at the end of this Gym.</p>
-      <button class="ghost-button pokemon-center-immunity-button${session?.emergencyImmunityBought ? " purchased" : ""}" type="button" data-pokemon-center-immunity="true" ${session && !session.emergencyImmunityBought ? "" : "disabled"}>${session?.emergencyImmunityBought ? "Emergency Immunity Purchased" : `Pay ${formatMoney(pokemonCenterDiscountedCost(session, 4000).finalCost)} - Buy Emergency Immunity Token`}</button>
-    </section>
-  `;
+    <section class="location-services"><h3>Emergency Immunity</h3>
+      <p class="gc-rule-note">Expires at Gym end. Purchases cost $4,000, $6,000, $8,000, then $2,000 more each time during this visit.</p>
+      <button class="ghost-button" data-pokemon-center-immunity ${session ? "" : "disabled"}>${platinum && !session?.platinumImmunityUsed ? 'Claim Free Immunity' : 'Buy · ' + formatMoney(pokemonCenterDiscountedCost(session, immunityCost).finalCost)}</button>
+    </section>`;
 }
 
 function placePokemonInDragonsDen(pokemonId, improvementType = "move-or-ability", { skipPendingGuard = false } = {}) {
@@ -39778,17 +38722,17 @@ function renderBulletinBoardDetails(location, player) {
     return counts;
   }, {}) || {};
   return `
-    <p class="gc-rule-note">Spend 1 Action to receive 3 quests. You may reroll one quest for free. Complete quests for cash rewards.</p>
+    <p class="gc-rule-note">${(session?session.bulletinInsider:SagaVendingRules.upgradeActive(state,player.id,'bulletin-board')) ? "Bulletin Insider: reveal 6 quests and keep 3." : (session?session.appliedPerks?.some(p=>p.perkId==='quest-log') || session.questLogSelectionPending:playerHasActionPerk(player.id, "Quest Log")) ? "Quest Log: reveal 4 quests and keep 3, then use your normal free reroll." : "Spend 1 Action to receive 3 quests. You may reroll one quest for free."} Complete quests for cash rewards.</p>
     ${canTake ? `
       <section class="location-services">
         <h3>Services</h3>
         <article class="location-service-card">
           <div>
             <strong>Take Quests</strong>
-            <p>Spend 1 Action. Receive 3 placeholder quests that expire at gym end.</p>
+            <p>Spend ${bulletinFreeVisitSource(player.id) ? "no Action (earned free visit)" : "1 Action"}. ${SagaVendingRules.upgradeActive(state, player.id, 'bulletin-board') ? 'Reveal six quests and keep three.' : playerHasActionPerk(player.id,'Quest Log') ? 'Reveal four quests and keep three.' : 'Receive 3 official quests.'} Quests expire after Shop Phase.</p>
             <small>One free quest reroll is available.</small>
           </div>
-          <button class="buy-button" type="button" data-bulletin-take-quests="true">Take Quests</button>
+          <button class="buy-button" type="button" data-bulletin-take-quests="true">${bulletinFreeVisitSource(player.id) ? "Take Quests — Use Free Visit" : "Take Quests — Spend 1 Action"}</button>
         </article>
       </section>
     ` : `
@@ -39797,10 +38741,12 @@ function renderBulletinBoardDetails(location, player) {
       ${session.confirmed ? `
         <div><span>Confirmed Quests</span><strong>${(session.quests || []).length}</strong></div>
         <div><span>Status</span><strong>${questCounts.active || 0} active - ${questCounts.completed || 0} complete - ${questCounts.failed || 0} failed</strong></div>
-        <p class="gc-rule-note">Quests confirmed. Manage quest success/failure from the trainer card quest dropdown.</p>
+        <p class="gc-rule-note">Quests confirmed. Confirm quest success or failure below; crowd and battle conditions require referee verification.</p>
+      <section class="location-services">${(session.quests || []).map((quest) => `<article class="location-service-card"><div><strong>${escapeHtml(quest.title)}</strong><p>${escapeHtml(quest.description)} · ${formatMoney(quest.reward)}</p><small>${bulletinQuestStatusLabel(quest)}</small></div><button class="ghost-button" data-bulletin-complete-quest="${escapeHtml(quest.id)}" ${quest.paid || quest.status !== "active" ? "disabled" : ""}>Confirm Completion</button></article>`).join("")}</section>
       ` : `
       <section class="location-services">
         <h3>Draft Quest Options</h3>
+        ${session.questLogSelectionPending ? `<p class="gc-rule-note">${session.bulletinInsider ? 'Bulletin Insider · ' : ''}Keep three quests. Leave ${session.quests.length - 3} more behind.</p>` : ""}
         ${(session.quests || []).map((quest) => `
           <article class="location-service-card">
             <div>
@@ -39808,11 +38754,11 @@ function renderBulletinBoardDetails(location, player) {
               <p>${escapeHtml(quest.description || bulletinDifficultyLabel(quest.difficulty))} - ${formatMoney(quest.reward)}</p>
             </div>
             <div class="button-row compact">
-              <button class="ghost-button" type="button" data-bulletin-reroll-quest="${escapeHtml(quest.id)}"${bulletinQuestStatusLabel(quest) !== "Active" || session.freeRerollUsed && !rerollTokenCount ? " disabled" : ""}>${session.freeRerollUsed ? rerollTokenCount ? `Reroll (${rerollTokenCount})` : "Reroll Token required" : "Free Reroll"}</button>
+              ${session.questLogSelectionPending ? `<button class="ghost-button" data-bulletin-discard-quest="${escapeHtml(quest.id)}">Leave This Quest</button>` : `<button class="ghost-button" type="button" data-bulletin-reroll-quest="${escapeHtml(quest.id)}"${bulletinQuestStatusLabel(quest) !== "Active" || session.freeRerollUsed && !rerollTokenCount ? " disabled" : ""}>${session.freeRerollUsed ? rerollTokenCount ? `Reroll (${rerollTokenCount})` : "Reroll Token required" : "Free Reroll"}</button>`}
             </div>
           </article>
         `).join("")}
-        <button class="buy-button" type="button" data-bulletin-confirm-quests="true">Confirm Quests</button>
+        <button class="buy-button" type="button" data-bulletin-confirm-quests="true" ${session.questLogSelectionPending ? "disabled" : ""}>Confirm Quests</button>
       </section>
       `}
     `}
@@ -40072,14 +39018,20 @@ function processAutomaticFacilityReturns() {
 }
 
 function takeBulletinBoardQuests() {
+  if(connectedUndoRoom())return sendBulletinCommand('start',activePlayer().id);
   const player = activePlayer();
+  if (!requirePrivatePrepAccess(player, "Bulletin Board")) return;
   const location = actionLocationById("bulletin-board");
   if (!location) return;
+  if (SagaVendingRules.locationBlocked(state, player.id, 'bulletin-board')) return alert('Bulletin is unavailable this Gym after Malfunctioning Upgrade.');
+  const bulletinInsider = SagaVendingRules.upgradeActive(state, player.id, 'bulletin-board');
   if (currentBulletinSession(player.id)) {
     alert("This player already has Bulletin Board quests for this gym.");
     return;
   }
-  const check = actionLocationCanConfirm(location, player.id, 1);
+  const freeVisit = bulletinFreeVisitSource(player.id);
+  const accepted = matchingAcceptedActionDestination({ playerId: player.id, locationId: location.id, serviceId: "bulletin-board-take-quests" });
+  const check = accepted ? { ok: true } : actionLocationCanConfirm(location, player.id, freeVisit ? 0 : 1);
   if (!check.ok) {
     alert(check.reason);
     return;
@@ -40096,7 +39048,7 @@ function takeBulletinBoardQuests() {
     locationName: location.name,
     serviceId: "bulletin-board-take-quests",
     serviceLabel: "Take Quests",
-    actionCost: 1,
+    actionCost: freeVisit ? 0 : 1,
     series: state.series,
     gym: Number(state.gym),
     phase: currentPhase(),
@@ -40111,7 +39063,11 @@ function takeBulletinBoardQuests() {
     gym: Number(state.gym),
     actionVisitId: visit.id,
     locationId: "bulletin-board",
-    quests: Array.from({ length: Number(location.questCount || 3) }, createBulletinQuest),
+    actionCost: visit.actionCost,
+    freeVisitSourceId: freeVisit?.id || "",
+    bulletinInsider,
+    quests: Array.from({ length: bulletinInsider ? 6 : playerHasActionPerk(player.id, "Quest Log") ? 4 : Number(location.questCount || 3) }, createBulletinQuest),
+    questLogSelectionPending: bulletinInsider || playerHasActionPerk(player.id, "Quest Log"),
     confirmed: false,
     confirmedAt: null,
     freeRerollUsed: false,
@@ -40121,6 +39077,7 @@ function takeBulletinBoardQuests() {
     createdAt: new Date().toISOString()
   };
   state.bulletinBoardSessions ||= [];
+  if (freeVisit) freeVisit.freeVisitUsedBy = session.id;
   state.bulletinBoardSessions.unshift(session);
   linkActionOperation(visit.id, { featureType: "bulletin-board", featureSessionId: session.id });
   const logEntry = addLogEntry({
@@ -40163,13 +39120,22 @@ function takeBulletinBoardQuests() {
   summarizeBulletinBoardLog(logEntry, session);
   saveState();
   render();
+  return session;
+}
+
+function bulletinFreeVisitSource(playerId) {
+  return (state.bulletinBoardSessions || []).find((session) => session.playerId === playerId && session.status !== "undone"
+    && session.completedAll && session.freeNextGymVisit && !session.freeVisitUsedBy
+    && gymDistanceFromPlacement(session.series, session.gym) === 1) || null;
 }
 
 function confirmBulletinQuests({ skipPendingGuard = false } = {}) {
+  if(connectedUndoRoom())return sendBulletinCommand('confirm',activePlayer().id);
   if (!skipPendingGuard && !guardPendingEventBeforeAction("Confirm Bulletin Board Quests", () => confirmBulletinQuests({ skipPendingGuard: true }))) return;
   const player = activePlayer();
+  if (!requirePrivatePrepAccess(player, "Bulletin Board")) return;
   const session = currentBulletinSession(player.id);
-  if (!session || session.confirmed) return;
+  if (!session || session.confirmed || session.questLogSelectionPending) return;
   session.confirmed = true;
   session.confirmedAt = new Date().toISOString();
   updateBulletinBoardLog(session, player, (entry) => {
@@ -40186,13 +39152,16 @@ function confirmBulletinQuests({ skipPendingGuard = false } = {}) {
 }
 
 function rerollBulletinQuest(questId) {
+  if(connectedUndoRoom())return sendBulletinCommand('reroll',activePlayer().id,{questId});
   const player = activePlayer();
+  if (!requirePrivatePrepAccess(player, "Bulletin Board")) return;
   const session = currentBulletinSession(player.id);
-  if (!session) return;
+  if (!session || session.confirmed || session.questLogSelectionPending) return;
   const questIndex = (session.quests || []).findIndex((quest) => quest.id === questId && bulletinQuestStatusLabel(quest) === "Active");
   if (questIndex < 0) return;
   let rerollToken = null;
   if (session.freeRerollUsed) {
+    if (controlTokenEffects.playerHasEmbargo(state, player.id)) { alert("Embargo prevents Reroll Tokens until Gym End."); return; }
     const tokenIndex = playerRerollTokenIndex(player);
     if (tokenIndex < 0) {
       alert("Reroll Token required.");
@@ -40226,7 +39195,9 @@ function rerollBulletinQuest(questId) {
 }
 
 function completeBulletinQuest(questId) {
+  if(connectedUndoRoom())return sendBulletinCommand('complete',activePlayer().id,{questId});
   const player = activePlayer();
+  if (!requirePrivatePrepAccess(player, "Bulletin Board")) return;
   const session = currentBulletinSession(player.id);
   if (!session || !session.confirmed) return;
   const quest = (session.quests || []).find((entry) => entry.id === questId);
@@ -40278,7 +39249,9 @@ function completeBulletinQuest(questId) {
 }
 
 function failBulletinQuest(questId) {
+  if(connectedUndoRoom())return sendBulletinCommand('fail',activePlayer().id,{questId});
   const player = activePlayer();
+  if (!requirePrivatePrepAccess(player, "Bulletin Board")) return;
   const session = currentBulletinSession(player.id);
   if (!session || !session.confirmed) return;
   const quest = (session.quests || []).find((entry) => entry.id === questId);
@@ -40513,32 +39486,36 @@ function visitRangerBase() {
 }
 
 function pokemonCenterCarePackageEligible(player, tracker) {
-  if ((tracker.pokemonCenterCarePackages || []).includes(Number(state.gym))) return false;
-  if (player.pokemonCenterCarePackageEligible === true) return true;
-  if ((tracker.pokemonCenterCarePackageEligibleGyms || []).includes(Number(state.gym))) return true;
-  const poorRecord = ["1-3", "0-4"].includes(String(player.lastGymRecord || player.seriesRecord || player.record || "").trim());
-  const hasCurseMarker = (player.nerfs || []).some((nerf) => /curse|cursed/i.test(String(nerf)))
-    || (state.pokemonRecords || []).some((pokemon) => pokemon.trainerId === player.id && (pokemon.nerfs || []).some((nerf) => /curse|cursed/i.test(String(nerf))));
-  return poorRecord && hasCurseMarker;
+  return pokemonCenterCarePackageLevel(player, tracker) > 0;
+}
+
+function pokemonCenterCarePackageLevel(player, tracker) {
+  if ((tracker.pokemonCenterCarePackages || []).includes(Number(state.gym))) return 0;
+  const previous = (state.gymResults || []).find((result) => !result.undone && gymDistanceFromPlacement(result.series, result.gym) === 1);
+  const placement = previous?.placements?.find((entry) => entry.playerId === player.id);
+  if (!placement || !["0-4", "1-3"].includes(placement.record || String(placement.wins) + "-" + String(placement.losses))) return 0;
+  const snapshots = (state.broughtTeamSnapshots || []).filter((snapshot) => snapshot.series === previous.series && Number(snapshot.gym) === Number(previous.gym));
+  const broughtIds = new Set(snapshots.flatMap((snapshot) => snapshot.players?.filter((entry) => entry.playerId === player.id).flatMap((entry) => (entry.pokemon || entry.entries || []).map((pokemon) => pokemon.rosterInstanceId)) || []));
+  const teams = state.battleTeams?.[phaseStateKey(previous.series, previous.gym)]?.[player.id];
+  (teams?.lockedSlots || []).forEach((slot) => broughtIds.add(slot.pokemonRecordId));
+  const applications = new Set((state.lingeringStatuses || []).filter((status) =>
+    status.isCurse && status.status !== "undone" && status.series === previous.series && Number(status.gym) === Number(previous.gym)
+    && (status.targetPokemonId ? broughtIds.has(status.targetPokemonId) : status.targetPlayerId === player.id)
+  ).map((status) => status.sourceEffectId || status.id));
+  return Math.min(3, applications.size);
 }
 
 function pokemonCenterLogSummary(session) {
-  return [
-    "Spent 1 Action at Pokemon Center",
-    session.freeCurseCleanseUsed ? "Removed 1 Curse" : "",
-    session.carePackageGranted ? "Received Nurse Joy's Care Package" : "",
-    session.restrictTreatmentUsed ? "Treated 1 Restrict" : "",
-    session.restorationUsed ? `Restored ${session.restoredPokemonNames?.join(", ")}` : "",
-    session.emergencyImmunityBought ? "Bought Emergency Immunity Token" : ""
-  ].filter(Boolean).join("\n");
+  return ["Spent 1 Action at Pokemon Center", ...(session.services || []).map((service) => service.detail),
+    "Center Credit remaining: " + formatMoney(session.centerCredit || 0)].join("\n");
 }
 
 function updatePokemonCenterLog(session) {
-  const entry = (state.activityLog || []).find((log) => log.pokemonCenterSessionId === session.id);
+  const entry = (state.log || []).find((log) => log.pokemonCenterSessionId === session.id);
   if (!entry) return;
   entry.summary = pokemonCenterLogSummary(session);
   entry.details = [
-    session.carePackageGranted ? "Nurse Joy's Care Package granted: +1 Momentum, +1 Reroll Token, $1,000 Center discount." : "Nurse Joy's Care Package not granted this visit.",
+    session.carePackageGranted ? `Nurse Joy's Care Package ${session.carePackageLevel || 1} granted.` : "Nurse Joy's Care Package not granted this visit.",
     ...(session.services || []).map((service) => service.detail),
     ...(session.ledgerEntryIds || []).map((id) => `Ledger entry: ${id}`)
   ].filter(Boolean);
@@ -40549,10 +39526,13 @@ function updatePokemonCenterLog(session) {
   entry.moneyChanges = [...(session.moneyChanges || [])];
 }
 
-function startPokemonCenterSession() {
+async function startPokemonCenterSession() {
+  if (connectedUndoRoom()) { await sendCenterCommand("start"); return activePokemonCenterSession(activePlayer().id); }
   const player = activePlayer();
   const existing = activePokemonCenterSession(player.id);
   if (existing) return existing;
+  if (SagaVendingRules.locationBlocked(state, player.id, 'pokemon-center')) return alert('Pokémon Center is unavailable this Gym after Malfunctioning Upgrade.');
+  const centerPlatinum = SagaVendingRules.upgradeActive(state, player.id, 'pokemon-center');
   const location = actionLocationById("pokemon-center");
   const snapshot = actionSystemSnapshot(player.id);
   const visit = createLocationActionVisit(player, location, "pokemon-center-visit", "Visit Pokemon Center");
@@ -40565,7 +39545,13 @@ function startPokemonCenterSession() {
     gym: Number(state.gym),
     actionVisitId: visit.id,
     locationId: "pokemon-center",
+    fullService: playerHasActionPerk(player.id, "Full Service"),
+    centerPlatinum,
+    restorationCredit: centerPlatinum ? 4000 : 0,
+    platinumImmunityUsed: false,
+    freeTreatmentTypes: [],
     freeCurseCleanseUsed: false,
+    centerCredit: Number(player.pokemonCenterCredit || 0),
     carePackageGranted: false,
     carePackageDiscountAvailable: false,
     carePackageDiscountUsed: false,
@@ -40583,18 +39569,25 @@ function startPokemonCenterSession() {
     status: "active",
     createdAt: new Date().toISOString()
   };
-  if (pokemonCenterCarePackageEligible(player, tracker)) {
+  const careLevel = pokemonCenterCarePackageLevel(player, tracker);
+  if (careLevel) {
     const beforeMomentum = Number(player.momentum || 0);
-    player.momentum = beforeMomentum + 1;
-    const token = makeRewardToken("Reroll Token", "Nurse Joy's Care Package", { tokenType: "reroll", sourceActionVisitId: visit.id });
-    player.inventory.unshift(token);
+    const count = careLevel === 3 ? 2 : 1;
+    player.momentum = beforeMomentum + count;
+    const tokens = Array.from({ length: count }, () => makeRewardToken("Reroll Token", "Nurse Joy's Care Package", { tokenType: "reroll", sourceActionVisitId: visit.id }));
+    if (careLevel >= 2) tokens.push(makeRewardToken("Emergency Immunity Token", "Nurse Joy's Care Package", {
+      tokenType: "immunity", temporary: true, expiresAtSeries: state.series, expiresAtGym: Number(state.gym), sourceActionVisitId: visit.id
+    }));
+    player.inventory.unshift(...tokens);
     tracker.pokemonCenterCarePackages ||= [];
     tracker.pokemonCenterCarePackages.push(Number(state.gym));
     session.carePackageGranted = true;
-    session.carePackageDiscountAvailable = true;
-    session.tokenIds.push(token.id);
-    session.tokenNames.push(token.name);
-    session.services.push({ type: "care-package", detail: "Received Nurse Joy's Care Package: +1 Momentum and +1 Reroll Token." });
+    session.carePackageLevel = careLevel;
+    session.centerCredit += [0, 2500, 4000, 6000][careLevel];
+    player.pokemonCenterCredit = session.centerCredit;
+    session.tokenIds.push(...tokens.map((token) => token.id));
+    session.tokenNames.push(...tokens.map((token) => token.name));
+    session.services.push({ type: "care-package", detail: `Care Package ${careLevel}: +${count} Momentum, ${tokens.map((token) => token.name).join(", ")}, and ${formatMoney(session.centerCredit)} Center Credit.` });
   }
   state.pokemonCenterSessions.unshift(session);
   linkActionOperation(visit.id, { featureType: "pokemon-center", featureSessionId: session.id });
@@ -40621,15 +39614,17 @@ function startPokemonCenterSession() {
   return session;
 }
 
-function applyPokemonCenterPaidService(session, baseCost, sourceLabel, note) {
+function applyPokemonCenterPaidService(session, baseCost, sourceLabel, note, restoration = false) {
   const player = activePlayer();
   if (!requirePrivatePrepAccess(player, "Pokemon Center")) return null;
-  const pricing = pokemonCenterDiscountedCost(session, baseCost);
+  const pricing = pokemonCenterDiscountedCost(session, baseCost, restoration);
   if (Number(player.balance || 0) < pricing.finalCost) {
     alert(`${player.name} needs ${formatMoney(pricing.finalCost)} for ${sourceLabel}.`);
     return null;
   }
-  if (pricing.discount) session.carePackageDiscountUsed = true;
+  session.centerCredit = Math.max(0, Number(session.centerCredit || 0) - pricing.discount);
+  if (pricing.restorationDiscount) session.restorationCredit -= pricing.restorationDiscount;
+  player.pokemonCenterCredit = session.centerCredit;
   const moneyChange = applyPlayerMoneyChange(player, -pricing.finalCost, {
     direction: "spend",
     sourceType: "pokemon-center",
@@ -40643,58 +39638,74 @@ function applyPokemonCenterPaidService(session, baseCost, sourceLabel, note) {
 }
 
 function pokemonCenterCleanseCurse() {
+  return pokemonCenterTreatStatus("curse", currentActionServiceInput("#pokemonCenterCurseSelect")?.value);
+}
+
+function currentActionServiceInput(selector) {
+  return els.actionLocationBoard?.querySelector(selector) || els.actionLocationMeta?.querySelector(selector);
+}
+
+function pokemonCenterTreatStatus(type, targetId) {
+  if (connectedUndoRoom()) return sendCenterCommand("treat", "", {treatmentType:type,targetId});
   const player = activePlayer();
   if (!requirePrivatePrepAccess(player, "Pokemon Center")) return;
   const session = activePokemonCenterSession(player.id);
-  if (!session || session.freeCurseCleanseUsed) return;
-  const targetId = els.actionLocationMeta.querySelector("#pokemonCenterCurseSelect")?.value;
-  const removed = removeStatusTarget(targetId);
-  if (!removed.statusText) return;
-  session.freeCurseCleanseUsed = true;
-  session.removedStatuses.push({ type: "curse", ...removed });
-  session.services.push({ type: "curse-cleanse", detail: `Removed Curse: ${removed.label}` });
+  if (!session || !["curse", "restrict"].includes(type)) return;
+  const target = playerStatusTargets(player, type === "curse" ? /curse|cursed/i : /restrict|restricted/i, type).find((entry) => entry.id === targetId);
+  if (!target) return alert("That treatment target is no longer available.");
+  const free = pokemonCenterFreeTreatmentAvailable(session, type);
+  const paid = free ? { finalCost: 0, discount: 0 } : applyPokemonCenterPaidService(session, 2000, "Pokemon Center Treatment", target.label);
+  if (!paid) return;
+  const removed = removeStatusTarget(target.id);
+  if (type === "restrict" && removed.pokemonName && currentPokemonRuleStatusByName(removed.pokemonName) === "Restricted") {
+    recordPokemonRuleChange(removed.pokemonName, "Restriction Lifted", "Pokemon Center treated Restrict.", { sourceType: "pokemon-center" });
+  }
+  if (free) {
+    (session.freeTreatmentTypes ||= []).push(type);
+    session.freeTreatmentUsed = !session.fullService || ["curse", "restrict"].every((entry) => session.freeTreatmentTypes.includes(entry));
+  }
+  session.removedStatuses.push({ type, free, ...removed });
+  session.services.push({ type: type + "-treatment", detail: (free ? "Free treatment: " : "Paid treatment: ") + removed.label + ". Spent " + formatMoney(paid.finalCost) + "." });
   updatePokemonCenterLog(session);
   saveState();
   render();
 }
 
 function pokemonCenterTreatRestrict() {
-  const player = activePlayer();
-  if (!requirePrivatePrepAccess(player, "Pokemon Center")) return;
-  const session = activePokemonCenterSession(player.id);
-  if (!session || session.restrictTreatmentUsed) return;
-  const targetId = els.actionLocationMeta.querySelector("#pokemonCenterRestrictSelect")?.value;
-  const paid = applyPokemonCenterPaidService(session, 2000, "Pokemon Center Restrict Treatment", "Restrict Treatment.");
-  if (!paid) return;
-  const removed = removeStatusTarget(targetId);
-  if (!removed.statusText) return;
-  if (removed.pokemonName && currentPokemonRuleStatusByName(removed.pokemonName) === "Restricted") {
-    recordPokemonRuleChange(removed.pokemonName, "Restriction Lifted", "Pokemon Center treated Restrict.", {
-      sourceType: "pokemon-center"
-    });
-  }
-  session.restrictTreatmentUsed = true;
-  session.removedStatuses.push({ type: "restrict", ...removed });
-  session.services.push({ type: "restrict-treatment", detail: `Treated Restrict: ${removed.label}. Spent ${formatMoney(paid.finalCost)}.` });
-  updatePokemonCenterLog(session);
-  saveState();
-  render();
+  return pokemonCenterTreatStatus("restrict", currentActionServiceInput("#pokemonCenterRestrictSelect")?.value);
+}
+
+let pendingCenterCommand=null;
+async function sendCenterCommand(command,pokemonId='',treatment={}) {
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
+ const current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+ try {
+  const player=activePlayer();if(!requirePrivatePrepAccess(player,'Pokémon Center'))return;
+  const fingerprint=JSON.stringify([gameId,userId,epoch,player.id,command,pokemonId,treatment]);
+  if(pendingCenterCommand?.fingerprint!==fingerprint){await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
+   pendingCenterCommand={fingerprint,body:{command,pokemonId,...treatment,playerId:player.id,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};}
+  const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/pokemon-center',{method:'POST',body:JSON.stringify(pendingCenterCommand.body)});
+  const result=await response.json();if(!current())return;
+  if(!response.ok){pendingCenterCommand=null;throw Error(result.error||'Center service failed.');}
+  pendingCenterCommand=null;await loadBackendState();render();
+ }catch(error){if(current())alert(error.message||'Unable to use Center. Retry the same selection.');}
 }
 
 function pokemonCenterRestorePokemon() {
+  if (connectedUndoRoom()) return sendCenterCommand("restore", currentActionServiceInput("#pokemonCenterRestoreSelect")?.value || "");
   const player = activePlayer();
   if (!requirePrivatePrepAccess(player, "Pokemon Center")) return;
   const session = activePokemonCenterSession(player.id);
-  if (!session || session.restorationUsed) return;
-  const pokemonId = els.actionLocationMeta.querySelector("#pokemonCenterRestoreSelect")?.value;
+  if (!session) return;
+  const pokemonId = currentActionServiceInput("#pokemonCenterRestoreSelect")?.value;
   const pokemon = (state.pokemonRecords || []).find((record) => record.id === pokemonId && record.trainerId === player.id);
-  if (!pokemon || !(pokemon.status === "Released" || pokemon.rosterType === "Released")) return;
+  if (!pokemonCenterRestorationEligible(pokemon, player.id)) return;
   const tier = pokemonCenterRestorationCost(pokemon);
   if (!tier.cost) {
-    alert(`Pokemon Center needs an acquisition family for ${pokemon.name} before restoration can be priced.`);
+    alert(`Pokemon Center needs a Battle Tier for ${pokemon.name} before restoration can be priced.`);
     return;
   }
-  const paid = applyPokemonCenterPaidService(session, tier.cost, "Pokemon Center Restoration", `Restored ${pokemon.name}.`);
+  const paid = applyPokemonCenterPaidService(session, tier.cost, "Pokemon Center Restoration", `Restored ${pokemon.name}.`, true);
   if (!paid) return;
   pokemon.status = "Active";
   pokemon.rosterType = "Active";
@@ -40709,11 +39720,14 @@ function pokemonCenterRestorePokemon() {
 }
 
 function pokemonCenterBuyEmergencyImmunity() {
+  if (connectedUndoRoom()) return sendCenterCommand("immunity");
   const player = activePlayer();
   if (!requirePrivatePrepAccess(player, "Pokemon Center")) return;
   const session = activePokemonCenterSession(player.id);
-  if (!session || session.emergencyImmunityBought) return;
-  const paid = applyPokemonCenterPaidService(session, 4000, "Pokemon Center Emergency Immunity", "Bought Emergency Immunity Token.");
+  if (!session) return;
+  const count = Number(session.emergencyImmunityCount ?? (session.emergencyImmunityBought ? 1 : 0));
+  const freeImmunity = session.centerPlatinum && !session.platinumImmunityUsed;
+  const paid = applyPokemonCenterPaidService(session, freeImmunity ? 0 : 4000 + 2000 * count, "Pokemon Center Emergency Immunity", "Received Emergency Immunity Token.");
   if (!paid) return;
   const token = makeRewardToken("Emergency Immunity Token", "Pokemon Center", {
     tokenType: "immunity",
@@ -40724,6 +39738,8 @@ function pokemonCenterBuyEmergencyImmunity() {
   });
   player.inventory.unshift(token);
   session.emergencyImmunityBought = true;
+  session.emergencyImmunityCount = count + (freeImmunity ? 0 : 1);
+  if (freeImmunity) session.platinumImmunityUsed = true;
   session.emergencyImmunityBoughtAt = new Date().toISOString();
   session.tokenIds.push(token.id);
   session.tokenNames.push(token.name);
@@ -40916,6 +39932,8 @@ function pokemonRollGroupKey(entry) {
 }
 
 function groupedRandomPokemonPool(entries) {
+  entries = entries.filter(entry => !globalThis.SagaPokemonAcquisitionRules.isBattleOnly(entry.displayName)
+    && !globalThis.SagaPokemonAcquisitionRules.isBattleOnly(entry.key));
   const groups = new Map();
   entries.forEach((entry) => {
     const group = pokemonRollGroupKey(entry);
@@ -41058,9 +40076,10 @@ function pendingRandomPokemonSessions() {
 }
 
 function pendingRerollTargets() {
+  if(backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive())return [];
   const targets = [];
   (state.randomPokemonSessions || [])
-    .filter((session) => session.status === "pending" && session.rerollable !== false && !session.interactionLocked)
+    .filter((session) => session.status === "pending" && session.rerollable !== false && !session.interactionLocked && !String(session.sourceType||'').startsWith('game-corner'))
     .forEach((session) => {
       const ownerId = session.resultOwnerPlayerId || session.ownerPlayerId || session.playerId;
       const owner = state.players.find((player) => player.id === ownerId);
@@ -41087,6 +40106,7 @@ function openRerollTargetModal(actorPlayerId) {
   const actor = state.players.find((player) => player.id === actorPlayerId);
   if (!actor) return;
   if (!requirePrivatePrepAccess(actor, "reroll token")) return;
+  if (controlTokenEffects.playerHasEmbargo(state, actor.id)) { alert("Embargo prevents Reroll Tokens until Gym End."); return; }
   if (playerRerollTokenIndex(actor) < 0) {
     alert(`${actor.name} needs a Reroll Token.`);
     return;
@@ -41327,6 +40347,8 @@ async function confirmRandomPokemonSession(sessionId = state.selectedRandomPokem
 
 async function rerollRandomPokemonSession(sessionId = state.selectedRandomPokemonSessionId, options = {}) {
   const randomSession = (state.randomPokemonSessions || []).find((entry) => entry.id === sessionId);
+  if(String(randomSession?.sourceType||'').startsWith('game-corner')) { alert('Game Corner results cannot use Reroll Tokens.'); return; }
+  if(backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()) { alert('Use Reroll from your Route encounter or Rebrand choice in the Live Referee. This legacy result requires recovery.'); return; }
   if (!randomSession || randomSession.status !== "pending" || randomSession.rerollable === false || randomSession.interactionLocked) return;
   const ownerPlayerId = randomSession.resultOwnerPlayerId || randomSession.ownerPlayerId || randomSession.playerId;
   const player = state.players.find((entry) => entry.id === ownerPlayerId);
@@ -41529,7 +40551,7 @@ async function confirmActionVisit(serviceId = "", { skipPendingGuard = false } =
       return;
     }
     if (location?.id === "department-store") {
-      startDepartmentStoreVisit();
+      await startDepartmentStoreVisit();
       await persistStartedActionDestination();
       return;
     }
@@ -41875,7 +40897,7 @@ function renderGraveyardDetails(location, player, tracker) {
   const releaseValueTotal = Number(session?.releaseValueTotal || 0);
   const destroyedValueTotal = Number(session?.destroyedValueTotal || 0);
   const remainingValue = Math.max(0, releaseValueTotal - destroyedValueTotal);
-  const others = state.players.filter((entry) => entry.id !== player.id);
+  const others = state.players.filter((entry) => entry.id !== player.id && !controlTokenEffects.witnessProtectionReason(state,player.id,entry.id));
   if (state.graveyardTokenOwnerFilter && !others.some((entry) => entry.id === state.graveyardTokenOwnerFilter)) state.graveyardTokenOwnerFilter = "";
   const canGraveyardDestroyToken = (item) => Boolean((item?.type === "TOKEN" || item?.tokenType)
     && !isKeyItemTicket(item)
@@ -42366,7 +41388,7 @@ function renderActionTurnRail() {
           <${tagName}${override ? ` type="button" data-action-player-id="${escapeHtml(playerId)}" aria-pressed="${active}"` : ""} class="action-turn-chip${override ? " selectable" : ""}${active ? " active" : ""}${remaining <= 0 ? " complete" : ""}">
             <em>${index + 1}</em>
             <strong>${escapeHtml(player?.name || "Unknown")}</strong>
-            <small>${used}/${actionPhaseRules.actionsPerPlayer}</small>
+            <small>${used}/${provisionalDeclarationRuntime.actionAllowance(state, playerId)}</small>
           </${tagName}>
         `;
       }).join("")}
@@ -42458,12 +41480,12 @@ const V2_REGION_TO_GENERATION = Object.freeze(Object.fromEntries(Object.entries(
 const V2_REGIONAL_FORM_REGION_BY_KEY_PART = Object.freeze({ alola: "Alola", galar: "Galar", paldea: "Paldea" });
 const V2_UNRESOLVED_REGIONAL_FORM_KEY_PARTS = Object.freeze(["hisui"]);
 const V2_REGIONAL_VARIANCE_RULES = Object.freeze({
-  id: "regional-variance-featured-universal-50",
+  id: "regional-variance-featured-universal-65",
   status: "active",
-  source: "Recovered V2 Route Regional Variance ruling: featured/current Series generation receives a 50% dedicated weighted preference while the universal legal pool remains available.",
+  source: "Current Notion 4.2.7: 65% featured/current region preference and 35% universal preference after tier selection.",
   appliesToPremiumResidents: false,
-  universalPoolShare: 0.5,
-  featuredPoolShare: 0.5,
+  universalPoolShare: RivalSagaRouteGenerationRules.universalPoolShare,
+  featuredPoolShare: RivalSagaRouteGenerationRules.featuredPoolShare,
   repeatSuppressionMultiplier: 0.25
 });
 const V2_ROUTE_TIER_DISTRIBUTIONS = Object.freeze({
@@ -42515,7 +41537,9 @@ const V2_ROUTE_TOKEN_NAMES = Object.freeze({
   [V2_ROUTE_TOKEN_IDS.extraEncounter]: ["extra encounter token", "extra encounter"],
   [V2_ROUTE_TOKEN_IDS.reroll]: ["reroll token", "reroll"],
   [V2_ROUTE_TOKEN_IDS.repel]: ["repel token", "repel"],
-  [V2_ROUTE_TOKEN_IDS.masterBall]: ["master ball token", "master ball"]
+  [V2_ROUTE_TOKEN_IDS.masterBall]: ["master ball token", "master ball"],
+  "beast-ball-token": ["beast ball", "beast ball token"],
+  "dream-ball-token": ["dream ball", "dream ball token"]
 });
 
 function activeActionPhaseVersion() {
@@ -42684,8 +41708,7 @@ function v2Choice(entries, rng) {
 }
 
 function v2RoutePopulationSize(rng) {
-  const span = V2_ROUTE_POPULATION_MAX - V2_ROUTE_POPULATION_MIN + 1;
-  return V2_ROUTE_POPULATION_MIN + Math.floor(rng() * span);
+  return RivalSagaRouteGenerationRules.targetResidentCount - V2_ROUTE_PREMIUM_RESIDENT_COUNT;
 }
 
 function v2CounterFromId(id) {
@@ -42716,6 +41739,7 @@ function v2BuildRoutePokemonCatalog() {
   return rivalSagaPokemonBalanceTierRows
     .map((row) => {
       const displayName = v2Text(row.displayName);
+      if (globalThis.SagaPokemonAcquisitionRules.isBattleOnly(displayName)) return null;
       if (!displayName) return null;
       const speciesId = v2Slugify(getPokemonIndexKey(displayName) || normalizePokemonName(displayName) || displayName);
       const pokemonRecord = buildData.pokemon?.[teambuilderPokemonKey(displayName)] || {};
@@ -42758,10 +41782,14 @@ function v2GroupCatalogByTier(catalog) {
 }
 
 function v2EffectiveDistribution(routeNumber, rng) {
-  if (routeNumber < 3) return V2_ROUTE_TIER_DISTRIBUTIONS[routeNumber] || [];
-  const curve = v2WeightedChoice(V2_ROUTE_CURVE_SHIFTS, rng);
-  const distributionRoute = Math.max(3, Math.min(9, routeNumber + Number(curve.shift || 0)));
-  return V2_ROUTE_TIER_DISTRIBUTIONS[distributionRoute] || [];
+  return v2RouteGenerationProfile(routeNumber, rng).distribution;
+}
+
+function v2RouteGenerationProfile(routeNumber, rng) {
+  const curve = routeNumber >= 3 ? v2WeightedChoice(V2_ROUTE_CURVE_SHIFTS, rng) : null;
+  const distributionRoute = RivalSagaRouteGenerationRules.clampCurve(routeNumber + Number(curve?.shift || 0));
+  return { distributionRoute, distribution: V2_ROUTE_TIER_DISTRIBUTIONS[distributionRoute] || [],
+    routeQuality: curve ? { ...curve, baseCurveRoute: routeNumber, appliedCurveRoute: distributionRoute } : null };
 }
 
 function v2CreateResident(routeId, index, entry, metadata = {}) {
@@ -42780,6 +41808,7 @@ function v2CreateResident(routeId, index, entry, metadata = {}) {
     regionalIdentity: { ...(entry.regionalIdentity || {}) },
     generationProvenance: {
       source: metadata.premium ? "premium-route-resident" : "normal-route-resident",
+      sourceRoute: metadata.premium ? null : entry.__routeSelectionProvenance?.sourceRoute || null,
       regionalVariance: { ...(entry.__routeSelectionProvenance?.regionalVariance || {}) },
       repeatPenalty: Number(entry.__routeSelectionProvenance?.repeatPenalty || 1),
       priorRouteCount: Number(entry.__routeSelectionProvenance?.priorRouteCount || 0)
@@ -42836,12 +41865,13 @@ function v2CreateRouteSeriesState(seriesId, seed) {
   const routes = [];
   for (let routeNumber = 1; routeNumber <= V2_ROUTE_COUNT; routeNumber += 1) {
     const routeId = v2RouteIdFor(routeNumber);
-    const distribution = v2EffectiveDistribution(routeNumber, rng);
+    const { distribution, distributionRoute, routeQuality } = v2RouteGenerationProfile(routeNumber, rng);
     const populationSize = v2RoutePopulationSize(rng);
     const usedSpeciesIds = new Set();
     const residents = [];
     while (residents.length < populationSize) {
-      const tier = v2WeightedChoice(distribution, rng);
+      const sourceRoute = RivalSagaRouteGenerationRules.residentCurve(routeNumber, distributionRoute, rng);
+      const tier = v2WeightedChoice(V2_ROUTE_TIER_DISTRIBUTIONS[sourceRoute], rng);
       const tierPool = (tierBuckets.get(tier.tierId) || []).filter((entry) => !usedSpeciesIds.has(entry.speciesId));
       if (!tierPool.length) throw new Error(`V2 Route catalog lacks unique Pokemon for ${tier.tierId}.`);
       const regionalContext = v2RegionalVarianceContext({ seriesRegion, candidates: tierPool });
@@ -42853,6 +41883,7 @@ function v2CreateRouteSeriesState(seriesId, seed) {
       const priorRouteCount = Number(crossRouteSpeciesCounts.get(choice.speciesId) || 0);
       choice.__routeSelectionProvenance = {
         regionalVariance: v2RegionalVarianceWeight({ seriesRegion, candidate: choice, context: regionalContext, rules: regionalVarianceRules }),
+        sourceRoute,
         repeatPenalty: v2RepeatSuppressionWeight(priorRouteCount, regionalVarianceRules),
         priorRouteCount
       };
@@ -42873,8 +41904,13 @@ function v2CreateRouteSeriesState(seriesId, seed) {
     routes.push({
       routeId,
       routeNumber,
+      ...(routeQuality ? { routeQuality } : {}),
       generation: {
         source: "approved-v2-route-distribution-browser",
+        rulesVersion: RivalSagaRouteGenerationRules.version,
+        distributionRoute,
+        tierDistribution: structuredClone(distribution),
+        tierSpread: routeNumber >= 3 ? structuredClone(RivalSagaRouteGenerationRules.spread) : [],
         populationSize,
         normalPopulationSize: populationSize,
         premiumResidentCount: premiumResidents.length,
@@ -42954,6 +41990,10 @@ function v2EnsureRouteSeriesState(seriesId = state.series) {
   state.v2.routeEncounterBySeriesId ||= {};
   const normalizedSeriesId = v2Text(seriesId, "series-v2");
   if (!state.v2.routeEncounterBySeriesId[normalizedSeriesId]) {
+    if (backendSync.enabled && window.SagaRoomAuthority?.linked({ members: activeSiteGame()?.members || [], state })) {
+      // Keep a missing population absent from saves; the server supplies it on load/save.
+      return v2NormalizeRouteEncounterState({ seriesId: normalizedSeriesId, routes: [] }, normalizedSeriesId);
+    }
     const seed = `${currentBackendGameId() || "local"}:${normalizedSeriesId}:route-encounters`;
     state.v2.routeEncounterBySeriesId[normalizedSeriesId] = v2CreateRouteSeriesState(normalizedSeriesId, seed);
     state.v2.activeRouteEncounterSeriesId = normalizedSeriesId;
@@ -43013,14 +42053,80 @@ function v2SetSelectedActionDestination(destinationId, seriesId = state.series) 
 }
 
 function v2ActionDestinationDefinition(destinationId) {
+  if (destinationId === "bonus") {
+    const temporary = v2SelectedTemporaryAction();
+    if (temporary) return { ...temporary, id: "bonus", bonus: true };
+  }
   return V2_ACTION_DESTINATIONS.find((destination) => destination.id === destinationId) || V2_ACTION_DESTINATIONS[0];
+}
+
+// Presentation selection is client-local. Grant producers own the persisted list
+// and must authorize execution independently; displaying a grant spends nothing.
+const v2TemporaryActionSelections = new Map();
+
+document.addEventListener("click", (event) => {
+  document.querySelectorAll(".v2-temp-picker[open]").forEach((picker) => {
+    if (!picker.contains(event.target)) picker.open = false;
+  });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  document.querySelectorAll(".v2-temp-picker[open]").forEach((picker) => {
+    picker.open = false;
+    picker.querySelector("summary")?.focus();
+  });
+});
+
+function v2AvailableTemporaryActions(player = activePlayer()) {
+  const seen = new Set();
+  const temporaryRuntime = globalThis.SagaTemporaryActions;
+  const granted = (temporaryRuntime?.choices(state, player?.id) || []).map(grant => ({
+    ...grant, ...temporaryRuntime.catalogue[grant.type], id:grant.id, actionType:grant.type, symbol:'TA'
+  }));
+  return [...granted, ...(Array.isArray(player?.temporaryActionDestinations) ? player.temporaryActionDestinations : [])].filter((entry) => {
+    if (!entry || typeof entry.id !== "string" || !entry.id.trim() || typeof entry.label !== "string" || !entry.label.trim()) return false;
+    if (seen.has(entry.id) || entry.available === false || (entry.status && entry.status !== "active" && !(entry.demo && state.testingTools?.freeMode))) return false;
+    if (entry.seriesId !== state.series || !Number.isFinite(entry.startsAtGym) || !Number.isFinite(entry.expiresAfterGym)) return false;
+    if (Number(state.gym) < entry.startsAtGym || Number(state.gym) > entry.expiresAfterGym) return false;
+    seen.add(entry.id);
+    return true;
+  });
+}
+
+function v2TemporaryActionSelectionKey() {
+  return JSON.stringify([currentBackendGameId(), state.series, state.gym, activePlayer()?.id]);
+}
+
+function v2SelectedTemporaryAction() {
+  const actions = v2AvailableTemporaryActions();
+  const key = v2TemporaryActionSelectionKey();
+  const selected = actions.find((entry) => entry.id === v2TemporaryActionSelections.get(key)) || actions[0] || null;
+  if (selected) v2TemporaryActionSelections.set(key, selected.id);
+  else v2TemporaryActionSelections.delete(key);
+  return selected;
+}
+
+function v2ChooseTemporaryAction(id, cycle = false) {
+  const actions = v2AvailableTemporaryActions();
+  const current = v2SelectedTemporaryAction();
+  const chosen = cycle ? actions[(actions.findIndex((entry) => entry.id === current?.id) + 1) % actions.length] : actions.find((entry) => entry.id === id);
+  if (!chosen) return false;
+  v2TemporaryActionSelections.set(v2TemporaryActionSelectionKey(), chosen.id);
+  state.routeUiState.hoveredActionDestination = "";
+  renderV2RouteActionPhase();
+  els.actionLocationBoard.querySelector(cycle ? "[data-v2-temp-cycle]" : "[data-v2-temp-list]")?.focus({ preventScroll: true });
+  return true;
+}
+
+function v2ActionDestinationInstruction(destinationId, fallback = "") {
+  return V2_ACTION_DESTINATION_INSTRUCTIONS[destinationId] || fallback;
 }
 
 function v2ActionLedgerFor(actionPhase, playerId) {
   actionPhase.playerActionLedger ||= {};
   actionPhase.playerActionLedger[playerId] ||= { available: actionPhaseRules.actionsPerPlayer, spentActionIds: [] };
   const ledger = actionPhase.playerActionLedger[playerId];
-  ledger.available = Number(ledger.available || actionPhaseRules.actionsPerPlayer);
+  ledger.available = provisionalDeclarationRuntime.actionAllowance(state, playerId);
   ledger.spentActionIds = Array.isArray(ledger.spentActionIds) ? ledger.spentActionIds : [];
   return ledger;
 }
@@ -43052,7 +42158,7 @@ function v2BumpRouteRevision(routeState) {
 }
 
 function v2DiscoverResident(route, resident) {
-  if (!resident || resident.permanent === false) return false;
+  if (!resident) return false;
   const known = new Set(route.publicDiscoveryResidentIds || []);
   const changed = !known.has(resident.residentId);
   known.add(resident.residentId);
@@ -43125,6 +42231,11 @@ function v2RouteDuplicatePreference(routeState, route, resident, playerId) {
 }
 
 function v2SetRouteDuplicatePreference({ playerId, routeNumber, residentId, enabled }) {
+  if (connectedUndoRoom()) {
+    if (playerId !== activePlayer().id) throw new Error("Choose your own Route preference.");
+    return sendRouteActionCommand("duplicate-preference", { routeNumber, residentId, enabled })
+      .catch(error => alert(error.message || "Unable to update Route preference."));
+  }
   const routeState = v2EnsureRouteSeriesState(state.series);
   routeState.duplicatePreferencesByPlayerId = v2NormalizeRouteDuplicatePreferences(routeState.duplicatePreferencesByPlayerId);
   const route = v2FindRoute(routeState, routeNumber);
@@ -43161,7 +42272,7 @@ function v2SetRouteDuplicatePreference({ playerId, routeNumber, residentId, enab
 function v2ResidentDuplicatePreferenceFilters(routeState, resident, playerId) {
   if (!resident || resident.permanent === false) return false;
   const record = v2RouteDuplicatePreferenceRecord(routeState, playerId, resident.routeId, resident.residentId);
-  if (record?.enabled !== false) return false;
+  // Active-roster species are always excluded from random generation.
   return v2PlayerOwnsRouteResident(playerId, resident);
 }
 
@@ -43178,8 +42289,9 @@ function v2EligibleResidents(route, excludeResidentIds = [], options = {}) {
   ));
   const opportunity = options.opportunity
     || (options.opportunityId ? (route.pendingEncounterOpportunities || []).find((entry) => entry.opportunityId === options.opportunityId) : null);
-  const temporary = (opportunity?.temporaryResidents || []).filter((resident) => !exclude.has(resident.residentId));
-  return [...permanent, ...temporary];
+  const temporary = (opportunity?.temporaryResidents || []).filter((resident) => !exclude.has(resident.residentId) && !v2ResidentDuplicatePreferenceFilters(routeState,resident,options.playerId));
+  return [...permanent, ...temporary].filter(resident => !globalThis.SagaPokemonAcquisitionRules.isBattleOnly(resident.displayName)
+    && !globalThis.SagaPokemonAcquisitionRules.isBattleOnly(resident.speciesId));
 }
 
 function v2CurrentProgressionRoute() {
@@ -43210,6 +42322,7 @@ function v2RouteHasPositiveEncounterWeight(residents = []) {
 }
 
 function v2ConsumeExactRouteToken(player, canonicalId, tokenInventoryId) {
+  if (controlTokenEffects.playerHasEmbargo(state, player?.id)) throw new Error("Embargo prevents all Token use until Gym End.");
   player.inventory ||= [];
   const index = player.inventory.findIndex((item) => (
     item.id === tokenInventoryId && v2TokenIdentityMatches(item, canonicalId)
@@ -43348,6 +42461,7 @@ function getRouteRevealCapabilities(request = {}) {
 }
 
 function v2ApplyRouteRevealEffect(request = {}) {
+  if (connectedUndoRoom()) throw new Error("Route reveals require a server-authorized effect grant.");
   const routeState = v2EnsureRouteSeriesState(request.seriesId || state.series);
   const route = v2FindRoute(routeState, request.routeNumber);
   if (!route) throw new Error(`Route ${request.routeNumber} does not exist.`);
@@ -43513,6 +42627,7 @@ function v2CanSelectTypeInjectionCount({ route, opportunity, primaryType, count 
 }
 
 function getTemporaryPrimaryTypeInjectionCapabilities(request = {}) {
+  if (connectedUndoRoom()) return { canInject: false, blockReason: "Requires a supported Type Injection effect.", candidatesAvailable: 0 };
   const routeState = v2EnsureRouteSeriesState(request.seriesId || state.series);
   const { route, opportunity } = v2FindOpportunity(routeState, request.opportunityId);
   const primaryType = v2Text(request.primaryType);
@@ -43557,6 +42672,7 @@ function getTemporaryPrimaryTypeInjectionCapabilities(request = {}) {
 }
 
 function v2ApplyTemporaryPrimaryTypeInjection(request = {}) {
+  if (connectedUndoRoom()) throw new Error("Type Injection requires a server-authorized effect grant.");
   const routeState = v2EnsureRouteSeriesState(request.seriesId || state.series);
   const { route, opportunity } = v2FindOpportunity(routeState, request.opportunityId);
   if (!route || !opportunity) throw new Error("V2 Route opportunity not found.");
@@ -43731,6 +42847,7 @@ function v2DrawRouteOpportunityEncounter(opportunityId, options = {}) {
     throw new Error("V2 Route opportunity is not pending.");
   }
   const residents = v2EligibleResidents(route, options.excludeResidentIds || [], { routeState, opportunity, playerId: opportunity.playerId });
+  if (opportunity.encounterBalls?.length && (options.residentId || options.seed)) throw new Error("A Ball-enhanced encounter must draw a random Pokémon.");
   const resident = options.residentId
     ? residents.find((entry) => entry.residentId === options.residentId)
     : v2WeightedChoice(residents, v2CreateRng(options.seed || `${routeState.seed}:${route.routeId}:${routeState.revision}:${residents.length}`), (entry) => entry.encounterWeight ?? 1);
@@ -43764,7 +42881,10 @@ function v2RerollRouteResult(result, playerId, source = {}, { requireDuplicate =
   if (requireDuplicate && !v2ResultIsDuplicateForPlayer(result, playerId)) throw new Error("This encounter is not a duplicate for the acting player.");
   const current = v2CurrentResultRevision(result);
   const residents = v2EligibleResidents(route, [current?.residentId].filter(Boolean), { routeState, opportunityId: result.opportunityId, playerId });
-  const resident = v2WeightedChoice(residents, v2CreateRng(`${routeState.seed}:${route.routeId}:${source.kind || "reroll"}:${result.resultId}:${result.currentRevision}`), (entry) => entry.encounterWeight ?? 1);
+  const replay = result.undoRerollReplay?.find(entry => entry.fromRevision === result.currentRevision);
+  const resident = replay ? residents.find(entry => entry.residentId === replay.replacement.residentId)
+    : v2WeightedChoice(residents, v2CreateRng(`${routeState.seed}:${route.routeId}:${source.kind || "reroll"}:${result.resultId}:${result.currentRevision}`), (entry) => entry.encounterWeight ?? 1);
+  if (!resident) throw new Error("The saved reroll result is no longer eligible. Restore its eligibility before repeating this reroll.");
   const nextRevision = Number(result.currentRevision || 1) + 1;
   const discovered = v2DiscoverResident(route, resident);
   result.revisions.push(v2ResultRevisionFromResident(resident, nextRevision, source.reason || (requireDuplicate ? "personal-duplicate-reroll" : "reroll"), {
@@ -43772,6 +42892,7 @@ function v2RerollRouteResult(result, playerId, source = {}, { requireDuplicate =
     tokenInventoryId: token?.id || source.tokenInventoryId || ""
   }));
   result.currentRevision = nextRevision;
+  if (replay) result.undoRerollReplay = result.undoRerollReplay.filter(entry => entry !== replay);
   result.lastRerollSource = {
     kind: source.kind || (requireDuplicate ? "personal-duplicate-reroll" : "reroll"),
     playerId,
@@ -43783,6 +42904,10 @@ function v2RerollRouteResult(result, playerId, source = {}, { requireDuplicate =
     result.publicDiscoveryEvents.push({ revisionNumber: nextRevision, residentId: resident.residentId });
   }
   v2BumpRouteRevision(routeState);
+  addLogEntry({ action: "pokemon", category: "pokemon", type: "route-reroll", playerId,
+    player: state.players.find(player => player.id === playerId)?.name || playerId,
+    item: `Rerolled a Route ${route.routeNumber} encounter`, undoable: Boolean(connectedUndoRoom()), undone: false,
+    undoData: { actionType: "undoRouteReroll", playerId, routeId: route.routeId, resultId: result.resultId } });
   return result;
 }
 
@@ -43879,7 +43004,7 @@ function getEncounterCapabilitiesForPlayer(result, playerId) {
   const duplicate = unresolved && v2ResultIsDuplicateForPlayer(result, playerId);
   return {
     canAcquire: unresolved,
-    canPersonalDuplicateReroll: duplicate,
+    canPersonalDuplicateReroll: false,
     personalDuplicateRerollReason: duplicate ? "" : "Encounter is not a duplicate for this player.",
     canUseRerollToken: unresolved && rerollTokens.length > 0,
     rerollTokenInventoryIds: rerollTokens.map((token) => token.id),
@@ -43916,6 +43041,7 @@ function getMasterBallOpportunityCapabilitiesForPlayer(routeState, opportunityId
     && route
     && opportunity
     && opportunity.status === "pending"
+    && !(opportunity.encounterBalls || []).length
     && opportunity.playerId === playerId
     && tokens.length
     && eligibleResidents.length
@@ -43943,6 +43069,7 @@ function getRouteRepelCapabilitiesForPlayer(routeState, routeNumber, playerId) {
   const repelTokens = v2RouteInventoryTokens(player, V2_ROUTE_TOKEN_IDS.repel);
   const activeSuppressed = new Set((route?.suppressions || [])
     .filter((entry) => entry.status !== "expired" && entry.status !== "removed")
+    .filter(entry=>!entry.context||(entry.context.playerId===playerId&&entry.context.gym===Number(state.gym)&&currentPhase()==='action'))
     .flatMap((entry) => entry.residentIds || []));
   const tiers = new Map();
   (route?.residents || [])
@@ -43964,7 +43091,8 @@ function getRouteRepelCapabilitiesForPlayer(routeState, routeNumber, playerId) {
       tier.currentResidentCount += 1;
       if (!activeSuppressed.has(resident.residentId)) tier.unsuppressedEligibleCount += 1;
     });
-  const tierCapabilities = [...tiers.values()]
+  const tierCapabilities = (Array.isArray(route?.repelTierCapabilities) ? [...route.repelTierCapabilities] : [...tiers.values()])
+    .filter(tier=>!tier.playerId||tier.playerId===playerId)
     .sort((a, b) => getTierIndex(a.tierId) - getTierIndex(b.tierId) || a.label.localeCompare(b.label))
     .map((tier) => {
       const canApplyRepel = tier.unsuppressedEligibleCount >= V2_REPEL_SUPPRESSION_COUNT;
@@ -44045,7 +43173,7 @@ function getRouteEffectCapabilitiesForPlayer(routeState, routeNumber, playerId, 
   if (!route || !player) return Array.isArray(options.extraCapabilities) ? options.extraCapabilities : [];
   const workspace = v2RouteWorkspaceState(routeState.seriesId || state.series);
   const pendingOpportunity = v2RoutePendingOpportunityForPlayer(routeState, route.routeNumber, playerId, workspace.activeOpportunityId);
-  const capabilities = [];
+  const capabilities = [...routeEncounterBallCapabilities(pendingOpportunity, player), ...routeEncounterTokenCapabilities(player)];
   const repelCapabilities = getRouteRepelCapabilitiesForPlayer(routeState, route.routeNumber, playerId);
   const legalRepelTiers = repelCapabilities.tiers.filter((tier) => tier.canApplyRepel);
   if (repelCapabilities.repelTokenInventoryIds.length && legalRepelTiers.length) {
@@ -44148,6 +43276,7 @@ function v2PurchaseExtraEncounter(playerId, options = {}) {
 }
 
 function v2UseExtraEncounter(playerId, routeNumber, tokenInventoryId, options = {}) {
+  if (SagaVendingRules.locationBlocked(state, playerId, 'routes')) throw new Error('Routes are unavailable this Gym after Malfunctioning Upgrade.');
   const player = state.players.find((entry) => entry.id === playerId);
   if (!player) throw new Error("Player not found for Extra Encounter use.");
   const routeState = v2EnsureRouteSeriesState(state.series);
@@ -44190,13 +43319,15 @@ function v2UseExtraEncounter(playerId, routeNumber, tokenInventoryId, options = 
     consumedToken: structuredClone(token),
     causalChain: { operationId, tokenInventoryId: token.id, opportunityId: opportunity.opportunityId, resultId: "", acquisitionId: "", pokemonRecordId: "" }
   };
-  const result = v2DrawRouteOpportunityEncounter(opportunity.opportunityId, { reason: "extra-encounter-token" });
-  operation.status = "encounter-rolled";
-  operation.settlementStatus = "pending-acquisition";
-  operation.resultId = result.resultId;
-  operation.causalChain.resultId = result.resultId;
+  const result = v2HasEncounterBall(player) ? null : v2DrawRouteOpportunityEncounter(opportunity.opportunityId, { reason: "extra-encounter-token" });
+  if (result) {
+    operation.status = "encounter-rolled";
+    operation.settlementStatus = "pending-acquisition";
+    operation.resultId = result.resultId;
+    operation.causalChain.resultId = result.resultId;
+  }
   v2RouteEffectOperations(state.series).push(operation);
-  if (key) state.v2.routeOperationRequests[key] = { kind: "extra-encounter-use", operationId, tokenInventoryId: token.id, resultId: result.resultId };
+  if (key) state.v2.routeOperationRequests[key] = { kind: "extra-encounter-use", operationId, tokenInventoryId: token.id, resultId: result?.resultId || "" };
   return operation;
 }
 
@@ -44212,8 +43343,11 @@ function v2UseRerollTokenOnAction(actionId, tokenInventoryId, options = {}) {
   if (existingRequest?.resultId && result?.resultId === existingRequest.resultId) return result;
   const existingTokenOperation = v2FindRouteEffectOperationByToken(state.series, "reroll-token", tokenInventoryId, player.id);
   if (existingTokenOperation?.resultId === result?.resultId) return result;
+  const inventoryBeforeReroll = structuredClone(player.inventory || []);
   const token = v2ConsumeExactRouteToken(player, V2_ROUTE_TOKEN_IDS.reroll, tokenInventoryId);
-  const rerolled = v2RerollRouteResult(result, player.id, { kind: "reroll-token", reason: "reroll-token", tokenInventoryId: token.id }, { token });
+  let rerolled;
+  try { rerolled = v2RerollRouteResult(result, player.id, { kind: "reroll-token", reason: "reroll-token", tokenInventoryId: token.id }, { token }); }
+  catch (error) { player.inventory = inventoryBeforeReroll; throw error; }
   const operationId = v2NextEffectOperationId(state.series, "v2-reroll-token");
   const operation = {
     operationId,
@@ -44239,6 +43373,11 @@ function v2ApplyRepelToRoute(playerId, routeNumber, battleTierId, tokenInventory
   const route = v2FindRoute(routeState, routeNumber);
   if (!route) throw new Error(`Route ${routeNumber} does not exist.`);
   const normalizedTier = normalizeBalanceTierId(battleTierId);
+  const key = v2Text(options.idempotencyKey);
+  const existingRequest = key ? state.v2?.routeOperationRequests?.[key] : null;
+  if (existingRequest?.suppressionId) return (route.suppressions || []).find((entry) => entry.suppressionId === existingRequest.suppressionId) || null;
+  const existingTokenOperation = v2FindRouteEffectOperationByToken(state.series, "repel-token", tokenInventoryId, playerId);
+  if (existingTokenOperation?.suppressionId) return (route.suppressions || []).find((entry) => entry.suppressionId === existingTokenOperation.suppressionId) || null;
   const alreadySuppressed = new Set((route.suppressions || [])
     .filter((entry) => entry.status !== "expired" && entry.status !== "removed")
     .flatMap((entry) => entry.residentIds || []));
@@ -44246,20 +43385,19 @@ function v2ApplyRepelToRoute(playerId, routeNumber, battleTierId, tokenInventory
   if (candidates.length < V2_REPEL_SUPPRESSION_COUNT) {
     throw new Error(`Route ${routeNumber} has only ${candidates.length} unsuppressed ${formatPokemonBalanceTierLabel(normalizedTier)} residents; Repel requires exactly ${V2_REPEL_SUPPRESSION_COUNT}.`);
   }
-  const key = v2Text(options.idempotencyKey);
-  const existingRequest = key ? state.v2?.routeOperationRequests?.[key] : null;
-  if (existingRequest?.suppressionId) return (route.suppressions || []).find((entry) => entry.suppressionId === existingRequest.suppressionId) || null;
-  const existingTokenOperation = v2FindRouteEffectOperationByToken(state.series, "repel-token", tokenInventoryId, playerId);
-  if (existingTokenOperation?.suppressionId) return (route.suppressions || []).find((entry) => entry.suppressionId === existingTokenOperation.suppressionId) || null;
-  const token = v2ConsumeExactRouteToken(player, V2_ROUTE_TOKEN_IDS.repel, tokenInventoryId);
+  const replay = route.undoRepelReplay?.[JSON.stringify([tokenInventoryId, normalizedTier])];
+  if (replay && (replay.length !== V2_REPEL_SUPPRESSION_COUNT || replay.some(id => !candidates.some(resident => resident.residentId === id)))) {
+    throw new Error("The saved Repel selection is no longer eligible. Restore its eligibility before repeating this use.");
+  }
   const rng = v2CreateRng(`${routeState.seed}:${route.routeId}:repel:${normalizedTier}:${routeState.revision}`);
   const pool = [...candidates];
-  const selected = [];
+  const selected = replay ? replay.map(id => candidates.find(resident => resident.residentId === id)) : [];
   while (selected.length < V2_REPEL_SUPPRESSION_COUNT) {
     const resident = v2Choice(pool, rng);
     selected.push(resident);
     pool.splice(pool.indexOf(resident), 1);
   }
+  const token = v2ConsumeExactRouteToken(player, V2_ROUTE_TOKEN_IDS.repel, tokenInventoryId);
   const suppression = {
     suppressionId: v2NextCounterId(routeState, "suppression", "route-suppression"),
     routeId: route.routeId,
@@ -44292,6 +43430,9 @@ function v2ApplyRepelToRoute(playerId, routeNumber, battleTierId, tokenInventory
     causalChain: { operationId, tokenInventoryId: token.id, suppressionId: suppression.suppressionId }
   });
   if (key) state.v2.routeOperationRequests[key] = { kind: "repel-token", operationId, tokenInventoryId: token.id, suppressionId: suppression.suppressionId };
+  addLogEntry({ action: "pokemon", category: "pokemon", type: "route-repel", playerId,
+    player: player.name, item: `Applied Repel to Route ${route.routeNumber}`, undoable: Boolean(connectedUndoRoom()), undone: false,
+    undoData: { actionType: "undoRouteRepel", playerId, routeId: route.routeId, operationId } });
   return suppression;
 }
 
@@ -44308,6 +43449,7 @@ function v2UseMasterBallOnOpportunity(playerId, opportunityId, residentId, token
   const existingTokenOperation = v2FindRouteEffectOperationByToken(state.series, "master-ball-token", tokenInventoryId, playerId);
   if (existingTokenOperation?.opportunityId === opportunityId) return existingTokenOperation;
   if (opportunity.status !== "pending") throw new Error("Master Ball opportunity is not pending.");
+  if (opportunity.encounterBalls?.length) throw new Error("Beast Ball and Dream Ball require a random Pokémon; Master Ball cannot select this encounter.");
   const view = getRouteViewForPlayer(routeState, route.routeNumber, playerId);
   const resident = (route.residents || []).find((entry) => entry.residentId === residentId);
   if (!resident || !(view.masterBallEligibleResidents || []).some((entry) => entry.residentId === residentId)) {
@@ -44369,6 +43511,7 @@ function v2UseMasterBallOnOpportunity(playerId, opportunityId, residentId, token
 }
 
 function v2CommitRouteAction(playerId, routeNumber) {
+  if (SagaVendingRules.locationBlocked(state, playerId, 'routes')) throw new Error('Routes are unavailable this Gym after Malfunctioning Upgrade.');
   const seriesId = state.series;
   const routeState = v2EnsureRouteSeriesState(seriesId);
   const actionPhase = v2EnsureActionPhase(seriesId);
@@ -44377,7 +43520,7 @@ function v2CommitRouteAction(playerId, routeNumber) {
   if (!player) throw new Error("V2 Route action needs a player.");
   if (!route) throw new Error(`Route ${routeNumber} does not exist.`);
   const ledger = v2ActionLedgerFor(actionPhase, playerId);
-  if (ledger.available - ledger.spentActionIds.length <= 0) throw new Error(`${player.name} has no V2 Actions available.`);
+  if (Number(ledger.available) - actionUsedByPlayer(playerId) <= 0) throw new Error(`${player.name} has no Actions available.`);
   const actionId = v2NextCounterId(actionPhase, "action", "v2-route-action");
   const spendId = v2NextCounterId(actionPhase, "spend", "v2-action-spend");
   const opportunityId = v2NextCounterId(routeState, "opportunity", "route-opportunity");
@@ -44411,6 +43554,7 @@ function v2CommitRouteAction(playerId, routeNumber) {
     actionId,
     type: V2_ROUTE_ACTION_TYPE,
     status: "committed",
+    gym: Number(state.gym),
     settlementStatus: "pending-encounter",
     playerId,
     seriesId,
@@ -44426,6 +43570,14 @@ function v2CommitRouteAction(playerId, routeNumber) {
   ledger.spentActionIds.push(actionId);
   actionPhase.spends.push(spend);
   actionPhase.actions.push(action);
+  if (SagaVendingRules.upgradeActive(state, playerId, 'routes')) {
+    const childId = v2NextCounterId(actionPhase, 'action', 'v2-route-pass');
+    const childOpportunityId = v2NextCounterId(routeState, 'opportunity', 'route-opportunity');
+    route.pendingEncounterOpportunities.push({...structuredClone(opportunity),opportunityId:childOpportunityId,kind:'route-pass-encounter',source:{kind:'route-pass-encounter',actionId:childId,parentActionId:actionId}});
+    actionPhase.actions.push({...structuredClone(action),actionId:childId,routePassParentId:actionId,opportunityId:childOpportunityId,
+      causalChain:{...action.causalChain,actionId:childId,opportunityId:childOpportunityId}});
+    action.routePassChildId = childId;
+  }
   state.routeUiState = normalizeRouteUiState(state.routeUiState);
   state.routeUiState.activeRouteActionIdBySeriesId[seriesId] = actionId;
   return { action, spend, opportunity };
@@ -44436,6 +43588,7 @@ function v2DrawRouteActionEncounter(actionId, options = {}) {
   const actionPhase = v2EnsureActionPhase(seriesId);
   const action = v2FindAction(actionPhase, actionId);
   if (!action) throw new Error("V2 Route action not found.");
+  if (action.routePassParentId && v2FindAction(actionPhase, action.routePassParentId)?.settlementStatus !== 'settled') throw new Error('Acquire the first Route Pass encounter before drawing the second.');
   if (options.actingPlayerId) v2AssertRouteActor(action, options.actingPlayerId, "V2 Route action draw");
   if (action.resultId) return v2FindResult(v2EnsureRouteSeriesState(seriesId), action.resultId).result;
   const result = v2DrawRouteOpportunityEncounter(action.opportunityId, { ...options, actingPlayerId: options.actingPlayerId || action.playerId });
@@ -44447,19 +43600,7 @@ function v2DrawRouteActionEncounter(actionId, options = {}) {
 }
 
 function v2OwnedSpeciesKeysForPlayer(playerId) {
-  return new Set((state.pokemonRecords || [])
-    .filter((pokemon) => (
-      pokemon.trainerId === playerId
-      && !["Released", "Removed"].includes(pokemon.status)
-      && !["Released", "Removed"].includes(pokemon.rosterType)
-    ))
-    .flatMap((pokemon) => [
-      pokemon.acquiredSpeciesId,
-      pokemon.rosterSpeciesId,
-      pokemon.baseSpecies,
-      pokemon.currentSpecies,
-      pokemon.name
-    ].map(v2Slugify).filter(Boolean)));
+  return new Set((state.pokemonRecords||[]).filter(p=>p.trainerId===playerId&&p.status==='Active'&&(!p.rosterType||p.rosterType==='Active')&&!p.rental).map(p=>v2Slugify(p.currentSpecies||p.name)));
 }
 
 function v2PlayerOwnsRouteResident(playerId, resident) {
@@ -44475,6 +43616,7 @@ function v2ResultIsDuplicateForPlayer(result, playerId) {
 }
 
 function v2RerollRouteActionResult(actionId, options = {}) {
+  throw new Error('Free duplicate rerolls have been replaced by active-roster exclusion.');
   const seriesId = state.series;
   const routeState = v2EnsureRouteSeriesState(seriesId);
   const actionPhase = v2EnsureActionPhase(seriesId);
@@ -44494,6 +43636,7 @@ function v2CreateCanonicalRoutePokemonRecord({ playerId, seriesId, routeNumber, 
   if (!player) throw new Error("Player not found for V2 Route Pokemon acquisition.");
   const revision = v2CurrentResultRevision(result);
   if (!revision) throw new Error("V2 Route result has no Pokemon to acquire.");
+  globalThis.SagaPokemonAcquisitionRules.assertObtainable(revision.displayName, revision.speciesId);
   state.pokemonRecords ||= [];
   const existing = state.pokemonRecords.find((record) => (
     record.routeEncounterMetadata?.acquisitionId === acquisitionId
@@ -44542,6 +43685,7 @@ function v2CreateCanonicalRoutePokemonRecord({ playerId, seriesId, routeNumber, 
       displayName: revision.displayName,
       battleTier: { ...(revision.battleTier || {}) },
       finalRevision: result.currentRevision,
+      acquiredGym: Number(state.gym),
       playerId
     },
     acquisitionMetadata: {
@@ -44587,6 +43731,14 @@ function v2FinalizeRouteActionAcquisition(actionId, options = {}) {
   if (action.pokemonRecordId && action.acquisitionId) return (state.pokemonRecords || []).find((entry) => entry.id === action.pokemonRecordId) || null;
   const { route, result } = v2FindResult(routeState, action.resultId);
   if (!route || !result) throw new Error("V2 Route result not found.");
+  // A Master Ball operation and its source Action can reference the same result.
+  // Idempotency belongs to that result, not just to the selected UI record.
+  if (result.finalizedAcquisitionId) {
+    const existing = route.finalizedAcquisitions.find(entry => entry.acquisitionId === result.finalizedAcquisitionId);
+    const pokemon = state.pokemonRecords.find(entry => entry.id === existing?.rosterPokemonId);
+    if (!pokemon) throw new Error("The acquired encounter's Pokémon is unavailable.");
+    return pokemon;
+  }
   const acquisitionId = v2NextCounterId(routeState, "acquisition", "route-acquisition");
   const revision = v2CurrentResultRevision(result);
   const acquisition = {
@@ -44615,6 +43767,12 @@ function v2FinalizeRouteActionAcquisition(actionId, options = {}) {
     acquisitionId
   });
   acquisition.rosterPokemonId = pokemon.id;
+  v2ApplyEncounterBallGrants(pokemon, result);
+  addLogEntry({ action: "pokemon", category: "pokemon", type: "route-acquisition", playerId: action.playerId,
+    player: state.players.find(player => player.id === action.playerId)?.name || action.playerId,
+    item: `Acquired ${pokemon.name} from Route ${action.routeNumber}`, undoable: Boolean(connectedUndoRoom()), undone: false,
+    undoData: { actionType: "undoRouteAcquisition", playerId: action.playerId, actionId, routeId: route.routeId,
+      resultId: result.resultId, pokemonId: pokemon.id, acquisitionId } });
   action.acquisitionId = acquisitionId;
   action.pokemonRecordId = pokemon.id;
   action.status = "settled";
@@ -44622,6 +43780,11 @@ function v2FinalizeRouteActionAcquisition(actionId, options = {}) {
   action.causalChain.acquisitionId = acquisitionId;
   action.causalChain.pokemonRecordId = pokemon.id;
   if (action.operationId && action.causalChain) action.causalChain.operationId = action.operationId;
+  for (const related of [...actionPhase.actions, ...v2RouteEffectOperations(seriesId)].filter(entry => entry !== action && entry.resultId === result.resultId
+    && ["route-exploration", "extra-encounter-token", "master-ball-token"].includes(entry.type))) {
+    Object.assign(related, { acquisitionId, pokemonRecordId: pokemon.id, status: "settled", settlementStatus: "settled" });
+    Object.assign(related.causalChain ||= {}, { acquisitionId, pokemonRecordId: pokemon.id });
+  }
   v2BumpRouteRevision(routeState);
   syncPlayerPokemonLists();
   return pokemon;
@@ -44746,8 +43909,10 @@ function v2PersistRenderAndPublishRouteActivity(activities = []) {
   return persistence;
 }
 
-function takeV2RouteAction(routeNumber) {
+async function takeV2RouteAction(routeNumber) {
   try {
+    if (connectedUndoRoom()) return await sendRouteActionCommand("explore", routeNumber);
+    if (v2HasEncounterBall(activePlayer())) await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
     const player = activePlayer();
     state.routeUiState = normalizeRouteUiState(state.routeUiState);
     state.routeUiState.lastRouteAcquisitionMessage = "";
@@ -44762,7 +43927,7 @@ function takeV2RouteAction(routeNumber) {
       committed.opportunity.opportunityId,
       player.id
     );
-    if (masterBallCapabilities.canUseMasterBall) {
+    if (masterBallCapabilities.canUseMasterBall || v2HasEncounterBall(player)) {
       workspace.screen = "route-detail";
     } else {
       v2DrawRouteActionEncounter(committed.action.actionId, { actingPlayerId: player.id });
@@ -44778,8 +43943,9 @@ function takeV2RouteAction(routeNumber) {
   }
 }
 
-function drawV2PendingRouteOpportunity(opportunityId) {
+async function drawV2PendingRouteOpportunity(opportunityId) {
   try {
+    if (connectedUndoRoom()) return await sendRouteActionCommand("draw", opportunityId);
     const seriesId = state.series;
     const actionPhase = v2EnsureActionPhase(seriesId);
     const action = (actionPhase.actions || []).find((entry) => entry.opportunityId === opportunityId);
@@ -44807,8 +43973,9 @@ function drawV2PendingRouteOpportunity(opportunityId) {
   }
 }
 
-function rerollV2RouteAction(actionId) {
+async function rerollV2RouteAction(actionId) {
   try {
+    if (connectedUndoRoom()) return await sendRouteRollCommand("duplicate-reroll", actionId);
     const result = v2RerollRouteActionResult(actionId, { actingPlayerId: activePlayer().id });
     v2PersistRenderAndPublishRouteActivity({ stage: "rerolled", actorPlayerId: activePlayer().id, seriesId: state.series, routeNumber: result.routeNumber });
   } catch (error) {
@@ -44816,8 +43983,10 @@ function rerollV2RouteAction(actionId) {
   }
 }
 
-function useV2RouteRerollToken(actionId, tokenInventoryId = "") {
+async function useV2RouteRerollToken(actionId, tokenInventoryId = "") {
   try {
+    if (connectedUndoRoom()) return await sendRouteRollCommand("token-reroll", actionId,
+      tokenInventoryId || v2RouteInventoryTokens(activePlayer(), V2_ROUTE_TOKEN_IDS.reroll)[0]?.id || "");
     const player = activePlayer();
     const tokenId = tokenInventoryId || v2RouteInventoryTokens(player, V2_ROUTE_TOKEN_IDS.reroll)[0]?.id || "";
     const result = v2UseRerollTokenOnAction(actionId, tokenId, { actingPlayerId: player.id });
@@ -44827,8 +43996,9 @@ function useV2RouteRerollToken(actionId, tokenInventoryId = "") {
   }
 }
 
-function purchaseV2ExtraEncounter() {
+async function purchaseV2ExtraEncounter() {
   try {
+    if (connectedUndoRoom()) return await sendRouteActionCommand("purchase-extra");
     v2PurchaseExtraEncounter(activePlayer().id);
     v2PersistAndRender();
   } catch (error) {
@@ -44836,26 +44006,32 @@ function purchaseV2ExtraEncounter() {
   }
 }
 
-function useV2ExtraEncounter(routeNumber, tokenInventoryId = "") {
+async function useV2ExtraEncounter(routeNumber, tokenInventoryId = "") {
   try {
+    if (connectedUndoRoom()) return await sendRouteActionCommand("extra-encounter", routeNumber,
+      tokenInventoryId || v2RouteInventoryTokens(activePlayer(), V2_ROUTE_TOKEN_IDS.extraEncounter)[0]?.id || "");
+    if (v2HasEncounterBall(activePlayer())) await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
     const player = activePlayer();
     const tokenId = tokenInventoryId || v2RouteInventoryTokens(player, V2_ROUTE_TOKEN_IDS.extraEncounter)[0]?.id || "";
     const operation = v2UseExtraEncounter(player.id, routeNumber, tokenId);
     const workspace = v2RouteWorkspaceState(state.series);
-    workspace.screen = "result";
+    workspace.screen = operation.resultId ? "result" : "route-detail";
+    workspace.activeOpportunityId = operation.resultId ? "" : operation.opportunityId;
     workspace.selectedActionId = "extra-encounter";
     workspace.selectedRouteNumber = Number(routeNumber);
     workspace.activeActionId = operation.operationId;
     state.routeUiState = normalizeRouteUiState(state.routeUiState);
     state.routeUiState.activeRouteActionIdBySeriesId[state.series] = operation.operationId;
-    v2PersistRenderAndPublishRouteActivity({ stage: "encountered", actorPlayerId: player.id, seriesId: state.series, routeNumber });
+    v2PersistRenderAndPublishRouteActivity(operation.resultId ? { stage: "encountered", actorPlayerId: player.id, seriesId: state.series, routeNumber } : null);
   } catch (error) {
     alert(error.message || "Unable to use Extra Encounter.");
   }
 }
 
-function applyV2RouteRepel(routeNumber, battleTierId, tokenInventoryId = "") {
+async function applyV2RouteRepel(routeNumber, battleTierId, tokenInventoryId = "") {
   try {
+    if (connectedUndoRoom()) return await sendRouteActionCommand("repel", routeNumber,
+      tokenInventoryId || v2RouteInventoryTokens(activePlayer(), V2_ROUTE_TOKEN_IDS.repel)[0]?.id || "", battleTierId);
     const player = activePlayer();
     const tokenId = tokenInventoryId || v2RouteInventoryTokens(player, V2_ROUTE_TOKEN_IDS.repel)[0]?.id || "";
     v2ApplyRepelToRoute(player.id, routeNumber, battleTierId, tokenId);
@@ -44865,8 +44041,10 @@ function applyV2RouteRepel(routeNumber, battleTierId, tokenInventoryId = "") {
   }
 }
 
-function useV2MasterBallOnOpportunity(opportunityId, residentId, tokenInventoryId = "") {
+async function useV2MasterBallOnOpportunity(opportunityId, residentId, tokenInventoryId = "") {
   try {
+    if (connectedUndoRoom()) return await sendRouteActionCommand("master-ball", opportunityId,
+      tokenInventoryId || v2RouteInventoryTokens(activePlayer(), V2_ROUTE_TOKEN_IDS.masterBall)[0]?.id || "", residentId);
     const player = activePlayer();
     const tokenId = tokenInventoryId || v2RouteInventoryTokens(player, V2_ROUTE_TOKEN_IDS.masterBall)[0]?.id || "";
     const operation = v2UseMasterBallOnOpportunity(player.id, opportunityId, residentId, tokenId);
@@ -44910,8 +44088,10 @@ function applyV2TemporaryTypeInjectionEffect(opportunityId, selectedValue = "", 
   }
 }
 
-function acquireV2RouteActionPokemon(actionId) {
+async function acquireV2RouteActionPokemon(actionId, legacyPokemonId = "") {
   try {
+    if (connectedUndoRoom()) return await sendRouteActionCommand("acquire", actionId, legacyPokemonId);
+    if (connectedUndoRoom()) await ensureBackendStateSavedBeforeAuthoritativeMutation();
     const pokemon = v2FinalizeRouteActionAcquisition(actionId, { actingPlayerId: activePlayer().id });
     if (pokemon) {
       state.routeUiState = normalizeRouteUiState(state.routeUiState);
@@ -44921,6 +44101,12 @@ function acquireV2RouteActionPokemon(actionId) {
     workspace.screen = "result";
     workspace.selectedActionId = "encounter";
     workspace.activeActionId = actionId;
+    const acquiredAction = v2FindAction(v2EnsureActionPhase(state.series), actionId);
+    const passChild = acquiredAction?.routePassChildId && v2FindAction(v2EnsureActionPhase(state.series), acquiredAction.routePassChildId);
+    if (passChild && passChild.settlementStatus !== 'settled') {
+      Object.assign(workspace,{activeActionId:passChild.actionId,activeOpportunityId:passChild.opportunityId,screen:'route-detail'});
+      state.routeUiState.activeRouteActionIdBySeriesId[state.series] = passChild.actionId;
+    }
     v2PersistRenderAndPublishRouteActivity(pokemon ? {
       stage: "obtained",
       actorPlayerId: activePlayer().id,
@@ -44943,6 +44129,13 @@ function renderV2RouteResultPanel(action, result, player) {
       </section>
     `;
   }
+  if (result.status === "lost" && result.infestationStatusId) {
+    const hazard=(state.lingeringStatuses||[]).find(row=>row.id===result.infestationStatusId);
+    const waiting=hazard?.trigger?.status==='pending';
+    return `<section class="v2-route-empty-reveal"><span class="v2-route-kicker">Infestation</span><strong>Encounter lost</strong>
+      <small>${waiting?'The Infestation user is choosing a resource in the Live Referee.':hazard?.trigger?.safeguardBlocked?'Safeguard prevented the theft.':'The Infestation has been consumed.'}</small>
+      <button type="button" class="ghost-button" data-v2-route-continue>Continue</button></section>`;
+  }
   const revision = v2CurrentResultRevision(result);
   const capabilities = getEncounterCapabilitiesForPlayer(result, player.id);
   const duplicate = capabilities.canPersonalDuplicateReroll;
@@ -44954,6 +44147,7 @@ function renderV2RouteResultPanel(action, result, player) {
   const statusLabel = settled
     ? `${acquiredPokemon?.name || revision?.displayName || "Pokemon"} acquired`
     : duplicate ? "Duplicate encounter" : "Encounter unresolved";
+  const ballChoices = routeEncounterBallChoicesForResult(result);
   return `
     <section class="v2-route-encounter-reveal" aria-labelledby="v2RouteRevealName">
       <div class="v2-route-reveal-orbit" aria-hidden="true"></div>
@@ -44964,10 +44158,12 @@ function renderV2RouteResultPanel(action, result, player) {
           <span>${escapeHtml(statusLabel)}</span>
           <strong id="v2RouteRevealName">${escapeHtml(revision?.displayName || "Unknown Pokemon")}</strong>
           <small>${escapeHtml(tierLabel)} Tier</small>
+          ${ballChoices.map(choice => `<small>${escapeHtml(choice.kind === "move" ? "Beast Ball" : "Dream Ball")}: ${escapeHtml(choice.name)} — ${frontierCustomizationAllowed({ name: revision?.displayName }, choice.kind, choice.name) ? "permanent access" : settled ? (acquiredPokemon?.routeEncounterMetadata?.ballOutcomes?.find(o=>o.kind===choice.kind)?.status === "refunded" ? "Recovered for $1,000; no customization" : "Ball consumed; no customization") : "Optional $1,000 recovery when accepting"}</small>`).join("")}
         </div>
       </div>
       <div class="v2-route-result-actions">
         ${capabilities.canAcquire ? `<button class="buy-button v2-route-primary-action" type="button" data-v2-route-acquire="${escapeHtml(action.actionId)}">Acquire Pokemon</button>` : ""}
+        ${capabilities.canAcquire && connectedUndoRoom() ? SagaRouteLegacyChoice.candidates(state,player.id,revision).map(p=>`<button class="ghost-button" type="button" data-v2-route-acquire="${escapeHtml(action.actionId)}" data-legacy-copy="${escapeHtml(p.id)}">Use Legacy ${escapeHtml(p.name)} · 0 Tickets</button>`).join("") : ""}
         ${duplicate ? `<button class="ghost-button" type="button" data-v2-route-reroll="${escapeHtml(action.actionId)}">Free Duplicate Reroll</button>` : ""}
         ${capabilities.canUseRerollToken ? `<button class="ghost-button" type="button" data-v2-route-reroll-token="${escapeHtml(action.actionId)}" data-v2-token-id="${escapeHtml(capabilities.rerollTokenInventoryIds[0] || "")}">Use Reroll Token</button>` : ""}
         ${settled ? `<span>${escapeHtml(acquiredPokemon?.name || revision?.displayName || "Pokemon")} joined ${escapeHtml(player.name)}'s roster.</span><button class="ghost-button" type="button" data-v2-route-continue>Continue</button>` : ""}
@@ -45013,12 +44209,7 @@ function renderV2RoutePreviewSlots(routeState, route, player, opportunity = null
   if (!preview.slotCount) {
     return `<div class="v2-route-browser-empty">No encounter slots are available on this Route.</div>`;
   }
-  const renderDuplicateToggle = (control) => control ? `
-    <button class="v2-route-slot-duplicate-toggle${control.duplicateEnabled ? " on" : " off"}" type="button" data-v2-duplicate-toggle="${escapeHtml(control.residentId)}" data-v2-route-number="${escapeHtml(control.routeNumber)}" data-v2-duplicate-enabled="${control.duplicateEnabled ? "true" : "false"}" title="Toggle duplicate random encounters for ${escapeHtml(control.displayName)}">
-      <span aria-hidden="true"></span>
-      <b>${control.duplicateEnabled ? "ON" : "OFF"}</b>
-    </button>
-  ` : "";
+  const renderDuplicateToggle = () => ""; // Mandatory random exclusion has no ON/OFF control.
   const renderSlot = (slot) => {
     const tierLabel = slot.known ? (slot.battleTier?.label || formatPokemonBalanceTierLabel(slot.battleTier?.id || "")) : "";
     const metadataHtml = tierLabel || slot.duplicateControl ? `
@@ -45063,8 +44254,9 @@ function getRouteEncounterRailCapabilitiesForPlayer(routeState, routeNumber, pla
   const extraCanUse = progressionLegal
     && !pendingOpportunity
     && extraTokens.length
-    && extraEligible.length
-    && v2RouteHasPositiveEncounterWeight(extraEligible);
+    && (route.extraEncounterEligibleByPlayerId
+      ? route.extraEncounterEligibleByPlayerId[playerId] === true
+      : extraEligible.length && v2RouteHasPositiveEncounterWeight(extraEligible));
   const injectionOptions = v2TemporaryInjectionOptionsForOpportunity(routeState, pendingOpportunity, playerId);
   const injectionFallbackOptions = injectionOptions.length ? injectionOptions : v2PrimaryTypeInjectionRailOptions();
   return {
@@ -45158,8 +44350,8 @@ function renderV2RouteBrowserCommands(route, player, remaining, blockedReason) {
         </button>
       ` : `
         <button class="buy-button v2-route-primary-action" type="button" data-v2-route-confirm="${escapeHtml(route.routeNumber)}"${disabled ? " disabled" : ""}>
-          <span>Explore Route ${escapeHtml(route.routeNumber)}</span>
-          <small>Spend 1 Action</small>
+          <span>Confirm Route ${escapeHtml(route.routeNumber)} — Spend 1 Action</span>
+          <small>Commit and begin your encounter</small>
         </button>
       `}
       <span>${remaining} Action${remaining === 1 ? "" : "s"} Remaining</span>
@@ -45243,9 +44435,10 @@ function renderV2RouteLanding(routeState, player, remaining) {
     <div class="hero-copy v2-route-landing-copy">
       <div class="eyebrow v2-route-kicker">Route Encounter</div>
       <h1 id="v2RouteLandingTitle">Route<br>Encounter</h1>
-      <p>Explore Kanto's numbered routes, reveal public discoveries, and bring one encounter back to ${escapeHtml(player.name)}'s roster.</p>
+      <p>Explore The Region And Add Pokémon To Your Roster.</p>
       <div class="cta-row v2-route-landing-actions">
-        <button class="cta buy-button v2-route-enter" type="button" data-v2-route-enter>Explore Routes</button>
+        <button class="cta buy-button v2-route-enter" type="button" data-v2-route-enter>Browse Routes · Free Preview</button>
+        <button class="ghost-button" type="button" data-legacy-open>${legacyAccessSession() ? "Resume Legacy visit" : "Preview Battle Box"}</button>
         <span class="preview">${remaining} Action${remaining === 1 ? "" : "s"} Remaining</span>
       </div>
     </div>
@@ -45270,10 +44463,11 @@ function renderV2RouteBrowser(routeState, workspace, player, remaining, blockedR
     <section class="v2-route-browser${committedPending ? " committed" : ""}" data-v2-route-browser data-v2-route-browser-pinned="${escapeHtml(selectedRouteNumber)}" data-v2-route-browser-preview="${escapeHtml(selectedRouteNumber)}" aria-label="Choose a Route">
       <div class="v2-route-browser-homebar">
         <button class="ghost-button mini-button v2-route-browser-home" type="button" data-v2-routes-landing>Routes Home</button>
-        <span>Route Browser</span>
+        <span>${committedPending ? "Action committed — finish your encounter" : "Preview only — browsing spends no Actions"}</span>
       </div>
       <div class="v2-route-browser-layout">
         <nav class="v2-route-browser-menu" aria-label="V2 Routes" data-v2-route-menu>
+          <button class="v2-route-menu-item" type="button" data-legacy-open ${committedPending ? "disabled" : ""}><span class="v2-route-menu-badge">LG</span><span class="v2-route-menu-copy"><strong>${legacyAccessSession() ? "Resume Legacy visit" : "Legacy Access"}</strong><small>${legacyAccessSession() ? "Action committed" : "Preview Battle Box"}</small></span></button>
           ${routes.map((route) => {
             const preview = v2RoutePublicPreview(route);
             const selected = route.routeNumber === selectedRouteNumber;
@@ -45341,6 +44535,7 @@ function v2RouteDestinationWorkspace(workspace = v2RouteWorkspaceState(state.ser
 }
 
 function renderV2RoutesDestination(routeState, workspace, player, remaining, blockedReason, latestAction, latestResult, options = {}) {
+  if (legacyAccessVisible()) return renderLegacyAccess();
   const routeWorkspace = v2RouteDestinationWorkspace(workspace);
   if (routeWorkspace.screen === "root" || options.forceLanding) {
     return renderV2RouteLanding(routeState, player, remaining);
@@ -45360,29 +44555,36 @@ function renderV2RoutesDestination(routeState, workspace, player, remaining, blo
   return renderV2RouteBrowser(routeState, routeWorkspace, player, remaining, blockedReason);
 }
 
+let frontierPreviewPlayerKey = "";
+const actionPreparationViews = new Set();
+function actionPreparationKey(destinationId, player) { return destinationId + ":" + frontierPreviewKey(player); }
+function frontierPreviewKey(player) { return [currentBackendGameId(), state.series, state.gym, player.id].join(":"); }
+
 function renderV2BattleTentPreview(player, remaining) {
+  const destination = v2ActionDestinationDefinition("battle-tent");
   return `
     <div class="stage-edge"></div>
     <div class="hero-copy v2-battle-tent-copy">
-      <div class="eyebrow v2-destination-kicker">Battle Operations</div>
+      <div class="eyebrow v2-destination-kicker">${escapeHtml(destination.kicker)}</div>
       <h1 id="v2BattleTentTitle">Battle<br>Frontier</h1>
-      <p>A lit-up training facility for preparation, research, trials, and rare certification work. The doors are open for navigation review; the counters are not taking Actions yet.</p>
+      <p>${escapeHtml(destination.description)}</p>
       <div class="cta-row v2-battle-frontier-entry">
-        <button class="cta buy-button v2-frontier-entry-button" type="button" disabled>Explore Battle Frontier</button>
+        <button class="cta buy-button v2-frontier-entry-button" type="button" data-frontier-preview="enter">Explore Battle Frontier</button>
         <span class="preview">Preview Only</span>
       </div>
     </div>
     <div class="v2-battle-tent-status" aria-label="Battle Frontier status">
       <span><small>Trainer</small><strong>${escapeHtml(player.name)}</strong></span>
       <span><small>Actions</small><strong>${escapeHtml(remaining)}</strong></span>
-      <span><small>Service Board</small><strong>Preview Only</strong></span>
+      <span><small>Entry</small><strong>Free Preview</strong></span>
     </div>
   `;
 }
 
 function renderV2ActionDestinationLanding(destination, player, remaining) {
   const titleId = `v2ActionDestination${v2Text(destination.id, "preview").replace(/[^a-z0-9]+/gi, "")}Title`;
-  const ctaLabel = destination.ctaLabel || `Open ${destination.label}`;
+  const available = !destination.bonus && Boolean(currentRuleLocationConfig(destination.id));
+  const ctaLabel = available ? `Explore ${destination.label}` : destination.ctaLabel || `Open ${destination.label}`;
   return `
     <div class="stage-edge"></div>
     <div class="hero-copy v2-action-location-copy">
@@ -45390,14 +44592,14 @@ function renderV2ActionDestinationLanding(destination, player, remaining) {
       <h1 id="${escapeHtml(titleId)}">${escapeHtml(destination.label)}</h1>
       <p>${escapeHtml(destination.description || "This Action destination is reserved for the current V2 ruleset.")}</p>
       <div class="cta-row v2-action-location-entry">
-        <button class="cta buy-button v2-action-location-button" type="button" disabled>${escapeHtml(ctaLabel)}</button>
-        <span class="preview">${destination.bonus ? "Locked" : "Preview Only"}</span>
+        <button class="cta buy-button v2-action-location-button" type="button" ${available ? `data-action-preview="${escapeHtml(destination.id)}"` : "disabled"}>${escapeHtml(ctaLabel)}</button>
+        <span class="preview">${destination.bonus ? "Temporary Action · Preview only" : "Free preview · No Action spent"}</span>
       </div>
     </div>
     <div class="v2-action-location-hud" aria-label="${escapeHtml(destination.label)} status">
       <span><small>Trainer</small><strong>${escapeHtml(player.name)}</strong></span>
       <span><small>Actions</small><strong>${escapeHtml(remaining)}</strong></span>
-      <span><small>Status</small><strong>${destination.bonus ? "Hidden Slot" : "Preview Only"}</strong></span>
+      <span><small>Status</small><strong>${destination.bonus ? "Temporary" : "Free Preview"}</strong></span>
     </div>
   `;
 }
@@ -45407,8 +44609,9 @@ function renderV2ActionDestinationNavigator(selectedDestinationId, activeDestina
   const playerName = actionStatus.playerName || "Trainer";
   const available = Math.max(0, Number(actionStatus.available || 0));
   const remaining = Math.max(0, available - used);
-  const standardCount = V2_ACTION_STANDARD_DESTINATIONS.length;
-  const bonusGranted = Boolean(actionStatus.bonusGranted || Number(actionStatus.destinationSlotCount || 0) > standardCount);
+  const temporaryActions = v2AvailableTemporaryActions();
+  const temporary = v2SelectedTemporaryAction();
+  const bonusGranted = Boolean(temporary);
   const playerCount = Number(actionStatus.playerCount || 0);
   return `
     <div class="v2-action-destination-shell action-nav" data-v2-action-destination-shell data-v2-action-destination-navigator data-v2-action-destination-selected="${escapeHtml(selectedDestinationId)}" data-v2-action-destination-preview="${escapeHtml(activeDestinationId)}" data-v2-action-destination-bonus-granted="${bonusGranted ? "true" : "false"}" role="navigation" aria-label="V2 Action destinations">
@@ -45418,16 +44621,29 @@ function renderV2ActionDestinationNavigator(selectedDestinationId, activeDestina
       </div>
       <div class="v2-action-destination-grid grid">
         ${V2_ACTION_DESTINATIONS.map((destination, index) => {
+          if (destination.bonus && temporary) destination = { ...temporary, id: "bonus", bonus: true };
           const slotNumber = index + 1;
           const selected = destination.id === selectedDestinationId;
           const previewed = destination.id === activeDestinationId;
           const lockedBonus = destination.bonus && !bonusGranted;
           const formattedSlot = String(slotNumber).padStart(2, "0");
-          return `
+          const button = `
             <button class="v2-action-destination-card slot s${slotNumber}${selected ? " selected" : ""}${previewed ? " previewed" : ""}" type="button" data-v2-action-destination-slot="${escapeHtml(destination.id)}" data-v2-action-destination-select="${escapeHtml(destination.id)}" data-v2-action-destination-preview="${escapeHtml(destination.id)}" aria-current="${selected ? "page" : "false"}" title="${escapeHtml(destination.description || destination.label)}"${lockedBonus ? ' aria-hidden="true" disabled tabindex="-1"' : ""}>
-              <span class="num">${escapeHtml(formattedSlot)}</span><span class="mark">${escapeHtml(destination.symbol)}</span><span class="name">${escapeHtml(destination.label)}</span><span class="tiny"></span>
+              <span class="num">${escapeHtml(formattedSlot)}</span><span class="mark">${escapeHtml(destination.symbol || "+")}</span><span class="name">${escapeHtml(destination.label)}</span><span class="tiny"></span>
             </button>
           `;
+          if (!destination.bonus || temporaryActions.length < 2) return button;
+          return `<div class="v2-temp-slot s9">${button}
+            <div class="v2-temp-controls">
+              <button type="button" data-v2-temp-cycle aria-label="Next temporary action" title="Next temporary action">↻</button>
+              <details class="v2-temp-picker">
+                <summary data-v2-temp-list aria-label="Choose temporary action" title="Choose temporary action"><span aria-hidden="true">☰</span></summary>
+                <div class="v2-temp-options" aria-label="Available temporary actions">
+                  ${temporaryActions.map((entry) => `<button type="button" data-v2-temp-choose="${escapeHtml(entry.id)}" aria-pressed="${entry.id === temporary.id}">${escapeHtml(entry.label)}${entry.status === 'closed' ? ' · Closed' : entry.actionType && !SagaTemporaryActions.implemented.includes(entry.actionType) ? ' · Coming soon' : ''}</button>`).join("")}
+                </div>
+              </details>
+            </div>
+          </div>`;
         }).join("")}
       </div>
       <div class="baseline"></div>
@@ -45435,7 +44651,498 @@ function renderV2ActionDestinationNavigator(selectedDestinationId, activeDestina
   `;
 }
 
+function currentRuleLocationConfig(locationId) {
+  return {
+    "graveyard": { serviceId: "graveyard-visit", start: startCurrentGraveyardVisit, session: (id) => modernActionSession("graveyard", id), render: renderCurrentGraveyard },
+    "ranger-base": { serviceId: "ranger-base-visit", start: startCurrentRangerVisit, session: (id) => modernActionSession("ranger-base", id), render: renderCurrentRangerVisit },
+    "battle-tent": { serviceId: "battle-tent-visit", start: startFrontierVisit, session: (id) => modernActionSession("battle-tent", id), render: renderFrontierVisit },
+    "gamecorner": { serviceId: "gamecorner-visit", start: startCurrentGameCorner, session: (id) => modernActionSession("gamecorner", id), render: renderCurrentGameCorner },
+    "department-store": { serviceId: "department-store-primary", start: startDepartmentStoreVisit, session: activeDepartmentStoreVisit, render: renderDepartmentStoreDetails },
+    "pokemon-center": { serviceId: "pokemon-center-visit", start: startPokemonCenterSession, session: activePokemonCenterSession, render: renderPokemonCenterDetails },
+    "bulletin-board": { serviceId: "bulletin-board-take-quests", start: takeBulletinBoardQuests, session: currentBulletinSession, render: renderBulletinBoardDetails }
+  }[locationId] || null;
+}
+
+async function startCurrentRuleLocation(locationId) {
+  const frontierPokemonId = locationId === "battle-tent" ? document.getElementById("frontierReadyPokemon")?.value || "" : "";
+  if (locationId === "battle-tent" && !frontierPokemonId) return;
+  const config = currentRuleLocationConfig(locationId);
+  const player = activePlayer();
+  if (!config || actionServiceInProgress || !requirePrivatePrepAccess(player, "Action services")) return;
+  if (config.session(player.id)) return;
+  const location = actionLocationById(locationId);
+  const cost = locationId === "bulletin-board" && bulletinFreeVisitSource(player.id) ? 0 : 1;
+  const check = actionLocationCanConfirm(location, player.id, cost);
+  if (!check.ok) return alert(check.reason);
+  if (!guardPendingEventBeforeAction("Start " + location.name, () => startCurrentRuleLocation(locationId))) return;
+  actionServiceInProgress = true;
+  let snapshot = structuredClone(state);
+  let commit = null;
+  try {
+    if (locationId === "gamecorner") await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
+    ensureActionPhaseGymState().selectedLocationId = locationId;
+    saveState();
+    if (backendSync.enabled && backendSync.hydrated) {
+      commit = await reserveAuthoritativeActionDestination({ player, location, service: { id: config.serviceId } });
+      snapshot = structuredClone(state);
+    }
+    const session = await config.start(frontierPokemonId);
+    if (!session) throw new Error("The visit could not start.");
+    saveState();
+    await persistStartedActionDestination();
+    render();
+  } catch (error) {
+    state = snapshot;
+    if (commit) {
+      try { await releaseAuthoritativeActionDestination(commit, error.message); } catch { /* Reservation remains recoverable on reload. */ }
+    }
+    saveState();
+    render();
+    alert(error.message || "Unable to start this visit.");
+  } finally {
+    actionServiceInProgress = false;
+  }
+}
+
+function toggleActionReference(button) {
+  const workspace=button.closest(".action-visit-workspace");
+  if (button.hasAttribute("data-action-guide-back")) {
+    workspace.querySelector(".action-reference-view")?.remove();
+    for (const child of workspace.children) if (child.dataset.guideHidden !== undefined) {child.hidden=false;delete child.dataset.guideHidden;}
+    workspace.scrollTop=Number(workspace.dataset.guideScroll||0);
+    workspace.querySelector("[data-action-guide]")?.focus({preventScroll:true});
+    return;
+  }
+  workspace.dataset.guideScroll=workspace.scrollTop;
+  for (const child of workspace.children) if (!child.hidden) {child.hidden=true;child.dataset.guideHidden="";}
+  const graveyard=button.dataset.actionGuide==="graveyard";
+  const content=graveyard ? graveyardRiteFamilies.map(([family,name])=>'<article class="action-reference-entry"><h3>'+escapeHtml(name)+'</h3>'+[1,2,3].filter(tier=>family!=="grave-robbery"||tier>1).map(tier=>'<p><strong>Tier '+tier+'</strong><span>'+escapeHtml(graveyardRiteText({family,tier}))+'</span></p>').join('')+'</article>').join('')
+    : frontierTrainingOffers.map(offer=>'<article class="action-reference-entry"><div class="action-reference-title"><h3>'+escapeHtml(offer.name)+'</h3><strong>$'+formatMoney(offer.price)+'</strong></div><small>'+ (offer.rare?'Rare training':'Training offer')+'</small><p>'+escapeHtml(frontierOfferDescription(offer))+'</p></article>').join('');
+  workspace.insertAdjacentHTML("beforeend",'<section class="action-reference-view"><button type="button" class="ghost-button" data-action-guide-back>Back to '+(graveyard?'Graveyard':'Battle Frontier')+'</button><p class="eyebrow">Reference guide</p><h2>'+(graveyard?'Graveyard Rites':'Battle Frontier Rewards')+'</h2><p>'+(graveyard?'Every complete sacrifice threshold earns a Rite. Each roll offers a choice of Rites; the tiers below explain their effects.':'Confirm one Pokémon to receive Battle Ready for this Gym and reveal three training offers. Pokémon rewards apply to that selected Pokémon.')+'</p><div class="action-reference-list">'+content+'</div></section>');
+  workspace.scrollTop=0;
+  workspace.querySelector("[data-action-guide-back]").focus({preventScroll:true});
+}
+
+function renderActionServicePreparation(destinationId, player) {
+  if (destinationId === "graveyard") return '<h3>Eligible sacrifices</h3><div class="action-preview-roster">'+sortPokemonLikePlayerSheet(currentGraveyardSacrificePool(player.id)).map(p=>'<article class="action-preview-pokemon"><div class="pokemon-avatar">'+renderPokemonSpriteContent(p)+'</div><div><strong>'+escapeHtml(p.name)+'</strong><span>Destroy Value · $'+formatMoney(graveyardSacrificeValue(p, player.id))+'</span></div></article>').join('')+'</div>';
+  const sections = destinationId === "ranger-base" ? [
+    ["Field Permits", rangerFieldPermits.map(offer=>offer.name+" · $"+formatMoney(rangerFieldServicePrice(offer.price, player.id))).join(" / ")],
+    ["Battle preparation", `Reserve Registration · $${formatMoney(rangerFieldServicePrice(3000, player.id))}. Adaptive Loadout · $${formatMoney(rangerFieldServicePrice(1500, player.id))}. Configure purchased permissions in Teambuilder. Rental offers unlock after commitment.`]
+  ] : [
+    ["Token Roulette", "Play for $3,000, using available House Credit. Wheel rewards are revealed during the paid visit."],
+    ["Legendary Hunt", "Use the visit's Hunt service to play for rewards. No draw or reward is revealed in this preview."],
+    ["Unavailable games", "Alter Ego and Gym Modifier Roulette remain unavailable while their supporting systems are connected."]
+  ];
+  return sections.map(([title,description])=>'<section class="action-visit-feature"><h3>'+escapeHtml(title)+'</h3><p>'+escapeHtml(description)+'</p></section>').join("");
+}
+
+function renderCurrentRuleLocation(destinationId, player) {
+  const config = currentRuleLocationConfig(destinationId);
+  const location = actionLocationById(destinationId);
+  const access = privatePrepAccessForPlayer(player, "Action services");
+  const pendingHostSession = destinationId === 'gamecorner' && canHostConfirmRebrand() ? config.session(player.id) : null;
+  const hostConfirmationView = pendingHostSession?.pending?.type === 'roulette-choice'
+    || pendingHostSession?.hunt?.status === 'playing' && pendingHostSession?.hunt?.stage === 'choice';
+  if (!access.allowed && !hostConfirmationView) {
+    const ownPlayer = state.players.find((entry) => playerOwnerProfileId(entry) === siteShellState.authenticatedUserId && currentProfileCanControlPlayer(entry));
+    return `<div class="stage-edge"></div><div class="action-visit-workspace"><header><h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${escapeHtml(location.name)}</h1></header>${renderPrivatePrepLock(access, { surfaceLabel: location.name })}${ownPlayer ? `<button class="buy-button" data-action-own-trainer="${escapeHtml(ownPlayer.id)}">Return to ${escapeHtml(ownPlayer.name)}’s Actions</button>` : ""}</div>`;
+  }
+  const session = config.session(player.id);
+  const operation = currentActionOperation();
+  const ownsOperation = operation?.playerId === player.id && operation?.visitId === session?.actionVisitId;
+  const cost = destinationId === "bulletin-board" && bulletinFreeVisitSource(player.id) ? 0 : 1;
+  const check = session ? { ok: ownsOperation || destinationId === "bulletin-board" } : actionLocationCanConfirm(location, player.id, cost);
+  const graveyardLayout = destinationId === "graveyard" && session;
+  return `<div class="stage-edge"></div>
+    ${graveyardLayout ? `<div class="graveyard-layout"><aside class="graveyard-progress" aria-label="Graveyard visit progress">${renderGraveyardProgress(player, session)}</aside>` : ""}
+    <div class="action-visit-workspace ${graveyardLayout ? "graveyard-workspace" : ""}">
+    ${!session ? `<button class="ghost-button" type="button" data-action-preview-back="${escapeHtml(destinationId)}">Back to ${escapeHtml(location.name)} preview</button>` : ""}
+    <header class="action-visit-heading">${ownsOperation && destinationId === "department-store" ? '<button class="buy-button department-finish-top" type="button" data-action-visit-finish>Finish Visit</button>' : ""}<p class="eyebrow">${escapeHtml(player.name)} · ${session ? "Action committed · Current Visit" : "Free preview · No Action spent"}</p><h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${escapeHtml(location.name)}</h1><p>${escapeHtml(v2ActionDestinationInstruction(destinationId, location.summary))}</p></header>
+    ${check.reason || !access.allowed ? `<p class="gc-rule-note" role="status">${escapeHtml(check.reason || access.reason)}</p>` : ""}
+    ${["graveyard","battle-tent"].includes(destinationId) ? `<button class="ghost-button action-guide-toggle" type="button" data-action-guide="${destinationId}">View ${destinationId === "graveyard" ? "Graveyard Rites" : "Frontier Rewards"} Guide</button>` : ""}
+    <fieldset class="action-visit-controls" ${(access.allowed || hostConfirmationView) && check.ok ? "" : "disabled"}>${hostConfirmationView && !access.allowed ? hostResultConfirmationOnlyMarkup(config.render(location, player)) : config.render(location, player)}</fieldset>
+    ${ownsOperation && destinationId !== "bulletin-board" ? '<footer><button class="buy-button" data-action-visit-finish>Finish Visit</button></footer>' : ""}
+  </div>${graveyardLayout ? "</div>" : ""}`;
+}
+
+function hostResultConfirmationOnlyMarkup(markup) {
+  const template=document.createElement('template');template.innerHTML=markup;
+  template.content.querySelectorAll('button').forEach(button=>{if(!button.matches('[data-hunt-claim],[data-corner-roulette-choose]'))button.disabled=true;});
+  return template.innerHTML;
+}
+function handleCurrentRuleLocationClick(event) {
+  const button = event.target.closest("button");
+  if (!button || button.matches(":disabled") || !event.target.closest(".action-visit-workspace")) return false;
+  const data = button.dataset;
+  if (Object.hasOwn(data, "actionGuide") || Object.hasOwn(data, "actionGuideBack")) { toggleActionReference(button); event.preventDefault(); return true; }
+  if (data.actionOwnTrainer) {
+    const player = state.players.find((entry) => entry.id === data.actionOwnTrainer);
+    if (player && currentProfileCanControlPlayer(player) && switchActivePlayer(player.id)) render();
+    event.preventDefault();
+    return true;
+  }
+  if (handleModernActionClick(button)) { event.preventDefault(); return true; }
+  const starts = { departmentStart: "department-store", pokemonCenterStart: "pokemon-center", bulletinTakeQuests: "bulletin-board" };
+  for (const [key, locationId] of Object.entries(starts)) {
+    if (Object.hasOwn(data, key)) { event.preventDefault(); startCurrentRuleLocation(locationId); return true; }
+  }
+  const handlers = {
+    departmentProduct: () => buyDepartmentStoreProduct(data.departmentProduct),
+    departmentBuyToken: () => buyDepartmentStoreToken(data.departmentBuyToken),
+    departmentBuyClearance: () => buyDepartmentStoreProduct(data.departmentBuyClearance, true),
+    departmentBuyNormal: () => buyDepartmentStoreProduct(currentActionServiceInput("#departmentBuySelect")?.value),
+    departmentSell: () => sellDepartmentStoreInventory(currentActionServiceInput("#departmentSellSelect")?.value),
+    pokemonCenterCleanse: pokemonCenterCleanseCurse, pokemonCenterRestrict: pokemonCenterTreatRestrict,
+    pokemonCenterRestore: pokemonCenterRestorePokemon, pokemonCenterImmunity: pokemonCenterBuyEmergencyImmunity,
+    bulletinConfirmQuests: confirmBulletinQuests,
+    bulletinRerollQuest: () => rerollBulletinQuest(data.bulletinRerollQuest),
+    bulletinCompleteQuest: () => completeBulletinQuest(data.bulletinCompleteQuest),
+    bulletinFailQuest: () => failBulletinQuest(data.bulletinFailQuest),
+    actionVisitFinish: finishCurrentActionOperation
+  };
+  for (const [key, handler] of Object.entries(handlers)) {
+    if (Object.hasOwn(data, key)) { event.preventDefault(); handler(); return true; }
+  }
+  return false;
+}
+
+let pendingTemporaryActionCommand = null;
+let temporaryActionBusy = false;
+function temporaryActionVisitFeedback(grant) {
+  const visitId = grant?.completedVisits?.at(-1)?.id;
+  const entry = visitId && state.log.find(entry=>entry.actionVisitId === visitId && entry.type === 'temporary-action-visit');
+  return entry ? `<div class="temp-action-result" role="status"><span class="eyebrow">Last visit</span><p>${escapeHtml(entry.summary)}</p></div>` : '';
+}
+function temporaryActionHeader(grant,description) {
+  const limit=SagaTemporaryActions.catalogue[grant.actionType]?.maxVisits || 3;
+  return `<header class="temp-action-header"><div><span class="eyebrow">Temporary destination</span><h1 id="v2ActionDestinationbonusTitle">${escapeHtml(grant.label)}</h1><p>${description}</p></div><div class="temp-action-access"><strong>${grant.status==='active' ? `${Math.max(0,limit-grant.completedVisits.length)} visits left` : 'Access closed'}</strong><span>Through Gym ${escapeHtml(grant.expiresAfterGym)}</span></div></header>`;
+}
+function temporaryActionDetails(grant,content) {
+  const unstable=SagaTemporaryActions.catalogue[grant.actionType]?.unstable;
+  return `<details class="temp-action-details"><summary>Details & eligibility</summary><div>${content}${unstable ? '<p><strong>Access:</strong> After your first visit there is a 33% chance of closure; after your second, 50%. The third visit closes access.</p>' : ''}</div></details>`;
+}
+function renderBlackMarketAction(player, remaining) {
+  const grant = v2SelectedTemporaryAction();
+  const names = new Set(Object.values(state.globalPokemonRules || {}).filter(r => r.status === 'Banned').map(r => r.name));
+  controlTokenEffects.activeStatuses(state,controlTokenEffectOptions()).filter(s => s.type === 'ban').forEach(s => names.add(s.targetPokemonName));
+  return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'Pick up an Unban Token, with an optional immediate Unban.')}
+    <div class="temp-action-reward"><span class="eyebrow">Guaranteed reward</span><strong>Unban Token</strong><span>Yours to keep for later</span></div>
+    <label>Optional immediate Unban · $5,000<select data-temp-unban-species><option value="">Token only · No money cost</option>${[...names].filter(Boolean).sort().map(name => `<option value="${escapeHtml(name)}"${Number(player.balance) < 5000 ? ' disabled' : ''}>${escapeHtml(name)}</option>`).join('')}</select></label>
+    ${temporaryActionDetails(grant,'<p><strong>Token:</strong> Removes a Ban and grants 6 Gyms of re-Ban protection when used. Restrict is unaffected.</p><p><strong>Paid Unban:</strong> Costs $5,000, grants no future protection and does not consume your new Token.</p>')}
+    ${temporaryActionVisitFeedback(grant)}
+    <div class="temp-action-confirm"><p>One visit only. Access closes afterward.</p><button type="button" class="buy-button" data-temp-visit${grant.status !== 'active' || remaining < 1 || temporaryActionBusy || currentPhase() !== 'action' ? ' disabled' : ''}>${grant.status !== 'active' ? 'Access closed' : 'Collect Token · 1 Action'}<span data-temp-price></span></button></div></div>`;
+}
+
+function renderTemporaryTransferAction(player, remaining) {
+  const grant = v2SelectedTemporaryAction(), repo = grant.actionType === 'repo-office';
+  const options = SagaTemporaryActionOptions;
+  const assets = repo ? options.repoOptions(state,player.id) : [];
+  const own = repo ? [] : options.swapOptions(state,player.id,true);
+  const rivals = repo ? [] : options.swapOptions(state,player.id,false);
+  const ready = repo ? assets.length > 0 && assets.some(a=>a.cost <= player.balance) : own.length && rivals.length && player.balance >= 4000;
+  return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,repo ? 'Take a rival’s item for 25% of its listed value.' : 'Trade one of your Pokémon for a rival’s.')}
+    <div class="temp-action-choices">
+    ${repo ? `<label>Rival inventory<select data-temp-repo data-player-picker><option value="">Choose an item</option>${assets.map(a=>`<option value="${escapeHtml(JSON.stringify([a.ownerId,a.inventoryId]))}" data-player-id="${escapeHtml(a.ownerId)}" data-cost="${a.cost}"${a.cost > player.balance ? ' disabled' : ''}>${escapeHtml(a.name)} · $${a.cost.toLocaleString()}</option>`).join('')}</select></label>${assets.length ? '' : '<p>No eligible rival assets are available.</p>'}` : `<label>Your Pokémon<select data-temp-own><option value="">Choose your Pokémon</option>${own.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}</select></label><label>Rival Pokémon<select data-temp-rival data-player-picker><option value="">Choose a rival Pokémon</option>${rivals.map(p=>`<option value="${escapeHtml(p.id)}" data-player-id="${escapeHtml(p.ownerId)}">${escapeHtml(p.name)}</option>`).join('')}</select></label>`}
+    </div>${temporaryActionDetails(grant,repo ? '<p>Choose an eligible Token, TM or Item. Tokens above $10,000 cannot be taken. Existing cooldowns and usage stay with the item.</p>' : '<p>Choose active-roster Pokémon. Development and applicable effects stay with each Pokémon. This is a swap, not a Steal.</p>')}
+    ${temporaryActionVisitFeedback(grant)}
+    <div class="temp-action-confirm"><p>${repo ? 'The selected item leaves your rival’s inventory.' : 'Permanent exchange. Rival consent is not required.'}</p><button type="button" class="buy-button" data-temp-visit data-temp-ready="${Boolean(ready && grant.status === 'active' && remaining > 0 && !temporaryActionBusy && currentPhase() === 'action')}" disabled>${grant.status !== 'active' ? 'Access closed' : 'Confirm transfer · 1 Action'}<span data-temp-price>${repo ? '' : ' + $4,000'}</span></button></div></div>`;
+}
+
+function renderEstateAction(player, remaining) {
+  if(v2SelectedTemporaryAction()?.actionType==='fusion-lab')return renderFusionAction(player,remaining);
+  const grant=v2SelectedTemporaryAction(),roster=SagaTemporaryActionOptions.estatePokemon(state,player.id);
+  const donors=roster;
+  const ready=grant.status==='active' && remaining>0 && !temporaryActionBusy && currentPhase()==='action' && player.balance>=2000 && roster.length>1 && donors.length>0;
+  const choices=records=>records.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,roster))}</option>`).join('');
+  return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'Pass one Pokémon’s Moves and Abilities to another.')}
+    <div class="temp-action-choices">
+    <label>Donor · will be released<select data-temp-estate-donor><option value="">Choose the donor</option>${choices(donors)}</select></label>
+    <label>Recipient · inherits donor access<select data-temp-estate-recipient><option value="">Choose a different Pokémon</option>${choices(roster)}</select></label></div>
+    ${temporaryActionDetails(grant,'<p><strong>Recipient:</strong> Keeps species, typing, stats and Levels. Haze suppresses Inheritance; Clear Smog removes it.</p><p><strong>Donor:</strong> Normal release, not an irrecoverable sacrifice. Remove it from current team selections first.</p><p>Added Move/Ability buffs carry over with their existing lifetimes.</p>')}${temporaryActionVisitFeedback(grant)}
+    <div class="temp-action-confirm"><p><strong>Donor will be released.</strong> Inherited Moves and Abilities replace the recipient’s own access.</p><button type="button" class="buy-button" data-temp-visit data-temp-ready="${ready}" disabled>${grant.status!=='active'?'Access closed':'Release & inherit · 1 Action + $2,000'}</button></div></div>`;
+}
+
+function renderFusionAction(player,remaining) {
+  const grant=v2SelectedTemporaryAction(),roster=SagaTemporaryActionOptions.fusionPokemon(state,player.id);
+  const ready=grant.status==='active' && remaining>0 && !temporaryActionBusy && currentPhase()==='action' && player.balance>=5000 && roster.length>1;
+  const choices=roster.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,roster))}</option>`).join('');
+  return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'Add a donor’s Moves and Abilities to your Host.')}
+    <div class="temp-action-choices">
+    <label>Donor · permanently consumed<select data-temp-estate-donor><option value="">Choose the donor</option>${choices}</select></label>
+    <label>Host · keeps its own access too<select data-temp-estate-recipient><option value="">Choose a different Pokémon</option>${choices}</select></label></div>
+    ${temporaryActionDetails(grant,'<p><strong>Host:</strong> Keeps species, typing, stats and development. Haze suppresses added access; Clear Smog removes it. Neither Pokémon can fuse again, even after removal.</p><p><strong>Access:</strong> Apex access is allowed; Forbidden Moves and Abilities, including Wonder Guard, never transfer. Temporary access retains its expiry.</p><p>Remove the donor from current team selections first. Consumed donors cannot enter Legacy.</p>')}${temporaryActionVisitFeedback(grant)}
+    <div class="temp-action-confirm"><p><strong>Donor is permanently consumed.</strong> It cannot be recovered. Each Pokémon can fuse only once.</p><button type="button" class="buy-button" data-temp-visit data-temp-ready="${ready}" disabled>${grant.status!=='active'?'Access closed':'Consume & fuse · 1 Action + $5,000'}</button></div></div>`;
+}
+
+function renderReassignmentAction(player, remaining) {
+  teambuilderDataSource();
+  const grant = v2SelectedTemporaryAction(), options = SagaTemporaryActionOptions;
+  const roster = options.reassignmentPokemon(state,player.id), buffs = options.reassignmentOptions(state,player.id);
+  const label = p=>SagaTemporaryActionOptions.pokemonLabel(p,roster);
+  const ready = grant.status === 'active' && remaining > 0 && !temporaryActionBusy && currentPhase() === 'action' && roster.length > 1 && buffs.length > 0;
+  return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'Move permanent buffs between your Pokémon.')}
+    <div class="temp-action-reward"><span class="eyebrow">Bonus</span><strong>−1 Badge requirement</strong><span>For one Pokémon involved in the transfer</span></div>
+    <div class="temp-action-choices temp-reassignment-choices">
+    ${buffs.length ? buffs.map(b=>`<label>${escapeHtml(b.pokemonName)} · ${escapeHtml(b.label)}<select data-temp-buff="${escapeHtml(b.buffId)}" data-temp-source="${escapeHtml(b.pokemonId)}"><option value="">${b.targetIds.length ? 'Keep on current Pokémon' : 'No legal recipient available'}</option>${roster.filter(p=>b.targetIds.includes(p.id)).map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(label(p))}</option>`).join('')}</select></label>`).join('') : '<p>No supported transferable permanent buffs are available.</p>'}
+    <label>Permanent −1 Badge requirement<select data-temp-reassignment-badge><option value="">Choose an involved Pokémon</option>${roster.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(label(p))}</option>`).join('')}</select></label>
+    </div>
+    ${temporaryActionDetails(grant,'<p>Eligible Level bonuses, Badge reductions and Battle Frontier Move/Ability buffs appear above. Only legal recipients are offered. Temporary and identity-bound effects cannot move.</p><p>Move at least one buff, then choose one involved Pokémon for the permanent Badge reduction.</p>')}${temporaryActionVisitFeedback(grant)}
+    <div class="temp-action-confirm"><p>Buffs move, rather than copy. No money cost.</p><button type="button" class="buy-button" data-temp-visit data-temp-ready="${ready}" disabled>${grant.status !== 'active' ? 'Access closed' : 'Confirm reassignment · 1 Action'}</button></div></div>`;
+}
+
+let temporarySanctionMode='restrain';
+let temporaryVendingSelection={key:'',offerId:'',values:{}};
+function activeTemporaryVendingVisit(playerId) {
+  return state.actionServiceSessions?.find(v=>v.locationId==='vending-machine' && v.playerId===playerId && v.series===state.series && Number(v.gym)===Number(state.gym) && v.status==='active');
+}
+function vendingSelection(session) {
+  const key=JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch,session.id,session.pending?.type]);
+  if(temporaryVendingSelection.key!==key)temporaryVendingSelection={key,offerId:session.selectedOfferId || '',values:{}};
+  return temporaryVendingSelection;
+}
+function vendingSelect(label,field,options,{multiple=false,values={}}={}) {
+  const chosen=Array.isArray(values[field])?values[field]:[values[field]];
+  return `<label>${escapeHtml(label)}<select data-vending-field="${field}"${multiple?' multiple':''}><option value=""${multiple?' disabled':''}>Choose ${escapeHtml(label.toLowerCase())}</option>${options.map(o=>`<option value="${escapeHtml(o.id)}"${chosen.includes(o.id)?' selected':''}>${escapeHtml(o.name)}</option>`).join('')}</select></label>`;
+}
+function vendingSelectionReady(session) {
+  const {offerId,values:v}=vendingSelection(session);
+  if(session.pending?.type==='vending-talent')return (v.moveNames || []).length===session.pending.count;
+  if(!offerId || !session.choices.eligibleOffers.includes(offerId))return false;
+  if(['redline','mutation','talent','accelerant'].includes(offerId) && !v.pokemonId)return false;
+  if(offerId==='cosigned' && (v.pokemonIds || []).length!==2)return false;
+  if(offerId==='upgrade' && !v.locationId)return false;
+  if(offerId==='smelter' && v.gamble==='yes' && (!v.inventoryId || !v.tokenId))return false;
+  return true;
+}
+function renderVendingAction(player,remaining) {
+  const access=privatePrepAccessForPlayer(player,'Vending Machine');
+  if(!access.allowed)return `<div class="action-visit-workspace">${renderPrivatePrepLock(access,{surfaceLabel:'Vending Machine'})}</div>`;
+  const grant=v2SelectedTemporaryAction(),session=activeTemporaryVendingVisit(player.id);
+  if(!session)return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'Three offers. One choice. No extra Machine risk.')}
+    <div class="temp-action-reward"><span class="eyebrow">Choose your opportunity</span><strong>Reveal 3 offers</strong><span>Rewards, tradeoffs and odds shown before you choose.</span></div>
+    ${temporaryActionDetails(grant,'<p>Each of the 12 offers has equal draw weight. Choose exactly one. If all three are impossible, the Machine redraws three legal offers. Access ends after 3 visits, 3 Gyms, or the Series.</p>')}${temporaryActionVisitFeedback(grant)}
+    <div class="temp-action-confirm"><p>No money cost to use the Machine.</p><button class="buy-button" data-vending-command="start"${grant.status!=='active' || remaining<1 || temporaryActionBusy || currentPhase()!=='action'?' disabled':''}>Reveal offers · 1 Action</button></div></div>`;
+  const selection=vendingSelection(session),offer=SagaTemporaryOfferData.vending.find(o=>o.id===selection.offerId),values=selection.values;
+  const roster=state.pokemonRecords.filter(p=>session.choices.pokemonIds.includes(p.id));
+  const pokemonOptions=ids=>roster.filter(p=>!ids || ids.includes(p.id)).map(p=>({id:p.id,name:SagaTemporaryActionOptions.pokemonLabel(p,roster)}));
+  let inputs='';
+  if(session.pending?.type==='vending-talent')inputs=vendingSelect(`Choose ${session.pending.count} ${session.pending.reward==='tm'?'TMs':'Move'}`,'moveNames',session.pending.choices.map(name=>({id:name,name})),{multiple:true,values});
+  else if(offer) {
+    if(['redline','mutation','talent','accelerant'].includes(offer.id))inputs+=vendingSelect('Pokémon','pokemonId',pokemonOptions(offer.id==='mutation'?session.choices.mutationIds:offer.id==='talent'?session.choices.talentIds:null),{values});
+    if(offer.id==='cosigned')inputs+=vendingSelect('Two different Pokémon','pokemonIds',pokemonOptions(),{multiple:true,values});
+    if(offer.id==='upgrade') {
+      const upgrade=SagaTemporaryOfferData.vendingUpgrades.find(o=>o.id===values.locationId);
+      inputs+=vendingSelect('Location','locationId',SagaTemporaryOfferData.vendingUpgrades,{values})+`<div class="temp-action-reward"><span class="eyebrow">${upgrade?'This Gym':'VIP upgrade'}</span><strong>${escapeHtml(upgrade?.name || 'Choose a location')}</strong><span>${escapeHtml(upgrade?.description || 'See its benefits here before accepting.')}</span><span>Unavailable next Gym. Normal visit limits still apply.</span></div>`;
+    }
+    if(['smelter','accelerant','gambit'].includes(offer.id)) {
+      const allowed=offer.id==='smelter'?session.choices.stakes.length>0:offer.id==='gambit'?player.badgePoints>=1:true;
+      inputs+=vendingSelect('Optional wager','gamble',[{id:'no',name:'Keep the guaranteed reward'},...(allowed?[{id:'yes',name:offer.id==='accelerant'?'Overcharge':'Take the wager'}]:[])],{values:{...values,gamble:values.gamble || 'no'}});
+      if(offer.id==='smelter' && values.gamble==='yes')inputs+=vendingSelect('Token to stake','inventoryId',session.choices.stakes,{values})+vendingSelect('Replacement Token','tokenId',session.choices.tokens.map(t=>({...t,name:t.name+' · $'+formatMoney(t.price)})),{values});
+    }
+  }
+  return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,session.pending?.type==='vending-talent'?'Talent Lottery · Choose your bonus.':'Choose one offer. The other two are discarded.')}
+    ${session.pending?.type==='vending-talent'?`<div class="temp-action-result" role="status"><p>${escapeHtml(session.results.at(-1))}</p></div>`:
+      `<div class="temp-dragon-offers temp-vending-offers" role="group" aria-label="Revealed Vending offers">${session.offers.map(id=>{const o=SagaTemporaryOfferData.vending.find(o=>o.id===id),legal=session.choices.eligibleOffers.includes(id);return `<button type="button" class="ghost-button temp-dragon-offer" data-vending-offer="${id}" aria-pressed="${id===selection.offerId}"${!legal || temporaryActionBusy?' disabled':''}><span class="eyebrow">${legal?'Choose one':'No eligible targets'}</span><strong>${escapeHtml(o.name)}</strong><span>${escapeHtml(o.description)}</span></button>`;}).join('')}</div>`}
+    ${inputs?`<div class="temp-action-choices">${inputs}</div>`:''}
+    <div class="temp-action-confirm"><p>${offer?escapeHtml(offer.description):'Select an offer above.'}</p><button class="buy-button" data-vending-command="resolve"${temporaryActionBusy || !vendingSelectionReady(session)?' disabled':''}>${session.pending?.type==='vending-talent'?'Claim bonus':offer?'Accept '+escapeHtml(offer.name):'Choose an offer'}</button></div></div>`;
+}
+function renderVendingFollowups(player) {
+  if(currentPhase()!=='action' || !privatePrepAccessForPlayer(player,'Shared rewards').allowed)return '';
+  const followups=(state.temporaryVendingFollowups || []).filter(f=>f.playerId===player.id && f.status==='pending' && (f.type!=='parasite' || SagaVendingRules.elapsed(state,f)<2));
+  return followups.map(f=>{
+    const source=state.players.find(p=>p.id===f.sourcePlayerId),key=v=>String(v || '').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const names=[...(source?.perks || []).filter(p=>typeof p==='string' || !p.status || p.status==='active').map(p=>typeof p==='string'?p:p.name),...activePerkAssignments(f.sourcePlayerId).map(a=>a.perkId)];
+    const choices=f.type==='cosigned'?SagaTemporaryActionOptions.reassignmentPokemon(state,player.id).map(p=>({id:p.id,name:SagaTemporaryActionOptions.pokemonLabel(p,state.pokemonRecords)})):PERK_DEFINITIONS.filter(d=>!d.isConsumable && names.some(n=>key(n)===key(d.id) || key(n)===key(d.name))).map(d=>({id:d.id,name:d.name}));
+    return `<section class="action-visit-workspace temp-action-workspace temp-vending-shared" data-vending-followup="${escapeHtml(f.id)}"><p class="eyebrow">Shared reward · ${escapeHtml(source?.name || 'Rival')}</p><h2>${f.type==='cosigned'?'Co-Signed Certification':'Perk Parasite'}</h2><p>${f.type==='cosigned'?'One of your Pokémon permanently needs 1 fewer Badge.':'Copy one active non-consumable Perk until the original expiry.'} No Action cost.</p>${vendingSelect(f.type==='cosigned'?'Pokémon':'Perk',f.type==='cosigned'?'pokemonId':'perkId',choices)}<div class="temp-action-confirm"><button class="ghost-button" data-vending-decline>Decline</button><button class="buy-button" data-vending-claim disabled>Claim reward</button></div></section>`;
+  }).join('');
+}
+function handleVendingClick(event) {
+  const button=event.target.closest('[data-vending-offer], [data-vending-command], [data-vending-claim], [data-vending-decline]');
+  if(!button || !els.actionLocationBoard.contains(button))return false;
+  event.preventDefault();if(button.disabled || temporaryActionBusy)return true;
+  if(button.dataset.vendingOffer){const session=activeTemporaryVendingVisit(activePlayer().id);vendingSelection(session).offerId=button.dataset.vendingOffer;temporaryVendingSelection.values={};render();return true;}
+  const panel=button.closest('[data-vending-followup]');
+  if(panel){const select=panel.querySelector('[data-vending-field]');sendTemporaryOfferCommand('vending-followup',{followupId:panel.dataset.vendingFollowup,decline:button.hasAttribute('data-vending-decline'),[select.dataset.vendingField]:select.value});}
+  else sendTemporaryOfferCommand(button.dataset.vendingCommand);
+  return true;
+}
+let temporaryDragonSelection={sessionId:'',offerId:'',donorId:''};
+function activeTemporaryDragonVisit(playerId) {
+  return state.actionServiceSessions?.find(v=>v.locationId==='dragons-den' && v.playerId===playerId && v.series===state.series && Number(v.gym)===Number(state.gym) && v.status==='active');
+}
+function renderDragonAction(player,remaining) {
+  const grant=v2SelectedTemporaryAction(),session=activeTemporaryDragonVisit(player.id);
+  if(!session)return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'A random Pokémon. Three Deals. One investment.')}
+    <p>The Den selects one of your active-roster Pokémon. You must accept one of its three revealed Deals.</p>
+    ${temporaryActionDetails(grant,'<p>The recipient and revealed Deals stay fixed through reload and undo. Donor Deals require another available owned Pokémon.</p>')}${temporaryActionVisitFeedback(grant)}
+    <div class="temp-action-confirm"><p>You choose the Deal, not the Pokémon.</p><button class="buy-button" data-temp-offer-command="start"${grant.status!=='active' || remaining<1 || temporaryActionBusy || currentPhase()!=='action'?' disabled':''}>Enter the Den · 1 Action</button></div></div>`;
+  if(temporaryDragonSelection.sessionId!==session.id)temporaryDragonSelection={sessionId:session.id,offerId:'',donorId:''};
+  const selection=temporaryDragonSelection,offers=SagaTemporaryOfferData.dragons.filter(o=>session.offers.includes(o.id)),offer=offers.find(o=>o.id===selection.offerId);
+  const pokemon=state.pokemonRecords.find(p=>p.id===session.pokemonId),available=session.choices,donor=available.donors.find(d=>d.id===selection.donorId);
+  const select=(label,attr,names)=>`<label>${label}<select ${attr}><option value="">Choose ${label.toLowerCase()}</option>${names.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}</select></label>`;
+  let inputs='';
+  if(offer) {
+    if(offer.donor)inputs+=`<label>Donor · will be released<select data-dragon-donor><option value="">Choose another Pokémon</option>${available.donors.filter(d=>d.moves.length && (!offer.donorAbility || d.abilities.length)).map(d=>`<option value="${escapeHtml(d.id)}"${d.id===selection.donorId?' selected':''}>${escapeHtml(d.name)}</option>`).join('')}</select></label>`;
+    for(let i=0;i<(offer.tms || 0);i++)inputs+=select('TM '+(i+1),'data-dragon-move',available.tms);
+    if(offer.move || offer.stab || offer.donorMove)inputs+=select('Move','data-dragon-move',offer.donorMove?(donor?.moves || []):offer.stab?available.stab:available.moves);
+    if(offer.ability || offer.donorAbility)inputs+=select('Ability','data-dragon-ability',offer.donorAbility?(donor?.abilities || []):available.abilities);
+  }
+  return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'Choose one Deal for your selected Pokémon.')}
+    <div class="temp-dragon-recipient"><span class="temp-dragon-sprite" aria-hidden="true">${pokemon?renderPokemonSpriteContent(pokemon):''}</span><div><span class="eyebrow">Selected by the Den · Fixed</span><h2>${escapeHtml(pokemon?SagaTemporaryActionOptions.pokemonLabel(pokemon,state.pokemonRecords.filter(p=>p.trainerId===player.id)):session.pokemonName)}</h2></div></div>
+    <div class="temp-dragon-offers" role="group" aria-label="Revealed Dragon Deals">${offers.map(o=>`<button type="button" class="ghost-button temp-dragon-offer" data-dragon-offer="${o.id}" aria-pressed="${o.id===selection.offerId}"><span class="eyebrow">${o.cost?'$'+o.cost.toLocaleString():'Free'}</span><strong>${escapeHtml(o.name)}</strong><span>${escapeHtml(o.description)}</span></button>`).join('')}</div>
+    ${inputs?`<div class="temp-action-choices">${inputs}</div>`:''}
+    ${temporaryActionDetails(grant,'<p>Exactly one Deal resolves. Closure is checked afterward. Trial by Fire rewards arrive at the original two-Gym expiry even if the Restrict ends early.</p>')}
+    <div class="temp-action-confirm"><p>${offer?.donor?'<strong>The donor will be released.</strong> ':''}${offer?escapeHtml(offer.description):'Select a Deal above.'}</p><button class="buy-button" data-temp-offer-command="resolve"${!offer || inputs || temporaryActionBusy?' disabled':''}>${offer?'Accept '+escapeHtml(offer.name)+(offer.cost?' · $'+offer.cost.toLocaleString():' · Free'):'Choose a Deal'}</button></div></div>`;
+}
+async function sendTemporaryOfferCommand(command,followup) {
+  if(temporaryActionBusy)return;
+  const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
+  const current=()=>gameId===currentBackendGameId() && userId===siteShellState.authenticatedUserId && epoch===backendSync.saveIdentityEpoch;
+  const player=activePlayer(),grant=v2SelectedTemporaryAction(),vending=grant?.actionType==='vending-machine',session=vending?activeTemporaryVendingVisit(player.id):activeTemporaryDragonVisit(player.id);
+  const v=session && vending?vendingSelection(session):null;
+  const selection=followup || (command==='resolve' && vending?{sessionId:session.id,offerId:v.offerId,...v.values,gamble:v.values.gamble==='yes'}:command==='resolve'?{sessionId:session?.id,offerId:temporaryDragonSelection.offerId,donorId:temporaryDragonSelection.donorId,
+    moveNames:[...els.actionLocationBoard.querySelectorAll('[data-dragon-move]')].map(el=>el.value),abilityName:els.actionLocationBoard.querySelector('[data-dragon-ability]')?.value || ''}:{});
+  const fingerprint=JSON.stringify([gameId,userId,epoch,player.id,command,followup?'':grant?.id,selection]);
+  temporaryActionBusy=true;
+  try {
+    if(!requirePrivatePrepAccess(player,followup?'Shared rewards':vending?'Vending Machine':'Dragon’s Den'))return;
+    if(pendingTemporaryActionCommand?.fingerprint!==fingerprint) {
+      await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
+      const commit=command==='start'?await reserveAuthoritativeActionDestination({player,location:{id:grant.actionType},service:{id:grant.actionType+'-visit'}}):null;
+      if(!current())return;
+      pendingTemporaryActionCommand={fingerprint,commit,body:{command,playerId:player.id,...(!followup?{grantId:grant.id}:{}),...selection,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};
+    }
+    const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/temporary-action',{method:'POST',body:JSON.stringify(pendingTemporaryActionCommand.body)});
+    const result=await response.json();if(!current())return;
+    if(!response.ok){const commit=pendingTemporaryActionCommand.commit;pendingTemporaryActionCommand=null;if(commit)await releaseAuthoritativeActionDestination(commit,result.error);throw Error(result.error || 'Unable to resolve this choice.');}
+    pendingTemporaryActionCommand=null;await loadBackendState();temporaryActionBusy=false;if(current())render();
+  }catch(error){if(current())alert(error.message);}finally{temporaryActionBusy=false;}
+}
+function renderSanctionsAction(player,remaining) {
+  const grant=v2SelectedTemporaryAction(),mode=temporarySanctionMode,cost={restrain:0,league:2000,ban:4000}[mode];
+  const count=mode==='restrain'?2:mode==='ban'?1:state.players.length-1;
+  const roster=state.pokemonRecords.filter(p=>(p.rosterType || 'Active')==='Active' && !['Released','Removed'].includes(p.status) && (mode!=='league' || p.trainerId!==player.id));
+  const ready=grant.status==='active' && remaining>0 && !temporaryActionBusy && currentPhase()==='action' && player.balance>=cost && count>0;
+  return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'File a species-wide Ban or temporary Restrict.')}
+    <label>Sanction<select data-temp-sanction>${[['restrain','Restraining Order · 2 species · Free'],['league','League Sanction · 1 per rival · $2,000'],['ban','Permanent Ban · 1 species · $4,000']].map(([id,label])=>`<option value="${id}"${mode===id?' selected':''}>${label}</option>`).join('')}</select></label>
+    <label>${mode==='league'?'Choose one Pokémon from every rival':`Choose ${count} ${count===1?'Pokémon':'different species'}`}<select data-temp-sanction-targets data-player-picker${count>1?' multiple':''}><option value=""${count>1?' disabled':''}>Choose targets</option>${roster.map(p=>`<option value="${escapeHtml(p.id)}" data-player-id="${escapeHtml(p.trainerId)}">${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,roster.filter(r=>r.trainerId===p.trainerId)))}</option>`).join('')}</select></label>
+    <p data-temp-sanction-count>0 / ${count} selected${count>1?' · Selections stay selected when switching Trainers.':''}</p>
+    ${temporaryActionDetails(grant,'<p>Restrictions last 2 Gyms. A Ban lasts until legally removed. Unban does not remove Restrict. Normal protection applies.</p>')}${temporaryActionVisitFeedback(grant)}
+    <div class="temp-action-confirm"><p><strong>Applies to the species across the league.</strong> ${mode==='ban'?'The Ban lasts until an Unban effect removes it.':'Existing instance protections remain respected.'}</p><button class="buy-button" data-temp-visit data-temp-ready="${ready}" disabled>File sanction · 1 Action${cost?' + $'+cost.toLocaleString():''}</button></div></div>`;
+}
+
+async function sendTemporaryActionCommand(command) {
+  if (temporaryActionBusy) return;
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  const player = activePlayer(), grant = v2SelectedTemporaryAction();
+  const speciesName = els.actionLocationBoard.querySelector('[data-temp-unban-species]')?.value || '';
+  const [ownerId,inventoryId] = JSON.parse(els.actionLocationBoard.querySelector('[data-temp-repo]')?.value || '["",""]');
+  const pokemonId = els.actionLocationBoard.querySelector('[data-temp-estate-donor], [data-temp-reassignment-badge], [data-temp-own]')?.value || '';
+  const targetPokemonId = els.actionLocationBoard.querySelector('[data-temp-estate-recipient], [data-temp-rival]')?.value || '';
+  const moves = [...els.actionLocationBoard.querySelectorAll('[data-temp-buff]')].filter(el=>el.value).map(el=>({pokemonId:el.dataset.tempSource,buffId:el.dataset.tempBuff,targetPokemonId:el.value}));
+  const sanction=els.actionLocationBoard.querySelector('[data-temp-sanction]')?.value;
+  const targetIds=[...(els.actionLocationBoard.querySelector('[data-temp-sanction-targets]')?.selectedOptions || [])].map(o=>o.value).filter(Boolean);
+  const selection = {speciesName,ownerId,inventoryId,pokemonId,targetPokemonId,...(grant?.actionType === 'reassignment-office' ? {moves} : {}),...(sanction?{sanction,targetIds}:{})};
+  const fingerprint = JSON.stringify([gameId,userId,epoch,player.id,command,grant?.id,selection]);
+  let commit = null;
+  temporaryActionBusy = true;
+  try {
+    if (!requirePrivatePrepAccess(player,'Temporary Actions')) return;
+    if (pendingTemporaryActionCommand?.fingerprint !== fingerprint) {
+      await ensureBackendStateSavedBeforeAuthoritativeMutation();
+      if (!current()) return;
+      if (command === 'visit') commit = await reserveAuthoritativeActionDestination({player,location:{id:grant.actionType},service:{id:grant.actionType+'-visit'}});
+      if (!current()) return;
+      pendingTemporaryActionCommand = {fingerprint,commit,body:{command,playerId:player.id,grantId:grant?.id || '',...selection,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};
+    }
+    const response = await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/temporary-action',{method:'POST',body:JSON.stringify(pendingTemporaryActionCommand.body)});
+    const result = await response.json(); if (!current()) return;
+    if (!response.ok) {
+      commit = pendingTemporaryActionCommand.commit;
+      pendingTemporaryActionCommand = null;
+      if (commit) await releaseAuthoritativeActionDestination(commit,result.error);
+      throw Error(result.error || 'Temporary Action failed.');
+    }
+    pendingTemporaryActionCommand = null;
+    await loadBackendState();
+    temporaryActionBusy = false;
+    if (current()) render();
+  } catch (error) { if (current()) alert(error.message || 'Unable to complete the visit. Retry the same selection.'); }
+  finally { temporaryActionBusy = false; }
+}
+
+document.addEventListener('change', event => {
+  if(event.target.matches('[data-vending-field]')) {
+    const select=event.target,panel=select.closest('[data-vending-followup]');
+    if(panel){panel.querySelector('[data-vending-claim]').disabled=!select.value || temporaryActionBusy;return;}
+    const session=activeTemporaryVendingVisit(activePlayer().id);if(!session)return;
+    vendingSelection(session).values[select.dataset.vendingField]=select.multiple?[...select.selectedOptions].map(o=>o.value).filter(Boolean):select.value;
+    if(['gamble','locationId'].includes(select.dataset.vendingField)){render();return;}
+    const button=els.actionLocationBoard.querySelector('[data-vending-command="resolve"]');
+    if(button)button.disabled=temporaryActionBusy || !vendingSelectionReady(session);
+    return;
+  }
+  if(event.target.matches('[data-dragon-donor]')){temporaryDragonSelection.donorId=event.target.value;render();return;}
+  if(event.target.matches('[data-dragon-move], [data-dragon-ability]')) {
+    const board=els.actionLocationBoard,button=board.querySelector('[data-temp-offer-command="resolve"]');
+    const inputs=[...board.querySelectorAll('[data-dragon-move], [data-dragon-ability], [data-dragon-donor]')],moves=[...board.querySelectorAll('[data-dragon-move]')].map(el=>el.value);
+    if(button)button.disabled=temporaryActionBusy || inputs.some(el=>!el.value) || new Set(moves).size!==moves.length;
+    return;
+  }
+  if(event.target.matches('[data-temp-sanction]')){temporarySanctionMode=event.target.value;render();return;}
+  if(event.target.matches('[data-temp-sanction-targets]')) {
+    const selected=[...event.target.selectedOptions].map(o=>o.value).filter(Boolean),mode=temporarySanctionMode;
+    const count=mode==='restrain'?2:mode==='ban'?1:state.players.length-1;
+    const owners=selected.map(id=>state.pokemonRecords.find(p=>p.id===id)?.trainerId);
+    const valid=selected.length===count && (mode!=='league' || new Set(owners).size===count);
+    const button=els.actionLocationBoard.querySelector('[data-temp-visit]');button.disabled=button.dataset.tempReady!=='true' || !valid;
+    els.actionLocationBoard.querySelector('[data-temp-sanction-count]').textContent=`${selected.length} / ${count} selected${count>1?' · Selections stay selected when switching Trainers.':''}`;
+  }
+  if(event.target.matches('[data-temp-estate-donor], [data-temp-estate-recipient]')) {
+    const board=els.actionLocationBoard,donor=board.querySelector('[data-temp-estate-donor]'),recipient=board.querySelector('[data-temp-estate-recipient]');
+    for(const option of recipient.options) option.disabled=Boolean(option.value && option.value===donor.value);
+    if(recipient.value===donor.value) recipient.value='';
+    const button=board.querySelector('[data-temp-visit]');
+    button.disabled=button.dataset.tempReady!=='true' || !donor.value || !recipient.value || donor.value===recipient.value;
+  }
+  if (event.target.matches('[data-temp-buff], [data-temp-reassignment-badge]')) {
+    const board = els.actionLocationBoard, involved = new Set();
+    board.querySelectorAll('[data-temp-buff]').forEach(el=>{if(el.value){involved.add(el.dataset.tempSource);involved.add(el.value);}});
+    const badge = board.querySelector('[data-temp-reassignment-badge]');
+    for(const option of badge.options) option.disabled = Boolean(option.value && !involved.has(option.value));
+    if(!involved.has(badge.value)) badge.value = '';
+    const button = board.querySelector('[data-temp-visit]');
+    button.disabled = button.dataset.tempReady !== 'true' || !involved.has(badge.value);
+  }
+  if (event.target.matches('[data-temp-repo], [data-temp-own], [data-temp-rival]')) {
+    const board = els.actionLocationBoard, repo = board.querySelector('[data-temp-repo]');
+    const button = board.querySelector('[data-temp-visit]');
+    if (button) button.disabled = button.dataset.tempReady !== 'true' || !(repo ? repo.value : board.querySelector('[data-temp-own]')?.value && board.querySelector('[data-temp-rival]')?.value);
+    if (repo) board.querySelector('[data-temp-price]').textContent = repo.value ? ' + $'+Number(repo.selectedOptions[0].dataset.cost).toLocaleString() : '';
+  }
+  if (!event.target.matches('[data-temp-unban-species]')) return;
+  const price = els.actionLocationBoard.querySelector('[data-temp-price]');
+  if (price) price.textContent = event.target.value ? ' + $5,000' : '';
+});
+
 function renderV2ActionDestinationWorkspace(destinationId, routeState, workspace, player, remaining, blockedReason, latestAction, latestResult, options = {}) {
+  return renderVendingFollowups(player)+renderV2ActionDestinationContent(destinationId,routeState,workspace,player,remaining,blockedReason,latestAction,latestResult,options);
+}
+function renderV2ActionDestinationContent(destinationId, routeState, workspace, player, remaining, blockedReason, latestAction, latestResult, options = {}) {
+  if(destinationId==='bonus' && v2SelectedTemporaryAction()?.actionType==='vending-machine')return renderVendingAction(player,remaining);
+  if(destinationId==='bonus' && v2SelectedTemporaryAction()?.actionType==='dragons-den')return renderDragonAction(player,remaining);
+  if(destinationId==='bonus' && v2SelectedTemporaryAction()?.actionType==='sanctions-office')return renderSanctionsAction(player,remaining);
+  if (destinationId === 'bonus' && ['estate-office','fusion-lab'].includes(v2SelectedTemporaryAction()?.actionType)) return renderEstateAction(player, remaining);
+  if (destinationId === 'bonus' && v2SelectedTemporaryAction()?.actionType === 'reassignment-office') return renderReassignmentAction(player, remaining);
+  if (destinationId === 'bonus' && v2SelectedTemporaryAction()?.actionType === 'black-market') return renderBlackMarketAction(player, remaining);
+  if (destinationId === 'bonus' && ['repo-office','swap-meet'].includes(v2SelectedTemporaryAction()?.actionType)) return renderTemporaryTransferAction(player, remaining);
+  if (destinationId === 'bonus' && v2SelectedTemporaryAction()?.actionType) return `<div class="action-visit-workspace"><span class="eyebrow">Coming soon</span><h1 id="v2ActionDestinationbonusTitle">${escapeHtml(v2SelectedTemporaryAction().label)}</h1><p>This temporary destination is not implemented yet. No Action will be spent.</p></div>`;
+  if (destinationId === "battle-tent" && !currentRuleLocationConfig(destinationId).session(player.id) && frontierPreviewPlayerKey !== frontierPreviewKey(player)) return renderV2BattleTentPreview(player, remaining);
+  if (currentRuleLocationConfig(destinationId)) {
+    if (destinationId !== "battle-tent" && !currentRuleLocationConfig(destinationId).session(player.id) && !actionPreparationViews.has(actionPreparationKey(destinationId, player))) return renderV2ActionDestinationLanding(v2ActionDestinationDefinition(destinationId), player, remaining);
+    return renderCurrentRuleLocation(destinationId, player);
+  }
   if (destinationId === "battle-tent") return renderV2BattleTentPreview(player, remaining);
   if (destinationId !== "routes") return renderV2ActionDestinationLanding(v2ActionDestinationDefinition(destinationId), player, remaining);
   return renderV2RoutesDestination(routeState, workspace, player, remaining, blockedReason, latestAction, latestResult, options);
@@ -45493,11 +45200,24 @@ function renderV2ActionDestinationShell({ selectedDestinationId, activeDestinati
 function renderV2RouteActionPhase() {
   els.actionPhaseView?.classList.add("v2-action-phase-view");
   const player = activePlayer();
+  if (v2SelectedActionDestination() === "bonus" && !v2SelectedTemporaryAction()) {
+    v2SetSelectedActionDestination("routes");
+    state.routeUiState.hoveredActionDestination = "";
+  }
+  const activeVisitOperation = currentActionOperation();
+  if(activeVisitOperation?.playerId===player.id && ['dragons-den','vending-machine'].includes(activeVisitOperation.locationId)) {
+    const visit=state.actionServiceSessions.find(v=>v.id===activeVisitOperation.linkedFeatureSessionId);
+    if(visit)v2TemporaryActionSelections.set(v2TemporaryActionSelectionKey(),visit.grantId);
+    v2SetSelectedActionDestination('bonus');
+  }
+  if (activeVisitOperation?.playerId === player.id && currentRuleLocationConfig(activeVisitOperation.locationId)) {
+    v2SetSelectedActionDestination(activeVisitOperation.locationId);
+  }
   const seriesId = state.series;
   const routeState = v2EnsureRouteSeriesState(seriesId);
   const actionPhase = v2EnsureActionPhase(seriesId);
   const ledger = v2ActionLedgerFor(actionPhase, player.id);
-  const used = ledger.spentActionIds.length;
+  const used = actionUsedByPlayer(player.id);
   const remaining = Math.max(0, Number(ledger.available || 0) - used);
   const workspace = v2RouteWorkspaceState(seriesId);
   const latestAction = workspace.activeActionId
@@ -45543,6 +45263,18 @@ function renderV2RouteActionPhase() {
   els.actionLocationMeta.className = "action-location-meta v2-route-meta";
   els.actionLocationMeta.innerHTML = "";
   const forceRoutesLanding = activeDestinationId === "routes" && selectedDestinationId !== "routes" && workspace.screen === "route-list";
+  // Preserve the active destination viewport across confirmation and server refreshes.
+  const storeContext = JSON.stringify([currentBackendGameId(), player.id, state.series, state.gym, activeDestinationId]);
+  const preserveStore = storeContext && els.actionLocationBoard.dataset.storeViewportContext === storeContext;
+  const storeSelectors = [".action-visit-workspace", ".v2-action-destination-stage", ".department-shop-products", ".action-choice-grid"];
+  const storeScroll = preserveStore ? storeSelectors.map(selector => {
+    const element = els.actionLocationBoard.querySelector(selector);
+    return { selector, top: element?.scrollTop || 0, left: element?.scrollLeft || 0 };
+  }) : [];
+  const openProductDetails = preserveStore ? [...els.actionLocationBoard.querySelectorAll('.department-product')]
+    .filter(card => card.querySelector('details')?.open).map(card => card.querySelector('[data-department-product]')?.dataset.departmentProduct).filter(Boolean) : [];
+  const pickerViews = preserveStore ? [...els.actionLocationBoard.querySelectorAll('.action-choice-picker')].map(picker => ({ key:picker.dataset.choiceKey, open:picker.querySelector('details')?.open, top:picker.querySelector('.action-choice-grid')?.scrollTop || 0, search:picker.querySelector('input')?.value || '' })) : [];
+  const focusedProduct = preserveStore && document.activeElement?.dataset.departmentProduct;
   els.actionLocationBoard.innerHTML = renderV2ActionDestinationShell({
     selectedDestinationId,
     activeDestinationId,
@@ -45558,8 +45290,94 @@ function renderV2RouteActionPhase() {
       forceLanding: forceRoutesLanding
     })
   });
+  enhanceActionChoiceGrids();
+  for (const picker of els.actionLocationBoard.querySelectorAll('.action-choice-picker')) {
+    const saved = pickerViews.find(view => view.key && view.key === picker.dataset.choiceKey);
+    if (!saved) continue;
+    const details=picker.querySelector('details'), search=picker.querySelector('input');
+    if(details) details.open=Boolean(saved.open);
+    if(search) { search.value=saved.search; search.dispatchEvent(new Event('input')); }
+    picker.querySelector('.action-choice-grid').scrollTop=saved.top;
+  }
+  els.actionLocationBoard.dataset.storeViewportContext = storeContext;
+  for (const card of els.actionLocationBoard.querySelectorAll('.department-product')) {
+    const button = card.querySelector('[data-department-product]');
+    if (openProductDetails.includes(button?.dataset.departmentProduct)) card.querySelector('details').open = true;
+    if (focusedProduct && button?.dataset.departmentProduct === focusedProduct) button.focus({ preventScroll: true });
+  }
+  for (const saved of storeScroll) {
+    const element = els.actionLocationBoard.querySelector(saved.selector);
+    if (element) { element.scrollTop = saved.top; element.scrollLeft = saved.left; }
+  }
   bindV2ActionDestinationPreviewHandlers();
   applyV2RouteEffectsPosition();
+}
+
+function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
+  for (const select of root.querySelectorAll('select:not([data-action-grid-ready])')) {
+    const options = [...select.options];
+    const roster = sortPokemonLikePlayerSheet(state.pokemonRecords || []);
+    const ranks = new Map(roster.map((pokemon,index)=>[pokemon.id,index]));
+    if (options.length && options.every(option=>ranks.has(option.value))) {
+      const selected = options.filter(option=>option.selected);
+      options.sort((a,b)=>ranks.get(a.value)-ranks.get(b.value)).forEach(option=>select.append(option));
+      options.forEach(option=>option.selected=selected.includes(option));
+    }
+    select.dataset.actionGridReady = 'true';
+    select.hidden = true;
+    select.tabIndex = -1;
+    const wrapper = document.createElement('section');
+    wrapper.className = 'action-choice-picker';
+    wrapper.dataset.choiceKey = select.id || [...select.attributes].filter(a=>a.name.startsWith('data-') && a.name!=='data-action-grid-ready').map(a=>a.name+'='+a.value).join('|');
+    const label = select.getAttribute('aria-label') || select.closest('label')?.childNodes[0]?.textContent?.trim() || 'Choose an option';
+    const container = wrapper;
+    const aligned=Boolean(select.closest('.temp-action-choices'));
+    const toolbar=document.createElement('div');toolbar.className='action-choice-toolbar';
+    if(aligned)container.append(toolbar);
+    if (container !== wrapper) { const summary = document.createElement('summary'); summary.textContent = label + ' · ' + select.options.length + ' options'; container.append(summary); wrapper.append(container); }
+    for(const option of select.options) {
+      const pokemon=state.pokemonRecords.find(p=>p.id===option.value);
+      if(pokemon && !option.dataset.playerId)option.dataset.playerId=pokemon.trainerId;
+    }
+    let selectedTargetPlayer = select.selectedOptions[0]?.dataset.playerId || '';
+    const ownerIds=new Set([...select.options].map(o=>o.dataset.playerId).filter(Boolean));
+    const groupedTargets = ownerIds.size>1 || (select.hasAttribute('data-player-picker') || ['draftGraveyardTargets','draftGraveyardToken'].includes(select.id)) && ownerIds.size>0;
+    const grid = document.createElement('div'); grid.className = 'action-choice-grid'; grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', label);
+    const filterChoices = () => {
+      const query = wrapper.querySelector('input')?.value.toLowerCase() || '';
+      [...grid.children].forEach((button,index) => { button.hidden = (groupedTargets && (!selectedTargetPlayer || select.options[index].dataset.playerId && select.options[index].dataset.playerId !== selectedTargetPlayer)) || !button.textContent.toLowerCase().includes(query); });
+    };
+    if (groupedTargets) {
+      const players = document.createElement('nav'); players.className='action-target-players'; players.setAttribute('aria-label','Choose target player');
+      const hint=document.createElement('p'); hint.className='action-player-picker-hint';hint.textContent='Choose a Trainer to browse their available choices.'; (aligned?toolbar:container).append(hint);
+      for (const player of state.players.filter(player=>[...select.options].some(option=>option.dataset.playerId===player.id))) {
+        const button=document.createElement('button'); button.type='button';button.className='ghost-button';button.textContent=player.name;button.dataset.targetPlayer=player.id;button.setAttribute('aria-pressed','false');
+        button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();selectedTargetPlayer=player.id;for(const other of players.children)other.setAttribute('aria-pressed',String(other===button));hint.hidden=true;if(!select.multiple && select.selectedOptions[0]?.dataset.playerId!==player.id){select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));}filterChoices();});players.append(button);
+      }
+      (aligned?toolbar:container).append(players);
+    }
+    if (aligned || select.options.length > 8) {
+      const search = document.createElement('input'); search.type = 'search'; search.placeholder = 'Filter options…'; search.setAttribute('aria-label', 'Filter ' + label);
+      search.addEventListener('input', filterChoices);
+      container.append(search);
+    }
+    const sync = () => { [...grid.children].forEach((button,index) => { const option=select.options[index]; button.setAttribute('aria-pressed', String(option.selected)); button.disabled=select.matches(':disabled') || option.disabled || Boolean(option.parentElement?.disabled); }); };
+    for (const option of select.options) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost-button action-choice-card'; button.textContent = option.textContent;
+      if(select.closest('.temp-action-workspace')) {
+        const pokemon=state.pokemonRecords.find(p=>p.id===option.value);
+        if(pokemon) {
+          button.classList.add('temp-pokemon-choice');
+          button.innerHTML=`<span class="temp-pokemon-sprite" aria-hidden="true">${renderPokemonSpriteContent(pokemon)}</span><span>${escapeHtml(option.textContent)}</span>`;
+        }
+        if(!option.value)button.classList.add('temp-choice-placeholder');
+      }
+      button.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); if(select.multiple) option.selected=!option.selected; else select.value=option.value; sync(); select.dispatchEvent(new Event('input',{bubbles:true})); select.dispatchEvent(new Event('change',{bubbles:true})); });
+      grid.append(button);
+    }
+    grid.tabIndex=0;
+    container.append(grid); select.after(wrapper); select.addEventListener('change',()=>{sync();if(groupedTargets && !select.multiple && select.selectedOptions[0]?.dataset.playerId){selectedTargetPlayer=select.selectedOptions[0].dataset.playerId;wrapper.querySelectorAll('[data-target-player]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.targetPlayer===selectedTargetPlayer)));filterChoices();}}); sync(); filterChoices();
+  }
 }
 
 function renderActionPhase() {
@@ -45639,7 +45457,7 @@ function setV2ActionDestinationPreview(destinationId) {
     const routeState = v2EnsureRouteSeriesState(seriesId);
     const actionPhase = v2EnsureActionPhase(seriesId);
     const ledger = v2ActionLedgerFor(actionPhase, player.id);
-    const used = ledger.spentActionIds.length;
+    const used = actionUsedByPlayer(player.id);
     const remaining = Math.max(0, Number(ledger.available || 0) - used);
     const workspace = v2RouteWorkspaceState(seriesId);
     const latestAction = workspace.activeActionId
@@ -45813,7 +45631,7 @@ function renderRandomPokemonPanel() {
   const metadata = session.resultMetadata || {};
   const isRevealing = !session.revealSeen;
   if (isRevealing) session.revealSeen = true;
-  const rerollTokenCount = player ? (player.inventory || []).filter(isRerollToken).length : 0;
+  const rerollTokenCount = player && !(backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()) && !String(session.sourceType||'').startsWith('game-corner') ? (player.inventory || []).filter(isRerollToken).length : 0;
   const notes = [
     metadata.extraCost ? `Extra cost note: ${formatMoney(metadata.extraCost)}` : "",
     metadata.extraRequirement ? `Requirement: ${metadata.extraRequirement}` : "",
@@ -46032,7 +45850,6 @@ function renderPhaseControl() {
 
 function openAdminTools() {
   renderLeagueManagerStatus();
-  renderAdminBackups();
   renderTokenCatalogEditor();
   renderTokenImageManager();
   renderPokemonTierOverrideEditor();
@@ -46040,8 +45857,6 @@ function openAdminTools() {
   els.adminToolsModal.querySelectorAll(".admin-tool-section").forEach((section) => {
     section.open = section.classList.contains("admin-tool-section-testing");
   });
-  els.adminImportStatus.textContent = "";
-  els.adminBackupStatus.textContent = "";
   els.adminRepairStatus.textContent = "";
   if (els.adminTokenCatalogStatus) els.adminTokenCatalogStatus.textContent = "";
   if (els.adminTokenImageStatus) els.adminTokenImageStatus.textContent = "";
@@ -46764,142 +46579,6 @@ async function saveSpriteAlias() {
   await previewSpriteAlias();
 }
 
-function exportSaveData() {
-  const payload = adminExportPayload(state);
-  const json = JSON.stringify(payload, null, 2);
-  const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `rival-saga-save-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-  addLogEntry({
-    action: "admin",
-    category: "other",
-    player: "Admin Tools",
-    item: "Exported save data",
-    type: "admin-export",
-    quantity: 1,
-    price: 0,
-    balanceAfter: 0
-  });
-  saveState();
-  renderLog();
-}
-
-function createBackupSnapshot() {
-  if (tokenScenarioSandboxActive()) {
-    els.adminBackupStatus.textContent = "Real-game backup snapshots are disabled while Token Sandbox Mode is active.";
-    return;
-  }
-  const backups = readAdminBackups();
-  const createdAt = new Date().toISOString();
-  backups.unshift({
-    id: `backup-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    createdAt,
-    label: `${state.series} Gym ${state.gym} ${phaseLabels[currentPhase()]}`,
-    payload: adminExportPayload(state)
-  });
-  if (!writeAdminBackups(backups)) return;
-  addLogEntry({
-    action: "admin",
-    category: "other",
-    player: "Admin Tools",
-    item: "Created backup snapshot",
-    type: "admin-backup",
-    quantity: 1,
-    price: 0,
-    balanceAfter: 0
-  });
-  saveState();
-  renderAdminBackups();
-  els.adminBackupStatus.textContent = "Backup snapshot created.";
-  renderLog();
-}
-
-function applyImportedSaveText(text, sourceLabel = "save data") {
-  try {
-    const cleanText = String(text || "").trim();
-    if (!cleanText) throw new Error("No JSON save data found.");
-    const imported = parseAdminImport(cleanText);
-    if (!confirm(`Replace the current Rival Saga save with this ${sourceLabel}? Create/export a backup first if needed.`)) return false;
-    state = imported;
-    rivalSagaPokemonBalanceTierMapCache = null;
-    addLogEntry({
-      action: "admin",
-      category: "other",
-      player: "Admin Tools",
-      item: `Imported ${sourceLabel}`,
-      type: "admin-import",
-      quantity: 1,
-      price: 0,
-      balanceAfter: 0
-    });
-    saveState();
-    if (els.importSaveDataText) els.importSaveDataText.value = "";
-    if (els.importSaveDataFile) els.importSaveDataFile.value = "";
-    els.adminImportStatus.textContent = "Save imported.";
-    renderAdminBackups();
-    render();
-    openAdminTools();
-    return true;
-  } catch (error) {
-    els.adminImportStatus.textContent = `Import failed: ${error.message}`;
-    return false;
-  }
-}
-
-function importSaveData() {
-  const text = els.importSaveDataText.value.trim();
-  if (!text) {
-    els.adminImportStatus.textContent = "Paste exported save JSON or choose a JSON file first.";
-    return;
-  }
-  applyImportedSaveText(text, "pasted save data");
-}
-
-function importSaveDataFile(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.addEventListener("load", () => {
-    applyImportedSaveText(reader.result, file.name || "JSON save file");
-  });
-  reader.addEventListener("error", () => {
-    els.adminImportStatus.textContent = "Import failed: could not read that file.";
-  });
-  reader.readAsText(file);
-}
-
-function restoreBackupSnapshot() {
-  const backups = readAdminBackups();
-  const backup = backups.find((entry) => entry.id === els.backupSnapshotSelect.value);
-  if (!backup) {
-    els.adminBackupStatus.textContent = "Choose a backup snapshot first.";
-    return;
-  }
-  if (!confirm(`Restore backup from ${new Date(backup.createdAt).toLocaleString()}? This replaces the active save.`)) return;
-  state = normalizeState(backup.payload?.state || backup.state);
-  rivalSagaPokemonBalanceTierMapCache = null;
-  addLogEntry({
-    action: "admin",
-    category: "other",
-    player: "Admin Tools",
-    item: `Restored backup snapshot from ${new Date(backup.createdAt).toLocaleString()}`,
-    type: "admin-restore",
-    quantity: 1,
-    price: 0,
-    balanceAfter: 0
-  });
-  saveState();
-  els.adminBackupStatus.textContent = "Backup restored.";
-  render();
-  openAdminTools();
-}
-
 function recalculateDerivedStats() {
   if (!confirm("Recalculate derived data from current source records? This refreshes defaults and schedule links without inventing missing source data.")) return;
   state = normalizeState(state);
@@ -46916,7 +46595,7 @@ function recalculateDerivedStats() {
     balanceAfter: 0
   });
   saveState();
-  els.adminBackupStatus.textContent = "Derived stats refreshed.";
+  els.adminRepairStatus.textContent = "Derived stats refreshed.";
   render();
   openAdminTools();
 }
@@ -47000,7 +46679,7 @@ function ensureTokenScenarioPokemon(player, preferredName = "Abra") {
 function addTokenScenarioPersistentEffect(kind, actor, target) {
   if (kind === "none") return "";
   const pokemon = ensureTokenScenarioPokemon(target || actor);
-  const expires = statusExpiresAt(kind === "restrict" ? 6 : 1);
+  const expires = statusExpiresAt(kind === "restrict" ? 2 : 1);
   const status = applyLingeringEffect({
     type: kind,
     name: kind === "restrict" ? "Restricted" : "Safeguard",
@@ -47012,7 +46691,7 @@ function addTokenScenarioPersistentEffect(kind, actor, target) {
     targetPokemonId: kind === "restrict" ? pokemon.id : "",
     targetPokemonName: kind === "restrict" ? pokemon.name : "",
     targetPokemonNameKey: kind === "restrict" ? pokemonRuleKey(pokemon.name) : "",
-    durationGyms: kind === "restrict" ? 6 : 1,
+    durationGyms: kind === "restrict" ? 2 : 1,
     expiresAtSeries: expires.expiresAtSeries,
     expiresAtGym: expires.expiresAtGym,
     testData: true,
@@ -48138,8 +47817,35 @@ function developmentResetState() {
   return reset;
 }
 
-function applyDevelopmentReset() {
+let developmentResetBusy=false;
+let pendingDevelopmentReset=null;
+async function applyDevelopmentReset() {
+  if(developmentResetBusy || tokenScenarioSandboxActive())return;
+  if(!confirm('Reset this Saga to the beginning? Gameplay progress will be cleared. Trainer/account assignments and Demo Mode will be kept. A server backup will be saved.'))return;
+  developmentResetBusy=true;
+  const gameId=currentBackendGameId();
+  try {
+  if(backendSync.enabled) {
+    if(backendSync.saveTimer)clearTimeout(backendSync.saveTimer);backendSync.saveTimer=null;
+    if(storedStateSaveTimer)clearTimeout(storedStateSaveTimer);storedStateSaveTimer=null;storedStateSaveQueued=false;
+    await backendSync.stateSaveInFlight?.catch(()=>{});
+    await Promise.allSettled([...backendSync.pendingGameplayWrites]);
+    const room=await (await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/room-authority')).json();
+    if(gameId!==currentBackendGameId())throw Error('The open Saga changed. Reset cancelled.');
+    if(pendingDevelopmentReset?.gameId!==gameId)pendingDevelopmentReset={gameId,requestId:crypto.randomUUID()};
+    const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/development-reset',{method:'POST',body:JSON.stringify({command:'reset',requestId:pendingDevelopmentReset.requestId,expectedVersion:room.version,clientId:backendSync.clientId})});
+    const result=await response.json();if(!response.ok){pendingDevelopmentReset=null;throw Error(result.error || 'Reset was not saved.');}
+    if(gameId!==currentBackendGameId())return;
+    resetPlayerSaveIdentity();
+    if(!await loadBackendState({renderAfter:false}))throw Error('Reset saved, but reload failed. Refresh this Saga.');
+    await loadSiteShellData();
+    pendingDevelopmentReset=null;
+  } else {
+  const previous=state;
   state = developmentResetState();
+  state.players=previous.players.map(p=>({...createCleanPlayer(p),siteUserId:p.siteUserId || ''}));
+  state.activePlayerId=state.players[0].id;
+  state.testingTools={...state.testingTools,freeMode:previous.testingTools?.freeMode,ignoreTurnOrder:previous.testingTools?.ignoreTurnOrder};
   addLogEntry({
     action: "admin",
     category: "other",
@@ -48151,6 +47857,7 @@ function applyDevelopmentReset() {
     balanceAfter: 0
   });
   saveState();
+  }
   closePokemonActionMenu();
   closeEvolutionModal();
   closeActivationOverlay();
@@ -48159,6 +47866,8 @@ function applyDevelopmentReset() {
   render();
   openAdminTools();
   els.adminRepairStatus.textContent = "Development reset complete.";
+  } catch(error) {els.adminRepairStatus.textContent=error.message;}
+  finally {developmentResetBusy=false;}
 }
 
 function openMoneyLedger(playerId = activePlayer().id) {
@@ -48282,6 +47991,7 @@ function renderPlayerNotifications(player = activePlayer()) {
   if (!els.playerNotificationsToggle || !els.playerNotificationsPanel) return;
   const access = privatePrepAccessForPlayer(player, "notifications");
   if (!access.allowed) {
+    els.playerNotificationsToggle.hidden = true;
     els.playerNotificationsToggle.classList.remove("has-notifications");
     els.playerNotificationsToggle.setAttribute("aria-label", "Player notifications locked");
     els.playerNotificationsToggle.setAttribute("title", access.reason);
@@ -48298,6 +48008,7 @@ function renderPlayerNotifications(player = activePlayer()) {
   }
   const pending = getPlayerNotifications(player.id);
   const hasPending = pending.length > 0;
+  els.playerNotificationsToggle.hidden = !hasPending;
   els.playerNotificationsToggle.classList.toggle("has-notifications", hasPending);
   els.playerNotificationsToggle.setAttribute(
     "aria-label",
@@ -48332,7 +48043,7 @@ function renderPlayerNotifications(player = activePlayer()) {
 
 function positionPlayerNotificationsPanel() {
   if (!els.playerNotificationsToggle || !els.playerNotificationsPanel) return;
-  const rect = els.playerNotificationsToggle.getBoundingClientRect();
+  const rect = els.gameMenuToggle.getBoundingClientRect();
   const panelWidth = Math.min(340, window.innerWidth * 0.8);
   const left = Math.max(12, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 12));
   const top = Math.min(rect.bottom + 8, window.innerHeight - 80);
@@ -48366,7 +48077,8 @@ function renderTrainerProfilePanel(player = activePlayer()) {
         Title
         <select id="trainerProfileTitleSelect">${titleOptions}</select>
       </label>
-      <p>Titles are placeholder flavor for now.</p>
+
+      ${window.SagaTrainerCard.fields(player.trainerCardAppearance)}
       <button id="saveTrainerProfile" class="buy-button mini-button" type="button">Save Profile</button>
     </div>
   `;
@@ -48407,12 +48119,13 @@ function renderTrainerClassPanel(player = activePlayer()) {
   `;
 }
 
-function positionTrainerProfilePanel(anchor = els.trainerProfileToggle, preferredWidth = 300) {
+function positionTrainerProfilePanel(anchor = els.gameMenuToggle, preferredWidth = 300) {
   if (!anchor || !els.trainerProfilePanel) return;
   const rect = anchor.getBoundingClientRect();
   const panelWidth = Math.min(preferredWidth, window.innerWidth * 0.78);
   const left = Math.max(12, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 12));
-  const top = Math.min(rect.bottom + 8, window.innerHeight - 80);
+  const headerBottom = anchor === els.gameMenuToggle ? (els.globalAppShell?.getBoundingClientRect().bottom || 0) : 0;
+  const top = Math.min(Math.max(rect.bottom, headerBottom) + 8, window.innerHeight - 80);
   els.trainerProfilePanel.style.setProperty("--trainer-profile-panel-width", `${panelWidth}px`);
   els.trainerProfilePanel.style.setProperty("--trainer-profile-panel-left", `${left}px`);
   els.trainerProfilePanel.style.setProperty("--trainer-profile-panel-top", `${top}px`);
@@ -48429,6 +48142,7 @@ function saveTrainerProfileFromPanel() {
   const beforeName = player.name || fallbackName;
   player.name = nameInput.value.trim() || fallbackName;
   player.title = titleSelect.value;
+  player.trainerCardAppearance = window.SagaTrainerCard.readFields(els.trainerProfilePanel);
   addLogEntry({
     action: "admin",
     category: "player",
@@ -48442,6 +48156,24 @@ function saveTrainerProfileFromPanel() {
   els.trainerProfilePanel.classList.add("hidden");
   saveState();
   render();
+}
+
+// Preview without mutating or saving player state.
+function previewTrainerProfileFromPanel() {
+  const panel = els.trainerProfilePanel;
+  if (!panel || panel.classList.contains("hidden") || panel.dataset.panelMode !== "profile") return;
+  const player = activePlayer();
+  if (!privatePrepAccessForPlayer(player, "trainer profile").allowed) return;
+  const name = panel.querySelector("#trainerProfileNameInput");
+  const title = panel.querySelector("#trainerProfileTitleSelect");
+  if (!name || !title) return;
+  const preview = { ...player, name: name.value.trim() || player.name, title: title.value,
+    trainerCardAppearance: window.SagaTrainerCard.readFields(panel) };
+  window.SagaTrainerCard.render({ player: preview,
+    assignments: state.perkSystem?.assignments || [],
+    statuses: playerLingeringStatuses(player.id).map(statusDisplayLabel) });
+  els.activePlayerName.textContent = preview.name;
+  els.trainerMetaLine.textContent = preview.title || "No title unlocked";
 }
 
 function syncPlayerOptionLabels() {
@@ -48642,21 +48374,14 @@ function render() {
   els.activePlayerName.textContent = player.name;
   syncPlayerOptionLabels();
   els.trainerMetaLine.textContent = player.title || "No title unlocked";
-  els.activeTrainerClass.textContent = player.trainerClass || "None";
   els.activeTrainerClassDetail.textContent = player.trainerClass || "None";
-  els.activeClassOrigin.textContent = player.classOrigin || "None";
   const activePrepAccess = privatePrepAccessForPlayer(player, "trainer prep");
   els.trainerCard?.classList.toggle("private-prep-denied", !activePrepAccess.allowed);
-  [els.addPerk, els.addBuff, els.addNerf, els.trainerAvatarButton, els.themeToggle, els.globalThemeToggle].forEach((button) => {
+  [els.trainerAvatarButton, els.themeToggle, els.globalThemeToggle].forEach((button) => {
     if (!button) return;
     button.disabled = !activePrepAccess.allowed;
     button.title = activePrepAccess.allowed ? button.getAttribute("aria-label") || "" : activePrepAccess.reason;
   });
-  if (els.activeClassOrigin) {
-    els.activeClassOrigin.contentEditable = activePrepAccess.allowed ? "true" : "false";
-    els.activeClassOrigin.tabIndex = activePrepAccess.allowed ? 0 : -1;
-    els.activeClassOrigin.title = activePrepAccess.allowed ? "" : activePrepAccess.reason;
-  }
   if (els.activeTrainerClassDetail) {
     els.activeTrainerClassDetail.title = activePrepAccess.allowed ? "Choose trainer class" : activePrepAccess.reason;
   }
@@ -48665,9 +48390,6 @@ function render() {
   els.activeRecord.textContent = formatRecord(derivedRecords.overallRecord);
   els.activeMomentum.textContent = String(player.momentum ?? 0);
   els.activeSagaPoints.textContent = String(player.sagaPoints ?? 0);
-  els.activeItemAccess.textContent = shopProgressLabel(player, "items");
-  els.activeTmAccess.textContent = shopProgressLabel(player, "tms");
-  els.activeRangerCredits.textContent = String(ensureActionSeriesTracker(state.series, player.id).rangerCredits || 0);
   if (els.activeBadgePoints) els.activeBadgePoints.textContent = String(player.badgePoints || 0);
   els.activeBalance.textContent = formatMoney(player.balance);
   els.activeBalance.title = "Open money ledger";
@@ -48676,7 +48398,7 @@ function render() {
   renderPlayerNotifications(player);
   renderTrainerProfilePanel(player);
   if (player.avatarUrl) {
-    els.activeTrainerAvatar.src = player.avatarUrl;
+    els.activeTrainerAvatar.src = window.SagaTrainerCard.safeAvatar(player.avatarUrl);
     els.activeTrainerAvatar.parentElement.classList.add("has-image");
   } else {
     els.activeTrainerAvatar.removeAttribute("src");
@@ -48716,10 +48438,12 @@ function render() {
   document.querySelectorAll(".app-tab").forEach((tab) => {
     tab.classList.toggle("active", tab.dataset.view === state.activeView);
   });
-  renderEffectPills(els.activePerks, player.perks || [], "No perks", "perk");
   renderActiveBulletinQuests(player);
-  renderEffectPills(els.activeBuffs, player.buffs || [], "No buffs", "buff");
-  renderEffectPills(els.activeNerfs, player.nerfs || [], "No nerfs", "nerf");
+  window.SagaTrainerCard.render({
+    player,
+    assignments: state.perkSystem?.assignments || [],
+    statuses: playerLingeringStatuses(player.id).map(statusDisplayLabel)
+  });
   renderGlobalThemeMenu(player);
   renderHeaderThemeMenu(player);
 
@@ -49165,8 +48889,12 @@ function phaseAdvanceConfirmMessage(target = nextPhaseTarget()) {
 
 function phaseAdvanceBlockedByActionOperation(target = nextPhaseTarget()) {
   if (!target || target.phase === "chooseStartSeries") return "";
+  if (provisionalDeclarationRuntime.currentRouteActions(state).some((action) => action.settlementStatus !== "settled")) return "Finish the current Route encounter before advancing phases.";
   const operation = currentActionOperation();
-  if (!operation) return "";
+  if (!operation) {
+    if (currentPhase() === "action" && target.phase && target.phase !== "action" && !actionTurnInfo().allComplete) return "Every Trainer must use their remaining Actions before entering Team Building.";
+    return "";
+  }
   const owner = state.players.find((player) => player.id === operation.playerId);
   const trainer = owner?.name || "The active trainer";
   const location = operation.locationName || actionLocationById(operation.locationId)?.name || "their current Action";
@@ -49227,6 +48955,7 @@ function phaseAdvanceUndoSnapshot() {
     seriesChoiceRequired: Boolean(state.seriesChoiceRequired),
     momentum: Object.fromEntries(state.players.map((player) => [player.id, Number(player.momentum || 0)])),
     inventories: Object.fromEntries(state.players.map((player) => [player.id, structuredClone(player.inventory || [])])),
+    bulletinBoardSessions: structuredClone(state.bulletinBoardSessions || []),
     pokemonRecords: structuredClone(state.pokemonRecords || []),
     playerNotifications: structuredClone(state.playerNotifications || []),
     breederDeposits: structuredClone(state.breederDeposits || []),
@@ -49293,6 +49022,28 @@ window.confirmPhaseAdvance = confirmPhaseAdvance;
 window.closePhaseAdvanceConfirm = closePhaseAdvanceConfirm;
 
 async function performPhaseAdvance(target = nextPhaseTarget()) {
+  if(backendSync.enabled&&!tokenScenarioSandboxActive()&&currentPhase()==='battle-results'&&(target.phase==='shop'||target.flowState===LIVE_REFEREE_FLOW_STATES.VICTORY_ROAD)) {
+    const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
+    try {
+      await ensureBackendStateSavedBeforeAuthoritativeMutation();
+      const response=await backendFetch(`/api/games/${encodeURIComponent(gameId)}/gym-payment`,{deferVersionForRefereeUpdate:true});
+      const result=await response.json();
+      if(gameId!==currentBackendGameId()||userId!==siteShellState.authenticatedUserId||epoch!==backendSync.saveIdentityEpoch)return;
+      if(!response.ok)throw Error(result.error||'Unable to check pending rewards.');
+      const reason=target.phase==='shop'?result.shop:result.victoryRoadReason;
+      if(reason){alert(reason);return;}
+    }catch(error){alert(error.message);return;}
+  }
+  if (state.openingFlow && state.openingFlow.stage !== 'complete') return alert('Finish opening procedures and pre-Gym decisions in the Live Referee.');
+  if (state.gymOpening?.status === 'pending') return alert('Finish Gym opening before entering Action.');
+  if (connectedUndoRoom() && Number(state.gym) === 9 && currentPhase() === "battle-results" && target.phase === "shop") {
+    if (!state.seriesSettlements?.[state.series] && !await settleCurrentSeries()) return;
+    // Settlement reloads authoritative state; take the phase snapshot afterward.
+  }
+  if (connectedUndoRoom() && target.phase === "nextGym" && Number(state.gym) >= 9) {
+    await settleCurrentSeries("finalize-series", target.selectedSeries);
+    return;
+  }
   const undoSnapshot = phaseAdvanceUndoSnapshot();
   const phaseState = currentGymPhaseState();
   const now = new Date().toISOString();
@@ -49384,10 +49135,19 @@ async function performPhaseAdvance(target = nextPhaseTarget()) {
     const previousLabel = `${state.series} Gym ${state.gym}`;
     const outgoingGymOptions = controlTokenEffectOptions(now);
     controlTokenEffects?.expireColdWaveAtGymEnd?.(state, outgoingGymOptions);
-    controlTokenEffects?.expireMoveRestrictionsAtGymEnd?.(state, outgoingGymOptions);
-    if (next.series !== state.series) clearSeriesEvolutionLocksForSeries(state.series);
+    controlTokenEffects?.expireMoveRestrictionsAtGymEnd?.(state, { ...outgoingGymOptions,
+      canExpireStatus: status => !legacyRefereeMutationBlocked("Move Deleter") || !window.rivalSagaRefereeLifecycle?.managedStatus(status) });
+    if (next.series !== state.series) {
+      clearSeriesEvolutionLocksForSeries(state.series);
+      state.players.forEach(player => {
+        player.badgePoints = 0;
+        player.badgePurchasesThisSeries = 0;
+        player.legacyTicketPurchasesThisSeries = 0;
+      });
+    }
     state.series = next.series;
     state.gym = next.gym;
+    expireActionLocationRewards();
     processAutomaticFacilityReturns();
     state.seriesOrder ||= [];
     if (!state.seriesOrder.includes(next.series)) state.seriesOrder.push(next.series);
@@ -49422,7 +49182,7 @@ async function performPhaseAdvance(target = nextPhaseTarget()) {
     });
   } else {
     const updatedPhaseState = setCurrentGymPhase(target.phase);
-    if (target.phase === "battle-results" && controlTokenEffects?.expireArenaTrapsAtBattleEnd) {
+    if (!currentBackendGameId() && target.phase === "battle-results" && controlTokenEffects?.expireArenaTrapsAtBattleEnd) {
       const expiredArenaTraps = controlTokenEffects.expireArenaTrapsAtBattleEnd(state, controlTokenEffectOptions(now));
       (expiredArenaTraps.cleanupRecords || []).forEach((cleanup) => {
         const pokemon = findPokemonRecord(cleanup.rosterInstanceId);
@@ -49633,7 +49393,6 @@ function setTrainerClass(player, nextClass, shouldLog = true) {
   const before = player.trainerClass || "None";
   const next = nextClass || "";
   player.trainerClass = next;
-  els.activeTrainerClass.textContent = next || "None";
   els.activeTrainerClassDetail.textContent = next || "None";
   if (shouldLog && before !== (next || "None")) {
     addLogEntry({
@@ -49647,6 +49406,18 @@ function setTrainerClass(player, nextClass, shouldLog = true) {
       balanceAfter: player.balance
     });
   }
+}
+
+function inventoryListedValue(item) {
+  const catalogs = { ITEM: itemShopData, TM: tmShopData, TOKEN: activeTokenCatalog() };
+  const catalog = catalogs[String(item.type || "").toUpperCase()] || activeTokenCatalog();
+  const product = catalog.find(entry => entry.id === item.catalogId || entry.id === item.id)
+    || catalog.find(entry => slugify(entry.name) === slugify(item.name) || (entry.legacyNames || []).some(name=>slugify(name)===slugify(item.name)));
+  const value = Number(product?.price ?? item.originalPrice ?? item.tokenValue ?? item.price ?? 0);
+  return Number.isFinite(value) ? value : 0;
+}
+function sortInventoryByValue(entries) {
+  return [...entries].sort((a,b)=>inventoryListedValue(b)-inventoryListedValue(a) || String(a.name).localeCompare(String(b.name)) || String(a.id).localeCompare(String(b.id)));
 }
 
 function renderInventory(player) {
@@ -49665,7 +49436,7 @@ function renderInventory(player) {
     return acc;
   }, {});
 
-  els.inventoryList.replaceChildren(...Object.values(grouped).map((item) => {
+  els.inventoryList.replaceChildren(...sortInventoryByValue(Object.values(grouped)).map((item) => {
     const row = document.createElement("div");
     row.className = "inventory-item";
     row.innerHTML = `
@@ -49688,13 +49459,25 @@ function renderSheet(player) {
   if (els.playerSheetItemTotal) els.playerSheetItemTotal.textContent = String(items.length);
   if (els.playerSheetTmTotal) els.playerSheetTmTotal.textContent = String(tms.length);
   if (els.playerSheetTokenTotal) els.playerSheetTokenTotal.textContent = String(tokens.length);
-  if (els.sheetItemCount) els.sheetItemCount.textContent = `${items.length} total`;
-  if (els.sheetTmCount) els.sheetTmCount.textContent = `${tms.length} total`;
-  if (els.sheetTokenCount) els.sheetTokenCount.textContent = `${tokens.length} total`;
-  renderPokemonPanel(player);
-  renderInventoryTable(els.sheetItems, items, "No items owned", player);
-  renderInventoryTable(els.sheetTms, tms, "No TMs owned", player);
-  renderInventoryTable(els.sheetTokens, tokens, "No tokens owned", player);
+  if (els.sheetItemCount) els.sheetItemCount.textContent = String(items.length);
+  if (els.sheetTmCount) els.sheetTmCount.textContent = String(tms.length);
+  if (els.sheetTokenCount) els.sheetTokenCount.textContent = String(tokens.length);
+  const renderPanel = (container, draw) => {
+    container.setAttribute("aria-busy", "true");
+    try { draw(); } catch (error) {
+      console.error("Player collection rendering failed", error);
+      container.innerHTML = '<p class="empty-state" role="alert">This collection could not be loaded.</p>';
+      const retry = document.createElement("button");
+      retry.type = "button"; retry.className = "ghost-button"; retry.textContent = "Try again";
+      retry.addEventListener("click", () => renderSheet(activePlayer()));
+      container.append(retry);
+    } finally { container.setAttribute("aria-busy", "false"); }
+  };
+  renderPanel(els.pokemonRows, () => renderPokemonPanel(player));
+  renderPanel(els.sheetItems, () => renderInventoryTable(els.sheetItems, items, "No items owned", player));
+  renderPanel(els.sheetTms, () => renderInventoryTable(els.sheetTms, tms, "No TMs owned", player));
+  renderPanel(els.sheetTokens, () => renderInventoryTable(els.sheetTokens, tokens, "No tokens owned", player));
+  window.SagaPlayerSheet.sync();
   renderOpponentIntel(player);
 }
 
@@ -49733,38 +49516,16 @@ function teambuilderNatureOptions() {
 }
 
 function teambuilderGrantedAbilityOptionsForPokemon(pokemon) {
-  const data = teambuilderDataSource();
-  const seen = new Set();
-  const structuredAbilityGrants = pokemon
-    ? teambuilderRuleContextForPokemon(pokemon).effectBuffs
-      .filter((buff) => buff.type === "abilityGrant" && buff.abilityName)
-      .map((buff) => buff.abilityName)
-    : [];
-  return [...(pokemon ? withCurrentBreederBuffs(pokemon) : []), ...structuredAbilityGrants]
-    .map((buff) => String(buff || "")
-      .replace(/^Dragon's Den\s+(?:Move|Ability):\s*/i, "")
-      .replace(/^(?:Ability|Buff Ability|Learned Ability)\s*:\s*/i, "")
-      .trim())
-    .filter((ability) => {
-      const key = teambuilderDataKey(ability);
-      if (!key || seen.has(key) || !data.abilities?.[key]) return false;
-      seen.add(key);
-      return true;
-    });
+  return teambuilderAccessRuntime().teambuilderGrantedAbilityOptionsForPokemon(...arguments);
 }
 
 function teambuilderAbilityOptionsForPokemon(pokemon, options = {}) {
-  const species = teambuilderPokemonData(pokemon);
-  return [...new Set([
-    ...(species?.abilities || []),
-    ...(species?.hiddenAbilities || []),
-    ...teambuilderGrantedAbilityOptionsForPokemon(options.pokemonRecord || pokemon)
-  ].map((ability) => String(ability || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  return teambuilderAccessRuntime().teambuilderAbilityOptionsForPokemon(...arguments);
 }
 
-function teambuilderAbilityCatalogOptions(pokemon, pokemonRecord = pokemon) {
+function teambuilderAbilityCatalogOptions(pokemon, pokemonRecord = pokemon, partySlotIndex, inheritanceDonorId) {
   const data = teambuilderDataSource();
-  const available = new Set(teambuilderAbilityOptionsForPokemon(pokemon, { pokemonRecord }).map(teambuilderDataKey));
+  const available = new Set(teambuilderAbilityOptionsForPokemon(pokemon, { pokemonRecord, partySlotIndex, inheritanceDonorId }).map(teambuilderDataKey));
   const byKey = new Map();
   Object.values(data.abilities || {}).forEach((ability) => {
     const name = String(ability?.name || "").trim();
@@ -50138,7 +49899,7 @@ function importShowdownTeamToActiveBuild(text, player = activePlayer()) {
     && !confirm("Importing will replace the current active draft. Continue?")) {
     return false;
   }
-  const roster = activeRosterForPlayer(player.id);
+  const roster = battleRosterForPlayer(player.id);
   const usedIds = new Set();
   const unmatched = [];
   const importedSlots = sets.map((set, index) => {
@@ -50450,6 +50211,7 @@ function teambuilderItemCatalogOptions(player) {
       const owned = ownedByKey.get(key);
       byKey.set(key, {
         ...shopItem,
+        ...(owned?.source === "ranger-permit" ? { id: owned.id, source: owned.source, mechanicFamily: owned.mechanicFamily } : {}),
         name,
         parentName: choices.length > 1 ? shopItem.name : "",
         description: teambuilderItemData(name)?.description || shopItem.description || choiceDefinition?.note || "No item description imported yet.",
@@ -50497,7 +50259,7 @@ function renderTeambuilderPokemonCard(pokemon, player, tmPool, build) {
       <div class="teambuilder-roster-main">
         <div class="teambuilder-card-title">
           <strong>${escapeHtml(pokemon.name)}</strong>
-          <span>${escapeHtml(tier || "Roster")}</span>
+          <span>${pokemon.rental ? "Rental · this Gym" : escapeHtml(tier || "Roster")}</span>
         </div>
         <div class="teambuilder-source-row">
           <span class="teambuilder-source-pill ${species ? "ready" : "pending"}">${species ? `${levelMoves.length} natural` : "Learnset pending"}</span>
@@ -50612,7 +50374,7 @@ function teambuilderSpeciesOwnershipText(entry) {
 }
 
 function playerHasActiveSpeciesEntry(player, entry) {
-  return activeRosterForPlayer(player.id).some((pokemon) => (
+  return battleRosterForPlayer(player.id).some((pokemon) => (
     [pokemon.name, pokemonCommittedSpecies(pokemon)]
       .some((name) => teambuilderDataKey(name) === entry.indexKey)
   ));
@@ -50860,7 +50622,7 @@ function renderTeambuilderBattleSubmissionBar(build, player, validation) {
             ? `<button class="buy-button mini-button" type="button" data-teambuilder-confirm-revision="${escapeHtml(openRevision.id)}" ${validateBattleRevisionWindow(openRevision).valid ? "" : "disabled"}>Reconfirm Team</button>`
             : `<button class="ghost-button mini-button" type="button" data-teambuilder-reopen-team>View Locked Team</button>`
           : `<button class="buy-button mini-button" type="button" data-teambuilder-lock-team ${hasErrors || !selectedCount ? "disabled" : ""}>Submit & Lock Team</button>`}
-        <button class="ghost-button mini-button" type="button" data-teambuilder-open-battle-overview>Battle Overview</button>
+        <button class="ghost-button mini-button" type="button" data-teambuilder-open-battle-overview>Battle Overview</button>${(state.lingeringStatuses||[]).some(s=>s.type==='victory-road-format'&&['monotype','type-clause'].includes(s.format)&&s.status==='active')?'<button class="ghost-button mini-button" type="button" data-format-recheck-open>Check Format feasibility</button>':''}
       </div>
     </section>
   `;
@@ -50931,7 +50693,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
   const badgeBudget = teambuilderBadgeBudget(build, player);
   const otherBadgeUse = Math.max(0, badgeBudget.used - formSummary.assignedBadgePoints);
   const badgesAvailableToSlot = Math.max(0, badgeBudget.total - otherBadgeUse);
-  const battleFormChoiceCap = getSlotAllowedTier(build?.gym || state.gym, badgesAvailableToSlot);
+  const battleFormChoiceCap = getSlotAllowedTier(build?.gym || state.gym, badgesAvailableToSlot + actionPokemonBadgeReduction(pokemon));
   const battleFormOptions = pokemon ? getBattleFormOptionsForSlot(pokemon, battleFormChoiceCap) : [];
   const selectedBattleTier = pokemon ? pokemonSagaTier(formSummary.selectedBattleSpecies || pokemon) : "";
   const forcedStatus = teambuilderSlotForcedMemberStatus(slot);
@@ -50981,7 +50743,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
                 ${renderTeambuilderTeraTypeOptions(player, slot, build)}
               </select>
               </label>
-              <div class="teambuilder-info-row"><span>Level</span><strong>${escapeHtml(slot.level || TEAM_BUILD_DEFAULT_LEVEL)}</strong></div>
+              <div class="teambuilder-info-row"><span>Level</span><strong>${escapeHtml(effectiveSlot.level || TEAM_BUILD_DEFAULT_LEVEL)}</strong></div>
             </div>
           </div>
           <footer class="teambuilder-column-footer teambuilder-status-footer">
@@ -51058,6 +50820,18 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
 }
 
 function renderTeambuilderSetInspector(slot, index, player, roster, build) {
+  const pokemon=findPokemonRecord(slot.pokemonRecordId),context=teambuilderAccessContext();
+  const donors=pokemon?context.formatInheritanceCandidates(pokemon,{partySlotIndex:index}):[];
+  const used=new Set(build.slots.filter((s,i)=>i!==index).map(s=>s.inheritanceDonorId).filter(Boolean));
+  const selected=donors.find(p=>p.id===slot.inheritanceDonorId);
+  const picker=donors.length||slot.inheritanceDonorId?'<section class="teambuilder-inspector"><details><summary>Inheritance · '+escapeHtml(selected?.name||(slot.inheritanceDonorId?'Choose another donor':'Own movepool and Abilities'))+'</summary><p>Borrow a donor’s movepool and Abilities for this Gym. The donor stays on your roster.</p><div class="vr-shiny-grid" style="max-height:240px;overflow:auto;scrollbar-width:none"><button class="ghost-button" data-format-donor="" data-format-slot="'+index+'" aria-pressed="'+!slot.inheritanceDonorId+'">Use own identity</button>'+donors.map(p=>'<button class="secondary-button" data-format-donor="'+escapeHtml(p.id)+'" data-format-slot="'+index+'" aria-pressed="'+(p.id===slot.inheritanceDonorId)+'" '+(used.has(p.id)?'disabled':'')+'>'+escapeHtml(p.name)+(used.has(p.id)?' · Other slot':'')+'</button>').join('')+'</div></details></section>':'';
+  return picker+renderTeambuilderSetInspectorBody(slot,index,player,roster,build);
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest?.('[data-format-donor]');if(!button)return;
+  updateTeamBuildSlot(Number(button.dataset.formatSlot),{inheritanceDonorId:button.dataset.formatDonor});saveState();render();
+});
+function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
   const inspector = teambuilderInspectorState(player.id);
   const pokemon = teambuilderPokemonForSlot(slot, player.id);
   const battlePokemon = teambuilderBattlePokemonForSlot(slot, pokemon);
@@ -51086,7 +50860,7 @@ function renderTeambuilderSetInspector(slot, index, player, roster, build) {
     `;
   }
   const blockedMoveNames = new Set([...rules.bannedMoveNames, ...rules.blockedItemOrMoveNames].map((name) => String(name || "").toLowerCase()));
-  const rawMoveOptions = moveOptionsForPokemon(battlePokemon || pokemon, player, { pokemonRecord: pokemon })
+  const rawMoveOptions = moveOptionsForPokemon(battlePokemon || pokemon, player, { pokemonRecord: pokemon, partySlotIndex: index, inheritanceDonorId:slot.inheritanceDonorId })
     .map((move) => blockedMoveNames.has(String(move.name || "").toLowerCase())
       ? { ...move, assignable: false, unavailableReason: rules.bannedMoveNames.some((name) => teambuilderCanonicalMoveKey(name) === teambuilderCanonicalMoveKey(move.name)) ? "Unavailable this Gym because of Move Deleter." : "Blocked by an active Curse." }
       : move);
@@ -51223,7 +50997,7 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
               const details = teambuilderItemData(item.name) || item;
               return renderTeambuilderChoiceRow({
                 label: item.name,
-                meta: `${item.quantity || 1} owned - ${item.tier || details.tier || "Item"}`,
+                meta: item.source === "ranger-permit" ? `${item.quantity} Ranger permissions` : `${item.quantity || 1} owned - ${item.tier || details.tier || "Item"}`,
                 description: item.description || details.description || "Owned inventory item.",
                 selected: slot.item.toLowerCase() === item.name.toLowerCase(),
                 attrs: ` data-teambuilder-choose-item="${escapeHtml(item.name)}" data-inventory-record-id="${escapeHtml(item.id || "")}" data-slot-index="${index}"`
@@ -51245,7 +51019,7 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
     `;
   }
   if (inspector.mode === "ability") {
-    const abilityOptions = battlePokemon ? teambuilderAbilityCatalogOptions(battlePokemon, pokemon) : [];
+    const abilityOptions = battlePokemon ? teambuilderAbilityCatalogOptions(battlePokemon, pokemon, index, slot.inheritanceDonorId) : [];
     const abilityQuery = inspector.abilityQuery.trim().toLowerCase();
     const filteredAbilities = abilityOptions.filter((ability) => !abilityQuery || [ability.name, ability.shortDesc, ability.description, ability.effect]
       .filter(Boolean)
@@ -51343,7 +51117,7 @@ function renderTeambuilder(player) {
   const canRestoreTextSelection = activeTeambuilderInputId && typeof activeElement.selectionStart === "number" && typeof activeElement.setSelectionRange === "function";
   const activeSelectionStart = canRestoreTextSelection ? activeElement.selectionStart : null;
   const activeSelectionEnd = canRestoreTextSelection ? activeElement.selectionEnd : null;
-  const roster = activeRosterForPlayer(player.id);
+  const roster = battleRosterForPlayer(player.id);
   const sortedRoster = sortPokemonLikePlayerSheet(roster);
   const data = teambuilderDataSource();
   const buildDataReady = pokemonBuildDataReady();
@@ -51412,6 +51186,7 @@ function renderTeambuilder(player) {
   if (els.teambuilderSlots) {
     els.teambuilderSlots.innerHTML = `
       ${forcedRepair ? `<div class="teambuilder-forced-repair ${escapeHtml(forcedRepair.status)}"><strong>${forcedRepair.status === "impossible" ? "Team Lock Blocked" : "Team Repair Required"}</strong><span>${escapeHtml(forcedRepair.reason)}</span></div>` : ""}
+      ${renderSilencingLockedRecovery(player, activeBuild)}
       ${renderTeambuilderImportExportPanel(displayBuild, player)}
       ${renderTeambuilderPartyStrip(displayBuild, selectedSlotIndex, validation)}
       ${renderTeambuilderBattleSubmissionBar(displayBuild, player, validation)}
@@ -51806,7 +51581,7 @@ function renderMvpRace() {
 }
 
 function currentRosterSnapshot(playerId) {
-  return state.pokemonRecords
+  return battleRosterForPlayer(playerId)
     .filter((pokemon) => pokemon.trainerId === playerId && !["Released", "Removed"].includes(pokemon.status) && (pokemon.rosterType || "Active") === "Active")
     .map((pokemon) => {
       const reasons = [];
@@ -51844,6 +51619,7 @@ function currentPhaseTeams() {
   state.players.forEach((player) => {
     state.battleTeams[key][player.id] ||= { selected: [], roster: currentRosterSnapshot(player.id), locked: false };
     const team = state.battleTeams[key][player.id];
+    if (team.delivery === "public-team") return;
     team.selected ||= [];
     team.badgeBoosts ||= [];
     team.badgeBoosts = (team.badgeBoosts || []).map((value) => Math.max(0, Number(value) || 0));
@@ -51884,7 +51660,7 @@ function syncUnlockedBattleTeamFromBuild(playerId) {
 
 function phaseTeamsLocked() {
   const teams = currentPhaseTeams();
-  return state.players.every((player) => teams[player.id]?.locked);
+  return state.players.every((player) => teams[player.id]?.locked || window.SagaTeamRuleContext.partyFormats(state,player.id).includes("open-roster"));
 }
 
 function normalizeBattlePhaseSubstep(value) {
@@ -51906,6 +51682,7 @@ function battleRevisionPhaseForType(revisionType) {
 }
 
 function normalizeBattleRevisionWindow(raw = {}) {
+  if (raw.delivery === "public-revision" || raw.revisionType === "partingShotReconfirmation") return {...raw};
   const revisionType = normalizeBattleRevisionType(raw.revisionType);
   const membershipRevision = revisionType === BATTLE_REVISION_TYPES.TEAM_PREVIEW_MEMBERSHIP;
   const createdAt = raw.createdAt || new Date().toISOString();
@@ -51954,7 +51731,7 @@ function normalizeBattleRevisionWindow(raw = {}) {
 }
 
 function normalizeBattleRevisionOperation(raw = {}) {
-  const revisionTasks = Array.isArray(raw.revisionTasks) ? raw.revisionTasks.map((task) => ({
+  const revisionTasks = Array.isArray(raw.revisionTasks) ? raw.revisionTasks.map((task) => task?.delivery === "public-revision" ? {...task} : ({
     revisionWindowId: String(task?.revisionWindowId || task?.id || ""),
     playerId: String(task?.playerId || ""),
     affectedRosterInstanceIds: Array.isArray(task?.affectedRosterInstanceIds) ? task.affectedRosterInstanceIds.map(String).filter(Boolean) : [],
@@ -52273,39 +52050,24 @@ function teambuilderIssueIsError(issue) {
 }
 
 function battleRevisionScopeErrors(window, build) {
-  const baseline = window?.scopeBaseline;
-  if (!baseline || !build) return [];
-  const errors = [];
-  const operation = window.operationId
-    ? battlePhaseStateMeta().revisionOperations.find((entry) => entry.operationId === window.operationId)
+  const operation = window?.operationId
+    ? battlePhaseStateMeta().revisionOperations.find(entry => entry.operationId === window.operationId)
     : null;
-  const operationAffectedIds = new Set([
-    ...(window.affectedRosterInstanceIds || []),
-    ...(operation?.revisionTasks || []).flatMap((task) => task.affectedRosterInstanceIds || [])
-  ]);
-  const currentIds = (build.slots || []).map((slot) => String(slot?.pokemonRecordId || ""));
-  if (!window.allowedScope?.teamMembership && JSON.stringify(currentIds) !== JSON.stringify(baseline.teamPokemonRecordIds || [])) {
-    errors.push("This revision does not permit changing team membership.");
-  }
-  const currentBadges = (build.slots || []).map((slot) => teambuilderSlotAssignedBadgePoints(slot));
-  if (!window.allowedScope?.badgeAssignments && JSON.stringify(currentBadges) !== JSON.stringify(baseline.badgeAssignments || [])) {
-    errors.push("This revision does not permit changing Badge Point assignments.");
-  }
-  if (!window.allowedScope?.unrelatedPokemonSets) {
-    (baseline.unrelatedSlots || []).forEach((entry) => {
-      if (operationAffectedIds.has(entry.pokemonRecordId)) return;
-      const current = (build.slots || []).find((slot) => slot?.pokemonRecordId === entry.pokemonRecordId);
-      if (JSON.stringify(current || null) !== JSON.stringify(entry.snapshot || null)) {
-        const pokemon = findPokemonRecord(entry.pokemonRecordId);
-        errors.push(`${pokemon?.name || "An unrelated Pokemon"}'s set cannot change during this revision.`);
-      }
-    });
-  }
-  return errors;
+  const editable = [
+    ...(window?.affectedRosterInstanceIds || []),
+    window?.affectedPokemonRecordId,
+    ...currentBattleRevisionWindows().filter(entry => entry.status === "open" && window?.operationId
+      && entry.operationId === window.operationId && entry.affectedPlayerId === window.affectedPlayerId)
+      .map(entry => entry.affectedPokemonRecordId),
+    ...(operation?.revisionTasks || []).filter(task => task.playerId === window.affectedPlayerId)
+      .flatMap(task => task.affectedRosterInstanceIds || [])
+  ].filter(Boolean);
+  return globalThis.SagaPlayerRevisionScope.scopeErrors(window, build, editable);
 }
 
 function validateBattleRevisionWindow(window) {
   if (!window) return { valid: false, errors: ["Revision window not found."], warnings: [] };
+  if (window.delivery === "public-revision") return { valid: false, errors: ["Only the affected Trainer can validate this revision."], warnings: [] };
   const player = state.players.find((entry) => entry.id === window.affectedPlayerId);
   if (!player) return { valid: false, errors: ["Affected player could not be found."], warnings: [] };
   if (window.revisionType === BATTLE_REVISION_TYPES.TEAM_PREVIEW_MEMBERSHIP) {
@@ -52357,10 +52119,19 @@ function completeBattleRevisionOperationTask(window) {
 
 async function confirmBattleRevisionWindow(windowId) {
   const window = battleRevisionWindowById(windowId);
+  if (!window || !requirePrivatePrepAccess(state.players.find(player => player.id === window.affectedPlayerId), "teambuilder")) return false;
+  if (privatePrepControlIsEnforced() && window.revisionType === BATTLE_REVISION_TYPES.TEAM_PREVIEW_MEMBERSHIP) {
+    alert("Team membership revisions are not available in connected rooms yet. This revision remains pending.");
+    return false;
+  }
   const validation = validateBattleRevisionWindow(window);
   if (!window || !validation.valid) {
     alert((validation.errors || []).join("\n") || "This revision is not valid yet.");
     return false;
+  }
+  if (privatePrepControlIsEnforced() && window.revisionType === BATTLE_REVISION_TYPES.SABOTAGE_SET) {
+    const build=activeTeamBuildDraftForPlayer(window.affectedPlayerId,{create:false});
+    return requestServerTeamChange("confirm-revision",window.affectedPlayerId,build.id,window.id);
   }
   const team = currentPhaseTeams()[window.affectedPlayerId];
   if (team?.locked) {
@@ -52413,6 +52184,7 @@ function openBattleRevisionInTeambuilder(windowId) {
   if (!window) return;
   const player = state.players.find((entry) => entry.id === window.affectedPlayerId);
   if (!player) return;
+  if (!requirePrivatePrepAccess(player, "teambuilder")) return;
   if (!switchActivePlayer(player.id, { testingOverride: demoControlsUnlocked() })) return;
   state.activePage = "playerHub";
   state.activeView = "teambuilder";
@@ -52491,11 +52263,11 @@ function battleRevealGrantsForCurrentGym() {
 
 function battleViewerContext() {
   const profileId = activeSiteProfileId();
-  const controlledPlayerId = demoControlsUnlocked() ? testingToolsState().controlledPlayerId : "";
+  const controlledPlayerId = !privatePrepControlIsEnforced() && demoControlsUnlocked() ? testingToolsState().controlledPlayerId : "";
   const linkedPlayer = state.players.find((player) => playerOwnerProfileId(player) === profileId);
   return {
-    playerId: controlledPlayerId || linkedPlayer?.id || activePlayer()?.id || "",
-    isHost: hasSiteAdminAccess()
+    playerId: controlledPlayerId || linkedPlayer?.id || (!privatePrepControlIsEnforced() ? activePlayer()?.id : "") || "",
+    isHost: !privatePrepControlIsEnforced() && hasSiteAdminAccess()
   };
 }
 
@@ -52512,6 +52284,7 @@ function battleRevealGrantApplies(grant, ownerPlayerId, viewerPlayerId, isHost) 
 
 function battleSlotRevealLevel(slot, ownerPlayerId, viewer = battleViewerContext()) {
   if (!slot?.pokemonRecordId) return BATTLE_REVEAL_LEVELS.HIDDEN;
+  if (slot.revealLevel === BATTLE_REVEAL_LEVELS.PUBLIC_SUMMARY) return BATTLE_REVEAL_LEVELS.PUBLIC_SUMMARY;
   if (viewer.isHost || viewer.playerId === ownerPlayerId) return BATTLE_REVEAL_LEVELS.FULL_SET;
   let level = battleTeamsRevealed() ? BATTLE_REVEAL_LEVELS.PUBLIC_SUMMARY : BATTLE_REVEAL_LEVELS.HIDDEN;
   battleRevealGrantsForCurrentGym().forEach((grant) => {
@@ -52639,7 +52412,7 @@ function lockedBattleTeamSlotSnapshot(playerId, index) {
   const pokemonId = team.selected?.[index] || "";
   const pokemon = pokemonId ? findPokemonRecord(pokemonId) : null;
   const assignedBadgePoints = Math.max(0, Number(team.badgeBoosts?.[index] || 0));
-  const effectiveTierCap = getSlotAllowedTier(state.gym, assignedBadgePoints);
+  const effectiveTierCap = getSlotAllowedTier(state.gym, Math.max(0, assignedBadgePoints + actionPokemonBadgeReduction(pokemon) - teambuilderRuleContextForPokemon(pokemon).badgeRequirementIncrease));
   const selectedBattleSpecies = String(team.selectedBattleSpecies?.[index] || pokemonCommittedSpecies(pokemon) || "").trim();
   const formOption = pokemon ? battleFormOptionForSlot({
     pokemonRecordId: pokemon.id,
@@ -52690,6 +52463,8 @@ function lockedBattleTeamSlots(playerId) {
 }
 
 async function commitLockedTeamRevealsForCurrentPhase() {
+  // Connected rooms commit gameplay evolution in the server reveal transaction.
+  if (privatePrepControlIsEnforced()) return [];
   if (!phaseTeamsLocked()) return [];
   const teams = currentPhaseTeams();
   const committed = [];
@@ -52764,6 +52539,83 @@ async function commitLockedTeamRevealsForCurrentPhase() {
   return committed;
 }
 
+let pendingPreviewCommand = null;
+let pendingTeamCommand = null;
+async function requestServerTeamChange(command, playerId, buildId, windowId = "", details = {}) {
+  if(["format-party","format-free-agent","format-keep-party"].includes(command))return sendFormatTeamChoice({command,playerId,buildId,...details});
+  const gameId = currentBackendGameId();
+  const userId = siteShellState.authenticatedUserId;
+  const epoch = backendSync.saveIdentityEpoch;
+  const gymId = currentPhaseKey();
+  const key = JSON.stringify([command,playerId,buildId,windowId,details]);
+  const sameContext = () => currentBackendGameId() === gameId && siteShellState.authenticatedUserId === userId
+    && backendSync.saveIdentityEpoch === epoch && currentPhaseKey() === gymId;
+  try {
+    const retry = pendingTeamCommand?.gameId === gameId && pendingTeamCommand?.userId === userId
+      && pendingTeamCommand?.epoch === epoch && pendingTeamCommand?.gymId === gymId && pendingTeamCommand?.key === key;
+    if (!retry) {
+      // Silencing selects from an already persisted set. Flush actual edits,
+      // but do not turn editor-only initialization into a gameplay snapshot.
+      if (["arena-trap-choice", "silencing-choice", "silencing-recover"].includes(command)) await ensureBackendStateSavedBeforeAuthoritativeMutation();
+      else if (command !== 'undo-graveyard-ritual' && !await saveState({immediate:true, immediateBackend:true})) return false;
+      if (!sameContext()) return false;
+      pendingTeamCommand = {gameId, userId, epoch, gymId, key, body:{...details, command, playerId, buildId, windowId, gymId,
+        expectedVersion:Number(backendSync.version || 0), requestId:crypto.randomUUID(), clientId:backendSync.clientId}};
+    }
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/player-teams`, {
+      method:"POST", body:JSON.stringify(pendingTeamCommand.body)
+    });
+    const payload = await response.json();
+    if (!sameContext()) return false;
+    if (!response.ok) {
+      pendingTeamCommand = null;
+      throw new Error(payload.error || "Team submission could not be revealed.");
+    }
+    backendSync.version = Math.max(Number(backendSync.version || 0), Number(payload.view?.version || 0));
+    if (!await loadBackendState({renderAfter:false}) || !sameContext()) throw new Error("Team submission was accepted, but could not reload. Retry to synchronize.");
+    pendingTeamCommand = null;
+    render();
+    return true;
+  } catch (error) {
+    if (sameContext()) alert(error.message || "Team submission could not synchronize. Retry after reconnecting.");
+    return false;
+  }
+}
+
+async function requestServerTeamPreview() {
+  const gameId = currentBackendGameId();
+  const userId = siteShellState.authenticatedUserId;
+  const epoch = backendSync.saveIdentityEpoch;
+  const gymId = currentPhaseKey();
+  const sameContext = () => currentBackendGameId() === gameId && siteShellState.authenticatedUserId === userId
+    && backendSync.saveIdentityEpoch === epoch && currentPhaseKey() === gymId;
+  try {
+    const retry = pendingPreviewCommand?.gameId === gameId && pendingPreviewCommand?.userId === userId
+      && pendingPreviewCommand?.epoch === epoch && pendingPreviewCommand?.gymId === gymId;
+    if (!retry) {
+      if (!await saveState({immediate:true, immediateBackend:true}) || !sameContext()) return false;
+      pendingPreviewCommand = {gameId, userId, epoch, gymId, body:{command:"reveal-preview", gymId,
+        expectedVersion:Number(backendSync.version || 0), requestId:crypto.randomUUID(), clientId:backendSync.clientId}};
+    }
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/battle-preparation`, {
+      method:"POST", body:JSON.stringify(pendingPreviewCommand.body)
+    });
+    const payload = await response.json();
+    if (!sameContext()) return false;
+    if (!response.ok) {
+      pendingPreviewCommand = null;
+      throw new Error(payload.error || "Team Preview could not be revealed.");
+    }
+    backendSync.version = Math.max(Number(backendSync.version || 0), Number(payload.view?.version || 0));
+    if (!await loadBackendState({renderAfter:false}) || !sameContext()) throw new Error("Team Preview was accepted, but could not reload. Retry to synchronize.");
+    pendingPreviewCommand = null;
+    return true;
+  } catch (error) {
+    if (sameContext()) alert(error.message || "Team Preview could not synchronize. Retry after reconnecting.");
+    return false;
+  }
+}
+
 async function revealTeamPreview({ skipPendingGuard = false } = {}) {
   if (!skipPendingGuard && !guardPendingEventBeforeAction("Reveal Team Preview", () => revealTeamPreview({ skipPendingGuard: true }))) return false;
   if (!phaseTeamsLocked()) {
@@ -52779,9 +52631,12 @@ async function revealTeamPreview({ skipPendingGuard = false } = {}) {
     alert("Confirm all Sabotage Revision Windows before revealing Team Preview.");
     return false;
   }
-  const meta = battlePhaseStateMeta();
+  let meta = battlePhaseStateMeta();
   const wasRevealed = Boolean(meta.teamPreviewRevealedAt) || battleTeamsRevealed();
-  setBattlePhaseSubstep("teamPreview");
+  if (privatePrepControlIsEnforced() && !wasRevealed) {
+    if (!await requestServerTeamPreview()) return false;
+    meta = battlePhaseStateMeta();
+  } else setBattlePhaseSubstep("teamPreview");
   grantPublicBattleTeamPreview();
   await commitLockedTeamRevealsForCurrentPhase();
   if (!wasRevealed) {
@@ -52827,11 +52682,16 @@ function validateBattleTeamSlots(playerId) {
   (team.selected || []).slice(0, slotCount).forEach((pokemonId, index) => {
     if (!pokemonId) return;
     const pokemon = findPokemonRecord(pokemonId);
-    if (!pokemon) return;
+    if (!pokemon) {
+      errors.push(`Slot ${index + 1} is no longer available. Replace expired rentals or missing Pokémon before locking.`);
+      return;
+    }
     const badgeBoost = badgeBoosts[index] || 0;
     const selectedSpecies = selectedBattleSpecies[index] || pokemonCommittedSpecies(pokemon);
     const pokemonTier = pokemonSagaTier(selectedSpecies);
-    const allowedTier = getSlotAllowedTier(state.gym, badgeBoost);
+    if (badgeBoost < teambuilderRequiredBadgePointsForSlot({ pokemonRecordId: pokemon.id, selectedBattleSpecies: selectedSpecies })) errors.push(`${selectedSpecies} needs more assigned Badges to cover its current requirement.`);
+    const effectiveBadgeBoost = Math.max(0, badgeBoost + actionPokemonBadgeReduction(pokemon) - teambuilderRuleContextForPokemon(pokemon).badgeRequirementIncrease);
+    const allowedTier = getSlotAllowedTier(state.gym, effectiveBadgeBoost);
     const formOption = battleFormOptionForSlot({
       pokemonRecordId: pokemon.id,
       assignedBadgePoints: badgeBoost,
@@ -52839,7 +52699,7 @@ function validateBattleTeamSlots(playerId) {
     }, pokemon, { slotTierCap: allowedTier });
     if (!formOption) {
       errors.push(`${selectedSpecies} is not reachable from ${pokemonCommittedSpecies(pokemon)} in Slot ${index + 1}.`);
-    } else if (!formOption.isLegal || !isPokemonLegalForSlot(pokemonTier, state.gym, badgeBoost)) {
+    } else if (!formOption.isLegal || !isPokemonLegalForSlot(pokemonTier, state.gym, effectiveBadgeBoost)) {
       errors.push(`${selectedSpecies} is ${formatPokemonBalanceTierLabel(pokemonTier)}, but Slot ${index + 1} only allows up to ${formatPokemonBalanceTierLabel(allowedTier)}.`);
     }
   });
@@ -52852,6 +52712,7 @@ function validateBattleTeamSlots(playerId) {
 }
 
 function purchaseBadgePoint(playerId) {
+  if (connectedUndoRoom()) return sendShopCommand('badge',playerId);
   if (currentPhase() !== "shop") {
     alert("Badge Points can only be purchased during Shop Phase.");
     return;
@@ -52916,9 +52777,7 @@ function activeRangerBattleEffect(playerId) {
 }
 
 function battleTeamSlotCount(playerId) {
-  const tracker = ensureActionSeriesTracker(state.series, playerId);
-  if ((tracker.rangerEffects || []).some((effect) => effect.type === "eight-slot-preview" && effect.status !== "used")) return 8;
-  return activeRangerBattleEffect(playerId) ? 7 : 6;
+  return window.SagaTeamRuleContext.teamSize(state,playerId);
 }
 
 function battlePokemonRank(pokemonId) {
@@ -53029,6 +52888,17 @@ function openPlayerBattleBuild(playerId) {
 function submitAndLockTeambuilderTeam(playerId) {
   const player = state.players.find((entry) => entry.id === playerId);
   if (!player || !requirePrivatePrepAccess(player, "battle team lock")) return false;
+  const build = activeTeamBuildDraftForPlayer(playerId, { create: false });
+  if (!build) {
+    alert("Create a team draft before locking it.");
+    return false;
+  }
+  const setValidation = validateTeamBuildDraft(build, playerId);
+  if (!setValidation.valid) {
+    alert(setValidation.issues.filter(teambuilderIssueIsError).map(issue => issue.message).join("\n"));
+    return false;
+  }
+  if (privatePrepControlIsEnforced()) return requestServerTeamChange("submit-team",playerId,build.id);
   const team = syncUnlockedBattleTeamFromBuild(playerId);
   const validation = validateBattleTeamSlots(playerId);
   if (!validation.valid) {
@@ -53112,6 +52982,9 @@ function renderTeamLockCards() {
         </div>
       </div>
       ${team.locked ? renderBattleTeamStrip(view) : `<div class="battle-team-awaiting"><span>${draftCount || 0}/${battleTeamSlotCount(player.id)} slots prepared</span><small>Team contents remain private until locked and revealed.</small></div>`}
+      ${access.allowed ? renderRangerReservePreparation(player, team) : ""}
+      ${renderAdaptiveLoadout(player, team, access.allowed)}
+      ${access.allowed ? renderPrivateBattleReports(player) : ""}
       ${access.allowed && validation.errors.length && !team.locked ? `<p class="battle-rule-warning">${validation.errors.slice(0, 2).map(escapeHtml).join(" ")}</p>` : ""}
     `;
     return card;
@@ -53122,7 +52995,8 @@ function renderTeamLockCards() {
 }
 
 function renderBattleStatInputs(container, playerId, savedEntries = []) {
-  const entries = lockedTeamEntries(playerId);
+  const lineup = rangerReserveLineup(playerId);
+  const entries = lockedTeamEntries(playerId).filter((entry) => !lineup || lineup.includes(entry.pokemonId));
   if (!entries.length) {
     container.innerHTML = `<p class="empty-state compact">Locked team unavailable.</p>`;
     return;
@@ -53342,6 +53216,8 @@ function selectScheduledBattle(scheduleBattleId) {
   const schedule = currentBattleSchedule();
   const battle = schedule.generatedBattles.find((entry) => entry.id === scheduleBattleId);
   if (!battle) return;
+  if (!rangerReserveBattleReady(battle)) return alert("Each registered trainer must lock their battle six in the team card before this battle begins.");
+  if (!adaptiveBattleReady(battle)) return alert("Each Adaptive Loadout must be selected on its Trainer's team card before this battle begins.");
   state.pendingBattle.scheduledBattleId = battle.id;
   state.pendingBattle.player1Id = battle.player1Id;
   state.pendingBattle.player2Id = battle.player2Id;
@@ -53446,128 +53322,6 @@ function logBattlePokemonStats(record) {
     const pokemon = state.pokemonRecords.find((item) => item.id === entry.pokemonId);
     if (pokemon) addPokemonLog(pokemon, "Stat Edited", `${entry.kos || 0} KOs, ${entry.deaths || 0} deaths from ${record.battleLabel}`);
   });
-}
-
-function distributeSimulatedKos(entries, totalKos) {
-  const kos = Array.from({ length: entries.length }, () => 0);
-  for (let count = 0; count < totalKos; count += 1) {
-    if (!kos.length) break;
-    kos[Math.floor(Math.random() * kos.length)] += 1;
-  }
-  return kos;
-}
-
-function simulatedBattlePokemonEntries(entries, aliveCount, kosByIndex = []) {
-  return entries.map((entry, index) => {
-    const alive = index < aliveCount;
-    return {
-      pokemonId: entry.pokemonId,
-      pokemonName: entry.pokemonName,
-      kos: Number(kosByIndex[index] || 0),
-      deaths: alive ? 0 : 1,
-      alive,
-      brought: true
-    };
-  });
-}
-
-function simulateCurrentBattlePhase() {
-  if (!els.adminBattleSimStatus) return;
-  if (!battleTeamsRevealed()) {
-    els.adminBattleSimStatus.textContent = "Reveal Team Preview before simulating Battle Phase records.";
-    return;
-  }
-  const schedule = currentBattleSchedule();
-  const unrecorded = (schedule.generatedBattles || []).filter((battle) => !battle.battleRecordId);
-  if (!unrecorded.length) {
-    els.adminBattleSimStatus.textContent = "All scheduled battles are already recorded.";
-    return;
-  }
-  const previousBattleRecords = structuredClone(state.battleRecords || []);
-  const previousSchedule = structuredClone(schedule);
-  const previousPendingBattle = structuredClone(state.pendingBattle || {});
-  const teams = currentPhaseTeams();
-  const timestamp = new Date().toISOString();
-  const createdRecords = [];
-  unrecorded.forEach((battle) => {
-    const player1Entries = lockedTeamEntries(battle.player1Id).slice(0, 6);
-    const player2Entries = lockedTeamEntries(battle.player2Id).slice(0, 6);
-    if (!player1Entries.length || !player2Entries.length) return;
-    const player1Wins = Math.random() < 0.5;
-    const winnerEntries = player1Wins ? player1Entries : player2Entries;
-    const loserEntries = player1Wins ? player2Entries : player1Entries;
-    const winnerAlive = Math.max(1, Math.ceil(Math.random() * winnerEntries.length));
-    const loserAlive = 0;
-    const winnerKos = distributeSimulatedKos(winnerEntries, loserEntries.length);
-    const loserKos = distributeSimulatedKos(loserEntries, winnerEntries.length - winnerAlive);
-    const player1Pokemon = player1Wins
-      ? simulatedBattlePokemonEntries(player1Entries, winnerAlive, winnerKos)
-      : simulatedBattlePokemonEntries(player1Entries, loserAlive, loserKos);
-    const player2Pokemon = player1Wins
-      ? simulatedBattlePokemonEntries(player2Entries, loserAlive, loserKos)
-      : simulatedBattlePokemonEntries(player2Entries, winnerAlive, winnerKos);
-    const p1Alive = player1Pokemon.filter((entry) => entry.alive).length;
-    const p2Alive = player2Pokemon.filter((entry) => entry.alive).length;
-    const player1Differential = p1Alive - p2Alive;
-    const player1 = state.players.find((player) => player.id === battle.player1Id);
-    const player2 = state.players.find((player) => player.id === battle.player2Id);
-    const record = {
-      id: `battle-sim-${Date.now()}-${battle.order}-${Math.random().toString(36).slice(2, 7)}`,
-      scheduledBattleId: battle.id,
-      series: state.series,
-      gym: Number(state.gym),
-      battleLabel: `${phaseCode()} - ${player1?.name || "Player 1"} vs ${player2?.name || "Player 2"}`,
-      player1Id: battle.player1Id,
-      player2Id: battle.player2Id,
-      winnerId: player1Wins ? battle.player1Id : battle.player2Id,
-      player1Differential,
-      player2Differential: -player1Differential,
-      player1Roster: teams[battle.player1Id]?.roster || currentRosterSnapshot(battle.player1Id),
-      player2Roster: teams[battle.player2Id]?.roster || currentRosterSnapshot(battle.player2Id),
-      player1Pokemon,
-      player2Pokemon,
-      notes: "Simulated from Admin Tools.",
-      createdAt: timestamp,
-      updatedAt: timestamp,
-      simulated: true
-    };
-    state.battleRecords.unshift(record);
-    battle.status = "Completed";
-    battle.battleRecordId = record.id;
-    createdRecords.push(record);
-  });
-  if (!createdRecords.length) {
-    state.battleRecords = previousBattleRecords;
-    state.battleSchedules[gymResultKey()] = previousSchedule;
-    els.adminBattleSimStatus.textContent = "No battles could be simulated. Check locked team data.";
-    return;
-  }
-  syncScheduleBattleStatuses(schedule);
-  state.pendingBattle = { player1Id: "", player2Id: "", winnerId: "", scheduledBattleId: "" };
-  addLogEntry({
-    action: "admin",
-    category: "admin",
-    player: "Admin Tools",
-    item: `Simulated ${createdRecords.length} Battle Phase record${createdRecords.length === 1 ? "" : "s"} for ${phaseCode()}`,
-    type: "admin-battle-simulation",
-    quantity: createdRecords.length,
-    price: 0,
-    balanceAfter: 0,
-    undoable: true,
-    undone: false,
-    undoData: {
-      actionType: "restoreBattlePhaseSimulation",
-      previousBattleRecords,
-      previousSchedule,
-      previousPendingBattle,
-      series: state.series,
-      gym: Number(state.gym)
-    }
-  });
-  syncPlayerPokemonLists();
-  saveState();
-  render();
-  els.adminBattleSimStatus.textContent = `Simulated ${createdRecords.length} battle${createdRecords.length === 1 ? "" : "s"}.`;
 }
 
 function pokemonTypeBadgeMarkup(types = []) {
@@ -54153,6 +53907,16 @@ function renderBattleRevisionWindowList() {
       ` : ""}
       ${windows.map((window) => {
         const player = state.players.find((entry) => entry.id === window.affectedPlayerId);
+        if (window.delivery === "public-revision") return `
+          <article class="battle-revision-window-card needs-work">
+            <div>
+              <span>Team Revision</span>
+              <strong>${escapeHtml(player?.name || "Player")}</strong>
+              <p>Waiting for this Trainer to finish their private revision.</p>
+              <em>Play resumes when all required revisions are confirmed.</em>
+            </div>
+          </article>
+        `;
         const pokemon = findPokemonRecord(window.affectedPokemonRecordId);
         const validation = validateBattleRevisionWindow(window);
         const isMembership = window.revisionType === BATTLE_REVISION_TYPES.TEAM_PREVIEW_MEMBERSHIP;
@@ -54365,8 +54129,7 @@ function previousGymResult(series = state.series, gym = state.gym) {
 }
 
 function placementSalary(rank, gym = state.gym) {
-  return Number(gymPayoutRules.basePlacementSalary[rank] || 0)
-    + ((Number(gym) - 1) * gymPayoutRules.placementSalaryGymScale);
+  return Number(gymPayoutRules.basePlacementSalary[rank] || 0);
 }
 
 function seriesWinsBeforeGym(playerId, series = state.series, gym = state.gym) {
@@ -54388,9 +54151,11 @@ function currentSeriesWinsThroughGym(playerId, result) {
 function winsBehindMomentum(playerId, result) {
   const wins = state.players.map((player) => ({
     playerId: player.id,
+    points: Number(player.seriesPerformance?.find(entry=>entry.label===result.series)?.sagaPoints || 0)
+      + Number(result.placements?.find(entry=>entry.playerId===player.id)?.sagaPointsAwarded || 0),
     wins: currentSeriesWinsThroughGym(player.id, result)
-  }));
-  const leaderWins = Math.max(...wins.map((entry) => entry.wins));
+  })).sort((a,b)=>b.points-a.points||b.wins-a.wins);
+  const leaderWins = wins[0]?.wins || 0;
   const playerWins = wins.find((entry) => entry.playerId === playerId)?.wins || 0;
   return leaderWins - playerWins >= gymPayoutRules.winsBehindLeaderMomentumThreshold ? 1 : 0;
 }
@@ -54542,28 +54307,13 @@ function resolveGymTie(group, headToHead) {
 function calculateGymResults(series = state.series, gym = state.gym) {
   const records = currentGymBattleRecords(series, gym);
   const progress = gymBattleProgress(records, createBattleSchedule(series, gym));
-  const { stats, headToHead } = buildGymResultStats(records);
-  const sortedGroups = [];
-  const byRecord = new Map();
-  stats.forEach((entry) => {
-    const key = `${entry.wins}-${entry.losses}`;
-    if (!byRecord.has(key)) byRecord.set(key, []);
-    byRecord.get(key).push(entry);
-  });
-  [...byRecord.entries()]
-    .sort((a, b) => {
-      const [aWins, aLosses] = a[0].split("-").map(Number);
-      const [bWins, bLosses] = b[0].split("-").map(Number);
-      return bWins - aWins || aLosses - bLosses;
-    })
-    .forEach(([, group]) => {
-      sortedGroups.push(...(group.length === 1 ? group : resolveGymTie(group, headToHead)));
-    });
+  const { stats } = buildGymResultStats(records);
+  const sortedGroups = window.SagaGymPlacement.rank([...stats.values()],records,{series,gym});
 
   const previous = previousGymResult(series, gym);
   const previousTopTwo = new Set((previous?.placements || []).filter((entry) => entry.rank <= 2).map((entry) => entry.playerId));
-  const placements = sortedGroups.map((entry, index) => {
-    const rank = index + 1;
+  const placements = sortedGroups.map((entry) => {
+    const rank = entry.rank;
     const placementPoints = Number(sagaPointRules.gymPlacementPayout[rank] || 0);
     const topTwoBonus = rank <= 2 && previousTopTwo.has(entry.playerId) ? sagaPointRules.backToBackTopTwoBonus : 0;
     return {
@@ -54625,6 +54375,7 @@ function captureCurrentGymBroughtTeamSnapshot() {
 }
 
 function resolvePostPayoutPurgeMarkers(broughtSnapshot) {
+  if(backendSync.enabled&&!tokenScenarioSandboxActive())return [];
   if (!broughtSnapshot || !controlTokenEffects?.resolvePostPayoutPurge) return [];
   const markers = (state.lingeringStatuses || []).filter((status) => (
     status.status === "active"
@@ -54701,6 +54452,7 @@ function revengeQualifyingCurseRecords(broughtSnapshot) {
 }
 
 function createRevengePostPayoutProcedures(broughtSnapshot) {
+  if(backendSync.enabled&&!tokenScenarioSandboxActive())return [];
   if (!broughtSnapshot || !controlTokenEffects?.resolveRevengePostPayout) return [];
   state.postPayoutProcedures ||= [];
   const qualifying = revengeQualifyingCurseRecords(broughtSnapshot);
@@ -54841,6 +54593,7 @@ function skipRevengePostPayoutProcedure(activityId) {
 }
 
 function resolveRevengePostPayoutProcedureFromForm(form) {
+  if(backendSync.enabled&&!tokenScenarioSandboxActive()){alert('Use Revenge from the Token picker. Legacy post-payout choices cannot resolve online.');return;}
   const activity = liveActivityById(form?.dataset.revengeProcedureForm || "");
   const procedure = revengeProcedureForActivity(activity);
   if (!activity || !procedure || procedure.status !== "awaitingChoice") return false;
@@ -54979,6 +54732,20 @@ function resolveRevengePostPayoutProcedureFromForm(form) {
 }
 
 function renderGymResultsPreview(result = calculateGymResults()) {
+  const vrPlayerId=state.activePlayerId,vrGameId=currentBackendGameId(),vrEpoch=backendSync.saveIdentityEpoch;
+  window.VictoryRoadUI?.render(document.getElementById("victoryRoadPanel"), state, vrPlayerId,backendSync.enabled?{onRead:async()=>{
+    const response=await backendFetch(`/api/games/${encodeURIComponent(vrGameId)}/victory-road?playerId=${encodeURIComponent(vrPlayerId)}`,{deferVersionForRefereeUpdate:true});
+    const info=await response.json();
+    if(vrGameId!==currentBackendGameId()||vrEpoch!==backendSync.saveIdentityEpoch||vrPlayerId!==state.activePlayerId)return null;
+    if(!response.ok)throw Error(info.error||'Unable to read saved rolls.');return info;
+  },onCommand:async(command)=>{
+    const current=()=>vrGameId===currentBackendGameId()&&vrEpoch===backendSync.saveIdentityEpoch&&vrPlayerId===state.activePlayerId;
+    await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
+    const response=await backendFetch(`/api/games/${encodeURIComponent(vrGameId)}/victory-road`,{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify({...command,playerId:vrPlayerId,requestId:command.requestId||crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId})});
+    const payload=await readAuthoritativeTimingResponse(response,{isCurrent:current});if(!current())return;
+    if(payload.duplicate)await loadBackendState({renderAfter:false});else applyAuthoritativeTimingPayload(payload,{renderAfter:false});
+    if(command.command==='reroll-spin'){state.liveRefereeCollapsed=false;renderLiveRefereePanel();}
+  }}:{});
   els.gymBattleProgress.textContent = `${result.progress.recorded}/${result.progress.expected} battles recorded`;
   const finalized = finalizedGymResult();
   const displayResult = finalized || result;
@@ -55008,7 +54775,7 @@ function renderGymResultsPreview(result = calculateGymResults()) {
     </tr>
   `).join("");
   els.gymResultsPreview.innerHTML = `
-    ${finalized ? `<p class="gym-finalized-note">Finalized ${new Date(finalized.finalizedAt).toLocaleString()}</p>` : ""}
+    ${finalized ? `<p class="gym-finalized-note">Finalized ${new Date(finalized.finalizedAt).toLocaleString()}</p>${finalized.paymentId && canHostConfirmRebrand() ? `<button type="button" class="secondary-button" data-undo-gym-payment="${escapeHtml(finalized.paymentId)}">Undo payment for correction</button>` : ''}` : ""}
     <div class="gym-results-table-wrap">
       <table class="gym-results-table">
         <thead>
@@ -55031,7 +54798,10 @@ function renderGymResultsPreview(result = calculateGymResults()) {
     </div>
     ${result.complete ? "" : `<p class="gym-progress-warning">Finalize unlocks after all ${result.progress.expected} unique matchups are recorded.</p>`}
   `;
-  els.finalizeGymResults.disabled = !result.complete;
+  els.finalizeGymResults.disabled = !result.complete || Boolean(finalized);
+  els.gymResultsPreview.querySelector('[data-undo-gym-payment]')?.addEventListener('click',event=>{
+    if(confirm('Reverse this Gym payment so its Battle results can be corrected? Later spending, reward use or revealed outcomes may prevent automatic undo. History will be retained.'))sendGymPaymentCommand({command:'undo',paymentId:event.currentTarget.dataset.undoGymPayment});
+  });
 }
 
 function restoreGymResultUndoData(undoData = {}) {
@@ -55158,11 +54928,8 @@ function applyGymResultToPlayers(result, existingResult = null) {
       breakdown: payoutBreakdowns[player.id]
     });
     if (moneyChange.ledgerEntry?.id) moneyLedgerEntryIds.push(moneyChange.ledgerEntry.id);
-    if (Number(result.gym) >= 9) {
-      player.badgePoints = 0;
-      player.badgePurchasesThisSeries = 0;
-      player.legacyTicketPurchasesThisSeries = 0;
-    } else {
+    // Keep outgoing-Series prices and Badges through the final Shop window.
+    if (Number(result.gym) < 9) {
       player.badgePoints = Math.max(0, Number(player.badgePoints || 0)) + 1;
     }
     nextSagaPoints[player.id] = Number(player.sagaPoints || 0);
@@ -55194,7 +54961,27 @@ function applyGymResultToPlayers(result, existingResult = null) {
   };
 }
 
+let gymPaymentBusy=false, pendingGymPaymentCommand=null;
+async function sendGymPaymentCommand({command='pay',paymentId}={}) {
+  if(gymPaymentBusy)return;
+  gymPaymentBusy=true;
+  const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
+  const current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+  try {
+    await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
+    const gymKey=`${state.series}:G${state.gym}`;
+    if(!pendingGymPaymentCommand||pendingGymPaymentCommand.gameId!==gameId||pendingGymPaymentCommand.userId!==userId||pendingGymPaymentCommand.body.gymKey!==gymKey||pendingGymPaymentCommand.body.command!==command||pendingGymPaymentCommand.body.paymentId!==paymentId) {
+      pendingGymPaymentCommand={gameId,userId,body:{command,paymentId,gymKey,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};
+    }
+    const response=await backendFetch(`/api/games/${encodeURIComponent(gameId)}/gym-payment`,{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(pendingGymPaymentCommand.body)});
+    if(!current())return;
+    if(!response.ok)pendingGymPaymentCommand=null;
+    const payload=await readAuthoritativeTimingResponse(response,{isCurrent:current});pendingGymPaymentCommand=null;
+    if(payload.duplicate)await loadBackendState({renderAfter:true});else applyAuthoritativeTimingPayload(payload);
+  }catch(error){if(current())alert(error.message);}finally{gymPaymentBusy=false;}
+}
 function finalizeGymResults({ skipPendingGuard = false } = {}) {
+  if(backendSync.enabled && !tokenScenarioSandboxActive())return sendGymPaymentCommand();
   if (!skipPendingGuard && !guardPendingEventBeforeAction("Finalize Gym Results", () => finalizeGymResults({ skipPendingGuard: true }))) return;
   if (currentPhase() !== "battle-results") {
     alert("Gym results are finalized during Battle Results Phase.");
@@ -55250,7 +55037,7 @@ function finalizeGymResults({ skipPendingGuard = false } = {}) {
     action: "gym-results",
     category: "series",
     player: "Gym Results",
-    item: `${phaseCode(result.series, result.gym)} finalized: ${result.placements.map((entry) => `${entry.rank}. ${entry.playerName} +${entry.sagaPointsAwarded} SP, ${entry.momentumDecay ? `-${entry.momentumDecay}/` : ""}+${entry.momentumChange} Mom, ${formatMoney(entry.totalGymPayout)} payout`).join("; ")}. ${Number(result.gym) >= 9 ? "Badge Points and trainer-resource purchase scaling reset for next series." : "Each player gained +1 Badge Point."}`,
+    item: `${phaseCode(result.series, result.gym)} finalized: ${result.placements.map((entry) => `${entry.rank}. ${entry.playerName} +${entry.sagaPointsAwarded} SP, ${entry.momentumDecay ? `-${entry.momentumDecay}/` : ""}+${entry.momentumChange} Mom, ${formatMoney(entry.totalGymPayout)} payout`).join("; ")}. ${Number(result.gym) >= 9 ? "Badge Points and purchase scaling remain through final Shopping; they reset when the Series changes." : "Each player gained +1 Badge Point."}`,
     type: "gym-results",
     quantity: result.placements.reduce((total, entry) => total + entry.sagaPointsAwarded, 0),
     price: result.placements.reduce((total, entry) => total + (entry.totalGymPayout || 0), 0),
@@ -55355,6 +55142,17 @@ function saveBattleRecord(event, { skipPendingGuard = false } = {}) {
   const scheduledBattle = schedule.generatedBattles.find((battle) => battle.id === state.pendingBattle.scheduledBattleId
     && battle.player1Id === player1Id
     && battle.player2Id === player2Id);
+  if ([player1Id, player2Id].some(id => (teams[id]?.lockedSlots || []).some(slot => slot.adaptiveLoadout))
+    && (!scheduledBattle || !adaptiveBattleReady(scheduledBattle))) return alert("Choose each Adaptive Loadout before recording this scheduled battle.");
+  if ([player1Id, player2Id].some((id) => currentRangerReserveRegistration(id))) {
+    if (!scheduledBattle || !rangerReserveBattleReady(scheduledBattle)) return alert("Prepare each registered Reserve lineup before recording this scheduled battle.");
+    for (const [id, container] of [[player1Id, els.battleP1Stats], [player2Id, els.battleP2Stats]]) {
+      if (!currentRangerReserveRegistration(id)) continue;
+      const ids = readBattleStatEntries(container).map((entry) => entry.pokemonId);
+      const lineup = rangerReserveLineup(id, scheduledBattle.id);
+      if (ids.length !== 6 || new Set(ids).size !== 6 || ids.some((pokemonId) => !lineup.includes(pokemonId))) return alert("Battle results must use the six Pokémon locked for this battle.");
+    }
+  }
   const differential = calculatedBattleDifferential();
   const existingRecord = scheduledBattle?.battleRecordId
     ? state.battleRecords.find((entry) => entry.id === scheduledBattle.battleRecordId)
@@ -55493,97 +55291,64 @@ function renderLeaderboard() {
 }
 
 function renderPokemonPanel(player) {
-  const ranks = mvpRankMap();
-  const pokemon = pokemonWithDerivedStats()
-    .filter((record) => record.trainerId === player.id && record.status !== "Removed")
-    .sort((a, b) => (ranks.get(a.id) || 9999) - (ranks.get(b.id) || 9999)
-      || calculateMvpScore(b) - calculateMvpScore(a)
-      || new Date(a.addedAt || 0) - new Date(b.addedAt || 0)
-      || a.name.localeCompare(b.name));
-  els.pokemonCount.textContent = `${pokemon.length} owned`;
-  const renderPokemonRow = (record) => {
-      ensurePokemonRecordSprite(record);
-      const rosterStatus = record.status === "Released" || record.rosterType === "Released" ? "Released" : record.rosterType || "Active";
-      const ruleStatus = pokemonGlobalRuleStatus(record);
-      const ruleMarker = ["Banned", "Restricted"].includes(ruleStatus)
-        ? `<span class="pokemon-rule-marker ${ruleStatus.toLowerCase()}">${escapeHtml(ruleStatus)}</span>`
-        : "";
-      const breederMarker = record.breederStatus?.status
-        ? `<span class="pokemon-rule-marker breeder">Daycare</span>`
-        : "";
-      const dragonDenMarker = record.dragonDenStatus?.status
-        ? `<span class="pokemon-rule-marker dragon-den">Dragon's Den</span>`
-        : "";
-      const statusMarkers = pokemonLingeringStatuses(record.id)
-        .map((status) => `<span class="pokemon-rule-marker status-token ${status.isCurse ? "curse" : "control"}">${escapeHtml(statusDisplayLabel(status))}</span>`)
-        .join("");
-      const row = document.createElement("article");
-      row.className = "pokemon-row";
-      row.dataset.pokemonId = record.id;
-      row.tabIndex = 0;
-      row.setAttribute("role", "button");
-      row.setAttribute("aria-label", `${record.name} actions`);
-      const displayBuffs = withCurrentBreederBuffs(record);
-      const sagaTierLabel = pokemonSagaTier(record);
-      row.innerHTML = `
-        <div class="pokemon-main">
-          <div class="pokemon-avatar${pokemonSpriteClassSuffix(record)}">${renderPokemonSpriteContent(record)}</div>
-          <div>
-            <strong>${escapeHtml(record.name)}</strong>
-            <span>${escapeHtml(rosterStatus)}${ruleMarker}${breederMarker}${dragonDenMarker}${statusMarkers}</span>
-            ${sagaTierLabel ? `<span>Tier: ${escapeHtml(formatPokemonBalanceTierLabel(sagaTierLabel))}</span>` : ""}
-            <span>Caught On: ${escapeHtml(pokemonCaughtLabel(record))}</span>
-          </div>
-        </div>
-        <div class="pokemon-effects">
-          <div><strong>Buffs</strong>${renderEffectText(displayBuffs, "No buffs")}</div>
-          <div><strong>Nerfs</strong>${renderEffectText(record.nerfs, "No nerfs")}</div>
-        </div>
-        <div class="pokemon-stat-grid">
-          <span><b>${record.kills}</b>KOs</span>
-          <span><b>${record.deaths}</b>Deaths</span>
-          <span><b>${record.gymsBrought}</b>Brought</span>
-          <span><b>${record.gymsBenched}</b>Benched</span>
-          <span><b>${record.gymsOnRoster}</b>Roster</span>
-          <span><b>${record.battlesWon}</b>Wins</span>
-          <span><b>${record.battlesLost}</b>Losses</span>
-          <span><b>${calculateMvpScore(record).toFixed(1)}</b>MVP</span>
-          <span><b>${ranks.get(record.id) || "--"}</b>Rank</span>
-        </div>
-      `;
-      return row;
+  const overall = derivePokemonStats();
+  const current = derivePokemonStats({ series: state.series });
+  const pokemon = state.pokemonRecords.filter(record => record.trainerId === player.id && record.status !== "Removed" && record.rosterType !== "Removed");
+  const released = record => record.status === "Released" || record.rosterType === "Released";
+  const legacy = pokemon.filter(record => !released(record) && record.rosterType === "Legacy" && !record.rental);
+  const groups = {
+    current: pokemon.filter(record => !released(record) && record.rosterType !== "Legacy"),
+    "battle-box": legacy.filter(record => record.legacyPool === "battle-box"),
+    history: legacy.filter(record => record.legacyPool !== "battle-box"),
+    released: pokemon.filter(released)
   };
-  const renderRosterSection = (key, title, records) => {
-    const collapsed = Boolean(state.pokemonSectionCollapsed?.[key]);
-    const section = document.createElement("section");
-    section.className = `pokemon-roster-section${collapsed ? " collapsed" : ""}`;
-    section.innerHTML = `
-      <button class="roster-section-heading" type="button" data-section="${key}" aria-expanded="${String(!collapsed)}">
-        <span class="section-toggle">${collapsed ? "+" : "-"}</span>
-        <h3>${escapeHtml(title)}</h3>
-        <span>${records.length}</span>
-      </button>
-    `;
-    const list = document.createElement("div");
-    list.className = "pokemon-section-rows";
-    if (!records.length) {
-      list.innerHTML = `<p class="empty-state compact">No ${title.toLowerCase()} recorded.</p>`;
-    } else {
-      list.replaceChildren(...records.map(renderPokemonRow));
+  const mode = window.SagaPlayerSheet.sortMode;
+  for (const [pool, records] of Object.entries(groups)) {
+    if (pool === "released") {
+      records.sort((a,b) => (Date.parse(b.releasedAt) || 0) - (Date.parse(a.releasedAt) || 0));
+      continue;
     }
-    if (!collapsed) section.append(list);
-    return section;
+    records.splice(0, records.length, ...sortPokemonLikePlayerSheet(records, mode));
+  }
+  els.pokemonCount.textContent = `${groups.current.length + legacy.length} owned`;
+  const tile = record => {
+    ensurePokemonRecordSprite(record);
+    const markers = [];
+    const rule = pokemonGlobalRuleStatus(record);
+    if (["Banned", "Restricted"].includes(rule)) markers.push(rule);
+    if (record.breederStatus?.status) markers.push("Daycare");
+    if (record.dragonDenStatus?.status) markers.push("Dragon's Den");
+    if (record.silphCoStatus?.status) markers.push("Silph Co");
+    if (record.rental) markers.push("Rental");
+    if (record.shiny) markers.push("✦ Shiny");
+    if (record.teamLocked) markers.push("Team locked");
+    if (record.reserved) markers.push("Reserved");
+    markers.push(...pokemonLingeringStatuses(record.id).map(statusDisplayLabel));
+    const tier = pokemonSagaTier(record);
+    const row = document.createElement("article");
+    row.className = "pokemon-row";
+    row.dataset.pokemonId = record.id;
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    const activeBuffLabels = withCurrentBreederBuffs(record);
+    row.setAttribute("aria-label", `${record.name}${released(record) ? ", Released" : ""}${markers.length ? ", " + markers.join(", ") : ""}${activeBuffLabels.length ? ", " + activeBuffLabels.join(", ") : ""} — details and actions`);
+    row.title = `${record.name} · Caught on ${pokemonCaughtLabel(record)}${released(record) ? " · Released" : ""}${activeBuffLabels.length ? "\n" + activeBuffLabels.join("\n") : ""}`;
+    row.innerHTML = `<div class="pokemon-main"><div class="pokemon-avatar${pokemonSpriteClassSuffix(record)}">${renderPokemonSpriteContent(record)}</div><div><strong>${escapeHtml(record.name)}</strong>${tier ? `<span>${escapeHtml(formatPokemonBalanceTierLabel(tier))}</span>` : ""}${markers.map(marker => `<span class="pokemon-rule-marker">${escapeHtml(marker)}</span>`).join("")}</div></div>`;
+    return row;
   };
-  const activePokemon = pokemon.filter((record) => record.status !== "Released" && (record.rosterType || "Active") === "Active");
-  const legacyPokemon = pokemon.filter((record) => record.status !== "Released" && record.rosterType === "Legacy");
-  const releasedPokemon = pokemon.filter((record) => record.status === "Released" || record.rosterType === "Released");
-  els.pokemonRows.replaceChildren(
-    renderRosterSection("active", "Active Roster", activePokemon),
-    renderRosterSection("legacy", "Legacy Roster", legacyPokemon),
-    renderRosterSection("released", "Released Pokemon", releasedPokemon)
-  );
+  const empty = {current:"No Pokémon in the current Series.","battle-box":"No Pokémon assigned to the Battle Box.",history:"No inactive Legacy Pokémon.",released:"No released Pokémon recorded."};
+  els.pokemonRows.replaceChildren(...Object.entries(groups).map(([key, records]) => {
+    const section = document.createElement("section");
+    section.dataset.collectionPool = key;
+    section.className = "pokemon-section-rows";
+    if (records.length) section.replaceChildren(...records.map(tile));
+    else section.innerHTML = `<p class="empty-state compact" role="status">${empty[key]}</p>`;
+    return section;
+  }));
+  const order = state.seriesOrder?.length ? state.seriesOrder : seriesNames;
+  const index = order.indexOf(state.series);
+  window.SagaPlayerSheet.update({ ...Object.fromEntries(Object.entries(groups).map(([key, records]) => [key,records.length])), legacy:legacy.length }, index < 0 ? null : 8 + 3 * index);
 }
-
 function renderEffectText(values, emptyText) {
   const list = (values || []).filter(Boolean);
   if (!list.length) return `<span>${escapeHtml(emptyText)}</span>`;
@@ -55606,22 +55371,32 @@ function renderInventoryTable(container, entries, emptyText, player) {
     acc[key] ??= { ...item, count: 0 };
     acc[key].count += 1;
     return acc;
-  }, {});
-  container.replaceChildren(...Object.values(grouped).map((item) => {
+  }, Object.create(null));
+  const sorted = sortInventoryByValue(Object.values(grouped));
+  container.replaceChildren(...sorted.map((item) => {
     const row = document.createElement("div");
     const importedDescription = item.type === "ITEM" ? importedItemReference(item.name)?.description || "" : "";
     row.className = "inventory-table-row";
     if (item.description || importedDescription) row.title = item.description || importedDescription;
     const label = document.createElement("strong");
     const count = document.createElement("span");
-    const visual = renderTokenVisual(item);
+    let visual = renderTokenVisual(item);
+    if (item.type === "TM") {
+      const move = tmShopData.find(entry => entry.id === item.catalogId || slugify(entry.name) === slugify(item.name));
+      visual = renderShopEntryVisual(move || {type:"unknown"}, "tms");
+    }
+    if (!visual && item.type === "ITEM") {
+      const images = shopItemImageCandidates(item, "items");
+      if (images.length) visual = `<span class="collection-item-art"><img src="${escapeHtml(images[0])}" alt="" data-fallback-srcs="${escapeHtml(JSON.stringify(images.slice(1)))}" onerror="handleShopEntryImageError(this)"></span>`;
+    }
     if (visual) {
       row.classList.add("has-visual");
       row.innerHTML = visual;
     }
     label.textContent = displayInventoryTokenName(item.name);
     count.textContent = `${item.count} owned`;
-    row.append(label, count);
+    row.append(label);
+    if (item.type !== "TM" || item.count > 1) row.append(count);
     if (["ITEM", "TOKEN"].includes(item.type) || itemIsTokenLike(item)) {
       const effectType = itemIsTokenLike(item) ? "token" : String(item.type || "").toLowerCase();
       row.classList.add("actionable-row");
@@ -55648,6 +55423,14 @@ function renderInventoryTable(container, entries, emptyText, player) {
         });
       });
     }
+    if (item.type === "TM") {
+      row.tabIndex = 0;
+      row.classList.add("actionable-row");
+      const view = () => alert(`${item.name}\n${item.description || "Owned TM"}`);
+      row.addEventListener("click", view);
+      row.addEventListener("keydown", event => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); view(); } });
+    }
+    if (row.tabIndex === 0) row.setAttribute("role", "button");
     return row;
   }));
 }
@@ -55718,14 +55501,16 @@ function renderActionBuilder() {
 
 function getUsableEffects(player) {
   const tokenEffects = player.inventory
-    .filter((item) => item.type === "TOKEN"
+    .filter((item) => itemIsTokenLike(item)
       && item.tokenType !== "game-corner-wheel"
       && !isKeyItemTicket(item)
       && !/\binsurance\b/i.test(String(item.name || item.id || item.tokenType || "")))
     .map((item) => ({ id: `token:${item.id || item.name}`, type: "token", name: item.name, inventoryItemId: item.id || "" }));
   const perkEffects = (player.perks || [])
+    .filter(() => !controlTokenEffects.playerSystemSuppressed(state, player.id, "perks"))
     .map((perk) => ({ id: `perk:${perk}`, type: "perk", name: perk }));
   const classEffects = (trainerClassAbilities[player.trainerClass] || [])
+    .filter(() => !controlTokenEffects.playerSystemSuppressed(state, player.id, "class"))
     .map((ability) => ({ id: `class:${ability}`, type: "class", name: `${player.trainerClass}: ${ability}` }));
   return [...tokenEffects, ...perkEffects, ...classEffects];
 }
@@ -55888,6 +55673,10 @@ function updateActivationOverlay() {
 }
 
 function applyStatusTokenActivation(player, effect, definition) {
+  if (controlTokenEffects.playerHasEmbargo(state, player?.id)) {
+    alert("Embargo prevents all Token use until Gym End.");
+    return null;
+  }
   const usability = tokenRuntimeUsabilityCheck(tokenEffectMetadataByName(effect?.name || definition?.names?.[0] || ""));
   if (!usability.ok) {
     alert(usability.reason);
@@ -55950,8 +55739,7 @@ function applyStatusTokenActivation(player, effect, definition) {
   if (targetMode === "banned-pokemon" && targetPokemon.some((pokemon) => {
     const status = currentPokemonRuleStatusByName(pokemon.name);
     return !pokemonNameHasActiveStatus(pokemon.name, "ban")
-      && !pokemonNameHasActiveStatus(pokemon.name, "restrict")
-      && !["Banned", "Restricted"].includes(status);
+      && status !== "Banned";
   })) {
     alert("Unban Token can only target Pokemon with an active Ban or Restrict.");
     return;
@@ -56201,6 +55989,8 @@ function applyStatusTokenActivation(player, effect, definition) {
 }
 
 function startTrainerClassWheelActivation(player, effect, definition, targetPlayer) {
+  if(backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive()) { alert('Use the Live Referee to declare Rebrand. Legacy Class wheels require recovery.'); return false; }
+  if (controlTokenEffects.playerHasEmbargo(state, player?.id)) { alert("Embargo prevents all Token use until Gym End."); return false; }
   const rollbackSnapshot = {
     players: structuredClone(state.players || []),
     pokemonRecords: structuredClone(state.pokemonRecords || []),
@@ -56291,6 +56081,10 @@ function startTrainerClassWheelActivation(player, effect, definition, targetPlay
 }
 
 function applyUtilityTokenActivation(player, effect, definition) {
+  if (controlTokenEffects.playerHasEmbargo(state, player?.id)) {
+    alert("Embargo prevents all Token use until Gym End.");
+    return null;
+  }
   const usability = tokenRuntimeUsabilityCheck(tokenEffectMetadataByName(effect?.name || definition?.names?.[0] || ""));
   if (!usability.ok) {
     alert(usability.reason);
@@ -56330,7 +56124,7 @@ function applyUtilityTokenActivation(player, effect, definition) {
     startTrainerClassWheelActivation(player, effect, definition, targetPlayer);
     return;
   }
-  if (["arena-trap", "clear-smog", "steal-pokemon", "remove-from-rivals"].includes(definition.effectType)) {
+  if (["level-candy", "arena-trap", "clear-smog", "steal-pokemon", "remove-from-rivals"].includes(definition.effectType)) {
     const pokemon = targetPokemon[0];
     const metadata = tokenEffectMetadataByName(effect.name);
     resolveTokenUse({
@@ -56533,6 +56327,10 @@ async function applyActivationOverlay() {
     if (!player) return;
     if (!requirePrivatePrepAccess(player, "effect activation")) return;
     const effect = structuredClone(activationDraft.effect);
+    if (["class", "perk"].includes(effect.type) && controlTokenEffects.playerSystemSuppressed(state, player.id, effect.type === "class" ? "class" : "perks")) {
+      alert("Cold Wave suppresses this ability until Gym End.");
+      return;
+    }
     const engineMetadata = tokenEffectMetadataByName(effect.name);
     const usability = tokenRuntimeUsabilityCheck(engineMetadata);
     const tokenActivation = effect.type === "token" || activationDraft.statusDefinitionId || activationDraft.utilityDefinitionId;
@@ -56962,6 +56760,7 @@ function playerInventoryBuckets(player) {
 
 function itemIsTokenLike(item) {
   if (!item || isKeyItemTicket(item)) return false;
+  if (["rare-candy", "common-candy"].includes(slugify(item.name))) return true;
   if (item.type === "TOKEN" || item.tokenType) return true;
   if (item.type) return false;
   return Boolean(utilityTokenDefinitionByName(item.name) || statusTokenDefinitionByName(item.name));
@@ -57035,8 +56834,8 @@ function renderTokenVisual(item, extraClass = "") {
   `;
 }
 
-function renderShopEntryVisual(item) {
-  if (state.activeShop === "tms") {
+function renderShopEntryVisual(item, shop = state.activeShop) {
+  if (shop === "tms") {
     const type = displayTmType(item?.type || "TM");
     const typeClass = `tm-type-${slugify(type || "tm")}`;
     return `
@@ -57143,8 +56942,8 @@ function renderShopChoiceEntryVisual(item, definition) {
   `;
 }
 
-function shopItemImageCandidates(item) {
-  if (!["items", "utility"].includes(state.activeShop) || !item?.name) return [];
+function shopItemImageCandidates(item, shop = state.activeShop) {
+  if (!["items", "utility"].includes(shop) || !item?.name) return [];
   const spriteBase = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/";
   const importedItem = importedItemReference(item.name);
   const spriteMetadata = shopSpriteMetadataForItem(item);
@@ -57333,17 +57132,18 @@ function pokemonIntelSearchText(player, pokemon) {
   ].join(" ");
 }
 
-function sortPokemonLikePlayerSheet(records) {
-  const ranks = mvpRankMap();
-  const rosterOrder = { Active: 0, Legacy: 1, Released: 2 };
-  return [...records].sort((a, b) => {
-    const aStatus = a.status === "Released" || a.rosterType === "Released" ? "Released" : a.rosterType || "Active";
-    const bStatus = b.status === "Released" || b.rosterType === "Released" ? "Released" : b.rosterType || "Active";
-    return (rosterOrder[aStatus] ?? 3) - (rosterOrder[bStatus] ?? 3)
-      || (ranks.get(a.id) || 9999) - (ranks.get(b.id) || 9999)
-      || calculateMvpScore(b) - calculateMvpScore(a)
-      || new Date(a.addedAt || 0) - new Date(b.addedAt || 0)
-      || a.name.localeCompare(b.name);
+function sortPokemonLikePlayerSheet(records, mode = "mvp") {
+  const current = derivePokemonStats({ series: state.series }), overall = derivePokemonStats();
+  const metrics = new Map(records.map(record => {
+    const stats = record.rosterType === "Legacy" ? overall : current;
+    const stat = stats.get(record.id) || emptyPokemonStats(record);
+    return [record.id, { score:calculateMvpScore(stat), tier:v2BattleTierForName(record.name).order, kos:stat.kills }];
+  }));
+  return [...records].sort((a,b) => {
+    const x=metrics.get(a.id), y=metrics.get(b.id);
+    return (mode === "mvp" ? y.score-x.score : 0)
+      || (mode !== "name" ? y.tier-x.tier || y.kos-x.kos : 0)
+      || a.name.localeCompare(b.name) || String(a.id).localeCompare(String(b.id));
   });
 }
 
@@ -57925,11 +57725,44 @@ function normalizeTmShopMoveClassFilters(value, fallback = []) {
   return [...new Set(source.map(String).filter((moveClass) => TM_BROWSE_MOVE_CLASSES.has(moveClass) && moveClass !== "All"))];
 }
 
+function buyDepartmentStoreToken(catalogId) {
+  if (connectedUndoRoom()) return sendDepartmentStoreCommand("token", catalogId);
+  const player = activePlayer();
+  if (!requirePrivatePrepAccess(player, "Department Store")) return;
+  const visit = activeDepartmentStoreVisit(player.id);
+  const offer = visit?.tokenProducts?.find((entry) => entry.catalogId === catalogId);
+  if (!offer || (visit.tokenPurchases || []).some((entry) => entry.catalogId === catalogId)) return;
+  const definition = activeTokenCatalog().find((entry) => entry.id === catalogId);
+  if (!definition) return alert("This Token is no longer in the current catalog.");
+  const pricing = globalThis.rivalSagaActionPhaseBalance.tokenCounterPrice(offer.price);
+  if (Number(player.balance || 0) < pricing.finalPrice) return alert("Insufficient funds for this Token.");
+  const change = applyPlayerMoneyChange(player, -pricing.finalPrice, {
+    direction: "spend", sourceType: "department-store-token", sourceLabel: offer.name,
+    actionVisitId: visit.actionVisitId, departmentStoreVisitId: visit.id, breakdown: pricing
+  });
+  const token = { ...structuredClone(definition), id: createInventoryEntryId(catalogId), catalogId,
+    originalPrice: pricing.listedPrice, purchasePrice: pricing.finalPrice,
+    departmentStoreVisitId: visit.id, sourceActionVisitId: visit.actionVisitId,
+    source: "Department Store Token Counter", acquiredAt: new Date().toISOString() };
+  player.inventory.unshift(token);
+  visit.tokenPurchases ||= [];
+  visit.tokenPurchases.push({ catalogId, inventoryId: token.id, name: token.name, ledgerEntryId: change.ledgerEntry?.id || "", ...pricing });
+  updateDepartmentStoreLog(visit);
+  saveState();
+  render();
+}
+
+function normalizeTmShopPokemonFilterIds(value, fallback = []) {
+  const source = Array.isArray(value) ? value : fallback;
+  return [...new Set(source.map((id) => String(id || "").trim()).filter(Boolean))];
+}
+
 function normalizeTmShopBrowseUiState(value = {}, { allowSavedSelection = true } = {}) {
   const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   const types = normalizeTmShopTypeFilters(source.types, tmTypeOrder.includes(source.type) && source.type !== "All" ? [source.type] : []);
   const moveClasses = normalizeTmShopMoveClassFilters(source.moveClasses, TM_BROWSE_MOVE_CLASSES.has(source.moveClass) && source.moveClass !== "All" ? [source.moveClass] : []);
   const validSavedSelection = allowSavedSelection && source.schemaVersion === TM_SHOP_BROWSE_UI_SCHEMA_VERSION;
+  const pokemonIds = validSavedSelection ? normalizeTmShopPokemonFilterIds(source.pokemonIds) : [];
   const view = validSavedSelection && source.view === "browse" ? "browse" : "landing";
   return {
     schemaVersion: TM_SHOP_BROWSE_UI_SCHEMA_VERSION,
@@ -57940,6 +57773,10 @@ function normalizeTmShopBrowseUiState(value = {}, { allowSavedSelection = true }
     moveClasses,
     type: types[0] || "All",
     moveClass: moveClasses.length === 1 ? moveClasses[0] : "All",
+    pokemonIds,
+    pokemonSearch: validSavedSelection ? String(source.pokemonSearch || "").trim() : "",
+    pokemonPickerOpen: Boolean(source.pokemonPickerOpen),
+    pokemonRosterPage: Math.max(0, Number.parseInt(source.pokemonRosterPage, 10) || 0),
     canAfford: Boolean(source.canAfford),
     expanded: Boolean(source.expanded)
   };
@@ -57971,7 +57808,11 @@ function tmShopBrowseScope(player = activePlayer()) {
 function tmShopBrowseState(player = activePlayer()) {
   const { gameId, playerId } = tmShopBrowseScope(player);
   const prefs = readTmShopBrowsePrefs();
-  return normalizeTmShopBrowseUiState(prefs?.[gameId]?.[playerId]);
+  const normalized = normalizeTmShopBrowseUiState(prefs?.[gameId]?.[playerId]);
+  const rosterIds = new Set(tmShopActiveRosterPokemon(player).map((pokemon) => pokemon.id));
+  normalized.pokemonIds = normalized.pokemonIds.filter((id) => rosterIds.has(id));
+  if (!rosterIds.size) normalized.pokemonSearch = "";
+  return normalized;
 }
 
 function setTmShopBrowseState(patch = {}, player = activePlayer()) {
@@ -57992,6 +57833,9 @@ function setTmShopBrowseState(patch = {}, player = activePlayer()) {
     ...tmShopBrowseState(player),
     ...normalizedPatch
   }, { allowSavedSelection: true });
+  const rosterIds = new Set(tmShopActiveRosterPokemon(player).map((pokemon) => pokemon.id));
+  preferences[gameId][playerId].pokemonIds = preferences[gameId][playerId].pokemonIds.filter((id) => rosterIds.has(id));
+  if (!rosterIds.size) preferences[gameId][playerId].pokemonSearch = "";
   writeTmShopBrowsePrefs(preferences);
 }
 
@@ -58072,6 +57916,60 @@ function tmShopEntryIsAffordable(item, player = activePlayer()) {
   return !item?.cannotPurchase && discountedShopPrice(item, "tms", player) <= Number(player?.balance || 0);
 }
 
+function tmShopActiveRosterPokemon(player = activePlayer()) {
+  return activeRosterForPlayer(player?.id || "")
+    .slice()
+    .sort((a, b) => pokemonCommittedSpecies(a).localeCompare(pokemonCommittedSpecies(b)) || String(a.id || "").localeCompare(String(b.id || "")));
+}
+
+function tmShopSelectedPokemon(filters = tmShopBrowseState(), player = activePlayer()) {
+  const selectedIds = new Set(normalizeTmShopPokemonFilterIds(filters.pokemonIds));
+  if (!selectedIds.size) return [];
+  return tmShopActiveRosterPokemon(player).filter((pokemon) => selectedIds.has(pokemon.id));
+}
+
+function tmShopPokemonDisplayLabel(pokemon = {}, roster = []) {
+  const name = pokemonCommittedSpecies(pokemon) || pokemon.name || "Pokemon";
+  const duplicates = roster.filter((entry) => teambuilderDataKey(pokemonCommittedSpecies(entry) || entry.name) === teambuilderDataKey(name));
+  if (duplicates.length <= 1) return name;
+  const duplicateIndex = duplicates.findIndex((entry) => entry.id === pokemon.id);
+  return `${name} · Copy ${duplicateIndex + 1}`;
+}
+
+function tmShopMoveKeySetForPokemon(pokemon = {}) {
+  const species = teambuilderPokemonData(pokemonCommittedSpecies(pokemon) || pokemon.name);
+  const detailedMoves = Array.isArray(species?.tmMoveDetails) && species.tmMoveDetails.length
+    ? species.tmMoveDetails
+    : (species?.tmMoves || []).map((name) => ({ name }));
+  return new Set(detailedMoves
+    .map((move) => teambuilderCanonicalMoveKey(move.name || move.move))
+    .filter(Boolean));
+}
+
+function tmShopPokemonCompatibilityMatches(item = {}, selectedPokemon = []) {
+  if (!selectedPokemon.length) return [];
+  const key = teambuilderCanonicalMoveKey(item.name);
+  if (!key) return [];
+  return selectedPokemon.filter((pokemon) => tmShopMoveKeySetForPokemon(pokemon).has(key));
+}
+
+function tmShopEntryMatchesPokemonFilters(item = {}, filters = tmShopBrowseState(), player = activePlayer()) {
+  const selectedPokemon = tmShopSelectedPokemon(filters, player);
+  if (!selectedPokemon.length) return true;
+  return tmShopPokemonCompatibilityMatches(item, selectedPokemon).length === selectedPokemon.length;
+}
+
+function tmShopCompatibilityCue(item = {}, filters = tmShopBrowseState(), player = activePlayer()) {
+  const selectedPokemon = tmShopSelectedPokemon(filters, player);
+  if (!selectedPokemon.length) return "";
+  const matches = tmShopPokemonCompatibilityMatches(item, selectedPokemon);
+  if (matches.length !== selectedPokemon.length) return "";
+  if (selectedPokemon.length === 1) {
+    return `\u2713 ${tmShopPokemonDisplayLabel(matches[0], selectedPokemon)}`;
+  }
+  return `\u2713 All ${selectedPokemon.length}`;
+}
+
 function tmShopEntryMatchesAdvancedFilters(item, filters = tmShopBrowseState(), player = activePlayer()) {
   const move = shopTmMoveData(item);
   const type = move.type && move.type !== "Unknown" ? move.type : item.type;
@@ -58081,6 +57979,7 @@ function tmShopEntryMatchesAdvancedFilters(item, filters = tmShopBrowseState(), 
   if (selectedTypes.length && !selectedTypes.includes(type)) return false;
   if (selectedClasses.length && !selectedClasses.includes(moveClass)) return false;
   if (filters.canAfford && !tmShopEntryIsAffordable(item, player)) return false;
+  if (!tmShopEntryMatchesPokemonFilters(item, filters, player)) return false;
   return true;
 }
 
@@ -58097,12 +57996,15 @@ function tmShopShelfCounts(folderId = "all") {
   }, {});
 }
 
-function tmShopActiveFilterChips(filters = tmShopBrowseState()) {
+function tmShopActiveFilterChips(filters = tmShopBrowseState(), player = activePlayer()) {
   const chips = [];
   const selectedTypes = normalizeTmShopTypeFilters(filters.types, filters.type && filters.type !== "All" ? [filters.type] : []);
   const selectedClasses = normalizeTmShopMoveClassFilters(filters.moveClasses, filters.moveClass && filters.moveClass !== "All" ? [filters.moveClass] : []);
+  const roster = tmShopActiveRosterPokemon(player);
+  const selectedPokemon = tmShopSelectedPokemon(filters, player);
   selectedTypes.forEach((type) => chips.push({ type: "type", value: type, label: displayTmType(type) }));
   selectedClasses.forEach((moveClass) => chips.push({ type: "moveClass", value: moveClass, label: moveClass }));
+  selectedPokemon.forEach((pokemon) => chips.push({ type: "pokemon", value: pokemon.id, label: tmShopPokemonDisplayLabel(pokemon, roster) }));
   if (filters.canAfford) chips.push({ type: "canAfford", label: "Can Afford" });
   return chips;
 }
@@ -58118,8 +58020,8 @@ function tmShopVisibleEntries(player = activePlayer(), search = "") {
     .filter((item) => tmShopEntryMatchesAdvancedFilters(item, filters, player));
 }
 
-function renderTmShopDamageQuickFilters(filters = tmShopBrowseState()) {
-  const showQuickFilters = filters.view === "browse" && filters.folder === "damage";
+function renderTmShopDamageQuickFilters(filters = tmShopBrowseState(), { visible = true } = {}) {
+  const showQuickFilters = state.activeShop === "tms" && visible;
   els.tmDamageQuickFilters?.classList.toggle("hidden", !showQuickFilters);
   if (!showQuickFilters) {
     els.tmDamageTypeRail?.replaceChildren();
@@ -58138,11 +58040,18 @@ function renderTmShopDamageQuickFilters(filters = tmShopBrowseState()) {
     const typeButtons = TM_DAMAGE_QUICK_TYPES.map((type) => {
       const button = document.createElement("button");
       const active = selectedTypes.has(type);
+      const label = displayTmType(type);
+      const icon = document.createElement("img");
+      icon.src = `assets/shop/tera-types/${slugify(type)}.png`;
+      icon.alt = "";
+      icon.setAttribute("aria-hidden", "true");
       button.type = "button";
       button.dataset.tmDamageType = type;
       button.className = `tm-type-filter-chip tm-type-${slugify(type)}${active ? " active" : ""}`;
       button.setAttribute("aria-pressed", active ? "true" : "false");
-      button.textContent = displayTmType(type);
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.appendChild(icon);
       return button;
     });
     els.tmDamageTypeRail.replaceChildren(allTypes, ...typeButtons);
@@ -58161,27 +58070,156 @@ function renderTmShopDamageQuickFilters(filters = tmShopBrowseState()) {
   }
 }
 
+function tmShopInlineRosterPageSize() {
+  if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 620px)")?.matches) return 6;
+  if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 900px)")?.matches) return 10;
+  return 12;
+}
+
+function tmShopClampedRosterPage(page = 0, pageCount = 1) {
+  const normalizedPage = Math.max(0, Number.parseInt(page, 10) || 0);
+  return Math.min(normalizedPage, Math.max(0, pageCount - 1));
+}
+
+function createTmShopPokemonMiniCard(pokemon = {}, roster = [], selectedIds = new Set(), { inline = false } = {}) {
+  const active = selectedIds.has(pokemon.id);
+  const label = tmShopPokemonDisplayLabel(pokemon, roster);
+  const reference = inline ? {} : teambuilderPokemonData(pokemonCommittedSpecies(pokemon) || pokemon.name) || {};
+  const types = inline ? [] : reference.types || pokemon.types || [];
+  const option = document.createElement("button");
+  option.type = "button";
+  option.className = `tm-pokemon-filter-option tm-pokemon-mini-roster-card${inline ? " inline" : ""}${active ? " active" : ""}`;
+  if (inline) {
+    option.dataset.tmPokemonInlineOption = pokemon.id;
+  } else {
+    option.dataset.tmPokemonFilterOption = pokemon.id;
+  }
+  option.setAttribute("role", "option");
+  option.setAttribute("aria-selected", String(active));
+  option.setAttribute("aria-label", `${active ? "Remove" : "Add"} ${label} ${active ? "from" : "to"} TM compatibility filter`);
+  option.title = label;
+  option.innerHTML = `
+    <span class="tm-pokemon-filter-option-sprite${pokemonSpriteClassSuffix(pokemon)}" aria-hidden="true">${renderPokemonSpriteContent(pokemon, { alt: "" })}</span>
+    <span class="tm-pokemon-filter-option-copy">
+      <strong>${escapeHtml(label)}</strong>
+      ${inline ? "" : pokemonTypeBadgeMarkup(types)}
+    </span>
+    <span class="tm-pokemon-picker-check" aria-hidden="true">${active ? "\u2713" : ""}</span>
+  `;
+  return option;
+}
+
+function renderTmShopPokemonFilter(player = activePlayer(), filters = tmShopBrowseState(player)) {
+  const roster = tmShopActiveRosterPokemon(player);
+  const selectedIds = new Set(normalizeTmShopPokemonFilterIds(filters.pokemonIds));
+  const query = String(filters.pokemonSearch || "").trim().toLowerCase();
+  const available = query
+    ? roster.filter((pokemon) => tmShopPokemonDisplayLabel(pokemon, roster).toLowerCase().includes(query))
+    : roster;
+  const selectedPokemon = roster.filter((pokemon) => selectedIds.has(pokemon.id));
+  els.tmPokemonFilterGroup?.classList.toggle("empty", !roster.length);
+  els.tmPokemonFilterGroup?.setAttribute("aria-disabled", roster.length ? "false" : "true");
+  const pickerOpen = Boolean(roster.length && filters.pokemonPickerOpen);
+  els.tmPokemonFilterPicker?.classList.toggle("hidden", !pickerOpen);
+  els.tmPokemonFilterEmpty?.classList.toggle("hidden", Boolean(roster.length));
+  if (els.tmPokemonPickerToggle) {
+    const showPickerToggle = Boolean(roster.length > tmShopInlineRosterPageSize() || pickerOpen || filters.pokemonSearch);
+    els.tmPokemonPickerToggle.disabled = !roster.length;
+    els.tmPokemonPickerToggle.setAttribute("aria-expanded", pickerOpen ? "true" : "false");
+    els.tmPokemonPickerToggle.classList.toggle("hidden", !showPickerToggle);
+    els.tmPokemonPickerToggle.textContent = "Find";
+  }
+  if (els.tmPokemonFilterSearch) {
+    els.tmPokemonFilterSearch.disabled = !roster.length;
+    els.tmPokemonFilterSearch.value = roster.length ? filters.pokemonSearch || "" : "";
+  }
+  if (els.tmPokemonInlineRoster) {
+    const pageSize = tmShopInlineRosterPageSize();
+    const pageCount = Math.max(1, Math.ceil(roster.length / pageSize));
+    const page = tmShopClampedRosterPage(filters.pokemonRosterPage, pageCount);
+    const pageStart = page * pageSize;
+    const pageRoster = roster.slice(pageStart, pageStart + pageSize);
+    els.tmPokemonInlineRoster.replaceChildren(...pageRoster.map((pokemon) => createTmShopPokemonMiniCard(pokemon, roster, selectedIds, { inline: true })));
+    els.tmPokemonInlineRoster.dataset.pageSize = String(pageSize);
+    els.tmPokemonInlineRoster.dataset.page = String(page);
+    els.tmPokemonInlineRoster.dataset.pageCount = String(pageCount);
+    els.tmPokemonInlineRoster.classList.toggle("hidden", !roster.length);
+    els.tmPokemonInlinePager?.classList.toggle("hidden", roster.length <= pageSize);
+    if (els.tmPokemonInlinePageStatus) {
+      const end = Math.min(roster.length, pageStart + pageRoster.length);
+      els.tmPokemonInlinePageStatus.textContent = roster.length > pageSize
+        ? `${pageStart + 1}-${end} of ${roster.length}`
+        : "";
+    }
+    if (els.tmPokemonInlinePrev) {
+      els.tmPokemonInlinePrev.disabled = page <= 0;
+      els.tmPokemonInlinePrev.dataset.tmPokemonRosterPage = String(page - 1);
+    }
+    if (els.tmPokemonInlineNext) {
+      els.tmPokemonInlineNext.disabled = page >= pageCount - 1;
+      els.tmPokemonInlineNext.dataset.tmPokemonRosterPage = String(page + 1);
+    }
+  } else {
+    els.tmPokemonInlinePager?.classList.add("hidden");
+  }
+  if (els.tmPokemonFilterChips) {
+    els.tmPokemonFilterChips.replaceChildren();
+    els.tmPokemonFilterChips.classList.add("hidden");
+  }
+  if (els.tmPokemonFilterOptions) {
+    const options = pickerOpen ? available.map((pokemon) => {
+      return createTmShopPokemonMiniCard(pokemon, roster, selectedIds);
+    }) : [];
+    if (!pickerOpen) {
+      els.tmPokemonFilterOptions.replaceChildren();
+    } else if (!options.length && query) {
+      const empty = document.createElement("p");
+      empty.className = "tm-pokemon-filter-empty inline";
+      empty.textContent = "No active roster match.";
+      els.tmPokemonFilterOptions.replaceChildren(empty);
+    } else {
+      els.tmPokemonFilterOptions.replaceChildren(...options);
+    }
+  }
+  if (els.tmPokemonFilterClear) {
+    els.tmPokemonFilterClear.classList.toggle("hidden", !selectedPokemon.length);
+    els.tmPokemonFilterClear.disabled = !selectedPokemon.length;
+  }
+  if (els.tmPokemonPickerDone) els.tmPokemonPickerDone.disabled = !roster.length;
+}
+
 function renderTmShopBrowseControls(player = activePlayer(), { search = "" } = {}) {
   const tmMode = state.activeShop === "tms";
   const filters = tmShopBrowseState(player);
   const browsing = tmMode && filters.view === "browse" && !search;
+  const hasRefineFilters = normalizeTmShopTypeFilters(filters.types).length
+    || normalizeTmShopMoveClassFilters(filters.moveClasses).length
+    || normalizeTmShopPokemonFilterIds(filters.pokemonIds).length
+    || filters.canAfford;
+  const showRefineBand = tmMode && (browsing || Boolean(search) || hasRefineFilters);
+  els.tmBrowseControlDeck?.classList.toggle("tm-browse-control-deck-active", tmMode);
   els.tmBrowseControls?.classList.toggle("hidden", !browsing);
   els.tmShopFiltersToggle?.classList.toggle("hidden", !tmMode);
   els.tmShopFiltersToggle?.setAttribute("aria-expanded", tmMode && filters.expanded ? "true" : "false");
+  els.tmBrowseRefineBand?.classList.toggle("hidden", !showRefineBand);
   els.tmMoveFilters?.classList.toggle("hidden", !tmMode || !filters.expanded);
   if (!tmMode) {
     els.tmDamageQuickFilters?.classList.add("hidden");
+    els.tmPokemonFilterGroup?.classList.add("hidden");
+    els.tmBrowseRefineBand?.classList.add("hidden");
     return;
   }
+  els.tmPokemonFilterGroup?.classList.remove("hidden");
   if (!browsing) {
     els.tmBrowseFolderRail?.replaceChildren();
     els.tmBrowseShelfRail?.replaceChildren();
-    els.tmDamageQuickFilters?.classList.add("hidden");
   }
   if (!browsing) {
     if (els.tmTypeFilter) els.tmTypeFilter.value = filters.types.length === 1 ? filters.types[0] : "All";
     if (els.tmDamageClassFilter) els.tmDamageClassFilter.value = filters.moveClasses.length === 1 ? filters.moveClasses[0] : "All";
     if (els.tmCanAffordFilter) els.tmCanAffordFilter.checked = filters.canAfford;
+    renderTmShopDamageQuickFilters(filters, { visible: showRefineBand });
+    renderTmShopPokemonFilter(player, filters);
     return;
   }
 
@@ -58212,23 +58250,29 @@ function renderTmShopBrowseControls(player = activePlayer(), { search = "" } = {
       return button;
     }));
   }
-  renderTmShopDamageQuickFilters(filters);
+  renderTmShopDamageQuickFilters(filters, { visible: showRefineBand });
   if (els.tmTypeFilter) els.tmTypeFilter.value = filters.types.length === 1 ? filters.types[0] : "All";
   if (els.tmDamageClassFilter) els.tmDamageClassFilter.value = filters.moveClasses.length === 1 ? filters.moveClasses[0] : "All";
   if (els.tmCanAffordFilter) els.tmCanAffordFilter.checked = filters.canAfford;
+  renderTmShopPokemonFilter(player, filters);
 }
 
-function renderTmShopAppliedFilters(count, player = activePlayer()) {
+function renderTmShopAppliedFilters(count, player = activePlayer(), { search = "" } = {}) {
   if (!els.itemShopAppliedFilters) return;
   const tmMode = state.activeShop === "tms";
-  const chips = tmMode ? tmShopActiveFilterChips(tmShopBrowseState(player)) : [];
-  els.itemShopAppliedFilters.classList.toggle("hidden", !tmMode || !chips.length);
-  if (!tmMode || !chips.length) {
+  const chips = tmMode ? tmShopActiveFilterChips(tmShopBrowseState(player), player) : [];
+  const filters = tmShopBrowseState(player);
+  const browsing = filters.view === "browse" || Boolean(search);
+  els.itemShopAppliedFilters.classList.toggle("hidden", !tmMode || !browsing);
+  if (!tmMode || !browsing) {
     els.itemShopAppliedFilters.replaceChildren();
     return;
   }
+  const heading = search ? "Search Results" : `${tmBrowseFolderLabel(filters.folder)} · ${tmBrowseShelfLabel(filters.shelf)}`;
   const summary = document.createElement("strong");
-  summary.textContent = `${count} TM${count === 1 ? "" : "s"}`;
+  summary.textContent = heading;
+  const countText = document.createElement("span");
+  countText.textContent = `${count} shown · ${tmShopAllEntries().length} total TMs`;
   const chipButtons = chips.map((chip) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -58237,14 +58281,25 @@ function renderTmShopAppliedFilters(count, player = activePlayer()) {
     button.textContent = `${chip.label} x`;
     return button;
   });
-  els.itemShopAppliedFilters.replaceChildren(summary, ...chipButtons);
-  const clear = document.createElement("button");
-  clear.type = "button";
-  clear.className = "clear-all";
-  clear.dataset.tmShopClearFilters = "true";
-  clear.textContent = "Clear";
-  els.itemShopAppliedFilters.append(clear);
+  els.itemShopAppliedFilters.replaceChildren(summary, countText, ...chipButtons);
+  if (chips.length) {
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "clear-all";
+    clear.dataset.tmShopClearFilters = "true";
+    clear.textContent = "Clear All";
+    els.itemShopAppliedFilters.append(clear);
+  }
 }
+
+const RosterPokemonPicker = Object.freeze({
+  render: renderTmShopPokemonFilter
+});
+
+const TmBrowseControlDeck = Object.freeze({
+  render: renderTmShopBrowseControls,
+  renderResultSummary: renderTmShopAppliedFilters
+});
 
 function itemShopPresentationCardsForCurrentFolder(player = activePlayer()) {
   const folder = itemShopCurrentFolder();
@@ -58499,6 +58554,7 @@ function updateShopTooltipSides() {
 }
 
 function renderShop(player) {
+  renderSeriesCarryover(player);
   if (!shops[state.activeShop]) state.activeShop = "items";
   const access = privatePrepAccessForPlayer(player, "shop");
   els.shopView?.classList.toggle("private-prep-locked", !access.allowed);
@@ -58555,7 +58611,7 @@ function renderShop(player) {
   els.itemShopTagFilterGroup?.classList.toggle("hidden", !itemMode);
   els.itemShopAffordFilterGroup?.classList.toggle("hidden", !itemMode);
   renderItemShopFilterControls();
-  renderTmShopBrowseControls(player, { search });
+  TmBrowseControlDeck.render(player, { search });
   syncShopSortControl();
 
   if (itemMode) {
@@ -58592,14 +58648,14 @@ function renderShop(player) {
     if (!search && filters.view !== "browse") {
       const landingCount = tmShopAllEntries().filter((item) => tmShopEntryMatchesAdvancedFilters(item, filters, player)).length;
       renderTokenShopChrome(player, landingCount);
-      renderTmShopAppliedFilters(landingCount, player);
+      TmBrowseControlDeck.renderResultSummary(landingCount, player, { search });
       els.shopGrid.replaceChildren(createTmShopLandingSection());
       requestAnimationFrame(updateShopTooltipSides);
       return;
     }
     const entries = tmShopVisibleEntries(player, search);
     renderTokenShopChrome(player, entries.length);
-    renderTmShopAppliedFilters(entries.length, player);
+    TmBrowseControlDeck.renderResultSummary(entries.length, player, { search });
     if (entries.length === 0) {
       els.shopGrid.innerHTML = `<p class="empty-state">No TMs match these filters.</p>`;
       return;
@@ -58845,12 +58901,13 @@ function createTmShopCard(item, player, { showContext = false, folderId = "all" 
   const context = showContext
     ? tmBrowsePlacementContext(item, { compact: true })
     : "";
+  const compatibilityCue = tmShopCompatibilityCue(item, tmShopBrowseState(player), player);
   const priceLabel = item.cannotPurchase
     ? "Unavailable"
     : item.dynamicPrice || item.price > 0
       ? `${formatMoney(currentPrice)}${discount ? ` <small>${discount}% off</small>` : ""}`
       : "Reward";
-  row.className = "shop-row shop-card tm-shop-card";
+  row.className = `shop-row shop-card tm-shop-card tm-type-${slugify(type)}`;
   row.dataset.tmName = item.name;
   row.dataset.tmType = type;
   row.dataset.tmClass = moveClass;
@@ -58877,6 +58934,7 @@ function createTmShopCard(item, player, { showContext = false, folderId = "all" 
         <span class="tm-card-type tm-type-${escapeHtml(slugify(type))}">${escapeHtml(type.toUpperCase())}</span>
         <span aria-hidden="true">·</span>
         <span>${escapeHtml(moveClass.toUpperCase())}</span>
+        ${compatibilityCue ? `<span class="tm-card-compatibility">${escapeHtml(compatibilityCue)}</span>` : ""}
       </div>
       <div class="tm-card-stat-strip">
         <span><b>POW</b> <em>${escapeHtml(power)}</em></span>
@@ -58920,20 +58978,9 @@ function createTmShopCard(item, player, { showContext = false, folderId = "all" 
 function createTmShopResultSection(entries, player, { search = "" } = {}) {
   const filters = tmShopBrowseState(player);
   const section = document.createElement("section");
-  const heading = search ? "Search Results" : `${tmBrowseFolderLabel(filters.folder)} · ${tmBrowseShelfLabel(filters.shelf)}`;
-  const description = search
-    ? "Matching TMs across all folders and shelves."
-    : "Browse TMs by purpose and shelf prominence.";
   section.className = "shop-tier-section tm-shop-results-section";
-  section.innerHTML = `
-    <div class="shop-tier-header tm-shop-results-header">
-      <div>
-        <p class="eyebrow">${escapeHtml(heading)}</p>
-        <h3>${entries.length} shown · ${tmShopAllEntries().length} total TMs</h3>
-        <span>${escapeHtml(description)}</span>
-      </div>
-    </div>
-  `;
+  section.dataset.tmResultHeading = search ? "Search Results" : `${tmBrowseFolderLabel(filters.folder)} · ${tmBrowseShelfLabel(filters.shelf)}`;
+  section.dataset.tmResultCount = String(entries.length);
   const grid = document.createElement("div");
   grid.className = "tm-shop-grid";
   grid.role = "list";
@@ -59057,7 +59104,7 @@ function createShopChoicePanel(item, player, definition) {
     buyButton.type = "button";
     buyButton.className = "ghost-button mini-button";
     buyButton.textContent = "Buy";
-    buyButton.disabled = !unlocked || item.cannotPurchase || price > Number(player.balance || 0);
+    buyButton.disabled = !unlocked || item.cannotPurchase || price > Number(player.balance || 0) + legendaryShopCredit(player);
     buyButton.addEventListener("click", () => buyItem(choiceItem, 1));
     row.append(addButton, buyButton);
     list.append(row);
@@ -59817,7 +59864,8 @@ function renderCart() {
     return;
   }
   const total = cartTotal();
-  const remaining = (player.balance ?? 0) - total;
+  const shopCredit = Math.min(total, legendaryShopCredit(player));
+  const remaining = (player.balance ?? 0) - total + shopCredit;
   const timingLocked = !cart.items.every((entry) => canPurchaseFromShopNow(player, entry.shopType, entry));
   els.cartPlayer.textContent = `Cart for ${player.name}`;
   els.cartItems.replaceChildren(...cart.items.map((entry) => {
@@ -59862,6 +59910,7 @@ function renderCart() {
   els.cartSummary.innerHTML = `
     <div><span>Total</span><strong>${formatMoney(total)}</strong></div>
     <div><span>${player.name} balance</span><strong>${formatMoney(player.balance)}</strong></div>
+    ${shopCredit ? `<div><span>Legendary Hunt Shop Credit</span><strong>−${formatMoney(shopCredit)}</strong></div>` : ""}
     <div><span>After purchase</span><strong>${formatMoney(remaining)}</strong></div>
   `;
   els.cartWarning.textContent = timingLocked
@@ -59877,7 +59926,12 @@ function clearCart() {
   render();
 }
 
-function finalizeCartPurchase() {
+async function finalizeCartPurchase() {
+  if (connectedUndoRoom()) {
+    const cart=currentCart();if(!cart.items.length)return;
+    if(await sendShopCommand('checkout',cartPlayer().id,{expectedTotal:cartTotal(),lines:cart.items.map(({id,shopType,quantity})=>({id,shopType,quantity}))}))clearCart();
+    return;
+  }
   // Purchase Finalized is the cart commit point: draft cart rows become money
   // changes, inventory additions, and log entries only after this confirmation.
   const cart = currentCart();
@@ -59889,7 +59943,7 @@ function finalizeCartPurchase() {
     return;
   }
   const total = cartTotal();
-  if (total > player.balance) {
+  if (total > player.balance + legendaryShopCredit(player)) {
     els.cartWarning.textContent = "Insufficient funds. Purchase was not finalized.";
     return;
   }
@@ -59899,12 +59953,13 @@ function finalizeCartPurchase() {
   const previousMoneyLedger = structuredClone(state.moneyLedger || []);
   const previousLegacyTicketPurchasesThisSeries = Number(player.legacyTicketPurchasesThisSeries || 0);
   const purchasedLines = structuredClone(cart.items);
-  const moneyChange = applyPlayerMoneyChange(player, -total, {
+  const usedShopCredit = spendLegendaryShopCredit(player, total);
+  const moneyChange = applyPlayerMoneyChange(player, -(total - usedShopCredit), {
     direction: "spend",
     sourceType: "shop-purchase",
     sourceLabel: `Cart purchase (${cart.items.length} entr${cart.items.length === 1 ? "y" : "ies"})`,
     note: cart.items.map((entry) => `${entry.quantity}x ${entry.name}${entry.discountPercent ? ` (${entry.discountPercent}% off)` : ""}`).join(", "),
-    breakdown: { purchaseId, lines: purchasedLines, total }
+    breakdown: { purchaseId, lines: purchasedLines, total, shopCredit: usedShopCredit }
   });
   cart.items.forEach((entry) => {
     for (let count = 0; count < entry.quantity; count += 1) {
@@ -59959,6 +60014,7 @@ function finalizeCartPurchase() {
 }
 
 function buyItem(item, quantity = 1) {
+  if (connectedUndoRoom() && item.shopAction !== 'badge-point') return sendShopCommand('checkout',activePlayer().id,{expectedTotal:discountedShopPrice(item,state.activeShop,activePlayer())*quantity,lines:[{id:item.id,shopType:state.activeShop,quantity}]});
   if (item.shopAction === "badge-point") {
     purchaseBadgePoint(activePlayer().id);
     return;
@@ -59973,7 +60029,7 @@ function buyItem(item, quantity = 1) {
   const price = discountedShopPrice(item, shopType, player);
   const discountPercent = actionShopDiscountPercent(player, shopType);
   const total = price * quantity;
-  if (!itemIsUnlocked(item, player) || total > player.balance) return;
+  if (!itemIsUnlocked(item, player) || total > player.balance + legendaryShopCredit(player)) return;
   const purchaseId = `purchase-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const previousBalance = Number(player.balance || 0);
   const previousInventory = structuredClone(player.inventory || []);
@@ -59994,12 +60050,13 @@ function buyItem(item, quantity = 1) {
     quantity
   }];
 
-  const moneyChange = applyPlayerMoneyChange(player, -total, {
+  const usedShopCredit = spendLegendaryShopCredit(player, total);
+  const moneyChange = applyPlayerMoneyChange(player, -(total - usedShopCredit), {
     direction: "spend",
     sourceType: "shop-purchase",
     sourceLabel: `${quantity}x ${item.name}`,
     note: `${shopType}${discountPercent ? ` - ${discountPercent}% off` : ""}`,
-    breakdown: { purchaseId, lines: purchasedLines, total }
+    breakdown: { purchaseId, lines: purchasedLines, total, shopCredit: usedShopCredit }
   });
   for (let count = 0; count < quantity; count += 1) {
     player.inventory.unshift({
@@ -60110,7 +60167,7 @@ function describeLogEntry(entry) {
   if (entry.action === "upgrade") return `${entry.player}: ${entry.item}`;
   if (entry.action === "purchase" && entry.type === "cart") return `${entry.player}: ${entry.item}`;
   if (entry.action === "momentum" || entry.action === "class" || entry.action === "effect" || entry.action === "battle" || entry.action === "pokemon" || entry.action === "phase" || entry.action === "admin") return `${entry.player}: ${entry.item}`;
-  if (entry.action === "undo") return entry.item;
+  if (entry.action === "undo" || entry.action === "undo-review") return entry.item;
   if (["add", "use", "trade"].includes(entry.action)) return `${entry.player}: ${entry.action} ${entry.item}`;
   const quantity = entry.quantity > 1 ? `${entry.quantity}x ` : "";
   return `${entry.player} bought ${quantity}${entry.item}`;
@@ -60315,12 +60372,94 @@ function newerCommittedTokenEffectLog(entry) {
     .sort((a, b) => Number(b.eventOrder || 0) - Number(a.eventOrder || 0))[0] || null;
 }
 
+function currentUserCanUndo() {
+  // Local, disconnected demos retain their existing single-controller behavior.
+  if (!backendSync.enabled || !backendSync.hydrated) return true;
+  const game = activeSiteGame();
+  if (!window.SagaRoomAuthority?.linked({ members: game?.members || [], state })) return true;
+  return Boolean(siteShellState.authenticatedUserId && window.SagaRoomAuthority?.ownerId({ members: game?.members || [] }) === siteShellState.authenticatedUserId);
+}
+
+let serverUndoView = null;
+let serverUndoLoadingKey = "";
+let serverUndoLoadedKey = "";
+let pendingUndoCommand = null;
+function connectedUndoRoom() {
+  return backendSync.enabled && backendSync.hydrated
+    && window.SagaRoomAuthority?.linked({ members: activeSiteGame()?.members || [], state });
+}
+function serverUndoContextKey() {
+  return JSON.stringify([currentBackendGameId(), siteShellState.authenticatedUserId, backendSync.saveIdentityEpoch, backendSync.version]);
+}
+function loadServerUndoView() {
+  if (!connectedUndoRoom() || !siteShellState.authenticatedUserId) return;
+  const key = serverUndoContextKey();
+  if (key === serverUndoLoadedKey || key === serverUndoLoadingKey) return;
+  serverUndoLoadingKey = key;
+  backendFetch(`/api/games/${encodeURIComponent(currentBackendGameId())}/undo`).then(async response => {
+    if (!response.ok) throw new Error("Unable to load undo availability.");
+    const view = await response.json();
+    if (key !== serverUndoContextKey()) return;
+    serverUndoView = view; serverUndoLoadedKey = key;
+    renderLog();
+  }).catch(() => { if (key === serverUndoContextKey()) { serverUndoView = null; serverUndoLoadedKey = key; } })
+    .finally(() => { if (serverUndoLoadingKey === key) serverUndoLoadingKey = ""; });
+}
+async function sendUndoCommand(command, decisionId) {
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const context = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  try {
+    if (!pendingUndoCommand || pendingUndoCommand.gameId !== gameId || pendingUndoCommand.userId !== userId
+      || pendingUndoCommand.epoch !== epoch || pendingUndoCommand.body.command !== command || pendingUndoCommand.body.decisionId !== decisionId) {
+      await ensureBackendStateSavedBeforeAuthoritativeMutation();
+      if (!context()) return;
+      pendingUndoCommand = { gameId, userId, epoch, body: { command, decisionId, requestId: crypto.randomUUID(),
+        expectedVersion: backendSync.version, clientId: backendSync.clientId } };
+    }
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/undo`, { method: "POST", body: JSON.stringify(pendingUndoCommand.body) });
+    const result = await response.json();
+    if (!context()) return;
+    if (!response.ok) { pendingUndoCommand = null; throw new Error(result.error || "Undo command failed."); }
+    pendingUndoCommand = null; serverUndoView = result; serverUndoLoadedKey = "";
+    await loadBackendState({ renderAfter: true });
+    if (context()) renderLog();
+  } catch (error) { if (context()) alert(error.message || "Could not synchronize undo. Retry after reconnecting."); }
+}
+
+function serverUndoButtons(entry) {
+  if (!entry.undoable && !serverUndoView?.decisions?.some(item => item.id === entry.id)) return "";
+  if (serverUndoLoadedKey !== serverUndoContextKey()) return '<span class="undo-status">Checking server undo availability…</span>';
+  const decision = serverUndoView?.decisions?.find(item => item.id === entry.id);
+  const pending = serverUndoView?.requests?.find(item => item.decisionId === entry.id && !item.scope && item.status === "pending");
+  if (!decision) return entry.undoable ? '<span class="undo-status">This decision needs a safe server undo adapter.</span>' : "";
+  if (decision.status === "undone") return '<span class="undo-status">Undone by host</span>';
+  const host = serverUndoView.canUndo;
+  const action = host ? "undo" : "request";
+  const label = host ? (pending ? "Approve Step Undo" : "Undo Step") : "Request Step Undo";
+  return `${decision.blockedReason ? `<p class="undo-status">${escapeHtml(decision.blockedReason)}</p>` : ""}
+    ${pending && !host ? '<span class="undo-status">Undo requested · awaiting host</span>' : `<button class="ghost-button" type="button" data-server-undo="${action}" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>${label}</button>`}
+    ${host && decision.canApproveBallChanges ? `<button class="ghost-button" type="button" data-server-undo="undo-change-balls" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>Undo + allow Ball changes</button>` : ""}
+    ${host && pending ? `<button class="ghost-button" type="button" data-server-undo="decline" data-decision-id="${escapeHtml(entry.id)}">Decline Request</button>` : ""}`;
+}
+
 function undoLogEntry(logId) {
+  if (!currentUserCanUndo()) return alert("Only the room host can undo a decision.");
+  if (connectedUndoRoom()) return sendUndoCommand("undo", logId);
   // Undo is intentionally data-driven: add new actionType handlers here as
   // future confirmed events begin storing their own reverse instructions.
   const entry = state.log.find((item) => item.id === logId);
   if (!entry || entry.undone || !entry.undoable || !entry.undoData) return;
   const { undoData } = entry;
+  if (undoData.actionType === "undoActionSystemSnapshot") {
+    const retainedRentalIds = new Set((undoData.previousActionServiceSessions || []).map(session => session.rental?.pokemon?.id).filter(Boolean));
+    const removedRentalIds = new Set(currentRangerRentalPokemon().map(pokemon => pokemon.id).filter(id => !retainedRentalIds.has(id)));
+    const lockedRental = Object.values(state.battleTeams || {}).some(teams => Object.values(teams || {}).some(team => team.locked
+      && (team.selected || []).some(id => removedRentalIds.has(id))));
+    if (lockedRental) {
+      alert("Reopen the team containing this rental before undoing its Ranger visit.");
+      return;
+    }
+  }
   if (["undoTokenEffectContract", "undoTokenEffectContractCausal"].includes(undoData.actionType)) {
     const newer = newerCommittedTokenEffectLog(entry);
     if (newer) {
@@ -60366,6 +60505,7 @@ function undoLogEntry(logId) {
     if (player && undoData.previousInventory) player.inventory = structuredClone(undoData.previousInventory);
     state.moneyLedger = structuredClone(undoData.previousMoneyLedger || []);
     state.bulletinBoardSessions = structuredClone(undoData.previousBulletinBoardSessions || []);
+    clearActionOperationForUndoneVisit(undoData.visitId, undoData.playerId, undoData.series, undoData.gym);
   } else if (undoData.actionType === "undoActionSystemSnapshot") {
     const key = actionPhaseKey(undoData.series || state.series, undoData.gym || state.gym);
     state.actionPhaseState ||= { selections: {}, seriesTrackers: {} };
@@ -60394,6 +60534,9 @@ function undoLogEntry(logId) {
     if (undoData.previousPcSessions) state.pcSessions = structuredClone(undoData.previousPcSessions);
     if (undoData.previousRangerBaseSessions) state.rangerBaseSessions = structuredClone(undoData.previousRangerBaseSessions);
     if (undoData.previousPokemonCenterSessions) state.pokemonCenterSessions = structuredClone(undoData.previousPokemonCenterSessions);
+    if (undoData.previousActionServiceSessions) state.actionServiceSessions = structuredClone(undoData.previousActionServiceSessions);
+    if (undoData.previousLingeringStatuses) state.lingeringStatuses = structuredClone(undoData.previousLingeringStatuses);
+    clearActionOperationForUndoneVisit(undoData.visitId, undoData.playerId, undoData.series, undoData.gym);
     if (undoData.previousGlobalPokemonRules) state.globalPokemonRules = structuredClone(undoData.previousGlobalPokemonRules);
     if (undoData.previousBanlistHistory) state.banlistHistory = structuredClone(undoData.previousBanlistHistory);
     if (undoData.previousActionSeriesTrackers) {
@@ -60576,6 +60719,7 @@ function undoLogEntry(logId) {
       if (previous.inventories?.[player.id]) player.inventory = structuredClone(previous.inventories[player.id]);
     });
     if (previous.pokemonRecords) state.pokemonRecords = structuredClone(previous.pokemonRecords).map(normalizePokemonRecord);
+    if (previous.bulletinBoardSessions) state.bulletinBoardSessions = structuredClone(previous.bulletinBoardSessions);
     if (previous.playerNotifications) state.playerNotifications = structuredClone(previous.playerNotifications);
     if (previous.breederDeposits) state.breederDeposits = structuredClone(previous.breederDeposits);
     if (previous.dragonsDenSessions) state.dragonsDenSessions = structuredClone(previous.dragonsDenSessions);
@@ -60672,7 +60816,7 @@ function renderActivityFilters() {
     <div class="activity-filter-footer">
       <span id="activityResultCount" class="activity-result-count"></span>
       <button id="resetActivityFilters" class="ghost-button" type="button">Reset Filters</button>
-      <button id="undoLatestVisible" class="ghost-button" type="button">Undo Latest Visible</button>
+      <button id="undoLatestVisible" class="ghost-button" type="button">Undo Latest</button>
     </div>
     <div id="activityActiveFilters" class="activity-active-filters"></div>
   `;
@@ -60775,18 +60919,36 @@ function filteredActivityEntries() {
     .filter((entry) => filters.pokemonSubtype === "all" || (activityCategory(entry) === "pokemon" && inferPokemonSubtype(entry) === filters.pokemonSubtype))
     .filter((entry) => !search || logSearchText(entry).includes(search))
     .sort((a, b) => {
-      const diff = Number(b.eventOrder || 0) - Number(a.eventOrder || 0)
-        || new Date(b.timestamp || 0) - new Date(a.timestamp || 0);
+      const diff = activityLogNewestFirst(a, b);
       return filters.sort === "oldest" ? -diff : diff;
     });
 }
 
-function undoLatestVisibleLogEntry() {
-  const entry = filteredActivityEntries().find((item) => item.undoable && !item.undone && item.undoData);
-  if (!entry) return;
-  if (!confirm(`Undo latest visible event?\n\n${describeLogEntry(entry)}`)) return;
-  undoLogEntry(entry.id);
+function activityLogNewestFirst(a, b) {
+  const time = value => Number.isFinite(Date.parse(value)) ? Date.parse(value) : 0;
+  return time(b.timestamp) - time(a.timestamp) || Number(b.eventOrder || 0) - Number(a.eventOrder || 0);
 }
+function latestAvailableLogUndo() {
+  const entries = activityLogDisplayEntries(filteredActivityEntries()).sort(activityLogNewestFirst);
+  if (connectedUndoRoom()) {
+    if (serverUndoLoadedKey !== serverUndoContextKey() || !serverUndoView?.canUndo) return null;
+    return entries.find(entry => {
+      if (entry.actionGroup) return entry.actionGroup.status === "available" && !entry.actionGroup.blockedReason;
+      const decision = serverUndoView.decisions?.find(d => d.id === entry.id);
+      return !entry.undone && decision?.status === 'available' && !decision.blockedReason;
+    }) || null;
+  }
+  return entries.find(entry => entry.undoable && !entry.undone && entry.undoData) || null;
+}
+function undoLatestVisibleLogEntry() {
+  if (!currentUserCanUndo()) return;
+  const entry = latestAvailableLogUndo();
+  if (!entry) return;
+  if (!confirm('Undo the latest available decision matching your filters?\n\n' + describeLogEntry(entry))) return;
+  if (entry.actionGroup) sendUndoCommand("undo-action", entry.actionGroup.id); else undoLogEntry(entry.id);
+}
+let activityLogVisibleLimit = 40;
+let activityLogPaginationKey = '';
 
 function activityCategoryLabel(entry) {
   return activityFilters.find((item) => item.id === activityCategory(entry))?.label || "Other";
@@ -60824,23 +60986,64 @@ function renderCollapsedLogSummary(entry) {
   return lines.length ? `<ul class="log-summary-list">${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` : "";
 }
 
+function activityLogDisplayEntries(entries) {
+  if (!connectedUndoRoom() || !serverUndoView?.actionGroups) return entries;
+  const emitted = new Set(), result = [];
+  for (const entry of entries) {
+    const group = serverUndoView.actionGroups.find(g => g.logIds.includes(entry.id));
+    if (!group) { result.push(entry); continue; }
+    if (emitted.has(group.id)) continue;
+    emitted.add(group.id);
+    const steps = (state.log || []).filter(e => group.logIds.includes(e.id)).sort(activityLogNewestFirst);
+    result.push({...steps[0], id:group.id, item:group.label, title:group.label + " · " + (state.players.find(p=>p.id===group.playerId)?.name || "Trainer"), actionGroup:group, groupSteps:steps, undone:group.status==='undone'});
+  }
+  return result.sort((a,b)=>state.activityLogFilters.sort==='oldest'?-activityLogNewestFirst(a,b):activityLogNewestFirst(a,b));
+}
+function actionGroupLogRow(entry) {
+  const group=entry.actionGroup, row=document.createElement('article');row.className='log-entry action-log-group';
+  const host=serverUndoView?.canUndo, loaded=serverUndoLoadedKey===serverUndoContextKey();
+  const pending=serverUndoView?.requests?.find(r=>r.decisionId===group.id&&r.scope==='action'&&r.status==='pending');
+  const player=state.players.find(p=>p.id===group.playerId);
+  row.innerHTML='<header><strong>'+escapeHtml(group.label)+' · '+escapeHtml(player?.name||'Trainer')+' · '+(group.status==='undone'?'Undone':group.visitStatus==='active'?'In progress':group.visitStatus==='completed'?'Completed':'Recorded')+'</strong><small>'+escapeHtml(group.series)+' · Gym '+group.gym+' · '+new Date(entry.timestamp).toLocaleString()+'</small></header>'+
+    '<p>'+escapeHtml(entry.groupSteps.filter(e=>!e.undone).map(e=>e.item).filter(Boolean).reverse().join(' · '))+'</p>'+
+    (group.status==='undone'?'<p>Action undone</p>':'<div class="log-actions">'+(pending&&!host?'<span>Action undo requested · awaiting host</span>':'<button class="buy-button" data-server-undo="'+(host?'undo-action':'request-action')+'" data-decision-id="'+escapeHtml(group.id)+'" '+(!loaded||group.blockedReason?'disabled':'')+'>'+(host?(pending?'Approve Action Undo':'Undo Action'):'Request Action Undo')+'</button>')+(pending&&host?'<button class="ghost-button" data-server-undo="decline-action" data-decision-id="'+escapeHtml(group.id)+'">Decline Request</button>':'')+'</div>')+
+    (group.status!=='undone'&&group.blockedReason?'<p class="undo-status">'+escapeHtml(group.blockedReason)+'</p>':'')+
+    '<details><summary>Show details · '+entry.groupSteps.length+' steps</summary>'+entry.groupSteps.map(e=>'<section class="action-log-step"><strong>'+escapeHtml(e.item||'Decision')+'</strong>'+serverUndoButtons(e)+'</section>').join('')+'</details>';
+  return row;
+}
 function renderLog() {
-  const entries = filteredActivityEntries();
+  loadServerUndoView();
+  const entries = activityLogDisplayEntries(filteredActivityEntries());
+  const paginationKey = JSON.stringify(state.activityLogFilters || {});
+  if (paginationKey !== activityLogPaginationKey) { activityLogPaginationKey = paginationKey; activityLogVisibleLimit = 40; }
   const resultCount = document.querySelector("#activityResultCount");
-  if (resultCount) resultCount.textContent = `Showing ${entries.length} of ${(state.log || []).length} events`;
+  if (resultCount) resultCount.textContent = `Showing ${Math.min(entries.length, activityLogVisibleLimit)} of ${entries.length} matching events · ${(state.log || []).length} total`;
   const quickUndo = document.querySelector("#undoLatestVisible");
-  if (quickUndo) quickUndo.disabled = !entries.some((entry) => entry.undoable && !entry.undone && entry.undoData);
+  if (quickUndo) {
+    quickUndo.hidden = !currentUserCanUndo();
+    const candidate = latestAvailableLogUndo();
+    quickUndo.disabled = !candidate;
+    quickUndo.textContent = connectedUndoRoom() && serverUndoLoadedKey !== serverUndoContextKey() ? 'Checking undo…' : 'Undo Latest';
+    quickUndo.title = candidate ? 'Undo: ' + describeLogEntry(candidate) : 'No available undo matching these filters';
+  }
   if (entries.length === 0) {
     els.activityLog.innerHTML = `<p class="empty-state">No activity for this filter yet.</p>`;
     return;
   }
 
-  els.activityLog.replaceChildren(...entries.slice(0, 40).map((entry) => {
+  els.activityLog.replaceChildren(...entries.slice(0, activityLogVisibleLimit).map((entry) => {
+    if (entry.actionGroup) return actionGroupLogRow(entry);
     const row = document.createElement("details");
     const time = new Date(entry.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     const amount = entry.action === "balance" && entry.price > 0 ? `+${formatMoney(entry.price)}` : formatMoney(entry.price);
     row.className = `log-entry${entry.undone ? " undone" : ""}`;
-    const undoButton = entry.undoable && !entry.undone && entry.undoData
+    const ritualUndo = currentUserCanUndo() && entry.type === "graveyard-ritual"
+      && currentPrivateGameplayView()?.ritualUndoAvailable?.playerId === entry.playerId
+      && entry.id === (state.log || []).find(item => item.type === "graveyard-ritual")?.id;
+    const undoButton = ritualUndo
+      ? `<button class="ghost-button undo-ritual-log" type="button" data-player-id="${escapeHtml(entry.playerId)}">Undo Ritual Reward</button>`
+      : connectedUndoRoom() ? serverUndoButtons(entry)
+      : currentUserCanUndo() && entry.undoable && !entry.undone && entry.undoData
       ? `<button class="ghost-button undo-log-entry" type="button" data-log-id="${entry.id}">Undo</button>`
       : entry.undone ? `<span class="undo-status">Undone</span>`
         : entry.undoExpired ? `<span class="undo-status">History only</span>` : "";
@@ -60856,6 +61059,13 @@ function renderLog() {
     `;
     return row;
   }));
+  if (entries.length > activityLogVisibleLimit) {
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'ghost-button'; more.textContent = 'Show 40 more';
+    more.addEventListener('click', () => { activityLogVisibleLimit += 40; renderLog(); });
+    els.activityLog.append(more);
+  }
+
 }
 
 function exportLog() {
@@ -60886,6 +61096,34 @@ function exportLog() {
 }
 
 function bindEvents() {
+  document.addEventListener("submit", (event) => {
+    const accountForm = event.target.closest("[data-account-form]");
+    if (accountForm) {
+      event.preventDefault();
+      const kind = accountForm.dataset.accountForm;
+      if (kind === "login") void loginSiteProfile();
+      if (kind === "create") void createSiteProfile();
+      if (kind === "password") void changeSitePassword(accountForm);
+      return;
+    }
+    const form = event.target.closest("[data-private-signin]");
+    if (!form) return;
+    event.preventDefault();
+    const submit = form.querySelector("button[type=submit]");
+    if (submit) submit.disabled = true;
+    void loginSiteProfile({ inline: true, loginId: form.elements.loginId.value, password: form.elements.password.value });
+  });
+  window.addEventListener("focus", async () => {
+    if (!backendSync.enabled || siteShellState.authBusy) return;
+    try {
+      const response = await backendFetch("/api/users/session");
+      if (!response.ok) return;
+      const { user } = await response.json();
+      if ((user?.id || "") === siteShellState.authenticatedUserId) return;
+      await loadSiteShellData();
+      if (!siteShellState.open) render();
+    } catch { /* Network errors do not replace an established identity. */ }
+  });
   window.addEventListener("popstate", () => {
     if (shouldShowGameExperience()) {
       applyGameClientRouteFromUrl();
@@ -60897,6 +61135,10 @@ function bindEvents() {
     }
   });
   document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-private-account]")) {
+      openGlobalShellSection("profiles");
+      return;
+    }
     const shellSection = event.target.closest("[data-global-shell-section]");
     if (shellSection) {
       openGlobalShellSection(shellSection.dataset.globalShellSection || "home");
@@ -61178,6 +61420,67 @@ function bindEvents() {
     setTmShopBrowseState({ canAfford: Boolean(els.tmCanAffordFilter.checked) }, activePlayer());
     render();
   });
+  els.tmPokemonPickerToggle?.addEventListener("click", () => {
+    const filters = tmShopBrowseState(activePlayer());
+    setTmShopBrowseState({ pokemonPickerOpen: !filters.pokemonPickerOpen }, activePlayer());
+    render();
+  });
+  els.tmPokemonFilterSearch?.addEventListener("input", () => {
+    setTmShopBrowseState({ pokemonSearch: els.tmPokemonFilterSearch.value || "" }, activePlayer());
+    render();
+  });
+  els.tmPokemonFilterOptions?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-tm-pokemon-filter-option]");
+    if (!button) return;
+    const filters = tmShopBrowseState(activePlayer());
+    const pokemonId = button.dataset.tmPokemonFilterOption || "";
+    const current = normalizeTmShopPokemonFilterIds(filters.pokemonIds);
+    const next = current.includes(pokemonId)
+      ? current.filter((id) => id !== pokemonId)
+      : [...current, pokemonId];
+    setTmShopBrowseState({ pokemonIds: next }, activePlayer());
+    render();
+  });
+  els.tmPokemonInlineRoster?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-tm-pokemon-inline-option]");
+    if (!button) return;
+    const filters = tmShopBrowseState(activePlayer());
+    const pokemonId = button.dataset.tmPokemonInlineOption || "";
+    const current = normalizeTmShopPokemonFilterIds(filters.pokemonIds);
+    const next = current.includes(pokemonId)
+      ? current.filter((id) => id !== pokemonId)
+      : [...current, pokemonId];
+    setTmShopBrowseState({ pokemonIds: next }, activePlayer());
+    render();
+  });
+  els.tmPokemonInlinePrev?.addEventListener("click", () => {
+    const page = Number.parseInt(els.tmPokemonInlinePrev.dataset.tmPokemonRosterPage, 10);
+    setTmShopBrowseState({ pokemonRosterPage: Math.max(0, Number.isFinite(page) ? page : 0) }, activePlayer());
+    render();
+  });
+  els.tmPokemonInlineNext?.addEventListener("click", () => {
+    const page = Number.parseInt(els.tmPokemonInlineNext.dataset.tmPokemonRosterPage, 10);
+    setTmShopBrowseState({ pokemonRosterPage: Math.max(0, Number.isFinite(page) ? page : 0) }, activePlayer());
+    render();
+  });
+  els.tmPokemonFilterChips?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-tm-pokemon-filter-remove]");
+    if (!button) return;
+    const filters = tmShopBrowseState(activePlayer());
+    const pokemonId = button.dataset.tmPokemonFilterRemove || "";
+    setTmShopBrowseState({
+      pokemonIds: normalizeTmShopPokemonFilterIds(filters.pokemonIds).filter((id) => id !== pokemonId)
+    }, activePlayer());
+    render();
+  });
+  els.tmPokemonFilterClear?.addEventListener("click", () => {
+    setTmShopBrowseState({ pokemonIds: [], pokemonSearch: "", pokemonPickerOpen: false }, activePlayer());
+    render();
+  });
+  els.tmPokemonPickerDone?.addEventListener("click", () => {
+    setTmShopBrowseState({ pokemonPickerOpen: false }, activePlayer());
+    render();
+  });
   els.shopSortSelect?.addEventListener("change", () => {
     const [mode, direction] = String(els.shopSortSelect.value || "price-asc").split("-");
     state.shopSort = { mode, direction };
@@ -61272,7 +61575,7 @@ function bindEvents() {
     if (state.activeShop === "tms") {
       const clearTm = event.target.closest("[data-tm-shop-clear-filters]");
       if (clearTm) {
-        setTmShopBrowseState({ type: "All", types: [], moveClass: "All", moveClasses: [], canAfford: false }, activePlayer());
+        setTmShopBrowseState({ type: "All", types: [], moveClass: "All", moveClasses: [], pokemonIds: [], pokemonSearch: "", pokemonPickerOpen: false, canAfford: false }, activePlayer());
         render();
         return;
       }
@@ -61288,6 +61591,10 @@ function bindEvents() {
       if (type === "moveClass") {
         const next = normalizeTmShopMoveClassFilters(filters.moveClasses, filters.moveClass && filters.moveClass !== "All" ? [filters.moveClass] : []).filter((entry) => entry !== value);
         setTmShopBrowseState({ moveClasses: next, moveClass: next.length === 1 ? next[0] : "All" }, activePlayer());
+      }
+      if (type === "pokemon") {
+        const next = normalizeTmShopPokemonFilterIds(filters.pokemonIds).filter((id) => id !== value);
+        setTmShopBrowseState({ pokemonIds: next, pokemonSearch: next.length ? filters.pokemonSearch || "" : "" }, activePlayer());
       }
       if (type === "canAfford") setTmShopBrowseState({ canAfford: false }, activePlayer());
       render();
@@ -61425,11 +61732,22 @@ function bindEvents() {
       render();
       return;
     }
+    const recoverSilencingRepair=event.target.closest("[data-recover-silencing-repair]");
+    if(recoverSilencingRepair){const panel=recoverSilencingRepair.closest("[data-silencing-repair-status-id]");
+      await requestServerTeamChange("silencing-recover",panel.dataset.silencingRepairPlayerId,panel.dataset.buildId,"",{sourceStatusId:panel.dataset.silencingRepairStatusId});return;
+    }
     const confirmSilencingRepair = event.target.closest("[data-confirm-silencing-repair]");
     if (confirmSilencingRepair) {
       const repairElement = confirmSilencingRepair.closest("[data-silencing-repair-status-id]");
       const moveNames = [...(repairElement?.querySelectorAll("[data-silencing-repair-move]:checked") || [])]
         .map((input) => input.value);
+      if (backendSync.enabled && !tokenScenarioSandboxActive()) {
+        await requestServerTeamChange("silencing-choice", repairElement.dataset.silencingRepairPlayerId, repairElement.dataset.buildId, "", {
+          sourceStatusId:repairElement.dataset.silencingRepairStatusId,rosterInstanceId:repairElement.dataset.rosterInstanceId,
+          slotIndex:Number(repairElement.dataset.slotIndex),moveNames
+        });
+        return;
+      }
       const result = controlTokenEffects?.completeSilencingSetRepair?.(state, {
         sourceStatusId: repairElement?.dataset.silencingRepairStatusId || "",
         buildId: repairElement?.dataset.buildId || "",
@@ -62088,9 +62406,6 @@ function bindEvents() {
     if (event.target === els.avatarCropModal) closeAvatarCropper();
   });
   els.avatarCropModal.querySelector(".crop-modal")?.addEventListener("click", (event) => event.stopPropagation());
-  els.addPerk.addEventListener("click", () => addEffect("perk"));
-  els.addBuff.addEventListener("click", () => addEffect("buff"));
-  els.addNerf.addEventListener("click", () => addEffect("nerf"));
   els.activeTrainerClassDetail?.addEventListener("click", (event) => {
     event.stopPropagation();
     const wasOpen = els.trainerProfilePanel?.dataset.panelMode === "class" && !els.trainerProfilePanel.classList.contains("hidden");
@@ -62106,51 +62421,7 @@ function bindEvents() {
     els.globalThemeMenu.classList.add("hidden");
     els.playerNotificationsPanel?.classList.add("hidden");
   });
-  [
-    [els.activeClassOrigin, "classOrigin"]
-  ].forEach(([element, field]) => {
-    element.addEventListener("focus", () => {
-      element.dataset.startValue = element.textContent.trim();
-    });
-    element.addEventListener("input", () => {
-      const player = activePlayer();
-      const value = element.textContent.trim();
-      if (field === "trainerClass") {
-        setTrainerClass(player, value || "", false);
-      } else if (field === "classOrigin") {
-        player.classOrigin = value || "Unknown";
-      }
-      saveState();
-    });
-    element.addEventListener("blur", () => {
-      const player = activePlayer();
-      const before = element.dataset.startValue || "";
-      const after = element.textContent.trim() || "Unknown";
-      if (field !== "trainerClass" && before && before !== after) {
-        addLogEntry({
-          action: "class",
-          category: "classes",
-          player: player.name,
-          item: `${field === "trainerClass" ? "Class" : "Class origin"} changed: ${before} -> ${after}`,
-          type: field,
-          quantity: 1,
-          price: 0,
-          balanceAfter: player.balance
-        });
-      }
-      if (field === "trainerClass") {
-        setTrainerClass(player, element.textContent.trim() || "", before !== after);
-      }
-      commitTrainerField(field, element.textContent);
-    });
-    element.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        element.blur();
-      }
-    });
-  });
-  els.trainerPickerToggle.addEventListener("click", (event) => {
+  els.trainerPickerToggle?.addEventListener("click", (event) => {
     event.stopPropagation();
     els.trainerMenu.classList.toggle("hidden");
     els.themeMenu.classList.add("hidden");
@@ -62160,6 +62431,7 @@ function bindEvents() {
   });
   els.playerNotificationsToggle?.addEventListener("click", (event) => {
     event.stopPropagation();
+    closeGameMenu();
     renderPlayerNotifications(activePlayer());
     positionPlayerNotificationsPanel();
     els.playerNotificationsPanel.classList.toggle("hidden");
@@ -62174,6 +62446,7 @@ function bindEvents() {
   });
   els.trainerProfileToggle?.addEventListener("click", (event) => {
     event.stopPropagation();
+    closeGameMenu();
     renderTrainerProfilePanel(activePlayer());
     positionTrainerProfilePanel();
     els.trainerProfilePanel.classList.toggle("hidden");
@@ -62182,6 +62455,11 @@ function bindEvents() {
     els.globalThemeMenu.classList.add("hidden");
     els.playerNotificationsPanel?.classList.add("hidden");
   });
+  els.trainerProfilePanel?.addEventListener("input", previewTrainerProfileFromPanel);
+  els.trainerProfilePanel?.addEventListener("change", previewTrainerProfileFromPanel);
+  if (els.trainerProfilePanel) new MutationObserver((records) => {
+    if (records.some(record => !(record.oldValue || "").split(/\s+/).includes("hidden")) && els.trainerProfilePanel.classList.contains("hidden")) render();
+  }).observe(els.trainerProfilePanel, { attributes: true, attributeOldValue: true, attributeFilter: ["class"] });
   els.trainerProfilePanel?.addEventListener("click", (event) => {
     event.stopPropagation();
     const classOption = event.target.closest("[data-trainer-class-value]");
@@ -62198,7 +62476,7 @@ function bindEvents() {
     if (!els.playerNotificationsPanel?.classList.contains("hidden")) positionPlayerNotificationsPanel();
     if (!els.trainerProfilePanel?.classList.contains("hidden")) {
       const isClassPanel = els.trainerProfilePanel.dataset.panelMode === "class";
-      positionTrainerProfilePanel(isClassPanel ? els.activeTrainerClassDetail : els.trainerProfileToggle, isClassPanel ? 380 : 300);
+      positionTrainerProfilePanel(isClassPanel ? els.activeTrainerClassDetail : els.gameMenuToggle, isClassPanel ? 380 : 300);
     }
   });
   els.trainerCard.addEventListener("click", (event) => {
@@ -62405,8 +62683,11 @@ function bindEvents() {
   els.siteGameLoadStatus?.addEventListener("click", (event) => {
     if (event.target.closest("[data-site-retry-games]")) loadSiteShellData();
   });
-  els.createSiteProfile?.addEventListener("click", createSiteProfile);
-  els.loginSiteProfile?.addEventListener("click", loginSiteProfile);
+  els.siteProfileName?.addEventListener("input", () => {
+    const matches = siteShellState.users.filter((user) => user.displayName.toLowerCase() === els.siteProfileName.value.trim().toLowerCase());
+    const hint = document.querySelector("#siteDuplicateNameHint");
+    if (hint) hint.textContent = matches.length ? `This display name already belongs to ${matches.map((user) => "@" + user.id).join(", ")}. Creating another account will not give it access to their games.` : "";
+  });
   els.updateSiteDisplayName?.addEventListener("click", updateSiteDisplayName);
   els.logoutSiteProfile?.addEventListener("click", logoutSiteProfile);
   els.createSiteGame?.addEventListener("click", createSiteGame);
@@ -62430,12 +62711,12 @@ function bindEvents() {
   els.backToSiteGames?.addEventListener("click", () => setSiteShellSection("games"));
   els.createRulesetPatchPlaceholder?.addEventListener("click", createRulesetPatchPlaceholder);
   els.siteProfileSelect?.addEventListener("change", () => {
-    setActiveSiteProfileId(els.siteProfileSelect.value);
     const user = siteShellState.users.find((entry) => entry.id === els.siteProfileSelect.value);
-    if (els.siteProfileName && user?.displayName) els.siteProfileName.value = user.displayName;
-    if (els.siteAccountDisplayName && user?.displayName) els.siteAccountDisplayName.value = user.displayName;
-    setSiteShellNotice(user ? `Switched to ${user.displayName}.` : "Profile cleared.");
+    if (els.siteLoginId && user) els.siteLoginId.value = user.id;
+    if (els.sitePassword) els.sitePassword.value = "";
+    setSiteShellNotice(user ? `Enter the password for ${siteAccountLabel(user.id)} to switch accounts.` : "Choose an account to sign in.");
     renderSiteShell();
+    els.sitePassword?.focus();
   });
   els.siteGameList?.addEventListener("click", (event) => {
     const menuButton = event.target.closest("[data-site-game-menu]");
@@ -62644,7 +62925,73 @@ function bindEvents() {
     if (!handle || !els.actionLocationBoard.contains(handle) || activeActionPhaseVersion() !== ACTION_PHASE_VERSION_V2) return;
     startV2RouteEffectsDrag(event);
   });
+  new MutationObserver(() => enhanceActionChoiceGrids()).observe(els.actionLocationBoard, {childList:true, subtree:true});
+  els.actionLocationBoard.addEventListener("change", (event) => {
+    if (event.target.id === "draftGraveyardSacrifices") {
+      const ids = new Set([...event.target.selectedOptions].map(option=>option.value));
+      const total = currentGraveyardSacrificePool(activePlayer().id).filter(p=>ids.has(p.id)).reduce((sum,p)=>sum+graveyardSacrificeValue(p, activePlayer().id),0);
+      const session = modernActionSession("graveyard", activePlayer().id);
+      const panel = els.actionLocationBoard.querySelector('.graveyard-progress');
+      if (panel && session) panel.innerHTML=renderGraveyardProgress(activePlayer(), session, total);
+    }
+    if (event.target.id !== "departmentSellSelect") return;
+    const entry = departmentStoreSellableInventory(activePlayer()).find(item => item.id === event.target.value);
+    const preview = els.actionLocationBoard.querySelector(".department-sale-quote");
+    if (entry && preview) preview.innerHTML = renderDepartmentSaleQuote(entry);
+  });
+  els.actionLocationBoard.addEventListener("input", (event) => {
+    if (!event.target.matches("[data-department-search]")) return;
+    departmentShopUi.search = event.target.value;
+    const position = event.target.selectionStart;
+    const shop = event.target.closest(".department-shop");
+    shop.outerHTML = renderDepartmentShop(activePlayer(), activeDepartmentStoreVisit(activePlayer().id));
+    const input = els.actionLocationBoard.querySelector("[data-department-search]");
+    input.focus(); input.setSelectionRange(position, position);
+  });
   els.actionLocationBoard.addEventListener("click", (event) => {
+    const shopControl = event.target.closest("[data-department-tab], [data-department-category], [data-department-shelf], [data-department-sort]");
+    if (shopControl) {
+      if (shopControl.dataset.departmentTab) { departmentShopUi.tab = shopControl.dataset.departmentTab; departmentShopUi.category = "all"; }
+      if (shopControl.dataset.departmentShelf) departmentShopUi.shelf = shopControl.dataset.departmentShelf;
+      if (shopControl.dataset.departmentCategory) departmentShopUi.category = shopControl.dataset.departmentCategory;
+      if (shopControl.hasAttribute("data-department-sort")) departmentShopUi.sort = departmentShopUi.sort === "name" ? "price" : "name";
+      render(); return;
+    }
+    const preparation = event.target.closest("[data-action-preview], [data-action-preview-back]");
+    if (preparation) {
+      event.preventDefault();
+      const destinationId = preparation.dataset.actionPreview || preparation.dataset.actionPreviewBack;
+      const key = actionPreparationKey(destinationId, activePlayer());
+      if (preparation.dataset.actionPreview) actionPreparationViews.add(key);
+      else { actionPreparationViews.delete(key); if (destinationId === "battle-tent") frontierPreviewPlayerKey = ""; }
+      render();
+      return;
+    }
+    const frontierPreview = event.target.closest("[data-frontier-preview]");
+    if (frontierPreview) {
+      event.preventDefault();
+      frontierPreviewPlayerKey = frontierPreview.dataset.frontierPreview === "enter" ? frontierPreviewKey(activePlayer()) : "";
+      render();
+      return;
+    }
+    if (handleVendingClick(event)) return;
+    if (handleCurrentRuleLocationClick(event)) return;
+    const dragonOffer=event.target.closest('[data-dragon-offer]');
+    if(dragonOffer && els.actionLocationBoard.contains(dragonOffer)){event.preventDefault();temporaryDragonSelection.offerId=dragonOffer.dataset.dragonOffer;temporaryDragonSelection.donorId='';render();return;}
+    const temporaryOfferCommand=event.target.closest('[data-temp-offer-command]');
+    if(temporaryOfferCommand && els.actionLocationBoard.contains(temporaryOfferCommand)){event.preventDefault();sendTemporaryOfferCommand(temporaryOfferCommand.dataset.tempOfferCommand);return;}
+    const temporaryCommand = event.target.closest('[data-temp-visit]');
+    if (temporaryCommand && els.actionLocationBoard.contains(temporaryCommand)) {
+      event.preventDefault();
+      sendTemporaryActionCommand('visit');
+      return;
+    }
+    const temporaryControl = event.target.closest("[data-v2-temp-cycle], [data-v2-temp-choose]");
+    if (temporaryControl && els.actionLocationBoard.contains(temporaryControl)) {
+      event.preventDefault();
+      v2ChooseTemporaryAction(temporaryControl.dataset.v2TempChoose, temporaryControl.hasAttribute("data-v2-temp-cycle"));
+      return;
+    }
     const destinationButton = event.target.closest("[data-v2-action-destination-select]");
     if (destinationButton && els.actionLocationBoard.contains(destinationButton) && activeActionPhaseVersion() === ACTION_PHASE_VERSION_V2) {
       event.preventDefault();
@@ -62659,7 +63006,7 @@ function bindEvents() {
       enterV2RouteBrowser();
       return;
     }
-    const routesLandingButton = event.target.closest("[data-v2-routes-landing]");
+    const routesLandingButton = event.target.closest("[data-v2-routes-landing], [data-v2-route-continue]");
     if (routesLandingButton && els.actionLocationBoard.contains(routesLandingButton) && activeActionPhaseVersion() === ACTION_PHASE_VERSION_V2) {
       event.preventDefault();
       returnV2RoutesLanding();
@@ -62745,6 +63092,13 @@ function bindEvents() {
       if (action === "repel") {
         const tier = card?.querySelector('[data-v2-route-effect-field="repelTier"]')?.value || "";
         applyV2RouteRepel(Number(routeEffectApply.dataset.v2RouteNumber || 0), tier, routeEffectApply.dataset.v2TokenId || "");
+      } else if (action === "encounter-ball") {
+        useV2EncounterBall(routeEffectApply.dataset.v2OpportunityId, routeEffectApply.dataset.v2TokenId, routeEffectApply.dataset.v2BallKind,
+          card?.querySelector('[data-v2-route-effect-field="ballChoice"]')?.value || "");
+      } else if (action === "quick-ball" || action === "honey") {
+        useRouteEncounterToken(action, routeEffectApply.dataset.v2TokenId,
+          card?.querySelector('[data-v2-route-effect-field="encounterTarget"]')?.value || "",
+          card?.querySelector('[data-v2-route-effect-field="encounterRelease"]')?.value || "");
       } else if (action === "master-ball") {
         const residentId = card?.querySelector('[data-v2-route-effect-field="masterResident"]')?.value || "";
         if (residentId) useV2MasterBallOnOpportunity(routeEffectApply.dataset.v2OpportunityId || "", residentId, routeEffectApply.dataset.v2TokenId || "");
@@ -62754,7 +63108,7 @@ function bindEvents() {
     const routeAcquireButton = event.target.closest("[data-v2-route-acquire]");
     if (routeAcquireButton && els.actionLocationBoard.contains(routeAcquireButton) && activeActionPhaseVersion() === ACTION_PHASE_VERSION_V2) {
       event.preventDefault();
-      acquireV2RouteActionPokemon(routeAcquireButton.dataset.v2RouteAcquire);
+      acquireV2RouteActionPokemon(routeAcquireButton.dataset.v2RouteAcquire, routeAcquireButton.dataset.legacyCopy || "");
       return;
     }
     const duplicateToggle = event.target.closest("[data-v2-duplicate-toggle]");
@@ -62920,11 +63274,6 @@ function bindEvents() {
     event.preventDefault();
     openMoneyLedger(activePlayer().id);
   });
-  els.exportSaveData.addEventListener("click", exportSaveData);
-  els.createBackupSnapshot.addEventListener("click", createBackupSnapshot);
-  els.importSaveData.addEventListener("click", importSaveData);
-  els.importSaveDataFile?.addEventListener("change", importSaveDataFile);
-  els.restoreBackupSnapshot.addEventListener("click", restoreBackupSnapshot);
   els.recalculateDerivedStats.addEventListener("click", recalculateDerivedStats);
   els.adminApplyPhase.addEventListener("click", applyAdminPhaseRepair);
   els.adminApplyRepair.addEventListener("click", applyAdminManualRepair);
@@ -62932,7 +63281,6 @@ function bindEvents() {
   els.adminApplyActionsUsed.addEventListener("click", applyAdminActionsUsedRepair);
   els.adminResetPlayerActions.addEventListener("click", resetAdminPlayerActions);
   els.adminResetAllActions.addEventListener("click", resetAdminAllActions);
-  els.adminSimulateBattlePhase?.addEventListener("click", simulateCurrentBattlePhase);
   els.adminMaxAllPlayersForTesting?.addEventListener("click", maxAllPlayersForTesting);
   els.adminTestingActivePlayer?.addEventListener("change", setAdminTestingActivePlayer);
   els.adminIgnoreTurnOrder?.addEventListener("change", toggleAdminTurnOrderOverride);
@@ -63075,6 +63423,13 @@ function bindEvents() {
     saveState();
   });
   els.teamLockCards.addEventListener("click", async (event) => {
+    const reportButton = event.target.closest("[data-receive-battle-report]");
+    if (reportButton) { await receivePrivateBattleReport(reportButton); return; }
+    const reserveButton = event.target.closest("[data-ranger-prepare]");
+    if (reserveButton) {
+      prepareRangerReserveBattle(reserveButton.dataset.rangerPrepare, reserveButton.closest("section").querySelector("[data-ranger-reserve-select]").value);
+      return;
+    }
     const slotButton = event.target.closest("[data-battle-team-slot]");
     if (slotButton) {
       openBattleTeamSlotInspector(slotButton.dataset.ownerPlayerId || "", slotButton.dataset.battleTeamSlot || "");
@@ -63162,6 +63517,23 @@ function bindEvents() {
   els.clearCurrentGymBattles.addEventListener("click", clearCurrentGymBattleRecords);
   els.finalizeGymResults.addEventListener("click", finalizeGymResults);
   els.activityLog.addEventListener("click", (event) => {
+    const serverButton = event.target.closest("[data-server-undo]");
+    if (serverButton) {
+      event.preventDefault(); event.stopPropagation();
+      if (serverButton.dataset.serverUndo.endsWith('-action') && serverButton.dataset.serverUndo !== 'decline-action') {
+        const group=serverUndoView?.actionGroups?.find(g=>g.id===serverButton.dataset.decisionId);
+        if (!confirm((serverButton.dataset.serverUndo==='undo-action'?'Undo':'Request undo of')+' the entire '+(group?.label||'Action')+'? All remaining steps will be reversed together.')) return;
+      }
+      sendUndoCommand(serverButton.dataset.serverUndo, serverButton.dataset.decisionId);
+      return;
+    }
+    const ritualButton = event.target.closest(".undo-ritual-log");
+    if (ritualButton) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (currentUserCanUndo()) requestServerTeamChange("undo-graveyard-ritual", ritualButton.dataset.playerId, "");
+      return;
+    }
     const button = event.target.closest(".undo-log-entry");
     if (!button) return;
     event.preventDefault();
@@ -63322,9 +63694,18 @@ document.addEventListener("visibilitychange", () => {
 });
 
 window.addEventListener("pagehide", () => {
+  // A cached document must not keep a live stream occupying a backend connection.
+  if (backendSync.eventSource) {
+    backendSync.eventSource.close();
+    backendSync.eventSource = null;
+  }
   if (!tokenScenarioSandboxActive() && storedStateSaveQueued) flushStoredStateSave();
   if (clientUiStateSaveQueued) flushClientUiStateSave();
   if (!tokenScenarioSandboxActive() && backendSync.saveTimer) flushBackendStateSave();
+});
+
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) connectBackendEvents();
 });
 
 setupControls();
@@ -63335,4 +63716,472 @@ if (autoOpenSiteShellOnStartup) {
   openSiteShell();
 } else {
   bootGameExperience();
+}
+
+
+
+
+
+
+
+// Rebrand owns the wheel; Class rewards are handled by the separate Class system.
+function canHostConfirmRebrand() {
+  const userId = siteShellState.authenticatedUserId;
+  return Boolean(currentBackendGameId() && userId && window.SagaRoomAuthority.ownerId({ members: activeSiteGame()?.members || [], state }) === userId);
+}
+function pendingResultRecoveryMarkup() {
+  if (!canHostConfirmRebrand()) return '';
+  const routes = [...(state.v2?.actionPhaseBySeriesId?.[state.series]?.actions || []), ...(state.v2?.routeEffectOperationsBySeriesId?.[state.series] || [])]
+    .filter(a => a.resultId && a.settlementStatus === 'pending-acquisition');
+  const services = (state.actionServiceSessions || []).filter(s => s.locationId === 'gamecorner' && s.status === 'active'
+    && s.series === state.series && Number(s.gym) === Number(state.gym) && (s.pending?.type === 'roulette-choice' || s.hunt?.stage === 'choice' && s.hunt?.status === 'playing'));
+  const current = [...routes.map(a => ({id:a.actionId || a.operationId,playerId:a.playerId,source:'routes',label:'Route encounter'})),
+    ...services.map(s => ({id:s.id,playerId:s.playerId,source:'gamecorner',label:'Game Corner reward'}))];
+  const confirmations = current.length ? `<details class="pending-result-confirmation"><summary>Pending results · ${current.length}</summary>${current.map(r => `<div class="button-row"><span>${escapeHtml(livePlayerName(r.playerId))} · ${escapeHtml(r.label)}</span><button type="button" class="ghost-button" data-review-pending-result="${escapeHtml(r.id)}" data-result-source="${r.source}" data-result-player="${escapeHtml(r.playerId)}">Review & confirm</button></div>`).join('')}</details>` : '';
+  const oldChoices = [...(state.wheelSessions || []).filter(s => ['trainerClassWheel','trainer-class-wheel'].includes(s.wheelId)
+    && ['pending','review'].includes(s.status)).map(s=>({...s,recoveryKind:'wheel',recoveryLabel:'Class wheel'})),
+    ...(state.randomPokemonSessions || []).filter(s=>s.sourceType==='game-corner-token' && s.status==='pending')
+      .map(s=>({...s,recoveryKind:'random-pokemon',recoveryLabel:'Old encounter'})),
+    ...(state.interactionEvents || []).filter(e=>['open','pending'].includes(e.status)&&e.payload?.tokenId&&!e.payload.declarationStage&&!e.responses?.length&&!e.transactions?.length)
+      .map(e=>({...e,playerId:e.actorPlayerId,recoveryKind:'legacy-event',recoveryLabel:'Old effect declaration'}))];
+  if (!oldChoices.length) return confirmations;
+  return confirmations + `<details class="pending-result-recovery"><summary>Pending-result recovery · ${oldChoices.length}</summary>
+    <p>Old choices that can no longer be completed. Closing one keeps its history and grants no reward or refund.</p>
+    ${oldChoices.map(s => `<div class="button-row"><span>${escapeHtml(livePlayerName(s.playerId))} · ${escapeHtml(s.recoveryLabel)}</span><button type="button" class="ghost-button live-referee-choice-button" data-legacy-wheel-cleanup="${escapeHtml(s.id)}" data-recovery-kind="${s.recoveryKind}">Close old choice</button></div>`).join('')}</details>`;
+}
+function pendingTokenRewardLabel(token) {
+  const retired=defaultTokenShopData.some(t=>t.id===token?.id&&t.retired) || token?.id==='cleanse-tag';
+  return `${token?.name || 'Token'}${retired ? ' · retired; no replacement' : ''}`;
+}
+document.addEventListener('click', event => {
+  const button=event.target.closest?.('[data-review-pending-result]');
+  if(!button || !canHostConfirmRebrand())return;
+  state.activePlayerId=button.dataset.resultPlayer;
+  state.activeTab='actions';
+  ensureActionPhaseGymState().selectedLocationId=button.dataset.resultSource;
+  v2SetSelectedActionDestination(button.dataset.resultSource);
+  if(button.dataset.resultSource==='routes'){
+    const workspace=v2RouteWorkspaceState(state.series);
+    Object.assign(workspace,{selectedActionId:'encounter',activeActionId:button.dataset.reviewPendingResult,screen:'result'});
+    state.routeUiState.activeRouteActionIdBySeriesId[state.series]=button.dataset.reviewPendingResult;
+  }
+  state.liveRefereeCollapsed=true;
+  render();
+});
+document.addEventListener('click', async event => {
+  const button=event.target.closest?.('[data-legacy-wheel-cleanup]');
+  if (!button || button.disabled || !canHostConfirmRebrand()) return;
+  if (!confirm('Close this obsolete choice? Its history is retained. No reward or refund will be granted.')) return;
+  const gameId=currentBackendGameId(), userId=siteShellState.authenticatedUserId;
+  const current=()=>gameId===currentBackendGameId() && userId===siteShellState.authenticatedUserId;
+  button.disabled=true;
+  try {
+    const response=await backendFetch(`/api/games/${encodeURIComponent(gameId)}/legacy-wheel-cleanup`,{method:'POST',body:JSON.stringify({command:'archive',kind:button.dataset.recoveryKind||'wheel',sessionId:button.dataset.legacyWheelCleanup,requestId:crypto.randomUUID(),expectedVersion:backendSync.version})});
+    const result=await response.json();
+    if (!current()) return;
+    if (!response.ok) throw Error(result.error || 'Could not close this old choice.');
+    if (!await loadBackendState({renderAfter:true,background:true})) throw Error('Cleanup saved. Refresh to see the result.');
+  } catch(error) { if(current())alert(error.message); }
+  finally {if(current())button.disabled=false;}
+});
+var classArchiveViewCache;
+var classArchiveDraft;
+function classArchiveReadModel() {
+  classArchiveViewCache ||= {key:'',value:null,error:''};
+  const key=wickedBlowViewKey();
+  if(classArchiveViewCache.key===key)return classArchiveViewCache.value;
+  const cache=classArchiveViewCache={key,value:null,error:''};
+  (async()=>{
+    try{
+      const response=await backendFetch('/api/games/'+encodeURIComponent(currentBackendGameId())+'/rebrand');
+      const value=await response.json();if(!response.ok)throw Error(value.error||'Could not load Family Archive.');
+      if(wickedBlowViewKey()===key)cache.value=value;
+    }catch(error){if(wickedBlowViewKey()===key)cache.error=error.message;}
+    finally{if(wickedBlowViewKey()===key)renderLiveRefereePanel();}
+  })();
+  return null;
+}
+function renderClassArchive(session,owner,canChoose){
+  if(!canChoose)return `<section class="live-referee-game-screen"><h2>Family Archive</h2><p>Waiting for ${escapeHtml(owner?.name||'the receiving Trainer')} to choose.</p></section>`;
+  const model=classArchiveReadModel(),choice=model?.choices.find(c=>c.sessionId===session.id);
+  const error=choice?.error||classArchiveViewCache?.error;
+  if(!choice||error)return `<section class="live-referee-game-screen"><h2>Family Archive</h2><p>${escapeHtml(error||(model?'No owner choice is available.':'Loading your Legacy collection…'))}</p>${error?'<button type="button" class="ghost-button" data-class-archive-retry>Retry</button>':''}</section>`;
+  const key=JSON.stringify([wickedBlowViewKey(),session.id,choice.stage]);
+  if(classArchiveDraft?.key!==key)classArchiveDraft={key,incoming:[],outgoing:[]};
+  const retrieval=choice.stage==='box-to-roster',rebuild=choice.stage==='rebuild';
+  const grid=(rows,kind,title,count)=>`<section class="class-archive-pool"><h3>${title}</h3><p>Choose ${count} · <span data-archive-count="${kind}">${classArchiveDraft[kind].length} selected</span></p><label>Find Pokémon<input type="search" data-class-archive-filter placeholder="Pokémon name"></label><div class="class-archive-grid" tabindex="0" aria-label="${title}">${sortPokemonLikePlayerSheet(rows).map((p,i,ordered)=>`<label class="live-referee-effect-card" data-archive-name="${escapeHtml((p.name+' '+(p.nickname||'')).toLowerCase())}"><input type="checkbox" data-class-archive-pick="${kind}" value="${escapeHtml(p.id)}" ${classArchiveDraft[kind].includes(p.id)?'checked':''}><span class="live-referee-wicked-sprite">${renderPokemonSpriteContent(p)}</span><strong>${escapeHtml(p.nickname||p.name)}</strong>${rows.filter(r=>r.name===p.name).length>1?`<small>Copy ${ordered.slice(0,i+1).filter(r=>r.name===p.name).length}</small>`:''}</label>`).join('')||'<p>No eligible Pokémon.</p>'}</div></section>`;
+  const ready=classArchiveDraft.incoming.length===choice.count&&classArchiveDraft.outgoing.length===choice.outgoingCount;
+  return `<section class="live-referee-game-screen class-archive-screen" data-archive-required="${choice.count}" data-archive-outgoing-required="${choice.outgoingCount}"><div><span class="eyebrow">${rebuild?'War Stories':'Family Archive · Step '+(retrieval?'2 of 2':'1 of 2')}</span><h2>${rebuild?'Rebuild your Battle Box':retrieval?'Bring Pokémon to your active roster':'Move Legacy Pokémon into your Battle Box'}</h2></div><div class="class-archive-pools">${grid(choice.incoming,'incoming',rebuild?'Your Legacy collection':retrieval?'Battle Box':'Inactive Legacy',choice.count)}${choice.outgoingCount?grid(choice.outgoing,'outgoing','Return to inactive Legacy',choice.outgoingCount):''}</div><div class="live-referee-command-bar"><button type="button" class="buy-button" data-rebrand-command="${rebuild?'battle-box':retrieval?'archive-roster':'archive-box'}" data-rebrand-session="${escapeHtml(session.id)}" ${ready&&!choice.blocked?'':'disabled'}>${rebuild?'Confirm Battle Box':retrieval?'Confirm active roster transfers':'Confirm Battle Box transfers'}</button>${rebuild?`<button type="button" class="ghost-button" data-rebrand-command="battle-box" data-rebrand-skip="true" data-rebrand-session="${escapeHtml(session.id)}">Keep current Battle Box</button>${choice.blocked?'<p>Committed Battle Box Pokémon must be freed before rebuilding.</p>':''}`:''}</div></section>`;
+}
+document.addEventListener('input',event=>{
+  if(!event.target.matches?.('[data-class-archive-filter]'))return;
+  const query=event.target.value.trim().toLowerCase();
+  event.target.closest('.class-archive-pool').querySelectorAll('[data-archive-name]').forEach(card=>{card.hidden=!card.dataset.archiveName.includes(query);});
+});
+document.addEventListener('change',event=>{
+  const input=event.target;if(!input.matches?.('[data-class-archive-pick]'))return;
+  const screen=input.closest('.class-archive-screen'),kind=input.dataset.classArchivePick;
+  classArchiveDraft[kind]=[...screen.querySelectorAll(`[data-class-archive-pick="${kind}"]:checked`)].map(i=>i.value);
+  screen.querySelector(`[data-archive-count="${kind}"]`).textContent=classArchiveDraft[kind].length+' selected';
+  screen.querySelector('[data-rebrand-command]').disabled=classArchiveDraft.incoming.length!==Number(screen.dataset.archiveRequired)||classArchiveDraft.outgoing.length!==Number(screen.dataset.archiveOutgoingRequired);
+});
+document.addEventListener('click',event=>{if(event.target.closest?.('[data-class-archive-retry]')){classArchiveViewCache.key='';renderLiveRefereePanel();}});
+function renderRebrandWheel(session) {
+  if (session.status === 'awaiting-on-obtain') {
+    const owner=state.players.find(p=>p.id===session.targetPlayerId),canChoose=currentProfileCanControlPlayer(owner);
+    let task=(session.requiredEffects||[]).find(e=>e.status==='pending');
+    const partner=task?.kind==='partner-pokemon';
+    const rental=task?.kind==='rental-stable',bestFriend=task?.kind==='best-friend';
+    const ace=['unban','higher-tier-pokemon'].includes(task?.kind),speciesChoice=partner||ace||rental||bestFriend;
+    const choiceCommand=bestFriend?'choose-best-friend':rental?'choose-rental':partner?'choose-partner':task?.kind==='unban'?'ace-unban':'ace-recruit';
+    if(speciesChoice&&canChoose){
+      const model=classArchiveReadModel(),choice=model?.choices.find(c=>c.sessionId===session.id);
+      if(!choice)return `<section class="live-referee-game-screen"><h2>Choose your Class reward</h2><p>${escapeHtml(classArchiveViewCache?.error||'Loading Pokémon…')}</p>${classArchiveViewCache?.error?'<button type="button" class="ghost-button" data-class-archive-retry>Retry</button>':''}</section>`;
+      task={...task,tier:choice.tier,step:choice.step,total:choice.total,options:choice.options.map(p=>({...p,type:p.tier,description:'',category:''}))};
+    }
+    if(['family-archive','battle-box-rebuild'].includes(task?.kind))return renderClassArchive(session,owner,canChoose);
+    const labels={'psychic-tm':'Psychic TM','fighting-tm':'Fighting TM','rock-tm':'Rock TM','sound-normal-electric-tm':'Sound, Normal or Electric TM','partner-pokemon':'your Partner Pokémon','unban':'a species to Unban','higher-tier-pokemon':'your Elite Recruit','rental-stable':`${task?.tier||''} rental`,'best-friend':'your Best Friend'};
+    return `<section class="live-referee-game-screen live-referee-effect-screen class-tm-choice"><div class="live-referee-effect-heading"><span class="eyebrow">${escapeHtml(owner?.trainerClass||'Class acquisition')}</span><h2>Choose ${escapeHtml(labels[task?.kind]||'your acquisition reward')}</h2></div>
+      <p>${canChoose?(bestFriend?'Choose a Great-tier-or-lower Pokémon. Your Starter stays with you.':rental?`Selection ${task.step} of ${task.total}. Rentals stay separate from your owned roster.`:partner?'Your Partner joins your roster immediately. Normal fielding restrictions still apply.':ace?'Elite Recruit: Unban first, then recruit from exactly one tier above your current cap. Normal fielding restrictions apply.':'Choose one TM to keep permanently.'):`Waiting for ${escapeHtml(owner?.name||'the receiving Trainer')} to choose.`}</p>
+      ${canChoose&&task?.options?.length?`<label>${speciesChoice?'Find Pokémon':'Find a move'}<input type="search" data-class-tm-filter placeholder="${speciesChoice?'Pokémon name or tier':'Move name or type'}" autocomplete="off"></label><div class="class-tm-grid" tabindex="0" aria-label="Eligible TM choices">${task.options.map(option=>`<article class="live-referee-effect-card" data-class-tm-card="${escapeHtml((option.name+' '+option.type).toLowerCase())}"><h3>${escapeHtml(option.name)}</h3><span>${escapeHtml(option.type||'')} ${escapeHtml(option.category||'')}</span><p>${escapeHtml(option.description||'')}</p><button type="button" class="buy-button" data-rebrand-command="${speciesChoice?choiceCommand:'choose-tm'}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(option.id)}">${bestFriend?'Choose Best Friend':rental?'Add to Rental Stable':partner?'Choose Partner':ace?(task.kind==='unban'?'Unban this species':'Recruit this Pokémon'):'Take this TM'}</button></article>`).join('')}</div>`:canChoose&&(ace||rental)?`<p>No eligible species remain for this step.</p><button type="button" class="buy-button" data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="">Continue</button>`:''}</section>`;
+  }
+  const actor = state.players.find(p => p.id === session.controllerPlayerId);
+  const canAct = currentProfileCanControlPlayer(actor);
+  const result = session.rolls?.at(-1)?.result || '';
+  const rerolls = (actor?.inventory || []).filter(item => tokenEffectMetadataByName(item.name)?.id === 'reroll-token'
+    && tokenInventoryRuntime.itemAvailability(item, tokenInventoryRuntimeContext()).ok);
+  return `<section class="live-referee-game-screen live-referee-effect-screen rebrand-wheel" tabindex="0">
+    <div class="live-referee-effect-heading"><span class="eyebrow">${session.tokenId === 'class-change' ? 'Class Change' : 'Rebrand'}</span><h2>${escapeHtml(livePlayerName(session.targetPlayerId))} changes Class</h2></div>
+    <div class="live-referee-effect-card"><h3>${escapeHtml(result || 'Trainer Class Wheel')}</h3>
+    <p>${canAct ? (result ? 'Keep this Class or spend a Reroll Token.' : 'Roll to reveal the replacement Class.') : `Waiting for ${escapeHtml(actor?.name || 'the Rebrand user')}.`}</p></div>
+    ${canAct ? `<div class="button-row">${result
+      ? `<button type="button" class="buy-button live-referee-choice-button" data-rebrand-command="lock" data-rebrand-session="${escapeHtml(session.id)}">Keep ${escapeHtml(result)}</button>
+         ${rerolls.length ? `<button type="button" class="ghost-button live-referee-choice-button" data-rebrand-command="reroll" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-token="${escapeHtml(rerolls[0].id)}">Use Reroll Token</button>` : ''}`
+      : `<button type="button" class="buy-button live-referee-choice-button" data-rebrand-command="roll" data-rebrand-session="${escapeHtml(session.id)}">Roll Class</button>`}</div>` : result && canHostConfirmRebrand() ? `<div class="button-row"><button type="button" class="buy-button live-referee-choice-button" data-rebrand-command="lock" data-rebrand-session="${escapeHtml(session.id)}">Confirm ${escapeHtml(result)} · Host</button></div>` : ''}
+  </section>`;
+}
+const rebrandFlights = new Set();
+document.addEventListener('input',event=>{
+  if(!event.target.matches?.('[data-class-tm-filter]'))return;
+  const query=event.target.value.trim().toLowerCase();
+  event.target.closest('.class-tm-choice')?.querySelectorAll('[data-class-tm-card]').forEach(card=>{card.hidden=!card.dataset.classTmCard.includes(query);});
+});
+document.addEventListener('click', async event => {
+  const button = event.target.closest?.('[data-rebrand-command]');
+  if (!button) return;
+  const session = (state.classAcquisitions || []).find(row => row.id === button.dataset.rebrandSession);
+  const choosingTm=button.dataset.rebrandCommand==='choose-tm';
+  const choosingArchive=['archive-box','archive-roster','battle-box'].includes(button.dataset.rebrandCommand);
+  const choosingPartner=['choose-partner','ace-unban','ace-recruit','choose-rental','choose-best-friend'].includes(button.dataset.rebrandCommand);
+  const ownerChoice=choosingTm||choosingArchive||choosingPartner;
+  const archiveSelection=choosingArchive&&button.dataset.rebrandSkip?{skip:true,pokemonIds:[]}:choosingArchive?{pokemonIds:[...(classArchiveDraft?.incoming||[])],outgoingIds:[...(classArchiveDraft?.outgoing||[])]}:null;
+  if (!session || !(currentProfileCanControlPlayer(state.players.find(p => p.id === (ownerChoice?session.targetPlayerId:session.controllerPlayerId)))
+    || (button.dataset.rebrandCommand === 'lock' && canHostConfirmRebrand()))) return;
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  const key = 'rival-saga:rebrand:' + JSON.stringify([gameId, userId, session.id, session.rolls?.length || 0, button.dataset.rebrandCommand, button.dataset.rebrandToken || '',button.dataset.rebrandProduct||'',archiveSelection]);
+  if (rebrandFlights.has(key)) return;
+  rebrandFlights.add(key);button.disabled = true;
+  try {
+    let body = JSON.parse(sessionStorage.getItem(key) || 'null');
+    if (!body) {
+      const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/state`);
+      if (!response.ok) throw Error('Could not refresh the wheel.');
+      const latest = await response.json();
+      if (!current()) throw Error('The game or account changed.');
+      body = { command: button.dataset.rebrandCommand, sessionId: session.id, playerId: ownerChoice?session.targetPlayerId:session.controllerPlayerId,
+        ...(choosingPartner?{speciesId:button.dataset.rebrandProduct}:choosingArchive?archiveSelection:choosingTm?{productId:button.dataset.rebrandProduct}:{tokenId:button.dataset.rebrandToken||''}), requestId: crypto.randomUUID(), expectedVersion: latest.version };
+      sessionStorage.setItem(key, JSON.stringify(body));
+    }
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/rebrand`, { method: 'POST', body: JSON.stringify(body) });
+    const result = await response.json();
+    if (!current()) throw Error('Reopen the original game to check the result.');
+    if (!response.ok) {
+      if (response.status >= 400 && response.status < 500) sessionStorage.removeItem(key);
+      throw Error(result.error || 'The wheel could not be saved. Retry the same choice.');
+    }
+    if (!await loadBackendState({ renderAfter: true, background: true })) throw Error('The choice was saved; refresh to continue.');
+    sessionStorage.removeItem(key);
+  } catch (error) { if (current()) alert(error.message); }
+  finally { rebrandFlights.delete(key); if (current()) renderLiveRefereePanel(); }
+});
+
+// Versioned server read model: not part of the save snapshot.
+var wickedBlowViewCache;
+function wickedBlowViewKey() {
+  return JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch,backendSync.version]);
+}
+function wickedBlowReadModel() {
+  wickedBlowViewCache ||= {key:'',value:null,error:'',flight:null};
+  const key=wickedBlowViewKey();
+  if(wickedBlowViewCache.key===key)return wickedBlowViewCache.value;
+  const cache=wickedBlowViewCache={key,value:null,error:'',flight:null};
+  cache.flight=(async()=>{
+    try {
+      const response=await backendFetch('/api/games/'+encodeURIComponent(currentBackendGameId())+'/wicked-blow-choice');
+      const value=await response.json();
+      if(!response.ok)throw Error(value.error||'Could not load Wicked Blow targets.');
+      if(wickedBlowViewKey()!==key)return;
+      cache.value=value;
+    } catch(error){if(wickedBlowViewKey()===key)cache.error=error.message;}
+    finally {if(wickedBlowViewKey()===key){cache.flight=null;renderLiveRefereePanel();}}
+  })();
+  return null;
+}
+function renderWickedBlowOwnerChoice(choice) {
+  const canAct=choice.choices.length>0 && currentProfileCanControlPlayer(state.players.find(p=>p.id===choice.playerId));
+  return '<section class="live-referee-game-screen live-referee-effect-screen"><div class="live-referee-effect-heading"><span class="eyebrow">Wicked Blow</span><h2>'+escapeHtml(choice.pokemonName)+'</h2></div><div class="live-referee-effect-card"><h3>Choose the final evolution</h3><p>'+escapeHtml(canAct?'Your choice determines the replacement tier.':'Waiting for '+livePlayerName(choice.playerId)+'.')+'</p></div>'+
+    (canAct?'<div class="button-row">'+choice.choices.map(item=>'<button type="button" class="buy-button live-referee-choice-button" data-wicked-owner-choice="'+escapeHtml(item.speciesId)+'" data-wicked-activity="'+escapeHtml(choice.activityId)+'" data-wicked-owner="'+escapeHtml(choice.playerId)+'">'+escapeHtml(item.species)+' · '+escapeHtml(item.replacementTier)+'</button>').join('')+'</div>':'')+'</section>';
+}
+const wickedBlowChoiceFlights=new Set();
+document.addEventListener('click',async event=>{
+  if(event.target.closest?.('[data-wicked-view-retry]')){wickedBlowViewCache.key='';renderLiveRefereePanel();return;}
+  const button=event.target.closest?.('[data-wicked-owner-choice]');if(!button)return;
+  const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
+  const current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+  const key='rival-saga:wicked-choice:'+JSON.stringify([gameId,userId,button.dataset.wickedActivity,button.dataset.wickedOwner]);
+  if(wickedBlowChoiceFlights.has(key))return;
+  wickedBlowChoiceFlights.add(key);button.disabled=true;
+  try {
+    let body=JSON.parse(sessionStorage.getItem(key)||'null');
+    if(!body){const authoritative=await prepareAuthoritativeTimingMutation();if(!current())return;
+      body={requestId:crypto.randomUUID(),expectedVersion:authoritative.version,activityId:button.dataset.wickedActivity,playerId:button.dataset.wickedOwner,speciesId:button.dataset.wickedOwnerChoice};
+      sessionStorage.setItem(key,JSON.stringify(body));}
+    const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/wicked-blow-choice',{method:'POST',body:JSON.stringify(body)});
+    const result=await response.json();if(!current())return;
+    if(!response.ok){if(response.status>=400&&response.status<500)sessionStorage.removeItem(key);throw Error(result.error||'Could not save the evolution choice.');}
+    if(!await loadBackendState({renderAfter:true,background:true}))throw Error('Choice saved. Refresh to continue.');
+    sessionStorage.removeItem(key);wickedBlowViewCache.key='';
+  }catch(error){if(current())alert(error.message);}
+  finally{wickedBlowChoiceFlights.delete(key);if(current())renderLiveRefereePanel();}
+});
+
+// Insurance pauses resolution only for an owner's simultaneous-loss choice.
+var insuranceSelection = {key:'',ids:[]};
+function renderInsuranceChoice(event) {
+  const pending=event.payload.guardianPending||event.payload.insurancePending,label=event.payload.guardianPending?'Guardian Angel':'Insurance Policy',key=JSON.stringify([currentBackendGameId(),event.id,pending.pokemonIds,pending.count]);
+  if(insuranceSelection.key!==key)insuranceSelection={key,ids:[]};
+  const canAct=currentProfileCanControlPlayer(state.players.find(p=>p.id===pending.playerId));
+  return liveRefereeGameScreenMarkup({situation:'Choose who stays',detail:canAct?label+' can protect '+pending.count+' Pokémon. Other targets remain affected.':'Waiting for '+livePlayerName(pending.playerId)+' to choose their protected Pokémon.',
+    body:'<div class="vr-shiny-grid">'+pending.pokemonIds.map(id=>{const p=state.pokemonRecords.find(p=>p.id===id);return '<button type="button" class="secondary-button" data-insurance-pokemon="'+escapeHtml(id)+'" aria-pressed="'+insuranceSelection.ids.includes(id)+'" '+(canAct?'':'disabled')+'>'+escapeHtml(p?SagaTemporaryActionOptions.pokemonLabel(p,state.pokemonRecords.filter(r=>r.trainerId===pending.playerId)):'Pokémon')+(insuranceSelection.ids.includes(id)?' ✓':'')+'</button>';}).join('')+'</div>',
+    choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Protect selected Pokémon',attrs:'data-insurance-confirm="'+escapeHtml(event.id)+'"',variant:'primary',disabled:!canAct||insuranceSelection.ids.length!==pending.count})],{compact:true})});
+}
+const insuranceChoiceFlights=new Set();
+document.addEventListener('click',async event=>{
+  const pick=event.target.closest?.('[data-insurance-pokemon]');
+  if(pick){const id=pick.dataset.insurancePokemon;insuranceSelection.ids=insuranceSelection.ids.includes(id)?insuranceSelection.ids.filter(x=>x!==id):[...insuranceSelection.ids,id].slice(-((state.interactionEvents.find(e=>e.status==='open'&&(e.payload?.guardianPending||e.payload?.insurancePending))?.payload?.guardianPending||state.interactionEvents.find(e=>e.status==='open'&&e.payload?.insurancePending)?.payload?.insurancePending)?.count||1));renderLiveRefereePanel();return;}
+  const button=event.target.closest?.('[data-insurance-confirm]');if(!button)return;
+  const activity=state.interactionEvents.find(e=>e.id===button.dataset.insuranceConfirm),pending=activity?.payload?.guardianPending||activity?.payload?.insurancePending;if(!pending)return;
+  const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
+  const current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+  const source=activity.payload.guardianPending?'guardian':'insurance';
+  const key=source+':'+JSON.stringify([gameId,userId,activity.id,insuranceSelection.ids]);if(insuranceChoiceFlights.has(key))return;
+  insuranceChoiceFlights.add(key);button.disabled=true;
+  try{
+    let body=JSON.parse(sessionStorage.getItem(key)||'null');
+    if(!body){const ready=await prepareAuthoritativeTimingMutation({refresh:false});if(!current())return;body={playerId:pending.playerId,activityId:activity.id,pokemonIds:[...insuranceSelection.ids],requestId:crypto.randomUUID(),expectedVersion:ready.version,clientId:backendSync.clientId};sessionStorage.setItem(key,JSON.stringify(body));}
+    const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/'+source+'-choice',{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(body)});
+    const result=await readAuthoritativeTimingResponse(response,{isCurrent:current});
+    if(result.state)applyAuthoritativeTimingPayload(result);else await loadBackendState({renderAfter:false,background:true});
+    sessionStorage.removeItem(key);resetLiveRefereeScreenState();
+  }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);}
+  finally{insuranceChoiceFlights.delete(key);if(current())renderLiveRefereePanel();}
+});
+
+let perkRedirectSelection={eventId:'',key:''};
+function renderPerkRedirectChoice(event){
+ const pending=event.payload.perkRedirectPending;if(perkRedirectSelection.eventId!==event.id)perkRedirectSelection={eventId:event.id,key:''};
+ const canAct=currentProfileCanControlPlayer(state.players.find(p=>p.id===pending.playerId));
+ return liveRefereeGameScreenMarkup({situation:'Choose a Perk',detail:canAct?'Smokescreen redirected Perk Rebrand to '+livePlayerName(pending.targetPlayerId)+'.': 'Waiting for '+livePlayerName(pending.playerId)+' to choose.',body:'<div class="vr-shiny-grid">'+pending.perks.map(p=>'<button class="secondary-button" data-redirect-perk="'+escapeHtml(p.key)+'" aria-pressed="'+(perkRedirectSelection.key===p.key)+'" '+(canAct?'':'disabled')+'>'+escapeHtml(p.name)+' · '+escapeHtml({A:'Crystal',B:'Gold',C:'Silver'}[p.tier])+'</button>').join('')+'</div>',choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Confirm Perk',attrs:'data-redirect-perk-confirm="'+escapeHtml(event.id)+'"',variant:'primary',disabled:!canAct||!pending.perks.some(p=>p.key===perkRedirectSelection.key)})],{compact:true})});
+}
+const perkRedirectFlights=new Set();
+document.addEventListener('click',async e=>{
+ const pick=e.target.closest?.('[data-redirect-perk]');if(pick){perkRedirectSelection.key=pick.dataset.redirectPerk;renderLiveRefereePanel();return;}
+ const button=e.target.closest?.('[data-redirect-perk-confirm]');if(!button)return;
+ const event=state.interactionEvents.find(a=>a.id===button.dataset.redirectPerkConfirm),pending=event?.payload?.perkRedirectPending;if(!pending)return;
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch,current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+ const key='perk-choice:'+JSON.stringify([gameId,userId,event.id,perkRedirectSelection.key]);if(perkRedirectFlights.has(key))return;perkRedirectFlights.add(key);button.disabled=true;
+ try{let body=JSON.parse(sessionStorage.getItem(key)||'null');if(!body){const ready=await prepareAuthoritativeTimingMutation({refresh:false});if(!current())return;body={command:'choose-redirect-perk',activityId:event.id,rollId:pending.rollId,playerId:pending.playerId,perkKey:perkRedirectSelection.key,requestId:crypto.randomUUID(),expectedVersion:ready.version,clientId:backendSync.clientId};sessionStorage.setItem(key,JSON.stringify(body));}
+ const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/victory-road',{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(body)});const result=await readAuthoritativeTimingResponse(response,{isCurrent:current});if(result.state)applyAuthoritativeTimingPayload(result);else await loadBackendState({renderAfter:false,background:true});sessionStorage.removeItem(key);resetLiveRefereeScreenState();
+ }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);}finally{perkRedirectFlights.delete(key);if(current())renderLiveRefereePanel();}
+});
+
+let chairsSelection={eventId:'',ids:[]};
+function renderChairsChoice(event){
+ const pending=event.payload.chairsPending,plan=event.payload.chairsPlan;
+ if(chairsSelection.eventId!==event.id)chairsSelection={eventId:event.id,ids:[]};
+ const canAct=currentProfileCanControlPlayer(state.players.find(p=>p.id===pending.playerId));
+ const body='<div class="vr-shiny-grid">'+plan.allocation.map(row=>{const p=state.pokemonRecords.find(p=>p.id===row.pokemonId);return '<button class="secondary-button vr-roster-choice" data-chairs-player="'+escapeHtml(row.playerId)+'" aria-pressed="'+chairsSelection.ids.includes(row.playerId)+'" '+(canAct?'':'disabled')+'><span class="live-referee-wicked-sprite">'+renderPokemonSpriteContent(p||{name:'Pokémon'})+'</span><span><strong>'+escapeHtml(livePlayerName(row.playerId))+'</strong><br>'+escapeHtml(p?.currentSpecies||p?.name||'Pokémon')+'</span></button>';}).join('')+'</div>'+(plan.excluded.length?'<p>'+plan.excluded.map(p=>escapeHtml(livePlayerName(p.ownerId))).join(', ')+' sit out and keep their Pokémon.</p>':'');
+ return liveRefereeGameScreenMarkup({situation:'Musical Chairs',detail:canAct?'Keep these results, or select two Trainers to swap their incoming Pokémon.':'Waiting for '+livePlayerName(pending.playerId)+' to review the results.',body,choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Keep results',attrs:'data-chairs-confirm="'+escapeHtml(event.id)+'" data-chairs-mode="keep"',variant:'primary',disabled:!canAct}),liveRefereeChoiceButtonMarkup({label:'Swap selected results',attrs:'data-chairs-confirm="'+escapeHtml(event.id)+'" data-chairs-mode="swap"',disabled:!canAct||chairsSelection.ids.length!==2})],{compact:true})});
+}
+const chairsFlights=new Set();
+document.addEventListener('click',async e=>{
+ const pick=e.target.closest?.('[data-chairs-player]');if(pick){const id=pick.dataset.chairsPlayer;chairsSelection.ids=chairsSelection.ids.includes(id)?chairsSelection.ids.filter(v=>v!==id):chairsSelection.ids.length<2?[...chairsSelection.ids,id]:chairsSelection.ids;renderLiveRefereePanel();return;}
+ const button=e.target.closest?.('[data-chairs-confirm]');if(!button)return;
+ const event=state.interactionEvents.find(a=>a.id===button.dataset.chairsConfirm),pending=event?.payload?.chairsPending;if(!pending)return;
+ const swapIds=button.dataset.chairsMode==='swap'?[...chairsSelection.ids]:[];
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch,current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+ const key='chairs-choice:'+JSON.stringify([gameId,userId,event.id,swapIds]);if(chairsFlights.has(key))return;chairsFlights.add(key);button.disabled=true;
+ try{let body=JSON.parse(sessionStorage.getItem(key)||'null');if(!body){const ready=await prepareAuthoritativeTimingMutation({refresh:false});if(!current())return;body={command:'choose-chairs',activityId:event.id,rollId:pending.rollId,playerId:pending.playerId,swapPlayerIds:swapIds,requestId:crypto.randomUUID(),expectedVersion:ready.version,clientId:backendSync.clientId};sessionStorage.setItem(key,JSON.stringify(body));}
+ const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/victory-road',{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(body)});const result=await readAuthoritativeTimingResponse(response,{isCurrent:current});if(result.state)applyAuthoritativeTimingPayload(result);else await loadBackendState({renderAfter:false,background:true});sessionStorage.removeItem(key);resetLiveRefereeScreenState();
+ }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);}finally{chairsFlights.delete(key);if(current())renderLiveRefereePanel();}
+});
+
+let rouletteSelection={eventId:'',id:''};
+function renderRouletteChoice(event){
+ const pending=event.payload.roulettePending,plan=event.payload.roulettePlan;
+ if(rouletteSelection.eventId!==event.id)rouletteSelection={eventId:event.id,id:''};
+ const canAct=currentProfileCanControlPlayer(state.players.find(p=>p.id===pending.playerId)),extra=plan.extras.find(p=>p.playerId===pending.playerId)?.pokemonIds.length||0;
+ const body='<div class="vr-roulette-groups">'+plan.groups.map((group,i)=>'<button class="secondary-button vr-roulette-group" data-roulette-group="'+escapeHtml(group.id)+'" aria-pressed="'+(rouletteSelection.id===group.id)+'" '+(canAct?'':'disabled')+'><strong>Group '+(i+1)+'</strong><span class="vr-roulette-members">'+group.pokemonIds.map(id=>{const p=state.pokemonRecords.find(p=>p.id===id);return '<span class="vr-roster-choice"><span class="live-referee-wicked-sprite">'+renderPokemonSpriteContent(p||{name:'Pokémon'})+'</span><span>'+escapeHtml(p?.currentSpecies||p?.name||'Pokémon')+'</span></span>';}).join('')+'</span></button>').join('')+'</div>'+(extra?'<p>You also receive '+extra+' randomly assigned Pokémon to match your contribution.</p>':'');
+ return liveRefereeGameScreenMarkup({situation:'Roster Roulette',detail:canAct?'Choose your group. The remaining groups and extras are assigned randomly.':'Waiting for '+livePlayerName(pending.playerId)+' to choose a group.',body,choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Confirm group',attrs:'data-roulette-confirm="'+escapeHtml(event.id)+'"',variant:'primary',disabled:!canAct||!plan.groups.some(g=>g.id===rouletteSelection.id)})],{compact:true})});
+}
+const rouletteFlights=new Set();
+document.addEventListener('click',async e=>{
+ const pick=e.target.closest?.('[data-roulette-group]');if(pick){rouletteSelection.id=pick.dataset.rouletteGroup;renderLiveRefereePanel();return;}
+ const button=e.target.closest?.('[data-roulette-confirm]');if(!button)return;
+ const event=state.interactionEvents.find(a=>a.id===button.dataset.rouletteConfirm),pending=event?.payload?.roulettePending;if(!pending)return;
+ const groupId=rouletteSelection.id;
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch,current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+ const key='roulette-choice:'+JSON.stringify([gameId,userId,event.id,groupId]);if(rouletteFlights.has(key))return;rouletteFlights.add(key);button.disabled=true;
+ try{let body=JSON.parse(sessionStorage.getItem(key)||'null');if(!body){const ready=await prepareAuthoritativeTimingMutation({refresh:false});if(!current())return;body={command:'choose-roulette',activityId:event.id,rollId:pending.rollId,playerId:pending.playerId,groupId,requestId:crypto.randomUUID(),expectedVersion:ready.version,clientId:backendSync.clientId};sessionStorage.setItem(key,JSON.stringify(body));}
+ const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/victory-road',{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(body)});const result=await readAuthoritativeTimingResponse(response,{isCurrent:current});if(result.state)applyAuthoritativeTimingPayload(result);else await loadBackendState({renderAfter:false,background:true});sessionStorage.removeItem(key);resetLiveRefereeScreenState();
+ }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);}finally{rouletteFlights.delete(key);if(current())renderLiveRefereePanel();}
+});
+
+let waiverSelection={eventId:'',id:''};
+function renderWaiverChoice(event){
+ const pending=event.payload.waiverPending,plan=event.payload.waiverPlan;
+ if(waiverSelection.eventId!==event.id)waiverSelection={eventId:event.id,id:''};
+ const canAct=currentProfileCanControlPlayer(state.players.find(p=>p.id===pending.playerId));
+ const body='<div class="vr-shiny-grid">'+plan.released.map(row=>{const p=state.pokemonRecords.find(p=>p.id===row.pokemonId);return '<button class="secondary-button vr-roster-choice" data-waiver-pokemon="'+escapeHtml(row.pokemonId)+'" aria-pressed="'+(waiverSelection.id===row.pokemonId)+'" '+(canAct?'':'disabled')+'><span class="live-referee-wicked-sprite">'+renderPokemonSpriteContent(p||{name:'Pokémon'})+'</span><span><strong>'+escapeHtml(p?.currentSpecies||p?.name||'Pokémon')+'</strong><br>'+escapeHtml(livePlayerName(row.ownerId))+'</span></button>';}).join('')+'</div>';
+ return liveRefereeGameScreenMarkup({situation:'Waiver Claim',detail:canAct?'Choose one Pokémon to join your roster. The others will be released with normal restoration available.':'Waiting for '+livePlayerName(pending.playerId)+' to choose.',body,choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Claim Pokémon',attrs:'data-waiver-confirm="'+escapeHtml(event.id)+'"',variant:'primary',disabled:!canAct||!plan.released.some(p=>p.pokemonId===waiverSelection.id)})],{compact:true})});
+}
+const waiverFlights=new Set();
+document.addEventListener('click',async e=>{
+ const pick=e.target.closest?.('[data-waiver-pokemon]');if(pick){waiverSelection.id=pick.dataset.waiverPokemon;renderLiveRefereePanel();return;}
+ const button=e.target.closest?.('[data-waiver-confirm]');if(!button)return;
+ const event=state.interactionEvents.find(a=>a.id===button.dataset.waiverConfirm),pending=event?.payload?.waiverPending;if(!pending)return;
+ const pokemonId=waiverSelection.id;
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch,current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
+ const key='waiver-choice:'+JSON.stringify([gameId,userId,event.id,pokemonId]);if(waiverFlights.has(key))return;waiverFlights.add(key);button.disabled=true;
+ try{let body=JSON.parse(sessionStorage.getItem(key)||'null');if(!body){const ready=await prepareAuthoritativeTimingMutation({refresh:false});if(!current())return;body={command:'choose-waiver',activityId:event.id,rollId:pending.rollId,playerId:pending.playerId,pokemonId,requestId:crypto.randomUUID(),expectedVersion:ready.version,clientId:backendSync.clientId};sessionStorage.setItem(key,JSON.stringify(body));}
+ const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/victory-road',{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(body)});const result=await readAuthoritativeTimingResponse(response,{isCurrent:current});if(result.state)applyAuthoritativeTimingPayload(result);else await loadBackendState({renderAfter:false,background:true});sessionStorage.removeItem(key);resetLiveRefereeScreenState();
+ }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);}finally{waiverFlights.delete(key);if(current())renderLiveRefereePanel();}
+});
+
+const pandaemoniumViews=new Map(),pandaemoniumLoads=new Set();
+let pandaemoniumDraft={sessionId:'',playerId:'',points:{},search:''};
+function renderPandaemoniumBallot(event){
+ const key=JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.version,event.id]),view=pandaemoniumViews.get(key);
+ if(!view){if(!pandaemoniumLoads.has(key)){pandaemoniumLoads.add(key);const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId;backendFetch('/api/games/'+encodeURIComponent(gameId)+'/pandaemonium?sessionId='+encodeURIComponent(event.id)).then(r=>r.json()).then(result=>{if(gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId){pandaemoniumViews.set(key,result);renderLiveRefereePanel();}}).catch(error=>{pandaemoniumViews.set(key,{error:error.message});renderLiveRefereePanel();}).finally(()=>pandaemoniumLoads.delete(key));}return liveRefereeGameScreenMarkup({situation:'Pandaemonium',detail:'Loading ballot…',body:'',choices:''});}
+ if(view.error||!view.ballot)return liveRefereeGameScreenMarkup({situation:'Pandaemonium',detail:view.error||'Ballot unavailable.',body:'',choices:''});
+ const ballot=view.ballot,owned=ballot.participants.filter(p=>currentProfileCanControlPlayer(state.players.find(t=>t.id===p.playerId)));
+ if(ballot.consequences||ballot.stage==='resolved')return renderPandaemoniumConsequences(event,ballot,owned);
+ if(pandaemoniumDraft.sessionId!==event.id||!owned.some(p=>p.playerId===pandaemoniumDraft.playerId))pandaemoniumDraft={sessionId:event.id,playerId:owned.find(p=>!p.locked&&(ballot.stage==='roller'?p.playerId===ballot.rollerId:p.playerId!==ballot.rollerId))?.playerId||owned[0]?.playerId||'',points:{},search:''};
+ const player=owned.find(p=>p.playerId===pandaemoniumDraft.playerId),canAct=player&&!player.locked&&(ballot.stage==='roller'?player.playerId===ballot.rollerId:ballot.stage==='others'&&player.playerId!==ballot.rollerId),spent=Object.values(pandaemoniumDraft.points).reduce((a,b)=>a+b,0);
+ const totals=ballot.totals?'<details><summary>Combined votes · '+ballot.totals.reduce((n,r)=>n+r.points,0)+' points</summary>'+ballot.totals.map(r=>'<p>'+escapeHtml(ballot.eligibleSpecies.find(p=>p.speciesKey===r.speciesKey)?.name||r.speciesKey)+' · '+r.points+'</p>').join('')+'</details>':'';
+ const tabs=owned.length>1?'<div class="button-row">'+owned.map(p=>'<button class="ghost-button" data-ballot-seat="'+escapeHtml(p.playerId)+'" aria-pressed="'+(p.playerId===player?.playerId)+'">'+escapeHtml(livePlayerName(p.playerId))+(p.locked?' · Locked':'')+'</button>').join('')+'</div>':'';
+ const progress='<p>'+ballot.participants.filter(p=>p.locked).length+'/'+ballot.participants.length+' ballots locked</p>';
+ const search=canAct?'<input data-ballot-search class="search-input" aria-label="Search species" placeholder="Find a species…" value="'+escapeHtml(pandaemoniumDraft.search)+'">':'';
+ const options=canAct?'<div class="vr-shiny-grid">'+ballot.eligibleSpecies.filter(p=>p.name.toLowerCase().includes(pandaemoniumDraft.search.toLowerCase())).slice(0,48).map(p=>'<label><span>'+escapeHtml(p.name)+'</span><input type="number" min="0" max="'+player.allowance+'" step="1" data-ballot-points="'+escapeHtml(p.speciesKey)+'" aria-label="Points for '+escapeHtml(p.name)+'" value="'+(pandaemoniumDraft.points[p.speciesKey]||0)+'" style="width:60px"></label>').join('')+'</div><p>'+Object.entries(pandaemoniumDraft.points).filter(([,n])=>n>0).map(([k,n])=>escapeHtml(ballot.eligibleSpecies.find(p=>p.speciesKey===k)?.name||k)+' · '+n).join(' / ')+'</p>':'';
+ const detail=ballot.stage==='resolved'?'Ballot complete. Awaiting resolution.':canAct?(player.allowance-spent)+' Ban Points remaining · unused points are allowed.':player?.locked?'Your ballot is locked. Waiting for the other Trainers.':'The other Trainers vote first; the roller votes last.';
+ return liveRefereeGameScreenMarkup({situation:'Pandaemonium',detail,body:tabs+progress+totals+search+options,choices:liveRefereeNavActionsMarkup(canAct?[liveRefereeChoiceButtonMarkup({label:spent?'Lock ballot':'Abstain and lock',attrs:'data-ballot-lock="'+escapeHtml(event.id)+'"',variant:'primary',disabled:spent>player.allowance})]:[],{compact:true})});
+}
+const pandaemoniumFlights=new Set();
+document.addEventListener('click',e=>{const button=e.target.closest?.('[data-pandaemonium-undo]');if(button){button.disabled=true;sendPandaemoniumCommand({command:'undo-consequences',sessionId:'pandaemonium:'+button.dataset.pandaemoniumUndo});}});
+function renderPandaemoniumConsequences(event,ballot,owned){
+ const c=ballot.consequences,phase=c?.phase||'apply';
+ if(pandaemoniumDraft.sessionId!==event.id||pandaemoniumDraft.phase!==phase||!owned.some(p=>p.playerId===pandaemoniumDraft.playerId))pandaemoniumDraft={sessionId:event.id,phase,playerId:phase==='unbans'?(owned.find(p=>!c.lockedPlayerIds.includes(p.playerId))||owned[0])?.playerId:ballot.rollerId,points:{},search:''};
+ const playerId=pandaemoniumDraft.playerId,canAct=phase==='unbans'?owned.some(p=>p.playerId===playerId)&&!c.lockedPlayerIds.includes(playerId):owned.some(p=>p.playerId===ballot.rollerId),count=phase==='unbans'?c.requiredCount:Math.min(1,c?.pool.length||0),selected=Object.keys(pandaemoniumDraft.points).filter(k=>pandaemoniumDraft.points[k]);
+ const tabs=phase==='unbans'&&owned.length>1?'<div class="button-row">'+owned.map(p=>'<button class="ghost-button" data-ballot-seat="'+escapeHtml(p.playerId)+'" aria-pressed="'+(playerId===p.playerId)+'">'+escapeHtml(livePlayerName(p.playerId))+(c.lockedPlayerIds.includes(p.playerId)?' · Locked':'')+'</button>').join('')+'</div>':'';
+ const rows=phase==='apply'?ballot.result.selected.map(r=>ballot.eligibleSpecies.find(p=>p.speciesKey===r.speciesKey)):c.pool;
+ const body=tabs+(phase==='unbans'?'<p>'+c.lockedPlayerIds.length+'/'+ballot.participants.length+' choices locked</p>':'')+(phase==='apply'?'<p>'+rows.map(p=>escapeHtml(p.name)).join(' · ')+'</p>':canAct?'<input data-ballot-search aria-label="Search species" placeholder="Find a species…" value="'+escapeHtml(pandaemoniumDraft.search)+'"><div class="vr-shiny-grid">'+rows.filter(p=>p.name.toLowerCase().includes(pandaemoniumDraft.search.toLowerCase())).map(p=>'<button class="ghost-button" data-panda-species="'+escapeHtml(p.speciesKey)+'" aria-pressed="'+selected.includes(p.speciesKey)+'">'+escapeHtml(p.name)+'</button>').join('')+'</div><p>'+selected.length+' / '+count+' selected</p>':'');
+ const detail=phase==='apply'?'Apply the voted Bans, then everyone chooses their Unbans.':phase==='unbans'?'Choose '+count+' species to Unban. Overlapping choices count once.':phase==='acquisition'?(count?'Choose one Unbanned species to join your roster.':'No species were Unbanned. Finish the reward.'):'Pandaemonium complete.';
+ return liveRefereeGameScreenMarkup({situation:'Pandaemonium',detail,body,choices:liveRefereeNavActionsMarkup(canAct&&phase!=='completed'?[liveRefereeChoiceButtonMarkup({label:phase==='apply'?'Apply ballot':phase==='unbans'?'Confirm Unbans':count?'Collect Pokémon':'Finish reward',attrs:'data-panda-confirm="'+escapeHtml(event.id)+'" data-panda-phase="'+phase+'"',variant:'primary',disabled:phase!=='apply'&&selected.length!==count})]:[],{compact:true})});
+}
+document.addEventListener('click',e=>{const species=e.target.closest?.('[data-panda-species]');if(species){const k=species.dataset.pandaSpecies;pandaemoniumDraft.points[k]=!pandaemoniumDraft.points[k];renderLiveRefereePanel();return;}const button=e.target.closest?.('[data-panda-confirm]');if(button){button.disabled=true;const selected=Object.keys(pandaemoniumDraft.points).filter(k=>pandaemoniumDraft.points[k]),phase=button.dataset.pandaPhase;sendPandaemoniumCommand({command:phase==='apply'?'apply-ballot':phase==='unbans'?'choose-unbans':'acquire',sessionId:button.dataset.pandaConfirm,...(phase==='unbans'?{playerId:pandaemoniumDraft.playerId,speciesKeys:selected}:phase==='acquisition'&&selected.length?{speciesKey:selected[0]}:{})});}});
+async function sendPandaemoniumCommand(command){
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch,current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch,key='pandaemonium:'+JSON.stringify([gameId,userId,command]);
+ if(pandaemoniumFlights.has(key))return;pandaemoniumFlights.add(key);
+ try{let body=JSON.parse(sessionStorage.getItem(key)||'null');if(!body){const ready=await prepareAuthoritativeTimingMutation({refresh:false});if(!current())return;body={...command,requestId:crypto.randomUUID(),expectedVersion:ready.version,clientId:backendSync.clientId};sessionStorage.setItem(key,JSON.stringify(body));}
+ const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/pandaemonium',{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(body)}),result=await readAuthoritativeTimingResponse(response,{isCurrent:current});if(!current())return;if(result.state)applyAuthoritativeTimingPayload(result);else await loadBackendState({renderAfter:false,background:true});sessionStorage.removeItem(key);pandaemoniumViews.clear();pandaemoniumDraft={sessionId:'',playerId:'',points:{},search:''};state.liveRefereeCollapsed=false;liveRefereeScreen='play';renderLiveRefereePanel();
+ }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);}finally{pandaemoniumFlights.delete(key);}
+}
+document.addEventListener('click',e=>{const start=e.target.closest?.('[data-pandaemonium-start]');if(start){sendPandaemoniumCommand({command:'start',rollId:start.dataset.pandaemoniumStart});return;}const seat=e.target.closest?.('[data-ballot-seat]');if(seat){pandaemoniumDraft.playerId=seat.dataset.ballotSeat;pandaemoniumDraft.points={};pandaemoniumDraft.search='';renderLiveRefereePanel();return;}const lock=e.target.closest?.('[data-ballot-lock]');if(lock){lock.disabled=true;sendPandaemoniumCommand({command:'lock',sessionId:lock.dataset.ballotLock,playerId:pandaemoniumDraft.playerId,allocations:Object.entries(pandaemoniumDraft.points).filter(([,points])=>points>0).map(([speciesKey,points])=>({speciesKey,points}))});}});
+document.addEventListener('input',e=>{if(e.target.matches?.('[data-ballot-search]')){const value=e.target.value;pandaemoniumDraft.search=value;renderLiveRefereePanel();const input=document.querySelector('[data-ballot-search]');input?.focus();input?.setSelectionRange(value.length,value.length);}else if(e.target.matches?.('[data-ballot-points]')){const n=Number(e.target.value);if(Number.isSafeInteger(n)&&n>=0){const id=e.target.dataset.ballotPoints;pandaemoniumDraft.points[id]=n;renderLiveRefereePanel();document.querySelector('[data-ballot-points="'+CSS.escape(id)+'"]')?.focus();}}});
+
+const formatReplacementViews=new Map(),formatReplacementLoads=new Set(),formatReplacementFlights=new Set();
+function renderFormatReplacement(event){
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,key=JSON.stringify([gameId,userId,backendSync.version]),cached=formatReplacementViews.get(key);
+ if(!cached){
+  if(!formatReplacementLoads.has(key)){formatReplacementLoads.add(key);backendFetch('/api/games/'+encodeURIComponent(gameId)+'/format-replacements').then(async r=>{const value=await r.json();if(!r.ok)throw Error(value.error||'Unable to load the reward.');return value;}).then(value=>{if(gameId!==currentBackendGameId()||userId!==siteShellState.authenticatedUserId)return;formatReplacementViews.clear();formatReplacementViews.set(key,value);renderLiveRefereePanel();}).catch(error=>{if(gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId){formatReplacementViews.set(key,{error:error.message});renderLiveRefereePanel();}}).finally(()=>formatReplacementLoads.delete(key));}
+  return liveRefereeGameScreenMarkup({situation:'Replacement Format',detail:'Loading saved reward…',body:'',choices:''});
+ }
+ const reward=(event.id?cached.replacements?.find(r=>r.id===event.id):cached.replacements?.find(r=>!['completed','responding'].includes(r.status))||cached.replacements?.at(-1));
+ if(!reward)return liveRefereeGameScreenMarkup({situation:'Replacement Format',detail:cached.error||'This reward is no longer pending.',body:'',choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Back',screen:'play'})],{compact:true})});
+ const buttons=[];
+ if(reward.canRecheck)buttons.push(liveRefereeChoiceButtonMarkup({label:'Replace Format',attrs:'data-format-replacement-command="recheck-format" data-format-replacement-id="'+escapeHtml(reward.id)+'"',variant:'primary'}));
+ if(reward.canDraw)buttons.push(liveRefereeChoiceButtonMarkup({label:'Roll replacement',attrs:'data-format-replacement-command="draw-format-spin" data-format-replacement-id="'+escapeHtml(reward.id)+'"',variant:'primary'}));
+ if(reward.canAccept)buttons.push(liveRefereeChoiceButtonMarkup({label:'Accept result',attrs:'data-format-replacement-command="accept-format-spin" data-format-replacement-id="'+escapeHtml(reward.id)+'"',variant:'primary'}));
+ if(reward.canReroll&&reward.rerollTokens?.length)buttons.push(liveRefereeChoiceButtonMarkup({label:'Use Reroll',attrs:'data-format-replacement-command="reroll-format-spin" data-format-replacement-id="'+escapeHtml(reward.id)+'" data-format-token="'+escapeHtml(reward.rerollTokens[0].id)+'"'}));
+ if(reward.canCollect)buttons.push(liveRefereeChoiceButtonMarkup({label:'Collect format',attrs:'data-format-replacement-command="collect-format" data-format-replacement-id="'+escapeHtml(reward.id)+'"',variant:'primary'}));
+ if(reward.canUndoCollection)buttons.push(liveRefereeChoiceButtonMarkup({label:'Undo collection',attrs:'data-format-replacement-command="undo-format-collection" data-format-replacement-id="'+escapeHtml(reward.id)+'"'}));
+ if(reward.status==='completed')buttons.push(liveRefereeChoiceButtonMarkup({label:'Done',screen:'play',variant:'primary'}));
+ return liveRefereeGameScreenMarkup({situation:reward.resultName,detail:livePlayerName(reward.playerId)+' · '+(reward.status==='completed'?'Collected':'Replacement reward')+' · This Gym',body:'<p>'+(reward.status==='completed'?'Your Format is active for this Gym.':reward.canCollect?escapeHtml(reward.resultDescription||'Apply your saved Format before locking your team.'):'Waiting for the replacement reward to be resolved.')+'</p>',choices:liveRefereeNavActionsMarkup(buttons,{compact:true})});
+}
+async function sendFormatReplacementCommand(command){
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch,current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch,key='format-replacement:'+JSON.stringify([gameId,userId,command]);
+ if(formatReplacementFlights.has(key))return;formatReplacementFlights.add(key);
+ try{
+  let body=JSON.parse(sessionStorage.getItem(key)||'null');if(!body){const ready=await prepareAuthoritativeTimingMutation({refresh:false});if(!current())return;body={...command,requestId:crypto.randomUUID(),expectedVersion:ready.version,clientId:backendSync.clientId};sessionStorage.setItem(key,JSON.stringify(body));}
+  const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/format-replacements',{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(body)}),result=await readAuthoritativeTimingResponse(response,{isCurrent:current});
+  if(!current())return;if(result.state)applyAuthoritativeTimingPayload(result);else if(result.duplicate)await loadBackendState({renderAfter:false,background:true});
+  sessionStorage.removeItem(key);formatReplacementViews.clear();liveRefereeSetScreen('format-replacement');
+ }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);}finally{formatReplacementFlights.delete(key);}
+}
+document.addEventListener('click',event=>{const button=event.target.closest?.('[data-format-replacement-command]');if(!button)return;button.disabled=true;sendFormatReplacementCommand({command:button.dataset.formatReplacementCommand,...(button.dataset.formatReplacementCommand==='recheck-format'?{rollId:button.dataset.formatReplacementId}:{replacementId:button.dataset.formatReplacementId}),...(button.dataset.formatToken?{tokenId:button.dataset.formatToken}:{})});});
+
+const formatTeamViews=new Map(),formatTeamLoads=new Set(),formatTeamDrafts=new Map();
+function renderFormatTeamChoice(){
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,key=JSON.stringify([gameId,userId,backendSync.version]);let data=formatTeamViews.get(key);
+ if(!data){if(!formatTeamLoads.has(key)){formatTeamLoads.add(key);backendFetch('/api/games/'+encodeURIComponent(gameId)+'/player-teams').then(r=>r.json()).then(value=>{if(gameId!==currentBackendGameId()||userId!==siteShellState.authenticatedUserId)return;formatTeamViews.clear();formatTeamViews.set(key,value);renderLiveRefereePanel();}).catch(error=>{formatTeamViews.set(key,{error:error.message});renderLiveRefereePanel();}).finally(()=>formatTeamLoads.delete(key));}return liveRefereeGameScreenMarkup({situation:'Finalize your Party',detail:'Loading choices…',body:'',choices:''});}
+ const record=data.format,actor=liveRefereeControlledPlayerId(getCurrentLivePrompt()),rows=record?.trainers||[],row=rows.find(p=>p.playerId===actor&&p.canChoose)||rows.find(p=>p.canChoose&&(record.stage==='selection'?p.kind&&!p.ready:p.freeAgent&&!p.done));
+ if(!row)return liveRefereeGameScreenMarkup({situation:'Waiting for Party choices',detail:data.error||'Players choose privately. Their teams reveal together.',body:rows.map(p=>'<p>'+escapeHtml(livePlayerName(p.playerId))+' · '+(p.ready?'Ready':'Choosing')+'</p>').join(''),choices:''});
+ const draftKey=JSON.stringify([gameId,userId,currentPhaseKey(),row.playerId]);if(!formatTeamDrafts.has(draftKey))formatTeamDrafts.set(draftKey,row.selected||[]);const selected=formatTeamDrafts.get(draftKey);
+ const late=record.stage==='selection'&&row.kind==='late-registration',free=record.stage==='free-agent',done=free?row.done:row.ready;
+ const buttons=[];let body='';
+ if(late)body='<div class="surging-target-grid">'+row.pool.map(p=>'<button type="button" class="live-referee-choice-button '+(selected.includes(p.id)?'selected':'')+'" data-format-pokemon="'+escapeHtml(p.id)+'" data-format-draft="'+escapeHtml(draftKey)+'"><span class="live-referee-wicked-sprite">'+renderPokemonSpriteContent(findPokemonRecord(p.id)||{name:p.name})+'</span><strong>'+escapeHtml(p.name)+'</strong></button>').join('')+'</div><p>'+selected.length+' / 6 selected</p>';
+ else body='<p>'+(free?'Use the team builder to replace one member. Keep your other sets unchanged.':'Choose your six Pokémon and sets in the team builder. They stay private until everyone is ready.')+'</p>';
+ if(!late){
+  const draft=activeTeamBuildDraftForPlayer(row.playerId),slots=draft?.slots?.filter(s=>s.pokemonRecordId)||[];
+  body+='<div class="surging-target-grid">'+slots.map(s=>{const p=findPokemonRecord(s.pokemonRecordId);return '<div class="live-referee-choice-button"><span class="live-referee-wicked-sprite">'+renderPokemonSpriteContent(p||{name:s.selectedBattleSpecies})+'</span><strong>'+escapeHtml(s.selectedBattleSpecies||p?.name||'Pokémon')+'</strong></div>';}).join('')+'</div>';
+  if(!free)body+='<details open><summary>Other Trainers’ previews</summary>'+state.players.filter(p=>p.id!==row.playerId).map(p=>'<p><strong>'+escapeHtml(p.name)+'</strong> · '+escapeHtml((state.battleTeams?.[currentPhaseKey()]?.[p.id]?.lockedSlots||[]).filter(s=>s.pokemonRecordId).map(s=>s.selectedBattleSpecies||s.pokemonName||findPokemonRecord(s.pokemonRecordId)?.name||'Pokémon').join(' · ')||'Choosing privately')+'</p>').join('')+'</details>';
+ }
+ if(!done){if(!late)buttons.push(liveRefereeChoiceButtonMarkup({label:'Open team builder',attrs:'data-format-editor="'+escapeHtml(row.playerId)+'"'}));buttons.push(liveRefereeChoiceButtonMarkup({label:free?'Confirm swap':'Confirm Party',attrs:'data-format-team-command="'+(free?'format-free-agent':'format-party')+'" data-format-player="'+escapeHtml(row.playerId)+'" data-format-draft="'+escapeHtml(draftKey)+'"',variant:'primary',disabled:late&&selected.length!==6}));if(free)buttons.push(liveRefereeChoiceButtonMarkup({label:'Keep this Party',attrs:'data-format-team-command="format-keep-party" data-format-player="'+escapeHtml(row.playerId)+'"'}));}
+ return liveRefereeGameScreenMarkup({situation:free?'Free Agent':late?'Choose your final six':'Open Roster',detail:livePlayerName(row.playerId)+' · '+(done?'Confirmed · Waiting for other Trainers':free?'Optional swap · Reveals immediately':'Private selection · Joint reveal'),body,choices:liveRefereeNavActionsMarkup(buttons,{compact:true})});
+}
+document.addEventListener('click',async event=>{
+ const pick=event.target.closest?.('[data-format-pokemon]');if(pick){const key=pick.dataset.formatDraft,ids=formatTeamDrafts.get(key)||[],id=pick.dataset.formatPokemon;formatTeamDrafts.set(key,ids.includes(id)?ids.filter(p=>p!==id):ids.length<6?[...ids,id]:ids);renderLiveRefereePanel();return;}
+ const editor=event.target.closest?.('[data-format-editor]');if(editor){state.activePlayerId=editor.dataset.formatEditor;state.activePage='playerHub';state.activeView='teambuilder';saveClientUiState();render();return;}
+ const button=event.target.closest?.('[data-format-team-command]');if(!button)return;button.disabled=true;const playerId=button.dataset.formatPlayer,build=activeTeamBuildDraftForPlayer(playerId),command=button.dataset.formatTeamCommand;
+ await requestServerTeamChange(command,playerId,build?.id||'','',button.dataset.formatDraft&&formatTeamDrafts.has(button.dataset.formatDraft)?{pokemonIds:formatTeamDrafts.get(button.dataset.formatDraft)}:{});formatTeamViews.clear();renderLiveRefereePanel();
+});
+
+document.addEventListener('click',event=>{if(event.target.closest?.('[data-format-recheck-open]')){state.liveRefereeCollapsed=false;liveRefereeSetScreen('format-replacement');}});
+const formatTeamFlights=new Set();
+async function sendFormatTeamChoice(command){
+ const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch,current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch,key='format-team:'+JSON.stringify([gameId,userId,currentPhaseKey(),command]);
+ if(formatTeamFlights.has(key))return false;formatTeamFlights.add(key);
+ try{
+  let body=JSON.parse(sessionStorage.getItem(key)||'null');if(!body){
+   const ready=await prepareAuthoritativeTimingMutation({refresh:false});if(!current())return false;
+   let version=ready.version;
+   if(command.command==='format-free-agent'||command.command==='format-party'&&!command.pokemonIds){
+    const draft=activeTeamBuildDraftForPlayer(command.playerId),response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/player-drafts',{method:'POST',body:JSON.stringify({command:'save-draft',playerId:command.playerId,draft,requestId:crypto.randomUUID(),expectedVersion:version})}),saved=await response.json();if(!response.ok)throw Error(saved.error||'Could not save the private draft.');version=saved.view.version;backendSync.version=version;
+   }
+   body={...command,expectedVersion:version,requestId:crypto.randomUUID(),clientId:backendSync.clientId};sessionStorage.setItem(key,JSON.stringify(body));
+  }
+  const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/player-teams',{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(body)}),result=await readAuthoritativeTimingResponse(response,{isCurrent:current});if(!current())return false;
+  if(result.state)applyAuthoritativeTimingPayload(result);else await loadBackendState({renderAfter:false,background:true});sessionStorage.removeItem(key);formatTeamViews.clear();render();return true;
+ }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);return false;}finally{formatTeamFlights.delete(key);}
 }

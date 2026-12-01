@@ -44,6 +44,7 @@ function createCanonicalRoutePokemonRecord(gameState, options = {}) {
   const result = options.result || {};
   const revision = options.revision || currentResultRevision(result);
   if (!revision) throw new Error("Route encounter result has no current revision to acquire.");
+  require("../../../pokemon-acquisition-rules.js").assertObtainable(revision.displayName, revision.speciesId);
   const acquisitionId = text(options.acquisitionId || result.finalizedAcquisitionId);
   if (!acquisitionId) throw new Error("Route Pokemon acquisition requires a stable acquisition ID.");
   const existing = next.pokemonRecords.find((record) => (

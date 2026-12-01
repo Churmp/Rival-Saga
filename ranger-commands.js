@@ -26,7 +26,8 @@ function purchase(game,c,now){
  }
  const forms=require('./team-form-rules.js');
  const listedPrice=c.command==='adaptive'?1500:c.command==='rental'?Math.min(5000,1000+500*Math.max(0,forms.tierIndex(forms.naturalTier(s.gym)))):c.command==='reserve'?3000:offer.price,name=c.command==='adaptive'?'Adaptive Loadout':c.command==='rental'?'Rental: '+rentalOption.name:c.command==='reserve'?'Reserve Registration':offer.name;
- const basePrice=require('./temporary-vending-rules.js').rangerFieldPrice(s,p.id,listedPrice,v),priceQuote=require('./modifier-economy').actionPrice(s,basePrice),price=priceQuote.finalPrice;
+ const freeFieldService=v.rangerMobilization&&!v.freeFieldServiceUsed;
+ const basePrice=freeFieldService?0:require('./temporary-vending-rules.js').rangerFieldPrice(s,p.id,listedPrice,v),priceQuote=require('./modifier-economy').actionPrice(s,basePrice),price=priceQuote.finalPrice;
  if(!Number.isFinite(p.balance)||p.balance<price)throw Error('Insufficient funds.');
  const beforeSession=structuredClone(v),beforeBalance=p.balance;p.balance-=price;
  const ledger={id:randomUUID(),playerId:p.id,amount:-price,direction:'spend',sourceType:'ranger-base',sourceLabel:name,actionVisitId:v.actionVisitId,series:s.series,gym:s.gym,phase:'action',timestamp:now,balanceBefore:beforeBalance,balanceAfter:p.balance,gymModifierIds:priceQuote.modifierIds,gymModifierAdjustment:priceQuote.modifierAdjustment};(s.moneyLedger||=[]).unshift(ledger);
@@ -36,7 +37,8 @@ function purchase(game,c,now){
   const pokemon={id:'rental-'+v.id,name,baseSpecies:name,currentSpecies:name,trainerId:p.id,ownerId:p.id,status:'Active',rosterType:'Active',rental:true,source:'Ranger Rental',sourceTier:rentalOption.tier,acquisitionTier:rentalOption.tier,rentalSeries:s.series,rentalGym:Number(s.gym),buffs:[],nerfs:[],effectBuffs:[],chosenSpriteKey:identity.normalizePokemonApiName(name),spriteUrl:''};
   v.rental={optionId:c.optionId,pokemon,purchasedAt:now};
  }else if(c.command==='adaptive')v.adaptiveLoadout={purchasedAt:now};else if(c.command==='reserve')v.reserveRegistration={purchasedAt:now};else{permitId=randomUUID();(v.permits||=[]).push({id:permitId,mechanic:c.mechanic,status:'active'});}
- v.purchases.push({name,paid:price,...(permitId?{permitId}:{}),ledgerEntryId:ledger.id});v.results.push(c.command==='adaptive'?'Adaptive Loadout: submit two legal sets for one Pokémon from your Battle team card.':c.command==='rental'?'Rented '+rentalOption.name+' for this Gym; normal team-building rules apply':c.command==='reserve'?'Reserve registered: bring and reveal seven Pokémon; choose your battle six before the first Rival Battle.':name+': one temporary permission for this Battle Phase');
+ if(freeFieldService)v.freeFieldServiceUsed=true;
+ v.purchases.push({name,paid:price,freeFieldService,...(permitId?{permitId}:{}),ledgerEntryId:ledger.id});v.results.push(c.command==='adaptive'?'Adaptive Loadout: submit two legal sets for one Pokémon from your Battle team card.':c.command==='rental'?'Rented '+rentalOption.name+' for this Gym; normal team-building rules apply':c.command==='reserve'?'Reserve registered: bring and reveal seven Pokémon; choose your battle six before the first Rival Battle.':name+': one temporary permission for this Battle Phase');
  const id=randomUUID();(s.log||=[]).unshift({id,playerId:p.id,player:p.name,action:'ranger-base',category:'action',type:'ranger-purchase',item:name,series:s.series,gym:s.gym,phase:'action',timestamp:now,actionServiceSessionId:v.id,actionVisitId:v.actionVisitId,undoable:true,undoData:{actionType:'undoRangerPurchase',playerId:p.id}});
  (game.undoFoundation||={decisions:[],requests:[],receipts:[]}).decisions.push({id,type:'undoRangerPurchase',playerId:p.id,sessionId:v.id,series:s.series,gym:s.gym,phaseState:structuredClone(s.phaseState),status:'available',beforeSession,afterSession:structuredClone(v),beforeBalance,afterBalance:p.balance,ledger,teamBefore:structuredClone(s.battleTeams||{}),builderBefore:structuredClone(s.teambuilder||{})});
 }
@@ -54,7 +56,7 @@ function snapshotConflict(game,incoming){
  for(const old of oldSessions.filter(v=>v.locationId==='ranger-base')){
   if(newSessions.filter(v=>v.id===old.id).length!==1)return 'Ranger visit IDs must remain unique.';
   const next=newSessions.find(v=>v.id===old.id);
-  if(!next||['locationId','playerId','series','gym','actionVisitId','serverOwned','cityGrantId','rangerContract','permits','reserveRegistration','rental','adaptiveLoadout','purchases','results'].some(k=>!equal(old[k],next[k])))return 'Ranger visits and permissions require server commands.';
+  if(!next||['locationId','playerId','series','gym','actionVisitId','serverOwned','cityGrantId','rangerContract','rangerMobilization','modifierInstanceId','freeFieldServiceUsed','permits','reserveRegistration','rental','adaptiveLoadout','purchases','results'].some(k=>!equal(old[k],next[k])))return 'Ranger visits and permissions require server commands.';
   if(['status','actionOperationReady','actionOperationFinishedAt','completedAt'].some(k=>!equal(old[k],next[k])))return 'Finish Ranger through server commands.';
   const linked=s=>{const gym=Object.values(s.actionPhaseState?.selections||{}).find(g=>g.series===old.series&&Number(g.gym)===Number(old.gym));return {action:gym?.playerVisits?.[old.playerId]?.find(v=>v.id===old.actionVisitId),operation:gym?.actionOperations?.find(o=>o.visitId===old.actionVisitId)};};
   if(!equal(linked(game.state),linked(incoming)))return 'Ranger Action records require server commands.';

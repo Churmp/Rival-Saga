@@ -1,6 +1,7 @@
 "use strict";
 
 const regionalVariance = require("./route-regional-variance.js");
+const generationRules = require("../../../route-generation-rules.js");
 
 const ACTION_PHASE_VERSION_V2 = "action-phase-v2-real-series";
 const ROUTE_ENGINE_SCHEMA_VERSION = 1;
@@ -218,9 +219,7 @@ function routePopulationSize(rng, options = {}) {
     assert(explicit >= DEFAULT_ROUTE_POPULATION_MIN && explicit <= DEFAULT_ROUTE_POPULATION_MAX, "Route population size must stay in the approved 20-30 resident range.");
     return explicit;
   }
-  const min = DEFAULT_ROUTE_POPULATION_MIN;
-  const max = DEFAULT_ROUTE_POPULATION_MAX;
-  return min + Math.floor(rng() * (max - min + 1));
+  return generationRules.targetResidentCount - DEFAULT_ROUTE_PREMIUM_RESIDENT_COUNT;
 }
 
 function weightedChoice(entries, rng, weightForEntry = (entry) => entry.weight) {
@@ -252,7 +251,7 @@ function normalizeTierDistribution(distribution, routeNumber) {
 }
 
 function clampRouteCurve(routeNumber) {
-  return Math.max(3, Math.min(9, Number(routeNumber)));
+  return generationRules.clampCurve(routeNumber);
 }
 
 function routeQualityById(qualityId) {
@@ -378,10 +377,11 @@ function sampleCatalogEntryForTier({ catalog, tierBuckets, tierId, rng, usedSpec
   return choice;
 }
 
-function generateRouteResidents({ routeNumber, routeId, catalog, tierBuckets, distribution, populationSize, rng, crossRouteSpeciesCounts, usedSpeciesIds = new Set(), seriesRegion = "", regionalVarianceRules }) {
+function generateRouteResidents({ routeNumber, routeId, catalog, tierBuckets, distributionRoute, distributions, populationSize, rng, crossRouteSpeciesCounts, usedSpeciesIds = new Set(), seriesRegion = "", regionalVarianceRules }) {
   const chosen = [];
   while (chosen.length < populationSize) {
-    const tier = weightedChoice(distribution, rng);
+    const sourceRoute = generationRules.residentCurve(routeNumber, distributionRoute, rng);
+    const tier = weightedChoice(normalizeTierDistribution(distributions[sourceRoute], sourceRoute), rng);
     chosen.push(sampleCatalogEntryForTier({
       catalog,
       tierBuckets,
@@ -393,6 +393,7 @@ function generateRouteResidents({ routeNumber, routeId, catalog, tierBuckets, di
       regionalVarianceRules,
       applyRegionalVariance: true
     }));
+    chosen[chosen.length - 1].__routeSelectionProvenance.sourceRoute = sourceRoute;
   }
   assert(
     chosen.length >= 20 && chosen.length <= 30,
@@ -447,6 +448,7 @@ function createResident(routeId, index, catalogEntry, metadata = {}) {
     types: cloneJson(catalogEntry.types || []),
     regionalIdentity: cloneJson(catalogEntry.regionalIdentity || {}),
     generationProvenance: {
+      sourceRoute: metadata.premium ? null : catalogEntry.__routeSelectionProvenance?.sourceRoute || null,
       source: metadata.premium ? "premium-route-resident" : "normal-route-resident",
       regionalVariance: cloneJson(catalogEntry.__routeSelectionProvenance?.regionalVariance || {}),
       repeatPenalty: Number(catalogEntry.__routeSelectionProvenance?.repeatPenalty || 1),
@@ -484,7 +486,8 @@ function createV2RouteSeriesState(options = {}) {
       routeId,
       catalog,
       tierBuckets,
-      distribution,
+      distributionRoute,
+      distributions: options.routeTierPlan || options.routeTierDistributions || DEFAULT_ROUTE_TIER_PLAN,
       populationSize,
       rng,
       crossRouteSpeciesCounts,
@@ -509,6 +512,8 @@ function createV2RouteSeriesState(options = {}) {
       routeNumber,
       ...(routeQuality ? { routeQuality } : {}),
       generation: {
+        rulesVersion: generationRules.version,
+        tierSpread: routeNumber >= 3 ? cloneJson(generationRules.spread) : [],
         source: "approved-v2-route-distribution",
         seriesRegion,
         regionalVariance: {
@@ -578,7 +583,7 @@ function privateKnowledgeSet(route, playerId) {
 }
 
 function playerKnowsPermanentResident(route, resident, playerId) {
-  if (!resident || resident.permanent === false) return false;
+  if (!resident) return false;
   return publicDiscoverySet(route).has(resident.residentId) || privateKnowledgeSet(route, playerId).has(resident.residentId);
 }
 
@@ -675,7 +680,7 @@ function duplicatePreferenceFiltersResident(state, resident, options = {}) {
   const playerId = text(options.playerId);
   if (!playerId) return false;
   const record = duplicatePreferenceRecord(state, playerId, resident.routeId, resident.residentId);
-  if (record?.enabled !== false) return false;
+  // Active-roster exclusion is mandatory even when an old preference is ON.
   return playerOwnsSpecies(options.ownedPokemon || [], [resident.speciesId, resident.displayName]);
 }
 
@@ -775,17 +780,18 @@ function grantExtraEncounterOpportunity(state, options = {}) {
   });
 }
 
-function activeSuppressedResidentIds(route) {
+function activeSuppressedResidentIds(route, options = {}) {
   const ids = new Set();
   (route.suppressions || [])
     .filter((entry) => entry.status !== "expired" && entry.status !== "removed")
+    .filter(entry=>!entry.context || (entry.context.playerId===options.playerId && entry.context.gym===Number(options.context?.gym) && options.context?.phase==='action'))
     .forEach((entry) => (entry.residentIds || []).forEach((residentId) => ids.add(residentId)));
   return ids;
 }
 
 function getEligibleRouteResidents(state, options = {}) {
   const route = findRoute(state, options.routeId ?? options.routeNumber);
-  const suppressed = activeSuppressedResidentIds(route);
+  const suppressed = activeSuppressedResidentIds(route,{...options,context:state.encounterContext});
   const exclude = new Set(options.excludeResidentIds || []);
   const permanent = (route.residents || []).filter((resident) => (
     !suppressed.has(resident.residentId)
@@ -795,8 +801,9 @@ function getEligibleRouteResidents(state, options = {}) {
   const opportunity = options.opportunityId
     ? (route.pendingEncounterOpportunities || []).find((entry) => entry.opportunityId === options.opportunityId)
     : null;
-  const temporary = (opportunity?.temporaryResidents || []).filter((resident) => !exclude.has(resident.residentId));
-  return [...permanent, ...temporary];
+  const temporary = (opportunity?.temporaryResidents || []).filter((resident) => !exclude.has(resident.residentId) && !duplicatePreferenceFiltersResident(state,resident,options));
+  return [...permanent, ...temporary].filter(resident => !require("../../../pokemon-acquisition-rules.js").isBattleOnly(resident.displayName)
+    && !require("../../../pokemon-acquisition-rules.js").isBattleOnly(resident.speciesId));
 }
 
 function findOpportunity(state, opportunityId) {
@@ -915,7 +922,7 @@ function normalizeOwnedSpeciesIds(ownedPokemon = []) {
   return new Set(rows
     .filter((entry) => (
       typeof entry === "string"
-      || (!["Released", "Removed"].includes(entry?.status) && !["Released", "Removed"].includes(entry?.rosterType))
+      || ((!entry?.status || entry.status === "Active") && (!entry?.rosterType || entry.rosterType === "Active"))
     ))
     .flatMap(ownedPokemonIdentityKeys));
 }
@@ -980,7 +987,7 @@ function applyRouteRepel(state, options = {}) {
   const battleTierId = slugify(options.battleTierId || options.battleTier);
   assert(battleTierId, "Repel requires a Battle Tier.");
   const count = Number(options.count || DEFAULT_REPEL_SUPPRESSION_COUNT);
-  const alreadySuppressed = activeSuppressedResidentIds(route);
+  const alreadySuppressed = activeSuppressedResidentIds(route,{playerId:options.source?.playerId,context:state.encounterContext});
   const candidates = (route.residents || []).filter((resident) => (
     resident.battleTier?.id === battleTierId && !alreadySuppressed.has(resident.residentId)
   ));
@@ -1001,6 +1008,7 @@ function applyRouteRepel(state, options = {}) {
     count,
     status: "active",
     source: cloneJson(options.source || { kind: "repel" }),
+    ...(options.context?{context:cloneJson(options.context)}:{}),
     createdRevision: Number(next.revision || 0)
   };
   route.suppressions.push(suppression);

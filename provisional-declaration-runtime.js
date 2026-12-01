@@ -83,10 +83,18 @@
       && !["undone", "cancelled"].includes(String(visit.status || "").toLowerCase());
   }
 
-  function actionUsed(gymState, playerId) {
-    return (gymState?.playerVisits?.[playerId] || [])
+  function currentRouteActions(state = {}, series = state.series, gym = state.gym) {
+    return (state.v2?.actionPhaseBySeriesId?.[series]?.actions || []).filter((action) =>
+      activeVisit(action) && Number(action.gym || 1) === Number(gym || 1));
+  }
+
+  function actionUsed(gymState, playerId, state = {}) {
+    const visits = (gymState?.playerVisits?.[playerId] || [])
       .filter(activeVisit)
-      .reduce((total, visit) => total + Math.max(0, Number(visit.actionCost || 1)), 0);
+      .reduce((total, visit) => total + Math.max(0, Number(visit.actionCost ?? 1)), 0);
+    return visits + currentRouteActions(state, gymState?.series || state.series, gymState?.gym || state.gym)
+      .filter((action) => action.playerId === playerId)
+      .reduce((total, action) => total + (action.routePassParentId ? 0 : 1), 0);
   }
 
   function activeActionOperation(gymState) {
@@ -96,26 +104,46 @@
       || null;
   }
 
+  function actionAllowance(state, playerId, series = state.series, gym = state.gym, base = 3) {
+    const bonus = (state.actionServiceSessions || []).filter(session => session.locationId === "gamecorner"
+      && activeVisit(session)
+      && session.playerId === playerId && session.series === series && Number(session.gym) === Number(gym)
+      && session.hunt?.status === "completed")
+      .reduce((sum, session) => sum + Math.max(0, Number(session.hunt.bonusActions || 0)), 0);
+    const vending = typeof module === 'object' && module.exports ? require('./temporary-vending-rules.js') : globalThis.SagaVendingRules;
+    const headstart = (state.lingeringStatuses || []).filter(effect => effect.type === 'victory-road-headstart'
+      && effect.status === 'active' && effect.targetPlayerId === playerId)
+      .reduce((sum, effect) => {
+        const age = vending?.elapsed(state, effect, series, gym);
+        return sum + (age === 1 || age === 2 ? 1 : 0);
+      }, 0);
+    return Math.max(0, base + bonus + headstart + (vending?.actionAdjustment(state, playerId, series, gym) || 0));
+  }
+
   function actionDecisionContext(state = {}, options = {}) {
     const actionsPerPlayer = Math.max(1, Number(options.actionsPerPlayer || 3));
     const gymState = actionGymState(state) || {};
     const playerIds = new Set((state.players || []).map((player) => String(player.id || "")).filter(Boolean));
     const order = (gymState.turnOrderPlayerIds || []).map(String).filter((id) => playerIds.has(id));
-    const operation = activeActionOperation(gymState);
+    const route = currentRouteActions(state).find((action) => action.settlementStatus !== "settled");
+    const operation = activeActionOperation(gymState) || (route ? {
+      id: route.actionId, playerId: route.playerId, status: "resolving", locationName: "Route", locationId: "routes",
+      actionNumber: actionUsed(gymState, route.playerId, state)
+    } : null);
     if (operation) {
       return {
         phase: phaseFor(state),
         series: state.series || "",
         gym: Number(state.gym || 1),
         currentPlayerId: String(operation.playerId || ""),
-        actionNumber: Math.max(1, Number(operation.actionNumber || actionUsed(gymState, operation.playerId))),
+        actionNumber: Math.max(1, Number(operation.actionNumber || actionUsed(gymState, operation.playerId, state))),
         allComplete: false,
         operation,
         gymState
       };
     }
-    const totalUsed = order.reduce((total, playerId) => total + actionUsed(gymState, playerId), 0);
-    const allComplete = !order.length || order.every((playerId) => actionUsed(gymState, playerId) >= actionsPerPlayer);
+    const totalUsed = order.reduce((total, playerId) => total + actionUsed(gymState, playerId, state), 0);
+    const allComplete = !order.length || order.every((playerId) => actionUsed(gymState, playerId, state) >= actionAllowance(state, playerId, state.series, state.gym, actionsPerPlayer));
     if (allComplete) {
       return {
         phase: phaseFor(state), series: state.series || "", gym: Number(state.gym || 1),
@@ -124,8 +152,8 @@
     }
     for (let offset = 0; offset < order.length; offset += 1) {
       const playerId = order[(totalUsed + offset) % order.length];
-      const used = actionUsed(gymState, playerId);
-      if (used < actionsPerPlayer) {
+      const used = actionUsed(gymState, playerId, state);
+      if (used < actionAllowance(state, playerId, state.series, state.gym, actionsPerPlayer)) {
         return {
           phase: phaseFor(state), series: state.series || "", gym: Number(state.gym || 1),
           currentPlayerId: playerId, actionNumber: used + 1, allComplete: false, operation: null, gymState
@@ -174,6 +202,7 @@
 
   function ordinaryControlTimingStatus(state = {}, options = {}) {
     const phase = phaseFor(state);
+    if (state.openingFlow && state.openingFlow.stage !== 'complete' && state.openingFlow.stage !== 'pre-gym') return {open:false,reason:'Finish opening procedures before declaring a Control effect.',phase};
     const flowState = flowStateFor(state, options);
     const decision = actionDecisionContext(state, options);
     const pending = blockingActivity(state, options.isBlocking);
@@ -188,6 +217,9 @@
       return { open: false, reason: externalBlockReason, phase, flowState, decision };
     }
 
+    if (options.allowSabotageCurse === true && phase === "battle" && phaseStateRecord(state)?.battlePhase?.substep === "sabotage") {
+      return {open:true,reason:"",phase,flowState,context:"sabotageCurseWindow",provisionalDestinationRace:false,decision};
+    }
     if (phase === "start" && flowState === "preGym") {
       return {
         open: true,
@@ -226,7 +258,8 @@
       };
     }
 
-    if (phase === "battle" && flowState === "teamBuild") {
+    if (phase === "battle" && flowState === "teamBuild"
+      && (!phaseStateRecord(state)?.battlePhase?.substep || phaseStateRecord(state).battlePhase.substep === "teamPreparation")) {
       return {
         open: true,
         reason: "",
@@ -289,7 +322,7 @@
       targetText: String(source.targetText || "").slice(0, 160),
       notes: String(source.notes || "").slice(0, 500),
       resourceDefinitionId: String(source.resourceDefinitionId || ""),
-      choiceKind: ["item", "tm"].includes(String(source.choiceKind || "").toLowerCase()) ? String(source.choiceKind).toLowerCase() : "",
+      choiceKind: ["item", "tm", "class", "perks"].includes(String(source.choiceKind || "").toLowerCase()) ? String(source.choiceKind).toLowerCase() : "",
       inventoryRecordId: String(source.inventoryRecordId || ""),
       moveName: String(source.moveName || "").slice(0, 120),
       resourceSelections: Array.isArray(source.resourceSelections) ? source.resourceSelections.map((entry) => ({
@@ -414,7 +447,7 @@
     const destinationPlayerId = String(input.playerId || "");
     const expectedPlayerId = options.allowAnyActionPlayer ? destinationPlayerId : timing.decision.currentPlayerId;
     const expectedActionNumber = options.allowAnyActionPlayer
-      ? actionUsed(gymState, destinationPlayerId) + 1
+      ? actionUsed(gymState, destinationPlayerId, state) + 1
       : timing.decision.actionNumber;
     if (!destinationPlayerId || destinationPlayerId !== expectedPlayerId) {
       return { ok: false, reason: "The Action decision belongs to another player.", timing };
@@ -455,7 +488,12 @@
     return { ok: true, duplicate: false, commit };
   }
 
+  function isActionLocationActivity(activity) {
+    return Boolean(activity && (activity.sourceType === "graveyard" || activity.type === "location-effect" || activity.type === "action-visit" || activity.payload?.actionServiceSessionId));
+  }
+
   return Object.freeze({
+    isActionLocationActivity,
     DECLARATION_STAGES,
     CONSUMPTION_STATES,
     MUTATION_STATES,
@@ -466,6 +504,8 @@
     phaseFor,
     actionGymState,
     actionUsed,
+    actionAllowance,
+    currentRouteActions,
     activeActionOperation,
     actionDecisionContext,
     isProvisionalActivity,

@@ -91,10 +91,10 @@ function reverse(game,d){const s=game.state,p=s.players.find(p=>p.id===d.playerI
 }
 function snapshotConflict(game,incoming){
  if(!authority.linked(game))return '';
- const protectedFields=['restorationCredit','platinumImmunityUsed','centerCredit','services','removedStatuses','freeTreatmentTypes','freeTreatmentUsed','freeCurseCleanseUsed','ledgerEntryIds','moneyChanges','tokenIds','tokenNames','restorationUsed','restoredPokemonIds','restoredPokemonNames','emergencyImmunityBought','emergencyImmunityCount','emergencyImmunityBoughtAt'];
+ const protectedFields=['restorationCredit','platinumImmunityUsed','centerCredit','services','removedStatuses','freeTreatmentTypes','freeTreatmentUsed','freeCurseCleanseUsed','freeTreatmentCount','ledgerEntryIds','moneyChanges','tokenIds','tokenNames','restorationUsed','restoredPokemonIds','restoredPokemonNames','emergencyImmunityBought','emergencyImmunityCount','emergencyImmunityBoughtAt'];
  for(const old of game.state?.pokemonCenterSessions||[]){const next=incoming.pokemonCenterSessions?.find(v=>v.id===old.id);
   if(old.serverOwned && next){
-   if(['playerId','series','gym','actionVisitId','serverOwned','cityGrantId','centerPlatinum','fullService','carePackageGranted','carePackageLevel','status','actionOperationReady','actionOperationFinishedAt','completedAt'].some(k=>!equal(old[k],next[k])))return 'Center visit identity, Care Packages and completion are server-owned.';
+   if(['playerId','series','gym','actionVisitId','serverOwned','cityGrantId','centerPlatinum','fullService','centerSubsidy','modifierInstanceId','freeTreatmentLimit','paidTreatmentPrice','carePackageGranted','carePackageLevel','status','actionOperationReady','actionOperationFinishedAt','completedAt'].some(k=>!equal(old[k],next[k])))return 'Center visit identity, Care Packages and completion are server-owned.';
    const linked=state=>{const gym=Object.values(state.actionPhaseState?.selections || {}).find(g=>g.series===old.series && Number(g.gym)===Number(old.gym));return {action:gym?.playerVisits?.[old.playerId]?.find(v=>v.id===old.actionVisitId),operation:gym?.actionOperations?.find(o=>o.visitId===old.actionVisitId)};};
    if(!equal(linked(game.state),linked(incoming)))return 'Center Action records require server commands.';
   }

@@ -143,12 +143,12 @@ test("series start generates nine stable hidden route populations", () => {
   }
 });
 
-test("fresh deterministic Series can generate different persisted Route sizes", () => {
+test("fresh Series use the standard total of 24 residents including Premium slots", () => {
   const seeds = ["variable-size-a", "variable-size-b", "variable-size-c", "variable-size-d", "variable-size-e"];
   const routeSizesBySeed = seeds.map((seed) => createState(seed).routes.map((route) => route.residents.length));
   const uniqueSizes = new Set(routeSizesBySeed.flat());
 
-  assert.ok(uniqueSizes.size > 1, "deterministic fixtures should demonstrate variable Route sizes");
+  assert.deepEqual([...uniqueSizes], [24]);
   for (const sizes of routeSizesBySeed) {
     assert.equal(sizes.length, 9);
     sizes.forEach((size) => {
@@ -182,11 +182,11 @@ test("Premium Residents are permanent fixed slots from premium tiers with reduce
   );
 });
 
-test("Regional Variance uses recovered featured plus universal weighted blend", () => {
+test("Regional Variance uses canonical 65/35 featured plus universal weighted blend", () => {
   assert.deepEqual(routeEngine.SERIES_REGIONS, regionalVariance.SERIES_REGIONS);
   assert.equal(routeEngine.REGIONAL_VARIANCE_RULES.status, "active");
-  assert.equal(routeEngine.REGIONAL_VARIANCE_RULES.universalPoolShare, 0.5);
-  assert.equal(routeEngine.REGIONAL_VARIANCE_RULES.featuredPoolShare, 0.5);
+  assert.equal(routeEngine.REGIONAL_VARIANCE_RULES.universalPoolShare, 0.35);
+  assert.equal(routeEngine.REGIONAL_VARIANCE_RULES.featuredPoolShare, 0.65);
   assert.equal(routeEngine.REGIONAL_VARIANCE_RULES.appliesToPremiumResidents, false);
   assert.equal(routeEngine.REGIONAL_VARIANCE_RULES.repeatSuppressionMultiplier, 0.25);
 
@@ -208,12 +208,12 @@ test("Regional Variance uses recovered featured plus universal weighted blend", 
     context
   });
 
-  assert.equal(featured.weight, 2.5);
-  assert.equal(other.weight, 0.5);
+  assert.equal(featured.weight, 2.95);
+  assert.equal(other.weight, 0.35);
   assert.equal(featured.regionalClass, "featured-region");
   assert.equal(featured.configuredClass, "featured-region");
   assert.equal(other.configuredClass, "other-region");
-  assert.equal(featured.dedicatedFeaturedWeightShare, 0.5);
+  assert.equal(featured.dedicatedFeaturedWeightShare, 0.65);
   assert.equal(regionalVariance.repeatSuppressionWeight(0), 1);
   assert.equal(regionalVariance.repeatSuppressionWeight(1), 0.25);
   assert.equal(regionalVariance.repeatSuppressionWeight(2), 0.0625);
@@ -234,7 +234,7 @@ test("Regional Variance metadata persists on generated normal residents without 
       assert.equal(resident.generationProvenance.regionalVariance.rulesStatus, "active");
       assert.notEqual(resident.generationProvenance.regionalVariance.regionalClass, "unresolved-neutral");
       assert.equal(Number.isFinite(resident.generationProvenance.repeatPenalty), true);
-      assert.ok(route.generation.tierDistribution.some((tier) => tier.tierId === resident.battleTier.id));
+      assert.ok(routeEngine.APPROVED_ROUTE_TIER_DISTRIBUTIONS[resident.generationProvenance.sourceRoute].some((tier) => tier.tierId === resident.battleTier.id && tier.weight > 0));
     });
   });
 
@@ -282,7 +282,7 @@ test("Routes 3-9 receive deterministic hidden Route Quality with a fixed seed", 
   assert.ok(firstQualities.every((quality) => quality && Number.isInteger(quality.shift)));
 });
 
-test("Route Quality maps to approved shifts and clamps to Route 3 / Route 9 curves", () => {
+test("Route Quality maps to approved shifts and clamps to Route 1 / Route 9 curves", () => {
   const expected = { poor: -2, weak: -1, normal: 0, strong: 1, loaded: 2 };
   Object.entries(expected).forEach(([qualityId, shift]) => {
     const quality = routeEngine.resolveRouteQuality(6, { routeQualityByRoute: { 6: qualityId } });
@@ -291,8 +291,8 @@ test("Route Quality maps to approved shifts and clamps to Route 3 / Route 9 curv
     assert.equal(quality.appliedCurveRoute, 6 + shift);
   });
 
-  assert.equal(routeEngine.resolveRouteQuality(3, { routeQualityByRoute: { 3: "poor" } }).appliedCurveRoute, 3);
-  assert.equal(routeEngine.resolveRouteQuality(3, { routeQualityByRoute: { 3: "weak" } }).appliedCurveRoute, 3);
+  assert.equal(routeEngine.resolveRouteQuality(3, { routeQualityByRoute: { 3: "poor" } }).appliedCurveRoute, 1);
+  assert.equal(routeEngine.resolveRouteQuality(3, { routeQualityByRoute: { 3: "weak" } }).appliedCurveRoute, 2);
   assert.equal(routeEngine.resolveRouteQuality(8, { routeQualityByRoute: { 8: "loaded" } }).appliedCurveRoute, 9);
   assert.equal(routeEngine.resolveRouteQuality(9, { routeQualityByRoute: { 9: "loaded" } }).appliedCurveRoute, 9);
 });
@@ -464,7 +464,7 @@ test("personal duplicate free reroll checks only the acting player's own collect
   assert.equal(rerolled.currentRevision, 2);
 });
 
-test("player-specific Duplicate OFF filters only that player's standard Route encounter pool", () => {
+test("mandatory duplicate exclusion filters only the provided player ownership pool", () => {
   const initial = createState("duplicate-filter");
   const route = initial.routes.find((entry) => entry.routeNumber === 1);
   const disabledResident = route.residents.find((resident) => !resident.premium);
@@ -545,7 +545,7 @@ test("player-specific Duplicate OFF filters only that player's standard Route en
     ownedPokemon: owned
   });
   assert.equal(playerOneEligible.some((resident) => resident.residentId === disabledResident.residentId), false);
-  assert.equal(playerTwoEligible.some((resident) => resident.residentId === disabledResident.residentId), true);
+  assert.equal(playerTwoEligible.some((resident) => resident.residentId === disabledResident.residentId), false);
 
   const withOpportunity = routeEngine.createRouteEncounterOpportunity(disabled, {
     playerId: "player-1",
@@ -577,7 +577,7 @@ test("player-specific Duplicate OFF filters only that player's standard Route en
     playerId: "player-1",
     routeNumber: 1,
     ownedPokemon: owned
-  }).some((resident) => resident.residentId === disabledResident.residentId), true);
+  }).some((resident) => resident.residentId === disabledResident.residentId), false);
   const reloaded = routeLifecycle.serializeAndReloadV2RouteState(disabled);
   assert.deepEqual(reloaded.duplicatePreferencesByPlayerId, disabled.duplicatePreferencesByPlayerId);
 });
@@ -587,7 +587,7 @@ test("Duplicate OFF does not block explicit known-resident targeting or mutate P
   const route = initial.routes.find((entry) => entry.routeNumber === 9);
   const ordinaryResident = route.residents.find((resident) => !resident.premium);
   const premiumResident = route.residents.find((resident) => resident.premium);
-  const ordinaryOwned = [{ speciesId: ordinaryResident.speciesId, displayName: ordinaryResident.displayName, status: "Legacy", rosterType: "Legacy" }];
+  const ordinaryOwned = [{ speciesId: ordinaryResident.speciesId, displayName: ordinaryResident.displayName, status: "Active", rosterType: "Active" }];
   const premiumOwned = [{ speciesId: premiumResident.speciesId, displayName: premiumResident.displayName, status: "Active", rosterType: "Active" }];
   const premiumWeightBefore = premiumResident.encounterWeight;
   const premiumIdsBefore = route.premiumResidentIds.slice();

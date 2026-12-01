@@ -57,6 +57,7 @@
       return {
         userId,
         displayName: text(member.displayName || member.name, userId),
+        testAccount: member.testAccount === true,
         role: text(member.role, "player")
       };
     }).filter(Boolean);
@@ -92,6 +93,7 @@
       rulesetVersion: text(record.rulesetVersion || state.ruleset?.version, "S3-dev"),
       actionPhaseVersion: actionPhaseVersion(record),
       maxPlayers: Math.max(1, finiteNumber(record.maxPlayers, 5)),
+      admission: (record.roomAdmission || record.admission) === "password" ? "password" : "open",
       rulesetPatchHistory: Array.isArray(record.rulesetPatchHistory) ? record.rulesetPatchHistory : [],
       members
     };

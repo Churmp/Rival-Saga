@@ -1,4 +1,5 @@
 "use strict";
+const generationRules = require("../../../route-generation-rules.js");
 
 const SERIES_REGIONS = Object.freeze([
   "Kanto",
@@ -37,12 +38,12 @@ const REGIONAL_FORM_REGION_BY_KEY_PART = Object.freeze({
 const UNRESOLVED_REGIONAL_FORM_KEY_PARTS = Object.freeze(["hisui"]);
 
 const REGIONAL_VARIANCE_RULES = Object.freeze({
-  id: "regional-variance-featured-universal-50",
+  id: "regional-variance-featured-universal-65",
   status: "active",
-  source: "Recovered V2 Route Regional Variance ruling: featured/current Series generation receives a 50% dedicated weighted preference while the universal legal pool remains available.",
+  source: "Current Notion 4.2.7: 65% featured/current region preference and 35% universal preference after tier selection.",
   appliesToPremiumResidents: false,
-  universalPoolShare: 0.5,
-  featuredPoolShare: 0.5,
+  universalPoolShare: generationRules.universalPoolShare,
+  featuredPoolShare: generationRules.featuredPoolShare,
   repeatSuppressionMultiplier: 0.25
 });
 
