@@ -194,7 +194,7 @@ if (errors.length) {
 const markdown = renderMatrix(contract.list);
 if (checkOnly) {
   const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, "utf8") : "";
-  if (existing !== markdown) {
+  if (existing.replace(/\r\n/g, "\n") !== markdown.replace(/\r\n/g, "\n")) {
     console.error("TOKEN_EFFECT_MATRIX.md is out of date. Run npm.cmd run generate:token-matrix.");
     process.exit(1);
   }

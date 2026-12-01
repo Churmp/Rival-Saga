@@ -3,6 +3,7 @@ const path = require("path");
 
 const root = path.resolve(__dirname, "..");
 const ignoredDirectories = new Set([".git", "data", "node_modules"]);
+const localEvidenceExtensions = new Set([".json", ".log"]);
 const authorityRequirements = new Map([
   ["RULEBOOK.md", "CANONICAL RULES"],
   ["TIMING_AND_PHASES.md", "CANONICAL RULES"],
@@ -40,6 +41,13 @@ function localLinkTarget(sourceFile, rawTarget) {
   return withoutAnchor ? path.resolve(path.dirname(sourceFile), decodeURIComponent(withoutAnchor)) : null;
 }
 
+function isLocalEvidenceTarget(target) {
+  const relative = path.relative(root, target);
+  return !relative.startsWith("..")
+    && relative.split(path.sep)[0] === "artifacts"
+    && localEvidenceExtensions.has(path.extname(target).toLowerCase());
+}
+
 const errors = [];
 const files = markdownFiles(root);
 files.forEach((file) => {
@@ -47,7 +55,9 @@ files.forEach((file) => {
   const linkPattern = /\[[^\]]*\]\(([^)]+)\)/g;
   for (const match of text.matchAll(linkPattern)) {
     const target = localLinkTarget(file, match[1]);
-    if (target && !fs.existsSync(target)) {
+    // Logs and JSON under artifacts/ are intentionally workstation-local evidence.
+    // Historical reports may retain those paths, but a clean checkout must not depend on them.
+    if (target && !fs.existsSync(target) && !isLocalEvidenceTarget(target)) {
       errors.push(`${path.relative(root, file)}: missing local link target ${match[1]}`);
     }
   }

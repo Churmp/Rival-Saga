@@ -23,7 +23,7 @@ Passing declarations, helper tests or controlled QA alone do not make a system a
 
 | Area | Current status | Accepted boundary | Alpha completion gate | Current next checkpoint |
 | --- | --- | --- | --- | --- |
-| Repository/release baseline | **In progress** | Runtime data is ignored; private recovery snapshot exists; focused audits pass | Reviewable source commits, current matrix, clean reproducible checkout and disposable fixture | Complete this baseline and record validation/commit boundaries |
+| Repository/release baseline | **Accepted** | Reviewable commits, this current matrix, a lockfile install from a clean checkout and an isolated five-account fixture are verified | Preserve the tagged snapshot; keep later feature work out of the baseline tag | Use `alpha-baseline-2026-12-01` as the release-engineering reference |
 | Accounts, rooms and persistence | **Partial** | Login, room ownership, seat authority, private projections, retry/version handling and segmented saves have focused evidence | Final five-account reconnect/privacy sweep; remove remaining broad shared-save aliases | Close remaining authoritative writer gaps with their owning systems |
 | Opening and phase coordinator | **Partial** | F1, F2, E1, F3 and F4.3 foundations accepted; production Pre-Gym Class window covers initial assignments, due replacements, Gym 1/5 rerolls and age entry | One ordered production loop for Modifier/Event work, Actions, teams, battles, payout, Victory Road, Shop, cleanup and Series/Saga transition | Reconcile current phase acceptance against the alpha loop |
 | Action Phase shared authority | **Partial** | Destination commands, Action accounting, pending-work gates and core undo paths exist | Close money/inventory/status/ownership snapshot bypasses and complete combined multiplayer acceptance | Follow ACTION_PHASE_CHECKLIST.md current unchecked items |
@@ -56,7 +56,7 @@ Passing declarations, helper tests or controlled QA alone do not make a system a
 - [x] Current source is split into reviewable baseline commits.
 - [x] Obsolete chronological statements are explicitly retained as history and subordinated to this matrix.
 - [x] One current alpha matrix exists.
-- [ ] A clean checkout reproduces syntax, documentation, Token-contract and fixture checks.
+- [x] A clean checkout reproduces syntax, documentation, Token-contract and fixture checks.
 - [x] The disposable five-account alpha fixture starts without reading or writing `data/`.
 - [x] The baseline commit IDs and exact validation results are recorded below.
 
@@ -66,7 +66,7 @@ Complete this table when the baseline commits exist. Do not copy historical resu
 
 | Check | Baseline result |
 | --- | --- |
-| Clean checkout / install | Pending final clean-checkout verification |
+| Clean checkout / install | Passed from detached commit `759ff47` plus the recorded portability fixes; `npm.cmd ci` installed 86 packages from the lockfile |
 | `node --check app.js` and `server.js` | Passed 2026-12-01 |
 | `npm.cmd run audit:docs` | Passed: 126 Markdown files, 16 authority banners |
 | `npm.cmd run audit:token-contract` | Passed: 50 current-source Tokens, 52 reconciled legacy definitions |
@@ -85,8 +85,9 @@ Baseline commits through static assets:
 - `914a408` — integrated client/server runtime.
 - `b244158` — automated verification and disposable fixture.
 - `a40e10d` — trainer presentation assets.
+- `759ff47` — final alpha baseline metadata and current checkpoint reconciliation.
 
-The final baseline reference is the annotated Git tag `alpha-baseline-2026-12-01`, created after clean-checkout verification.
+The final baseline reference is the annotated Git tag `alpha-baseline-2026-12-01`. Work on V4-risk.5 All In that began after `759ff47` is deliberately retained as post-baseline working-tree development and is not part of the tagged snapshot.
 
 ## Evidence routing
 
@@ -95,4 +96,5 @@ The final baseline reference is the annotated Git tag `alpha-baseline-2026-12-01
 - Latest verified implementation entries and chronological evidence: IMPLEMENTATION_STATUS.md.
 - Subsystem acceptance evidence: the applicable `*_STATUS.md` or implementation plan.
 - Open execution order: the current checkpoint named in this matrix, then the owning bounded plan.
+- Historical `artifacts/*.log` and `artifacts/*.json` links identify workstation-local evidence and are not clean-checkout dependencies.
 
