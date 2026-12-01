@@ -108,7 +108,7 @@
       tokenActivations: [],
       tokenUndoHistory: [],
       classStateByPlayerId: { gold: { classId: "professor", moveAccessGrants: [], persistentMarker: "class-safe" } },
-      perkSystem: { moveAccessGrantsByPlayerId: {}, persistentMarker: "perk-safe" },
+      perkSystem: {},
       teambuilder: {
         moveAccessGrantsByPlayerId: {},
         activeBuildByPlayerId: { red: "red-browser-build" },
@@ -175,6 +175,15 @@
   }
 
   async function requestState(method = "GET", nextState = null) {
+    // Explicit compatibility mode; never uploads client-resolved effects to a
+    // production game. Server authority is verified by the REF browser cases.
+    if (params.get("storage") === "local") {
+      const key = "rival-token-compatibility:" + gameId;
+      if (method === "GET") return JSON.parse(sessionStorage.getItem(key) || "null") || { version: 0, state: null };
+      const saved = { version: version + 1, state: nextState };
+      sessionStorage.setItem(key, JSON.stringify(saved));
+      return saved;
+    }
     const response = await fetch(`/api/games/${encodeURIComponent(gameId)}/state`, method === "GET" ? {} : {
       method,
       headers: { "content-type": "application/json" },
@@ -190,7 +199,7 @@
     const payload = await requestState("PUT", controller.getState());
     version = payload.version;
     state = controller.getState();
-    document.getElementById("save-state").textContent = `Saved revision ${version}`;
+    document.getElementById("save-state").textContent = `${params.get("storage") === "local" ? "Local compatibility" : "Saved"} revision ${version}`;
   }
 
   function findPokemon(id) {
@@ -229,6 +238,10 @@
       lastMessage = "Steevee Restricted Garchomp. Gold's Rage-protected instance stayed legal.";
     },
     async unban() {
+      // Unban requires a Ban, not merely a Restrict. Give this isolated scenario
+      // a separate setup Token so the later protection retry still owns its copy.
+      state.players.find(player => player.id === 'steevee').inventory.push({ id: 'qa-ban-before-unban', name: 'Extra Ban', type: 'TOKEN', tokenDefinitionId: 'extra-ban-token' });
+      runToken({ tokenId: 'extra-ban-token', actorPlayerId: 'steevee', tokenInventoryId: 'qa-ban-before-unban', targetPokemonId: 'red-garchomp', speciesName: 'Garchomp' });
       runToken({ tokenId: "unban-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-unban", targetPokemonId: "red-garchomp", speciesName: "Garchomp" });
       state.qaBrowserStep = 3;
       lastMessage = "Steevee Unbanned Garchomp and created six-Gym protection.";
@@ -238,13 +251,13 @@
       const consumptionCount = state.tokenConsumptions.length;
       const restrict = controller.declare({ tokenId: "restrict-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-restrict-retry", targetPokemonId: "red-garchomp", speciesName: "Garchomp" });
       const extraBan = controller.declare({ tokenId: "extra-ban-token", actorPlayerId: "steevee", tokenInventoryId: "steevee-extra-ban", targetPokemonId: "red-garchomp" });
-      if (restrict.ok || extraBan.ok) throw new Error("Unban protection did not reject both protected declarations.");
+      if (restrict.ok || !/already Restricted/.test(restrict.reason) || extraBan.ok || !/protected from Ban by Unban/.test(extraBan.reason)) throw new Error(JSON.stringify({restrict,extraBan}));
       if (state.tokenActivations.length !== activationCount || state.tokenConsumptions.length !== consumptionCount) {
-        throw new Error("A protected declaration changed activation or consumption history.");
+        throw new Error("Rejected declarations must not consume Tokens.");
       }
-      state.qaRetryResults = { restrict: "Rejected", extraBan: "Rejected" };
+      state.qaRetryResults = { restrict: "Already Restricted", extraBan: "Rejected" };
       state.qaBrowserStep = 4;
-      lastMessage = "Unban protection rejected both Restrict and Extra Ban before consumption.";
+      lastMessage = "The existing Restrict prevents a duplicate; Unban protection rejects Extra Ban.";
     },
     async substituteRed() {
       runToken({ tokenId: "substitute", actorPlayerId: "red", tokenInventoryId: "red-sub", targetPokemonId: "red-garchomp" });
@@ -307,7 +320,7 @@
     async clear() {
       runToken({ tokenId: "clear-smog", actorPlayerId: "steevee", tokenInventoryId: "steevee-clear", targetPokemonId: "gold-garchomp" });
       state.qaBrowserStep = 4;
-      lastMessage = "Clear Smog removed the exact Rage stat buffs and move grant.";
+      lastMessage = "Clear Smog removed the permanent move grant and preserved temporary Rage buffs.";
     },
     async incinerate() {
       runToken({
@@ -333,6 +346,7 @@
       lastMessage = "Steal transferred Red's exact Lucario to Steevee and removed Red's stale team references.";
     },
     async wicked() {
+      effects.createImmutableBroughtSnapshot(state, { id: 'qa-wicked-history', broughtByPlayer: { red: ['red-garchomp-2'] } }, { series: 'Kanto', gym: 1 });
       runToken({
         tokenId: "wicked-blow",
         actorPlayerId: "steevee",
@@ -605,11 +619,11 @@
       state = fixture();
       makeController();
       await save();
-      lastMessage = "Scenario created in isolated backend state.";
+      lastMessage = params.get("storage") === "local" ? "Local compatibility scenario; not server persistence evidence." : "Scenario created in isolated backend state.";
     } else {
       state = payload.state;
       makeController();
-      lastMessage = "Persisted scenario reloaded from the backend.";
+      lastMessage = params.get("storage") === "local" ? "Local compatibility scenario reloaded; not server persistence evidence." : "Persisted scenario reloaded from the backend.";
       document.getElementById("save-state").textContent = `Reloaded revision ${version}`;
     }
     render();

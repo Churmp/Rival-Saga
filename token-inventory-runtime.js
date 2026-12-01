@@ -64,6 +64,13 @@
   }
 
   function itemAvailability(item, context = {}) {
+    if(item?.classLease){
+      const lease=item.classLease,owner=context.state?.players?.find(p=>p.id===lease.playerId);
+      if(lease.className!=='Rocket Grunt'||owner?.trainerClass!=='Rocket Grunt'||owner?.trainerClassInstanceId!==lease.instanceId||context.playerId!==lease.playerId)return {ok:false,status:'expired',reason:'This temporary Steal Token requires its original Rocket Grunt Class.'};
+      const state=context.state,phase=state.phaseState?.[`${state.series}:G${state.gym}`];
+      const paid=(state.gymResults||[]).some(r=>!r.undone&&r.series===state.series&&Number(r.gym)===Number(state.gym));
+      if((phase?.currentPhase||state.currentPhase)!=='battle-results'||phase?.flowState!=='gymPayout'||!paid)return {ok:false,status:'blocked',reason:'Temporary Steal Tokens may only be used at End of Battle Phase after payout.'};
+    }
     const runtimeState = itemRuntimeState(item);
     if (!runtimeState) return { ok: true, status: "usable", reason: "", runtimeState };
     if (runtimeState.status === RUNTIME_STATUSES.EXPIRED) {
@@ -85,7 +92,7 @@
         : {
           ok: false,
           status: "cooldown",
-          reason: `This exact Token is on cooldown until the ${runtimeState.anchorPhase || "matching"} phase two Gyms after Counterspell.`,
+          reason: `This exact Token is on cooldown until the ${runtimeState.anchorPhase || "matching"} phase ${runtimeState.cooldownGyms} Gym${Number(runtimeState.cooldownGyms) === 1 ? "" : "s"} after Counterspell.`,
           runtimeState
         };
     }
@@ -131,9 +138,40 @@
       createdGym: Math.max(1, Number(input.gym || 1)),
       createdPhase: String(input.phase || ""),
       anchorPhase: String(input.anchorPhase || input.phase || ""),
-      cooldownGyms: Math.max(0, Number(input.cooldownGyms || 2)),
+      cooldownGyms: Math.max(0, Number(input.cooldownGyms || 1)),
       createdAt: input.createdAt || new Date().toISOString()
     };
+    return restored;
+  }
+
+  // Inventory commit only. The caller must first validate response-chain legality.
+  function restoreConsumedToken(state, input = {}) {
+    const records = (state.tokenConsumptions || []).filter((record) => record.id === input.consumptionId);
+    const owners = (state.players || []).filter((player) => player.id === input.ownerPlayerId);
+    if (!input.consumptionId || records.length !== 1 || owners.length !== 1) {
+      throw new Error("Counterspell needs an exact consumption record and original owner.");
+    }
+    const consumption = records[0];
+    const owner = owners[0];
+    if (consumption.status !== "consumed" || consumption.playerId !== owner.id) {
+      throw new Error("Only the original owner's consumed Token can be restored.");
+    }
+    if (!input.restoringResponseId || !PHASE_ORDER.includes(input.phase) || !input.series) {
+      throw new Error("Counterspell restoration needs a response and phase anchor.");
+    }
+    const now = input.createdAt || new Date().toISOString();
+    const restored = cooldownRestoration(consumption.inventoryItem, { ...input, cooldownGyms: 1, createdAt: now });
+    if ((state.players || []).some((player) => (player.inventory || []).some((item) => item.id === restored.id))) {
+      throw new Error("The exact negated Token already exists in an inventory.");
+    }
+    // All validation and cloning precede the synchronous commit.
+    owner.inventory = [restored, ...(owner.inventory || [])];
+    Object.assign(consumption, {
+      status: "restored-cooldown",
+      restoredTokenId: restored.id,
+      restoredByResponseId: input.restoringResponseId,
+      restoredAt: now
+    });
     return restored;
   }
 
@@ -144,6 +182,7 @@
     (players || []).forEach((player) => {
       const retained = [];
       (player.inventory || []).forEach((item) => {
+        if (options.canExpireItem && !options.canExpireItem(item, player)) { retained.push(item); return; }
         const runtimeState = itemRuntimeState(item);
         if (!runtimeState || runtimeState.status === RUNTIME_STATUSES.EXPIRED) {
           retained.push(item);
@@ -176,6 +215,7 @@
     itemAvailability,
     temporaryCopy,
     cooldownRestoration,
+    restoreConsumedToken,
     expireInventory
   });
 });

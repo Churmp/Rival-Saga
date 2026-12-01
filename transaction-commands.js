@@ -1,0 +1,229 @@
+"use strict";
+const { randomUUID } = require("node:crypto");
+const { isDeepStrictEqual: equal } = require("node:util");
+const effects = require("./token-control-effects.js");
+const groups = { pokemon: ["pokemonRecordId", "displayName"], items: ["itemId", "itemName"], tms: ["moveId", "moveName"], tokens: ["tokenRecordId", "tokenName"] };
+const clone = value => structuredClone(value);
+function party(state, id) {
+  const matches = (state.players || []).filter(p => p.id === id);
+  if (matches.length !== 1) throw Error("Choose two existing, unique Trainers.");
+  return matches[0];
+}
+function plan(game, trade) {
+  const s = game.state, from = party(s, trade.fromPlayerId), to = party(s, trade.toPlayerId);
+  if (from.id === to.id) throw Error("Choose two different Trainers.");
+  if ([from.id, to.id].some(id => effects.playerHasEmbargo(s, id))) throw Error("Embargo prevents this voluntary transaction until Gym End.");
+  const amount = Number(trade.moneyAmount ?? trade.money?.amount ?? 0);
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount > Number(from.balance || 0)) throw Error("The offered payment is invalid or no longer affordable.");
+  if (!Number.isSafeInteger(Number(to.balance || 0) + amount)) throw Error("The receiving balance is invalid.");
+  const selected = [], ids = new Set();
+  for (const [kind, [idKey, nameKey]] of Object.entries(groups)) {
+    if (!Array.isArray(trade[kind] || [])) throw Error("Invalid trade resources.");
+    for (const entry of trade[kind] || []) {
+      if (Number(entry.quantity || 1) !== 1) throw Error("Select each exact resource separately.");
+      const source = kind === "pokemon" ? s.pokemonRecords || [] : (s.players || []).flatMap(p => (p.inventory || []).map(item => ({ ...item, ownerId: p.id })));
+      const matches = source.filter(row => entry[idKey] ? row.id === entry[idKey] : String(row.name).toLowerCase() === String(entry[nameKey]).toLowerCase()
+        && (kind === "pokemon" ? row.trainerId : row.ownerId) === from.id);
+      const row = matches[0];
+      if (matches.length !== 1 || !row.id || (kind === "pokemon" ? row.trainerId : row.ownerId) !== from.id || ids.has(row.id)) throw Error("An offered resource is missing, duplicated or no longer owned by the sender.");
+      ids.add(row.id);
+      if (kind === "pokemon") {
+        const key = `${s.series}:G${Number(s.gym)}`;
+        if (["Removed", "Released"].includes(row.status) || row.teamLocked || row.reserved || row.breederStatus?.status || row.dragonDenStatus?.status || row.silphCoStatus?.status
+          || [from.id, to.id].some(id => s.battleTeams?.[key]?.[id]?.locked || game.serverLockedTeams?.[key]?.includes(id))) throw Error("Finish the active Pokemon or team commitment before trading.");
+      } else {
+        const type = String(row.type || "").toUpperCase();
+        if (!(kind === "tokens" ? type === "TOKEN" : kind === "tms" ? type === "TM" : ["ITEM", "TICKET"].includes(type)) || row.reserved || row.consumed) throw Error("Choose an available resource of the selected type.");
+      }
+      selected.push({ kind, id: row.id, name: row.name });
+    }
+  }
+  return { from, to, amount, selected };
+}
+function windowFor(state, id) {
+  if (!id) return null;
+  const activity = (state.interactionEvents || []).find(a => a.id === id);
+  if (!activity || activity.status !== "open" || activity.payload?.transactionsAllowed === false) throw Error("The linked trade window is no longer open.");
+  return activity;
+}
+function requestedTrade(trade) { return { ...(trade.requested || {}), fromPlayerId: trade.toPlayerId, toPlayerId: trade.fromPlayerId }; }
+function canonicalSide(chosen, from, to) {
+  const side = { moneyAmount: chosen.amount };
+  for (const [kind,[idKey,nameKey]] of Object.entries(groups)) side[kind] = chosen.selected.filter(row=>row.kind===kind).map(row=>({[idKey]:row.id,[nameKey]:row.name,fromPlayerId:from,toPlayerId:to}));
+  return side;
+}
+function checkpoint(state, trade) {
+  return {
+    players: state.players.filter(p => [trade.fromPlayerId, trade.toPlayerId].includes(p.id)).map(p => ({ id: p.id, balance: Number(p.balance || 0), inventory: clone(p.inventory || []) })),
+    pokemon: (state.pokemonRecords || []).filter(p => [...(trade.pokemon || []), ...(trade.requested?.pokemon || [])].some(row => row.pokemonRecordId === p.id)).map(clone),
+    battleTeams: clone(state.battleTeams || {}), teambuilder: clone(state.teambuilder || {}),
+    trade: clone((state.transactions || []).find(t => t.id === trade.id) || null),
+    parentTrade: clone((state.transactions || []).find(t => t.id === trade.counterOf) || null)
+  };
+}
+function sync(state, trade) {
+  for (const activity of state.interactionEvents || []) {
+    if ((activity.transactions || []).some(t => t.id === trade.id)) activity.transactions = activity.transactions.map(t => t.id === trade.id ? clone(trade) : t);
+  }
+}
+function execute(game, userId, c, now = new Date().toISOString()) {
+  const fail = (status, error) => ({ ok: false, status, error });
+  if (!userId) return fail(401, "Sign in to trade.");
+  if (!require("./room-authority.js").controlledTrainerIds(game, userId).includes(c.playerId)) return fail(403, "Only the assigned Trainer account can make this trade decision.");
+  if (!["offer", "accept", "decline"].includes(c.command) || ![c.requestId, c.playerId].every(v => typeof v === "string" && v.length > 0 && v.length < 180)
+    || Object.keys(c).some(k => !["command", "playerId", "requestId", "expectedVersion", "clientId", "draft", "transactionId"].includes(k))) return fail(400, "Invalid transaction command.");
+  const fingerprint = JSON.stringify([c.command, c.playerId, c.draft, c.transactionId]);
+  const receipt = (game.transactionReceipts || []).find(r => r.requestId === c.requestId && r.userId === userId);
+  if (receipt) return receipt.fingerprint === fingerprint ? { ok: true, duplicate: true, game, outcome: receipt.outcome } : fail(409, "This request already belongs to another trade decision.");
+  if (!Number.isInteger(c.expectedVersion) || c.expectedVersion !== game.version) return fail(409, "The game changed. Refresh before trading.");
+  const next = clone(game), s = next.state;
+  try {
+    let trade, before;
+    if (c.command === "offer") {
+      const draft = c.draft || {};
+      if (draft.fromPlayerId !== c.playerId) throw Error("Only the sender can offer their resources.");
+      const parent = draft.counterOf ? (s.transactions || []).find(t=>t.id===draft.counterOf) : null;
+      if (draft.counterOf && (!parent || parent.status!=='pendingAcceptance' || parent.toPlayerId!==c.playerId || parent.fromPlayerId!==draft.toPlayerId)) throw Error('Only the recipient can counter a pending offer, back to its sender.');
+      if (parent && (parent.series!==s.series || Number(parent.gym)!==Number(s.gym))) throw Error('This offer belongs to an earlier Gym. Decline it and make a new offer.');
+      const activity = windowFor(s, parent ? parent.linkedEventId : draft.linkedEventId || "");
+      const eventOrder = Math.max(Number(s.eventOrderCounter || 0), ...(s.transactions || []).map(t => Number(t.eventOrder || 0))) + 1;
+      s.eventOrderCounter = eventOrder;
+      trade = { id: `transaction-${randomUUID()}`, type: "trade", fromPlayerId: c.playerId, toPlayerId: draft.toPlayerId,
+        linkedEventId: activity?.id || "", promptId: draft.promptId || "", notes: String(draft.notes || draft.promiseText || "").slice(0, 2000),
+        counterOf: parent?.id || "", requested: clone(draft.requested || {}),
+        moneyAmount: Number(draft.moneyAmount ?? draft.money?.amount ?? 0), services: [],
+        series: s.series, gym: Number(s.gym), phase: require("./provisional-declaration-runtime.js").phaseFor(s), eventOrder, createdAt: now, submittedByPlayerId: c.playerId };
+      for (const kind of Object.keys(groups)) trade[kind] = draft[kind] || [];
+      if (Array.isArray(draft.services)) trade.services = draft.services.map(service => ({ description: String(service.description || service).slice(0, 2000) }));
+      const chosen = plan(next, trade), requested = plan(next, requestedTrade(trade));
+      trade.requested = canonicalSide(requested, trade.toPlayerId, trade.fromPlayerId);
+      for (const [kind, [idKey, nameKey]] of Object.entries(groups)) trade[kind] = chosen.selected.filter(row => row.kind === kind).map(row => ({ [idKey]: row.id, [nameKey]: row.name, fromPlayerId: trade.fromPlayerId, toPlayerId: trade.toPlayerId }));
+      if (!chosen.amount && !chosen.selected.length && !requested.amount && !requested.selected.length && !trade.notes && !trade.services.length) throw Error("Add resources or a promise before offering a trade.");
+      trade.money = { amount: chosen.amount, appliedAutomatically: false, ledgerEntryIds: [] };
+      trade.status = "pendingAcceptance";
+      before = checkpoint(s, trade);
+      if (parent) { parent.status = "countered"; parent.counteredBy = trade.id; sync(s,parent); }
+      (s.transactions ||= []).unshift(trade);
+      if (activity) (activity.transactions ||= []).unshift(clone(trade));
+    } else {
+      const matches = (s.transactions || []).filter(t => t.id === c.transactionId);
+      if (matches.length !== 1 || matches[0].status !== "pendingAcceptance") throw Error("This trade is no longer awaiting acceptance.");
+      trade = matches[0];
+      if (trade.toPlayerId !== c.playerId) return fail(403, "Only the receiving Trainer can accept or decline.");
+      before = checkpoint(s, trade);
+      if (c.command === "decline") Object.assign(trade, { status: "declined", declinedAt: now, declinedByPlayerId: c.playerId });
+      else {
+        if (Object.entries(groups).some(([kind, [idKey]]) => [...(trade[kind] || []), ...(trade.requested?.[kind] || [])].some(row => !row[idKey]))) throw Error("This legacy offer lacks exact resource identities. Decline it and make a new offer.");
+        if (trade.series !== s.series || Number(trade.gym) !== Number(s.gym)) throw Error("This offer belongs to an earlier Gym. Decline it and make a new offer.");
+        windowFor(s, trade.linkedEventId);
+        const offered = plan(next, trade), requested = plan(next, requestedTrade(trade)), ledgerIds = [];
+        for (const chosen of [offered, requested]) {
+        for (const [player, amount] of [[chosen.from, -chosen.amount], [chosen.to, chosen.amount]]) {
+          const oldBalance = Number(player.balance || 0); player.balance = oldBalance + amount;
+          if (amount) { const id = randomUUID(); ledgerIds.push(id); (s.moneyLedger ||= []).unshift({ id, playerId: player.id, amount, direction: amount < 0 ? "spend" : "gain", sourceType: "transaction", sourceLabel: "Trade", transactionId: trade.id, series: s.series, gym: s.gym, phase: trade.phase, timestamp: now, balanceBefore: oldBalance, balanceAfter: player.balance }); }
+        }
+        for (const row of chosen.selected) {
+          if (row.kind === "pokemon") {
+            const pokemon = s.pokemonRecords.find(p => p.id === row.id);
+            require("./temporary-action-transfers.js").clearDraftReferences(s, pokemon);
+            pokemon.trainerId = chosen.to.id; pokemon.lastTransferAt = now; pokemon.lastTransferTransactionId = trade.id;
+          } else {
+            const index = chosen.from.inventory.findIndex(item => item.id === row.id);
+            (chosen.to.inventory ||= []).push(chosen.from.inventory.splice(index, 1)[0]);
+          }
+        }
+        }
+        Object.assign(trade, { status: "completed", acceptedAt: now, confirmedAt: now, completedAt: now, acceptedByPlayerId: c.playerId, ledgerEntryIds: ledgerIds });
+        trade.money = { amount: offered.amount, appliedAutomatically: offered.amount > 0, ledgerEntryIds: ledgerIds };
+        for (const kind of Object.keys(groups)) for (const row of [...(trade[kind] || []), ...(trade.requested?.[kind] || [])]) row.appliedAutomatically = true;
+      }
+      sync(s, trade);
+    }
+    const id = randomUUID();
+    (s.log ||= []).unshift({ id, action: "transaction", category: "transactions", type: "transaction", playerId: c.playerId,
+      playerIds: [trade.fromPlayerId, trade.toPlayerId], item: `Trade ${trade.status}: ${party(s, trade.fromPlayerId).name} → ${party(s, trade.toPlayerId).name}`,
+      transactionId: trade.id, linkedEventId: trade.linkedEventId, series: s.series, gym: s.gym, timestamp: now, undoable: true, undoData: { actionType: "undoServerTransaction", playerId: c.playerId } });
+    (next.undoFoundation ||= { decisions: [], requests: [], receipts: [] }).decisions.push({ id, type: "undoServerTransaction", playerId: c.playerId,
+      series: s.series, gym: s.gym, phaseState: clone(s.phaseState), status: "available", tradeId: trade.id, before, after: checkpoint(s, trade), ledgerIds: trade.ledgerEntryIds || [],
+      ledger: clone((s.moneyLedger || []).filter(row => (trade.ledgerEntryIds || []).includes(row.id))) });
+    const outcome = { transactionId: trade.id, status: trade.status };
+    (next.transactionReceipts ||= []).push({ userId, requestId: c.requestId, fingerprint, outcome });
+    next.version++; next.updatedAt = now;
+    return { ok: true, game: next, outcome };
+  } catch (error) { return fail(409, error.message); }
+}
+function reason(game, d) {
+  const view = value => ({ ...value, parentTrade: value.parentTrade ? tradeView(value.parentTrade) : null, trade: value.trade ? tradeView(value.trade) : null });
+  return equal(view(checkpoint(game.state, d.after.trade)), view(d.after))
+    && equal((game.state.moneyLedger || []).filter(row => d.ledgerIds.includes(row.id)), d.ledger || [])
+    ? "" : "Undo later changes to the trade, resources, ledger or team drafts first.";
+}
+function reverse(game, d) {
+  const s = game.state;
+  for (const p of d.before.players) Object.assign(party(s, p.id), clone(p));
+  for (const p of d.before.pokemon) s.pokemonRecords[s.pokemonRecords.findIndex(row => row.id === p.id)] = clone(p);
+  s.battleTeams = clone(d.before.battleTeams); s.teambuilder = clone(d.before.teambuilder);
+  s.moneyLedger = (s.moneyLedger || []).filter(row => !d.ledgerIds.includes(row.id));
+  s.transactions = (s.transactions || []).filter(t => t.id !== d.tradeId);
+  for (const a of s.interactionEvents || []) a.transactions = (a.transactions || []).filter(t => t.id !== d.tradeId);
+  if (d.before.parentTrade) { const parent = clone(d.before.parentTrade); s.transactions = s.transactions.filter(t=>t.id!==parent.id); s.transactions.unshift(parent); sync(s,parent); }
+  if (d.before.trade) { s.transactions.unshift(clone(d.before.trade)); const a = (s.interactionEvents || []).find(a => a.id === d.before.trade.linkedEventId); if (a) a.transactions.unshift(clone(d.before.trade)); }
+}
+function tradeView(row) {
+  return { id: row.id, from: row.fromPlayerId || "", to: row.toPlayerId || "", status: row.status || "",
+    amount: Number(row.moneyAmount ?? row.money?.amount ?? 0), linkedEventId: row.linkedEventId || "",
+    resources: Object.entries(groups).map(([kind, [idKey, nameKey]]) => (row[kind] || []).map(entry => [entry[idKey] || "", entry[nameKey] || "", Number(entry.quantity || 1), Boolean(entry.appliedAutomatically)])),
+    counterOf: row.counterOf || '', counteredBy: row.counteredBy || '',
+    requested: { amount: Number(row.requested?.moneyAmount || 0), resources: Object.entries(groups).map(([kind,[idKey,nameKey]])=>(row.requested?.[kind] || []).map(entry=>[entry[idKey] || '',entry[nameKey] || '',Number(entry.quantity || 1),Boolean(entry.appliedAutomatically)])) },
+    notes: row.notes || row.promiseText || "", services: (row.services || []).map(entry => entry.description || entry) };
+}
+function tradeViews(rows) { return (rows || []).map(tradeView).sort((a,b) => String(a.id).localeCompare(String(b.id))); }
+function activityConflict(game, activity) {
+  if (!activity) return "";
+  const coldWaveConflict = require("./cold-wave-guard.js").activityConflict(game, activity);
+  if (coldWaveConflict) return coldWaveConflict;
+  const paydayConflict = require("./payday-costs.js").activityConflict(game, activity);
+  if (paydayConflict) return paydayConflict;
+  if ((activity.sourceType === "token-use" || activity.sourceType === "status-token-activation" || activity.payload?.tokenName || activity.payload?.tokenId)
+    && effects.playerHasEmbargo(game.state, activity.actorPlayerId)) {
+    const existing = (game.state?.interactionEvents || []).find(a => a.id === activity.id);
+    if (!existing || !equal(existing.payload, activity.payload) || existing.actorPlayerId !== activity.actorPlayerId) return "Embargo prevents new Token activations until Gym End.";
+  }
+  const previous = (game.state?.interactionEvents || []).find(a => a.id === activity.id);
+  if (!equal(tradeViews(previous?.transactions), tradeViews(activity.transactions))) return "Use server transaction commands to change linked trades.";
+  return "";
+}
+function snapshotConflict(game, incoming) {
+  const coldWaveConflict = require("./cold-wave-guard.js").snapshotConflict(game, incoming);
+  if (coldWaveConflict) return coldWaveConflict;
+  const paydayConflict = require("./payday-costs.js").snapshotConflict(game, incoming);
+  if (paydayConflict) return paydayConflict;
+  const s = game.state || {};
+  if (!s.players?.length) return ""; // Existing initial import boundary.
+  try {
+    if (!equal(tradeViews(s.transactions), tradeViews(incoming.transactions))) return "Use server transaction commands to change trades.";
+    const activities = new Map([...(s.interactionEvents || []), ...(incoming.interactionEvents || [])].map(a => [a.id, a]));
+    for (const id of activities.keys()) {
+      const conflict = activityConflict(game, (incoming.interactionEvents || []).find(a => a.id === id) || { id });
+      if (conflict) return conflict;
+    }
+    const protectedPlayers = new Set((s.players || []).filter(p => effects.playerHasEmbargo(s, p.id)).map(p => p.id));
+    const consumptionView = state => (state.tokenConsumptions || []).filter(row => protectedPlayers.has(row.playerId));
+    if (!equal(consumptionView(s), consumptionView(incoming))) return "Embargoed Token consumption must change through server commands.";
+    for (const decision of game.undoFoundation?.decisions || []) if (decision.type === "undoServerTransaction" && decision.after.trade?.status === "completed") {
+      protectedPlayers.add(decision.after.trade.fromPlayerId); protectedPlayers.add(decision.after.trade.toPlayerId);
+    }
+    const inventory = p => (p.inventory || []).map(i => [i.id, i.name, String(i.type || "").toUpperCase(), Number(i.quantity || 1), i.tokenRuntimeState || null]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
+    for (const id of protectedPlayers) {
+      const before = party(s, id), after = party(incoming, id);
+      if (Number(before.balance || 0) !== Number(after.balance || 0) || !equal(inventory(before), inventory(after))) return "Protected Trainer money and inventory must change through server commands.";
+    }
+    const pokemon = state => (state.pokemonRecords || []).filter(p => protectedPlayers.has(p.trainerId)).map(p => [p.id, p.trainerId]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
+    if (!equal(pokemon(s), pokemon(incoming))) return "Protected roster ownership must change through server commands.";
+    const tradeIds = new Set((game.transactionReceipts || []).map(r => r.outcome.transactionId));
+    const ledgerView = state => (state.moneyLedger || []).filter(row => tradeIds.has(row.transactionId));
+    if (!equal(ledgerView(s), ledgerView(incoming))) return "Trade payments must change through server commands.";
+    return "";
+  } catch { return "Invalid transaction or protected resource records."; }
+}
+module.exports = { execute, reason, reverse, snapshotConflict, activityConflict };

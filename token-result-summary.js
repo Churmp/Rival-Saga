@@ -293,7 +293,7 @@
         const ownerName = playerName(state, reroll.targetPlayerId, "the target player");
         const tier = reroll.tierCalculation || {};
         title = `${actorName} used Wicked Blow on ${possessive(ownerName)} ${reroll.targetObjectName}.`;
-        detail = `${possessive(ownerName)} exact ${reroll.targetObjectName} roster instance became ${reroll.replacementObjectName}. ${tier.finalEvolutionTier || "Unknown final tier"} moved three ordered Battle Tier steps down to ${tier.replacementTier || "an unknown replacement tier"}.`;
+        detail = `${possessive(ownerName)} exact ${reroll.targetObjectName} roster instance became ${reroll.replacementObjectName}. ${tier.currentTier || tier.finalEvolutionTier || "Unknown tier"} moved ${tier.orderedStepsBelow ?? 2} ordered Battle Tier steps down to ${tier.replacementTier || "an unknown replacement tier"}.`;
       }
     } else if (summary.originalEffectName === "Arena Trap" && summary.teamMutation) {
       title = `${possessive(actorName)} Arena Trap resolved.`;
@@ -366,7 +366,7 @@
     if (wickedBlowOperation) {
       cards.push({ label: "Original", value: wickedBlowOperation.targetObjectName });
       cards.push({ label: "Replacement", value: wickedBlowOperation.replacementObjectName });
-      cards.push({ label: "Tier Roll", value: `${wickedBlowOperation.tierCalculation?.finalEvolutionTier || "Unknown"} -> ${wickedBlowOperation.tierCalculation?.replacementTier || "Unknown"}` });
+      cards.push({ label: "Tier Roll", value: `${wickedBlowOperation.tierCalculation?.currentTier || wickedBlowOperation.tierCalculation?.finalEvolutionTier || "Unknown"} -> ${wickedBlowOperation.tierCalculation?.replacementTier || "Unknown"}` });
     }
     if (summary.teamMutation) {
       cards.push({ label: "Team Result", value: "Forced And Locked" });

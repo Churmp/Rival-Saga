@@ -5,6 +5,45 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function createRivalSagaControlTokenEffects() {
   "use strict";
 
+  function riskContractActive(state,type,targetId) {
+    const order=state.seriesOrder?.length?state.seriesOrder:['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Paldea'];
+    return (state.lingeringStatuses||[]).some(s=>s.type===type&&s.status==='active'&&(type==='devil-s-contract'?s.targetPokemonId:s.targetPlayerId)===targetId&&(()=>{const age=gymDistance(s.series,s.gym,state.series,state.gym,order);return age>=1&&age<=(type==='devil-s-contract'?3:1);})());
+  }
+  function protectionTokenUseReason(state,playerId,definition) {
+    return String(definition?.family||definition?.tokenType||definition?.category||definition?.source||'').toLowerCase()==='protection'&&riskContractActive(state,'no-insurance',playerId)?'No Insurance prevents Protection Token use this Gym.':'';
+  }
+  function curseRemovalRetainedIds(state,status) {
+    const options={state,series:state.series,gym:state.gym,seriesOrder:state.seriesOrder?.length?state.seriesOrder:['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Paldea']};
+    return status.isCurse?(state.pokemonRecords||[]).filter(p=>riskContractActive(state,'devil-s-contract',p.id)&&statusAffectsPokemon(status,p,options)).map(p=>p.id):[];
+  }
+
+  function ceasefireActive(state) {
+    return (state.modifierInstances||[]).some(r=>r.modifierId==='ceasefire'&&r.gymKey===state.series+':G'+Number(state.gym)&&['active','pending'].includes(r.status)&&!r.suppressed);
+  }
+  function ceasefireReason(state,kind) {
+    return ceasefireActive(state)&&['ban','restrict','curse','forced-release','forced-trade','pokemon-theft'].includes(kind)?'Ceasefire prevents this effect from being initiated this Gym.':'';
+  }
+  function ceasefirePokemonReason(state,tokenId,actorPlayerId,targetPokemonIds=[]) {
+    if (!ceasefireActive(state) || !['clear-smog','wicked-blow','surging-strikes','common-candy','arena-trap'].includes(tokenId)) return '';
+    return targetPokemonIds.some(id=>(state.pokemonRecords||[]).some(p=>p.id===id&&p.trainerId!==actorPlayerId))
+      ? "Ceasefire prevents negative effects against another Trainer's Pokemon." : '';
+  }
+  function ceasefireTokenReason(state,definition) {
+    const id=typeof definition==='string'?definition:definition?.id;
+    const kind=['ban-token','extra-ban','extra-ban-token'].includes(id)?'ban':id==='restrict-token'?'restrict':id==='steal-token'?'pokemon-theft':id==='revenge'?'forced-release':(['toxic-curse','iron-ball-curse','flame-curse','imprison-curse','silencing-curse','haze-curse','knock-off','knock-off-curse','devolve-token','inverse-candy','foresight-curse','purge-curse'].includes(id)||definition?.family==='Curse')?'curse':'';
+    return ceasefireReason(state,kind);
+  }
+  function witnessProtectionStatuses(state,playerId) {
+    const order=state.seriesOrder||['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Paldea'];
+    return (state.lingeringStatuses||[]).filter(status=>status.type==='victory-road-witness-protection'&&status.status==='active'&&status.targetPlayerId===playerId&&(()=>{const age=gymDistance(status.series,status.gym,state.series,state.gym,order);return age>=1&&age<=2;})());
+  }
+  function witnessProtectionReason(state,actorPlayerId,targetPlayerId) {
+    return actorPlayerId&&actorPlayerId!==targetPlayerId&&witnessProtectionStatuses(state,targetPlayerId).length?'Witness Protection protects this Trainer and their resources.':'';
+  }
+  function witnessTokenReason(state,tokenId,actorPlayerId,targetPlayerId) {
+    return ['embargo','cold-wave','taunt','rebrand','infestation'].includes(tokenId)?witnessProtectionReason(state,actorPlayerId,targetPlayerId):'';
+  }
+
   const CONTROL_STATUS_TYPES = Object.freeze({
     BAN: "ban",
     RESTRICT: "restrict",
@@ -33,6 +72,15 @@
     TOKEN_STEAL: "tokenSteal",
     TOKEN_DESTROY: "tokenDestroy",
     TOKEN_COPY: "tokenCopy",
+    ITEM_STEAL: "itemSteal",
+    ITEM_DESTROY: "itemDestroy",
+    ITEM_COPY: "itemCopy",
+    TM_STEAL: "tmSteal",
+    TM_DESTROY: "tmDestroy",
+    TM_COPY: "tmCopy",
+    SNATCH: "snatch",
+    TAUNT: "taunt",
+    PAYDAY: "payday",
     FOLLOW_ME: "followMe",
     EMBARGO: "embargo"
   });
@@ -40,6 +88,7 @@
   const SAFEGUARD_PROTECTED_CATEGORIES = Object.freeze(Object.values(SAFEGUARD_OPERATION_CATEGORIES));
 
   const STANDARD_CURSE_TYPES = Object.freeze({
+    "inverse-candy": Object.freeze({statusType:"curse-inverse-candy",statusName:"Inverse Candy",payload:Object.freeze({invertLevels:true})}),
     "toxic-curse": Object.freeze({ statusType: "curse-toxic-orb", statusName: "Curse: Toxic Orb", payload: Object.freeze({ forcedItem: "Toxic Orb" }) }),
     "iron-ball-curse": Object.freeze({ statusType: "curse-iron-ball", statusName: "Curse: Iron Ball", payload: Object.freeze({ forcedItem: "Iron Ball" }) }),
     "flame-curse": Object.freeze({ statusType: "curse-flame-orb", statusName: "Curse: Flame Orb", payload: Object.freeze({ forcedItem: "Flame Orb" }) }),
@@ -204,7 +253,8 @@
     ));
   }
 
-  function validateIncinerateSelections(state, actorPlayerId, resourceSelections = []) {
+  function validateIncinerateSelections(state, actorPlayerId, resourceSelections = [], { perRival = 1 } = {}) {
+    if (![1, 2].includes(perRival)) return { ok: false, reason: "Unsupported Incinerate selection count.", plans: [] };
     const actor = (state.players || []).find((player) => player.id === actorPlayerId);
     if (!actor) return { ok: false, reason: "The Incinerate user is no longer available.", plans: [] };
     const rivals = (state.players || []).filter((player) => player.id !== actor.id);
@@ -215,28 +265,27 @@
       const resourceId = String(selection?.resourceId || selection?.targetObjectId || "").trim();
       if (!playerId || !resourceId) return { ok: false, reason: "Every Incinerate target needs a player ID and stable resource ID.", plans: [] };
       if (playerId === actor.id) return { ok: false, reason: "Incinerate cannot target its user's own sheet.", plans: [] };
-      if (selectedByPlayerId.has(playerId)) return { ok: false, reason: "Incinerate can select only one record from each opposing player.", plans: [] };
-      selectedByPlayerId.set(playerId, resourceId);
+      const selected = selectedByPlayerId.get(playerId) || [];
+      if (selected.includes(resourceId) || selected.length >= perRival) return { ok: false, reason: 'Choose different resources within the Incinerate limit for each rival.', plans: [] };
+      selectedByPlayerId.set(playerId, [...selected, resourceId]);
     }
     const plans = [];
     const skippedPlayerIds = [];
     for (const player of rivals) {
+      if(witnessProtectionReason(state,actor.id,player.id)){selectedByPlayerId.delete(player.id);skippedPlayerIds.push(player.id);continue;}
       const eligible = incinerateEligibleResources(player);
-      const selectedResourceId = selectedByPlayerId.get(player.id) || "";
-      if (!eligible.length) {
-        if (selectedResourceId) return { ok: false, reason: `${player.name || "A rival"} has no legal Incinerate targets.`, plans: [] };
-        skippedPlayerIds.push(player.id);
-        continue;
+      const selectedIds = selectedByPlayerId.get(player.id) || [];
+      const required = Math.min(perRival, eligible.length);
+      if (selectedIds.length !== required) return { ok: false, reason: `Choose ${required} eligible Item/TM record(s) from ${player.name || 'this rival'}.`, plans: [] };
+      if (!required) skippedPlayerIds.push(player.id);
+      for (const selectedResourceId of selectedIds) {
+        const index = (player.inventory || []).findIndex(resource => resource.id === selectedResourceId);
+        const resource = index >= 0 ? player.inventory[index] : null;
+        if (!resource || eligible.filter(candidate => candidate.id === selectedResourceId).length !== 1) {
+          return { ok: false, reason: `${player.name || 'A rival'}'s selected Incinerate target is no longer legal or available.`, plans: [] };
+        }
+        plans.push({ player, index, resource: clone(resource) });
       }
-      if (!selectedResourceId) {
-        return { ok: false, reason: `Choose one Item or TM from ${player.name || "each rival"}.`, plans: [] };
-      }
-      const index = (player.inventory || []).findIndex((resource) => resource.id === selectedResourceId);
-      const resource = index >= 0 ? player.inventory[index] : null;
-      if (!resource || !eligible.some((candidate) => candidate.id === selectedResourceId)) {
-        return { ok: false, reason: `${player.name || "A rival"}'s selected Incinerate target is no longer legal or available.`, plans: [] };
-      }
-      plans.push({ player, index, resource: clone(resource) });
       selectedByPlayerId.delete(player.id);
     }
     if (selectedByPlayerId.size) return { ok: false, reason: "Incinerate includes a target for an unknown opposing player.", plans: [] };
@@ -256,13 +305,22 @@
   }
 
   function resolveIncinerate(state, input = {}, options = {}) {
-    const validation = validateIncinerateSelections(state, input.actorPlayerId, input.resourceSelections);
+    const validation = validateIncinerateSelections(state, input.actorPlayerId, input.resourceSelections, { perRival: options.incineratePerRival ?? 1 });
     if (!validation.ok) return { result: "systemFailure", refundRequired: true, reason: validation.reason, operations: [] };
-    const { actor, plans, skippedPlayerIds, selections } = validation;
+    return resolveIncineratePlans(state, input, validation, options);
+  }
+
+  // Internal source adapters supply already validated exact inventory plans.
+  function resolveIncineratePlans(state, input, validation, options = {}) {
+    const { actor, skippedPlayerIds, selections } = validation;
+    const protectedPlayerIds = validation.plans.filter(plan => playerHasActiveSafeguard(state, plan.player.id,
+      inventoryResourceCategory(plan.resource) === "TM" ? "tmDestroy" : "itemDestroy", options)).map(plan => plan.player.id);
+    const plans = validation.plans.filter(plan => !protectedPlayerIds.includes(plan.player.id) && !(options.guardianExcludedPlayerIds||[]).includes(plan.player.id));
+    skippedPlayerIds.push(...protectedPlayerIds);
     if (!plans.length) {
       return {
         result: "noEffect",
-        reason: "No opposing player had a legal Item or TM target.",
+        reason: protectedPlayerIds.length ? "Safeguard protected every selected resource. Incinerate had no effect." : "No opposing player had a legal Item or TM target.",
         resourceSelections: [],
         operations: [],
         destroyedResourceIds: [],
@@ -272,7 +330,7 @@
     }
     const operationStart = (state.effectOperations || []).length;
     state.effectOperations ||= [];
-    const removedByPlayerId = new Map();
+    const removedResources = [];
     try {
       for (const plan of plans) {
         const currentIndex = (plan.player.inventory || []).findIndex((resource) => resource.id === plan.resource.id);
@@ -287,7 +345,7 @@
           plan.player.inventory.findIndex((resource) => resource.id === plan.resource.id),
           1
         );
-        removedByPlayerId.set(plan.player.id, clone(removed));
+        removedResources.push({ player: plan.player, index: plan.index, resource: clone(removed) });
         const operation = operationRecord({
           operationType: EFFECT_OPERATION_TYPES.DESTROY_INVENTORY_RESOURCE,
           sourceEffectId: input.sourceEffectId,
@@ -315,26 +373,24 @@
       });
       return {
         result: "resolved",
-        reason: `Incinerate destroyed ${operations.length} selected record${operations.length === 1 ? "" : "s"} from ${operations.length} opposing player${operations.length === 1 ? "" : "s"}.`,
+        reason: `Incinerate destroyed ${operations.length} selected record${operations.length === 1 ? "" : "s"} from ${new Set(operations.map(operation => operation.targetPlayerId)).size} opposing player(s).`,
         resourceSelections: selections,
         operations,
         destroyedResourceIds: operations.map((operation) => operation.targetObjectId),
-        affectedPlayerIds: operations.map((operation) => operation.targetPlayerId),
+        affectedPlayerIds: [...new Set(operations.map((operation) => operation.targetPlayerId))],
         skippedPlayerIds
       };
     } catch (error) {
-      plans.forEach((plan) => {
-        const current = (plan.player.inventory || []).some((resource) => resource.id === plan.resource.id);
-        if (!current && removedByPlayerId.has(plan.player.id)) {
-          plan.player.inventory.splice(Math.min(plan.index, plan.player.inventory.length), 0, clone(removedByPlayerId.get(plan.player.id)));
-        }
+      // Restore by original inventory position; a player can lose several records.
+      removedResources.sort((a, b) => a.index - b.index).forEach(({ player, index, resource }) => {
+        player.inventory.splice(Math.min(index, player.inventory.length), 0, resource);
       });
       state.effectOperations.splice(operationStart);
       return { result: "systemFailure", refundRequired: true, reason: error.message, operations: [] };
     }
   }
 
-  function wickedBlowActiveRosterTarget(state, pokemon, options = {}) {
+  function activeRosterEffectTarget(state, pokemon, options = {}) {
     if (!pokemon?.id || !pokemon.trainerId) return { ok: false, reason: "Choose an exact owned Pokemon." };
     const owner = (state.players || []).find((player) => player.id === pokemon.trainerId);
     if (!owner) return { ok: false, reason: "The selected Wicked Blow target has no valid owner." };
@@ -356,6 +412,23 @@
     return { ok: true, reason: "", key, team: team || null, indexes, owner, ownerPlayerId: pokemon.trainerId };
   }
 
+  function wickedBlowActiveRosterTarget(state, pokemon, options = {}) {
+    const target = activeRosterEffectTarget(state, pokemon, options);
+    if (!target.ok) return target;
+    if (typeof options.wickedBlowHistoricalTarget === "function") {
+      const historical = options.wickedBlowHistoricalTarget(state, pokemon);
+      return historical?.ok ? target : { ok: false, reason: historical?.reason || "The historical target is unavailable." };
+    }
+    const { team, indexes } = target;
+    const brought = (state.broughtTeamSnapshots || []).filter(snapshot => snapshot.series === (options.series || state.series)
+      && Number(snapshot.gym) === Number(options.gym || state.gym));
+    const participated = brought.length
+      ? brought.some(snapshot => broughtSnapshotPlayer(snapshot, pokemon.trainerId)?.pokemon?.some(entry => entry.rosterInstanceId === pokemon.id))
+      : team?.locked === true && indexes.length > 0;
+    if (!participated) return { ok: false, reason: "Choose a Pokemon brought to this Gym's Battle Phase." };
+    return target;
+  }
+
   function pokemonHasCurseImmunity(state, pokemon, options = {}) {
     if (!pokemon?.id) return false;
     return activeStatuses(state, options, (status) => (
@@ -364,7 +437,23 @@
   }
 
   function standardCurseTarget(state, pokemon, options = {}) {
-    return wickedBlowActiveRosterTarget(state, pokemon, options);
+    return activeRosterEffectTarget(state, pokemon, options);
+  }
+
+  function forcedItemCurseTarget(state, pokemon, options = {}) {
+    const target = standardCurseTarget(state, pokemon, options);
+    if (!target.ok) return target;
+    if ((state.pokemonRecords || []).filter(p => p.id === pokemon.id).length !== 1) return {ok:false,reason:"Choose one unique exact Pokemon record."};
+    const key = options.keyForSpecies || defaultSpeciesKey;
+    const species = key(pokemon.name || pokemon.currentSpecies);
+    const conflict = activeStatuses(state, options, status => {
+      if (options.sourceEffectId && status.sourceEffectId === options.sourceEffectId) return false;
+      if (!["curse-toxic-orb", "curse-iron-ball", "curse-flame-orb"].includes(status.type)
+        && !(status.payload?.forcedItem && (status.isCurse || String(status.type || "").startsWith("curse-")))) return false;
+      const anchor = (state.pokemonRecords || []).find(p => p.id === status.targetPokemonId);
+      return key(status.targetPokemonName || status.speciesId || anchor?.name || anchor?.currentSpecies || "") === species;
+    })[0];
+    return conflict ? { ok: false, reason: "This species already has an active item Curse." } : target;
   }
 
   function standardCurseDefinition(tokenId = "") {
@@ -604,9 +693,25 @@
       operation.replacementObjectName = pokemon.name || pokemon.currentSpecies || plan.replacementSpecies;
       operation.tierCalculation = clone(plan.tierCalculation || {});
       state.effectOperations.push(operation);
+      if (plan.tierCalculation?.currentTier && plan.originalEvolution?.ceilingEligible === true) {
+        state.lingeringStatuses ||= [];
+        const ceilingId = `evolutionary-ceiling:${input.sourceActivationId || input.sourceEffectId}:${pokemon.id}`;
+        if (!state.lingeringStatuses.some(row => row.id === ceilingId)) state.lingeringStatuses.push({
+          id: ceilingId, type: 'evolutionary-ceiling', status: 'active',
+          targetPokemonId: pokemon.id, targetRosterInstanceId: pokemon.id, applicationScope: 'rosterInstance',
+          series: options.series || state.series, gym: Number(options.gym || state.gym),
+          sourceEffectId: input.sourceEffectId, sourceActivationId: input.sourceActivationId || input.sourceEffectId,
+          sourceTokenId: input.sourceTokenId || 'wicked-blow', sourcePlayerId: actor.id,
+          sourceOperationId: operation.id, maximumEvolutionTier: plan.tierCalculation.currentTier,
+          originalSpecies: plan.originalEvolution.species, originalSpeciesId: plan.originalEvolution.speciesId,
+          originalCanEvolve: false,
+          expiresAtBoundary: 'series-transition', removable: false, suppressible: false,
+          createdAt: options.now || new Date().toISOString()
+        });
+      }
       return {
         result: "resolved",
-        reason: `${actor.name || "The acting player"} rerolled ${previousPokemon.name || "the target"} into ${operation.replacementObjectName} with Wicked Blow.`,
+        reason: `${actor.name || "The acting player"} rerolled ${previousPokemon.name || "the target"} into ${operation.replacementObjectName} with ${input.sourceTokenName || "Wicked Blow"}.`,
         pokemon,
         previousPokemon,
         replacementPokemon: clone(pokemon),
@@ -651,7 +756,47 @@
     return removedReferences;
   }
 
+  function attachTransferredMoveGrants(state, pokemon, owner, options = {}) {
+    const collections = [owner.moveAccessGrants,
+      state.teambuilder?.moveAccessGrantsByPlayerId?.[owner.id],
+      state.perkSystem?.moveAccessGrantsByPlayerId?.[owner.id],
+      state.classStateByPlayerId?.[owner.id]?.moveAccessGrants].filter(Array.isArray);
+    const makeId = options.makeId || ((prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    for (const grants of collections) {
+      for (const grant of [...grants]) {
+        if (!moveGrantTargetsRosterInstance(grant, pokemon.id)) continue;
+        // Keep lifecycle/protection metadata; narrow only the exact binding.
+        const attached = { ...clone(grant), id: makeId("transferred-move-grant"), type: "moveGrant",
+          pokemonRecordId: pokemon.id, transferredFromGrantId: grant.id || "", transferredFromPlayerId: owner.id };
+        delete attached.pokemonId;
+        delete attached.pokemonIds;
+        delete attached.pokemonRecordIds;
+        (pokemon.effectBuffs ||= []).push(attached);
+        for (const key of ["pokemonRecordId", "pokemonId"]) {
+          if (String(grant[key] || "") === String(pokemon.id)) delete grant[key];
+        }
+        for (const key of ["pokemonRecordIds", "pokemonIds"]) {
+          if (Array.isArray(grant[key])) grant[key] = grant[key].filter(id => String(id) !== String(pokemon.id));
+        }
+        const remaining = uniqueIds([grant.pokemonRecordId, grant.pokemonId, ...(grant.pokemonIds || []), ...(grant.pokemonRecordIds || [])]);
+        // An empty binding would mean trainer-wide access; remove it instead.
+        if (!remaining.length) grants.splice(grants.indexOf(grant), 1);
+      }
+    }
+  }
+
   function resolveStealPokemon(state, input = {}, options = {}) {
+    const actors = (state.players || []).filter(player => player.id === input.actorPlayerId);
+    const targets = (state.pokemonRecords || []).filter(record => record.id === input.targetPokemonId);
+    if (!input.actorPlayerId || actors.length !== 1 || !input.targetPokemonId || targets.length !== 1) {
+      return { result: "systemFailure", refundRequired: true, reason: "Steal requires unique exact Trainer and Pokemon identities.", operations: [] };
+    }
+    const target = targets[0];
+    if ((target.rosterType || "Active") !== "Active" || ["Released", "Removed"].includes(target.status)
+      || target.breederStatus?.status || target.dragonDenStatus?.status
+      || (state.players || []).filter(player => player.id === target.trainerId).length !== 1) {
+      return { result: "systemFailure", refundRequired: true, reason: "Steal requires a Pokemon on one current Trainer's eligible Active roster.", operations: [] };
+    }
     const actor = (state.players || []).find((player) => player.id === input.actorPlayerId);
     const pokemon = availablePokemonRecords(state).find((record) => record.id === input.targetPokemonId);
     if (!actor) return { result: "systemFailure", refundRequired: true, reason: "The Steal user is no longer available.", operations: [] };
@@ -681,13 +826,20 @@
     const previousPokemon = clone(pokemon);
     const previousTeambuilder = clone(state.teambuilder || {});
     const previousBattleTeams = clone(state.battleTeams || {});
+    const previousMoveGrants = clone({ players: state.players, perkSystem: state.perkSystem, classStateByPlayerId: state.classStateByPlayerId });
     state.effectOperations ||= [];
     const operationStart = state.effectOperations.length;
     try {
       const removedTeamReferences = removePokemonFromCurrentTeamSurfaces(state, pokemon.id, previousOwner.id, options);
+      attachTransferredMoveGrants(state, pokemon, previousOwner, options);
       pokemon.trainerId = actor.id;
       pokemon.status = "Active";
       pokemon.rosterType = "Active";
+      for (const player of [previousOwner, actor]) {
+        const owned = (state.pokemonRecords || []).filter(record => record.trainerId === player.id && !["Released", "Removed"].includes(record.status));
+        player.pokemonIds = owned.map(record => record.id).filter(Boolean);
+        player.pokemon = owned.map(record => record.name);
+      }
       const operation = operationRecord({
         operationType: EFFECT_OPERATION_TYPES.TRANSFER_POKEMON_OWNERSHIP,
         sourceEffectId: input.sourceEffectId,
@@ -729,6 +881,11 @@
       Object.assign(pokemon, previousPokemon);
       state.teambuilder = previousTeambuilder;
       state.battleTeams = previousBattleTeams;
+      state.players = previousMoveGrants.players;
+      if (previousMoveGrants.perkSystem === undefined) delete state.perkSystem;
+      else state.perkSystem = previousMoveGrants.perkSystem;
+      if (previousMoveGrants.classStateByPlayerId === undefined) delete state.classStateByPlayerId;
+      else state.classStateByPlayerId = previousMoveGrants.classStateByPlayerId;
       state.effectOperations.splice(operationStart);
       return { result: "systemFailure", refundRequired: true, reason: error.message, operations: [] };
     }
@@ -807,6 +964,7 @@
   }
 
   function remainingGyms(status, context = {}) {
+    if (status?.type === CONTROL_STATUS_TYPES.SUBSTITUTE) return null;
     if (!status?.durationGyms) return null;
     const elapsed = gymDistance(
       status.series,
@@ -838,6 +996,8 @@
 
   function statusIsActive(status, context = {}) {
     if (!status || status.status !== "active") return false;
+    if (status.type === CONTROL_STATUS_TYPES.SUBSTITUTE) return true;
+    if((status.payload?.restrictionOrder||status.payload?.newTricks||status.payload?.noEscape||status.payload?.totalEmbargo||status.payload?.allIn)&&gymDistance(status.series,status.gym,context.series,context.gym,context.seriesOrder||[])<Number(status.payload.startsAfterGyms??1))return false;
     if (status.payload?.phaseScope && !phaseStatusMatches(status, context)) return false;
     if (status.expiresAtPhase) return !phaseAnchoredExpirationReached(status, context);
     const remaining = remainingGyms(status, context);
@@ -850,22 +1010,44 @@
   }
 
   function statusSuppressedByColdWave(state, status, context = {}) {
-    if (!status?.isOngoingEffect || status.type === CONTROL_STATUS_TYPES.COLD_WAVE_SUPPRESSION) return false;
-    return (state.lingeringStatuses || []).some((candidate) => (
-      candidate.type === CONTROL_STATUS_TYPES.COLD_WAVE_SUPPRESSION
-      && statusIsActive(candidate, context)
-      && sameGymPosition(candidate, context)
-    ));
+    // Resolved effects remain intact. Cold Wave gates Class/Perk execution,
+    // never arbitrary ongoing statuses (including legacy table-wide markers).
+    return false;
   }
 
   function ongoingRecordSuppressedByColdWave(state, record, context = {}) {
-    if (!record?.isOngoingEffect) return false;
-    return (state.lingeringStatuses || []).some((candidate) => (
-      candidate.type === CONTROL_STATUS_TYPES.COLD_WAVE_SUPPRESSION
-      && statusIsActive(candidate, context)
-      && sameGymPosition(candidate, context)
-      && sameGymPosition(record, context)
-    ));
+    return false;
+  }
+
+  function playerSystemSuppressed(state, playerId, system, context = {}) {
+    const at = { series: state.series, gym: Number(state.gym), ...context };
+    const phase = state.phaseState?.[`${at.series}:G${at.gym}`] || state.phaseState?.[`${at.series}-G${at.gym}`];
+    if (phase?.flowState === "endGym") return false;
+    return ["class", "perks"].includes(system) && (state.lingeringStatuses || []).some(status =>
+      status.type === CONTROL_STATUS_TYPES.COLD_WAVE_SUPPRESSION && status.status === "active"
+      && status.targetPlayerId === playerId && status.payload?.suppressedSystem === system
+      && (system !== "class" || coldWaveClassMatches(state, status))
+      && sameGymPosition(status, at) && statusIsActive(status, at));
+  }
+
+  function coldWaveClassMatches(state, status) {
+    const player = (state.players || []).find(row => row.id === status.targetPlayerId);
+    if (!player) return false;
+    const payload = status.payload || {};
+    // Older saves have no binding. Their first verified Class replacement
+    // expires the status through expireColdWaveOnClassChange.
+    if (payload.suppressedClassInstanceId) return payload.suppressedClassInstanceId === player.trainerClassInstanceId;
+    return payload.suppressedClassName === undefined || payload.suppressedClassName === (player.trainerClass || "");
+  }
+
+  function expireColdWaveOnClassChange(state, playerId, now = new Date().toISOString()) {
+    const expired = (state.lingeringStatuses || []).filter(status => status.status === "active"
+      && status.type === CONTROL_STATUS_TYPES.COLD_WAVE_SUPPRESSION
+      && status.targetPlayerId === playerId && status.payload?.suppressedSystem === "class");
+    for (const status of expired) Object.assign(status, {
+      status: "expired", expiredAt: now, expirationReason: "The suppressed Class was replaced."
+    });
+    return expired;
   }
 
   function activeStatuses(state, context = {}, predicate = () => true) {
@@ -874,6 +1056,99 @@
       && !statusSuppressedByColdWave(state, status, context)
       && predicate(status)
     ));
+  }
+
+  function playerHasEmbargo(state, playerId, context = {}) {
+    const at = { series: state.series, gym: Number(state.gym), seriesOrder: state.seriesOrder || [], ...context };
+    const phase = state.phaseState?.[`${at.series}:G${at.gym}`] || state.phaseState?.[`${at.series}-G${at.gym}`];
+    if (phase?.flowState === "endGym") return false;
+    return activeStatuses(state, at, status => status.type === "embargo" && status.targetPlayerId === playerId
+      && (status.payload?.totalEmbargo || sameGymPosition(status, at))).length > 0;
+  }
+
+  function resolveEmbargo(state, input = {}, options = {}) {
+    const player = (state.players || []).find(entry => entry.id === input.targetPlayerId);
+    if (!player) return { result: "systemFailure", refundRequired: true, reason: "Choose a Trainer for Embargo." };
+    const duplicate = (state.lingeringStatuses || []).find(status => input.sourceEffectId && status.sourceEffectId === input.sourceEffectId && status.type === "embargo");
+    if (duplicate) return { result: "resolved", status: duplicate, statusIds: [duplicate.id], duplicateResolution: true };
+    if (playerHasActiveSafeguard(state, player.id, "embargo", options)) return { result: "noEffect", reason: "Safeguard prevents Embargo.", statusIds: [] };
+    const status = createStatus(state, { ...input, type: "embargo", name: "Embargo", targetPlayerId: player.id,
+      applicationScope: APPLICATION_SCOPES.SINGLE_PLAYER, duration: "Until Gym End",
+      payload: { blocksTokens: true, blocksVoluntaryTransactions: true } }, options);
+    return { result: "resolved", status, statusIds: [status.id], reason: "Embargo applies until Gym End." };
+  }
+
+  // Pure response planning: callers provide trusted effect semantics and recipient
+  // validation, never a client-supplied "beneficial" flag or actor replacement.
+  function planSnatchResponse(state, input = {}, options = {}) {
+    const parent = input.parent;
+    const fail = reason => ({ ok: false, reason });
+    if (!parent || parent.status !== "pending") return fail("Choose an unresolved effect for Snatch.");
+    const actor = (state.players || []).find(player => player.id === input.responderPlayerId);
+    if (!actor) return fail("Snatch requires a responding Trainer.");
+    if (playerHasEmbargo(state, actor.id, options)) return fail("Embargo prevents Snatch until Gym End.");
+    const semantics = typeof options.effectSemantics === "function" ? options.effectSemantics(parent.definitionId) : null;
+    if (semantics?.beneficial !== true) return fail("Snatch requires a confirmed beneficial effect.");
+    if (![APPLICATION_SCOPES.SINGLE_PLAYER, APPLICATION_SCOPES.ROSTER_INSTANCE].includes(parent.targetScope)) return fail("Snatch requires one self-targeted benefit.");
+    const originalPokemon = parent.targetScope === APPLICATION_SCOPES.ROSTER_INSTANCE
+      ? availablePokemonRecords(state).find(record => record.id === parent.targetPokemonId) : null;
+    const beneficiaryId = parent.pendingBuffOwnerPlayerId || originalPokemon?.trainerId || (parent.targetScope === APPLICATION_SCOPES.SINGLE_PLAYER ? parent.targetPlayerId : "");
+    if (!beneficiaryId || beneficiaryId === actor.id) return fail("Snatch requires a new buff for another Trainer's Pokemon.");
+    if (playerHasActiveSafeguard(state, beneficiaryId, "snatch", options)) return fail("Safeguard prevents Snatch from taking this benefit.");
+    const pokemon = parent.targetScope === APPLICATION_SCOPES.ROSTER_INSTANCE
+      ? availablePokemonRecords(state).find(record => record.id === input.targetPokemonId && record.trainerId === actor.id
+        && (record.rosterType || "Active") === "Active") : null;
+    if (parent.targetScope === APPLICATION_SCOPES.ROSTER_INSTANCE && !pokemon) return fail("Choose a legal Pokemon owned by the Snatch user.");
+    if (typeof options.validateRecipient !== "function") return fail("This benefit has no supported Snatch recipient validator yet.");
+    const recipient = { playerId: actor.id, pokemonId: pokemon?.id || "" };
+    const validation = options.validateRecipient(clone(parent), clone(recipient));
+    if (!validation?.ok) return fail(validation?.reason || "The benefit is not legal for this recipient.");
+    return { ok: true, targetPatch: { targetPlayerId: actor.id, targetPokemonId: pokemon?.id || "", targetScope: parent.targetScope },
+      originalActorPlayerId: parent.actorPlayerId, originalBeneficiaryPlayerId: beneficiaryId,
+      createsOngoingTokenCopies: false, preservesOriginalCosts: true };
+  }
+
+  function planSupportedSnatchResponse(state, input = {}, options = {}) {
+    const supported = ["rare-candy", "rage-candy-bar", "substitute"];
+    return planSnatchResponse(state, input, { ...options,
+      effectSemantics: id => ({ beneficial: supported.includes(id) }),
+      validateRecipient: (effect, recipient) => {
+        if (effect.definitionId === "safeguard") return { ok: effect.targetScope === APPLICATION_SCOPES.SINGLE_PLAYER };
+        if (effect.targetScope !== APPLICATION_SCOPES.ROSTER_INSTANCE || !recipient.pokemonId) return { ok: false, reason: "This benefit requires a Pokemon recipient." };
+        if (effect.definitionId === "substitute" && activeStatuses(state, options, status => status.type === CONTROL_STATUS_TYPES.SUBSTITUTE && status.targetPokemonId === recipient.pokemonId).length) return { ok: false, reason: "That Pokemon already has Substitute." };
+        return { ok: true };
+      }
+    });
+  }
+
+  function resolveSnatchedBenefit(state, input = {}, options = {}) {
+    const parent = input.parent;
+    if (!parent?.id) return { result: "blocked", reason: "The original effect identity is required." };
+    const requestIdentity = JSON.stringify([parent.definitionId, parent.actorPlayerId, parent.targetScope, parent.targetPlayerId || "", parent.targetPokemonId || "", input.responderPlayerId, input.targetPokemonId || ""]);
+    const prior = (state.effectOperations || []).find(record => record.operationType === "snatchedBenefit" && record.sourceEffectId === parent.id);
+    if (prior) return prior.requestIdentity === requestIdentity
+      ? { result: "resolved", operation: prior, duplicateResolution: true }
+      : { result: "blocked", reason: "This effect already resolved for a different Snatch recipient." };
+    const plan = planSupportedSnatchResponse(state, { ...input, parent: input.validationParent || input.parent }, options);
+    if (!plan.ok) return { result: "blocked", reason: plan.reason };
+    const saved = snapshot(state);
+    try {
+      const source = { sourceEffectId: parent.id, sourceTokenId: parent.sourceTokenId || "", sourceTokenName: parent.tokenName || parent.definitionId,
+        actorPlayerId: parent.actorPlayerId, sourcePlayerId: parent.actorPlayerId,
+        targetPokemonId: plan.targetPatch.targetPokemonId, targetPlayerId: plan.targetPatch.targetPlayerId,
+        requiredOwnerPlayerId: input.responderPlayerId };
+      let result;
+      if (parent.definitionId === "rare-candy") result = resolveLevelCandy(state, { ...source, sourceDefinitionId: "rare-candy", benefitRecipientPlayerId: input.responderPlayerId }, options);
+      else if (parent.definitionId === "rage-candy-bar") result = resolveRageCandyBar(state, source, options);
+      else if (parent.definitionId === "substitute") result = resolveSubstitutePlacement(state, source, options);
+      else result = resolveSafeguard(state, source, options);
+      if (result.result !== "resolved") { restore(state, saved); return result; }
+      const operation = { id: `snatched-benefit:${parent.id}`, operationType: "snatchedBenefit", sourceEffectId: parent.id,
+        originalActorPlayerId: parent.actorPlayerId, beneficiaryPlayerId: input.responderPlayerId,
+        targetPokemonId: source.targetPokemonId, requestIdentity, status: "completed", undoData: saved };
+      (state.effectOperations ||= []).push(operation);
+      return { ...result, operation, plan };
+    } catch (error) { restore(state, saved); return { result: "systemFailure", reason: error.message }; }
   }
 
   function statusSpeciesKey(status, keyForSpecies = defaultSpeciesKey) {
@@ -906,8 +1181,20 @@
       .some((status) => phaseStatusMatches(status, options));
   }
 
+  function fullRecoveryRuleSignature(rule) {
+    return JSON.stringify(Object.keys(rule||{}).filter(k=>k!=='fullRecoveryExemptions').sort().map(k=>[k,rule[k]]));
+  }
+  function fullRecoveryRuleExempt(rule,playerId) {
+    return (rule?.fullRecoveryExemptions||[]).some(e=>e.playerId===playerId&&e.signature===fullRecoveryRuleSignature(rule));
+  }
   function pokemonHasRestrictImmunity(state, pokemon, options = {}) {
     if (!pokemon?.id) return false;
+    const order=state.seriesOrder?.length?state.seriesOrder:options.seriesOrder?.length?options.seriesOrder:['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Paldea'];
+    if((state.lingeringStatuses||[]).some(status=>status.type==='victory-road-jailbreak'&&status.status==='active'&&status.targetPlayerId===pokemon.trainerId&&(()=>{const age=gymDistance(status.series,status.gym,options.series||state.series,options.gym||state.gym,order);return age>=0&&age<2;})()))return true;
+    const key=options.keyForSpecies||defaultSpeciesKey;
+    const legacy=Object.entries(state.globalPokemonRules||{}).find(([k,r])=>key(r.name||r.speciesName||k)===key(pokemon.name||pokemon.currentSpecies||''))?.[1];
+    const legacyActive=legacy?.status==='Restricted'&&(!legacy.durationGyms||gymDistance(legacy.lastSeries,legacy.lastGym,options.series||state.series,options.gym||state.gym,order)<Number(legacy.durationGyms));
+    if(legacyActive&&fullRecoveryRuleExempt(legacy,pokemon.trainerId)&&!activeStatuses(state,{...options,state},s=>['restrict','instance-restrict'].includes(s.type)&&statusAffectsPokemon(s,pokemon,{...options,state})).length)return true;
     return activeStatuses(state, options, (status) => (
       [CONTROL_STATUS_TYPES.RESTRICT_IMMUNITY, CONTROL_STATUS_TYPES.RAGE_ENHANCEMENT].includes(status.type)
       && status.targetPokemonId === pokemon.id
@@ -926,6 +1213,8 @@
 
   function statusAffectsPokemon(status, pokemon, options = {}) {
     if (!statusIsActive(status, options) || statusSuppressedByColdWave(options.state || {}, status, options) || !pokemon?.id) return false;
+    if(status.contractRetainedRosterInstanceIds&&!status.contractRetainedRosterInstanceIds.includes(pokemon.id))return false;
+    if(['restrict','instance-restrict'].includes(status.type)&&status.fullRecoveryExemptPlayerIds?.includes(pokemon.trainerId))return false;
     const scope = canonicalScopeRecord(status);
     if (scope.excludedRosterInstanceIds.includes(pokemon.id)) return false;
     if (scope.applicationScope === APPLICATION_SCOPES.GLOBAL_SPECIES) {
@@ -1070,7 +1359,7 @@
       && status.type === CONTROL_STATUS_TYPES.MOVE_RESTRICTION
     ));
     if (duplicate) return { result: "resolved", reason: `${moveName} was already scheduled by this activation.`, statusIds: [duplicate.id], status: duplicate, duplicateResolution: true };
-    const activeAt = gymPositionAfter(options.series || state.series, Number(options.gym || state.gym || 1), 1, options.seriesOrder || []);
+    const activeAt = { series: options.series || state.series, gym: Number(options.gym || state.gym || 1) };
     const expiresAfter = gymPositionAfter(activeAt.series, activeAt.gym, 1, options.seriesOrder || []);
     const status = createStatus(state, {
       ...input,
@@ -1080,7 +1369,10 @@
       selectedTargetType: "move",
       applicationScope: APPLICATION_SCOPES.TABLE_WIDE,
       affectedEntityType: "move",
-      duration: "Next Gym",
+      duration: "Rest of the current Gym",
+      expiresAtSeries: expiresAfter.series,
+      expiresAtGym: expiresAfter.gym,
+      expiresAtPhase: "start",
       payload: {
         moveId,
         moveName,
@@ -1107,7 +1399,7 @@
 
   function expireMoveRestrictionsAtGymEnd(state, options = {}) {
     const now = options.now || new Date().toISOString();
-    const expired = activeMoveRestrictions(state, options);
+    const expired = activeMoveRestrictions(state, options).filter(status => !options.canExpireStatus || options.canExpireStatus(status));
     expired.forEach((status) => {
       status.status = "expired";
       status.expiredAt = now;
@@ -1117,46 +1409,42 @@
   }
 
   function resolveColdWave(state, input = {}, options = {}) {
+    const target = (state.players || []).find(player => player.id === input.targetPlayerId);
+    const system = input.choiceKind;
+    if (!target || !["class", "perks"].includes(system)) return {
+      result: "systemFailure", reason: "Choose one Trainer and either Trainer Class or Perks.", statusIds: []
+    };
     const duplicate = (state.lingeringStatuses || []).find((status) => (
       status.sourceEffectId === input.sourceEffectId
       && status.type === CONTROL_STATUS_TYPES.COLD_WAVE_SUPPRESSION
     ));
     if (duplicate) return { result: "resolved", reason: "Cold Wave was already applied by this activation.", statusIds: [duplicate.id], status: duplicate, duplicateResolution: true };
-    const ongoingStatusIds = (state.lingeringStatuses || []).filter((status) => (
-      status.status === "active"
-      && status.isOngoingEffect === true
-      && status.type !== CONTROL_STATUS_TYPES.COLD_WAVE_SUPPRESSION
-    )).map((status) => status.id);
-    const ongoingRelationshipIds = (state.copiedTokenRelationships || []).filter((record) => (
-      record.status === "active"
-      && record.isOngoingEffect === true
-      && sameGymPosition(record, options)
-    )).map((record) => record.id);
-    const ongoingEffectIds = uniqueIds([...ongoingStatusIds, ...ongoingRelationshipIds]);
     const status = createStatus(state, {
       ...input,
       type: CONTROL_STATUS_TYPES.COLD_WAVE_SUPPRESSION,
       name: "Cold Wave",
       category: "Control",
-      selectedTargetType: "table",
-      applicationScope: APPLICATION_SCOPES.TABLE_WIDE,
-      affectedEntityType: "ongoingEffect",
+      targetPlayerId: target.id,
+      targetPlayerName: target.name || "",
+      selectedTargetType: "player",
+      applicationScope: "singlePlayer",
+      affectedEntityType: system === "class" ? "trainerClass" : "perk",
       duration: "Until End of Gym",
       payload: {
-        suppressesAllExplicitOngoingEffects: true,
-        observedOngoingEffectIds: ongoingEffectIds,
+        suppressedSystem: system,
+        ...(system === "class" ? { suppressedClassName: target.trainerClass || "",
+          suppressedClassInstanceId: target.trainerClassInstanceId || "" } : {}),
         suppressionSeries: options.series || state.series,
         suppressionGym: Number(options.gym || state.gym || 1)
       },
-      note: "Explicit ongoing effects are suppressed without being removed, negated, cleansed, or expired."
+      note: "Ownership, stored charges and already-resolved benefits remain unchanged."
     }, options);
     return {
       result: "resolved",
-      reason: `Cold Wave suppressed ${ongoingEffectIds.length} active ongoing effect${ongoingEffectIds.length === 1 ? "" : "s"} until End of Gym.`,
+      reason: `${target.name || "Trainer"}'s ${system === "class" ? "Class abilities" : "Perks"} are suppressed until Gym End.`,
       statusIds: [status.id],
       status,
-      suppressedEffectIds: ongoingEffectIds,
-      resultData: { createdStatusIds: [status.id], suppressedEffectIds: ongoingEffectIds }
+      resultData: { createdStatusIds: [status.id], targetPlayerId: target.id, suppressedSystem: system }
     };
   }
 
@@ -1510,6 +1798,8 @@
     pokemon.status = "Released";
     pokemon.rosterType = "Released";
     pokemon.releasedAt = releaseContext.releasedAt || new Date().toISOString();
+    pokemon.releasedSeries = state.series;
+    pokemon.releasedGym = Number(state.gym);
     pokemon.releasedByEffectId = releaseContext.sourceEffectId || "";
     pokemon.releaseReason = releaseContext.reason || "Token effect";
     (state.players || []).forEach((player) => {
@@ -1519,8 +1809,10 @@
   }
 
   function resolvePurgeMarker(state, input = {}, options = {}) {
-    const targetPlayer = (state.players || []).find((player) => player.id === input.targetPlayerId);
-    if (!targetPlayer) return { result: "systemFailure", refundRequired: true, reason: "Choose one current player for Purge.", statusIds: [] };
+    const phase = state.phaseState?.[`${options.series || state.series}:G${options.gym || state.gym}`];
+    if (options.phase !== "sabotage" && !(phase?.currentPhase === "battle" && phase.battlePhase?.substep === "sabotage")) {
+      return { result: "systemFailure", refundRequired: true, reason: "Purge may only be declared during Sabotage.", statusIds: [] };
+    }
     const duplicate = (state.lingeringStatuses || []).find((status) => status.sourceEffectId === input.sourceEffectId && status.type === CONTROL_STATUS_TYPES.PURGE_MARKER);
     if (duplicate) return { result: "resolved", reason: "Purge was already marked by this activation.", statusIds: [duplicate.id], status: duplicate, duplicateResolution: true };
     const status = createStatus(state, {
@@ -1529,20 +1821,19 @@
       name: "Purge Curse",
       category: "Curse",
       isCurse: true,
-      targetPlayerId: targetPlayer.id,
-      targetPlayerName: targetPlayer.name || "Player",
-      selectedTargetType: "player",
+      targetPlayerId: "",
+      targetPlayerName: "All Trainers",
+      selectedTargetType: "table",
       applicationScope: APPLICATION_SCOPES.SUBMITTED_TEAM_INSTANCES,
       affectedEntityType: "pokemon",
       duration: "Until post-payout resolution",
       payload: {
-        absolutePostPayoutRemoval: true,
-        ignoresGameplayPrevention: true,
+        globalPurge: true,
         declarationSeries: options.series || state.series,
         declarationGym: Number(options.gym || state.gym || 1)
       }
     }, options);
-    return { result: "resolved", reason: `${targetPlayer.name || "The player"}'s immutable brought team will be Purged after payout.`, statusIds: [status.id], status };
+    return { result: "resolved", reason: "All Trainers' brought Pokemon will be released after battle. Purge cannot be responded to or prevented by Substitute.", statusIds: [status.id], status };
   }
 
   function resolvePostPayoutPurge(state, input = {}, options = {}) {
@@ -1553,13 +1844,17 @@
     if (!marker || marker.status !== "active") return { result: "systemFailure", refundRequired: true, reason: "The active Purge marker is unavailable." };
     if (!broughtSnapshot?.immutable) return { result: "systemFailure", refundRequired: true, reason: "The immutable post-payout brought snapshot is unavailable." };
     const saved = snapshot(state);
-    const targetEntries = broughtSnapshotPlayer(broughtSnapshot, marker.targetPlayerId)?.pokemon || [];
+    if (broughtSnapshot.series !== marker.series || Number(broughtSnapshot.gym) !== Number(marker.gym)) return { result: "systemFailure", refundRequired: true, reason: "Purge requires this Gym's brought snapshot." };
+    const targetEntries = marker.payload?.globalPurge
+      ? (broughtSnapshot.players || []).flatMap(player => player.pokemon || [])
+      : broughtSnapshotPlayer(broughtSnapshot, marker.targetPlayerId)?.pokemon || [];
     try {
       const released = targetEntries.map((entry) => releaseExactRosterInstance(state, entry.rosterInstanceId, {
         sourceEffectId: marker.sourceEffectId,
         reason: "Purge Curse post-payout resolution",
         releasedAt: options.now
       }));
+      released.forEach(pokemon => { pokemon.unrecoverable = true; });
       marker.status = "resolved";
       marker.resolvedAt = options.now || new Date().toISOString();
       marker.payload.broughtSnapshotId = broughtSnapshot.id;
@@ -1583,7 +1878,7 @@
         reason: released.length ? `Purge released ${released.length} exact brought Pokemon after payout.` : "Purge resolved with no brought Pokemon to release.",
         releasedPokemon: released,
         operation,
-        resultData: { broughtSnapshotId: broughtSnapshot.id, releasedRosterInstanceIds: operation.releasedRosterInstanceIds, ignoredGameplayPrevention: true }
+        resultData: { broughtSnapshotId: broughtSnapshot.id, releasedRosterInstanceIds: operation.releasedRosterInstanceIds, excludedRosterInstanceIds: [], consumedStatusIds: [], ignoredGameplayPrevention: true }
       };
     } catch (error) {
       restore(state, saved);
@@ -1994,19 +2289,8 @@
       };
     }
     const forcedItem = definition.payload.forcedItem || "";
-    const conflictingPokemon = forcedItem ? affectedPokemon.find((record) => activeStatuses(state, options, (status) => (
-      statusAffectsPokemon(status, record, options)
-      && status.payload?.forcedItem
-      && status.payload.forcedItem !== forcedItem
-    )).length > 0) : null;
-    if (forcedItem && conflictingPokemon) {
-      return {
-        result: "systemFailure",
-        refundRequired: true,
-        reason: `${conflictingPokemon.name} already has a conflicting forced Item effect. Resolve that status before applying ${input.sourceTokenName || definition.statusName}.`,
-        statusIds: []
-      };
-    }
+    const itemTarget = forcedItem ? forcedItemCurseTarget(state, pokemon, { ...options, sourceEffectId: input.sourceEffectId }) : { ok: true };
+    if (!itemTarget.ok) return { result: "systemFailure", refundRequired: true, reason: itemTarget.reason, statusIds: [] };
     const durationGyms = Number(input.durationGyms || 2);
     const anchorPhase = String(input.expiresAtPhase || options.phase || "action");
     const expires = input.expiresAtSeries && input.expiresAtGym
@@ -2115,17 +2399,19 @@
     if (!target.ok) return { ok: false, reason: target.reason };
     const speciesName = String(pokemon.name || pokemon.currentSpecies || "").trim();
     const speciesKey = (options.keyForSpecies || defaultSpeciesKey)(speciesName);
-    const consideredPokemon = availablePokemonRecords(state).filter((record) => (
+    const exactInstance = false;
+    const consideredPokemon = exactInstance ? [pokemon] : availablePokemonRecords(state).filter((record) => (
       String(record.rosterType || "Active").toLowerCase() === "active"
       && (options.keyForSpecies || defaultSpeciesKey)(record.name || record.currentSpecies || "") === speciesKey
     ));
     const interception = interceptEffectWithSubstitute(state, {
       effectType,
       isCurse: true,
-      applicationScope: APPLICATION_SCOPES.GLOBAL_SPECIES,
+      applicationScope: exactInstance ? APPLICATION_SCOPES.ROSTER_INSTANCE : APPLICATION_SCOPES.GLOBAL_SPECIES,
+      targetPokemonId: exactInstance ? pokemon.id : "",
       speciesName,
       selectedRosterInstanceId: pokemon.id,
-      sourceEffectId
+      sourceEffectId, sourcePlayerId:options.actorPlayerId
     }, options);
     const excludedIds = uniqueIds(interception.excludedRosterInstanceIds || []);
     return {
@@ -2143,16 +2429,17 @@
 
   function resolveHazeCurse(state, input = {}, options = {}) {
     const targetIds = uniqueIds(input.targetPokemonIds || input.selectedRosterInstanceIds || []);
-    if (targetIds.length !== 2) return { result: "systemFailure", refundRequired: true, reason: "Haze Curse requires exactly two different Pokemon names." };
+    if (targetIds.length < 1 || targetIds.length > 2) return { result: "systemFailure", refundRequired: true, reason: "Choose one or two Pokemon of different species for Haze." };
+    if (targetIds.some(id => (state.pokemonRecords || []).filter(p => p.id === id).length !== 1)) return {result:"systemFailure",refundRequired:true,reason:"Choose unique exact Haze anchors."};
     const anchors = targetIds.map((id) => availablePokemonRecords(state).find((record) => record.id === id));
     if (anchors.some((record) => !record)) return { result: "systemFailure", refundRequired: true, reason: "A selected Haze Curse anchor is no longer in an Active Roster." };
     const keys = anchors.map((record) => (options.keyForSpecies || defaultSpeciesKey)(record.name || record.currentSpecies));
-    if (new Set(keys).size !== 2) return { result: "systemFailure", refundRequired: true, reason: "Choose two different Pokemon names for Haze Curse." };
+    if (new Set(keys).size !== targetIds.length) return { result: "systemFailure", refundRequired: true, reason: "Choose different species for Haze." };
     const duplicate = (state.lingeringStatuses || []).filter((status) => status.sourceEffectId === input.sourceEffectId && status.type === CONTROL_STATUS_TYPES.HAZE_CURSE);
     if (duplicate.length) return { result: "resolved", statuses: duplicate, statusIds: duplicate.map((status) => status.id), duplicateResolution: true };
     const saved = snapshot(state);
     try {
-      const contexts = targetIds.map((id) => speciesCurseResolutionContext(state, id, CONTROL_STATUS_TYPES.HAZE_CURSE, input.sourceEffectId, options));
+      const contexts = targetIds.map((id) => speciesCurseResolutionContext(state, id, CONTROL_STATUS_TYPES.HAZE_CURSE, input.sourceEffectId, {...options,actorPlayerId:input.actorPlayerId}));
       const invalid = contexts.find((context) => !context.ok);
       if (invalid) throw new Error(invalid.reason);
       const statuses = contexts.filter((context) => context.affectedPokemon.length).map((context) => createStatus(state, {
@@ -2161,7 +2448,7 @@
         name: "Haze Curse",
         category: "Curse",
         isCurse: true,
-        targetPokemonId: "",
+        targetPokemonId: context.pokemon.id,
         targetPokemonName: context.speciesName,
         targetPokemonNameKey: context.speciesKey,
         selectedRosterInstanceId: context.pokemon.id,
@@ -2172,7 +2459,7 @@
         duration: "2 phase-anchored Gyms",
         durationGyms: 2,
         expiresAtPhase: input.expiresAtPhase || options.phase || "action",
-        payload: { negateBuffs: true, selectedSpeciesId: context.speciesKey },
+        payload: { negateBuffs: true, preservesBadgeReductions: true, selectedSpeciesId: context.speciesKey },
         note: "Structured buffs are suppressed, not deleted, for this status's active lifetime."
       }, options));
       state.effectOperations ||= [];
@@ -2197,7 +2484,7 @@
   }
 
   function resolveDevolveCurse(state, input = {}, options = {}) {
-    const context = speciesCurseResolutionContext(state, input.targetPokemonId, CONTROL_STATUS_TYPES.DEVOLVE_CURSE, input.sourceEffectId, options);
+    const context = speciesCurseResolutionContext(state, input.targetPokemonId, CONTROL_STATUS_TYPES.DEVOLVE_CURSE, input.sourceEffectId, {...options,actorPlayerId:input.actorPlayerId});
     if (!context.ok) return { result: "systemFailure", refundRequired: true, reason: context.reason };
     const parentResult = typeof options.preEvolutionFor === "function" ? options.preEvolutionFor(context.speciesName, context.pokemon) : null;
     if (!parentResult?.ok || !parentResult.speciesName) {
@@ -2253,11 +2540,20 @@
 
   function restoreExpiredDevolveOverlays(state) {
     const restored = [];
-    (state.lingeringStatuses || []).filter((status) => status.type === CONTROL_STATUS_TYPES.DEVOLVE_CURSE && status.status !== "active").forEach((status) => {
+    (state.lingeringStatuses || []).filter((status) => status.type === CONTROL_STATUS_TYPES.DEVOLVE_CURSE && (status.status !== "active" || status.excludedRosterInstanceIds?.length)).forEach((status) => {
       (status.payload?.restorationSnapshots || []).forEach((saved) => {
+        if(status.status==='active'&&!status.excludedRosterInstanceIds?.includes(saved.rosterInstanceId))return;
         const pokemon = (state.pokemonRecords || []).find((record) => record.id === saved.rosterInstanceId);
         if (!pokemon || pokemon.temporarySpeciesOverlay?.sourceStatusId !== status.id) return;
-        pokemon.temporarySpeciesOverlay = clone(saved.originalTemporarySpeciesOverlay || null);
+        let previous = saved.originalTemporarySpeciesOverlay || null;
+        const seen = new Set([status.id]);
+        while (previous?.sourceStatusId && !seen.has(previous.sourceStatusId)) {
+          seen.add(previous.sourceStatusId);
+          const older = (state.lingeringStatuses || []).find(entry => entry.id === previous.sourceStatusId);
+          if (older?.status === "active"&&!older.excludedRosterInstanceIds?.includes(pokemon.id)) break;
+          previous = older?.payload?.restorationSnapshots?.find(entry => entry.rosterInstanceId === pokemon.id)?.originalTemporarySpeciesOverlay || null;
+        }
+        pokemon.temporarySpeciesOverlay = clone(previous && previous.sourceStatusId !== status.id ? previous : null);
         restored.push(pokemon.id);
       });
     });
@@ -2266,24 +2562,29 @@
 
   function resolveForesightCurse(state, input = {}, options = {}) {
     const targetIds = uniqueIds(input.targetPokemonIds || input.selectedRosterInstanceIds || []);
-    if (targetIds.length !== 6) return { result: "systemFailure", refundRequired: true, reason: "Foresight Curse requires exactly six Pokemon species anchors." };
+    if (targetIds.length !== 5) return { result: "systemFailure", refundRequired: true, reason: "Choose exactly five Pokemon for Foresight." };
     const pokemon = targetIds.map((id) => availablePokemonRecords(state).find((record) => record.id === id));
     if (pokemon.some((record) => !record)) return { result: "systemFailure", refundRequired: true, reason: "A Foresight species anchor is no longer in an Active Roster." };
     const species = uniqueIds(pokemon.map((record) => (options.keyForSpecies || defaultSpeciesKey)(record.name || record.currentSpecies)));
-    if (species.length !== 6) return { result: "systemFailure", refundRequired: true, reason: "Foresight Curse requires six different Pokemon names." };
     state.privateEffectRecords ||= [];
     const duplicate = state.privateEffectRecords.find((record) => record.sourceEffectId === input.sourceEffectId && record.type === CONTROL_STATUS_TYPES.FORESIGHT_MARKER);
     if (duplicate) return { result: "resolved", record: duplicate, duplicateResolution: true };
+    const protection = interceptEffectWithSubstitute(state, {
+      effectType: "foresight-curse", isCurse: true, applicationScope: APPLICATION_SCOPES.SELECTED_ROSTER_INSTANCES,
+      selectedRosterInstanceIds: targetIds, sourceEffectId: input.sourceEffectId, sourcePlayerId: input.actorPlayerId
+    }, options);
     const makeId = options.makeId || ((prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     const record = {
       id: makeId("private-effect"), type: CONTROL_STATUS_TYPES.FORESIGHT_MARKER, status: "active",
       sourceEffectId: input.sourceEffectId || "", sourcePlayerId: input.actorPlayerId || "",
       authorizedPlayerId: input.actorPlayerId || "", selectedRosterInstanceIds: targetIds,
+      excludedRosterInstanceIds: protection.excludedRosterInstanceIds,
       selectedSpeciesIds: species, series: options.series || state.series, gym: Number(options.gym || state.gym || 1),
-      expiresAt: "battleResults", privatePayload: { matchingMoveSets: [] }, createdAt: options.now || new Date().toISOString()
+      applicationScope: APPLICATION_SCOPES.SELECTED_ROSTER_INSTANCES,
+      expiresAt: "battleResults", privatePayload: { submittedSets: [] }, createdAt: options.now || new Date().toISOString()
     };
     state.privateEffectRecords.push(record);
-    return { result: "resolved", reason: "Six species were privately marked for Foresight. No moves were added to shared gameplay state.", record, resultData: { selectedRosterInstanceIds: targetIds, selectedSpeciesIds: species, privateRecordId: record.id } };
+    return { result: "resolved", reason: "Five exact Pokemon were marked for private Foresight. No submitted sets were disclosed.", record, resultData: { selectedRosterInstanceIds: targetIds, privateRecordId: record.id } };
   }
 
   function resolveKnockOffCurse(state, input = {}, options = {}) {
@@ -2349,12 +2650,53 @@
     return `${options.series || state.series}:G${Number(options.gym || state.gym || 1)}`;
   }
 
+  function opposingTeamLockReason(state, playerId, actorPlayerId = "", options = {}) {
+    if (actorPlayerId && actorPlayerId === playerId) return "";
+    const context = { series: state.series, gym: Number(state.gym), seriesOrder: state.seriesOrder || [], ...options };
+    const existing = (state.lingeringStatuses || []).some(status => {
+      if (status.id === options.ignoreStatusId) return false;
+      if (status.status !== "active" || (!status.payload?.forcedTeamMember && status.payload?.mustBeBrought !== true)) return false;
+      const pokemon = (state.pokemonRecords || []).find(p => p.id === status.targetPokemonId);
+      const owner = status.payload?.allIn ? pokemon?.trainerId : status.targetPlayerId || pokemon?.trainerId;
+      if (status.payload?.allIn && (pokemon?.status !== 'Active' || pokemon?.rosterType !== 'Active')) return false;
+      if (status.payload?.noEscape && !(state.pokemonRecords || []).some(p=>p.id===status.targetPokemonId&&p.trainerId===owner&&p.status==="Active"&&p.rosterType==="Active")) return false;
+      const sourcePlayerId = status.actorPlayerId || status.sourcePlayerId;
+      if (owner !== playerId || sourcePlayerId === playerId) return false;
+      return statusIsActive(status, context) || (Number(status.payload?.startsAfterGyms) > 0 && (status.payload?.allIn || remainingGyms(status, context) > 0));
+    });
+    return existing ? "This Trainer already has a team slot locked by an opposing effect." : "";
+  }
+
   function forcedTeamStatuses(state, playerId = "", options = {}) {
-    return activeStatuses(state, options, (status) => {
+    const statuses = activeStatuses(state, options, (status) => {
+      if (status.payload?.noEscape && noEscapeTargetReason(state,status,options)) return false;
       if (status.applicationScope !== APPLICATION_SCOPES.ROSTER_INSTANCE) return false;
       if (!status.payload?.forcedTeamMember && status.payload?.mustBeBrought !== true) return false;
-      return !playerId || status.targetPlayerId === playerId;
+      return true;
     });
+    return statuses.flatMap(status => {
+      if (!status.payload?.allIn) return !playerId || status.targetPlayerId === playerId ? [status] : [];
+      const pokemon = (state.pokemonRecords || []).find(p => p.id === status.targetPokemonId);
+      const view = {...status,targetPlayerId:pokemon?.trainerId};
+      if (!pokemon || playerId && pokemon.trainerId !== playerId || noEscapeTargetReason(state,view,options)) return [];
+      // A transferred self-imposed obligation cannot displace an existing opposing slot lock.
+      if (status.actorPlayerId !== pokemon.trainerId && statuses.some(other => other.id !== status.id
+        && (other.payload?.allIn ? (state.pokemonRecords || []).find(p=>p.id===other.targetPokemonId)?.trainerId : other.targetPlayerId) === pokemon.trainerId && other.actorPlayerId !== pokemon.trainerId
+        && (!other.payload?.allIn || statuses.indexOf(other) < statuses.indexOf(status)))) return [];
+      return [view];
+    });
+  }
+
+  function noEscapeTargetReason(state, status, options = {}) {
+    const rows=(state.pokemonRecords||[]).filter(p=>p.id===status.targetPokemonId),p=rows[0];
+    if(rows.length!==1||p.trainerId!==status.targetPlayerId||p.status!=='Active'||p.rosterType!=='Active')return 'The selected Pokémon is no longer on the original Trainer’s Active Roster.';
+    if(p.breederStatus?.status||p.dragonDenStatus?.status||p.silphCoStatus?.status)return 'The selected Pokémon is unavailable.';
+    const context={state,series:state.series,gym:state.gym,seriesOrder:state.seriesOrder||[],...options};
+    if(!battleLegality(state,p,p.currentSpecies||p.name,context).legal)return 'The selected Pokémon cannot legally battle.';
+    if(typeof options.noEscapeBringReason==='function')return options.noEscapeBringReason(p)||'';
+    const owner=(state.players||[]).find(owner=>owner.id===p.trainerId);
+    if(options.requiredBadgePointsForPokemon&&Number(options.requiredBadgePointsForPokemon(p))>Number(owner?.badgePoints||0))return 'The Trainer cannot afford the required Badges.';
+    return '';
   }
 
   function forcedTeamStatusForPokemon(state, pokemonId, options = {}) {
@@ -2541,9 +2883,6 @@
   function resolveRestrict(state, input = {}, options = {}) {
     const speciesName = String(input.speciesName || "").trim();
     if (!speciesName) return { result: "noEffect", reason: "No Pokemon species was selected.", statusIds: [] };
-    if (speciesHasUnbanProtection(state, speciesName, options)) {
-      return { result: "noEffect", reason: `${speciesName} is protected from Ban and Restrict.`, statusIds: [] };
-    }
     if (activeSpeciesStatuses(state, speciesName, CONTROL_STATUS_TYPES.RESTRICT, options).length || input.hasLegacyRestriction) {
       return { result: "noEffect", reason: `${speciesName} is already Restricted.`, statusIds: [] };
     }
@@ -2558,12 +2897,12 @@
       affectedEntityType: "pokemon",
       speciesId: (options.keyForSpecies || defaultSpeciesKey)(speciesName),
       affectedRosterInstanceIds,
-      duration: "6 Gyms",
-      durationGyms: 6,
+      duration: "2 Gyms",
+      durationGyms: 2,
       payload: { preventsBattleTeamSubmission: true, ...(input.payload || {}) },
-      note: "Cannot be brought for 6 gyms"
+      note: "Cannot be brought for 2 gyms"
     }, options);
-    return { result: "resolved", reason: `${speciesName} is Restricted for 6 Gyms.`, statusIds: [status.id], status };
+    return { result: "resolved", reason: `${speciesName} is Restricted for 2 Gyms.`, statusIds: [status.id], status };
   }
 
   function createInstanceRestriction(state, input = {}, options = {}) {
@@ -2584,23 +2923,31 @@
     return { result: "resolved", reason: `${validIds.length} roster instance${validIds.length === 1 ? " is" : "s are"} Restricted.`, statusIds: [status.id], status };
   }
 
+  function legacyBanChoices(state, options = {}) {
+    return Object.entries(state.globalPokemonRules || {}).filter(([key, rule]) => rule?.status === "Banned"
+      && !activeSpeciesStatuses(state, rule.speciesName || rule.name || key, CONTROL_STATUS_TYPES.BAN, options).length)
+      .map(([key, rule]) => ({ id: `legacy-ban:${defaultSpeciesKey(key)}`, type: "ban", targetPokemonName: rule.speciesName || rule.name || key }));
+  }
+
   function resolveUnban(state, input = {}, options = {}) {
     const speciesName = String(input.speciesName || "").trim();
     if (!speciesName) return { result: "noEffect", reason: "No Pokemon species was selected.", statusIds: [], removedStatusIds: [] };
     const now = options.now || new Date().toISOString();
-    const candidates = activeSpeciesStatuses(state, speciesName, [CONTROL_STATUS_TYPES.BAN, CONTROL_STATUS_TYPES.RESTRICT], options);
+    const candidates = activeSpeciesStatuses(state, speciesName, CONTROL_STATUS_TYPES.BAN, options);
     const selectedStatusId = String(input.selectedStatusId || "").trim();
-    if (selectedStatusId && !candidates.some((status) => status.id === selectedStatusId)) {
-      return { result: "noEffect", reason: "The selected Ban or Restrict is no longer active.", statusIds: [], removedStatusIds: [], staleTarget: true };
+    const legacySelected = legacyBanChoices(state, options).some(status => status.id === selectedStatusId
+      && defaultSpeciesKey(status.targetPokemonName) === defaultSpeciesKey(speciesName));
+    if (selectedStatusId && !legacySelected && !candidates.some((status) => status.id === selectedStatusId)) {
+      return { result: "noEffect", reason: "The selected Ban is no longer active.", statusIds: [], removedStatusIds: [], staleTarget: true };
     }
     if (!selectedStatusId && candidates.length > 1) {
-      return { result: "noEffect", reason: "Choose the exact Ban or Restrict record to remove.", statusIds: [], removedStatusIds: [], exactChoiceRequired: true };
+      return { result: "noEffect", reason: "Choose the exact Ban record to remove.", statusIds: [], removedStatusIds: [], exactChoiceRequired: true };
     }
     const removed = selectedStatusId
       ? candidates.filter((status) => status.id === selectedStatusId)
       : candidates.slice(0, 1);
     if (!removed.length && !input.hasLegacyRestriction) {
-      return { result: "noEffect", reason: `${speciesName} has no active Ban or Restrict to remove.`, statusIds: [], removedStatusIds: [] };
+      return { result: "noEffect", reason: `${speciesName} has no active Ban to remove.`, statusIds: [], removedStatusIds: [] };
     }
     removed.forEach((status) => {
       status.status = "removed";
@@ -2623,12 +2970,12 @@
       speciesId: (options.keyForSpecies || defaultSpeciesKey)(speciesName),
       duration: "6 Gyms",
       durationGyms: 6,
-      payload: { blocksBan: true, blocksRestrict: true },
-      note: "Ban and Restrict protection for 6 gyms"
+      payload: { blocksBan: true, blocksRestrict: false },
+      note: "Ban protection for 6 gyms; Restrict is unaffected"
     }, options);
     return {
       result: "resolved",
-      reason: `${speciesName}'s Ban or Restrict was removed. It is protected for 6 Gyms.`,
+      reason: `${speciesName}'s Ban was removed. It has re-Ban protection for 6 Gyms; Restrict is unaffected.`,
       statusIds: [protection.id],
       removedStatusIds: removed.map((status) => status.id),
       status: protection
@@ -2642,13 +2989,12 @@
       input.targetPokemonId
     ]);
     const pokemon = availablePokemonRecords(state).find((record) => selectedIds.includes(record.id));
-    if (!pokemon) return { result: "noEffect", reason: "Choose a specific roster Pokemon as Extra Ban's declaration target.", statusIds: [] };
-    if (pokemon.rosterType !== "Active") return { result: "noEffect", reason: "Extra Ban must target an exact Pokemon on an Active roster.", statusIds: [] };
-    const speciesName = String(pokemon.name || pokemon.currentSpecies || "").trim();
+    if (selectedIds.length && (!pokemon || pokemon.rosterType !== "Active")) return { result: "noEffect", reason: "Extra Ban's selected anchor must remain on an Active roster.", statusIds: [] };
+    const speciesName = String(pokemon?.name || pokemon?.currentSpecies || input.speciesName || "").trim();
     const speciesId = (options.keyForSpecies || defaultSpeciesKey)(speciesName);
     if (!speciesName) return { result: "noEffect", reason: "The selected roster Pokemon has no species identity.", statusIds: [] };
     if (speciesHasUnbanProtection(state, speciesName, options)) {
-      return { result: "noEffect", reason: `${speciesName} is protected from Ban and Restrict.`, statusIds: [] };
+      return { result: "noEffect", reason: `${speciesName} is protected from Ban. Restrict is unaffected.`, statusIds: [] };
     }
     if (speciesHasBanPhaseProtection(state, speciesName, options)) {
       return { result: "noEffect", reason: `${speciesName} cannot be banned again during this phase.`, statusIds: [] };
@@ -2661,23 +3007,23 @@
       ...input,
       type: CONTROL_STATUS_TYPES.BAN,
       name: "Banned",
-      targetPlayerId: pokemon.trainerId,
-      targetPokemonId: pokemon.id,
+      targetPlayerId: pokemon?.trainerId || "",
+      targetPokemonId: pokemon?.id || "",
       targetPokemonName: speciesName,
-      selectedTargetType: "rosterInstance",
-      selectedRosterInstanceId: pokemon.id,
+      selectedTargetType: pokemon ? "rosterInstance" : "species",
+      selectedRosterInstanceId: pokemon?.id || "",
       selectedSpeciesId: speciesId,
       applicationScope: APPLICATION_SCOPES.GLOBAL_SPECIES,
       affectedEntityType: "pokemon",
       speciesId,
-      selectedRosterInstanceIds: [pokemon.id],
+      selectedRosterInstanceIds: pokemon ? [pokemon.id] : [],
       affectedRosterInstanceIds,
       substituteInterceptionPolicy: "negateEntireEffect",
       substituteChecksSelectedTargetOnly: true,
       duration: "Indefinite",
       payload: {
         preventsBattleTeamSubmission: true,
-        selectedRosterInstanceId: pokemon.id,
+        selectedRosterInstanceId: pokemon?.id || "",
         selectedSpeciesId: speciesId,
         substituteInterceptionPolicy: "negateEntireEffect",
         substituteChecksSelectedTargetOnly: true,
@@ -2697,6 +3043,8 @@
   function resolveArenaTrap(state, input = {}, options = {}) {
     const pokemon = availablePokemonRecords(state).find((record) => record.id === input.targetPokemonId);
     if (!pokemon) return { result: "noEffect", reason: "Choose a specific rival roster Pokemon for Arena Trap.", statusIds: [] };
+    const lockReason = opposingTeamLockReason(state, pokemon.trainerId, input.actorPlayerId, options);
+    if (lockReason) return { result: "noEffect", reason: lockReason, statusIds: [] };
     if (input.actorPlayerId && pokemon.trainerId === input.actorPlayerId) {
       return { result: "noEffect", reason: "Arena Trap must target a rival player's Pokemon.", statusIds: [] };
     }
@@ -2904,6 +3252,18 @@
     return ids.includes(String(pokemonId || ""));
   }
 
+  function clearSmogRemovableDevelopment(grant = {}, state = {}) {
+    if (grant.clearable === false || grant.permanent === false || grant.temporary === true) return false;
+    const duration = String(grant.duration || "").trim().toLowerCase();
+    if (duration && duration !== "permanent") return false;
+    if (grant.expiresAt || grant.expiresAtGym || grant.expiresAtSeries || grant.durationGyms) return false;
+    const source = (state.lingeringStatuses || []).find(status => status.id === grant.sourceStatusId);
+    if (["arena-trap", "rage-candy-enhancement"].includes(source?.type)
+      || ["arena-trap", "rage-candy-bar"].includes(grant.sourceDefinitionId)) return false;
+    // Untimed legacy development retains its established permanent semantics.
+    return true;
+  }
+
   function clearExactMoveAccessGrants(state, pokemon, input = {}, options = {}) {
     const now = options.now || new Date().toISOString();
     const ownerId = pokemon.trainerId;
@@ -2916,7 +3276,26 @@
     const removedIds = [];
     collections.forEach((grants) => (grants || []).forEach((grant) => {
       if (!moveGrantTargetsRosterInstance(grant, pokemon.id)) return;
+      if (!clearSmogRemovableDevelopment(grant, state)) return;
       if (grant.active === false || ["removed", "expired", "replaced", "consumed"].includes(String(grant.status || "").toLowerCase())) return;
+      const otherTargets = uniqueIds([grant.pokemonRecordId, grant.pokemonId,
+        ...(Array.isArray(grant.pokemonRecordIds) ? grant.pokemonRecordIds : []),
+        ...(Array.isArray(grant.pokemonIds) ? grant.pokemonIds : [])])
+        .filter(id => id !== String(pokemon.id));
+      if (otherTargets.length) {
+        // Narrow a shared grant rather than withdrawing another Pokemon's access.
+        for (const key of ["pokemonRecordId", "pokemonId"]) {
+          if (String(grant[key] || "") === String(pokemon.id)) delete grant[key];
+        }
+        for (const key of ["pokemonRecordIds", "pokemonIds"]) {
+          if (Array.isArray(grant[key])) grant[key] = grant[key].filter(id => String(id) !== String(pokemon.id));
+        }
+        grant.targetRemovals ||= [];
+        grant.targetRemovals.push({ pokemonRecordId: pokemon.id, removedAt: now,
+          removedByEffectId: input.sourceEffectId || input.eventId || "", removalReason: "Clear Smog" });
+        removedIds.push(grant.id || `${ownerId}:${pokemon.id}:move-grant`);
+        return;
+      }
       grant.active = false;
       grant.status = "removed";
       grant.removedAt = now;
@@ -2928,10 +3307,14 @@
   }
 
   function resolveClearSmog(state, input = {}, options = {}) {
+    const matches = (state.pokemonRecords || []).filter(record => record.id === input.targetPokemonId);
+    if (!input.targetPokemonId || matches.length !== 1) {
+      return { result: "noEffect", reason: "Clear Smog requires one unique exact Pokemon record.", statusIds: [] };
+    }
     const pokemon = availablePokemonRecords(state).find((record) => record.id === input.targetPokemonId);
     if (!pokemon) return { result: "noEffect", reason: "Choose a specific roster Pokemon for Clear Smog.", statusIds: [] };
     const now = options.now || new Date().toISOString();
-    const removedEffectBuffs = (pokemon.effectBuffs || []).filter((buff) => buff.clearable !== false
+    const removedEffectBuffs = (pokemon.effectBuffs || []).filter((buff) => clearSmogRemovableDevelopment(buff, state)
       && !["removed", "expired", "replaced", "consumed"].includes(String(buff.status || "").toLowerCase()));
     removedEffectBuffs.forEach((buff) => {
       buff.status = "removed";
@@ -2946,8 +3329,13 @@
       }
     });
     const removedBuffLabelSet = new Set(removedEffectBuffs.map((buff) => String(buff.label || "").trim()).filter(Boolean));
-    const removedBuffLabels = (pokemon.buffs || []).filter((label) => removedBuffLabelSet.has(String(label || "").trim()));
-    pokemon.buffs = (pokemon.buffs || []).filter((label) => !removedBuffLabelSet.has(String(label || "").trim()));
+    const retainedLabels = new Set((pokemon.effectBuffs || []).filter(buff => !clearSmogRemovableDevelopment(buff, state)
+      && !["removed", "expired", "replaced", "consumed"].includes(String(buff.status || "").toLowerCase()))
+      .map(buff => String(buff.label || "").trim()).filter(Boolean));
+    const removedBuffLabels = (pokemon.buffs || []).filter(label => removedBuffLabelSet.has(String(label || "").trim())
+      && !retainedLabels.has(String(label || "").trim()));
+    pokemon.buffs = (pokemon.buffs || []).filter((label) => retainedLabels.has(String(label || "").trim())
+      || !removedBuffLabelSet.has(String(label || "").trim()));
     const removedMoveGrantIds = clearExactMoveAccessGrants(state, pokemon, input, options);
     const removedCount = removedEffectBuffs.length + removedBuffLabels.length + removedMoveGrantIds.length;
     return {
@@ -2965,7 +3353,7 @@
 
   function expireArenaTrapsAtBattleEnd(state, options = {}) {
     const now = options.now || new Date().toISOString();
-    const expired = activeStatuses(state, options, (status) => status.type === CONTROL_STATUS_TYPES.ARENA_TRAP);
+    const expired = activeStatuses(state, options, (status) => status.type === CONTROL_STATUS_TYPES.ARENA_TRAP && !status.payload?.allIn);
     const cleanupRecords = [];
     expired.forEach((status) => {
       status.status = "expired";
@@ -3038,8 +3426,11 @@
       affectedEntityType: "pokemon",
       selectedRosterInstanceIds: [pokemon.id],
       affectedRosterInstanceIds: [pokemon.id],
-      duration: input.duration || "Until used or Gym end",
-      durationGyms: input.durationGyms || 1,
+      duration: "Until triggered",
+      durationGyms: null,
+      expiresAtSeries: "",
+      expiresAtGym: null,
+      expiresAtPhase: "",
       payload: { blocksNextAffectingEffect: true, attachedToken: true, ...(input.payload || {}) },
       note: "Protects this roster instance from the next effect that would affect it."
     }, options);
@@ -3083,12 +3474,21 @@
     return uniqueIds(scope.affectedRosterInstanceIds.length ? scope.affectedRosterInstanceIds : scope.selectedRosterInstanceIds);
   }
 
+  function safeHavenProtects(state, pokemonId, actorPlayerId, options = {}) {
+    const pokemon=(state.pokemonRecords||[]).find(p=>p.id===pokemonId);
+    if(!pokemon||!actorPlayerId||actorPlayerId===pokemon.trainerId)return false;
+    return (state.lingeringStatuses||[]).some(s=>['victory-road-safe-haven','victory-road-protective-custody'].includes(s.type)&&s.status==='active'&&s.targetPokemonId===pokemonId&&(()=>{const age=gymDistance(s.series,s.gym,options.series||state.series,options.gym||state.gym,options.seriesOrder||state.seriesOrder||[]);return age>=1&&age<=(s.type==='victory-road-protective-custody'?3:2);})());
+  }
+  function safeHavenBlocksEffect(effect) {
+    const type=String(effect.effectType||effect.type||'');
+    return type!=='purge-curse'&&(effect.isCurse===true||type.includes('curse')||['ban','restrict','steal','steal-token','revenge','forced-release','forced-trade'].includes(type));
+  }
   function interceptEffectWithSubstitute(state, effect = {}, options = {}) {
     const now = options.now || new Date().toISOString();
     const effectType = String(effect.effectType || effect.type || "").toLowerCase();
     const scope = canonicalScopeRecord(effect);
     const affectedRosterInstanceIds = effectAffectedRosterInstanceIds(state, effect, options);
-    const existingExclusions = uniqueIds(effect.excludedRosterInstanceIds);
+    const existingExclusions = uniqueIds([...(effect.excludedRosterInstanceIds||[]),...(options.guardianExcludedIds||[])]);
     const rageImmuneIds = effectType === CONTROL_STATUS_TYPES.RESTRICT
       ? affectedRosterInstanceIds.filter((id) => {
         const pokemon = availablePokemonRecords(state).find((record) => record.id === id);
@@ -3101,7 +3501,8 @@
         return pokemonHasCurseImmunity(state, pokemon, options);
       })
       : [];
-    const protectedBeforeSubstituteIds = uniqueIds([...existingExclusions, ...rageImmuneIds, ...curseImmuneIds]);
+    const safeHavenIds=safeHavenBlocksEffect(effect)?affectedRosterInstanceIds.filter(id=>safeHavenProtects(state,id,effect.sourcePlayerId||effect.actorPlayerId,options)):[];
+    const protectedBeforeSubstituteIds = uniqueIds([...existingExclusions, ...rageImmuneIds, ...curseImmuneIds, ...safeHavenIds]);
     const candidateRosterInstanceIds = effectType === CONTROL_STATUS_TYPES.BAN
       ? (effect.substituteChecksSelectedTargetOnly === true && scope.selectedRosterInstanceId
         ? [scope.selectedRosterInstanceId].filter((id) => affectedRosterInstanceIds.includes(id))
@@ -3150,8 +3551,8 @@
     const substitutedIds = consumed.map((status) => status.targetPokemonId);
     const excludedRosterInstanceIds = uniqueIds([...protectedBeforeSubstituteIds, ...substitutedIds]);
     return {
-      result: consumed.length || rageImmuneIds.length || curseImmuneIds.length ? "intercepted" : "notIntercepted",
-      reason: consumed.length
+      result: consumed.length || rageImmuneIds.length || curseImmuneIds.length || safeHavenIds.length ? "intercepted" : "notIntercepted",
+      reason: safeHavenIds.length ? "Safe Haven protected selected Pokemon." : consumed.length
         ? `${consumed.map((status) => status.targetPokemonName || "A Pokemon").join(", ")}'s Substitute prevented that roster instance from being affected.`
         : rageImmuneIds.length ? "Rage Candy Bar immunity applied before Substitute."
           : curseImmuneIds.length ? "Exact-instance Curse Immunity applied before Substitute."
@@ -3164,6 +3565,31 @@
       consumedStatusIds: consumed.map((status) => status.id),
       createdStatusIds: []
     };
+  }
+
+  function resolveLevelCandy(state, input = {}, options = {}) {
+    input = { ...input, sourcePlayerId: input.sourcePlayerId || input.actorPlayerId, sourceEventId: input.sourceEventId || input.sourceEffectId };
+    const targets = (state.pokemonRecords || []).filter(entry => entry.id === input.targetPokemonId);
+    const pokemon = targets.length === 1 ? targets[0] : null;
+    const amount = input.sourceDefinitionId === "rare-candy" ? 1 : input.sourceDefinitionId === "common-candy" ? -1 : 0;
+    if (!pokemon || !amount || !(input.sourceEventId || input.sourceTokenId) || ["Released", "Removed"].includes(pokemon.status)
+      || (amount > 0 && pokemon.trainerId !== (input.benefitRecipientPlayerId || input.sourcePlayerId))) return { result: "noEffect", reason: "The Candy target is no longer legal.", buffIds: [] };
+    const id = `level-candy:${input.sourceEventId || input.sourceTokenId}`;
+    const existing = (state.pokemonRecords || []).flatMap(record => (record.effectBuffs || [])
+      .filter(buff => buff.id === id).map(buff => ({ record, buff })));
+    if (existing.length && (existing.length !== 1 || existing[0].record !== pokemon
+      || existing[0].buff.type !== "levelBonus" || existing[0].buff.amount !== amount
+      || existing[0].buff.sourceDefinitionId !== input.sourceDefinitionId
+      || existing[0].buff.sourceTokenId !== input.sourceTokenId
+      || existing[0].buff.sourceEventId !== input.sourceEventId
+      || existing[0].buff.sourcePlayerId !== input.sourcePlayerId)) {
+      return { result: "systemFailure", reason: "The Candy application identity conflicts with an existing level change.", buffIds: [] };
+    }
+    pokemon.effectBuffs ||= [];
+    if (!pokemon.effectBuffs.some(entry => entry.id === id)) pokemon.effectBuffs.push({ id, type: "levelBonus", amount,
+      label: `${amount > 0 ? "+" : ""}${amount} Level`, duration: "permanent", status: "active", clearable: amount > 0, sourceDefinitionId: input.sourceDefinitionId,
+      sourceTokenId: input.sourceTokenId, sourceEventId: input.sourceEventId, sourcePlayerId: input.sourcePlayerId });
+    return { result: "resolved", pokemon, buffIds: [id], reason: `${pokemon.name}: ${amount > 0 ? "+" : ""}${amount} Level.` };
   }
 
   function resolveRageCandyBar(state, input = {}, options = {}) {
@@ -3211,6 +3637,9 @@
       }, options);
     }
 
+    const expires = gymPositionAfter(enhancement.series, enhancement.gym, enhancement.durationGyms, options.seriesOrder || []);
+    enhancement.expiresAtSeries = expires.series;
+    enhancement.expiresAtGym = expires.gym;
     pokemon.effectBuffs ||= [];
     const grants = [
       { type: "levelBonus", amount: 3, label: "+3 Levels" },
@@ -3263,8 +3692,27 @@
   function playerHasActiveSafeguard(state, playerId, category = "", options = {}) {
     if (!safeguardProtectsOperation(category)) return false;
     const status = activeSafeguardForPlayer(state, playerId, options);
-    const scope = status?.payload?.protectionScope || [];
-    return Boolean(status && scope.includes(category));
+    // The current canonical rule governs old saved attachments too. Their
+    // historical scope arrays must not silently retain superseded exclusions.
+    return Boolean(status);
+  }
+
+  function resolvePayday(state, input = {}, options = {}) {
+    const players = (state.players || []).filter(player => player.id === input.targetPlayerId);
+    if (players.length !== 1 || !input.sourceEffectId || input.actorPlayerId !== input.targetPlayerId) {
+      return { result: "noEffect", reason: "Payday requires its exact declaring Trainer and activation.", statusIds: [] };
+    }
+    const existing = (state.lingeringStatuses || []).filter(status => status.type === "payday" && status.sourceEffectId === input.sourceEffectId);
+    if (existing.length) return { result: "noEffect", reason: "This Payday activation was already applied.", statusIds: [] };
+    const player = players[0];
+    const status = createStatus(state, {
+      ...input, type: "payday", name: "Payday", category: "Protection", targetPlayerId: player.id,
+      targetPlayerName: player.name || "", selectedTargetType: "player", applicationScope: APPLICATION_SCOPES.SINGLE_PLAYER,
+      affectedEntityType: "player", duration: "Until Gym end", durationGyms: 1,
+      expiresAtSeries: options.series || state.series, expiresAtGym: Number(options.gym || state.gym) + 1,
+      expiresAtPhase: "start", payload: { amountPerActivation: 1000 }
+    }, options);
+    return { result: "resolved", reason: `${player.name || "The Trainer"} gains Payday until Gym End.`, statusIds: [status.id], status };
   }
 
   function resolveSafeguard(state, input = {}, options = {}) {
@@ -3284,12 +3732,15 @@
       affectedEntityType: "player",
       duration: "Until Gym end",
       durationGyms: 1,
+      expiresAtSeries: options.series || state.series,
+      expiresAtGym: Number(options.gym || state.gym) + 1,
+      expiresAtPhase: "start",
       payload: {
+        ...(input.payload || {}),
         protectionScope: [...SAFEGUARD_PROTECTED_CATEGORIES],
-        exactActorAndTargetScoping: true,
-        ...(input.payload || {})
+        exactActorAndTargetScoping: true
       },
-      note: "Protects only money and Token steal, destroy, and copy operations, plus Follow Me and Embargo."
+      note: "Protects Money, Tokens, Items and TMs from theft, destruction and copying, plus Snatch, Taunt, Payday and Embargo."
     }, options);
     return {
       result: "resolved",
@@ -3323,6 +3774,8 @@
     const now = options.now || new Date().toISOString();
     const expired = [];
     (state.lingeringStatuses || []).filter((status) => status.status === "active").forEach((status) => {
+      if (status.type === CONTROL_STATUS_TYPES.SUBSTITUTE) return;
+      if (options.canExpireStatus && !options.canExpireStatus(status)) return;
       if (status.expiresAtPhase && status.expiresAtPhase !== "start") return;
       if (!status.durationGyms || remainingGyms(status, options) > 0) return;
       status.status = "expired";
@@ -3342,6 +3795,8 @@
     const now = options.now || new Date().toISOString();
     const expired = [];
     (state.lingeringStatuses || []).filter((status) => status.status === "active" && status.expiresAtPhase).forEach((status) => {
+      if (status.type === CONTROL_STATUS_TYPES.SUBSTITUTE) return;
+      if (options.canExpireStatus && !options.canExpireStatus(status)) return;
       if (!phaseAnchoredExpirationReached(status, options)) return;
       status.status = "expired";
       status.expiredAt = now;
@@ -3412,18 +3867,26 @@
     statusSuppressedByColdWave,
     ongoingRecordSuppressedByColdWave,
     statusAffectsPokemon,
+    riskContractActive,
+    protectionTokenUseReason,
+    curseRemovalRetainedIds,
     activeStatuses,
     activeSpeciesStatuses,
     speciesHasUnbanProtection,
     speciesHasBanPhaseProtection,
+    fullRecoveryRuleSignature,
+    fullRecoveryRuleExempt,
     pokemonHasRestrictImmunity,
     pokemonHasArenaTrap,
     pokemonHasCurseImmunity,
     standardCurseTarget,
+    forcedItemCurseTarget,
     standardCurseDefinition,
     standardCurseSetRules,
     applyStandardCurseSetOverrides,
     completeSilencingSetRepair,
+    opposingTeamLockReason,
+    noEscapeTargetReason,
     forcedTeamStatuses,
     forcedTeamStatusForPokemon,
     forcedTeamRequirements,
@@ -3439,6 +3902,8 @@
     resolveMoveDeleter,
     expireMoveRestrictionsAtGymEnd,
     resolveColdWave,
+    playerSystemSuppressed,
+    expireColdWaveOnClassChange,
     expireColdWaveAtGymEnd,
     activeExplicitOngoingEffects,
     ongoingEffectBenefitsPlayer,
@@ -3474,6 +3939,7 @@
     resolveRestrict,
     createInstanceRestriction,
     resolveUnban,
+    legacyBanChoices,
     resolveExtraBan,
     resolveArenaTrap,
     applyArenaTrapCustomization,
@@ -3481,18 +3947,34 @@
     incinerateEligibleResources,
     validateIncinerateSelections,
     resolveIncinerate,
+    resolveIncineratePlans,
     wickedBlowActiveRosterTarget,
     wickedBlowResolutionPlan,
     resolveWickedBlow,
+    attachTransferredMoveGrants,
+    releaseExactRosterInstance,
     resolveStealPokemon,
     expireArenaTrapsAtBattleEnd,
     resolveSubstitutePlacement,
+    safeHavenProtects,
     interceptEffectWithSubstitute,
     resolveRageCandyBar,
+    resolveLevelCandy,
     safeguardProtectsOperation,
     activeSafeguardForPlayer,
     playerHasActiveSafeguard,
     resolveSafeguard,
+    ceasefirePokemonReason,
+    ceasefireActive,
+    ceasefireReason,
+    ceasefireTokenReason,
+    witnessProtectionStatuses, witnessProtectionReason, witnessTokenReason,
+    resolvePayday,
+    resolveEmbargo,
+    planSnatchResponse,
+    resolveSnatchedBenefit,
+    planSupportedSnatchResponse,
+    playerHasEmbargo,
     cleanupExpiredRageEnhancements,
     expireAtStartOfGym,
     expireAtPhaseBoundary,
