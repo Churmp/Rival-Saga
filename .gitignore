@@ -4,3 +4,6 @@ node_modules/
 scripts/.pokeapi-cache/
 scripts/.sprite-cache/
 artifacts/
+.codex-chrome-log-profile/
+.codex-chrome-test/
+.codex-chrome-test2/
