@@ -42,6 +42,9 @@ test('All In correction refuses changed statuses and never recreates unavailable
 });
 test('All In preserves status through Series cleanup without granting roster preservation',()=>{
  const g=require('./series-transition-fixture')();g.state.lingeringStatuses=fixture().lingeringStatuses;
+ const keep=g.state.pokemonRecords.find(p=>p.id==='keep');
+ for(const id of ['second','third'])g.state.pokemonRecords.push({...structuredClone(keep),id});
+ g.state.seriesCarryoverChoices.Kanto.a.pokemonIds=['keep','second','third'];
  g.state.lingeringStatuses[0].targetPokemonId='out';g.state.lingeringStatuses[0].affectedRosterInstanceIds=['out'];
  const preview=require('../series-transition-preview').preview(g,'Johto');
  assert.ok(!preview.blockers.some(x=>x.includes('lingering')));

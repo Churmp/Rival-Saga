@@ -4,7 +4,7 @@ const types={'black-market-access':'black-market','reassignment-office':'reassig
 const supported=r=>r?.gateId==='city'&&Object.hasOwn(types,r.sliceId);
 function apply(state,roll,choices,now){
  if(!supported(roll)||!roll.sliceAcceptedAt||choices!==undefined)throw Error('Accept the City reward first; no visit is required to collect access.');
- if(['sanctions-office','repo-office','swap-meet'].includes(roll.sliceId)&&(!Number.isInteger(roll.placement)||roll.placement<2||roll.placement>5))throw Error('This City reward requires placement 2 through 5.');
+ if(['sanctions-office','repo-office','swap-meet'].includes(roll.sliceId)&&(!Number.isInteger(roll.placement)||(roll.wheelPlacement ?? roll.placement)<2||roll.placement>5))throw Error('This City reward requires placement 2 through 5.');
  const next={...state,temporaryActionGrants:[...(state.temporaryActionGrants||[])]},id='vr-city:'+roll.id;
  if(next.temporaryActionGrants.some(g=>g.id===id))throw Error('City access already exists.');
  const type=types[roll.sliceId],definition=runtime.catalogue[type]||{duration:3};

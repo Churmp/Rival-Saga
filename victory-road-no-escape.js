@@ -30,23 +30,17 @@ function targetStillOwned(state,target){
   const rows=(state.pokemonRecords||[]).filter(p=>p.id===target.pokemonId);
   return rows.length===1&&rows[0].trainerId===target.targetPlayerId&&rows[0].status==='Active'&&rows[0].rosterType==='Active';
 }
-function apply(game,roll,selected,now,{confirmed=false,excludedPokemonIds=[],sourceId=roll.id,guardianChoices={}}={}){
+function apply(game,roll,selected,now,{confirmed=false,excludedPokemonIds=[],sourceId=roll.id,guardianChoices={},presenceChoices={}}={}){
   if(!roll.sliceAcceptedAt)throw Error('Accept No Escape first.');
   if(!confirmed)selected=choices(game.state,roll.playerId,selected);
-  const state={...game.state,lingeringStatuses:structuredClone(game.state.lingeringStatuses||[])};
+  const state={...game.state,classStateByPlayerId:structuredClone(game.state.classStateByPlayerId||{}),lingeringStatuses:structuredClone(game.state.lingeringStatuses||[])};
   const before=structuredClone(state.lingeringStatuses),legal=candidates(state,roll.playerId);
   const options={series:state.series,gym:Number(state.gym),seriesOrder:state.seriesOrder||[state.series],now};
   const targets=selected.filter(t=>targetStillOwned(state,t)&&!excludedPokemonIds.includes(t.pokemonId)&&legal.some(p=>p.pokemonId===t.pokemonId));
-  const threatened=[];
-  for(const t of targets){
-    const result=effects.interceptEffectWithSubstitute(state,{effectType:'arena-trap',sourceEffectId:sourceId,actorPlayerId:roll.playerId,
-      sourcePlayerId:roll.playerId,selectedTargetType:'pokemon',applicationScope:'rosterInstance',targetPlayerId:t.targetPlayerId,
-      targetPokemonId:t.pokemonId,selectedRosterInstanceIds:[t.pokemonId]},options);
-    if(!result.excludedRosterInstanceIds?.includes(t.pokemonId))threatened.push(t);
-  }
-  const guardian=require('./guardian-angel').prevent(state,{actorPlayerId:roll.playerId,pokemonIds:threatened.map(t=>t.pokemonId),sourceId,choices:guardianChoices,now});
-  if(guardian.pending)return {pending:guardian.pending};
-  for(const t of threatened.filter(t=>!guardian.protectedIds.includes(t.pokemonId))){
+  const defense=require('./universal-defense').resolve(state,{threats:targets.map(t=>({pokemonId:t.pokemonId,trainerId:t.targetPlayerId})),
+    effect:{effectType:'arena-trap',sourceEffectId:sourceId,sourcePlayerId:roll.playerId},choices:{guardian:guardianChoices,presence:presenceChoices},offerRosterPresence:true,options});
+  if(defense.pending)return defense;
+  for(const t of targets.filter(t=>!defense.excludedRosterInstanceIds.includes(t.pokemonId))){
     const p=state.pokemonRecords.find(p=>p.id===t.pokemonId);
     const status=effects.createStatus(state,{id:'vr-no-escape:'+sourceId+':'+p.id,type:'victory-road-no-escape',name:'No Escape',
       sourceType:'victory-road',sourceEffectId:sourceId,actorPlayerId:roll.playerId,targetPlayerId:t.targetPlayerId,targetPokemonId:p.id,

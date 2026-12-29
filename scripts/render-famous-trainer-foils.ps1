@@ -1,0 +1,126 @@
+param(
+  [string]$AssetRoot = (Join-Path $PSScriptRoot '../assets/trainer-identities')
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+$drawingAssemblies = @([Drawing.Bitmap].Assembly.Location, [Drawing.Rectangle].Assembly.Location)
+Add-Type -ReferencedAssemblies $drawingAssemblies -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+public static class TrainerFoil
+{
+    public static byte[] Read(Bitmap bitmap)
+    {
+        var bounds = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
+        var data = bitmap.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            var pixels = new byte[bitmap.Width * bitmap.Height * 4];
+            Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+            return pixels;
+        }
+        finally { bitmap.UnlockBits(data); }
+    }
+
+    public static Bitmap Tint(byte[] silver, int size, int[][] palette)
+    {
+        var pixels = (byte[])silver.Clone();
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                int offset = (y * size + x) * 4;
+                if (pixels[offset + 3] == 0) continue;
+                double value = (0.0722 * silver[offset] + 0.7152 * silver[offset + 1]
+                    + 0.2126 * silver[offset + 2]) / 255;
+                double position = (0.48 * x + 0.52 * y) / (size - 1) * (palette.Length - 1);
+                int first = Math.Min((int)position, palette.Length - 2);
+                double blend = position - first;
+                for (int channel = 0; channel < 3; channel++)
+                {
+                    double tint = palette[first][channel] * (1 - blend) + palette[first + 1][channel] * blend;
+                    double sheen = Math.Max(0, (value - 0.82) / 0.18);
+                    double color = tint * value + (255 - tint) * sheen * 0.77;
+                    pixels[offset + 2 - channel] = (byte)Math.Round(color);
+                }
+            }
+        }
+        return Write(pixels, size);
+    }
+
+    public static void ClipCircle(byte[] pixels, int size)
+    {
+        double center = (size - 1) / 2.0;
+        double radius = size / 2.0;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                double dx = x - center;
+                double dy = y - center;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                double coverage = Math.Max(0, Math.Min(1, radius + 0.5 - distance));
+                int alpha = (y * size + x) * 4 + 3;
+                if (distance < radius - 9 && pixels[alpha] < 255)
+                {
+                    double opacity = pixels[alpha] / 255.0;
+                    for (int channel = 1; channel <= 3; channel++)
+                        pixels[alpha - channel] = (byte)Math.Round(pixels[alpha - channel] * opacity);
+                    pixels[alpha] = 255;
+                }
+                pixels[alpha] = Math.Min(pixels[alpha], (byte)Math.Round(255 * coverage));
+            }
+        }
+    }
+
+    public static Bitmap Write(byte[] pixels, int size)
+    {
+        var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        var data = bitmap.LockBits(new Rectangle(0, 0, size, size),
+            ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+        try { Marshal.Copy(pixels, 0, data.Scan0, pixels.Length); }
+        finally { bitmap.UnlockBits(data); }
+        return bitmap;
+    }
+}
+'@
+
+$finishes = [ordered]@{
+  sapphire = [int[][]]@(@(115,157,255), @(115,157,255))
+  jade = [int[][]]@(@(65,228,163), @(65,228,163))
+  amethyst = [int[][]]@(@(205,139,252), @(205,139,252))
+  ember = [int[][]]@(@(255,109,81), @(255,109,81))
+  gold = [int[][]]@(@(255,194,46), @(255,194,46))
+  rainbow = [int[][]]@(@(255,170,78), @(247,219,103), @(104,228,143), @(82,210,228), @(101,167,255), @(176,137,255), @(248,125,195))
+}
+
+$size = 768
+foreach ($folder in Get-ChildItem -LiteralPath $AssetRoot -Directory -Filter 'famous-*') {
+  $silverPath = Join-Path $folder.FullName 'foil-white.png'
+  if (!(Test-Path -LiteralPath $silverPath)) { continue }
+  $source = [Drawing.Image]::FromFile($silverPath)
+  $silver = [Drawing.Bitmap]::new($size, $size, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+  $graphics = [Drawing.Graphics]::FromImage($silver)
+  $graphics.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $graphics.CompositingMode = [Drawing.Drawing2D.CompositingMode]::SourceCopy
+  $graphics.DrawImage($source, 0, 0, $size, $size)
+  $graphics.Dispose()
+  $source.Dispose()
+  $pixels = [TrainerFoil]::Read($silver)
+  $silver.Dispose()
+  [TrainerFoil]::ClipCircle($pixels, $size)
+  $white = [TrainerFoil]::Write($pixels, $size)
+  try { $white.Save($silverPath, [Drawing.Imaging.ImageFormat]::Png) }
+  finally { $white.Dispose() }
+  foreach ($finish in $finishes.GetEnumerator()) {
+    $path = Join-Path $folder.FullName ("foil-{0}.png" -f $finish.Key)
+    $bitmap = [TrainerFoil]::Tint($pixels, $size, $finish.Value)
+    try { $bitmap.Save($path, [Drawing.Imaging.ImageFormat]::Png) }
+    finally { $bitmap.Dispose() }
+  }
+  Write-Output $folder.Name
+}

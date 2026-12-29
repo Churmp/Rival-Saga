@@ -255,6 +255,80 @@ after(async () => {
   await stopTemporaryServer(server);
 });
 
+test("Player Sheet inventory · prices, lookup, public details and private review stay separate",async()=>{
+  await cdp.send("Page.navigate",{url:server.baseUrl+"/?view=game&game=default&page=playerHub&panel=sheet"});
+  await waitUntil("typeof state !== 'undefined' && backendSync.hydrated && document.querySelector('#saga-trainer-card')");
+  await evaluate(`(()=>{
+    state.activePage='playerHub';state.activeView='sheet';state.activePlayerId='gold';
+    const p=activePlayer();
+    p.inventory.push({type:'TM',id:'qa-move',name:'Flamethrower'},
+      {type:'ITEM',id:'qa-extra',name:'Leftovers'},
+      {type:'TOKEN',id:'qa-locked',name:'Rare Candy',reserved:true},
+      {type:'ITEM',id:'qa-blocked',name:'Focus Sash'});
+    state.lingeringStatuses=[{type:'fully-paralyzed-resource',status:'active',targetPlayerId:p.id,
+      payload:{resourceId:'qa-blocked',useSeries:state.series,useGym:Number(state.gym)}}];
+    render();
+    window.qaInventoryState=JSON.stringify(state);
+    window.qaFind=name=>[...document.querySelectorAll('.inventory-panes section:not([hidden]) .inventory-table-row')]
+      .find(r=>r.querySelector('strong').textContent===name);
+  })()`);
+  const tab=id=>evaluate("document.querySelector('#inventory-tab-"+id+"').click()");
+  const search=q=>evaluate("(()=>{const f=document.getElementById('sheetInventorySearch');f.value="+JSON.stringify(q)+";f.dispatchEvent(new Event('input',{bubbles:true}));})()");
+  const info=()=>evaluate("els.pokemonActionMenu.innerText");
+  await tab("items");
+  await search("nonsense");
+  assert.equal(await evaluate("document.getElementById('sheetInventoryEmpty').hidden"),false);
+  await search("lefto");
+  assert.equal(await evaluate("els.sheetItems.querySelectorAll('.inventory-table-row:not([hidden])').length"),1);
+  await evaluate("qaFind('Leftovers').click()");
+  assert.match(await info(),/2 owned · \$7,000 each[\s\S]*1\/16/);
+  assert.doesNotMatch(await info(),/Activate|qa-extra/);
+  await search("");
+  await evaluate("qaFind('Focus Sash').click()");
+  assert.match(await info(),/Fully Paralyzed/);
+  await tab("tms");
+  for (const width of [320,390,1440]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:680,deviceScaleFactor:1,mobile:width<600});
+    await evaluate("qaFind('Flamethrower').focus()");
+    for (const [key,num] of [['Enter',13],['Escape',27]]) {
+      for(const type of ['keyDown','keyUp'])await cdp.send("Input.dispatchKeyEvent",{type,key,code:key,windowsVirtualKeyCode:num});
+      if (key==='Enter') {
+        await waitUntil("els.pokemonActionMenu.innerText.includes('90 BP')");
+        assert.match(await info(),/Fire · Special · 90 BP · 100% · 15 PP[\s\S]*burn/);
+        assert.equal(await evaluate(`(()=>{const m=els.pokemonActionMenu,r=m.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&m.scrollWidth<=m.clientWidth+1})()`),true);
+      }
+    }
+    assert.equal(await evaluate("document.activeElement===qaFind('Flamethrower')"),true);
+  }
+  await tab("tokens");
+  await evaluate("qaFind('Rare Candy').click()");
+  assert.match(await info(),/Reserved/);
+  assert.doesNotMatch(await info(),/Review in Live Referee|qa-locked/);
+  await evaluate("qaFind('Immunity').click()");
+  assert.match(await info(),/response|prompt/i);
+  assert.doesNotMatch(await info(),/Review in Live Referee/);
+  assert.equal(await evaluate("JSON.stringify(state)===qaInventoryState"),true);
+  await evaluate(`(()=>{
+    qaFind('Substitute').click();
+    activePlayer().inventory.filter(i=>i.name==='Substitute').forEach(i=>i.reserved=true);
+    els.pokemonActionMenu.querySelector('[data-inventory-review]').click();
+  })()`);
+  assert.match(await info(),/Reserved/);
+  assert.equal(await evaluate("els.pokemonActionMenu.querySelector('[data-inventory-review]').disabled"),true);
+  assert.equal(await evaluate("!!currentProvisionalDeclaration()"),false);
+  await evaluate(`(()=>{
+    const player=activePlayer();
+    player.siteUserId='qa-owner';siteShellState.authenticatedUserId='qa-rival';
+    siteShellState.users=[{id:'qa-owner',displayName:'Owner'},{id:'qa-rival',displayName:'Rival'}];
+    localStorage.setItem(SITE_PROFILE_ID_KEY,'qa-rival');
+    qaFind('Substitute').click();
+  })()`);
+  assert.match(await info(),/controlling Trainer/);
+  assert.doesNotMatch(await info(),/Reserved|Review in Live Referee|qa-owner/);
+  await evaluate("localStorage.removeItem(SITE_PROFILE_ID_KEY)");
+  assert.deepEqual(browserErrors.filter(message=>!/ERR_BLOCKED_BY_CLIENT|beforeunload/.test(message)),[]);
+});
+
 test("Trainer card uses real controls, fixed rarity slots, safe text, responsive artwork and saved appearance", async () => {
   await cdp.send("Page.navigate", { url: `${server.baseUrl}/?view=game&game=default&page=playerHub&panel=sheet` });
   await waitUntil("typeof state !== 'undefined' && typeof render === 'function'");
@@ -287,7 +361,52 @@ test("Trainer card uses real controls, fixed rarity slots, safe text, responsive
     assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`),true);
     assert.ok(await evaluate(`getComputedStyle(document.querySelector('#sheetItems')).gridTemplateColumns.split(' ').length >= 2`));
   }
-  await evaluate(`window.qaBeforeTabs=JSON.stringify(state)`);
+  assert.doesNotMatch(await evaluate("document.querySelector('#trainerCard').textContent"),/\bnull\b/);
+  await evaluate(`(() => {
+    const [one,two]=state.pokemonRecords;
+    window.previewOriginals=structuredClone([one,two,state.lingeringStatuses]);
+    one.ruleStatus=two.ruleStatus='Banned';
+    one.effectBuffs=[
+      {type:'moveGrant',status:'active',duration:'permanent',label:'Silph Co Move: Steam Eruption'},
+      {type:'abilityGrant',status:'expired',label:'Expired grant'}
+    ];
+    one.nerfs=['Speed reduction'];
+    one.shiny=true;
+    state.lingeringStatuses=[{id:'qa-species-ban',type:'ban',status:'active',applicationScope:'globalSpecies',
+      targetPokemonName:one.name,excludedRosterInstanceIds:[one.id],series:state.series,gym:state.gym}];
+    renderPokemonPanel(activePlayer());
+    window.qaPreviewState=JSON.stringify(state);
+  })()`);
+  const first='[data-pokemon-id="collection-0"]',second='[data-pokemon-id="collection-1"]';
+  const preview=await evaluate(`document.querySelector('${first}').title`);
+  assert.match(preview,/Copy 1/);
+  assert.match(preview,/Steam Eruption/);
+  assert.doesNotMatch(preview,/Expired grant|Banned|collection-0/);
+  assert.match(await evaluate(`document.querySelector('${second}').title`),/Copy 2[\s\S]*Banned/);
+  assert.match(await evaluate(`document.querySelector('${first}').textContent`),/\+1 more/);
+  for (const width of [1440,390,320]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:720,deviceScaleFactor:1,mobile:width<600});
+    await evaluate(`document.querySelector('${first}').focus()`);
+    for(const [key,code] of [['Enter',13],['Escape',27]]) {
+      await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key,code:key,windowsVirtualKeyCode:code});
+      await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key,code:key,windowsVirtualKeyCode:code});
+      if (key==='Enter') {
+        const detail=await evaluate(`(()=>{
+          const menu=els.pokemonActionMenu,rect=menu.getBoundingClientRect();
+          return [menu.innerText,document.activeElement.matches('.collection-detail-info'),rect.left>=0 && rect.top>=0 &&
+            rect.right<=innerWidth && rect.bottom<=innerHeight && menu.scrollWidth<=menu.clientWidth+1];
+        })()`);
+        assert.match(detail[0],/Copy 1[\s\S]*MVP[\s\S]*Speed reduction[\s\S]*Steam Eruption/);
+        assert.doesNotMatch(detail[0],/Expired grant|collection-0|qa-species-ban/);
+        assert.deepEqual(detail.slice(1),[true,true]);
+      }
+    }
+    assert.equal(await evaluate(`document.activeElement===document.querySelector('${first}') && els.pokemonActionMenu.classList.contains('hidden')`),true);
+  }
+  assert.equal(await evaluate('JSON.stringify(state)===window.qaPreviewState'),true);
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await evaluate(`[state.pokemonRecords[0],state.pokemonRecords[1],state.lingeringStatuses]=window.previewOriginals;
+    renderPokemonPanel(activePlayer());window.qaBeforeTabs=JSON.stringify(state)`);
 
   assert.equal(await evaluate(`document.querySelector('[data-collection-pool="current"]').children.length`),36);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-collection-pool="current"]')).gridTemplateColumns.split(' ').length`),8);
@@ -342,7 +461,7 @@ test("Trainer card uses real controls, fixed rarity slots, safe text, responsive
   assert.equal(await evaluate(`[...document.querySelectorAll('#qa-tms .inventory-table-row')].find(n=>n.textContent.includes('Flamethrower')).textContent.includes('2 owned')`),true);
   assert.equal(await evaluate(`!!document.querySelector('#qa-tms .tm-type-fire') && !!document.querySelector('#qa-tms .tm-type-unknown')`),true);
   await evaluate(`document.querySelector('#qa-tms').remove();document.querySelector('#collectionSort').value='mvp';document.querySelector('#collectionSort').dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-collection-tab="current"]').click()`);
-  await evaluate(`state=window.qaCollectionState;render();window.scrollTo(0,0)`);
+  await evaluate(`state=structuredClone(window.qaCollectionState);render();window.scrollTo(0,0)`);
   await evaluate(`(() => {
     state.activePage = 'playerHub'; state.activeView = 'sheet'; state.activePlayerId = 'gold';
     const p = activePlayer(); p.name = 'Steevee'; p.title = ''; p.trainerClass = '';
@@ -428,7 +547,15 @@ test("Trainer card uses real controls, fixed rarity slots, safe text, responsive
     assert.equal(await evaluate(`document.querySelector('#saga-trainer-card').scrollWidth>document.querySelector('#saga-trainer-card').clientWidth+1`), false);
   }
   await evaluate(`(() => {
-    const p=activePlayer();p.name='Steevee';p.title='';p.balance=28500;p.buffs=['Headstart'];p.nerfs=['Cold Wave'];render();
+    // End the layout stress test before exercising the real profile save.
+    // Synthetic Perks, balances and notifications may never enter that save.
+    state=structuredClone(window.qaCollectionState);
+    state.activePlayerId='gold';
+    state.activePage='playerHub';
+    state.activeView='sheet';
+    const p=activePlayer();p.name='Steevee';p.title='';
+    p.trainerCardAppearance={scene:'akala-island-resort',trim:'site',font:'modern'};
+    render();
     document.querySelector('#gameMenuToggle').click();
     document.querySelector('#trainerProfileToggle').click();
   })()`);
@@ -470,12 +597,16 @@ test("Trainer card uses real controls, fixed rarity slots, safe text, responsive
   assert.equal(await evaluate(`activePlayer().trainerCardAppearance.scene`), 'lumiose-prism-sunset');
   await waitUntil("!backendStateSaveIsDirty()",20000);
   const saved = await (await fetch(`${server.baseUrl}/api/games/default/state`)).json();
+  const savedGold=saved.state.players.find(p=>p.id==='gold');
+  assert.equal(savedGold.balance,50000);
+  assert.deepEqual(savedGold.perks || [],await evaluate("window.qaCollectionState.players.find(p=>p.id==='gold').perks||[]"));
   assert.equal(saved.state.players.find(p=>p.id==='gold').trainerCardAppearance.scene,'lumiose-prism-sunset');
   assert.equal(saved.state.players.find(p=>p.id==='gold').trainerCardAppearance.cardOpacity,65);
   assert.equal(saved.state.players.find(p=>p.id==='gold').trainerCardAppearance.panelOpacity,45);
   await cdp.send("Page.reload");
   await delay(800);
-  await waitUntil("typeof state !== 'undefined' && activePlayer()?.trainerCardAppearance?.scene === 'lumiose-prism-sunset'",20000);
+  await waitUntil("typeof state !== 'undefined' && backendSync.hydrated && state.players.find(p=>p.id==='gold')?.trainerCardAppearance?.scene === 'lumiose-prism-sunset'",20000);
+  await evaluate("state.activePlayerId='gold';state.activePage='playerHub';state.activeView='sheet';render()");
   assert.equal(await evaluate(`document.querySelector('#saga-trainer-card').dataset.trim`), 'site');
   assert.equal(await evaluate(`document.querySelector('#saga-trainer-card').dataset.font`), 'classic');
   assert.equal(await evaluate(`document.querySelector('#saga-trainer-card').dataset.frame`), 'tidal-elegance');
@@ -537,7 +668,7 @@ test("Trainer card uses real controls, fixed rarity slots, safe text, responsive
     return {src:img.src,ratio:r.width/r.height,naturalRatio:img.naturalWidth/img.naturalHeight,
       alpha:[[0,0],[500,340],[1500,340],[990,430],[500,655]].map(([x,y])=>ctx.getImageData(x,y,1,1).data[3])};
   })()`);
-  assert.match(png.src,/tidal-elegance-soft-open.png$/);
+  assert.match(png.src,/circular\/tidal-elegance-sculpted\.png$/);
   assert.ok(Math.abs(png.ratio-png.naturalRatio)<0.01);
   assert.ok(png.alpha.every(alpha=>alpha<8));
   await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:true});
@@ -584,4 +715,61 @@ test("Trainer card uses real controls, fixed rarity slots, safe text, responsive
 });
 
 
+
+
+test('trainer coin picker previews locked art, equips and persists a cosmetic foil', async () => {
+ const id='portrait-coins';
+ const auth=await fetch(server.baseUrl+'/api/users',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({loginId:'coin-host',password:'series-password',createOnly:true})});
+ assert.equal(auth.status,201);
+ const cookie=auth.headers.get('set-cookie').split(';')[0];
+ const created=await fetch(server.baseUrl+'/api/games',{method:'POST',headers:{'content-type':'application/json',cookie},body:JSON.stringify({id})});
+ assert.equal(created.status,201);
+ const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+ const game=store.read(file);
+ game.state={...controlStateFixture(id),activePage:'playerHub',activeView:'sheet',activePlayerId:'gold',testMarker:id};
+ const player=game.state.players.find(player=>player.id==='gold');
+ player.siteUserId='coin-host';
+ player.avatarUrl='data:image/png;base64,bGVnYWN5';
+ store.write(file,game);
+ const [name,value]=cookie.split('=');
+ await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+ await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=playerHub&panel=sheet'});
+ await waitUntil("typeof state!=='undefined'&&state.testMarker==='portrait-coins'&&backendSync.hydrated");
+ assert.equal(await evaluate("document.querySelector('#activeTrainerAvatar').getAttribute('src')"),'assets/trainer-card/avatar-traveler.svg');
+ assert.equal(await evaluate("!!document.querySelector('#trainerAvatarInput,#avatarCropModal')"),false);
+ await evaluate("document.querySelector('#trainerAvatarButton').click()");
+ await waitUntil("document.querySelector('#trainerCoinDialog').open&&!document.querySelector('#trainerCoinCollection').hidden");
+ assert.equal(await evaluate("document.querySelectorAll('#trainerCoinGrid button').length"),8);
+ assert.equal(await evaluate("document.querySelector('#equipTrainerCoin').textContent"),'Locked');
+ assert.match(await evaluate("document.querySelector('#trainerCoinGoal').textContent"),/Sagas won.*0 \/ 1/);
+ assert.equal(await evaluate("getComputedStyle(document.querySelector('#trainerCoinGrid')).gridTemplateColumns.split(' ').length"),4);
+ await evaluate("document.querySelector('#trainerCoinCategory').value='class';document.querySelector('#trainerCoinCategory').dispatchEvent(new Event('change'))");
+ for (const [key, label] of [['Aroma Lady', 'Herbalist'], ['Fairy Tale Girl', 'Fae'], ['Parasol Lady', 'Forecaster'], ['Fisherman', 'Fisherman']]) {
+   await evaluate(`document.querySelector('#trainerCoinGroup').value=${JSON.stringify(key)};document.querySelector('#trainerCoinGroup').dispatchEvent(new Event('change'))`);
+   assert.equal(await evaluate("document.querySelector('#trainerCoinGroup').selectedOptions[0].text"), label);
+   assert.equal(await evaluate("document.querySelector('#trainerCoinName').textContent.split(' · ')[0]"), label);
+ }
+ for (const [group, variant] of [['Breeder', 'Male'], ['Bug Catcher', 'Female'], ['Chef', 'Male']]) {
+   await evaluate(`document.querySelector('#trainerCoinGroup').value=${JSON.stringify(group)};document.querySelector('#trainerCoinGroup').dispatchEvent(new Event('change'));document.querySelectorAll('#trainerCoinGrid img').forEach(image => image.loading='eager')`);
+   const paths = require('../trainer-coin-catalog').classCoins.filter(coin => coin.className === group && coin.variant === variant).map(coin => coin.imagePath);
+   assert.equal(paths.length, 8);
+   await waitUntil(`${JSON.stringify(paths)}.every(path => Array.from(document.querySelectorAll('#trainerCoinGrid img')).some(image => image.getAttribute('src') === path && image.complete && image.naturalWidth === 768 && image.naturalHeight === 768))`);
+ }
+ await evaluate("document.querySelector('[data-coin-id=\"class-chef-male:rainbow\"]').click()");
+ assert.equal(await evaluate("document.querySelector('#equipTrainerCoin').disabled"),false);
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:410,height:800,deviceScaleFactor:1,mobile:false});
+ assert.equal(await evaluate("(()=>{ const dialog=document.querySelector('#trainerCoinDialog'); const box=dialog.getBoundingClientRect(); return box.left>=0&&box.right<=innerWidth&&dialog.scrollWidth<=dialog.clientWidth+1; })()"),true);
+ await evaluate("document.querySelector('#equipTrainerCoin').click()");
+ await waitUntil("document.querySelector('#activeTrainerAvatar').getAttribute('src')==='/assets/trainer-identities/chef-male/foil-rainbow.png'");
+ await cdp.send('Page.reload');await delay(200);
+ await waitUntil("typeof state!=='undefined'&&state.testMarker==='portrait-coins'&&document.querySelector('#activeTrainerAvatar').getAttribute('src')==='/assets/trainer-identities/chef-male/foil-rainbow.png'");
+ await evaluate("document.querySelector('#trainerAvatarButton').click()");
+ await waitUntil("document.querySelector('#equipTrainerCoin').textContent==='Equipped'");
+ await evaluate("document.querySelector('#resetTrainerCoin').click()");
+ await waitUntil("document.querySelector('#activeTrainerAvatar').getAttribute('src')==='assets/trainer-card/avatar-traveler.svg'");
+ await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await waitUntil("!document.querySelector('#trainerCoinDialog').open");
+ assert.deepEqual(browserErrors.filter(message => !/ERR_BLOCKED_BY_CLIENT|beforeunload/.test(message)), []);
+});
 

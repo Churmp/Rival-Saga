@@ -3,20 +3,7 @@ const effects=require('./token-control-effects');
 const identity=require('./pokemon-identity');
 const equal=require('node:util').isDeepStrictEqual;
 
-function bannedSpecies(state){
-  const names=new Map(),key=identity.pokemonRuleKey;
-  for(const [ruleKey,rule] of Object.entries(state.globalPokemonRules||{})){
-    if(['Banned','Re-banned'].includes(rule.status)){
-      const name=rule.speciesName||rule.name||ruleKey;
-      names.set(key(name),name);
-    }
-  }
-  for(const status of effects.activeStatuses(state,{state,series:state.series,gym:Number(state.gym),seriesOrder:state.seriesOrder||[]},s=>s.type==='ban')){
-    const name=status.targetPokemonName||status.speciesId;
-    if(name)names.set(key(name),name);
-  }
-  return [...names].map(([speciesKey,name])=>({speciesKey,name})).sort((a,b)=>a.name.localeCompare(b.name));
-}
+const {bannedSpecies}=require('./market-species');
 
 // Non-Token Unbans remove Bans only; six-Gym re-Ban protection belongs solely
 // to the Unban Token. Reward choice counts and the transaction live upstream.

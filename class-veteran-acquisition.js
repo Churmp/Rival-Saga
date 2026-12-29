@@ -10,7 +10,9 @@ function choose(state,player,session,speciesId,now){
  const selected=options(state).find(p=>p.id===speciesId);if(!selected)throw Error('Choose an obtainable Pokémon from Great tier or lower.');
  const pokemon=require('./class-acquisition-pokemon').award(state,player,{name:selected.name,acquisitionId:`class-best-friend:${session.classInstanceId}`,sourceEventId:session.id,classInstanceId:session.classInstanceId,ability:'best-friend',label:'Best Friend',now});
  state.pokemonRecords=[...(state.pokemonRecords||[]),pokemon];require('./team-rule-context').syncOwnershipLists(state,player.id);
+ require('./modifier-acquisition-rewards').award(state,player,pokemon,pokemon.acquisitionMetadata.acquisitionId,now);
  owned.bestFriendPokemonId=pokemon.id;owned.bestFriendEvGrowth=0;
+  require('./insurance-fraud').applyRosterEntry(state,pokemon,now);
  task.pokemonId=pokemon.id;task.status='completed';session.status=session.requiredEffects.some(t=>t.status==='pending')?'awaiting-on-obtain':'completed';
 }
 module.exports={options,choose};

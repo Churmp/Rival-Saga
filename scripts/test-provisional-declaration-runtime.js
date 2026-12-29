@@ -228,10 +228,12 @@ test("[PD-RUNTIME-009] Team Building and Shopping expose ordinary Control while 
   assert.equal(ordinaryTiming(preparation).open, true);
 });
 
-test("[PD-RUNTIME-010] Battle Payout opens ordinary Control only after its terminal result exists", () => {
+test("[PD-RUNTIME-010] Battle Payout opens only a written post-Battle window after its terminal result", () => {
   const state = setPhase(actionState(), "battle-results", "gymPayout");
   assert.equal(ordinaryTiming(state, { battlePayoutComplete: false }).open, false);
-  const completed = ordinaryTiming(state, { battlePayoutComplete: true });
+  assert.equal(ordinaryTiming(state, { battlePayoutComplete: true }).open, false);
+  assert.equal(ordinaryTiming(state, { allowPostBattle: true, battlePayoutComplete: false }).open, false);
+  const completed = ordinaryTiming(state, { allowPostBattle: true, battlePayoutComplete: true });
   assert.equal(completed.open, true);
   assert.equal(completed.context, runtime.ORDINARY_CONTROL_CONTEXTS.POST_BATTLE);
 });
@@ -246,35 +248,59 @@ test("[PD-RUNTIME-011] active situations and required-choice blockers close ever
   assert.equal(requiredChoice.reason, "A required choice is still open.");
 });
 
-test("[PD-RUNTIME-012] Gym Start preparation opens Control while Gym Start, Team Preview, and unfinished payout remain closed", () => {
+test("[PD-RUNTIME-012] Gym Start preparation, Gym Start, Team Preview and unfinished payout exclude freely declared Roots", () => {
   const preparation = ordinaryTiming(setPhase(actionState(), "start", "preGym"));
-  assert.equal(preparation.open, true);
-  assert.equal(preparation.context, runtime.ORDINARY_CONTROL_CONTEXTS.GYM_START_PREPARATION);
+  assert.equal(preparation.open, false);
   assert.equal(ordinaryTiming(setPhase(actionState(), "start", "gymStart")).open, false);
+  assert.equal(ordinaryTiming(setPhase(actionState(), "action", "endOfActionPhaseProcedure")).open, false);
   assert.equal(ordinaryTiming(setPhase(actionState(), "battle", "teamPreview")).open, false);
   assert.equal(ordinaryTiming(setPhase(actionState(), "battle-results", "gymPayout"), { battlePayoutComplete: false }).open, false);
 });
 
 test("[PD-RUNTIME-013] Restrict is declared through every materially distinct ordinary Control context", () => {
   const expected = [
-    runtime.ORDINARY_CONTROL_CONTEXTS.GYM_START_PREPARATION,
     runtime.ORDINARY_CONTROL_CONTEXTS.ACTION_OPEN,
     runtime.ORDINARY_CONTROL_CONTEXTS.TEAM_BUILDING,
-    runtime.ORDINARY_CONTROL_CONTEXTS.SHOP,
-    runtime.ORDINARY_CONTROL_CONTEXTS.POST_BATTLE
+    runtime.ORDINARY_CONTROL_CONTEXTS.SHOP
   ];
   assert.deepEqual(tokenContract.definitionFor("restrict-token").legalControlContexts, expected);
   const states = [
-    ordinaryTiming(setPhase(actionState(), "start", "preGym")),
     ordinaryTiming(setPhase(actionState(), "action", "action")),
     ordinaryTiming(setPhase(actionState(), "battle", "teamBuild")),
-    ordinaryTiming(setPhase(actionState(), "shop", "shopping")),
-    ordinaryTiming(setPhase(actionState(), "battle-results", "gymPayout"), { battlePayoutComplete: true })
+    ordinaryTiming(setPhase(actionState(), "shop", "shopping"))
   ];
   assert.deepEqual(states.map((entry) => entry.context), expected);
   assert.equal(states.every((entry) => entry.open), true);
 });
 
+
+test("Shop permits ordinary Token declarations with an archived preview and preserves written exceptions", () => {
+  const check = require("../referee-control-timing");
+  const state = setPhase(actionState(), "shop", "shopping");
+  state.phaseState["Kanto:G1"].battlePhase = {substep: "teamPreview"};
+  const locked = {"Kanto:G1": ["austin", "steevee"]};
+  const ordinary = [
+    "rare-candy", "common-candy", "rage-candy-bar", "class-change", "restrict-token",
+    "infestation", "cold-wave", "clear-smog", "surging-strikes", "wicked-blow", "rebrand",
+    "taunt", "extra-ban-token", "unban-token", "incinerate", "steal-token", "payday",
+    "safeguard", "substitute", "embargo", "revenge", "move-deleter", "toxic-curse",
+    "iron-ball-curse", "flame-curse", "silencing-curse", "knock-off-curse", "haze-curse",
+    "inverse-candy", "imprison-curse", "devolve-token", "foresight-curse"
+  ];
+  for (const id of ordinary) {
+    const result = check(state, id, "", "austin", locked);
+    assert.equal(result.open, true, id);
+    assert.equal(result.context, "shop", id);
+  }
+  for (const id of ["arena-trap", "purge-curse", "parting-shot", "reroll-token", "team-rocket"]) {
+    assert.equal(check(state, id, "", "austin", locked).open, false, id);
+  }
+  const payout = setPhase(actionState(), "battle-results", "gymPayout");
+  payout.gymResults = [{series: "Kanto", gym: 1, finalizedAt: "paid"}];
+  for (const id of ["revenge", "team-rocket"]) assert.equal(check(payout, id).open, true, id);
+  for (const id of ordinary.filter(id => id !== "revenge")) assert.equal(check(payout, id).open, false, id);
+  assert.equal(check(state, "coaching"), null);
+});
 
 test("Native Action effects cannot respond; separate Tokens retain their timing", () => {
   for (const activity of [{ sourceType: "graveyard" }, { type: "location-effect" }, { type: "action-visit" }, { payload: { actionServiceSessionId: "visit" } }]) {

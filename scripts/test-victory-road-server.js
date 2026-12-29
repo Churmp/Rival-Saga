@@ -36,6 +36,16 @@ function seed(id, change = () => {}) {
 }
 
 function saved(id) { return JSON.parse(fs.readFileSync(path.join(gamesDir, `${id}.json`), "utf8")); }
+test('public Victory Road stage is member-only and never grants private reward access',async()=>{
+ const id='public-stage';seed(id,g=>{g.victoryRoad={rolls:[{id:'r',playerId:'trainer-0',resultId:'final-result',placement:1,gateId:'training',stage:'gate-selected',rewardStatus:'pending',discoveryCandidates:[{name:'PRIVATE'}]}],events:[]};});
+ const stranger=await request(`/api/games/${id}/victory-road-stage`,{user:'anonymous'});assert.equal(stranger.response.status,401);
+ const watcher=await request(`/api/games/${id}/victory-road-stage`,{user:'bob'});assert.equal(watcher.response.status,200);
+ assert.equal(watcher.payload.players[0].spin.name,'Training Gate');assert.ok(!JSON.stringify(watcher.payload).includes('PRIVATE'));
+ const privateRead=await request(`/api/games/${id}/victory-road?playerId=trainer-0`,{user:'bob'});assert.equal(privateRead.response.status,403);
+ assert.equal(saved(id).version,1,'Watching never mutates the game');
+ seed('stage-outsider',g=>{g.state.players.forEach(p=>p.siteUserId='');});
+ const outsider=await request('/api/games/stage-outsider/victory-road-stage',{user:'bob'});assert.equal(outsider.response.status,403);
+});
 test('V2 HTTP claim persists canonical reward once with rollout disabled; host undo preserves selection',async()=>{
  const id='v2-reward';
  seed(id,g=>{
@@ -61,10 +71,10 @@ async function request(route, { user = "alice", method = "GET", body } = {}) {
 
 test('Promotion automatic Class grants persist through HTTP, reject another seat, retry and host undo',async()=>{
  const noGrant=require('../class-acquisition-obligations').noRewardClasses;
- for(const className of ['Firebreather','Electrician','Ninja','Birdkeeper','Parasol Lady','Gambler','Professor','Mystic','Blackbelt','Ruin Maniac','Guitarist','Youngster','Ace Trainer','Rich Kid','Rocket Grunt','Veteran','Painter',...noGrant]){
+ for(const className of ['Firebreather','Engineer','Ninja','Birdkeeper','Parasol Lady','Gambler','Professor','Mystic','Blackbelt','Ruin Maniac','Guitarist','Youngster','Ace Trainer','Rich Kid','Rocket Grunt','Veteran','Painter',...noGrant]){
   const id='class-'+className.toLowerCase().replaceAll(' ','-');
   seed(id,g=>{
-   g.state.players[0].trainerClass=noGrant.includes(className)?'Firebreather':'Ranger';g.state.players[1].trainerClass=noGrant.includes(className)?'Electrician':'Hiker';
+   g.state.players[0].trainerClass=noGrant.includes(className)?'Firebreather':'Ranger';g.state.players[1].trainerClass=noGrant.includes(className)?'Engineer':'Hiker';
    const L=require('../victory-road-ledger'),R=require('../victory-road-runtime');
    const draw=(pool,key)=>(pool.slice(0,pool.findIndex(p=>p.id===key)).reduce((n,p)=>n+p.weight,0)+.001)/pool.reduce((n,p)=>n+p.weight,0);
    const values=[draw(R.gatePool(1),'identity'),.99];
@@ -232,16 +242,51 @@ test.after(async () => {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
-test("production defaults to read-only qualification, never spends a live roll", async () => {
+test('V6.1 production starts without the draft flag; authorization, concurrent retry and reload preserve one result', async () => {
+  delete process.env.RIVAL_SAGA_ENABLE_VICTORY_ROAD_DRAFT;
+  const id = 'vr-production-entry';
+  seed(id, game => {
+    game.state = require('./victory-road-certification-fixture').fixture().state;
+    game.state.players.forEach((p, i) => { p.siteUserId = i === 0 ? 'alice' : 'bob'; });
+  });
+  const playerId = saved(id).state.players[0].id;
+  const body = {command: 'start', playerId, requestId: 'production-start', expectedVersion: 1};
+  const send = (value = body, user = 'alice') => request(`/api/games/${id}/victory-road`, {user, method: 'POST', body: value});
+  const before = fs.readFileSync(path.join(gamesDir, id + '.json'), 'utf8');
+  assert.equal((await send(body, 'bob')).response.status, 403);
+  assert.equal((await send(body, 'host')).response.status, 403);
+  assert.equal((await send({...body, expectedVersion: 0})).response.status, 409);
+  assert.equal(fs.readFileSync(path.join(gamesDir, id + '.json'), 'utf8'), before);
+  const results = await Promise.all([send(), send()]);
+  assert.deepEqual(results.map(r => r.response.status).sort(), [200, 201]);
+  assert.deepEqual(results[0].payload.roll, results[1].payload.roll);
+  const committed = saved(id), roll = committed.victoryRoad.rolls[0];
+  assert.equal(committed.victoryRoad.rolls.length, 1);
+  assert.equal(committed.version, 2);
+  assert.equal(roll.stage, 'gate-selected');
+  assert.equal((await send({...body, requestId: 'second', expectedVersion: 2})).response.status, 409);
+  const info = await request(`/api/games/${id}/victory-road?playerId=${playerId}`);
+  assert.equal(info.response.status, 200, JSON.stringify(info.payload));
+  assert.equal(info.payload.draftEnabled, false);
+  assert.deepEqual(info.payload.rolls[0], roll);
+  assert.equal(Object.hasOwn(info.payload, 'rewardsAvailable'), false, 'No obsolete blanket rollout flag');
+  assert.equal(info.payload.entitlements.filter(e => e.playerId === playerId && e.status === 'started').length, 1);
+  assert.equal((await send()).payload.duplicate, true);
+  assert.deepEqual(saved(id), committed);
+});
+
+test("production refuses to start if a weighted Gate cannot resolve and leaves the roll earned", async () => {
   delete process.env.RIVAL_SAGA_ENABLE_VICTORY_ROAD_DRAFT;
   seed("vr-disabled");
   const before = fs.readFileSync(path.join(gamesDir, "vr-disabled.json"), "utf8");
   const info = await request("/api/games/vr-disabled/victory-road?playerId=trainer-0");
   assert.equal(info.response.status, 200);
   assert.equal(info.payload.draftEnabled, false);
-  assert.equal(info.payload.rewardsAvailable, false);
+  assert.equal(Object.hasOwn(info.payload, 'rewardsAvailable'), false);
   assert.equal(info.payload.qualification.baseRolls, 1);
-  assert.equal((await start("vr-disabled")).response.status, 409);
+  const result = await start("vr-disabled");
+  assert.equal(result.response.status, 409);
+  assert.match(result.payload.error, /Gate:.*No roll was spent/);
   assert.equal(fs.readFileSync(path.join(gamesDir, "vr-disabled.json"), "utf8"), before);
 });
 
@@ -293,6 +338,7 @@ test("legacy saves cannot forge/erase the ledger, undo its source results or adv
   const original = saved("vr-snapshot");
   for (const change of [
     state => { state.victoryRoad = { rolls: [] }; },
+    state => { state.players[0].balance = 1; },
     state => { state.gymResults = []; },
     state => { state.gymResults[0].undone = true; },
     state => { state.gymResults[0].placements[0].rank = 5; },
@@ -308,7 +354,7 @@ test("legacy saves cannot forge/erase the ledger, undo its source results or adv
     assert.deepEqual(saved("vr-snapshot").victoryRoad, original.victoryRoad);
   }
   const state = structuredClone(original.state);
-  state.players[0].balance = 1;
+  state.activePlayerId = state.players[0].id;
   const legitimate = await request("/api/games/vr-snapshot/state", { user: "host", method: "PUT", body: { state, expectedVersion: 2, victoryRoad: { rolls: [] } } });
   assert.equal(legitimate.response.status, 200, JSON.stringify(legitimate.payload));
   assert.deepEqual(saved("vr-snapshot").victoryRoad, original.victoryRoad);
@@ -419,12 +465,18 @@ test('Temporary Steal HTTP refuses early use and opens normal declaration after 
    Object.assign(g.state.gymResults[0],{series:'Kanto',gym:9});
    g.state.pokemonRecords=[{id:'target',name:'Abra',trainerId:'trainer-1',status:'Active',rosterType:'Active'}];
    require('../class-change').finalize(g,'trainer-0','Rocket Grunt',{id:'rocket-source',sourceEventId:'source',targetPlayerId:'trainer-0'},{sourceEventId:'source',phase:'battle-results',now:'now'});
+   g.state.players[0].inventory.push({id:'ordinary',type:'TOKEN',tokenDefinitionId:'steal-token',name:'Steal'});
   });
   const g=saved(id),body={clientId:'qa',expectedVersion:g.version,declarationId:'steal-claim',claimKey:'steal-claim',declaringPlayerId:'trainer-0',inventoryRecordId:g.state.players[0].inventory[0].id,effectContractId:'steal-token'};
+  if(eligible){
+   const ordinary=await request(`/api/games/${id}/provisional-declarations`,{method:'POST',body:{...body,inventoryRecordId:'ordinary'}});
+   assert.equal(ordinary.response.status,409,JSON.stringify(ordinary.payload));
+  }
   const r=await request(`/api/games/${id}/provisional-declarations`,{method:'POST',body});assert.equal(r.response.status,eligible?201:409,JSON.stringify(r.payload));
   if(eligible){
    const confirmed=await request(`/api/games/${id}/provisional-declarations/steal-claim/confirm`,{method:'POST',body:{expectedVersion:saved(id).version,expectedDeclarationRevision:1,declaringPlayerId:'trainer-0',draftSelections:{targetPlayerId:'trainer-1',targetPokemonId:'target'}}});
-   assert.equal(confirmed.response.status,200,JSON.stringify(confirmed.payload));assert.equal(saved(id).state.players[0].inventory.length,1);
+   assert.equal(confirmed.response.status,200,JSON.stringify(confirmed.payload));
+   assert.deepEqual(saved(id).state.players[0].inventory,g.state.players[0].inventory.slice(1));
    assert.ok(saved(id).state.interactionEvents.find(e=>e.id==='steal-claim').status==='open');
    const priority=require('../referee-priority');
    for(let n=0;n<8;n++){
@@ -435,6 +487,11 @@ test('Temporary Steal HTTP refuses early use and opens normal declaration after 
     assert.equal(result.response.status,200,JSON.stringify(result.payload));
    }
    assert.equal(saved(id).state.pokemonRecords.find(p=>p.id==='target').trainerId,'trainer-0');
+   const final=saved(id),decision=final.undoFoundation.decisions.at(-1);
+   const correction=await request(`/api/games/${id}/undo`,{user:'host',method:'POST',body:{command:'undo-referee-use',decisionId:decision.id,requestId:'undo-rocket',expectedVersion:final.version}});
+   assert.equal(correction.response.status,200,JSON.stringify(correction.payload));
+   assert.deepEqual(saved(id).state.players[0].inventory,g.state.players[0].inventory);
+   assert.equal(saved(id).state.pokemonRecords.find(p=>p.id==='target').trainerId,'trainer-1');
 
   }
 

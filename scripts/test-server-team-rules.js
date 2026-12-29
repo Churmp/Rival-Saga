@@ -41,6 +41,155 @@ test('B4 legacy conflicting item Curses block submission without deleting saved 
   assert.equal(rules.createValidationContext(state,now).teambuilderRuleContextForPokemon(state.pokemonRecords[0]).forcedItemConflict,false,'Protected copy is not in conflict');
  }
 });
+test('M9.8 Embargoes independently suppress injected access while preserving legal TM teaching and natural Abilities',()=>{
+ const state=fixture();state.gym=3;
+ const gymKey='Kanto:G3',pokemon=state.pokemonRecords[0],player=state.players[0];
+ Object.assign(pokemon,{status:'Active',rosterType:'Active',effectBuffs:[
+  {type:'moveGrant',status:'active',sourceName:'Move Tutor Day',mode:'specific-moves',moveNames:['Grass Knot'],pokemonRecordId:pokemon.id},
+  {type:'moveGrant',status:'active',sourceName:'Beast Ball',mode:'specific-moves',moveNames:['Fishious Rend'],pokemonRecordId:pokemon.id},
+  {type:'abilityGrant',status:'active',abilityName:'Huge Power'}
+ ]});
+ player.inventory=[{id:'surf',type:'TM',name:'Surf'}];
+ const options=()=>{
+  const access=rules.createAccess(state,now);
+  return {moves:access.legalMoveOptionsForPokemon(pokemon,player).map(row=>row.name),abilities:access.teambuilderAbilityOptionsForPokemon(pokemon)};
+ };
+ const activate=id=>state.modifierInstances=[{modifierId:id,gymKey,status:'active'}];
+ activate('move-embargo');
+ assert.ok(['Quick Attack','Grass Knot','Surf'].every(name=>options().moves.includes(name)));
+ assert.ok(!options().moves.includes('Fishious Rend'));
+ assert.ok(options().abilities.includes('Huge Power'));
+ activate('ability-embargo');
+ assert.ok(options().moves.includes('Fishious Rend'));
+ assert.deepEqual(options().abilities,['Lightning Rod','Static']);
+ state.modifierInstances[0].status='expired';state.gym=4;
+ assert.ok(options().abilities.includes('Huge Power'));
+});
+
+test('M9.6 a Type Rivalry pair must be available on one legal Party per Trainer',()=>{
+ const state=fixture();state.gym=3;
+ state.players=[{id:'a',badgePoints:20,inventory:[]},{id:'b',badgePoints:20,inventory:[]}];
+ const record=(id,trainerId,name)=>({id,trainerId,name,status:'Active',rosterType:'Active'});
+ state.pokemonRecords=[record('one','a','Eevee'),record('two','b','Charmander'),record('three','b','Squirtle')];
+ const roll=()=>require('../modifier-party-types').parameters(state,'type-rivalry',null,()=>0,{now});
+ assert.throws(roll,/No Type Rivalry pair/);
+ state.pokemonRecords.push(record('four','a','Eevee'));
+ assert.deepEqual(new Set(roll().types),new Set(['Fire','Water']));
+ state.pokemonRecords[3].ruleStatus='Banned';
+ assert.throws(roll,/No Type Rivalry pair/);
+});
+
+test('M9.4 Weather License preserves natural weather access and respects Ability Seal',()=>{
+ const state=fixture();state.gym=2;state.players[0].badgePoints=20;
+ state.modifierInstances=[{gymKey:'Kanto:G2',modifierId:'weather-license',status:'active',parameters:{weather:'Rain'}}];
+ state.pokemonRecords=['Pelipper','Pikachu'].map((name,index)=>({id:'weather-'+index,name,trainerId:'a',status:'Active',rosterType:'Active'}));
+ const context=rules.createValidationContext(state,now);
+ const build={slots:state.pokemonRecords.map(pokemon=>{
+  const slot={pokemonRecordId:pokemon.id,ability:'Drizzle'};
+  return {...slot,assignedBadgePoints:context.teambuilderRequiredBadgePointsForSlot(slot)};
+ })};
+ const locked=rules.buildLockedTeam(state,'a',build,new Date(now).toISOString());
+ assert.equal(locked.ok,true,locked.error);
+ assert.equal(locked.team.weatherLicensePokemonId,'weather-1');
+ state.lingeringStatuses=[{status:'active',type:'curse-ability-seal',targetPokemonName:'Pikachu',payload:{naturalAbilitiesOnly:true}}];
+ const sealed=rules.validateTeam(state,'a',build,now);
+ assert.ok(sealed.issues.some(issue=>issue.slot===1&&/Weather License/.test(issue.message)));
+ assert.equal(sealed.issues.some(issue=>issue.slot===0),false);
+});
+
+test('M9.3 uses Fast Track’s personal Natural tier and caps a waived or Badge-boosted slot',()=>{
+ const state=fixture();state.gym=3;state.players[0].badgePoints=20;
+ state.pokemonRecords=[
+  {id:'one',name:'Raichu',trainerId:'a',status:'Active',rosterType:'Active'},
+  {id:'two',name:'Raichu',trainerId:'a',status:'Active',rosterType:'Active'},
+  {id:'three',name:'Gengar',trainerId:'a',status:'Active',rosterType:'Active',effectBuffs:[{type:'badgeWaiver',status:'active'}]}
+ ];
+ state.modifierInstances=['restricted-division','tier-showcase','natural-league'].map(modifierId=>({gymKey:'Kanto:G3',modifierId,status:'active'}));
+ state.lingeringStatuses=[{type:'victory-road-fast-track',status:'active',targetPlayerId:'a',series:'Kanto',gym:2}];
+ const build={slots:state.pokemonRecords.map(row=>({pokemonRecordId:row.id,assignedBadgePoints:5,moves:[]}))};
+ const {issues}=rules.validateTeam(state,'a',build,now);
+ assert.doesNotMatch(issues.map(row=>row.message).join(' '),/Tier Showcase|Restricted Division/);
+ assert.match(issues.find(row=>row.slot===2&&row.message.includes('Natural League')).message,/Safari Elite/);
+ const ctx=rules.createValidationContext(state,now);
+ assert.equal(ctx.teambuilderSlotTierCap(build.slots[0]),'Safari Elite');
+ assert.equal(ctx.teambuilderSlotTierCap(build.slots[2]),'Safari Elite');
+ state.modifierInstances.find(row=>row.modifierId==='natural-league').status='expired';
+ assert.equal(rules.createValidationContext(state,now).teambuilderSlotTierCap(build.slots[2]),'Master Elite');
+});
+
+test('M9.2 No Setup distinguishes direct boosts from damaging moves and checks the selected form’s types',()=>{
+ const state=fixture(), context=rules.createValidationContext(state,now);
+ const {partyModifierIssues}=require('../team-build-validation');
+ const issues=(name,moves,teraType)=>partyModifierIssues(new Set(['no-setup']),[{slot:{moves,teraType},index:0,name}],context.teambuilderMoveData,context);
+ for(const move of ['Swords Dance','Belly Drum','Acupressure','Tidy Up','Take Heart','Victory Dance','Howl']){
+  assert.match(issues('Pikachu',[move])[0]?.message||'',/No Setup/,move);
+ }
+ assert.deepEqual(issues('Pikachu',['Power-Up Punch','Ancient Power','Coaching','Tailwind']),[]);
+ assert.deepEqual(issues('Gastly',['Curse']),[]);
+ assert.equal(issues('Gastly',['Curse'],'Electric').length,1);
+ assert.equal(issues('Pikachu',['Curse']).length,1);
+ assert.deepEqual(issues('Pikachu',['Flower Shield','Rototiller']),[]);
+ assert.equal(issues('Bulbasaur',['Flower Shield','Rototiller']).length,2);
+});
+
+test('M9.2 ability names are compared canonically and Tier Diversity counts selected species over slot caps',()=>{
+ const state=fixture();state.gym=3;state.players[0].badgePoints=20;
+ const row=(id,name)=>({id,trainerId:'a',name,status:'Active',rosterType:'Active'});
+ state.pokemonRecords=[row('one','Pikachu'),row('two','Pikachu'),row('three','Eevee')];
+ state.modifierInstances=['ability-clause','tier-diversity'].map(modifierId=>({gymKey:'Kanto:G3',modifierId,status:'active'}));
+ const build={slots:[
+  {pokemonRecordId:'one',selectedBattleSpecies:'Pikachu',ability:'Static',assignedBadgePoints:5},
+  {pokemonRecordId:'two',selectedBattleSpecies:'Pikachu',ability:'static',assignedBadgePoints:4},
+  {pokemonRecordId:'three',selectedBattleSpecies:'Eevee',ability:'',assignedBadgePoints:3}
+ ]};
+ const messages=()=>rules.validateTeam(state,'a',build,now).issues.map(issue=>issue.message).join(' ');
+ assert.match(messages(),/Ability Clause allows only one/);
+ assert.match(messages(),/Choose an Ability for Eevee/);
+ assert.match(messages(),/This Party has 2/);
+ Object.assign(build.slots[1],{selectedBattleSpecies:'Raichu',ability:'Lightning Rod'});
+ build.slots[2].ability='Run Away';
+ assert.doesNotMatch(messages(),/Ability Clause|Tier Diversity/);
+});
+
+test("M9.1 effective Item Clause counts forced equipment and Technical Battle permits exactly 90 and fixed damage", () => {
+ const state=fixture();
+ state.gym=2;state.players[0].badgePoints=20;
+ state.pokemonRecords=[
+   {id:'pikachu',trainerId:'a',name:'Pikachu',status:'Active',rosterType:'Active'},
+   {id:'eevee',trainerId:'a',name:'Eevee',status:'Active',rosterType:'Active'}
+ ];
+ state.modifierInstances=['all-out-offense','technical-battle','item-clause'].map(modifierId=>({gymKey:'Kanto:G2',modifierId,status:'active'}));
+ state.lingeringStatuses=state.pokemonRecords.map(row=>({id:'orb-'+row.id,type:'curse-toxic-orb',status:'active',
+   applicationScope:'globalSpecies',targetPokemonName:row.name,payload:{forcedItem:'Toxic Orb'}}));
+ const build={slots:[
+   {pokemonRecordId:'pikachu',moves:['Thunderbolt','Quick Attack'],item:'Leftovers',assignedBadgePoints:1},
+   {pokemonRecordId:'eevee',moves:['Tackle','Quick Attack'],item:'Choice Scarf',assignedBadgePoints:1}
+ ]};
+ const before=structuredClone(build);
+ const result=rules.validateTeam(state,'a',build,now);
+ assert.ok(result.issues.some(issue=>issue.slot===1 && /Item Clause.*Toxic Orb/.test(issue.message)));
+ assert.equal(result.issues.some(issue=>/Technical Battle|All-Out Offense/.test(issue.message)),false);
+ assert.deepEqual(build,before);
+ const context=rules.createValidationContext(state,now);
+ const sets=[{slot:{moves:['Thunderbolt','Seismic Toss']},index:0,name:'Pikachu'}];
+ assert.deepEqual(require('../team-build-validation').partyModifierIssues(new Set(['technical-battle','all-out-offense']),sets,context.teambuilderMoveData),[]);
+});
+
+test("M9.1 a Late Registration pool needs a legal final six and may include an extra ineligible set",()=>{
+ const state=fixture(),format=require('../format-team-commands');
+ state.gym=2;state.phaseState={'Kanto:G2':{currentPhase:'battle',battlePhase:{substep:'teamPreparation'}}};
+ state.players[0].badgePoints=20;
+ state.lingeringStatuses=[{id:'late',type:'victory-road-format',format:'late-registration',status:'active',series:'Kanto',gym:1,targetPlayerId:'a'}];
+ state.modifierInstances=[{gymKey:'Kanto:G2',modifierId:'all-out-offense',status:'active'}];
+ state.pokemonRecords=Array.from({length:7},(_,index)=>({id:'eevee-'+index,name:'Eevee',trainerId:'a',status:'Active',rosterType:'Active'}));
+ const build={id:'preview',slots:state.pokemonRecords.map((row,index)=>({pokemonRecordId:row.id,moves:index<6?['Tackle','Quick Attack']:['Tackle']}))};
+ const locked=rules.buildLockedTeam(state,'a',build,new Date(now).toISOString());
+ assert.equal(locked.ok,true,locked.error);
+ assert.equal(format.latePoolLegal(state,'a',locked.team,new Date(now).toISOString()),true);
+ locked.team.lockedSlots[5].setSnapshot.moves=['Quick Attack'];
+ assert.equal(format.latePoolLegal(state,'a',locked.team,new Date(now).toISOString()),false);
+});
+
 test("server permission adapter uses saved inventory and recognizes real catalog Tera types", () => {
   const state=fixture(), build={slots:[{pokemonRecordId:"one",slotIndex:0,teraType:"Fire"}]};
   assert.equal(rules.permissionIssues(state,"a",build,now).length,1);
@@ -134,6 +283,16 @@ test("invalid private form blocks Preview without disclosing it or changing the 
   assert.deepEqual(game,before);
 });
 
+test("Splash is a natural Magikarp move, without a TM or a grant",()=>{
+  const s=fixture(),fish=s.pokemonRecords[0];
+  fish.name='Magikarp';
+  const access=rules.createAccess(s,now);
+  const options=p=>access.legalMoveOptionsForPokemon(p,s.players[0],{pokemonRecord:p}).filter(m=>m.name==='Splash');
+  assert.deepEqual(options(fish).map(m=>m.source),['level-up']);
+  assert.deepEqual(options({...fish,name:'Bulbasaur'}),[]);
+  assert.equal(require('../pokemon-build-data').pokemon.magikarp.levelUpMoveDetails.find(m=>m.moveId===150).level,1);
+});
+
 test("production access uses real learnsets, compatible owned TMs and exact-instance Research grants", () => {
   const state=fixture(), pokemon=state.pokemonRecords[0], player=state.players[0];
   const runtime=rules.createAccess(state,now);
@@ -206,6 +365,39 @@ test("invalid move blocks server reveal without exposing it or mutating the game
   assert.deepEqual(game,before);
 });
 
+test("M8.2 Total Amnesty lifts the Ban List for actual Party lock while preserving Restricts and Ban records", () => {
+  const state=fixture();
+  state.gym=3;
+  state.phaseState['Kanto:G3']={currentPhase:'battle',battlePhase:{substep:'teamPreparation'}};
+  state.pokemonRecords[0].name='Gible';
+  const build={id:'build',slots:[{pokemonRecordId:'one',selectedBattleSpecies:'Gible',moves:['Tackle']}]};
+  const lock=()=>rules.buildLockedTeam(state,'a',build,new Date(now).toISOString());
+  state.globalPokemonRules={gible:{status:'Banned'}};
+  state.lingeringStatuses=[{id:'banned',status:'active',type:'ban',targetPokemonName:'Gible',series:'Kanto',gym:2}];
+  const bans=structuredClone({legacy:state.globalPokemonRules,structured:state.lingeringStatuses});
+  assert.equal(lock().ok,false);
+  state.modifierInstances=[{id:'amnesty',gymKey:'Kanto:G3',modifierId:'total-amnesty',status:'active'}];
+  const allowed=lock();assert.equal(allowed.ok,true,allowed.error);
+  state.lingeringStatuses.push({id:'restrict',status:'active',type:'restrict',targetPokemonName:'Gible',series:'Kanto',gym:3,durationGyms:2});
+  assert.match(lock().error,/restricted/i);state.lingeringStatuses.pop();
+  assert.deepEqual({legacy:state.globalPokemonRules,structured:state.lingeringStatuses},bans);
+  state.modifierInstances[0].status='expired';
+  assert.match(lock().error,/banned/i);
+});
+test("M8.2 Roster Audit requires an exact marked record in the locked Party", () => {
+  const state=fixture();state.gym=3;
+  state.phaseState['Kanto:G3']={currentPhase:'battle',battlePhase:{substep:'teamPreparation'}};
+  state.pokemonRecords=[
+    {id:'marked',trainerId:'a',name:'Gible',status:'Active'},
+    {id:'copy',trainerId:'a',name:'Gible',status:'Active'}
+  ];
+  state.modifierInstances=[{id:'audit',gymKey:'Kanto:G3',modifierId:'roster-audit',status:'active',
+    parameters:{markedByPlayerId:{a:['marked']}}}];
+  const lock=id=>rules.buildLockedTeam(state,'a',{id:'party',slots:[{pokemonRecordId:id,moves:['Tackle']}]},new Date(now).toISOString());
+  assert.match(lock('copy').error,/Roster Audit.*Gible/);
+  const result=lock('marked');assert.equal(result.ok,true,result.error);
+  state.modifierInstances[0].status='expired';assert.equal(lock('copy').ok,true);
+});
 test("complete adapter enforces legacy and structured restrictions with expiry and immunity", () => {
   const state=fixture();state.pokemonRecords[0].name="Gible";
   const build={gym:9,slots:[{pokemonRecordId:"one",moves:["Tackle"]}]};
@@ -259,4 +451,14 @@ test("complete adapter applies forced Item overrides and rejects blocked Items",
   assert.equal(rules.createValidationContext(state,now).teambuilderEffectiveSlot(build.slots[0],state.pokemonRecords[0]).item,"Iron Ball");
   assert.equal(rules.validateTeam(state,"a",build,now).valid,true);
   assert.deepEqual(build,before);
+});
+
+test('M9.13 leaves drain moves, zero inherent priority and partial defenses available',()=>{
+ const {moveRestriction}=require('../team-build-validation'),data=Object.values(require('../pokemon-build-data').moves);
+ const check=(id,name)=>{const move=data.find(row=>row.name===name);assert.ok(move,name);return moveRestriction(new Set([id]),move,name);};
+ for(const name of ['Drain Punch','Giga Drain','Pain Split','Heal Bell','Leech Seed','Purify'])assert.equal(check('no-recovery',name),'');
+ for(const name of ['Recover','Life Dew','Rest','Aqua Ring','Ingrain'])assert.equal(check('no-recovery',name),'No Recovery');
+ for(const name of ['Calm Mind','Tackle'])assert.equal(check('priority-ban',name),'');
+ for(const name of ['Endure','Reflect','Wide Guard','Quick Guard','Crafty Shield','Substitute'])assert.equal(check('protect-embargo',name),'');
+ for(const name of ['Detect','Spiky Shield','Burning Bulwark','Mat Block'])assert.equal(check('protect-embargo',name),'Protect Embargo');
 });

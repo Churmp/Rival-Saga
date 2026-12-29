@@ -10,6 +10,26 @@ function production(single=false,sliceId='asset-seizure',expand=false,customize=
  r=require('../victory-road-rewards').execute(r.game,'alice',{command:'claim',playerId:'a',rollId:id,choices:effect.candidates(g.state,'a').map(({playerId,resourceId})=>({playerId,resourceId})),expectedVersion:r.game.version,requestId:'claim'},'now');assert.equal(r.ok,true,r.reason);return r.game;
 }
 
+test('Youngster asset-seizure skips the leader and inventory records cannot be redirected',()=>{
+ const g=production(false,'asset-seizure',false,game=>{
+  const s=game.state;
+  for(const p of s.players){
+   p.seriesPerformance=[{label:s.series,sagaPoints:p.id==='b'?5:1}];
+   if(p.id!=='c')Object.assign(p,{trainerClass:'Youngster',trainerClassInstanceId:'young-'+p.id});
+  }
+  s.classStateByPlayerId={a:{className:'Youngster',instanceId:'young-a'},b:{className:'Youngster',instanceId:'young-b'}};
+ });
+ const event=g.state.interactionEvents[0];
+ assert.deepEqual(event.payload.resourceSelections.map(row=>row.resourceId),['c-1','c-2']);
+ assert.equal(require('../class-rookie-response').offer(g,event,'b'),undefined);
+ const done=resolve(JSON.parse(JSON.stringify(g)));
+ assert.deepEqual(done.state.players[1].inventory,g.state.players[1].inventory);
+ assert.equal(done.state.players[2].inventory.length,0);
+ const undo=require('../referee-resolution-undo'),decision=done.undoFoundation.decisions.at(-1);
+ assert.equal(undo.reason(done,decision),'');undo.reverse(done,decision);
+ assert.deepEqual(done.state.players,g.state.players);
+});
+
 test('shortfalls and empty inventories complete without fabricating targets',()=>{
  const one=production(false,'asset-seizure',false,g=>{g.state.players[1].inventory.pop();g.state.players[2].inventory=[];});
  const done=resolve(one);assert.equal(done.state.effectOperations.length,1);
@@ -56,7 +76,10 @@ test('production reward waits for responses, destroys two per rival, persists an
 });
 
 test('personal Immunity protects both resources only for the responding rival',()=>{
- const result=resolve(respond(production(),'Immunity'));
+ const pending=production();pending.state.players.forEach(p=>{p.perks=['Insurance Fraud'];p.balance=100;});
+ const result=resolve(respond(pending,'Immunity'));
+ assert.deepEqual(result.state.players.map(p=>p.balance),[100,100,3100]);
+ assert.deepEqual(result.state.moneyLedger.filter(r=>r.sourceType==='insurance-fraud').map(r=>r.playerId),['c']);
  assert.deepEqual(result.state.players.find(p=>p.id==='b').inventory.map(r=>r.id),['b-1','b-2']);
  assert.deepEqual(result.state.players.find(p=>p.id==='c').inventory,[]);
 });
@@ -77,7 +100,7 @@ test('Guardian protects both resources with one use; Safeguard and Witness take 
   if(protection==='safeguard')require('../token-control-effects').resolveSafeguard(game.state,{targetPlayerId:'b'},{series:'Kanto',gym:2});
   if(protection==='witness')game.state=require('../witness-protection').apply({...game.state,gym:1},{id:'witness',playerId:'b'},'award').state;
   game.state.gym=2;
-  const result=resolve(game);
+  const staged=resolve(game),result=protection==='guardian'?require('./choose-defensive-resource')(staged):staged;
   assert.equal(result.state.players.find(p=>p.id==='b').inventory.length,2);
   assert.equal(result.state.players.find(p=>p.id==='c').inventory.length,0);
   assert.equal(guardian.available(result.state,'b').length,protection==='guardian'?0:1);
@@ -85,7 +108,9 @@ test('Guardian protects both resources with one use; Safeguard and Witness take 
 });
 
 test('Teleport returns only original resources still owned, without another response window',()=>{
- let game=resolve(respond(production(),'Teleport'));
+ const pending=production();pending.state.players.forEach(p=>p.perks=['Insurance Fraud']);
+ let game=resolve(respond(pending,'Teleport'));
+ assert.deepEqual(game.state.moneyLedger.filter(r=>r.sourceType==='insurance-fraud').map(r=>[r.playerId,r.gym]),[['c',2]]);
  assert.equal(game.state.players.find(p=>p.id==='b').inventory.length,2);
  assert.equal(game.state.players.find(p=>p.id==='c').inventory.length,0);
  game.state.gym=3;game.state.phaseState={'Kanto:G3':{currentPhase:'battle-results',flowState:'victoryRoad'}};
@@ -97,6 +122,7 @@ test('Teleport returns only original resources still owned, without another resp
  const result=resolve(game,'return');
  assert.deepEqual(result.state.players.find(p=>p.id==='b').inventory.map(r=>r.id),['new']);
  assert.equal(result.state.delayedEffects[0].status,'resolved');
+ assert.deepEqual(result.state.moneyLedger.filter(r=>r.sourceType==='insurance-fraud').map(r=>[r.playerId,r.gym]),[['b',3],['c',2]]);
 });
 function resolve(g,suffix=""){g=passAll(g);const e=g.state.interactionEvents.find(e=>e.status==='open');const r=require('../referee-resolution-command').apply(g,{activityId:e.id,promptId:'event:'+e.id,playerId:'a',expectedVersion:g.version,requestId:'resolve-'+e.id+suffix},'now');assert.equal(r.ok,true,r.error);return r.game;}
 function respond(g,name){
@@ -113,3 +139,16 @@ function respond(g,name){
  }
  throw Error('No response turn');
 }
+
+for(const delayed of [false,true])for(const protect of [false,true])test('Presence resource protection auth reload retry undo '+delayed+' '+protect,()=>{
+ let g=production();if(delayed){g=resolve(respond(g,'Teleport'));g.state.gym++;g.state.phaseState['Kanto:G'+g.state.gym]={currentPhase:'battle-results',flowState:'victoryRoad'};require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'return');}
+ Object.assign(g.state.players.find(p=>p.id==='b'),{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});g.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G'+g.state.gym}};
+ const before=structuredClone(g),staged=resolve(g,'presence-stage'),e=staged.state.interactionEvents.find(e=>e.status==='open');assert.deepEqual(g,before);assert.deepEqual(staged.state.players,g.state.players);assert.deepEqual(staged.state.moneyLedger,g.state.moneyLedger);assert.equal(staged.state.classStateByPlayerId.b.presence,2);
+ const api=require('../class-presence-choice'),body={playerId:'b',activityId:e.id,protect,requestId:'presence',expectedVersion:staged.version};assert.equal(api.execute(staged,'host',body).status,403);const r=api.execute(JSON.parse(JSON.stringify(staged)),'bob',body);assert.equal(r.ok,true,r.error);assert.equal(api.execute(r.game,'bob',body).duplicate,true);assert.equal(r.game.state.classStateByPlayerId.b.presence,protect?1:2);
+ const original=staged.state.players.find(p=>p.id==='b'),current=r.game.state.players.find(p=>p.id==='b');if(protect)assert.deepEqual(current,original);else assert.notDeepEqual(current,original);
+ const saved=JSON.parse(JSON.stringify(r.game)),u=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(u.reason(saved,d),'');u.reverse(saved,d);assert.deepEqual(saved.state.players,staged.state.players);assert.equal(saved.state.classStateByPlayerId.b.presence,2);
+});
+
+test('Presence is not offered for missing selected Tokens or Sticky Hold',()=>{
+ for(const protectedAlready of [false,true]){const g=production();Object.assign(g.state.players.find(p=>p.id==='b'),{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});g.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G2'}};if(protectedAlready)g.state.players.find(p=>p.id==='b').perks=['Sticky Hold'];else g.state.players.find(p=>p.id==='b').inventory=[];const done=resolve(g);assert.equal(done.state.interactionEvents.some(e=>e.status==='open'),false);assert.equal(done.state.classStateByPlayerId.b.presence,2);assert.equal(done.state.players.find(p=>p.id==='c').inventory.length,0);}
+});

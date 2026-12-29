@@ -2,6 +2,10 @@
 
 These are presentation conventions, not gameplay rules. Apply them to new work and shared components; do not silently change gameplay to fit a layout.
 
+- **Player Sheet character.** Keep the Trainer frame and selected scenery prominent. Respect card and panel opacity, keep surfaces translucent and preserve the compact roster grid. Put short cues on the tiles and reveal the full explanation on selection. Avoid covering the art with permanent detail panels.
+
+- **Victory Road presentation:** Keep its wheel and current choice in the dedicated tab, with compact rewards/league progress beside it and odds/details collapsed. Animate only saved authoritative outcomes, with a slow landing, Skip and reduced-motion support. Replay is visual only. Spectators see public spins, not private candidates or another Trainer's confirmation controls. Existing Live Referee response windows remain authoritative.
+
 - **Choices before repeated context:** Keep Referee headings compact. Do not repeat the acting Trainer in multiple banners above a chooser. Trade composition identifies the sender in its title; recipient, money, categories and search precede the resource grid. Optional notes stay collapsed. Preserve user-selected window dimensions and persistent confirmation controls.
 
 - **Persistent confirmation:** Live Referee confirmation, Use, Cancel and Withdraw controls stay outside the scrolling choice area. Keep them visible when resizing the floating window; long choices scroll independently. Preserve the actual controls and their existing handlers rather than duplicating buttons.

@@ -7,6 +7,37 @@ function fixture() {
     phaseState:{"Kanto:G1":{battlePhase:{substep:"sabotage"}}},
     battleTeams:{"Kanto:G1":{a:{playerId:"a",locked:true,selected:["SECRET_ID"],sourceBuildName:"SECRET_DRAFT",lockedSlots:[{pokemonRecordId:"SECRET_ID",selectedBattleSpecies:"Pikachu",setSnapshot:{moves:["SECRET_MOVE"],ability:"SECRET_ABILITY"}}]}}}}};
 }
+test("test seat switches replace private team access atomically and reject stale controls", () => {
+  const game = fixture(), controls = require("../trainer-control"), authority = require("../room-authority");
+  game.members.push({userId:"alice",testAccount:true},{userId:"bob",testAccount:true});
+  game.version = 3;
+  const host = {id:"host",displayName:"Host"};
+  const post = body => controls.change(game,host,body,"now");
+  const read = () => JSON.stringify(snapshots.project(game.state,game,"host"));
+  assert.doesNotMatch(read(),/SECRET_MOVE/);
+  assert.ok(post({command:"take",requestId:"a",expectedVersion:3,playerId:"a"}).changed);
+  assert.match(read(),/SECRET_MOVE/);
+  const swap = {command:"switch",playerId:"b",requestId:"b",controlId:game.trainerControl.id,expectedVersion:4};
+  assert.equal(controls.change(game,{id:"alice"},swap,"now").status,403);
+  assert.equal(post({...swap,expectedVersion:3}).status,409);
+  assert.equal(post({...swap,controlId:"expired"}).status,409);
+  assert.ok(post(swap).changed);
+  assert.ok(post(swap).duplicate);
+  assert.equal(game.version,5);
+  assert.equal(game.hostAudit.length,2);
+  assert.doesNotMatch(read(),/SECRET_MOVE/);
+  assert.deepEqual(authority.controlledTrainerIds(game,"host"),["b"]);
+  assert.ok(post({command:"release",controlId:game.trainerControl.id,playerId:"b",requestId:"release"}).changed);
+  assert.deepEqual(authority.controlledTrainerIds(game,"host"),[]);
+  assert.equal(authority.trainerOwnerId(game,"b"),"bob");
+});
+test("Taking gameplay control keeps private team sets assigned to the original Trainer", () => {
+  const game = fixture();
+  game.trainerControl = {hostId:"host", assignedId:"alice", playerId:"a", id:"session"};
+  assert.ok(require("../room-authority").gameplayTrainerIds(game,"host").includes("a"));
+  assert.doesNotMatch(JSON.stringify(snapshots.project(game.state,game,"host")),/SECRET|Pikachu/);
+  assert.match(JSON.stringify(snapshots.project(game.state,game,"alice")),/SECRET_MOVE/);
+});
 test("owners retain sets while hosts and spectators receive only lock status before preview", () => {
   const game=fixture();
   game.state.log=[{undoData:{previousBattleTeams:structuredClone(game.state.battleTeams)}}];

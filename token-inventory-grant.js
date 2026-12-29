@@ -9,4 +9,9 @@ function grant(state,{playerId,catalogId,sourceId,sourceType='victory-road',inve
  const item={...structuredClone(entry),id:inventoryId,catalogId,tokenDefinitionId:definition.id,type:'TOKEN',sourceType,sourceId,acquiredAt:now};
  (p.inventory||=[]).push(item);return item;
 }
-module.exports={grant};
+function classGrant(state,playerId,session,catalogId,index,now){
+ const inventoryId=session.deferredAcquisition&&session.phase==='action'?
+  'class-token:'+require('node:crypto').createHash('sha256').update(JSON.stringify([session.id,session.classInstanceId,catalogId,index])).digest('hex'):undefined;
+ return grant(state,{playerId,catalogId,sourceId:session.id,sourceType:'class-acquisition',inventoryId},now);
+}
+module.exports={grant,classGrant};

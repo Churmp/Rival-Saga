@@ -266,7 +266,8 @@
     const responseActorName = response ? playerName(state, response.actorId, "A player") : "";
     const responseName = response?.effectName || "A response";
     const speciesName = target.speciesName || summary.selectedTargetLabel || summary.selectedSpeciesId || "the target";
-    const consumed = summary.consumedTokenRecords.filter((record) => record.status !== "refunded");
+    const consumed = summary.consumedTokenRecords.filter((record) => !["refunded", "holiday-retained"].includes(record.status));
+    const holidayRetained = summary.consumedTokenRecords.filter(record => record.status === "holiday-retained");
     const refunded = summary.refundedTokenRecords;
     let title = `${possessive(actorName)} ${summary.originalEffectName} resolved.`;
     let detail = summary.selectedRosterInstanceId
@@ -379,6 +380,7 @@
       });
     }
     cards.push({ label: "Outcome", value: outcomeLabel(summary.finalOutcome) });
+    if (holidayRetained.length) detail += ` Token Holiday kept ${holidayRetained.map(record=>record.tokenName).join(" and ")}.`;
     return { title, detail: detail.trim(), tone: summary.finalOutcome, cards, resultSummary: summary };
   }
 

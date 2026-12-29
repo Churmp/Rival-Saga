@@ -30,3 +30,7 @@ for(const [name,mutate] of [
   const {game,decision}=fixture();mutate(game);const before=structuredClone(game);
   assert.match(undo.reason(game,decision),/Gameplay changed/);assert.deepEqual(game,before);
 });
+
+test('Activity Log and opponent browsing do not block snapshot undo, while money changes still do',()=>{
+ const {game,decision}=fixture();game.state.activityLogCollapsed=false;game.state.opponentDrawer={open:true,playerId:'b'};assert.equal(undo.reason(game,decision),'');game.state.players[0].balance++;assert.notEqual(undo.reason(game,decision),'');
+});

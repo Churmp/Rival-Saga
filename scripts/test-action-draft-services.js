@@ -10,12 +10,14 @@ function reserveFixture({ captain = false, authorized = true } = {}) {
   const team = { locked: true, lockedSlots: Array.from({ length: 7 }, (_, i) => ({ pokemonRecordId: `p${i}` })) };
   const battles = Array.from({ length: 4 }, (_, i) => ({ id: `battle-${i}`, order: i + 1, player1Id: "owner", player2Id: "rival", status: "Not Started", battleRecordId: "" }));
   const warnings = [];
-  const state = { series: "Kanto", gym: 3, players: [{ id: "owner", name: "Owner" }], actionServiceSessions: [{ playerId: "owner", locationId: "ranger-base", series: "Kanto", gym: 3, reserveRegistration: {} }] };
+  const state = { series: "Kanto", gym: 3, players: [{ id: "owner", name: "Owner", perks: captain ? ["Reserve Captain"] : [] }], actionServiceSessions: [{ playerId: "owner", locationId: "ranger-base", series: "Kanto", gym: 3, reserveRegistration: {} }] };
   const context = vm.createContext({ state, structuredClone, Date, Set, Math,
     window: { SagaTeamRuleContext: require("../team-rule-context.js") }, privatePrepControlIsEnforced: () => false,
     currentPhaseTeams: () => ({ owner: team }), currentBattleSchedule: () => ({ generatedBattles: battles }),
     requirePrivatePrepAccess: () => authorized, battleTeamsRevealed: () => true,
-    playerHasActionPerk: (_, name) => captain && name === "Reserve Captain",
+    SagaPerkRuntime: require("../perk-runtime"),
+    SagaLimitTesting: require("../limit-testing"),
+    shortMatchActive: () => false,
     saveState() {}, renderBattlePhase() {}, addLogEntry() {}, alert: (text) => warnings.push(text) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "action-draft-services.js"), "utf8"), context);
   return { team, battles, warnings, state, prepare: (id) => context.prepareRangerReserveBattle("owner", id), ready: (battle) => context.rangerReserveBattleReady(battle) };

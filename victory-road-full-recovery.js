@@ -70,7 +70,7 @@ function freeReroll(game,roll,now,random){
  if(roll.sliceId!=='full-recovery'||!roll.sliceAcceptedAt||eligible(game.state,roll.playerId))throw Error('No free Full Recovery replacement is available.');
  // Keep all canonical weights, including not-yet-implemented rewards. An
  // unfinished resolver must never improve the odds of implemented rewards.
- const pool=runtime.slicePool('sanctuary',roll.placement).filter(s=>check(s.id)!==false);
+ const pool=runtime.slicePool('sanctuary',roll.wheelPlacement ?? roll.placement).filter(s=>check(s.id)!==false);
  const result=runtime.draw(pool,random||(()=>require('node:crypto').randomInt(0x100000000)/0x100000000));
  const revision=Number(roll.sliceRevision||1)+1;
  game.victoryRoad.rolls=game.victoryRoad.rolls.map(r=>r.id===roll.id?{...r,sliceId:result,sliceRevision:revision,sliceAcceptedAt:null,slicePool:pool.map(s=>({id:s.id,weight:s.weight}))}:r);

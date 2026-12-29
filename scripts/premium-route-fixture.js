@@ -1,0 +1,6 @@
+'use strict';
+function fixture(){const state={series:'Kanto',gym:3,currentPhase:'action',phaseState:{},players:[{id:'a',name:'A',siteUserId:'alice',trainerClass:'Bug Catcher',trainerClassInstanceId:'fisher',inventory:[],balance:5000}],pokemonRecords:[],log:[],v2:{routeEncounterBySeriesId:{Kanto:{seriesId:'Kanto',revision:0,counters:{},routes:[{routeId:'route-1',routeNumber:1,
+ residents:[['caterpie','Caterpie','Bug'],['lapras','Lapras','Ice'],['eevee','Eevee','Normal']].map(([id,name,type])=>({residentId:id,speciesId:id,displayName:name,types:[type],permanent:true,premium:id==='lapras',encounterWeight:id==='caterpie'?1:0,battleTier:{id:'lc'},routeId:'route-1'})),publicDiscoveryResidentIds:[],privateKnowledgeByPlayerId:{},suppressions:[{suppressionId:'test',residentIds:['lapras','eevee'],status:'active'}],pendingEncounterOpportunities:[],encounterResults:[],finalizedAcquisitions:[]}]}}}};
+ require('../provisional-declaration-runtime').actionGymState(state,{create:true}).turnOrderPlayerIds=['a'];return {version:1,members:[{userId:'host',role:'owner'},{userId:'alice'}],state};}
+
+module.exports=()=>{const g=fixture();g.state.players[0].trainerClass='Rich Kid';g.state.classStateByPlayerId={a:{className:'Rich Kid',instanceId:'fisher',premiumSelectionCharges:2}};return g;};

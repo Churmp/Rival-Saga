@@ -1586,7 +1586,7 @@
           12,
           14
         ],
-        "description": "choose 3 of 10 revealed Gym Modifiers for the whole league next Gym and gain +1 Action for 3 Gyms."
+        "description": "Choose next Gym's Event from the eligible catalogue and enable 0–5 presented Modifiers. Gain temporary City access and +1 Action for the next 3 Gyms."
       },
       {
         "id": "roster-roulette",

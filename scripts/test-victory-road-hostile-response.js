@@ -134,6 +134,35 @@ test('Reward root resolves only after responses; personal exemptions and ledger 
   assert.deepEqual(saved.state.interactionEvents[0].payload.rewardExcludedPokemonIds,['abra']);
 });
 
+test('Restriction Order retry preserves a single payout for partial Immunity and no payout for a stored copy',()=>{
+  const game=rewardFixture();
+  for(const p of game.state.players){
+    Object.assign(p,{trainerClass:'Rich Kid',trainerClassInstanceId:'rich-'+p.id,balance:2000});
+    (game.state.classStateByPlayerId||={})[p.id]={className:'Rich Kid',instanceId:p.trainerClassInstanceId};
+  }
+  game.state.pokemonRecords.push(
+    {id:'stored',name:'Abra',trainerId:'b',status:'Active',rosterType:'Legacy',legacyPool:'battle-box'},
+    {id:'another',name:'Abra',trainerId:'c',status:'Active',rosterType:'Active'}
+  );
+  const response=resolve(game).result;
+  assert.ok(response.ok,response.error);
+  const ready=passAll(response.game),root=require('../referee-resolution-command'),undo=require('../referee-resolution-undo');
+  const input={requestId:'finish-with-legacy',activityId:'root',promptId:'event:root',playerId:'a',expectedVersion:ready.version};
+  const r=root.apply(ready,input);assert.ok(r.ok,r.error);
+  const saved=JSON.parse(JSON.stringify(r.game));
+  assert.equal(root.apply(saved,input).duplicate,true);
+  assert.deepEqual(saved.state.classCompensationPayouts.map(row=>row.playerId),['c']);
+  assert.equal(saved.state.players.find(p=>p.id==='b').balance,2000);
+  assert.equal(saved.state.players.find(p=>p.id==='c').balance,3000);
+  const decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');
+  undo.reverse(saved,decision);
+  assert.deepEqual(saved.state.classCompensationPayouts||[],[]);
+  assert.deepEqual(saved.state.moneyLedger||[],ready.state.moneyLedger||[]);
+  assert.deepEqual(saved.state.interactionEvents[0].payload.rewardExcludedPokemonIds,['abra']);
+  assert.equal(saved.state.players.find(p=>p.id==='c').balance,2000);
+});
+
 test('Negated response has valid counter lineage when the reward root resumes',()=>{
   const first=resolve(rewardFixture({brick:true}),'brick','a').result;
   assert.equal(first.ok,true,first.error);
@@ -143,6 +172,7 @@ test('Negated response has valid counter lineage when the reward root resumes',(
 
 test('Teleport delays only its recipients, returns once without responses, and supports ordered undo',()=>{
   let g=rewardFixture();const e=g.state.interactionEvents[0],r=e.responses[0],c=g.state.tokenConsumptions[0];
+  require('./rival-infamy-fixture')(g);
   r.tokenName='Teleport';c.tokenDefinitionId='teleport';c.tokenName='Teleport';c.inventoryItem.tokenDefinitionId='teleport';c.inventoryItem.name='Teleport';
   g=resolve(g).result.game;assert.ok(g);
   assert.equal(g.state.interactionEvents[0].status,'open');assert.equal(g.state.delayedEffects.length,1);
@@ -151,8 +181,11 @@ test('Teleport delays only its recipients, returns once without responses, and s
   g=passAll(g);const root=require('../referee-resolution-command');
   const done=root.apply(g,{requestId:'root',activityId:'root',promptId:'event:root',playerId:'a',expectedVersion:g.version});assert.equal(done.ok,true,done.error);g=done.game;
   assert.deepEqual(g.state.lingeringStatuses[0].excludedRosterInstanceIds,['abra']);
+  assert.deepEqual(g.state.classStateByPlayerId.a.infamy.credited,['c']);
   g.state.gym=2;g.state.phaseState={'Kanto-G2':{currentPhase:'action'}};
   const patch={log:[]};require('../referee-teleport').settle(g,patch,'later');
+  assert.deepEqual(g.state.classStateByPlayerId.a.infamy.credited,['b']);
+  assert.equal(g.state.classStateByPlayerId.a.infamy.current,2);
   assert.equal(g.state.delayedEffects[0].status,'resolved');assert.deepEqual(g.state.lingeringStatuses[0].excludedRosterInstanceIds,['abra']);
   const returned=g.state.lingeringStatuses.find(s=>s.payload?.teleportPortion),effects=require('../token-control-effects');
   assert.ok(returned);assert.equal(returned.gym,2);assert.equal(returned.durationGyms,2);
@@ -167,6 +200,7 @@ test('Teleport delays only its recipients, returns once without responses, and s
   g=JSON.parse(JSON.stringify(g));const after=structuredClone(g);require('../referee-teleport').settle(g,{log:[]},'again');assert.deepEqual(g,after);
   const undo=require('../referee-resolution-undo'),decision=g.undoFoundation.decisions.at(-1);assert.equal(undo.reason(g,decision),'');undo.reverse(g,decision);
   assert.equal(g.state.delayedEffects[0].status,'pending');assert.deepEqual(g.state.lingeringStatuses[0].excludedRosterInstanceIds,['abra']);
+  assert.deepEqual(g.state.classStateByPlayerId.a.infamy.credited,['c']);
   assert.equal(g.state.lingeringStatuses.some(s=>s.payload?.teleportPortion),false);
 });
 
@@ -211,6 +245,26 @@ test('Delayed return rechecks Substitute and released targets without affecting 
   }
 });
 
+for(const pool of ['inactive','battle-box'])test('Teleport return skips a copy moved to Legacy, including compensation and undo '+pool,()=>{
+  const g=delayedReward();
+  g.state.gym=5;g.state.phaseState={'Kanto:G5':{currentPhase:'battle-results'}};
+  Object.assign(g.state.players.find(p=>p.id==='b'),{trainerClass:'Rich Kid',trainerClassInstanceId:'rich',balance:2000});
+  g.state.classStateByPlayerId={b:{className:'Rich Kid',instanceId:'rich'}};
+  Object.assign(g.state.pokemonRecords.find(p=>p.id==='abra'),{rosterType:'Legacy',legacyPool:pool});
+  const before=structuredClone(g.state);
+  require('../referee-teleport').settle(g,{log:[]},'return');
+  const saved=JSON.parse(JSON.stringify(g)),undo=require('../referee-resolution-undo');
+  assert.equal(saved.state.delayedEffects[0].result,'noEffect');
+  assert.equal(saved.state.players.find(p=>p.id==='b').balance,2000);
+  assert.deepEqual(saved.state.classCompensationPayouts||[],[]);
+  assert.deepEqual(saved.state.lingeringStatuses,before.lingeringStatuses);
+  const decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');
+  undo.reverse(saved,decision);
+  assert.deepEqual(saved.state.delayedEffects,before.delayedEffects);
+  assert.deepEqual(saved.state.pokemonRecords,before.pokemonRecords);
+});
+
 test('Fresh returned duration survives Series cleanup and Gym 9 delays bind to the actual next Series',()=>{
   const g=delayedReward(8),teleport=require('../referee-teleport'),effects=require('../token-control-effects');
   g.state.gym=9;g.state.phaseState={'Kanto:G9':{currentPhase:'battle-results'}};
@@ -236,4 +290,23 @@ test('Return delivery inserts only new status rows, preserves unrelated edits an
   assert.ok(client.lingeringStatuses.some(s=>s.id==='unrelated-edit'));
   const conflicting=structuredClone(initial);conflicting.lingeringStatuses.push({id:patch.statuses.find(c=>c.before===null).id,status:'active',name:'Conflicting status'});
   const before=structuredClone(conflicting);assert.equal(lifecycle.merge(conflicting,patch),false);assert.deepEqual(conflicting,before);
+});
+
+test('Delayed Restriction Order checks newly acquired Best Friend and preserves it through reload, patch and undo',()=>{
+ const g=delayedReward();g.state.gym=5;g.state.phaseState={'Kanto:G5':{currentPhase:'battle-results'}};Object.assign(g.state.players.find(p=>p.id==='b'),{trainerClass:'Veteran',trainerClassInstanceId:'v'});g.state.classStateByPlayerId={b:{className:'Veteran',instanceId:'v',bestFriendPokemonId:'abra'}};
+ const before=structuredClone(g.state),patch={log:[]};require('../referee-teleport').settle(g,patch,'return');const saved=JSON.parse(JSON.stringify(g));assert.equal(saved.state.delayedEffects[0].result,'noEffect');assert.equal(saved.state.lingeringStatuses.some(s=>s.payload?.teleportPortion),false);
+ const client=structuredClone(before);assert.equal(require('../referee-lifecycle').merge(client,patch),true);assert.deepEqual(client.delayedEffects,saved.state.delayedEffects);
+ const undo=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(undo.reason(saved,d),'');undo.reverse(saved,d);assert.deepEqual(saved.state.delayedEffects,before.delayedEffects);assert.deepEqual(saved.state.lingeringStatuses,before.lingeringStatuses);
+});
+for(const protect of [true,false])test('Restriction Order delayed Presence is private, durable, retry-safe and undoable '+protect,()=>{
+ let g=delayedReward();g.state.gym=5;g.state.phaseState={'Kanto:G5':{currentPhase:'battle-results'}};
+ Object.assign(g.state.players.find(p=>p.id==='b'),{siteUserId:'bob',trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});
+ g.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G5'}};
+ const original=structuredClone(g.state.lingeringStatuses);require('../referee-teleport').settle(g,{log:[]},'return');
+ const e=g.state.interactionEvents.find(e=>e.payload.presencePending);assert.ok(e);assert.equal(e.payload.responsesAllowed,false);assert.deepEqual(g.state.lingeringStatuses,original);assert.equal(g.state.classStateByPlayerId.b.presence,2);
+ const api=require('../class-presence-choice'),c={playerId:'b',activityId:e.id,requestId:'return-choice',expectedVersion:g.version,protect,pokemonIds:protect?['abra']:[]};
+ assert.equal(api.execute(g,'unauthorized',c).status,403);
+ const r=api.execute(JSON.parse(JSON.stringify(g)),'bob',c,'now');assert.ok(r.ok,r.error);assert.equal(api.execute(r.game,'bob',c).duplicate,true);
+ g=r.game;assert.equal(g.state.classStateByPlayerId.b.presence,protect?1:2);assert.equal(g.state.delayedEffects[0].status,'resolved');assert.equal(g.state.lingeringStatuses.some(s=>s.payload?.teleportPortion),!protect);assert.equal(g.state.interactionEvents.find(x=>x.id===e.id).status,'resolved');
+ const undo=require('../referee-resolution-undo'),d=g.undoFoundation.decisions.at(-1);assert.equal(undo.reason(g,d),'');undo.reverse(g,d);assert.equal(g.state.classStateByPlayerId.b.presence,2);assert.deepEqual(g.state.lingeringStatuses,original);assert.equal(g.state.delayedEffects[0].status,'awaitingReturnResolution');
 });

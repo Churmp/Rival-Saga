@@ -11,16 +11,17 @@ function legalityView(state, keys) {
     statuses: (state.lingeringStatuses || []).filter(s => s.type === 'ban' && keys.includes(key(s.targetPokemonName || s.speciesId || '')))
   };
 }
-function begin(game, session, now, eligible) {
+function begin(game, session, now, eligible, ballotName='Pandaemonium') {
   if (session.stage !== 'resolved' || session.consequences) throw Error('No unapplied ballot is ready.');
   const selected = session.result.selected.map(row => session.eligibleSpecies.find(p => p.speciesKey === row.speciesKey));
   if (selected.some(p => !p || !eligible.some(e => e.speciesKey === p.speciesKey))) throw Error('Ballot eligibility changed; correct the votes before applying them.');
-  const keys = [...new Set([...unbans.create(game.state, session.participants.map(p => p.playerId)).pool.map(p => p.speciesKey), ...selected.map(p => p.speciesKey)])];
+  const previousPool=ballotName==='Ban List'?[]:unbans.create(game.state, session.participants.map(p => p.playerId)).pool;
+  const keys = [...new Set([...previousPool.map(p=>p.speciesKey), ...selected.map(p => p.speciesKey)])];
   const before = structuredClone(legalityView(game.state, keys));
   const state = { ...game.state, globalPokemonRules: structuredClone(game.state.globalPokemonRules || {}), banlistHistory: [...(game.state.banlistHistory || [])] };
   for (const row of selected) {
     state.globalPokemonRules[row.speciesKey] = { ...(state.globalPokemonRules[row.speciesKey] || {}), name: row.name, speciesName: row.name, status: 'Banned', lastSeries: state.series, lastGym: state.gym, sourceEffectId: session.id };
-    state.banlistHistory.unshift({ id: `${session.id}:ban:${row.speciesKey}`, name: row.name, action: 'Banned', notes: 'Pandaemonium Ban ballot.', sourceEffectId: session.id, series: state.series, gym: state.gym, timestamp: now });
+    state.banlistHistory.unshift({ id: `${session.id}:ban:${row.speciesKey}`, name: row.name, action: 'Banned', notes: ballotName+' Ban ballot.', sourceEffectId: session.id, series: state.series, gym: state.gym, timestamp: now });
   }
   const choices = unbans.create(state, session.participants.map(p => p.playerId));
   return { state, session: { ...session, applicationId: session.id, consequences: { phase: 'unbans', choices, keys, before, after: structuredClone(legalityView(state, keys)), startedAt: now } } };

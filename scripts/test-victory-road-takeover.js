@@ -40,6 +40,22 @@ function respond(g,name){
 
 
 
+test('Contingency Protocol prevents only the Scientist Fusion transfer at Victory Road',()=>{
+ const g=passAll(production()),s=g.state,owner=s.players.find(p=>p.id==='b');
+ Object.assign(owner,{trainerClass:'Scientist',trainerClassInstanceId:'science'});
+ s.classStateByPlayerId={b:{className:'Scientist',instanceId:'science'}};
+ s.pokemonRecords.find(p=>p.id==='b0').fusionHistory={role:'host'};
+ s.pokemonRecords.push({id:'reserve',name:'Ditto',trainerId:'b',status:'Active',rosterType:'Active'});
+ const e=s.interactionEvents.find(e=>e.status==='open'),cmd=require('../referee-resolution-command');
+ const resolve=game=>cmd.apply(game,{activityId:e.id,promptId:'event:'+e.id,playerId:'a',requestId:'resolve',expectedVersion:game.version},'now');
+ const pending=resolve(g);assert.equal(pending.resolution?.result,'protocolChoice',pending.error);
+ const paid=require('../roster-commands').execute(pending.game,'bob',{command:'contingency-protocol',playerId:'b',activityId:e.id,fusionId:'b0',
+   choice:'release',pokemonId:'reserve',requestId:'sac',expectedVersion:pending.game.version},'now');
+ assert.ok(paid.ok,paid.error);
+ const done=resolve(paid.game);assert.ok(done.ok,done.error);
+ assert.equal(done.game.state.pokemonRecords.find(p=>p.id==='b0').trainerId,'b');
+ assert.equal(done.game.state.pokemonRecords.find(p=>p.id==='c0').trainerId,'a');
+});
 test('production transfers exact identities, preserves development/private sets, reload and undo',()=>{
  const g=production();g.state.pokemonRecords.find(p=>p.id==='b0').effectBuffs=[{id:'buff',type:'levelBonus',amount:2}];g.state.players.find(p=>p.id==='b').moveAccessGrants=[{id:'grant',pokemonRecordId:'b0',moves:['Surf'],duration:'permanent'}];g.state.teambuilder={buildsByPlayerId:{b:[{id:'build',series:'Kanto',gym:2,slots:[{pokemonRecordId:'b0',moves:['Secret Move']}]}]}};
  const before=structuredClone(g),done=resolve(g);
@@ -53,7 +69,7 @@ test('Teleport delays only its exact theft and returns without responses',()=>{
 });
 for(const type of ['substitute','victory-road-insurance-policy','victory-road-guardian-angel'])test(type+' preserves one target without canceling the other, with undo',()=>{
  const g=production();if(type==='substitute')require('../token-control-effects').resolveSubstitutePlacement(g.state,{targetPokemonId:'b0'},{series:'Kanto',gym:2,makeId:()=> 'sub'});else g.state.lingeringStatuses.push({id:'protect',type,status:'active',targetPlayerId:'b',series:'Kanto',gym:1,payload:{uses:{}}});
- const original=structuredClone(g.state.lingeringStatuses),done=resolve(g);assert.equal(done.state.pokemonRecords.find(p=>p.id==='b0').trainerId,'b');assert.equal(done.state.pokemonRecords.find(p=>p.id==='c0').trainerId,'a');require('../referee-resolution-undo').reverse(done,done.undoFoundation.decisions.at(-1));assert.deepEqual(done.state.lingeringStatuses,original);
+ const original=structuredClone(g.state.lingeringStatuses),staged=resolve(g),done=type==='substitute'?staged:require('./choose-defensive-resource')(staged);assert.equal(done.state.pokemonRecords.find(p=>p.id==='b0').trainerId,'b');assert.equal(done.state.pokemonRecords.find(p=>p.id==='c0').trainerId,'a');require('../referee-resolution-undo').reverse(done,done.undoFoundation.decisions.at(-1));assert.deepEqual(done.state.lingeringStatuses,original);
 });
 test('two different rivals, exact identity, self exclusion and shortfalls',()=>{
  const g=fixture();assert.equal(reward.choices(g.state,'a',[{pokemonId:'b0'},{pokemonId:'c0'}]).length,2);
@@ -82,4 +98,37 @@ test('Sticky Hold blocks theft without spending Insurance or Guardian',()=>{
 });
 test('later changes block undo and unauthorized snapshot ownership edits are rejected',()=>{
  const done=resolve(production()),decision=done.undoFoundation.decisions.at(-1);const forged=structuredClone(done.state);forged.pokemonRecords.find(p=>p.id==='b0').trainerId='b';assert.ok(require('../referee-save-guard').snapshotConflict(done,forged));done.state.pokemonRecords.find(p=>p.id==='b0').name='Kadabra';assert.ok(require('../referee-resolution-undo').reason(done,decision));
+});
+
+function richVictim(g){g.state.players.forEach(p=>p.balance=2000);Object.assign(g.state.players.find(p=>p.id==='b'),{trainerClass:'Rich Kid',trainerClassInstanceId:'rich-b'});g.state.classStateByPlayerId={b:{className:'Rich Kid',instanceId:'rich-b'}};return g;}
+test('Compensation follows successful theft, durable source undo and protection',()=>{const g=richVictim(production()),done=resolve(g);assert.equal(done.state.players.find(p=>p.id==='b').balance,3000);assert.equal(done.state.classCompensationPayouts.length,1);const saved=JSON.parse(JSON.stringify(done)),d=saved.undoFoundation.decisions.at(-1),u=require('../referee-resolution-undo');assert.equal(u.reason(saved,d),'');u.reverse(saved,d);assert.equal(saved.state.players.find(p=>p.id==='b').balance,2000);assert.equal(saved.state.classCompensationPayouts?.length||0,0);const blocked=resolve(respond(richVictim(production()),'Immunity'));assert.equal(blocked.state.players.find(p=>p.id==='b').balance,2000);});
+test('Compensation waits for the delayed theft and pays only at its successful return',()=>{let g=resolve(respond(richVictim(production()),'Teleport'));assert.equal(g.state.players.find(p=>p.id==='b').balance,2000);g.state.gym=3;g.state.phaseState['Kanto:G3']={currentPhase:'battle-results',flowState:'victoryRoad'};require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'return');g=resolve(g);assert.equal(g.state.players.find(p=>p.id==='b').balance,3000);assert.equal(g.state.classCompensationPayouts.length,1);});
+
+test('Insurance Fraud follows the original owner through an applied or protected takeover transfer',()=>{
+ for(const protectedOwner of [false,true]){
+   const g=production();
+   for(const p of g.state.players){p.balance=100;p.perks=['Insurance Fraud'];}
+   const ready=protectedOwner?respond(g,'Immunity'):g,done=resolve(ready);
+   const expected=protectedOwner?['c']:['b','c'];
+   const awards=(done.state.moneyLedger||[]).filter(r=>r.sourceType==='insurance-fraud');
+   assert.deepEqual(awards.map(r=>r.playerId).sort(),expected);
+   for(const p of done.state.players)assert.equal(p.balance,expected.includes(p.id)?3100:100);
+   const saved=JSON.parse(JSON.stringify(done)),d=saved.undoFoundation.decisions.at(-1),undo=require('../referee-resolution-undo');
+   assert.equal(undo.reason(saved,d),'');undo.reverse(saved,d);
+   assert.ok(saved.state.players.every(p=>p.balance===100));assert.ok(!(saved.state.moneyLedger||[]).some(r=>r.sourceType==='insurance-fraud'));
+ }
+});
+
+for(const delayed of [false,true])for(const protect of [false,true])test('Presence takeover owner choice protects exact target, preserves other transfer, retries and undoes '+delayed+' '+protect,()=>{
+ let g=production();if(delayed){g=resolve(respond(g,'Teleport'));g.state.gym=3;g.state.phaseState['Kanto:G3']={currentPhase:'battle-results',flowState:'victoryRoad'};require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'return');}
+ Object.assign(g.state.players.find(p=>p.id==='b'),{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});g.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G'+g.state.gym}};
+ const before=structuredClone(g),staged=resolve(g),event=staged.state.interactionEvents.find(e=>e.status==='open');assert.deepEqual(g,before);assert.ok(event.payload.presencePending);assert.equal(staged.state.pokemonRecords.find(p=>p.id==='c0').trainerId,delayed?'a':'c');assert.equal(staged.state.classStateByPlayerId.b.presence,2);if(delayed)assert.equal(event.payload.responsesAllowed,false);
+ const api=require('../class-presence-choice'),body={playerId:'b',activityId:event.id,protect,pokemonIds:protect?['b0']:[],requestId:'presence',expectedVersion:staged.version};assert.equal(api.execute(staged,'host',body).status,403);const r=api.execute(JSON.parse(JSON.stringify(staged)),'bob',body,'chosen');assert.equal(r.ok,true,r.error);assert.equal(r.game.state.classStateByPlayerId.b.presence,protect?1:2);assert.equal(api.execute(r.game,'bob',body).duplicate,true);assert.equal(r.game.state.pokemonRecords.find(p=>p.id==='b0').trainerId,protect?'b':'a');assert.equal(r.game.state.pokemonRecords.find(p=>p.id==='c0').trainerId,'a');
+ 
+ const undo=require('../referee-resolution-undo'),d=r.game.undoFoundation.decisions.at(-1);assert.equal(undo.reason(r.game,d),'');undo.reverse(r.game,d);assert.equal(r.game.state.classStateByPlayerId.b.presence,2);assert.deepEqual(r.game.state.pokemonRecords,staged.state.pokemonRecords);
+});
+test('Presence takeover waits for both owners before spending or transferring',()=>{
+ const g=production();g.state.classStateByPlayerId={};for(const id of ['b','c']){Object.assign(g.state.players.find(p=>p.id===id),{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace-'+id});g.state.classStateByPlayerId[id]={className:'Ace Trainer',instanceId:'ace-'+id,presence:2,presenceGymKey:'Kanto:G2'};}
+ const staged=resolve(g),event=staged.state.interactionEvents.find(e=>e.status==='open'),api=require('../class-presence-choice');let r=api.execute(staged,'bob',{playerId:'b',activityId:event.id,protect:true,pokemonIds:['b0'],requestId:'b-choice',expectedVersion:staged.version});assert.equal(r.ok,true,r.error);assert.equal(r.game.state.interactionEvents.find(e=>e.id===event.id).payload.presencePending.playerId,'c');assert.equal(r.game.state.classStateByPlayerId.b.presence,2);assert.equal(r.game.state.pokemonRecords.find(p=>p.id==='c0').trainerId,'c');
+ r=api.execute(JSON.parse(JSON.stringify(r.game)),'charlie',{playerId:'c',activityId:event.id,protect:false,pokemonIds:[],requestId:'c-choice',expectedVersion:r.game.version});assert.equal(r.ok,true,r.error);assert.equal(r.game.state.classStateByPlayerId.b.presence,1);assert.equal(r.game.state.classStateByPlayerId.c.presence,2);assert.equal(r.game.state.pokemonRecords.find(p=>p.id==='b0').trainerId,'b');assert.equal(r.game.state.pokemonRecords.find(p=>p.id==='c0').trainerId,'a');
 });

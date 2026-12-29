@@ -4,6 +4,14 @@ const authority=require('./room-authority');
 const planner=require('./format-replacement-plan');
 const select=(rows,ids)=>(rows||[]).filter(r=>ids.includes(r.id));
 const sameRows=(left,right)=>equal([...left].sort((a,b)=>a.id.localeCompare(b.id)),[...right].sort((a,b)=>a.id.localeCompare(b.id)));
+function pendingEvent({id,playerId,coveredSeries:series,coveredGym:gym,additionalOf},now){
+  const pending={id,sourceType:'format-replacement',actorPlayerId:playerId,series,gym,status:'open',
+    title:additionalOf?'Additional Format reward':'Replace the Format reward',message:additionalOf?'Collect the additional Improved Screech reward before locking teams.':'The original team restriction is no longer possible. Resolve the replacement before locking teams.',
+    createdAt:now,requiredPlayerIds:[playerId],responses:[],
+    payload:{serverRefereeOwned:true,responsesAllowed:false,formatReplacementId:id,requiredChoice:true,requiredChoiceText:'Resolve the replacement Format reward.'}};
+  require('./interaction-situation-lifecycle').syncActivity(pending,{status:'awaitingRequiredChoice',actingPlayerId:playerId},{now});
+  return pending;
+}
 function execute(game,userId,c,now){
   const fail=(reason,status=409)=>({ok:false,status,reason});
   if(!userId)return fail('Sign in to resolve a Format replacement.',401);
@@ -57,11 +65,7 @@ function execute(game,userId,c,now){
       }
       record={id,sourceRollId:roll.id,playerId:roll.playerId,placement:plan.placement,coveredSeries:plan.coveredSeries,coveredGym:plan.coveredGym,
         status:'awaitingReplacement',weightedCandidates:plan.weightedCandidates,createdAt:now,patch};
-      const pending={id,sourceType:'format-replacement',actorPlayerId:roll.playerId,series:state.series,gym:Number(state.gym),status:'open',
-        title:'Replace the Format reward',message:'The original team restriction is no longer possible. Resolve the replacement before locking teams.',
-        createdAt:now,requiredPlayerIds:[roll.playerId],responses:[],
-        payload:{serverRefereeOwned:true,responsesAllowed:false,formatReplacementId:id,requiredChoice:true,requiredChoiceText:'Resolve the replacement Format reward.'}};
-      require('./interaction-situation-lifecycle').syncActivity(pending,{status:'awaitingRequiredChoice',actingPlayerId:roll.playerId},{now});
+      const pending=pendingEvent(record,now);
       for(const field of ['interactionEvents','activity']){
         patch[field].ids=[...patch[field].ids,id];patch[field].after=[...patch[field].after,structuredClone(pending)];
         if(field==='activity')nextActivity=[...(nextActivity||[]),structuredClone(pending)];
@@ -84,6 +88,7 @@ function view(game,userId){
   const replacements=(game.formatReplacementLedger?.records||[]).filter(r=>r.status!=='undone').map(r=>({
     id:r.id,sourceRollId:r.sourceRollId,playerId:r.playerId,status:r.status,
     coveredSeries:r.coveredSeries,coveredGym:r.coveredGym,
+    additionalNames:(r.additionalFormats||[]).map(id=>require('./victory-road-runtime').gateById('format').slices.find(s=>s.id===id)?.name),
     sliceId:r.acceptedSliceId||r.draws?.at(-1)?.result||'',
     resultName:require('./victory-road-runtime').gateById('format').slices.find(s=>s.id===(r.acceptedSliceId||r.draws?.at(-1)?.result))?.name||'Format reward',
     resultDescription:(require('./victory-road-runtime').gateById('format').slices.find(s=>s.id===(r.acceptedSliceId||r.draws?.at(-1)?.result))?.description||'').replace(/next Gym/g,'current Gym'),
@@ -101,4 +106,4 @@ function view(game,userId){
   }
   return replacements;
 }
-module.exports={execute,view};
+module.exports={execute,view,pendingEvent};

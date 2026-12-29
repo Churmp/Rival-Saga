@@ -38,6 +38,12 @@
     return "";
   }
 
+  function restorationPrice(value) {
+    const tier = consolidatedTier(value);
+    const cost = { safari: 1000, poke: 2000, great: 3000, ultra: 4000, master: 5000 }[tier] || 0;
+    return {tier,cost};
+  }
+
   function tierLabel(value) {
     return TIER_LABELS[consolidatedTier(value)] || "";
   }
@@ -70,6 +76,11 @@
     return Math.round(Math.max(0, Number(listedPrice) || 0) * (vip ? 1 : 0.75));
   }
 
+  function resaleEligible(item) {
+    return !!(item?.id && item.tokenRuntimeState?.copySource!=='paint' && !item.finalSale && !item.clearance && !item.reserved && !item.equipped &&
+      !item.consumed && item.status !== 'unavailable' && !(item.rental && item.sourceType === 'gym-modifier'));
+  }
+
   function tokenCounterPrice(listedPrice) {
     const listed = Math.max(0, Number(listedPrice) || 0);
     const discount = Math.min(Math.round(listed * 0.25), 3000);
@@ -87,8 +98,8 @@
   return Object.freeze({
     CONSOLIDATED_TIERS, TIER_LABELS, TICKET_TIERS, SLOT_MACHINE_RESULTS,
     GRAVEYARD_VALUES, SILPH_COSTS, DRAGON_DEN_COSTS,
-    consolidatedTier, tierLabel, resultForRng, normalDepartmentPrice,
-    clearancePrice, tokenCounterPrice, salePrice, curseRolls,
+    consolidatedTier, tierLabel, restorationPrice, resultForRng, normalDepartmentPrice,
+    clearancePrice, tokenCounterPrice, salePrice, resaleEligible, curseRolls,
     silphTotalCost: (tiers) => summedTierCost(tiers, SILPH_COSTS)
   });
 });

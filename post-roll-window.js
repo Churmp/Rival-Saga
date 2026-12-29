@@ -4,6 +4,9 @@
 // returned game with their normal version/receipt/undo machinery. Not a route.
 const equal=require('node:util').isDeepStrictEqual;
 const adapters={route:require('./post-roll-route'),rebrand:require('./post-roll-rebrand'),'victory-road':require('./post-roll-victory-road'),'format-replacement':require('./post-roll-format-replacement')};
+adapters['battle-draft']=require('./post-roll-battle-draft');
+adapters['momentum-wheel']=require('./post-roll-momentum');
+adapters['double-grave']=require('./class-double-grave-wheel');
 function fork(game){return {...game,postRollWindows:(game.postRollWindows||[]).map(row=>({...row,resolvedEffects:[...row.resolvedEffects]}))};}
 function source(game,ref,options){
  const adapter=adapters[ref?.kind];

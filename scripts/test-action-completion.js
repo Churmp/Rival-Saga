@@ -57,6 +57,13 @@ test("completion expires visit credit once and survives a lost-response retry", 
   assert.equal(retry.status, 200);
   assert.equal(retry.body.duplicate, true);
   assert.deepEqual(JSON.parse(fs.readFileSync(file)), saved);
+  delete saved.state.actionPhaseState.selections["Kanto-G1"].destinationCommit;
+  saved.version++;
+  fs.writeFileSync(file, JSON.stringify(saved));
+  const retryAfterRelease = await finish("retry", 7);
+  assert.equal(retryAfterRelease.status, 200, JSON.stringify(retryAfterRelease.body));
+  assert.equal(retryAfterRelease.body.duplicate, true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), saved);
 });
 
 test("stale first completion cannot mutate the visit", async () => {

@@ -10,6 +10,23 @@ function game() {
     log:[{id:"old-log",undoData:{previousTeambuilder:{buildsByPlayerId:{b:[{id:"old",notes:"HISTORY_PRIVATE"}]}}}}]
   }};
 }
+test("new phase undo frames preserve private Sabotage windows and reject forged targets", () => {
+  const source = game();
+  const revision = {id:"repair", affectedPlayerId:"b", status:"confirmed", affectedPokemonRecordId:"PRIVATE",
+    scopeBaseline:{unrelatedSlots:[{snapshot:{moves:["PRIVATE"]}}]}};
+  source.state.phaseState = {gym:{battlePhase:{revisionWindows:[revision]}}};
+  const incoming = snapshots.project(source.state,source,"alice");
+  const frame = () => ({phaseState:structuredClone(incoming.phaseState)});
+  const undoData = {actionType:"undoPhaseAdvance", previousState:frame(), newState:frame()};
+  incoming.log.unshift({id:"advance", type:"gameflow-advance", undoData});
+  const restored = snapshots.restore(source,incoming,"alice");
+  assert.ok(restored.ok);
+  for (const key of ["previousState","newState"])
+    assert.deepEqual(restored.state.log[0].undoData[key].phaseState,source.state.phaseState);
+  assert.doesNotMatch(JSON.stringify(snapshots.project(restored.state,source,"host")), /PRIVATE/);
+  undoData.previousState.phaseState.gym.battlePhase.revisionWindows[0].affectedPokemonRecordId = "forged";
+  assert.equal(snapshots.restore(source,incoming,"alice").ok,false);
+});
 test("legacy delivery filters canonical and nested draft collections without a host bypass", () => {
   const source = game();
   source.state.log[0].undoData.teambuilderFields=[{key:"buildsByPlayerId",previousExists:true,previous:structuredClone(source.state.teambuilder.buildsByPlayerId),appliedExists:true,applied:structuredClone(source.state.teambuilder.buildsByPlayerId)}];

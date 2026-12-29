@@ -58,6 +58,7 @@
         userId,
         displayName: text(member.displayName || member.name, userId),
         testAccount: member.testAccount === true,
+        ...(member.roomMode === "spectator" || member.roomMode === "player" ? { roomMode: member.roomMode } : {}),
         role: text(member.role, "player")
       };
     }).filter(Boolean);

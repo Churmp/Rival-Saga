@@ -5,6 +5,18 @@ const {startTemporaryServer,stopTemporaryServer}=require("./token-controller-tes
 const now="2026-09-29T12:00:00Z";
 function fixture(){return {id:"team-test",version:1,members:[{userId:"host",role:"owner"}],state:{interactionEvents:[],transactions:[],log:[],lingeringStatuses:[],series:"Kanto",gym:1,players:[{id:"a",siteUserId:"alice",badgePoints:0}],pokemonRecords:[{id:"one",trainerId:"a",name:"Gible"}],phaseState:{"Kanto:G1":{currentPhase:"battle",battlePhase:{substep:"teamPreparation"}}},teambuilder:{activeBuildByPlayerId:{a:"draft"},buildsByPlayerId:{a:[{id:"draft",playerId:"a",series:"Kanto",gym:1,slots:[{pokemonRecordId:"one",moves:["Tackle"],ability:"Sand Veil",level:999,evs:{hp:999,atk:999,def:999},ivs:{atk:999},setSnapshot:{ability:"FORGED"},effectiveTierCap:"Master Elite"}]}]}}}};}
 const cmd=()=>({command:"submit-team",playerId:"a",buildId:"draft",gymId:"Kanto:G1",requestId:"submit",expectedVersion:1});
+test("host can lock a generated opponent team only during control",()=>{
+ const game=fixture(), request=cmd();
+ game.members.push({userId:"alice",testAccount:true});
+ assert.equal(commands.execute(game,"host",request,now).ok,false);
+ game.trainerControl={hostId:"host",playerId:"a",assignedId:"alice",id:"control"};
+ const result=commands.execute(game,"host",request,now);
+ assert.ok(result.ok,result.error);
+ assert.equal(result.game.state.battleTeams["Kanto:G1"].a.locked,true);
+ assert.equal(commands.execute(result.game,"host",request,now).duplicate,true);
+ delete result.game.trainerControl;
+ assert.equal(commands.execute(result.game,"host",request,now).ok,false);
+});
 test("server creates bounded private sets atomically and retries reauthorize",()=>{
  const game=fixture(),before=structuredClone(game),request=cmd();const result=commands.execute(game,"alice",request,now);
  assert.equal(result.ok,true,result.error);assert.deepEqual(game,before);

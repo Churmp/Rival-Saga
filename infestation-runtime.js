@@ -1,9 +1,11 @@
-"use strict";
-
-// Server-side rules core. Callers own authenticated commands, RNG receipts,
-// Route opportunity settlement and grouped undo; never accept browser outcomes.
-const { createHash } = require("node:crypto");
-const effects = require("./token-control-effects.js");
+(function(root,factory){
+  if(typeof module==='object' && module.exports){
+    module.exports=factory(require('./token-control-effects'),require('./rival-infamy-gain'),require('./insurance-fraud'),require('./cash-income'));
+  }else{
+    root.SagaInfestation=factory(root.rivalSagaControlTokenEffects,root.SagaRivalInfamyGain,root.SagaInsuranceFraud,root.SagaCashIncome);
+  }
+})(globalThis,function(effects,infamy,insurance,cash){
+'use strict';
 const assert = (value, message) => { if (!value) throw new Error(message); };
 function player(state, id) {
   const matches = (state.players || []).filter(row => row.id === id);
@@ -20,7 +22,10 @@ function establish(state, input, now, options = {}) {
   player(state, input.actorPlayerId); player(state, input.targetPlayerId);
   assert(input.sourceEffectId && (input.actorPlayerId !== input.targetPlayerId || options.allowRedirectedSelf === true),
     "Infestation requires another Trainer and an exact source activation.");
-  const id = `referee-status:infestation:${input.sourceEffectId}`;
+  // Keep the original identity for single-target declarations and existing saves.
+  const id = options.paired
+    ? `referee-status:infestation-pair:${encodeURIComponent(input.sourceEffectId)}:${encodeURIComponent(input.targetPlayerId)}`
+    : `referee-status:infestation:${input.sourceEffectId}`;
   const existing = (state.lingeringStatuses || []).filter(row => row.id === id);
   assert(existing.length <= 1, "Duplicate Infestation identity.");
   if (existing.length) {
@@ -38,19 +43,19 @@ function establish(state, input, now, options = {}) {
 }
 function fraction(seed, domain) {
   assert(typeof seed === "string" && seed.length > 0, "A saved server roll seed is required.");
-  return createHash("sha256").update(`${domain}:${seed}`).digest().readUIntBE(0, 6) / 281474976710656;
+  return require("node:crypto").createHash("sha256").update(`${domain}:${seed}`).digest().readUIntBE(0, 6) / 281474976710656;
 }
-function draw(state, playerId, residents, seed) {
+function draw(state, playerId, residents, seed, random) {
   player(state, playerId);
   const hazards = active(state, playerId);
   const pool = [...residents.map(row => ({ kind: "resident", id: row.residentId, weight: row.encounterWeight ?? 1 })),
     ...hazards.map(row => ({ kind: "infestation", id: row.id, weight: 1 }))];
   assert(pool.length && pool.every(row => row.id && Number.isFinite(row.weight) && row.weight > 0), "Invalid encounter pool.");
   const total = pool.reduce((sum, row) => sum + row.weight, 0);
-  let value = fraction(seed, "infestation-pool") * total;
+  let value = (random ? random() : fraction(seed, "infestation-pool")) * total;
   const selected = pool.find(row => (value -= row.weight) < 0) || pool.at(-1);
   return { ...selected, category: selected.kind === "infestation"
-    ? ["money", "item", "token"][Math.floor(fraction(seed, "infestation-theft") * 3)] : null };
+    ? ["money", "item", "token"][Math.floor((random ? random() : fraction(seed, "infestation-theft")) * 3)] : null };
 }
 function trigger(state, input, now) {
   assert(["money", "item", "token"].includes(input.category) && input.resultId,
@@ -66,7 +71,7 @@ function trigger(state, input, now) {
     return status.trigger;
   }
   assert(status.status === "active", "Infestation is no longer active.");
-  const witnessBlocked=!!effects.witnessProtectionReason(state,status.actorPlayerId,status.targetPlayerId);
+  const witnessBlocked=!!effects.opposingPlayerEffectReason(state,status.actorPlayerId,status.targetPlayerId);
   const blocked = witnessBlocked || effects.playerHasActiveSafeguard(state, status.targetPlayerId,
     { money: "moneySteal", item: "itemSteal", token: "tokenSteal" }[input.category],
     { series: state.series, gym: state.gym, phase: state.currentPhase, seriesOrder: state.seriesOrder });
@@ -74,6 +79,12 @@ function trigger(state, input, now) {
   status.trigger = { resultId: input.resultId, category: input.category, encounterLost: true,
     rerollAllowed: false, status: blocked ? "blocked" : "pending", triggeredAt: now,
     decisionPlayerId: status.actorPlayerId, safeguardBlocked: blocked&&!witnessBlocked, witnessBlocked };
+  // Losing the encounter is the first harm, even when theft is blocked or empty.
+  infamy.gain(state,state,status.actorPlayerId,[status.targetPlayerId]);
+  const [payment]=insurance.award(state,state,{
+    id:status.sourceEffectId,actorPlayerId:status.actorPlayerId,phase:state.currentPhase
+  },[status.targetPlayerId],now);
+  if(payment)status.trigger.insurancePaymentId=payment.id;
   return status.trigger;
 }
 
@@ -107,7 +118,7 @@ function settle(state, input, now) {
     Object.assign(result, { status: "resolved", amount: 0, settledAt: now });
     return result;
   }
-  const witnessBlocked=!!effects.witnessProtectionReason(state,source.id,target.id);
+  const witnessBlocked=!!effects.opposingPlayerEffectReason(state,source.id,target.id);
   const blocked = witnessBlocked || effects.playerHasActiveSafeguard(state, target.id,
     { money: "moneySteal", item: "itemSteal", token: "tokenSteal" }[result.category],
     { series: state.series, gym: state.gym, phase: state.currentPhase, seriesOrder: state.seriesOrder });
@@ -123,10 +134,11 @@ function settle(state, input, now) {
     assert(Number.isSafeInteger(to + amount) && Number.isSafeInteger(from - amount), "Invalid recipient balance.");
     const ledgerId = `infestation:${status.id}:${result.resultId}`;
     assert(!(state.moneyLedger || []).some(row => row.infestationPaymentId === ledgerId), "Infestation payment already exists without its receipt.");
-    target.balance = from - amount; source.balance = to + amount;
-    if (amount) for (const [owner, delta, before] of [[target, -amount, from], [source, amount, to]]) {
+    const income=cash.quote(state,source.id,amount);
+    target.balance = from - amount; source.balance = to + income.amount;
+    if (amount) for (const [owner, delta, before] of [[target, -amount, from], [source, income.amount, to]]) {
       (state.moneyLedger ||= []).push({ id: `${ledgerId}:${owner.id}`, infestationPaymentId: ledgerId,
-        playerId: owner.id, amount: delta, balanceBefore: before, balanceAfter: owner.balance,
+        ...(owner.id===source.id?income:{}),playerId: owner.id, amount: delta, balanceBefore: before, balanceAfter: owner.balance,
         direction: delta < 0 ? "spend" : "gain", sourceType: "infestation", sourceLabel: "Infestation theft",
         linkedEventId: status.sourceEffectId, series: state.series, gym: state.gym, timestamp: now });
     }
@@ -150,5 +162,26 @@ function settle(state, input, now) {
   return result;
 }
 
-module.exports = { active, establish, draw, trigger, eligibleResources, settle };
-
+function settleHazard(state, selection, playerId, resultId, now) {
+  trigger(state, { statusId: selection.id, playerId, resultId, category: selection.category }, now);
+  const status = state.lingeringStatuses.find(row => row.id === selection.id);
+  if (selection.category === "money" || status.actorPlayerId === status.targetPlayerId
+    || !eligibleResources(state, status.targetPlayerId, selection.category).length) {
+    settle(state, { statusId: status.id, resultId, playerId: status.actorPlayerId }, now);
+  }
+  if (status.trigger.status === "pending") {
+    const id = `infestation-choice:${status.id}`;
+    const activity = { id, sourceType: "infestation-choice", actorPlayerId: status.actorPlayerId,
+      targetPlayerId: status.targetPlayerId, status: "open", title: "Choose the stolen resource",
+      series: state.series, gym: state.gym, phase: "action", createdAt: now, updatedAt: now,
+      eligiblePlayerIds: [], responses: [], transactions: [], promptPriority: {}, promptResolutions: {}, payload: { requiredChoice: true, responsesAllowed: false,
+        sourceStatusId: status.id, resultId, category: selection.category,
+        requiredChoiceText: "Choose one resource to steal." },
+      situation: { status: "awaitingRequiredChoice", actingPlayerId: status.actorPlayerId,
+        mutationState: "notStarted", requiredAction: "Choose one resource to steal." } };
+    (state.interactionEvents ||= []).unshift(activity);
+    (state.liveTable ||= {}).currentPendingEventId = id;
+  }
+}
+return {active,establish,draw,trigger,eligibleResources,settle,settleHazard};
+});

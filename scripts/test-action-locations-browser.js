@@ -18,6 +18,7 @@ let server;
 let browserProcess;
 let browserProfile;
 let cdp;
+let agendaDebugEndpoint;
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -139,8 +140,8 @@ class CdpClient {
   }
 }
 
-async function evaluate(expression, timeoutMs = 30000) {
-  const result = await cdp.send("Runtime.evaluate", {
+async function evaluate(expression, timeoutMs = 30000, client = cdp) {
+  const result = await client.send("Runtime.evaluate", {
     expression,
     awaitPromise: true,
     returnByValue: true
@@ -202,8 +203,32 @@ async function openRouteGame(marker) {
   const payload = await created.json();
   if (!created.ok) throw new Error(`Could not create V2 Route test game: ${created.status}`);
   const initialFixture = routeFixture(marker);
+  if (marker==='ADAPTIVE-LOADOUT') {
+    // Seed the owned roster before first save. A browser snapshot cannot
+    // replace the room's Trainers and Pokémon after the game has loaded.
+    initialFixture.players=initialFixture.players.filter(p=>p.id==='gold');
+    initialFixture.players[0].pokemonIds=['adaptive-mon'];
+    initialFixture.pokemonRecords=[{id:'adaptive-mon',trainerId:'gold',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}];
+    initialFixture.lingeringStatuses=[];
+    initialFixture.globalPokemonRules={};
+    initialFixture.battleTeams={};
+  }
+  if (marker==='AGENDA-ROOM') {
+    for (const id of ['blue','green']) initialFixture.players.push({...structuredClone(initialFixture.players[1]),
+      id,name:id,inventory:[],pokemonIds:[],siteUserId:''});
+    initialFixture.testingTools={freeMode:false,ignoreTurnOrder:false};
+  }
+  if(marker==='TEMP-TRANSFERS'){
+    const owner=initialFixture.players.find(p=>p.id==='red');
+    owner.inventory.push({id:'repo-test',catalogId:'class-change',name:'Class Change',type:'TOKEN',cooldownUntilGym:7,uses:2});
+  }
   initialFixture.perkSystem = {};
   await saveGame(server.baseUrl, gameId, initialFixture, Number(payload.game?.version || 0));
+  if(marker==='TEMP-TRANSFERS'){
+    const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),game=store.read(file);
+    game.state.players.find(p=>p.id==='red').perks=['Insurance Fraud'];
+    store.write(file,game);
+  }
   await flushAndQuietCurrentPage();
   await cdp.send('Storage.clearDataForOrigin',{origin:server.baseUrl,storageTypes:'local_storage'});
   await cdp.send("Network.clearBrowserCookies");
@@ -276,6 +301,7 @@ before(async () => {
     "about:blank"
   ], { stdio: ["ignore", "ignore", "ignore"], detached: process.platform !== "win32" });
   await waitForJson(`http://127.0.0.1:${debuggingPort}/json/version`);
+  agendaDebugEndpoint='http://127.0.0.1:'+debuggingPort;
   const targets = await waitForJson(`http://127.0.0.1:${debuggingPort}/json/list`);
   const page = targets.find((target) => target.type === "page");
   cdp = new CdpClient(page.webSocketDebuggerUrl);
@@ -335,6 +361,870 @@ const runtimeErrors = [];
 beforeEach(() => { runtimeErrors.length = 0; });
 afterEach(() => { assert.deepEqual(runtimeErrors, [], 'Scenario must not produce browser errors'); });
 
+test('Abilities sheet · private statuses, grouping, keyboard, filters and narrow layout',async()=>{
+  const marker='ABILITIES-EM',gameId=await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const game=store.read(file),s=game.state,p=s.players.find(p=>p.id==='gold');
+  Object.assign(p,{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace-id'});
+  (s.classStateByPlayerId||={}).gold={className:'Ace Trainer',instanceId:'ace-id',presenceGymKey:s.series+':G'+s.gym,presence:2,presencePreviousWins:4};
+  p.inventory=['quick-ball-token','quick-ball-token','extra-encounter-token'].map((canonicalId,i)=>({
+    id:'private-copy-'+i,canonicalId,name:i===2?'Extra Encounter Token':'Quick Ball Token',type:'TOKEN'}));
+  p.inventory.push({id:'retired-copy',name:'After You',type:'TOKEN'},{id:'alias-copy',name:'Follow Me',canonicalId:'follow-me',type:'TOKEN'});
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate(`document.querySelector('[data-game-ribbon="sheet"]').click()`);
+  await waitUntil(`document.querySelector('#sheet-tab-collection').getBoundingClientRect().width>0`);
+  await evaluate(`document.querySelector('#sheet-tab-collection').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
+  const content=()=>evaluate(`document.querySelector('#sheetAbilities').innerText`);
+  const initial=await content();
+  assert.match(initial,/2 Presence/);assert.match(initial,/Elite Conditioning/);
+  assert.equal((initial.match(/Quick Ball/g)||[]).length,1);
+  assert.match(initial,/×2/);assert.doesNotMatch(initial,/private-copy|ace-id/);
+  assert.match(initial,/Snatch/);assert.doesNotMatch(initial,/After You|Follow Me/);
+  assert.ok(initial.indexOf('Quick Ball')<initial.indexOf('Extra Encounter Token'));
+  assert.equal(await evaluate('document.activeElement.id'),'sheet-tab-abilities');
+  assert.equal(await evaluate('document.getElementById("sheetCollection").offsetWidth'),0);
+  async function screenshot(size){
+    if(!process.env.ABILITY_SCREEN)return;
+    const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(path.join(os.tmpdir(),'em5-'+size+'.png'),Buffer.from(shot.data,'base64'));
+  }
+  await screenshot('desktop');
+  await evaluate(`document.querySelector('[data-filter=passive]').click()`);
+  assert.doesNotMatch(await content(),/Quick Ball|Untouchable/);
+  await evaluate(`document.querySelector('[data-filter=action]').click()`);
+  assert.match(await content(),/Clear filters/);
+  await evaluate(`document.querySelector('[data-clear-abilities]').click()`);
+  try{
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+    await evaluate(`document.querySelector('.sheet-pages').scrollIntoView({block:'start'})`);
+    await screenshot('mobile');
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('#sheetAbilities,.sheet-ability')).every(el=>el.scrollWidth<=el.clientWidth+1)`));
+  }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+  await evaluate(`document.querySelector('#sheet-tab-collection').click()`);
+  assert.equal(await evaluate('document.querySelector("#sheetAbilities").hidden'),true);
+  await evaluate(`document.querySelector('#sheet-tab-abilities').click()`);
+  assert.match(await content(),/Untouchable/);
+  await evaluate(`document.querySelector('#sheet-tab-collection').click()`);
+});
+
+function manualFormSelector(ability,phase){
+  const root={shop:'#shopView',action:'#actionPhaseView',battle:'#teambuilderView'}[phase];
+  return root+' '+({workshop:'[data-ruin-workshop=Red]','fusion-lab':'[data-scientist-lab]',
+    loan:'[data-loan-form]','secret-rental':'[data-rental-form]',
+    'old-friends':'[data-old-friends]','war-stories':'[data-war-stories-form]','shared-technique':'[data-technique-owner=ninja]',
+    seasonal:'[data-seasonal=ninja]','stance-swap':'[data-stance-swap]'})[ability];
+}
+async function reviewManualForm({ability,phase,sheet,agenda,click,key,scenario}){
+  const workshop=ability==='workshop';
+  const selector=manualFormSelector(ability,phase);
+  const live='#liveRefereePanel [data-review-ability="'+key+'"]';
+  for(const from of [sheet,agenda,live]){
+    if(from===agenda){
+      await evaluate('Object.assign(currentPrivateGameplayView(),{classPickerVersion:backendSync.version-1,classLoanOptions:[],secretRentalOptions:[],scientistLab:[],ruinWorkshop:[],seasonalOptions:[],stanceOptions:[],oldFriendsOptions:[],warStoriesOptions:[],sharedTechniqueOptions:[]})');
+      await click('#phaseAgendaToggle');
+    }
+    if(from===live)await click('#liveRefereeLauncher');
+    await waitUntil(`!!document.querySelector('${from}')?.offsetWidth`,3500).catch(async error=>{
+      throw Error(error.message+' '+await evaluate(`(()=>{const p=getCurrentLivePrompt();return JSON.stringify([p.type,p.phase,p.currentPriorityPlayerId,p.pendingEvent?.title,
+        liveRefereeControlledPlayerId(p),p.responsesAllowed,p.turn?.resolving,currentPrivateGameplayView()?.effectStatus?.byPlayer,
+        document.querySelector('#phaseAgendaPanel')?.innerText?.slice(0,250)]);})()`));
+    });
+    await click(from);
+    await waitUntil(`document.querySelector('${selector}')?.closest('details')?.open && document.querySelector('${selector}').offsetWidth>0`,3500).catch(async error=>{
+      throw Error(from+' '+error.message+' '+await evaluate(`JSON.stringify([state.activePage,state.activeView,document.querySelector('${selector}')?.closest('details')?.open,currentPrivateGameplayView()?.classPickerVersion,backendSync.version])`));
+    });
+    if(ability==='fusion-lab')assert.ok(await evaluate(`document.querySelector('${selector} button[type=submit]').disabled`));
+    if(phase==='battle')await evaluate('renderTeambuilder(activePlayer())');
+    if(phase==='action')await evaluate('renderV2RouteActionPhase()');
+    assert.equal(await evaluate(`document.activeElement===document.querySelector('${selector}').closest('details').querySelector('summary')`),true);
+    await waitUntil('document.activeElement.getBoundingClientRect().top>=document.getElementById("gameClientHeader").getBoundingClientRect().bottom',2000).catch(async error=>{
+      throw Error(from+' '+error.message+' '+await evaluate(`JSON.stringify([document.activeElement.tagName,
+        document.activeElement.getBoundingClientRect().top,document.getElementById('gameClientHeader').getBoundingClientRect().bottom,
+        document.querySelector('${selector}')?.closest('details')?.open,window.scrollY])`));
+    });
+    if(from===sheet && process.env.ABILITY_SCREEN){
+      await delay(180);
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(os.tmpdir(),ability+'-'+phase+'-review.png'),Buffer.from(shot.data,'base64'));
+    }
+    if(from!==live)await click('[data-game-ribbon="sheet"]');
+  }
+  if(ability==='loan')return selector+' [data-class-loan='+(phase==='shop'?'repay':'borrow')+']';
+  if(ability==='secret-rental')return selector+(scenario==='repair'?' [data-secret-rental-repair]':' [data-secret-rental=gible]');
+  if(ability==='war-stories'){
+    assert.equal(await evaluate(`!!document.querySelector('${selector} [data-war-stories=n-1]')`),false);
+    return selector+' [data-war-stories=n-2]';
+  }
+  if(ability==='old-friends'){
+    await click(selector+' [data-old-friend-donor=legacy]');
+    const move=selector+' [data-old-friend-move="Thunder Shock"]';
+    await waitUntil(`!!document.querySelector('${move}')?.offsetWidth`,6500);
+    await evaluate(`(()=>{
+      const filter=document.querySelector('${selector} [data-old-friend-filter]');
+      filter.value='thunder';filter.dispatchEvent(new Event('input',{bubbles:true}));
+      renderTeambuilder(activePlayer());
+    })()`);
+    assert.equal(await evaluate(`document.querySelector('${selector} [data-old-friend-filter]').value`),'thunder');
+    await click(move);
+    return selector+' [data-old-friend-target=n-1]';
+  }
+  if(ability==='shared-technique'){
+    await click(selector+' [data-technique-donor=n-2]');
+    assert.ok(await evaluate(`document.querySelector('${selector} [data-technique-save]').disabled`));
+    await click(selector+' [data-technique-donor=n-3]');
+    return selector+' [data-technique-save]';
+  }
+  if(ability==='stance-swap'){
+    const swap=selector+' [data-stance-action=stance-swap]';
+    assert.equal(await evaluate(`document.querySelector('${swap}').textContent`),'Switch to Snowboarder');
+    return swap;
+  }
+  if(ability==='seasonal'){
+    for(const value of ['ninja','n-1','Wiglett'])await click(selector+' [value='+value+']');
+    assert.ok(await evaluate(`document.querySelector('${selector} [data-seasonal-confirm]').disabled`));
+    await click(selector+' [data-pick=move][value=Memento]');
+    if(phase==='shop')await evaluate('renderShop(activePlayer())');
+    if(phase==='action')await evaluate('renderV2RouteActionPhase()');
+    if(phase==='battle')await evaluate('renderTeambuilder(activePlayer())');
+    assert.ok(await evaluate(`document.querySelector('${selector} [data-pick=move][value=Memento]').ariaPressed==='true'`));
+    return selector+' [data-seasonal-confirm]';
+  }
+  if(workshop){
+    await evaluate(`document.querySelector('${selector}').elements.tm.selectedIndex=1`);
+  }else{
+    await click(selector+' [name=fusion-host][value=n-1]');
+    assert.ok(await evaluate(`document.querySelector('${selector} [name=fusion-donor][value=n-1]').disabled`));
+    await click(selector+' [name=fusion-donor][value=n-2]');
+  }
+  if(phase==='shop'){
+    await evaluate('renderShop(activePlayer())');
+    assert.ok(await evaluate(`document.querySelector('${selector}').closest('details').open`));
+    assert.ok(await evaluate(workshop?`document.querySelector('${selector}').elements.tm.value`:
+      `document.querySelector('${selector} [name=fusion-donor]:checked')?.value==='n-2'`));
+  }
+  return selector+' button[type=submit]';
+}
+
+const manualCases=require('./manual-class-guidance-fixture').abilities.flatMap(ability=>{
+  const phases=['fusion-lab','seasonal','stance-swap'].includes(ability)?['action','battle','shop']:
+    ability==='loan'?['action','shop']:['workshop','war-stories'].includes(ability)?['shop']:
+    ['secret-rental','old-friends','shared-technique'].includes(ability)?['battle']:[undefined];
+  return phases.map(phase=>({ability,phase}));
+});
+manualCases.push({ability:'loan',phase:'shop',scenario:'lost'},{ability:'secret-rental',phase:'battle',scenario:'repair'});
+for(const {ability,phase,scenario} of manualCases) {
+  test('Manual ability navigation · '+ability+(phase?' · '+phase:'')+(scenario?' · '+scenario:'')+' from sheet and Agenda to the real picker',async()=>{
+    const id='guide-'+ability+(phase?'-'+phase:'')+(scenario?'-'+scenario:'');
+    let {game,playerId,key,declare,user}=require('./manual-class-guidance-fixture').fixture(ability,phase);
+    if(scenario==='lost'){
+      game.state.players[0].trainerClass=game.state.classStateByPlayerId.ninja.className='Youngster';
+    }
+    if(scenario==='repair'){
+      game=declare(game,user).game;
+      const s=game.state,slot={pokemonRecordId:s.secretRentals['Kanto:G3:ninja'].pokemon.id,moves:['Tackle'],ability:'Sand Veil'};
+      s.players[0].balance=999;
+      s.phaseState['Kanto:G3']={currentPhase:'battle',flowState:'sabotage',battlePhase:{substep:'sabotage'}};
+      s.teambuilder.buildsByPlayerId.ninja[0].slots=[slot];
+      s.battleTeams['Kanto:G3']={ninja:{locked:true,lockedSlots:[{...slot,slotIndex:0,selectedBattleSpecies:'Gible',setSnapshot:slot}]}};
+    }
+    const {read,write,owner,other,host,request,base}=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+    const room=read();
+    game.state.players.forEach(p=>p.siteUserId=(p.id===playerId?owner:p.id===(playerId==='aroma'?'ninja':'aroma')?other:host).body.user.id);
+    Object.assign(game.state,{testMarker:id,activePlayerId:playerId,liveRefereeCollapsed:true});
+    write({...room,...game,id,members:room.members});
+    const [name,value]=owner.cookie.split('=');
+    await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+    const loaded=cdp.once('Page.loadEventFired',60000);
+    await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=playerHub'});
+    await loaded;
+    await waitUntil(`backendSync.hydrated && state.testMarker==='${id}' && currentPrivateGameplayView()?.effectStatus`,7000).catch(async error=>{
+      throw Error(error.message+' '+await evaluate(`JSON.stringify([location.search,state.testMarker,backendSync.hydrated,currentBackendGameId(),document.body.innerText.slice(0,250)])`));
+    });
+    const click=selector=>evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const sheet='[data-class-picker="'+key+'"]', agenda='#agendaAbilities [data-review-ability="'+key+'"]';
+    const family=ability.endsWith('juggle')?'juggle':({
+      'venom-seal':'venom-seal','ability-hex':'hex','bitter-fragrance':'fragrance','rock-slide':'slide','shard-fusion':'fusion'
+    })[ability]||'mass';
+    const inline=family==='slide'||family==='fusion';
+    let confirm=family==='fusion'?'[data-fusion-wicked]':'[data-'+family+'-confirm]';
+    const before=read().state;
+    await click('[data-game-ribbon="sheet"]');
+    await click('#sheet-tab-abilities');
+    assert.ok(await evaluate(`!!document.querySelector('${sheet}')`),await evaluate('document.querySelector("#sheetAbilities").innerText'));
+    if(ability==='roster-juggle'){
+      await evaluate('currentPrivateGameplayView().effectStatus.version--; SagaPlayerSheet.sync()');
+      assert.equal(await evaluate(`!!document.querySelector('${sheet}')`),false);
+      await evaluate('currentPrivateGameplayView().effectStatus.version=backendSync.version; SagaPlayerSheet.sync()');
+      for(const timing of ['shopping','teamBuild','sabotage','all']){
+        await click('[data-filter-group="timing"] [data-filter="'+timing+'"]');
+        const text=await evaluate('document.querySelector("#sheetAbilities").innerText');
+        assert.equal(text.includes('Roster Juggle'),timing!=='sabotage');
+        assert.equal(text.includes('Catch Juggle'),timing==='all');
+        assert.equal(text.includes('Prop Juggle'),timing==='sabotage'||timing==='all');
+      }
+    }
+    if(ability==='roster-juggle'||inline||family==='fragrance'||phase){
+      try{
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+        await evaluate(`document.querySelector('.sheet-pages').scrollIntoView({block:'start'})`);
+        assert.ok(await evaluate(`Array.from(document.querySelectorAll('#sheetAbilities,.sheet-ability')).every(el=>el.scrollWidth<=el.clientWidth+1)`));
+        if(phase){
+          await click(sheet);
+          const form=manualFormSelector(ability,phase);
+          await waitUntil(`document.querySelector('${form}')?.closest("details")?.open`,3500);
+          await waitUntil(`document.querySelector('${form}').closest('details').querySelector('summary').getBoundingClientRect().top>=document.getElementById("gameClientHeader").getBoundingClientRect().bottom`,2000);
+          assert.ok(await evaluate(`(()=>{const el=document.querySelector('${form}');return el.scrollWidth<=el.clientWidth+1;})()`));
+        }
+        if(process.env.ABILITY_SCREEN){
+          const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+          fs.writeFileSync(path.join(os.tmpdir(),id+'-mobile.png'),Buffer.from(shot.data,'base64'));
+        }
+        if(phase)await click('[data-game-ribbon="sheet"]');
+      }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+      // Finish the viewport resize and its scroll anchoring before issuing
+      // the separate desktop navigation, especially with the tall Team page.
+      await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(innerWidth))))');
+    }
+    if(phase)confirm=await reviewManualForm({ability,phase,sheet,agenda,click,key,scenario});
+    else for(const selector of [sheet,agenda]){
+      if(selector===agenda){
+        // Simulate the next status arriving before the detailed picker.
+        await evaluate(`Object.assign(currentPrivateGameplayView(),{classPickerVersion:backendSync.version-1,
+          abilityHex:[],massLiberation:{},venomSealOptions:[],juggleOptions:[],bitterFragranceOptions:[],rockSlide:[],fusionWicked:[]})`);
+        await click('#phaseAgendaToggle');
+      }
+      assert.ok(await evaluate(`!!document.querySelector('${selector}')?.offsetWidth`),await evaluate('document.querySelector("#phaseAgendaPanel").textContent'));
+      await click(selector);
+      await waitUntil(`document.querySelector('${confirm}')?.disabled`,5000);
+      assert.equal(await evaluate(`document.querySelectorAll('${confirm}').length`),1);
+      if(inline)await waitUntil(family==='slide'?'document.activeElement.matches("[data-slide-owner] summary")':
+        'document.activeElement.matches("[data-fusion-target]")',3000);
+      if(selector===agenda)break;
+      if(ability==='prop-juggle'){
+        await click('[data-juggle-owner=aroma]');
+        const label=await evaluate('document.querySelector("[data-juggle-pick]").textContent');
+        assert.match(label.trim(),/^Slot \d+$/);
+      }
+      if(!inline)await click('[data-'+family+'-close]');
+      await click('#liveRefereeLauncher');
+    }
+    const after=read().state;
+    assert.deepEqual(after.players,before.players);
+    assert.deepEqual(after.pokemonRecords,before.pokemonRecords);
+    assert.deepEqual(after.interactionEvents,before.interactionEvents);
+    assert.deepEqual(after.rosterAcquisitions,before.rosterAcquisitions);
+    if(phase){
+      assert.deepEqual(after.actionServiceSessions,before.actionServiceSessions);
+      assert.deepEqual(after.moneyLedger,before.moneyLedger);
+    }else if(family==='fragrance'){
+      await click('[data-fragrance-trainer=ninja]');
+      await click('[data-fragrance-pokemon=n-1]');
+    }else if(family==='slide'){
+      await click('[data-slide-owner] summary');
+      await click('[data-slide-pick=a-1]');
+    }else if(family==='fusion'){
+      await evaluate(`(()=>{const field=document.querySelector('[data-fusion-target]');
+        field.value='n-1';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    }else if(family==='mass'){
+      await click('[data-mass-trainer=aroma]');
+      await click('[data-mass-pick=a-1]');
+    }else if(family==='juggle'){
+      for(const rival of ['aroma','third']){
+        await click('[data-juggle-owner='+rival+']');
+        await click('[data-juggle-pick]');
+      }
+    }else if(family==='venom-seal')await click('[data-venom-seal-type="Poison"]');
+    else await evaluate(`(()=>{
+      const species=document.querySelector('[data-hex-species]'),ability=document.querySelector('[data-hex-ability]');
+      species.value='Meganium';species.dispatchEvent(new Event('input',{bubbles:true}));
+      ability.value='Stall';ability.dispatchEvent(new Event('change',{bubbles:true}));
+      document.querySelectorAll('[data-hex-material]').forEach(box=>box.click());
+    })()`);
+    assert.equal(await evaluate(`document.querySelector('${confirm}').disabled`),false);
+    await click(confirm);
+    const status=`currentPrivateGameplayView()?.effectStatus?.byPlayer.find(p=>p.playerId==='${playerId}')?.rows.find(r=>r.key==='${key}')?.status`;
+    if(ability==='shared-technique')await waitUntil('!!document.querySelector("[data-technique-clear]")',5000);
+    else if(scenario==='lost')await waitUntil(status+"===undefined && !!state.classLoans.ninja.lastPaymentGym",5000);
+    else await waitUntil(status+(inline||family==='fragrance'||['workshop','seasonal','loan','secret-rental'].includes(ability)?"==='waiting'":"==='spent'"),5000);
+    const saved=read(),d=saved.undoFoundation.decisions.findLast(d=>d.status==='available');
+    assert.ok(d);
+    if(phase){
+      assert.equal(d.type,({workshop:'undoRuinWorkshop','fusion-lab':'undoScientistLab',seasonal:'undoSeasonal','stance-swap':'undoStance',
+        loan:'undoClassLoan','secret-rental':'undoSecretRental',
+        'old-friends':'undoOldFriends','shared-technique':'undoSharedTechnique','war-stories':'undoWarStories'})[ability]);
+      const change=ability==='loan'?(phase==='shop'?-3000:10000):ability==='fusion-lab'?-3000:0;
+      assert.equal(saved.state.players[0].balance,before.players[0].balance+change);
+      if(ability==='loan')assert.equal(saved.state.classLoans.ninja.remaining,phase==='shop'?5000:11000);
+      if(ability==='secret-rental')assert.equal(saved.state.secretRentals['Kanto:G3:ninja'].speciesId,'gible');
+      if(ability==='secret-rental'){
+        const rental=saved.state.secretRentals['Kanto:G3:ninja'];
+        for(const viewer of [host,other]){
+          const response=await request(base+'/state',null,viewer.cookie);
+          assert.equal(response.status,200);
+          assert.equal(response.body.state.secretRentals?.['Kanto:G3:ninja'],undefined);
+          assert.equal(JSON.stringify(response.body).includes(rental.pokemon.id),false);
+          assert.doesNotMatch(JSON.stringify(response.body.state.log.find(entry=>entry.id===d.id)),/rental|gible/i);
+          if(scenario==='repair')assert.doesNotMatch(JSON.stringify(response.body.state.phaseState['Kanto:G3'].battlePhase.revisionWindows),/rental|gible/i);
+          const view=await request(base+'/player-view',null,viewer.cookie);
+          assert.equal(view.status,200);
+          assert.equal(view.body.private.secretRentalOptions.some(row=>row.playerId===playerId),false);
+          assert.equal(view.body.private.effectStatus.usage.find(row=>row.playerId===playerId&&row.key===key).used,false);
+        }
+      }
+      if(scenario==='repair')assert.equal(saved.state.phaseState['Kanto:G3'].battlePhase.revisionWindows[0].requiredChange.secretRentalReplacement,true);
+      if(ability==='old-friends')assert.deepEqual(saved.state.oldFriendsSelections[d.id].moveNames,['Thunder Shock']);
+      else if(ability==='shared-technique')assert.deepEqual(saved.state.sharedTechniqueSelections.ninja.pokemonIds,['n-2','n-3']);
+      else if(ability==='war-stories'){
+        assert.equal(saved.state.pokemonRecords.find(p=>p.id==='n-2').legacyPool,'inactive');
+        assert.equal(saved.state.players[0].inventory.at(-1).catalogId,'legacy-ticket');
+      }else if(ability==='workshop')assert.deepEqual(saved.state.players[0].inventory.map(i=>i.type),['TM']);
+      else if(ability==='seasonal'||ability==='stance-swap'){
+        assert.ok(saved.state.interactionEvents.some(e=>e.id===d.activityId&&e.status==='open'&&e.payload.classAbility===ability));
+        assert.deepEqual(saved.state.pokemonRecords,before.pokemonRecords);
+        if(ability==='seasonal')assert.equal(d.choice.move,'Memento');
+        else assert.equal(saved.state.classStateByPlayerId.ninja.stance,'Skier');
+      }
+      else assert.ok(saved.state.pokemonRecords.some(p=>p.id==='n-2'));
+    }
+    const undo=await request(base+'/undo',{command:'undo',expectedVersion:saved.version,decisionId:d.id,requestId:'restore-'+ability},host.cookie);
+    assert.equal(undo.status,200,undo.body.error);
+    await evaluate('loadBackendState()');
+    assert.equal(await evaluate(status),'ready');
+    if(phase||inline||family==='fragrance'){
+      const restored=read().state;
+      assert.deepEqual(restored.players,before.players);
+      if(ability==='loan')assert.deepEqual(restored.classLoans?.ninja,before.classLoans?.ninja);
+      if(ability==='secret-rental')assert.deepEqual(restored.secretRentals?.['Kanto:G3:ninja'],before.secretRentals?.['Kanto:G3:ninja']);
+      if(scenario==='repair')assert.deepEqual(restored.phaseState['Kanto:G3'].battlePhase.revisionWindows,[]);
+      if(['old-friends','shared-technique','war-stories'].includes(ability)){
+        assert.deepEqual(restored.pokemonRecords,before.pokemonRecords);
+        assert.equal(Object.keys(restored.oldFriendsSelections||{}).length,0);
+        assert.equal(restored.sharedTechniqueSelections?.ninja,undefined);
+        assert.equal(Object.keys(restored.veteranRetirements||{}).length,0);
+      }
+      assert.deepEqual(restored.rosterAcquisitions,before.rosterAcquisitions);
+      if(family==='fragrance'){
+        const restoredVersion=read().version;
+        await click('[data-game-ribbon="battlePhase"]');
+        await waitUntil('!!document.querySelector("[data-fragrance-open]")',4000);
+        await click('[data-fragrance-open]');
+        await waitUntil('!!document.querySelector("[data-fragrance-pokemon]")',4000);
+        await click('[data-fragrance-close]');
+        assert.equal(read().version,restoredVersion);
+      }
+    }
+  });
+}
+
+for(const [name,ability,task,command] of [
+  ['Rich Kid','rich-kid.rental-stable','rental-stable','choose-rental'],
+  ['Ace Trainer','ace-trainer.elite-recruit','unban','ace-unban'],
+  ['Veteran','veteran.best-friend','best-friend','choose-best-friend'],
+  ['Veteran','veteran.war-stories','battle-box-rebuild','battle-box']
+])test('Class setup guidance · '+task+' opens only the native owner decision',async()=>{
+  const id='guide-'+task;
+  const {read,write,owner,other,host,request,base}=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const room=read(),{game}=require('./manual-class-guidance-fixture').fixture('loan'),s=game.state;
+  s.players.forEach((p,i)=>p.siteUserId=[owner,other,host][i].body.user.id);
+  const c=s.classStateByPlayerId.ninja;
+  s.players[0].trainerClass=c.className=name;
+  delete c.rentalStable;
+  const session={id:'setup',sourceEventId:'root',status:'awaiting-on-obtain',targetPlayerId:'ninja',controllerPlayerId:'aroma',
+    classInstanceId:c.instanceId,requiredEffects:[{kind:task,status:'pending'}],rolls:[{result:name}]};
+  Object.assign(s,{testMarker:id,liveRefereeCollapsed:true,classAcquisitions:[session]});
+  write({...room,...game,id,members:room.members,rebrandOrigins:{setup:{sourceEventId:'root',targetPlayerId:'ninja'}}});
+  const seedState=read().state;
+  const [cookie,value]=owner.cookie.split('=');
+  await cdp.send('Network.setCookie',{name:cookie,value,url:server.baseUrl});
+  const loaded=cdp.once('Page.loadEventFired',60000);
+  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=playerHub'});
+  await loaded;
+  await waitUntil(`backendSync.hydrated&&state.testMarker==='${id}'&&currentPrivateGameplayView()?.effectStatus`,7000);
+  const before=read();
+  assert.deepEqual(before.state.classAcquisitions,seedState.classAcquisitions);
+  await evaluate(`document.querySelector('[data-game-ribbon="sheet"]').click();document.querySelector('#sheet-tab-abilities').click()`);
+  const control='[data-ability-key="class:'+ability+'"] [data-ability-referee]';
+  await waitUntil(`!!document.querySelector('${control}')?.offsetWidth`,3000);
+  await evaluate(`document.querySelector('${control}').click()`);
+  await waitUntil(`!!document.querySelector('#liveRefereePanel [data-rebrand-command="${command}"]')?.offsetWidth`,6000);
+  const after=read();
+  assert.equal(after.version,before.version,'Changed during review: '+Object.keys(after.state).filter(k=>JSON.stringify(before.state[k])!==JSON.stringify(after.state[k])).join(', '));
+  assert.deepEqual(read().state.classAcquisitions,before.state.classAcquisitions);
+  for(const viewer of [other,host]){
+    const response=await request(base+'/rebrand',null,viewer.cookie);
+    assert.equal(response.status,200);
+    assert.deepEqual(response.body.choices,[]);
+  }
+});
+
+for(const [trainer,key,roster] of [
+  ['Fisherman','fisherman.type-package-water-ice',['Squirtle','Seel','Lapras']],
+  ['Bug Catcher','bug-catcher.type-package-bug-ground',[]],
+  ['Blackbelt','blackbelt.type-package-fighting-dark',['Machop','Mankey','Riolu']]
+])test('Track A Type Package review · '+trainer,async()=>{
+  const id='guide-'+key.split('.')[0]+'-training';
+  const room=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const g=room.read();
+  const s=g.state={...controlStateFixture(id),...require('./type-package-training-fixture')(true).state,
+    activePlayerId:'a',activePage:'actionPhase',testMarker:id,v2:{},actionPhaseState:{selections:{},seriesTrackers:{}},testingTools:{demoMode:false}};
+  s.players[0].siteUserId=room.owner.body.user.id;
+  s.players[1].siteUserId=room.other.body.user.id;
+  s.players[0].trainerClass=s.classStateByPlayerId.a.className=trainer;
+  for(const [i,name] of roster.entries())Object.assign(s.pokemonRecords[i],{name,currentSpecies:name});
+  require('../team-rule-context').syncOwnershipLists(s,'a');
+  require('../provisional-declaration-runtime').actionGymState(s,{create:true}).turnOrderPlayerIds=['a','b'];
+  room.write(g);
+  const [name,value]=room.owner.cookie.split('=');
+  await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+  const loaded=cdp.once('Page.loadEventFired',60000);
+  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
+  await loaded;
+  await waitUntil(`backendSync.hydrated && state.testMarker==='${id}' && currentPrivateGameplayView()?.effectStatus`,7000);
+  const before=room.read();
+  await evaluate("document.querySelector('[data-game-ribbon=sheet]').click();document.getElementById('sheet-tab-abilities').click()");
+  const picker=`document.querySelector('[data-class-picker="class:${key}"]')`;
+  await waitUntil('!!'+picker+'?.offsetWidth');
+  assert.equal(await evaluate(`document.querySelectorAll('#sheetAbilities [data-ability-key^="class:${key.split('.')[0]}."]').length`),6);
+  await evaluate(picker+'.click()');
+  await waitUntil("!!document.activeElement.closest('[data-package-training][open] summary')");
+  assert.equal(room.read().version,before.version);
+  assert.deepEqual(room.read().state.pokemonRecords,before.state.pokemonRecords);
+});
+
+for(const kind of ['fisherman','bug-catcher','rival-net'])test('Track A Route guidance · '+kind,async()=>{
+  const id='guide-'+kind,fish=kind==='fisherman',rival=kind==='rival-net';
+  const {read,write,owner,other,host,request,base}=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const room=read(),{game}=require('./manual-class-guidance-fixture').fixture('loan'),s=game.state;
+  s.players.forEach((p,i)=>p.siteUserId=[owner,other,host][i].body.user.id);
+  Object.assign(s,{testMarker:id,liveRefereeCollapsed:true,v2:require('./premium-route-fixture')().state.v2});
+  const player=s.players[rival?1:0];
+  if(fish){
+    require('./fisherman-class-fixture')(s,player.id);
+    Object.assign(s.v2.routeEncounterBySeriesId.Kanto.routes[0].residents[0],{speciesId:'squirtle',displayName:'Squirtle',types:['Water']});
+  }else{
+    Object.assign(player,{trainerClass:'Bug Catcher',trainerClassInstanceId:'bug'});
+    s.players[0].perks=['Lucky Break'];
+    s.classStateByPlayerId[player.id]={className:'Bug Catcher',instanceId:'bug'};
+  }
+  const open=require('../route-action-commands').execute({...room,...game,id,members:room.members},owner.body.user.id,
+    {command:'explore',routeNumber:1,playerId:'ninja',requestId:'roll',expectedVersion:game.version},new Date().toISOString());
+  assert.ok(open.ok,open.error);
+  const result=g=>g.state.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults[0];
+  if(rival)result(open.game).revisions[0].battleTier.id='lc-elite';
+  write(open.game);
+  const [name,value]=(rival?other:owner).cookie.split('=');
+  await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+  const loaded=cdp.once('Page.loadEventFired',60000);
+  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=playerHub'});
+  await loaded;
+  await waitUntil(`backendSync.hydrated && state.testMarker==='${id}' && currentPrivateGameplayView()?.effectStatus`,7000);
+  const click=selector=>evaluate(`document.querySelector('${selector}').click()`);
+  const visible=selector=>waitUntil(`document.querySelector('${selector}')?.offsetWidth>0`,4000).catch(async e=>{
+    throw Error(selector+' '+e.message+await evaluate("JSON.stringify([state.activePlayerId,getCurrentLivePrompt().type,currentPrivateGameplayView()?.effectStatus?.byPlayer,v2RouteWorkspaceState()])"));
+  });
+  const review=async (ability,control)=>{
+    const version=read().version;
+    await click('[data-game-ribbon="sheet"]');
+    await click('#sheet-tab-abilities');
+    const button='[data-class-picker="class:'+ability+'"]';
+    await visible(button);
+    await click(button);
+    await visible(control);
+    assert.equal(read().version,version);
+  };
+  const r='state.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults[0]';
+  if(fish){
+    const draw='[data-v2-chosen-draw][data-chosen-resident="lapras"]';
+    await review('fisherman.chosen-catch',draw);
+    assert.equal(result(read()),undefined);
+    await click(draw);
+    await waitUntil(r+"?.status==='unresolved'",6000);
+    await review('fisherman.catch-and-release','[data-v2-fisherman-reroll]');
+    await review('fisherman.chosen-catch','[data-v2-chosen-acquire]');
+    await click('[data-v2-chosen-acquire]');
+    await waitUntil(r+".status==='acquired'",6000);
+    assert.ok(read().state.pokemonRecords.some(p=>p.name==='Lapras'&&p.trainerId===player.id));
+  }else{
+    const net='[data-bug-route-command="bug-net"]';
+    await review('bug-catcher.bug-net',net);
+    if(rival)assert.equal(await evaluate("document.querySelectorAll('#actionPhaseView [data-v2-route-acquire]').length"),0);
+    await click(net);
+    await waitUntil(r+".bugNet?.status==='used'",6000);
+    if(rival)assert.equal(result(read()).bugNet.forced,true);
+    else{
+      await visible('[data-lucky-roll]');
+      await click('[data-lucky-roll]');
+      await visible('[data-lucky-keep]');
+      const challenger=result(read()).luckyBreak.pending.reroll;
+      assert.match(challenger.residentId,/^bug-net:/);
+      assert.match(await evaluate("document.querySelector('.route-lucky-panel').textContent"),/Bug Net · Bug/);
+      await click('[data-lucky-keep="'+challenger.residentId+'"]');
+      await visible('[data-v2-route-acquire]');
+      assert.equal(result(read()).revisions.at(-1).residentId,challenger.residentId);
+      await click('[data-v2-route-acquire]');
+      await waitUntil(r+".webHarvest?.status==='pending'",6000);
+      await evaluate('loadBackendState()');
+      const buy='[data-bug-route-command="web-harvest"]';
+      await review('bug-catcher.web-harvest',buy);
+      await click(buy);
+      await waitUntil(r+".webHarvest?.status==='used'",6000);
+      assert.equal(read().state.players[0].balance,player.balance-2000);
+    }
+  }
+  const g=read(),decision=g.undoFoundation.decisions.findLast(d=>d.status==='available');
+  const restored=await request(base+'/undo',{command:'undo',expectedVersion:g.version,decisionId:decision.id,requestId:'undo-last'},host.cookie);
+  assert.equal(restored.status,200,restored.body.error);
+  if(fish)assert.equal(result(read()).status,'unresolved');
+  else if(rival)assert.equal(result(read()).bugNet,undefined);
+  else assert.equal(result(read()).webHarvest.status,'pending');
+});
+
+test('Premium guidance · exact roll from all three surfaces, paid continuation, privacy and ordered correction',async()=>{
+  const id='guide-premium-selection',key='class:rich-kid.premium-selection';
+  const {read,write,owner,other,host,request,base}=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const room=read(),{game}=require('./manual-class-guidance-fixture').fixture('loan');
+  const s=game.state;
+  s.players.forEach((p,i)=>p.siteUserId=[owner,other,host][i].body.user.id);
+  Object.assign(s,{testMarker:id,liveRefereeCollapsed:true,v2:require('./premium-route-fixture')().state.v2});
+  s.players[0].perks=['Lucky Break'];
+  s.classStateByPlayerId.ninja.premiumSelectionCharges=1;
+  const open=require('../route-action-commands').execute({...room,...game,id,members:room.members},owner.body.user.id,
+    {command:'explore',routeNumber:1,playerId:'ninja',requestId:'roll',expectedVersion:game.version},new Date().toISOString());
+  assert.ok(open.ok,open.error);
+  write(open.game);
+  const result=g=>g.state.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults[0];
+  const [name,value]=owner.cookie.split('=');
+  await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+  const loaded=cdp.once('Page.loadEventFired',60000);
+  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=playerHub'});
+  await loaded;
+  await waitUntil(`backendSync.hydrated && state.testMarker==='${id}' && currentPrivateGameplayView()?.effectStatus`,7000);
+  const click=selector=>evaluate(`document.querySelector('${selector}').click()`);
+  const review='[data-review-ability="'+key+'"]',sheet='[data-class-picker="'+key+'"]';
+  const buy='[data-premium-command="premium-selection"]',pick='[data-premium-command="premium-choose"]';
+  const version=read().version;
+  for(const selector of [sheet,'#agendaAbilities '+review,'#liveRefereePanel '+review]){
+    await click('[data-game-ribbon="sheet"]');
+    await click('#sheet-tab-abilities');
+    if(selector===sheet){
+      assert.equal(await evaluate(`document.querySelectorAll('#sheetAbilities [data-ability-key^="class:rich-kid."]').length`),6);
+    }else if(selector.startsWith('#agenda')){
+      await evaluate('currentPrivateGameplayView().classPickerVersion--');
+      await click('#phaseAgendaToggle');
+    }else await click('#liveRefereeLauncher');
+    await waitUntil(`document.querySelector('${selector}')?.offsetWidth>0`,3500).catch(async e=>{
+      throw Error(e.message+await evaluate(`JSON.stringify([getCurrentLivePrompt().type,getCurrentLivePrompt().phase,currentPrivateGameplayView().effectStatus.byPlayer])`));
+    });
+    await click(selector);
+    await waitUntil(`document.querySelector('${buy}')?.offsetWidth>0 && document.activeElement?.textContent==='Premium Selection'`,4000);
+    assert.equal(await evaluate(`document.querySelector('${buy}').dataset.premiumResult`),result(open.game).resultId);
+    assert.equal(read().version,version);
+    assert.equal(result(read()).premiumSelection,undefined);
+  }
+  await click(buy);
+  await waitUntil(`document.querySelectorAll('${pick}').length===8`,6000);
+  const paid=read(),options=result(paid).premiumSelection.options;
+  const lucky='[data-premium-command="premium-lucky"]',keep='[data-premium-command="premium-keep"]';
+  assert.equal(await evaluate(`document.querySelectorAll('${lucky}').length`),8);
+  await click(lucky);
+  await waitUntil(`document.querySelectorAll('${keep}').length===2`,6000);
+  const reroll=result(read()).premiumSelection.luckyBreak.pending.reroll;
+  assert.equal(paid.state.players[0].balance,s.players[0].balance-2000);
+  for(const viewer of [other,host]){
+    const response=await request(base+'/state',null,viewer.cookie);
+    assert.equal(response.status,200);
+    assert.equal(result(response.body).premiumSelection.options,undefined);
+    assert.equal(result(response.body).premiumSelection.luckyBreak,undefined);
+    const view=await request(base+'/player-view',null,viewer.cookie);
+    assert.equal(view.status,200);
+    assert.equal(view.body.private.effectStatus.usage.find(r=>r.key===key).remainingCharges,0);
+    assert.equal(view.body.private.effectStatus.byPlayer.some(r=>r.playerId==='ninja'),false);
+  }
+  await evaluate('loadBackendState()');
+  await click('[data-game-ribbon="sheet"]');
+  await click('#sheet-tab-abilities');
+  try{
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+    await click(sheet);
+    await waitUntil(`document.querySelector('${keep}')?.offsetWidth>0`,3500);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('${keep}'),b=>b.dataset.premiumSpecies)`),[options[0].speciesId,reroll.speciesId]);
+    await click(keep+'[data-premium-species="'+reroll.speciesId+'"]');
+    await waitUntil(`document.querySelector('${pick}')?.offsetWidth>0`,3500);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('${pick}'),b=>b.dataset.premiumSpecies)`),[reroll,...options.slice(1)].map(o=>o.speciesId));
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.premium-choice-card')).every(el=>el.scrollWidth<=el.clientWidth+1)`));
+  }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+  await click(pick);
+  await waitUntil("state.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults[0].premiumSelection.status==='selected'",6000);
+  assert.equal(result(read()).revisions.at(-1).speciesId,reroll.speciesId);
+  for(const step of ['pick','keep','reveal','pay']){
+    const g=read(),decision=g.undoFoundation.decisions.findLast(d=>d.type==='undoRoutePremium'&&d.status==='available');
+    const restored=await request(base+'/undo',{command:'undo',expectedVersion:g.version,decisionId:decision.id,requestId:'undo-'+step},host.cookie);
+    assert.equal(restored.status,200,restored.body.error);
+    await evaluate('loadBackendState()');
+    if(step==='pick')assert.deepEqual(result(read()).premiumSelection.options,[reroll,...options.slice(1)]);
+    if(step==='keep')assert.deepEqual(result(read()).premiumSelection.luckyBreak.pending.reroll,reroll);
+    if(step==='reveal')assert.deepEqual(result(read()).premiumSelection.options,options);
+  }
+  const restored=read();
+  assert.equal(restored.state.classStateByPlayerId.ninja.premiumSelectionCharges,1);
+  assert.equal(restored.state.players[0].balance,s.players[0].balance);
+  assert.deepEqual(result(restored),result(open.game));
+});
+
+test('Seasonal service · separate Ranger and recipient sessions, acceptance, reload and host undo',async()=>{
+  const id='seasonal-service';
+  const {game,key}=require('./manual-class-guidance-fixture').fixture('seasonal');
+  const {read,write,owner,other,host,request,base}=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const room=read();
+  game.state.players.forEach((p,i)=>p.siteUserId=[owner,other,host][i].body.user.id);
+  Object.assign(game.state,{testMarker:id,liveRefereeCollapsed:true});
+  write({...room,...game,id,members:room.members});
+  async function open(account){
+    const [name,value]=account.cookie.split('=');
+    await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+    const loaded=cdp.once('Page.loadEventFired',60000);
+    await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
+    await loaded;
+    await waitUntil(`backendSync.hydrated && state.testMarker==='${id}' && currentPrivateGameplayView()?.effectStatus && siteShellState.authenticatedUserId===${JSON.stringify(account.body.user.id)}`,7500);
+  }
+  const usage=`currentPrivateGameplayView()?.effectStatus.usage.find(r=>r.key==='${key}')?.uses`;
+  const form='#actionPhaseView [data-seasonal=ninja]';
+  const click=selector=>evaluate(`document.querySelector('${selector}').click()`);
+  const before=read().state;
+  await open(owner);
+  await click('[data-game-ribbon="sheet"]');
+  await click('#sheet-tab-abilities');
+  await click('[data-class-picker="'+key+'"]');
+  await waitUntil(`document.querySelector('${form}')?.offsetWidth>0`,4000);
+  for(const pick of ['aroma','a-1','Sandshrew-Alola'])await click(form+' [value='+pick+']');
+  await evaluate(`document.querySelector('${form} [data-seasonal-price]').value=500`);
+  await click(form+' [data-seasonal-confirm]');
+  await waitUntil("state.transactions?.some(t=>t.seasonal&&t.status==='pendingAcceptance')",6000);
+  assert.deepEqual(read().state.pokemonRecords,before.pokemonRecords);
+  await open(other);
+  assert.equal(await evaluate(usage),0);
+  assert.equal(await evaluate('currentPrivateGameplayView().seasonalOptions.length'),0);
+  await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel()");
+  await waitUntil("!!document.querySelector('[data-live-transaction-accept]')",4500);
+  assert.match(await evaluate('els.liveRefereePanel.innerText'),/Permanently change Sandshrew to Sandshrew-Alola/);
+  await click('[data-live-transaction-accept]');
+  await waitUntil("state.pokemonRecords.find(p=>p.id==='a-1').currentSpecies==='Sandshrew-Alola'",6000);
+  const accepted=read(),d=accepted.undoFoundation.decisions.at(-1);
+  assert.equal(accepted.state.players[1].balance,before.players[1].balance-500);
+  await open(owner);
+  assert.equal(await evaluate(usage),1);
+  assert.equal(await evaluate('currentPrivateGameplayView().seasonalOptions[0].adaptation'),true);
+  const undo=await request(base+'/undo',{command:'undo',expectedVersion:accepted.version,decisionId:d.id,requestId:'undo-service'},host.cookie);
+  assert.equal(undo.status,200,undo.body.error);
+  await open(other);
+  assert.equal(await evaluate(usage),0);
+  assert.deepEqual(read().state.pokemonRecords,before.pokemonRecords);
+  assert.equal(read().state.players[1].balance,before.players[1].balance);
+  assert.equal(read().state.transactions[0].status,'pendingAcceptance');
+});
+
+test('Seasonal return · private Egg Move in Live Referee after Teleport, reload and host undo',async()=>{
+  const id='seasonal-return',game=require('./manual-class-guidance-fixture').delayedSeasonal();
+  const {read,write,owner,other,host,request,base}=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const room=read();
+  game.state.players.forEach((p,i)=>p.siteUserId=[owner,other,host][i].body.user.id);
+  Object.assign(game.state,{testMarker:id,liveRefereeCollapsed:true});
+  write({...room,...game,id,members:room.members});
+  const rival=await request(base+'/player-view',null,other.cookie);
+  assert.equal(rival.status,200);
+  assert.deepEqual(rival.body.private.seasonalMoves,[]);
+  const [name,value]=owner.cookie.split('=');
+  await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+  const loaded=cdp.once('Page.loadEventFired',60000);
+  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=playerHub'});
+  await loaded;
+  await waitUntil(`backendSync.hydrated && state.testMarker==='${id}' && currentPrivateGameplayView()?.seasonalMoves?.length`,7500);
+  const click=selector=>evaluate(`document.querySelector('${selector}').click()`);
+  await click('[data-game-ribbon="sheet"]');
+  await click('#sheet-tab-abilities');
+  assert.equal(await evaluate('!!document.querySelector("#sheetAbilities [data-class-picker]")'),false);
+  await click('#sheetAbilities [data-ability-referee]');
+  const move='#liveRefereePanel [data-seasonal-move=Memento]';
+  await waitUntil("!refereeAutoFlight && liveRefereeCurrentScreen()==='resolutionResult'",4000);
+  await waitUntil(`!!document.querySelector('${move}')?.offsetWidth`,4000).catch(async error=>{
+    throw Error(error.message+' '+await evaluate('JSON.stringify([state.liveRefereeCollapsed,els.liveRefereePanel.innerText,currentPrivateGameplayView()?.seasonalMoves,getCurrentLivePrompt().type,state.liveTable.currentPendingEventId])'));
+  });
+  assert.equal(read().state.pokemonRecords.find(p=>p.id==='n-1').currentSpecies,'Diglett');
+  await click(move);
+  await waitUntil("state.pokemonRecords.find(p=>p.id==='n-1').currentSpecies==='Wiglett'",6000);
+  await evaluate('loadBackendState()');
+  assert.equal(await evaluate('currentPrivateGameplayView().seasonalMoves.length'),0);
+  const saved=read(),d=saved.undoFoundation.decisions.at(-1);
+  assert.equal(d.type,'undoRefereeResolution');
+  assert.equal(saved.state.seasonalAdaptations.at(-1).gym,4);
+  assert.deepEqual(saved.state.pokemonRecords.find(p=>p.id==='n-1').effectBuffs.find(b=>b.type==='moveGrant').moveNames,['Memento']);
+  const undo=await request(base+'/undo',{command:'undo',expectedVersion:saved.version,decisionId:d.id,requestId:'undo-move'},host.cookie);
+  assert.equal(undo.status,200,undo.body.error);
+  await evaluate('loadBackendState()');
+  await waitUntil(`!!document.querySelector('${move}')`,4000);
+  assert.deepEqual(read().state.pokemonRecords,game.state.pokemonRecords);
+  assert.deepEqual(read().state.seasonalAdaptations,game.state.seasonalAdaptations);
+});
+
+async function openAbilityChoices(marker) {
+  const gameId=await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const game=store.read(file),s=game.state,p=s.players.find(p=>p.id==='gold');
+  Object.assign(p,{trainerClass:'Collector',trainerClassInstanceId:'collector-id'});
+  (s.classStateByPlayerId||={}).gold={className:'Collector',instanceId:'collector-id'};
+  p.inventory=[{id:'reserved',reserved:true},{id:'usable'}].map(t=>({...t,canonicalId:'quick-ball-token',type:'TOKEN',name:'Quick Ball Token'}));
+  s.phaseState={'Kanto:G3':{currentPhase:'action'}};
+  s.currentPhase='action';s.battleTeams={};s.teambuilder={};s.lingeringStatuses=[];s.interactionEvents=[];
+  require('../provisional-declaration-runtime').actionGymState(s,{create:true}).turnOrderPlayerIds=['gold','red','steevee'];
+  const encounters=['gold-lucario','red-garchomp'].map(id=>s.pokemonRecords.find(r=>r.id===id));
+  const route=s.v2.routeEncounterBySeriesId.Kanto.routes[0];
+  s.rosterAcquisitions=[];
+  for(const mon of encounters){
+    const {id,name,trainerId}=mon;
+    mon.routeEncounterMetadata={seriesId:'Kanto',acquiredGym:3,routeId:route.routeId,resultId:id,acquisitionId:id};
+    (route.finalizedAcquisitions||=[]).push({acquisitionId:id,rosterPokemonId:id,finalRevision:1});
+    (route.encounterResults||=[]).push({resultId:id,finalizedAcquisitionId:id,revisions:[{revisionNumber:1,displayName:name,battleTier:{id:'lc'}}]});
+    s.rosterAcquisitions.push({playerId:trainerId,pokemonId:id,decisionId:'get'+id,types:['Fighting'],species:name.toLowerCase(),series:'Kanto',gym:3,phase:'action',rewardKeys:[]});
+  }
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  return {store,file,p};
+}
+
+test('Ability reminders · Agenda and Referee open the exact picker without changing the turn or spending',async()=>{
+  const {store,file}=await openAbilityChoices('EM-REMINDERS');
+  const read=expression=>evaluate('(()=>{'+expression+'})()');
+  const click=selector=>evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const before=store.read(file).state;
+  const appraise='[data-review-ability="class:collector.appraise-collection"]';
+  const quick='[data-review-ability="token:quick-ball-token"]';
+  const waiting=await read(`const gym=ensureActionPhaseGymState(state.series,state.gym);
+    const order=gym.turnOrderPlayerIds, tools=state.testingTools;
+    try {
+      state.testingTools={freeMode:false,ignoreTurnOrder:false};
+      gym.turnOrderPlayerIds=['red','gold','steevee'];
+      state.activePlayerId='red';
+      renderLiveRefereePanel();
+      return [document.querySelector('#agendaTask').textContent,
+        document.querySelector('#phaseAgendaToggle').classList.contains('needs-attention'),
+        [...document.querySelectorAll('#agendaAbilities button')].map(el=>el.dataset.reviewSeat)];
+    } finally {gym.turnOrderPlayerIds=order;state.testingTools=tools;renderLiveRefereePanel();}`);
+  assert.deepEqual(waiting,['Red is acting',false,['gold','gold']]);
+  await click('#phaseAgendaToggle');
+  assert.equal(await evaluate('document.querySelectorAll("#agendaAbilities button").length'),2);
+  assert.equal(await evaluate('document.querySelectorAll("#agendaChecklist li").length'),3);
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+  try {
+    assert.ok(await evaluate(`[...document.querySelectorAll('#agendaAbilities button')].every(el=>el.offsetWidth && el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth)`));
+    await evaluate('document.querySelector('+JSON.stringify('#agendaAbilities '+appraise)+').focus()');
+    assert.equal(await evaluate('document.activeElement.dataset.reviewSeat'),'gold');
+    await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
+    await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    assert.equal(await evaluate('state.activePlayerId'),'gold');
+    assert.ok(await evaluate(`document.activeElement.matches('#sheetAbilities [data-status=ready] summary') &&
+      document.activeElement.parentElement.open && document.querySelector('#phaseAgendaToggle').getAttribute('aria-expanded')==='false'`));
+  } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+  await click('#sheetAbilities [data-filter-group=timing] [data-filter=response]');
+  await click('#liveRefereeLauncher');
+  await click('#liveRefereePanel '+quick);
+  assert.ok(await evaluate(`document.activeElement.matches('#sheetAbilities [data-status=choose] summary') &&
+    document.querySelector('#sheetAbilities [data-quick-pick]') && document.querySelector('#liveRefereeLauncher').getAttribute('aria-expanded')==='false'`));
+  await evaluate('loadBackendState()');
+  assert.equal(await evaluate('document.querySelectorAll("#agendaAbilities button").length'),2);
+  await read(`const view=currentPrivateGameplayView();
+    view.effectStatus={...view.effectStatus,byPlayer:[]};
+    document.querySelector('#agendaAbilities button').click()`);
+  assert.equal(await evaluate('document.querySelector("#agendaAbilities")'),null);
+  const after=store.read(file).state;
+  assert.deepEqual(after.players.map(p=>[p.balance,p.inventory]),before.players.map(p=>[p.balance,p.inventory]));
+  assert.deepEqual(after.pokemonRecords,before.pokemonRecords);
+  assert.deepEqual(after.phaseState,before.phaseState);
+  await click('#sheet-tab-collection');
+});
+
+test('Abilities sheet · Appraise Collection and Quick Ball only spend on explicit confirmation',async()=>{
+  const {store,file,p}=await openAbilityChoices('EM-CHOICES');
+  const click=selector=>evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  await click('[data-game-ribbon="sheet"]');
+  await click('#sheet-tab-abilities');
+  const text=()=>evaluate('document.getElementById("sheetAbilities").innerText');
+  assert.match(await text(),/Choose Pokémon/);
+  await click('#sheetAbilities [data-status=ready] summary');
+  for(const id of ['gold','gold-lucario','cash'])await click('#sheetAbilities [data-appraisal-pick][value="'+id+'"]');
+  const balance=()=>store.read(file).state.players.find(r=>r.id==='gold').balance;
+  assert.equal(balance(),p.balance);
+  await click('#sheetAbilities [data-confirm-appraisal]');
+  await waitUntil(`Boolean(document.querySelector('#sheetAbilities [data-status=spent]'))`,6000);
+  assert.equal(await evaluate('document.querySelectorAll("#agendaAbilities button").length'),1);
+  assert.ok(balance()>p.balance);
+  await click('#sheet-tab-collection');
+  await click('#inventory-tab-tokens');
+  await click('#sheetTokens .inventory-table-row');
+  assert.match(await evaluate('els.pokemonActionMenu.innerText'),/Reserved for another choice/);
+  await click('#pokemonActionMenu [data-inventory-review]');
+  assert.equal(await evaluate("document.activeElement.matches('#sheetAbilities [data-status=choose] summary')"),true);
+  for(const id of ['gold-lucario','red','red-garchomp'])await click('#sheetAbilities [data-quick-pick][value="'+id+'"]');
+  assert.match(await evaluate("document.querySelector('[data-quick-picker] p').textContent"),/Release Lucario.*Garchomp.*release still counts/);
+  assert.equal(store.read(file).state.players.find(r=>r.id==='gold').inventory.length,2);
+  await click('#sheetAbilities [data-confirm-quick]');
+  await waitUntil(`state.pokemonRecords.find(r=>r.id==='gold-lucario')?.status==='Released'`,6000);
+  assert.equal(await evaluate('document.querySelector("#agendaAbilities")'),null);
+  const saved=store.read(file).state;
+  assert.deepEqual(saved.players.find(r=>r.id==='gold').inventory.map(i=>i.id),['reserved']);
+  assert.equal(saved.pokemonRecords.find(r=>r.id==='red-garchomp').trainerId,'gold');
+  const receipt=()=>evaluate("document.querySelector('[data-ability-receipt]').textContent");
+  assert.match(await receipt(),/released Lucario and stole Garchomp/);
+  await evaluate("loadBackendState()");
+  assert.match(await receipt(),/released Lucario and stole Garchomp/);
+  await evaluate("sendUndoCommand('undo',state.log.find(row=>row.encounterTokenCommand==='quick-ball').id)");
+  assert.equal(await receipt(),"");
+  const restored=store.read(file).state;
+  assert.deepEqual(restored.players.find(r=>r.id==='gold').inventory.map(i=>i.id),['reserved','usable']);
+  assert.equal(restored.pokemonRecords.find(r=>r.id==='gold-lucario').status,'Active');
+  assert.equal(restored.pokemonRecords.find(r=>r.id==='red-garchomp').trainerId,'red');
+  assert.ok(await evaluate("document.querySelector('#sheetAbilities [data-status=choose] summary')!==null"));
+  await click('#sheet-tab-collection');
+});
+
+test('Abilities sheet · Presence opens the existing Referee and rival sheets show public usage only',async()=>{
+  const marker='EM-PRESENCE',gameId=await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const game=store.read(file),s=game.state;
+  s.classStateByPlayerId={};
+  for(const id of ['gold','red']){
+    const player=s.players.find(p=>p.id===id);
+    Object.assign(player,{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace-'+id});
+    s.classStateByPlayerId[id]={className:'Ace Trainer',instanceId:'ace-'+id,presenceGymKey:'Kanto:G3',
+      presence:id==='gold'?2:1,presencePreviousWins:4};
+  }
+  s.players.find(p=>p.id==='red').siteUserId='rival-account';
+  game.members.push({userId:'rival-account',role:'player'});
+  s.testingTools={freeMode:false,ignoreTurnOrder:false};
+  s.phaseState={'Kanto:G3':{currentPhase:'action'}};
+  s.interactionEvents=[{id:'pending',title:'Quick Ball',actorPlayerId:'red',status:'open',series:'Kanto',gym:3,
+    sourceType:'quick-ball-choice',payload:{serverRefereeOwned:true,tokenName:'Quick Ball',responsesAllowed:false,
+      presencePending:{playerId:'gold',pokemonId:'gold-lucario',classInstanceId:'ace-gold',gymKey:'Kanto:G3',count:2}}}];
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate(`document.querySelector('[data-game-ribbon="sheet"]').click();document.querySelector('#sheet-tab-abilities').click()`);
+  assert.match(await evaluate('document.querySelector("#agendaDetail").textContent'),/your Pokémon.*2 Presence/);
+  assert.equal(await evaluate('document.querySelector("#agendaAbilities")'),null);
+  await evaluate(`document.querySelector('[data-ability-referee]').click()`);
+  await waitUntil(`document.querySelector('#liveRefereeLauncher').getAttribute('aria-expanded')==='true' && document.querySelector('[data-presence-choice]')`,4000);
+  assert.equal(store.read(file).state.classStateByPlayerId.gold.presence,2);
+  await evaluate(`document.querySelector('#liveRefereeLauncher').click();state.activePlayerId='red';render()`);
+  const publicText=await evaluate('document.querySelector("#sheetAbilities").innerText');
+  assert.match(publicText,/PUBLIC VIEW/i);
+  assert.match(publicText,/1 Presence/);
+  assert.match(publicText,/Used this Gym/);
+  assert.doesNotMatch(publicText,/Open Live Referee|The Live Referee will prompt|Inventory|Choose whether/);
+  await evaluate(`document.querySelector('#sheet-tab-collection').click()`);
+});
+
 test('Wicked Blow owner card hides internal IDs and offers only supplied legal branches', async () => {
   await prepareLocation('WICKED-OWNER-CARD', 'routes');
   const result=await evaluate(`(() => {
@@ -372,7 +1262,7 @@ test('Route Pass: browser creates two linked encounters without a second Action 
       state.temporaryVendingEffects=[{type:'upgrade',playerId:player.id,locationId:'routes',series:state.series,gym:state.gym,status:'active'}];
       const before=actionUsedByPlayer(player.id),inventory=JSON.stringify(player.inventory);
       const first=v2CommitRouteAction(player.id,1),phase=v2EnsureActionPhase(state.series),child=phase.actions.find(a=>a.routePassParentId===first.action.actionId);
-      let earlyBlocked=false;try{v2DrawRouteActionEncounter(child.actionId);}catch(error){earlyBlocked=/first Route Pass/.test(error.message);}
+      let earlyBlocked=false;try{v2DrawRouteActionEncounter(child.actionId);}catch(error){earlyBlocked=/previous Route encounter/.test(error.message);}
       return {used:actionUsedByPlayer(player.id)-before,paired:!!child,earlyBlocked,sameInventory:inventory===JSON.stringify(player.inventory),pending:child.settlementStatus};
     } finally {state=snapshot;}
   })()`);
@@ -454,6 +1344,1395 @@ test('Bulletin Insider: browser shows six choices, remaining selection count and
   assert.deepEqual(runtimeErrors,[]);
 });
 
+async function reviewTrackAAbility(key,selector,source='sheet'){
+  const before=await evaluate('backendSync.version');
+  await evaluate("document.querySelector('[data-game-ribbon=sheet]').click();document.getElementById('sheet-tab-abilities').click()");
+  const button=source==='sheet'?'[data-class-picker="class:'+key+'"]':
+    (source==='agenda'?'#agendaAbilities ':'#liveRefereePanel ')+'[data-review-ability="class:'+key+'"]';
+  if(source!=='sheet')await evaluate("document.querySelector('"+(source==='agenda'?'#phaseAgendaToggle':'#liveRefereeLauncher')+"').click()");
+  await waitUntil(`document.querySelector('${button}')?.offsetWidth>0`,4500).catch(async e=>{
+    throw Error(key+' '+e.message+await evaluate('JSON.stringify([currentPrivateGameplayView()?.effectStatus?.byPlayer,getCurrentLivePrompt().type])'));
+  });
+  if(source==='sheet'){
+    const count=Object.keys(require('../class-copy-registry')).filter(id=>id.startsWith(key.split('.')[0]+'.')).length;
+    assert.equal(await evaluate(`document.querySelectorAll('#sheetAbilities [data-ability-key^="class:${key.split('.')[0]}."]').length`),count);
+  }
+  await evaluate(`currentPrivateGameplayView().classPickerVersion--;document.querySelector('${button}').click()`);
+  await waitUntil(`document.querySelector('${selector}')?.offsetWidth>0`,5000).catch(async e=>{
+    throw Error(key+' '+e.message+await evaluate('JSON.stringify([state.activePage,v2RouteWorkspaceState(),document.activeElement?.outerHTML.slice(0,200)])'));
+  });
+  assert.equal(await evaluate('backendSync.version'),before);
+}
+
+for(const pair of [false,true])test('Ranger Encounter Expert · '+(pair?'Explorer’s Luck pair':'single')+' locks and undoes after reload',async()=>{
+  const marker=pair?'RANGER-EXPERT-PAIR':'RANGER-EXPERT',id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=game.state;
+  Object.assign(s.players.find(p=>p.id==='gold'),{trainerClass:'Ranger',trainerClassInstanceId:'ranger'});
+  (s.classStateByPlayerId||={}).gold={className:'Ranger',instanceId:'ranger'};
+  if(pair)(s.modifierInstances||=[]).push({id:'luck',gymKey:s.series+':G'+s.gym,status:'active',modifierId:'explorers-luck'});
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate("v2SetSelectedActionDestination('routes');render();");
+  await evaluate("sendRouteActionCommand('explore',1)");
+  const button='document.querySelector("[data-encounter-expert]")';
+  assert.ok(await evaluate('Boolean('+button+')'));
+  await reviewTrackAAbility('ranger.encounter-expert','[data-encounter-expert]',pair?'agenda':'sheet');
+  assert.ok(await evaluate('document.activeElement==='+button));
+  if(pair)assert.match(await evaluate(button+'.textContent'),/Reroll both/);
+  await evaluate(button+'.click()');
+  await waitUntil("state.log.some(l=>l.item?.includes('Encounter Expert'))",7000);
+  await persistAndReload(id,marker);
+  const after=store.read(file),d=after.undoFoundation.decisions.at(-1);
+  if(pair){
+    assert.equal(d.selectionKind,'expert-offer');
+    assert.equal(await evaluate("document.querySelectorAll('[data-explorer-resident]').length"),2);
+    assert.equal(await evaluate("JSON.stringify(currentPrivateGameplayView()).includes('encounterExpertReplay')"),false);
+  }else{
+    assert.equal(d.afterResult.currentRevision,2);
+    assert.equal(d.afterResult.encounterExpert.instanceId,'ranger');
+  }
+  assert.equal(await evaluate('Boolean('+button+')'),false);
+  await evaluate('sendUndoCommand("undo",'+JSON.stringify(d.id)+')');
+  assert.equal(require('../class-encounter-expert').offers(store.read(file),'gold').length,1);
+  if(pair){
+    await evaluate(button+'.click()');
+    await waitUntil("!document.querySelector('[data-encounter-expert]')&&document.querySelectorAll('[data-explorer-resident]').length===2",6000);
+    await evaluate("document.querySelector('[data-explorer-resident]').click()");
+    await waitUntil("Boolean(document.querySelector('[data-v2-route-acquire]'))",6000);
+    assert.equal(await evaluate("Boolean(document.querySelector('[data-v2-route-reroll-token]'))"),false);
+    await evaluate("document.querySelector('[data-v2-route-acquire]').click()");
+    await waitUntil("state.pokemonRecords.length>"+s.pokemonRecords.length,7000);
+    await persistAndReload(id,marker);
+    const groups=require('../action-undo-groups').groups(store.read(file)).filter(g=>g.label==='Routes');
+    assert.equal(groups.length,1);
+    await evaluate('sendUndoCommand("undo-action",'+JSON.stringify(groups[0].id)+')');
+    const restored=store.read(file);
+    assert.equal(restored.state.pokemonRecords.length,s.pokemonRecords.length);
+    assert.equal(restored.undoFoundation.decisions.find(d=>d.id===groups[0].id).status,'undone');
+  }
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Ranger Seasonal owner selects a counterpart and Egg Move, reloads and undoes the declaration',async()=>{
+  const marker='RANGER-SEASONAL',id=await prepareLocation(marker,'ranger-base');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=game.state;
+  Object.assign(s.players.find(p=>p.id==='gold'),{trainerClass:'Ranger',trainerClassInstanceId:'ranger'});
+  (s.classStateByPlayerId||={}).gold={className:'Ranger',instanceId:'ranger'};
+  const rival=s.players.find(p=>p.id!=='gold');
+  rival.balance=5000;
+  s.pokemonRecords.push({id:'other-form',name:'Diglett',currentSpecies:'Diglett',trainerId:rival.id,status:'Active',rosterType:'Active',level:100});
+  s.pokemonRecords.push({id:'seasonal',name:'Vulpix',currentSpecies:'Vulpix',trainerId:'gold',status:'Active',rosterType:'Active',level:100});
+  s.pokemonRecords.splice(-2,2,...await evaluate(JSON.stringify(s.pokemonRecords.slice(-2))+'.map(p=>normalizePokemonRecord(p))'));
+  for(const id of [rival.id,'gold'])require('../team-rule-context').syncOwnershipLists(s,id);
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate("v2SetSelectedActionDestination('ranger-base');render()");
+  const panel='document.querySelector("[data-seasonal=gold]")';
+  await evaluate(panel+'.parentElement.open=true');
+  for(const selector of ['[value=gold]','[value=seasonal]','[value=Vulpix-Alola]','[data-pick=move]','[data-seasonal-confirm]'])
+    await evaluate(panel+'.querySelector("'+selector+'").click()');
+  await waitUntil("state.interactionEvents.some(e=>e.payload?.classAbility==='seasonal')",8000);
+  await persistAndReload(id,marker);
+  const decision=store.read(file).undoFoundation.decisions.findLast(d=>d.type==='undoSeasonal');
+  assert.ok(decision.choice.move);
+  await evaluate('sendUndoCommand("undo",'+JSON.stringify(decision.id)+')');
+  assert.equal(await evaluate("state.interactionEvents.some(e=>e.payload?.classAbility==='seasonal')"),false);
+  await evaluate("requestServerTeamChange('seasonal','gold','','',"+JSON.stringify(decision.choice)+")");
+  for(let i=0;i<=s.players.length;i++){
+    const activity=store.read(file).state.interactionEvents.find(e=>e.payload?.classAbility==='seasonal'&&e.status==='open');
+    if(!activity)break;
+    const promptId='event:'+activity.id,playerId=activity.promptPriority[promptId].currentPriorityPlayerId;
+    if(!playerId)break;
+    await evaluate('sendRefereeCommand("pass",'+JSON.stringify({activityId:activity.id,promptId,playerId,hostDecision:playerId!=='gold'})+')');
+  }
+  await waitUntil("state.pokemonRecords.find(p=>p.id==='seasonal').currentSpecies==='Vulpix-Alola'",6000);
+  await persistAndReload(id,marker);
+  assert.equal(await evaluate("state.pokemonRecords.find(p=>p.id==='seasonal').currentSpecies"),'Vulpix-Alola');
+  const settled=store.read(file).undoFoundation.decisions.at(-1);
+  assert.equal(settled.type,'undoRefereeResolution');
+  await evaluate('sendUndoCommand("undo",'+JSON.stringify(settled.id)+')');
+  assert.equal(await evaluate("state.pokemonRecords.find(p=>p.id==='seasonal').currentSpecies"),'Vulpix');
+  await evaluate("runServerRefereeControl('resolve',state.interactionEvents.find(e=>e.payload?.classAbility==='seasonal'&&e.status==='open'),'gold')");
+  await evaluate("v2SetSelectedActionDestination('ranger-base');render()");
+  await evaluate(panel+'.parentElement.open=true');
+  for(const selector of ['[value='+rival.id+']','[value=other-form]','[value=Wiglett]'])
+    await evaluate(panel+'.querySelector("'+selector+'").click()');
+  await evaluate(panel+'.querySelector("[data-seasonal-price]").value=500');
+  await evaluate(panel+'.querySelector("[data-seasonal-confirm]").click()');
+  await waitUntil("state.transactions?.some(t=>t.seasonal?.pokemonId==='other-form')",8000);
+  await persistAndReload(id,marker);
+  assert.match(await evaluate("liveTradeTermsMarkup(state.transactions.find(t=>t.seasonal))"),/Permanently change Diglett to Wiglett/);
+});
+
+for(const branch of ['gamecorner','silencing-curse'])test('Collector appraisal · '+branch+' owner choice, reload and host correction',async()=>{
+  const marker='APPRAISE-'+branch,id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=game.state,p=s.players.find(p=>p.id==='gold'),other=s.players.find(p=>p.id!=='gold');
+  Object.assign(p,{trainerClass:'Collector',trainerClassInstanceId:'collector'});
+  (s.classStateByPlayerId||={}).gold={className:'Collector',instanceId:'collector'};
+  const records=[p,other].map((owner,i)=>({id:'appraisal-'+i,name:'Pikachu',currentSpecies:'Pikachu',trainerId:owner.id,status:'Active',rosterType:'Active'}));
+  s.pokemonRecords.push(...await evaluate(JSON.stringify(records)+'.map(p=>normalizePokemonRecord(p))'));
+  for(const owner of [p,other])require('../team-rule-context').syncOwnershipLists(s,owner.id);
+  s.rosterAcquisitions=records.map(r=>({types:['Electric'],playerId:r.trainerId,series:s.series,gym:s.gym,phase:'action',decisionId:'prior'+r.id,pokemonId:r.id,species:'pikachu',rewardKeys:[]}));
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  const mine=branch==='gamecorner';
+  await evaluate('document.querySelector("[data-appraise]").closest("details").open=true');
+  const pick=async value=>evaluate('Array.from(document.querySelectorAll("[data-appraisal-pick]")).find(b=>b.value==='+JSON.stringify(value)+').click()');
+  await pick(mine?p.id:other.id);
+  assert.equal(await evaluate('document.querySelectorAll("[data-appraisal-pick=pokemonId]").length'),1);
+  await pick(mine?'appraisal-0':'appraisal-1');
+  await pick(branch);
+  assert.equal(store.read(file).state.players.find(row=>row.id===p.id).balance,p.balance);
+  await evaluate('document.querySelector("[data-confirm-appraisal]").click()');
+  await waitUntil("state.log.some(l=>l.type==='appraise-collection')",7000);
+  await persistAndReload(id,marker);
+  const latest=store.read(file),d=latest.undoFoundation.decisions.find(d=>d.type==='undoAppraisal');
+  assert.equal(latest.state.players.find(row=>row.id===p.id).balance,p.balance+1800);
+  if(mine){
+    assert.equal(await evaluate('modernActionSession("gamecorner","gold").actionCost'),0);
+    assert.equal(await evaluate('v2SelectedActionDestination()'),'gamecorner');
+    await evaluate('sendUndoCommand("undo",'+JSON.stringify(latest.undoFoundation.decisions.at(-1).id)+')');
+  }else assert.equal(latest.state.interactionEvents.find(e=>e.id===d.activityId).payload.targetPokemonId,'appraisal-1');
+  await evaluate('sendUndoCommand("undo",'+JSON.stringify(d.id)+')');
+  assert.equal(store.read(file).state.players.find(row=>row.id===p.id).balance,p.balance);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('Collector promotion · owner chooses on Player sheet, reloads and reverses',async()=>{
+  const marker='COLLECTOR-PROMOTION',id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=game.state;
+  Object.assign(s.players.find(p=>p.id==='gold'),{trainerClass:'Collector',trainerClassInstanceId:'collector'});
+  (s.classStateByPlayerId||={}).gold={className:'Collector',instanceId:'collector'};
+  const promotion=require('../class-collector-promotion');
+  s.rosterAcquisitions=promotion.view(game,'gold').missing.map((type,i)=>({types:[type],playerId:'gold',series:'Johto',gym:1,phase:'action',decisionId:'prior'+i,pokemonId:'prior'+i,rewardKeys:[]}));
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate('document.querySelector("[data-game-ribbon=sheet]").click()');
+  await waitUntil('document.getElementById("collectionProgress").offsetWidth>0',5000);
+  await reviewTrackAAbility('collector.complete-the-collection','#collectorPromotion[open]');
+  assert.ok(await evaluate('(()=>{const d=document.getElementById("collectorPromotion");return d.open&&d.scrollWidth<=d.clientWidth&&d.querySelector("footer").getBoundingClientRect().bottom<=innerHeight})()'));
+  await evaluate('document.querySelector("[data-promote-class=Hiker]").click()');
+  assert.equal(store.read(file).state.players.find(p=>p.id==='gold').trainerClass,'Collector');
+  await evaluate('document.querySelector("[data-collection-submit]").click()');
+  await waitUntil('activePlayer().trainerClass==="Hiker"',7000);
+  await evaluate('document.querySelector("[data-game-ribbon=actionPhase]").click()');
+  await persistAndReload(id,marker);
+  const d=store.read(file).undoFoundation.decisions.find(d=>d.type==='undoCollectorPromotion');
+  await evaluate('sendUndoCommand("undo",'+JSON.stringify(d.id)+')');
+  assert.equal(store.read(file).state.players.find(p=>p.id==='gold').trainerClass,'Collector');
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Collector Wheel · free follow-up draw, reload and host undo',async()=>{
+  const marker='COLLECTOR-WHEEL',id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=game.state;
+  Object.assign(s.players.find(p=>p.id==='gold'),{trainerClass:'Collector',trainerClassInstanceId:'collector'});
+  (s.classStateByPlayerId||={}).gold={className:'Collector',instanceId:'collector'};
+  const routeId=s.v2.routeEncounterBySeriesId[s.series].routes.find(r=>r.routeNumber===1).routeId;
+  const key=JSON.stringify([s.series,s.gym,'gold',routeId,'route-exploration',0,0]);
+  game.collectorWheelReplay={[JSON.stringify([key,1])]:true,[JSON.stringify([key,2])]:false};
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate("v2SetSelectedActionDestination('routes');render()");
+  await evaluate("sendRouteActionCommand('explore',1)");
+  await evaluate("document.querySelector('[data-v2-route-acquire]').click()");
+  await waitUntil("document.querySelector('[data-v2-opportunity-draw]')?.textContent.includes('Collector Wheel')",7000);
+  await persistAndReload(id,marker);
+  await reviewTrackAAbility('collector.collector-wheel','[data-v2-opportunity-draw]');
+  await evaluate("document.querySelector('[data-v2-opportunity-draw]').click()");
+  await waitUntil("Boolean(document.querySelector('[data-v2-route-acquire]'))",7000);
+  await evaluate("document.querySelector('[data-v2-route-acquire]').click()");
+  await waitUntil("state.log.some(l=>l.item?.includes('Collector Wheel miss'))",7000);
+  await persistAndReload(id,marker);
+  const groups=require('../action-undo-groups').groups(store.read(file)).filter(g=>g.label==='Routes');
+  assert.equal(groups.length,1);
+  await evaluate('sendUndoCommand("undo-action",'+JSON.stringify(groups[0].id)+')');
+  assert.equal(store.read(file).state.pokemonRecords.length,s.pokemonRecords.length);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Agenda cues · local opt-in, bonus rounds, hidden tab, no repeated chime or stale signal',async()=>{
+  const marker='AGENDA-CUES';
+  await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const inspect=body=>evaluate('(()=>{'+body+'})()');
+  const title=await evaluate('document.title');
+  const step=`renderPlayerAgenda(getCurrentLivePrompt());return [document.title,window.chimes,document.getElementById('agendaChime').getAttribute('aria-pressed')]`;
+  const initial=await inspect(`
+    state.testingTools={freeMode:false,ignoreTurnOrder:false};state.activePlayerId='gold';
+    Object.assign(currentGymPhaseState(),{currentPhase:'action',flowState:'action'});
+    const gym=ensureActionPhaseGymState(state.series,state.gym);
+    gym.turnOrderPlayerIds=['red','gold','steevee'];
+    window.chimes=0;
+    const create=AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator=function(){window.chimes++;return create.call(this)};
+    Object.defineProperty(document,'hidden',{value:true,configurable:true});
+    `+step);
+  assert.deepEqual(initial,[title,0,'false']);
+  await cdp.send('Runtime.evaluate',{userGesture:true,expression:'document.getElementById("agendaChime").click()'});
+  await waitUntil('window.chimes===1',3000);
+  const waiting=await inspect(`
+    const gym=ensureActionPhaseGymState(state.series,state.gym);
+    for(const p of state.players){
+      gym.playerVisits[p.id]=Array.from({length:3},()=>({actionCost:1}));
+      p.perks=p.id==='red'?[]:['Extra Action'];
+    }
+    state.actionServiceSessions=[{playerId:'gold',series:state.series,gym:state.gym,locationId:'gamecorner',hunt:{status:'completed',bonusActions:1}}];
+    `+step);
+  assert.deepEqual(waiting,['● Your move · '+title,2,'true']);
+  assert.deepEqual(await inspect(step),waiting);
+  const round="document.getElementById('agendaRotation').textContent";
+  assert.match(await evaluate(round),/Bonus round 1.*GoldActing2.*SteeveeNext1/);
+  const visit=id=>inspect(`ensureActionPhaseGymState(state.series,state.gym).playerVisits['${id}'].push({actionCost:1});`+step);
+  assert.deepEqual(await visit('gold'),[title,2,'true']);
+  assert.deepEqual(await visit('steevee'),['● Your move · '+title,3,'true']);
+  assert.match(await evaluate(round),/Bonus round 2.*GoldActing1/);
+  assert.deepEqual(await inspect(`delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));
+    document.getElementById('agendaChime').click();`+step),[title,3,'false']);
+  await visit('gold');
+  assert.deepEqual(await inspect('ensureActionPhaseGymState(state.series,state.gym).playerVisits.gold.pop();'+step),[title,3,'false']);
+});
+
+test('Auto-pass · cancel, pause, authenticated pass and private preference',async()=>{
+  const marker='AUTO-PASS',id=await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),g=store.read(file);
+  const e=require('./referee-response-fixture').undeclaredFixture().state.interactionEvents[0];
+  Object.assign(e,{actorPlayerId:'red',targetPlayerId:'gold',eligiblePlayerIds:['gold','red','steevee'],gym:g.state.gym,series:g.state.series,message:'Restrict Garchomp'});
+  Object.assign(e.payload,{serverRefereeOwned:true,speciesName:'Garchomp',targetPokemonName:'Garchomp'});
+  const token={id:'item-root',type:'TOKEN',name:'Restrict',tokenDefinitionId:'restrict-token'};
+  g.state.tokenConsumptions=[{id:'spent-root',tokenId:token.id,tokenDefinitionId:'restrict-token',playerId:'red',linkedEventId:'root',inventoryItem:token,status:'consumed',source:'provisional-declaration-confirmation'}];
+  g.state.testingTools={freeMode:false,ignoreTurnOrder:false};
+  g.state.interactionEvents=[e];
+  g.refereeDeclarationReceipts={root:{identity:JSON.stringify([e.id,e.payload.consumptionRecordId,e.actorPlayerId])}};
+  g.state.liveTable={currentPendingEventId:e.id};
+  g.activity=[structuredClone(e)];
+  g.version++;
+  store.write(file,g);
+  await evaluate('loadBackendState()');
+  const click=id=>evaluate("document.getElementById('"+id+"').click()");
+  const key=(type,shift=false)=>evaluate("document.dispatchEvent(new KeyboardEvent('"+type+"',{code:'KeyP',key:'p',shiftKey:"+shift+"}))");
+  const counting="document.querySelector('#autoPassDock').classList.contains('counting')";
+  await click('phaseAgendaToggle');
+  assert.equal(await evaluate("!!document.querySelector('#autoPassToggle').offsetWidth"),true);
+  assert.equal(await evaluate("document.querySelector('#autoPassToggle').getAttribute('aria-pressed')"),'false');
+  await click('autoPassToggle');
+  await waitUntil(counting,3000);
+  await key('keydown');
+  assert.equal(await evaluate(counting),false);
+  for (const width of [390,1264]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
+    await delay(100);
+    assert.equal(await evaluate(`['autoPassStop','autoPassHold'].every(id=>{
+      const node=document.getElementById(id),box=node.getBoundingClientRect();
+      return box.left>=0 && box.right<=innerWidth && node===document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
+    })`),true);
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await delay(2650);
+  await key('keyup');
+  await waitUntil(counting);
+  await click('autoPassStop');
+  assert.equal(await evaluate(counting),false);
+  assert.equal(store.read(file).state.interactionEvents[0].responses.length,0);
+  await evaluate(`window.originalFetch=window.fetch;window.fetch=(url,options)=>{
+    if(String(url).endsWith('/referee/pass')) window.passRequest=JSON.parse(options.body);
+    return originalFetch(url,options);
+  };true`);
+  await key('keydown',true);
+  await waitUntil("state.interactionEvents.find(e=>e.id==='root').responses.some(r=>r.type==='pass')",7000);
+  const saved=store.read(file);
+  assert.deepEqual(saved.state.interactionEvents[0].responses.map(r=>[r.type,r.playerId]),[['pass','gold']]);
+  assert.doesNotMatch(JSON.stringify(saved),/autoPassToggle|autoPassEnabled|autoPassMode/);
+  assert.deepEqual(await evaluate('Object.keys(window.passRequest).sort()'),
+    ['activityId','clientId','expectedVersion','playerId','promptId','requestId']);
+  const replay=changes=>evaluate(`(async()=> (await originalFetch('/api/games/'+backendSync.gameId+'/referee/pass',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...passRequest,...${JSON.stringify(changes)}})
+  })).status)()`);
+  assert.equal(await replay({}),200);
+  assert.equal(await replay({clientId:'other-device',requestId:'competing-pass'}),409);
+  assert.equal(store.read(file).version,saved.version);
+  const reloaded=cdp.once('Page.loadEventFired',60000);
+  await cdp.send('Page.reload');
+  await reloaded;
+  await waitUntil("backendSync.hydrated && state.interactionEvents.some(e=>e.id==='root' && e.responses.some(r=>r.type==='pass'))");
+  assert.equal(await evaluate("document.querySelector('#autoPassDock').hidden"),true);
+  await key('keydown',true);
+  assert.equal(await evaluate("document.querySelector('#autoPassDock').hidden"),false);
+  const decision=saved.state.log.find(row=>row.id.startsWith('referee-pass-log:'));
+  await evaluate("sendUndoCommand('undo',"+JSON.stringify(decision.id)+")");
+  await waitUntil("state.interactionEvents.find(e=>e.id==='root').responses.length===0");
+  await waitUntil("document.getElementById('autoPassStatus').textContent==='Review restored turn'",3000);
+  assert.equal(await evaluate(counting),false);
+  await click('autoPassStop');
+  await key('keydown',true);
+  await waitUntil("state.interactionEvents.find(e=>e.id==='root').responses.length===1",7000);
+  await evaluate("sendUndoCommand('undo',state.log.find(row=>row.id.startsWith('referee-pass-log:') && !row.undone).id)");
+  await waitUntil("document.getElementById('autoPassStatus').textContent==='Review restored turn'",4000);
+  assert.equal(store.read(file).state.interactionEvents[0].responses.length,0);
+  await evaluate("siteShellState.authenticatedUserId='spectator';renderLiveRefereePanel()");
+  await waitUntil("document.querySelector('#responseTiming').hidden && document.querySelector('#autoPassDock').hidden",2000);
+});
+
+test('[C6] Linked ability responses survive reconnect, competing input and correction',async()=>{
+  await require('./campaign-ability-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay});
+});
+
+test('[C6] Presence protects one copy while Cursed Mark propagates Ability Hex',async()=>{
+  await require('./campaign-ability-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay,presence:true});
+});
+
+test('Agenda room · five signed-in seats and a spectator, response handoff, reconnect and undo',async()=>{
+  const marker='AGENDA-ROOM',id=await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const browser=new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
+  await browser.open();
+  const contexts=[], clients=new Map([['gold',cdp]]);
+  const read=(seat,code)=>evaluate(code,30000,clients.get(seat));
+  const seats=['gold','red','steevee','blue','green'];
+  try {
+    for (const seat of [...seats.slice(1),'spectator']) {
+      const {browserContextId}=await browser.send('Target.createBrowserContext');
+      contexts.push(browserContextId);
+      const {targetId}=await browser.send('Target.createTarget',{url:'about:blank',browserContextId});
+      const target=(await waitForJson(agendaDebugEndpoint+'/json/list')).find(row=>row.id===targetId);
+      const client=new CdpClient(target.webSocketDebuggerUrl);
+      clients.set(seat,client);
+      await client.open();
+      client.on('Runtime.exceptionThrown',e=>runtimeErrors.push(e.exceptionDetails.exception?.description||e.exceptionDetails.text));
+      await client.send('Runtime.enable');
+      await client.send('Page.enable');
+      const load=client.once('Page.loadEventFired',60000);
+      await client.send('Page.navigate',{url:server.baseUrl+'/'});
+      await load;
+      const login='agenda-room-'+seat;
+      assert.ok(await read(seat,`backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'${login}',password:'slot-password',createOnly:true})}).then(r=>r.ok)`));
+      assert.ok(await read(seat,`backendFetch('/api/games/${id}/members',{method:'POST',body:JSON.stringify({participation:'spectator',summaryOnly:true})}).then(r=>r.ok)`));
+      if (seat!=='spectator') assert.equal(await evaluate(`(async()=>{
+        const path='/api/games/'+backendSync.gameId+'/room-authority';
+        const room=await (await backendFetch(path)).json();
+        return (await backendFetch(path,{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'${seat}',userId:'${login}',requestId:'seat-${seat}',expectedVersion:room.version})})).status;
+      })()`),200,seat);
+    }
+    const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),g=store.read(file);
+    const e=require('./referee-response-fixture').undeclaredFixture().state.interactionEvents[0];
+    Object.assign(e,{actorPlayerId:'green',eligiblePlayerIds:seats,gym:g.state.gym,series:g.state.series});
+    Object.assign(e.payload,{serverRefereeOwned:true});
+    g.refereeDeclarationReceipts={root:{identity:JSON.stringify([e.id,e.payload.consumptionRecordId,e.actorPlayerId])}};
+    g.state.interactionEvents=[e];
+    g.activity=[structuredClone(e)];
+    g.state.liveTable={currentPendingEventId:e.id};
+    g.version++;
+    store.write(file,g);
+    async function reconnect(seat) {
+      const client=clients.get(seat);
+      const load=client.once('Page.loadEventFired',60000);
+      await client.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
+      await load;
+      for (let n=0;n<80;n++){
+        if(await read(seat,"backendSync.hydrated && getCurrentLivePrompt().currentPendingEventId==='root'")) return;
+        await delay(100);
+      }
+      assert.fail('Failed to rejoin as '+seat);
+    }
+    await Promise.all([...clients.keys()].map(reconnect));
+    const attention="document.querySelector('#phaseAgendaToggle').classList.contains('needs-attention')";
+    const check=async()=>{
+      const actor=await read('gold','getCurrentLivePrompt().currentPriorityPlayerId');
+      assert.ok(seats.includes(actor));
+      for(const seat of clients.keys()){
+        assert.equal(await read(seat,'siteShellState.authenticatedUserId'),seat==='gold'?'agenda-room':'agenda-room-'+seat);
+        assert.equal(await read(seat,attention),seat===actor,seat);
+        assert.equal(await read(seat,"document.getElementById('agendaChime').hidden"),seat==='spectator',seat);
+        assert.equal(await read(seat,"document.getElementById('responseTiming').hidden"),seat==='spectator',seat);
+      }
+      return actor;
+    };
+    const first=await check();
+    for (const seat of clients.keys()) {
+      if (seat!==first) assert.match(await read(seat,"document.getElementById('agendaDetail').textContent"),/has response priority/);
+      await read(seat,"Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))");
+    }
+    await read(first,`sendRefereeCommand('pass',{activityId:'root',promptId:'event:root',playerId:'${first}'})`);
+    async function waitForDelivery(count) {
+      for (let attempt=0;attempt<80;attempt++) {
+        const ready=await Promise.all([...clients.keys()].map(seat=>read(seat,
+          "state.interactionEvents.find(e=>e.id==='root')?.responses.length==="+count)));
+        if (ready.every(Boolean)) return;
+        await delay(100);
+      }
+      const status=await Promise.all([...clients.keys()].map(seat=>read(seat,
+        "[siteShellState.authenticatedUserId,backendSync.version,backendSync.saveStatus,backendSync.eventSource?.readyState,state.interactionEvents.find(e=>e.id==='root')?.responses.length]")));
+      assert.fail('Expected '+count+' responses at version '+store.read(file).version+' · '+JSON.stringify(status));
+    }
+    await waitForDelivery(1);
+    // Auto-pass intentionally hides while the tab is away. Recheck its controls on return.
+    const second=await read('gold','getCurrentLivePrompt().currentPriorityPlayerId');
+    assert.notEqual(first,second);
+    await reconnect(second);
+    assert.equal(await read(second,attention),true);
+    for (const seat of clients.keys()) {
+      await read(seat,"Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))");
+      const news=await read(seat,"document.querySelector('#agendaReturn p').textContent");
+      if (seat===second) assert.match(news,/Response priority passed to you/);
+      else assert.doesNotMatch(news,/passed to you/);
+      if (seat==='spectator') assert.equal(news,'');
+    }
+    assert.equal(await check(),second);
+    const browsing=seats.find(seat=>![first,second,'gold'].includes(seat));
+    await read(browsing,`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
+    assert.equal(await read(browsing,'backendStateSaveIsDirty()'),false);
+    assert.equal(await read(browsing,'Boolean(state.battleSchedules[gymResultKey()])'),false);
+    assert.equal(await read(browsing,'battleScheduleForDisplay().generatedBattles.length'),10);
+    assert.equal(await read(browsing,'state.activePage'),'battlePhase');
+    const decision=store.read(file).state.log.find(row=>row.type==='interaction-pass');
+    await evaluate("sendUndoCommand('undo',"+JSON.stringify(decision.id)+")");
+    await waitForDelivery(0);
+    assert.equal(await check(),first);
+    assert.equal(await read(browsing,'state.activePage'),'battlePhase');
+    assert.equal(await read(browsing,'backendSync.saveStatus'),'saved');
+
+    // Rejoin the same six sessions with a private inventory decision for a non-host.
+    const protectedGame=store.read(file),s=protectedGame.state;
+    const gymKey=s.series+':G'+s.gym;
+    Object.assign(s.players.find(p=>p.id==='red'),{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace-red'});
+    (s.classStateByPlayerId||={}).red={className:'Ace Trainer',instanceId:'ace-red',
+      presenceGymKey:gymKey,presence:1,presencePreviousWins:2};
+    const event=s.interactionEvents.find(row=>row.id==='root');
+    event.payload.presencePending={...require('../class-presence-counter').offer(s,'red'),initialCount:1,presenceScope:'inventory'};
+    protectedGame.activity=[structuredClone(event)];
+    protectedGame.version++;
+    store.write(file,protectedGame);
+    await Promise.all([...clients.keys()].map(reconnect));
+    for (const seat of clients.keys()) {
+      const text=await read(seat,'document.querySelector("#phaseAgendaPanel").textContent');
+      assert.equal(await read(seat,attention),seat==='red',seat);
+      if (seat==='red') assert.match(text,/your inventory.*1 Presence left/);
+      else assert.doesNotMatch(text,/your inventory|Presence left|Choose whether to use Presence/);
+      assert.equal(await read(seat,'Boolean(document.querySelector("#agendaAbilities"))'),false);
+    }
+    await read('red','document.querySelector("#phaseAgendaToggle").click();document.querySelector("#agendaOpen").click()');
+    assert.ok(await read('red','Boolean(document.querySelector("[data-presence-choice]"))'));
+    assert.equal(store.read(file).state.classStateByPlayerId.red.presence,1);
+  } finally {
+    for (const client of clients.values()) if (client!==cdp) await client.close();
+    for (const browserContextId of contexts) await browser.send('Target.disposeBrowserContext',{browserContextId});
+    await browser.close();
+  }
+});
+
+test('Agenda decisions · owner protection, Class setup, phase blockers and private rewards',async()=>{
+  const marker='AGENDA-DECISIONS',id=await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const inspect=body=>evaluate('(()=>{'+body+'})()');
+  const summary=`const prompt=getCurrentLivePrompt();renderPlayerAgenda(prompt);
+    return [liveRefereeCurrentDecisionPlayerId(prompt),document.getElementById('agendaTask').textContent,
+      document.getElementById('phaseAgendaToggle').classList.contains('needs-attention')]`;
+  for (const [field,label] of Object.entries({presencePending:'Choose whether to use Presence',
+    protocolPending:'Choose protection',massPaymentOwner:'Choose which Pokémon to keep',
+    waiverPending:'Review allocation',taxPending:'Retaliation',perkShufflePending:'Choose loadout',
+    insurancePending:'Choose protection',guardianPending:'Choose protection'})) {
+    for (const owner of ['gold','red']) {
+      const payload={[field]:field==='massPaymentOwner'?owner:{playerId:owner}};
+      const result=await inspect(`state.interactionEvents=[{id:'choice',actorPlayerId:'steevee',status:'open',
+        title:'Private reward',sourceType:'token-use',series:state.series,gym:state.gym,payload:${JSON.stringify(payload)},responses:[]}];
+        state.liveTable={currentPendingEventId:'choice'};`+summary);
+      assert.deepEqual(result,[owner,owner==='gold'?label:'Live Referee',owner==='gold'],field);
+    }
+  }
+  assert.match(await inspect(`state.interactionEvents=[];state.liveTable={};
+    state.testingTools={freeMode:false,ignoreTurnOrder:false};
+    return phaseAdvanceBlockedByActionOperation({phase:'battle'})`),/remaining Actions/);
+  assert.equal(await inspect(`const previous=state.gym;
+    try {state.gym=1;return determineSeedOrder(seriesNames[0],1,false);}
+    finally {state.gym=previous;}`),null);
+  const status=`renderPlayerAgenda(getCurrentLivePrompt());return document.getElementById('agendaTask').textContent`;
+  assert.equal(await inspect(`state.classAcquisitions=[{status:'awaiting-on-obtain',controllerPlayerId:'red',targetPlayerId:'gold'}];`+status),'Finish your Class setup');
+  assert.equal(await inspect(`state.classAcquisitions[0].targetPlayerId='red';`+status),'Live Referee');
+  assert.equal(await inspect(`state.classAcquisitions=[];state.seriesChoiceRequired=false;
+    state.gymOpening=null;state.openingFlow=null;state.classWindow=null;
+    Object.assign(currentGymPhaseState(),{currentPhase:'start',flowState:'preGym'});`+status),'Open Class preparation');
+  assert.equal(await inspect(`state.classWindow={gymKey:state.series+':G'+state.gym,currentPlayerId:'gold',status:'active'};`+status),'Review your Trainer Class');
+  assert.equal(await inspect(`state.classWindow.status='complete';
+    Object.assign(currentGymPhaseState(),{currentPhase:'battle',flowState:'teamBuild'});`+status),'Prepare your team');
+  assert.equal(await inspect(`Object.assign(currentGymPhaseState(),{currentPhase:'shop',flowState:'endGym'});
+    state.classLoans={gold:{remaining:1000}};`+status),'Confirm your Loan repayment');
+  assert.notEqual(await inspect(`state.classLoans.gold.lastPaymentGym=currentPhaseKey();`+status),'Confirm your Loan repayment');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  require('./victory-road-certification-fixture').prepare(game.state);
+  game.victoryRoad=require('../victory-road-entitlements').prepare(game,new Date().toISOString());
+  const roll=game.victoryRoad.entitlements.find(row=>row.playerId==='gold');
+  async function verify(title,expected){
+    game.version++;
+    store.write(file,game);
+    await evaluate('loadBackendState().then(()=>true)');
+    assert.deepEqual(await evaluate('currentPrivateGameplayView().victoryRoadTasks'),expected);
+    assert.equal(await evaluate("document.getElementById('agendaTask').textContent"),title);
+    assert.equal(await evaluate("document.getElementById('agendaOpen').dataset.agendaTarget"),'victoryRoad');
+  }
+  await verify('Start your Victory Road roll',{gold:'roll'});
+  game.victoryRoad.rolls=[{...roll,stage:'completed',rewardStatus:'pending'}];
+  await verify('Finish your Victory Road reward',{gold:'finish'});
+  game.victoryRoad.rolls[0].rewardStatus='completed';
+  await verify('Victory Road',{});
+});
+
+test('Player Agenda · one current step and a reachable destination across a staged Gym',async()=>{
+  const marker='AGENDA-GYM';
+  await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const steps=[
+    ['start','preGym','live'],['start','gymStart','live'],['action','action','actionPhase'],
+    ['battle','teamBuild','teambuilder','teamPreparation'],['battle','teamBuild','teambuilder','teamSubmissionLock'],
+    ...['sabotage','teamPreview','rivalBattles'].map(step=>['battle',step,'battlePhase',step]),
+    ['battle-results','gymPayout','battlePhase'],['shop','victoryRoad','victoryRoad'],
+    ['shop','shopping','shop'],['shop','endGym','live']
+  ];
+  const stages=await evaluate(`(()=>{
+    Object.assign(state,{activePlayerId:'gold',seriesChoiceRequired:false,interactionEvents:[],liveTable:{},
+      classWindow:{gymKey:currentPhaseKey(),status:'complete'},classAcquisitions:[],openingFlow:null,gymOpening:null});
+    return ${JSON.stringify(steps)}.map(([currentPhase,flowState,link,substep])=>{
+      Object.assign(currentGymPhaseState(),{currentPhase,flowState,battlePhase:{substep}});
+      renderLiveRefereePanel();
+      const map=document.getElementById('agendaMap'),target=document.getElementById('agendaOpen').dataset.agendaTarget;
+      return [map.dataset.flow,target,map.querySelectorAll('[aria-current=step]').length,
+        !!document.querySelector(target==='live'?'#liveRefereeLauncher':'[data-game-ribbon="'+target+'"]'),
+        document.getElementById('phaseAgendaToggle').classList.contains('needs-attention')===
+          document.getElementById('liveRefereeLauncher').classList.contains('needs-attention')];
+    });
+  })()`);
+  assert.deepEqual(stages,steps.map(([,step,link])=>[step,link,1,true,true]));
+  const carryover=await evaluate(`(()=>{
+    state.gym=9;
+    Object.assign(ensureGymPhaseState(state.series,9),{currentPhase:'shop',flowState:'shopping'});
+    const task=()=>{
+      renderLiveRefereePanel();
+      return [els.phaseReminderText.textContent,document.getElementById('agendaOpen').dataset.agendaTarget,
+        els.phaseAgendaToggle.classList.contains('needs-attention')];
+    };
+    const due=task();
+    state.seriesCarryoverChoices={[state.series]:{gold:{pokemonIds:[]}}};
+    const confirmed=task();
+    state.seriesCarryoverChoices={};
+    const reopened=task();
+    state.seriesOrder=['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Paldea'];
+    const shopping=task();
+    currentGymPhaseState().flowState='endGym';
+    const final=task();
+    state.sagaSettlement={placements:[]};
+    return [due,confirmed,reopened,shopping,final,task()];
+  })()`);
+  assert.deepEqual(carryover,[['Carryover','shop',true],['Agenda','shop',false],['Carryover','shop',true],
+    ['Agenda','shop',false],['Host','shop',true],['Standings','shop',false]]);
+});
+
+test('Player Agenda · Referee and Agenda navigate to the same workspace and clear the panel',async()=>{
+  const marker='UX12-NAV';
+  await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  for(const entry of ['referee','agenda']){
+    const result=await evaluate(`(()=>{
+      Object.assign(state,{activePlayerId:'gold',interactionEvents:[],liveTable:{},seriesChoiceRequired:false});
+      Object.assign(currentGymPhaseState(),{currentPhase:'battle',flowState:'teamBuild',battlePhase:{substep:'teamPreparation'}});
+      state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel();
+      const button=document.querySelector('${entry==='referee'?'[data-live-go-teambuilder]':'#agendaOpen'}');
+      button.click();
+      return [state.activePage,state.activeView,state.liveRefereeCollapsed,document.querySelector('#liveRefereeColumn').hidden];
+    })()`);
+    assert.deepEqual(result,['playerHub','teambuilder',true,true]);
+  }
+});
+
+test('UX32 · step guide follows the signed-in Trainer, current decision and spectator role',async()=>{
+  const marker='AGENDA-FIRST-STEPS';
+  await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const inspect=body=>evaluate('(()=>{'+body+'})()');
+  assert.deepEqual(await inspect(`
+    state.testingTools={freeMode:false,ignoreTurnOrder:false};
+    state.activePlayerId='red';
+    Object.assign(currentGymPhaseState(),{currentPhase:'action',flowState:'action'});
+    ensureActionPhaseGymState().turnOrderPlayerIds=['gold','red','steevee'];
+    render();els.phaseAgendaToggle.click();
+    const guide=document.querySelector('#agendaGuide');
+    const initial=guide.open;guide.querySelector('summary').click();
+    return [initial,guide.open,document.querySelector('#agendaSeat').textContent,els.phaseAgendaList.textContent.includes('for free')];`),
+    [false,true,'Playing as Gold · Viewing Red',true]);
+  for (const width of [320,390,1280]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+    await delay(90);
+    assert.ok(await inspect(`
+      const panel=els.phaseAgendaPanel;
+      return panel.scrollWidth<=panel.clientWidth+1 && ['#agendaOpen','#agendaMyAbilities','#agendaGymRules'].every(selector=>{
+        const b=panel.querySelector(selector);b.scrollIntoView({block:'nearest'});
+        const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      });`),'Guide shortcuts reachable at '+width);
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  assert.deepEqual(await inspect(`document.getElementById('agendaMyAbilities').click();
+    return [state.activePlayerId,state.activeView,document.getElementById('sheetAbilities').hidden,
+      document.activeElement.id,actionUsedByPlayer('gold')];`),['gold','sheet',false,'sheet-tab-abilities',0]);
+  assert.ok(await inspect(`els.phaseAgendaToggle.click();document.getElementById('agendaGymRules').click();
+    return gymGuidePanel.matches(':popover-open') && gymGuidePanel.textContent.includes(state.series) &&
+      els.phaseAgendaPanel.classList.contains('hidden');`));
+  assert.match(await inspect(`gymGuidePanel.hidePopover();
+    Object.assign(currentGymPhaseState(),{currentPhase:'battle',flowState:'teamBuild',battlePhase:{substep:'teamPreparation'}});
+    renderPlayerAgenda(getCurrentLivePrompt());return els.phaseAgendaList.textContent;`),/Editing clears Ready/);
+  assert.deepEqual(await inspect(`const user=siteShellState.authenticatedUserId;
+    try {siteShellState.authenticatedUserId='spectator';renderPlayerAgenda(getCurrentLivePrompt());
+      return [document.getElementById('agendaSeat').textContent,document.getElementById('agendaMyAbilities').hidden,
+        document.getElementById('agendaGuide').open];
+    } finally {siteShellState.authenticatedUserId=user;}`),['Spectating',true,false]);
+});
+
+test('UX33 · blocked phase navigation cannot spend, advance or revive a stale confirmation',async()=>{
+  const marker='AGENDA-RECOVERY';
+  await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const inspect=body=>evaluate('(()=>{'+body+'})()');
+  assert.deepEqual(await inspect(`
+    state.testingTools={freeMode:false,ignoreTurnOrder:false};
+    state.activePlayerId='red';
+    Object.assign(currentGymPhaseState(),{currentPhase:'action',flowState:'action'});
+    ensureActionPhaseGymState().turnOrderPlayerIds=['gold','red','steevee'];
+    openGlobalGameDestination('playerHub','sheet');
+    els.advancePhase.click();
+    return [pendingPhaseAdvance,els.confirmPhaseAdvance.hidden,document.activeElement.id,
+      document.getElementById('phaseRecoveryOpen').textContent,els.phaseConfirmMessage.textContent.includes('remaining Actions')];`),
+    [null,true,'phaseRecoveryOpen','Open Actions',true]);
+  assert.deepEqual(await inspect(`document.getElementById('phaseRecoveryOpen').click();
+    return [state.activePage,state.activePlayerId,actionUsedByPlayer('gold'),currentPhase(),els.phaseConfirmModal.classList.contains('hidden')];`),
+    ['actionPhase','gold',0,'action',true]);
+  assert.match(await inspect(`els.advancePhase.click();
+    const gym=ensureActionPhaseGymState();
+    gym.playerVisits.gold=[{actionCost:1}];renderPlayerAgenda(getCurrentLivePrompt());
+    return document.querySelector('#phaseRecovery strong').textContent;`),/Red is acting/);
+  assert.deepEqual(await inspect(`const gym=ensureActionPhaseGymState();
+    for(const p of state.players) gym.playerVisits[p.id]=Array.from({length:3},()=>({actionCost:1}));
+    renderPlayerAgenda(getCurrentLivePrompt());
+    document.getElementById('phaseRecoveryOpen').click();
+    return [currentPhase(),pendingPhaseAdvance,els.phaseConfirmModal.classList.contains('hidden')];`),['action',null,true]);
+  assert.deepEqual(await inspect(`els.advancePhase.click();
+    const opened=!!pendingPhaseAdvance && !els.confirmPhaseAdvance.hidden;
+    ensureActionPhaseGymState().playerVisits.gold.pop();els.confirmPhaseAdvance.click();
+    return [opened,pendingPhaseAdvance,els.confirmPhaseAdvance.hidden,currentPhase()];`),[true,null,true,'action']);
+  await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  assert.equal(await evaluate('document.activeElement===els.advancePhase && !phaseRecoveryContext'),true);
+  assert.deepEqual(await inspect(`
+    ensureActionPhaseGymState().playerVisits.gold.push({actionCost:1});
+    state.playerNotifications=[{id:'new-reward',playerId:'gold',type:'daycare-tm-move',title:'Select a TM',status:'pending'}];
+    els.advancePhase.click();els.confirmPhaseAdvance.click();
+    const button=document.getElementById('phaseRecoveryOpen'),label=button.textContent;
+    button.click();
+    return [label,currentPhase(),els.playerNotificationsPanel.classList.contains('hidden'),state.playerNotifications[0].status];`),
+    ['Open notifications','action',false,'pending']);
+});
+
+test('UX33 · blocked Battle steps open only the viewer’s reward or revision controls',async()=>{
+  const marker='AGENDA-BATTLE-RECOVERY';
+  await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const inspect=body=>evaluate('(()=>{'+body+'})()');
+  await inspect(`state.testingTools={freeMode:false,ignoreTurnOrder:false};
+    Object.assign(currentGymPhaseState(),{currentPhase:'battle',flowState:'rivalBattles',battlePhase:{substep:'rivalBattles'}});
+    state.liveRefereeCollapsed=true;render();`);
+  const follow=`
+    els.advancePhase.click();
+    if (pendingPhaseAdvance) els.confirmPhaseAdvance.click();
+    const box=document.getElementById('phaseRecovery');
+    if (box.hidden || !els.confirmPhaseAdvance.hidden || pendingPhaseAdvance) return 'Missing recovery';
+    const title=box.querySelector('strong').textContent;
+    document.getElementById('phaseRecoveryOpen').click();
+    return [title,!!document.querySelector('[data-route-screech="collect-double-grave"]'),
+      !!document.querySelector('[data-route-screech="route-screech"]'),!!document.querySelector('[data-live-open-revision]'),
+      state.liveRefereeCollapsed,currentLiveRefereeFlowState()];`;
+  for (const role of ['owner','waiting','screech']) {
+    const owner=role==='owner',offer=role==='screech';
+    const projection={
+      doubleGrave:{count:1,claims:owner?[{playerId:'gold',graveSpinId:'spin',number:1,revision:0,names:['Silencing Curse']}]:[]},
+      routeScreech:offer?[{playerId:'gold',graveSpinId:'spin',number:1,revision:0,trainer:'Red'}]:[]
+    };
+    assert.deepEqual(await inspect(`Object.assign(currentPrivateGameplayView(),${JSON.stringify(projection)});
+      state.liveRefereeCollapsed=true;renderLiveRefereePanel();`+follow),
+      ['Double Grave',owner,offer,false,false,'rivalBattles'],role);
+    assert.match(await evaluate('els.phaseAgendaList.textContent'),/Each roll closes/);
+  }
+  for (const id of ['gold','red']) {
+    assert.deepEqual(await inspect(`
+      Object.assign(currentPrivateGameplayView(),{doubleGrave:null,routeScreech:[]});
+      const id='${id}',delivery=id==='red'?'public-revision':undefined;
+      currentGymPhaseState().battlePhase={substep:'sabotage',
+        revisionWindows:[{id:'repair',status:'open',affectedPlayerId:id,delivery}],
+        revisionOperations:[{operationId:'paused',status:'WAITING_FOR_REVISIONS',
+          revisionTasks:[{playerId:id,revisionWindowId:'repair',status:'pending',delivery}]}]};
+      state.liveRefereeCollapsed=true;renderLiveRefereePanel();`+follow),
+      [id==='gold'?'Review your team change':'Team revision pending',false,false,id==='gold',false,'sabotage'],id);
+    assert.match(await evaluate('els.phaseAgendaList.textContent'),id==='gold'?/Open the revision/:/affected Trainer confirms/);
+  }
+});
+
+test('UX26–28 · signed-in return, personal shortcuts and public team progress',async()=>{
+  const marker='AGENDA-RETURN';
+  await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const inspect=body=>evaluate('(()=>{'+body+'})()');
+  const hide=`Object.defineProperty(document,'hidden',{value:true,configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));`;
+  const back=`Object.defineProperty(document,'hidden',{value:false,configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));`;
+  const message="document.querySelector('#agendaReturn p').textContent";
+  assert.equal(await inspect(`
+    state.testingTools={freeMode:false,ignoreTurnOrder:false};
+    Object.assign(currentGymPhaseState(),{currentPhase:'action',flowState:'action'});
+    const gym=ensureActionPhaseGymState();gym.turnOrderPlayerIds=['red','gold','steevee'];
+    render();`+hide+back+`return document.getElementById('agendaReturn').hidden`),true);
+  const changed=await inspect(hide+`
+    ensureActionPhaseGymState().playerVisits.red=[{actionCost:1}];
+    state.activePlayerId='red';render();`+back+`
+    els.phaseAgendaToggle.click();
+    return [`+message+`,document.querySelector('#agendaTask').textContent,
+      els.phaseAgendaToggle.classList.contains('needs-attention')];`);
+  assert.deepEqual(changed,['The table used 1 Action.','Choose an Action',true]);
+  for(const width of [320,390,1280]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+    await delay(80);
+    assert.equal(await inspect(`const box=els.phaseAgendaPanel;
+      const phase=document.querySelector('.game-header-phase-controls');
+      return phase.scrollWidth<=phase.clientWidth+1 && box.scrollWidth<=box.clientWidth+1 &&
+        ['#agendaOpen','#agendaHistory','[data-return-dismiss]'].every(selector=>{
+        const b=box.querySelector(selector),r=b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      })`),true,'Return controls at '+width);
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  assert.deepEqual(await inspect(`document.querySelector('[data-return-dismiss]').click();
+    const focus=document.activeElement.id;document.getElementById('agendaOpen').click();
+    return [focus,activePlayer().id,state.activePage,actionUsedByPlayer('gold'),document.getElementById('agendaReturn').hidden]`),
+    ['agendaOpen','gold','actionPhase',0,true]);
+  const teams=await inspect(hide+`
+    Object.assign(currentGymPhaseState(),{currentPhase:'battle',flowState:'teamBuild',battlePhase:{substep:'teamPreparation'}});
+    state.teamReadiness={gymId:currentPhaseKey(),playerIds:['gold']};
+    state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel();`+back+`
+    return [`+message+`,document.querySelector('#agendaPreparing').textContent,
+      document.querySelector('#liveRefereePanel .agenda-preparing')?.textContent];`);
+  assert.equal(teams[0],'Now in Team Building.');
+  assert.match(teams[1],/Still preparing.*Red/);
+  assert.doesNotMatch(teams[1],/Gold/);
+  assert.equal(teams[2],teams[1]);
+  assert.equal(await inspect(hide+`state.teamReadiness.playerIds.push('red');renderLiveRefereePanel();`+back+
+    'return '+message),'Team readiness changed.');
+  assert.doesNotMatch(await evaluate("document.querySelector('#agendaPreparing').textContent"),/Gold|Red/);
+  assert.deepEqual(await inspect(`els.phaseAgendaToggle.click();document.getElementById('agendaHistory').click();
+    return [state.activityLogCollapsed,els.phaseAgendaPanel.classList.contains('hidden'),actionUsedByPlayer('gold')]`),[false,true,0]);
+  assert.deepEqual(await inspect(`const user=siteShellState.authenticatedUserId;
+    try {siteShellState.authenticatedUserId='spectator';renderPlayerAgenda(getCurrentLivePrompt());
+      return [document.getElementById('agendaReturn').hidden,document.getElementById('agendaTask').textContent,
+        els.phaseAgendaToggle.classList.contains('has-return'),`+message+`];
+    } finally {siteShellState.authenticatedUserId=user;delete document.hidden;}`),[true,'Team Building',false,'']);
+  assert.deepEqual(await inspect(`state.activePlayerId='red';renderPlayerAgenda(getCurrentLivePrompt());
+    state.teamReadiness.playerIds=[];renderPlayerAgenda(getCurrentLivePrompt());
+    els.phaseAgendaToggle.click();document.getElementById('agendaOpen').click();
+    return [activePlayer().id,state.activeView,document.getElementById('agendaReturn').hidden]`),['gold','teambuilder',true]);
+});
+
+test('UX14–15 · response list, keyboard handoff and visible Pass on small screens',async()=>{
+  const marker='AGENDA-KEYS';
+  await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const key=async(key,code)=>{
+    await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key,code:key,windowsVirtualKeyCode:code,text:key==='Enter'?'\r':''});
+    await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key,code:key,windowsVirtualKeyCode:code});
+  };
+  const root=require('./referee-response-fixture').fixture().state.interactionEvents[0];
+  Object.assign(root,{actorPlayerId:'red',targetPlayerId:'gold',eligiblePlayerIds:['red','gold','steevee'],responses:[],promptResolutions:{}});
+  const inspect=body=>evaluate('(()=>{'+body+'})()');
+  const visible=`selector=>{
+    const el=document.querySelector(selector),r=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  }`;
+  try {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:1,mobile:false});
+    await inspect(`state.testingTools={freeMode:false,ignoreTurnOrder:false};state.activePlayerId='gold';
+      ensureGymPhaseState(state.series,state.gym).currentPhase='action';
+      const event=${JSON.stringify(root)};event.series=state.series;event.gym=state.gym;
+      state.interactionEvents=[event];state.liveTable={currentPendingEventId:event.id};state.liveRefereeCollapsed=true;
+      state.players.find(p=>p.id==='gold').inventory=[];
+      currentPrivateGameplayView().emergencyEscapeOptions=Array.from({length:16},(_,i)=>({
+        activityId:event.id,playerId:'gold',promptId:getCurrentLivePrompt().currentPromptStep.id,
+        affordable:true,paymentSource:'fixture-'+i,total:500,tokenName:'Token '+(i+1)
+      }));
+      renderLiveRefereePanel();els.phaseAgendaToggle.click();els.phaseAgendaPanel.querySelector('summary').focus();
+      els.phaseAgendaPanel.scrollTop=2000;`);
+    await key('Escape',27);
+    assert.equal(await evaluate('document.activeElement===els.phaseAgendaToggle'),true);
+    await key('Enter',13);
+    assert.equal(await inspect(`return els.phaseAgendaPanel.scrollTop===0 && (${visible})('#agendaOpen')`),true);
+    await key('Tab',9);
+    assert.equal(await evaluate('document.activeElement.id'),'agendaOpen');
+    await key('Enter',13);
+    assert.equal(await evaluate('document.activeElement.matches(".priority-turn > .live-referee-scroll-content")'),true);
+    await key('Enter',13);
+    assert.equal(await evaluate('document.querySelector(".response-option-count").textContent'),'16 response options');
+    const pass='[data-live-referee-no-response]';
+    assert.equal(await inspect(`return (${visible})('${pass}')`),true);
+    for(let i=0;i<16;i++)await key('Tab',9);
+    assert.equal(await evaluate("document.activeElement.dataset.emergencyEscape"),'fixture-15');
+    assert.equal(await inspect(`return (${visible})('[data-emergency-escape="fixture-15"]') && (${visible})('${pass}')`),true);
+    await key('Tab',9);
+    assert.equal(await evaluate(`document.activeElement.matches('${pass}')`),true);
+    await key('Escape',27);
+    assert.equal(await evaluate('document.activeElement===els.liveRefereeLauncher && state.liveRefereeCollapsed'),true);
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width:640,height:360,deviceScaleFactor:1,mobile:false});
+    await delay(100);
+    await key('Enter',13);
+    await delay(120);
+    assert.equal(await inspect(`return (${visible})('${pass}')`),true);
+    assert.equal(await inspect(`const last=document.querySelector('[data-emergency-escape="fixture-15"]');
+      last.scrollIntoView({block:'nearest',behavior:'instant'});
+      return (${visible})('[data-emergency-escape="fixture-15"]') && (${visible})('${pass}')`),true);
+    assert.equal(await evaluate('getCurrentLivePrompt().pendingEvent.responses.length'),0);
+    assert.equal(await inspect(`const input=document.createElement('input');document.body.append(input);
+      input.focus();renderLiveRefereePanel();const kept=document.activeElement===input;input.remove();return kept`),true);
+  } finally {await cdp.send('Emulation.clearDeviceMetricsOverride')}
+});
+
+test('UX21–22 · preview payments, blocked turns, hidden rewards and current visit terms',async()=>{
+  await prepareLocation('VISIT-PREVIEW-UX','battle-tent');
+  const inspect=body=>evaluate('(()=>{'+body+'})()');
+  const setup=`const p=activePlayer(),gym=ensureActionPhaseGymState(state.series,state.gym);
+    const modifier=(modifierId,locationId)=>({id:modifierId,gymKey:state.series+':G'+state.gym,status:'active',modifierId,parameters:{locationId}});
+    const confirm=()=>document.querySelector('[data-frontier-confirm]');
+    const pick=index=>document.querySelectorAll('.action-pass-picker .action-choice-card')[index].click();`;
+  assert.deepEqual(await inspect(setup+`
+    backendSync.enabled=false;
+    p.perks=[{name:'Breeder Pass',usesRemaining:1}];
+    state.perkSystem.assignments.push({id:'ux-vip',playerId:'gold',perkId:'vip-card',perkName:'VIP Card',status:'active',vipFacilityId:'battle-tent'});
+    gym.playerVisits.gold=[{actionCost:1},{actionCost:1}];
+    state.modifierInstances=[modifier('transit-strike','battle-tent')];
+    render();document.querySelector('[data-frontier-preview="enter"]')?.click();
+    document.querySelector('[data-frontier-pokemon]').click();
+    const offers=n=>confirm().closest('.action-visit-feature').innerText.includes(n+' training offers');
+    const blocked=confirm().matches(':disabled') && confirm().textContent.includes('Spend 2 Actions') && offers(5);
+    const chosen=document.getElementById('frontierReadyPokemon').value;
+    pick(1); const ready=!confirm().matches(':disabled') && confirm().textContent.includes('0 Actions') && offers(3);
+    render();
+    const retained=document.getElementById('frontierReadyPokemon').value===chosen && confirm().textContent.includes('0 Actions');
+    pick(0);
+    return [blocked,ready,retained,confirm().matches(':disabled') && offers(5),actionUsedByPlayer('gold'),
+      !!document.querySelector('[data-frontier-option]'),SagaPerkRuntime.frontierPasses(state,'gold')[0].usesRemaining];
+  `),[true,true,true,true,2,false,1]);
+  for(const width of [320,390,1280]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+    await delay(80);
+    assert.ok(await inspect(`const slots=[...document.querySelectorAll('.v2-action-destination-grid > *')].map(el=>el.getBoundingClientRect());
+      return slots.length>=8 && slots.every((r,i)=>r.left>=0 && r.right<=innerWidth+1 &&
+        slots.slice(i+1).every(s=>s.left>=r.right || s.right<=r.left || s.top>=r.bottom || s.bottom<=r.top));`),'separate destination slots at '+width);
+    assert.ok(await inspect(setup+`pick(1);const b=confirm(),panel=b.closest('.action-visit-workspace');
+      b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth && panel.scrollWidth<=panel.clientWidth+1 &&
+        b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));`),'reachable confirmation at '+width);
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  assert.ok(await inspect(setup+`
+    state.testingTools={freeMode:false,ignoreTurnOrder:false};gym.turnOrderPlayerIds=['red','gold','steevee'];
+    render();pick(0);pick(1);return confirm().matches(':disabled') && !modernActionSession('battle-tent','gold');`));
+  const quotes=await inspect(setup+`
+    p.perks=[];state.gym=2;
+    state.modifierInstances=[modifier('transit-strike','bulletin-board'),modifier('department-store-vip'),
+      modifier('center-subsidy'),modifier('casino-night'),modifier('express-service','ranger-base')];
+    const preview=id=>{const node=document.createElement('div');node.innerHTML=currentRuleLocationConfig(id).render({},p);return node;};
+    const paid=preview('bulletin-board').querySelector('button').textContent;
+    state.bulletinBoardSessions=[{playerId:p.id,status:'completed',series:state.series,gym:1,completedAll:true,freeNextGymVisit:true}];
+    const free=preview('bulletin-board'),store=preview('department-store'),center=preview('pokemon-center');
+    return [paid,free.textContent.includes('Use Free Visit')&&!free.textContent.includes('Spend'),
+      store.querySelector('.department-shop-header').textContent.includes('$8,000'),
+      !!store.querySelector('[data-department-product],[data-department-clearance]'),
+      center.textContent.includes('Two free') && center.textContent.includes('$1,000'),
+      preview('gamecorner').textContent.includes('$4,000 House Credit'),preview('ranger-base').textContent.includes('Express Service')];
+  `);
+  assert.deepEqual(quotes,['Take Quests — Spend 2 Actions with Transit Strike',true,true,false,true,true,true]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('UX23–25 · signed-in visit, public handoff, private receipt and exact next seat',async()=>{
+  const marker='UX-VISIT-HANDOFF';
+  const gameId=await prepareLocation(marker,'pokemon-center');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const game=store.read(file),s=game.state,gym=require('../provisional-declaration-runtime').actionGymState(s);
+  s.testingTools={freeMode:false,ignoreTurnOrder:false};
+  gym.turnOrderPlayerIds=['gold','red','steevee'];
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate("v2SetSelectedActionDestination('pokemon-center');render();document.querySelector('[data-action-preview=pokemon-center]')?.click()");
+  const cue="document.querySelector('[data-action-turn-cue]')?.textContent";
+  assert.equal(await evaluate(cue),'Your turn');
+  await evaluate("document.querySelector('[data-pokemon-center-start]').click()");
+  await waitUntil('Boolean(activePokemonCenterSession("gold")) && !actionServiceInProgress');
+  assert.match(await evaluate(cue),/Red next/);
+  assert.match(await evaluate("playerAgendaTask(getCurrentLivePrompt()).detail"),/Red next/);
+  assert.match(await evaluate("document.querySelector('.action-visit-heading').innerText"),/1 Action spent/i);
+  await evaluate("document.querySelector('[data-pokemon-center-immunity]').click()");
+  await waitUntil("!pendingCenterCommand && activePokemonCenterSession('gold')?.emergencyImmunityCount===1");
+  assert.match(await evaluate("document.querySelector('.action-visit-progress strong').textContent"),/Emergency Immunity/);
+  const privacy=await evaluate(`(()=>{
+    const user=siteShellState.authenticatedUserId;
+    try {
+      siteShellState.authenticatedUserId='spectator';
+      const task=playerAgendaTask(getCurrentLivePrompt());
+      return [actionTurnCue(actionTurnInfo(),activePlayer()),task.title,/Emergency Immunity|visit-progress/.test(renderCurrentRuleLocation('pokemon-center',activePlayer()))];
+    } finally {siteShellState.authenticatedUserId=user;}
+  })()`);
+  assert.deepEqual(privacy,['Gold is finishing a visit','Gold is finishing a visit',false]);
+  assert.ok(await evaluate(`(()=>{const finish=document.querySelector('[data-action-visit-finish]');finish.click();finish.click();return finish.disabled;})()`));
+  await waitUntil('!currentActionOperation() && !finishingVisitId');
+  assert.equal(await evaluate(cue),'Red is acting');
+  assert.equal(await evaluate("playerAgendaTask(getCurrentLivePrompt()).title"),'Red is acting');
+  assert.match(await evaluate("document.querySelector('.action-last-visit').textContent"),/Emergency Immunity/);
+  assert.equal(await evaluate("actionUsedByPlayer('gold')"),1);
+  const staged=await evaluate(`(()=>{
+    const gym=ensureActionPhaseGymState(), visits=gym.playerVisits, turn=actionTurnInfo();
+    try {
+      gym.playerVisits={...visits,gold:[{...visits.gold[0],actionCost:0}]};
+      const free=nextActionIndex({...turn,resolving:true,currentPlayerId:'gold'});
+      for(const id of gym.turnOrderPlayerIds)gym.playerVisits[id]=Array.from({length:3},()=>({actionCost:1}));
+      return [turn.orderIds[free],actionTurnCue(actionTurnInfo(),activePlayer())];
+    } finally {gym.playerVisits=visits;}
+  })()`);
+  assert.deepEqual(staged,['gold','Actions complete · Ready for Team Building']);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Player Agenda · round priority, regular and secret previews, responses and Team Lock',async()=>{
+  const marker='AGENDA-UX';
+  await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const inspect=body=>evaluate('(()=>{'+body+'})()');
+  const setup=`state.testingTools={freeMode:false,ignoreTurnOrder:false};state.activePlayerId='gold';
+    ensureGymPhaseState(state.series,state.gym).currentPhase='action';
+    const gym=ensureActionPhaseGymState(state.series,state.gym);`;
+  assert.equal(await inspect(setup+`gym.turnOrderPlayerIds=['gold','red','steevee'];render();
+    return document.querySelector('#phaseAgendaToggle.needs-attention small')?.textContent`),'Your turn');
+  assert.equal(await inspect(`document.querySelector('#phaseAgendaToggle').click();
+    return document.querySelector('#agendaMap [aria-current]').textContent.includes('Action')`),true);
+  assert.equal(await evaluate("document.querySelectorAll('#agendaChecklist li').length"),3);
+  const rotation=`[...document.querySelectorAll('#agendaRotation li')].map(row=>[row.querySelector('span').textContent,row.querySelector('small').textContent,row.querySelector('b').textContent])`;
+  assert.deepEqual((await evaluate(rotation)).slice(0,2),[['Gold','Acting','3'],['Red','Next','3']]);
+  for (const width of [390,1264]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
+    await delay(80);
+    assert.ok(await inspect(`const b=document.querySelector('#agendaOpen'),r=b.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth && b.contains(document.elementFromPoint(r.left+5,r.top+10))`));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  assert.equal(await inspect(`const user=siteShellState.authenticatedUserId;
+    try { siteShellState.authenticatedUserId='unassigned-viewer';renderPlayerAgenda(getCurrentLivePrompt());
+      return !!document.querySelector('#phaseAgendaToggle.needs-attention,#agendaChecklist li');
+    } finally {siteShellState.authenticatedUserId=user;}`),false);
+  await inspect(`document.querySelector('#phaseAgendaToggle').click();
+    ensureActionPhaseGymState(state.series,state.gym).turnOrderPlayerIds=['red','gold','steevee'];render()`);
+  assert.equal(await evaluate("document.querySelector('#agendaTask').textContent"),'Red is acting');
+  assert.match(await evaluate("document.querySelector('#agendaDetail').textContent"),/You’re next/);
+  assert.deepEqual((await evaluate(rotation)).slice(0,2),[['Red','Acting','3'],['Gold','Next','3']]);
+  const ordinary=await inspect(`return [...document.querySelectorAll('[data-v2-action-destination-select]')].slice(0,8).map(slot=>{
+    const id=slot.dataset.v2ActionDestinationSelect;
+    document.querySelector('[data-v2-action-destination-select="'+id+'"]').click();
+    const preview=[...document.querySelectorAll('button')].find(b=>b.offsetWidth&&/Browse Routes|^Explore /i.test(b.innerText.trim()));
+    preview?.click();
+    document.querySelector('[data-frontier-pokemon]')?.click();
+    const commit=[...document.querySelectorAll('button')].find(b=>b.offsetWidth&&/Spend 1 Action/i.test(b.innerText));
+    return [id,Boolean(preview && !preview.matches(':disabled') && commit?.matches(':disabled'))];
+  })`);
+  for(const [id,blocked] of ordinary)assert.ok(blocked,id);
+  assert.equal(ordinary.length,8);
+  assert.ok(await inspect(`document.querySelector('[data-v2-action-destination-select=routes]').click();
+    document.querySelector('[data-legacy-open]').click();
+    return Boolean(document.querySelector('.action-commit-gate [data-legacy-command=start]:disabled')
+      && document.querySelector('[data-legacy-close]:enabled'))`));
+  await evaluate("document.querySelector('[data-legacy-close]').click()");
+  const secret=await inspect(`return Object.keys(SagaTemporaryActions.catalogue).map(type=>{
+    SagaTemporaryActions.grant(state,{id:type,playerId:'gold',type,sourceId:type,startsAtGym:state.gym,now:new Date().toISOString()});
+    v2TemporaryActionSelections.set(v2TemporaryActionSelectionKey(),type);
+    v2SetSelectedActionDestination('bonus');render();
+    const gate=document.querySelector('.temp-action-workspace .action-commit-gate');
+    return [type,Boolean(gate?.querySelector('button:disabled')&&gate.textContent.includes('Red'))];
+  })`);
+  for(const [type,blocked] of secret)assert.ok(blocked,type);
+  assert.equal(secret.length,9);
+  assert.equal(await inspect(`ensureActionPhaseGymState(state.series,state.gym).turnOrderPlayerIds=['gold','red','steevee'];render();
+    return document.querySelector('[data-temp-offer-command=start]').matches(':disabled')`),false);
+  const root=require('./referee-response-fixture').fixture().state.interactionEvents[0];
+  Object.assign(root,{actorPlayerId:'red',targetPlayerId:'gold',eligiblePlayerIds:['red','gold','steevee'],responses:[],promptResolutions:{}});
+  const response=await inspect(`const event=${JSON.stringify(root)};event.series=state.series;event.gym=state.gym;
+    state.interactionEvents=[event];state.liveTable={currentPendingEventId:event.id};state.liveRefereeCollapsed=true;renderLiveRefereePanel();
+    state.activityToasts=[];createActivityToastFromInteraction(event);renderActivityToasts();
+    const toast=document.querySelector('[data-open-activity-toast] strong')?.textContent;
+    const label=document.querySelector('#phaseAgendaToggle.needs-attention small')?.textContent;
+    document.querySelector('#phaseAgendaToggle').click();document.querySelector('#agendaOpen').click();
+    return [label,document.querySelector('#liveRefereePanel').innerText,toast,!!document.querySelector('[data-open-activity-toast]')]`);
+  assert.equal(response[0],'Respond');
+  assert.match(response[2],/Restrict on Abra/);
+  assert.equal(response[3],false);
+  assert.match(response[1],/Gold's Choice/);
+  assert.match(response[1],/Restrict on Abra/);
+  assert.match(response[1],/two Gyms/);
+  assert.match(response[1],/Pass response/);
+  assert.equal(await evaluate('document.getElementById("agendaRotation").hidden'),true);
+  const notice=await inspect(`
+    const open=()=>document.querySelector('.response-notice');
+    state.liveRefereeCollapsed=true;renderLiveRefereePanel();renderActivityToasts();
+    open().closest('article').dataset.openActivityToast='expired';
+    open().click();
+    const staleIgnored=state.liveRefereeCollapsed && !open();
+    renderActivityToasts();open().click();
+    return [staleIgnored,!state.liveRefereeCollapsed,!open(),!!document.querySelector('[data-live-referee-no-response]')?.offsetWidth];`);
+  assert.deepEqual(notice,[true,true,true,true]);
+  const pass=await inspect(`const gold=state.players.find(p=>p.id==='gold'),inventory=gold.inventory;
+    try {
+      gold.inventory=[];renderLiveRefereePanel();
+      const button=document.querySelector('[data-live-referee-no-response]');
+      return [button.matches('.buy-button'),document.querySelector('.response-pass-help').textContent];
+    } finally {gold.inventory=inventory;renderLiveRefereePanel();}`);
+  assert.deepEqual(pass,[true,'No response available. Pass to continue.']);
+  const offer=await inspect(`const gold=state.players.find(p=>p.id==='gold'),inventory=gold.inventory;
+    const view=currentPrivateGameplayView(),original=view.fusionNegate,buttons=[];
+    try {
+      gold.inventory=[];
+      for(const affordable of [false,true]){
+        view.fusionNegate=[{activityId:'root',playerId:'gold',promptId:getCurrentLivePrompt().currentPromptStep.id,affordable}];
+        renderLiveRefereePanel();
+        buttons.push([document.querySelector('[data-fusion-negate]').disabled,
+          document.querySelector('[data-live-referee-no-response]').matches('.buy-button')]);
+      }
+      return buttons;
+    } finally {gold.inventory=inventory;view.fusionNegate=original;renderLiveRefereePanel();}`);
+  assert.deepEqual(offer,[[true,true],[false,false]]);
+  for (const [width,height] of [[320,568],[390,760],[640,360],[760,760],[844,390],[1264,760]]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await delay(120);
+    for (const mode of ['floating','expanded','restored']) {
+      const layout=await inspect(`state.liveRefereeWindowMode='${mode}'==='expanded'?'expanded':'floating';
+        state.liveRefereeY='${mode}'==='restored'?55:'';state.liveRefereeX=10;
+        renderLiveRefereePanel();
+        const button=document.querySelector('#liveRefereePanel .live-referee-collapse-icon'),b=button.getBoundingClientRect();
+        const p=document.getElementById('liveRefereePanel').getBoundingClientRect();
+        const label=document.getElementById('phaseReminderText');
+        const reachable=selector=>{
+          const control=document.querySelector(selector);
+          control.scrollIntoView({block:'nearest',behavior:'instant'});
+          const r=control.getBoundingClientRect();
+          return control.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        };
+        return [p.top>=document.getElementById('gameClientHeader').getBoundingClientRect().bottom,
+          button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),
+          p.bottom<=innerHeight,parseFloat(getComputedStyle(label).fontSize)>0,
+          reachable('[data-live-referee-effect-pick]'),reachable('[data-live-referee-no-response]')];`);
+      assert.deepEqual(layout,[true,true,true,true,true,true],width+' '+mode+' '+JSON.stringify(layout));
+    }
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await inspect("state.liveRefereeX=state.liveRefereeY='';");
+  const lock=await inspect(`state.interactionEvents=[];state.liveTable={};Object.assign(ensureGymPhaseState(state.series,state.gym),{currentPhase:'battle',flowState:'teamLock'});
+    render();return document.querySelector('#liveRefereePanel').innerText`);
+  assert.match(lock,/Confirm Ready/);
+  assert.match(lock,/last confirmation locks all teams/);
+  const ready=await inspect(`state.teamReadiness={gymId:currentPhaseKey(),playerIds:['gold']};
+    renderLiveRefereePanel();
+    return [document.querySelector('#agendaTask').textContent,document.querySelector('#agendaOpen').dataset.agendaTarget,
+      document.querySelector('#phaseAgendaToggle').classList.contains('needs-attention'),
+      document.querySelector('.live-referee-context-progress strong')?.textContent,
+      document.querySelector('[data-live-go-battle]')?.textContent.trim()]`);
+  assert.deepEqual(ready,['Your team is ready','battlePhase',false,'1 / 3','Open Battle']);
+  assert.equal(await inspect(`state.teamReadiness.playerIds=[];renderLiveRefereePanel();
+    return document.querySelector('#phaseAgendaToggle.needs-attention small')?.textContent`),'Build');
+  assert.doesNotMatch(lock,/No decision pending|No player waiting|No Pending Event/i);
+  assert.equal(await inspect(`state.battleTeams||={};state.battleTeams[currentPhaseKey()]={gold:{locked:true}};
+    renderLiveRefereePanel();return document.querySelector('#agendaTask').textContent`),'Your team is locked');
+  const revise=await inspect(`
+    const show=(id,delivery)=>{
+      const meta=currentGymPhaseState().battlePhase={
+        substep:'sabotage',revisionWindows:[{id:'revision',status:'open',affectedPlayerId:id,delivery}],
+        revisionOperations:[{operationId:'paused',status:'WAITING_FOR_REVISIONS',
+          revisionTasks:[{playerId:id,revisionWindowId:'revision',status:'pending',delivery}]}]
+      };
+      state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel();
+      return [document.querySelector('#agendaTask').textContent,els.phaseAgendaToggle.classList.contains('needs-attention'),
+        !!document.querySelector('[data-live-open-revision]'),document.querySelector('#agendaOpen').dataset.agendaTarget];
+    };
+    return [show('gold'),show('red','public-revision')];`);
+  assert.deepEqual(revise,[['Review your team change',true,true,'live'],['Team revision pending',false,false,'live']]);
+});
+
+test('Fisherman Momentum picker · rival spin, exact donor and pending reload',async()=>{
+  const marker='MOMENTUM-DRAG',id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=require('./victory-road-certification-fixture').prepare(game.state);
+  const actor=s.players.find(p=>p.id==='gold'),rival=s.players.find(p=>p.id!=='gold');
+  Object.assign(actor,{trainerClass:'Fisherman',trainerClassInstanceId:'fish'});
+  (s.classStateByPlayerId||={}).gold={className:'Fisherman',instanceId:'fish'};
+  s.pokemonRecords.push({id:'donor',name:'Seel',trainerId:'gold',status:'Active',series:s.series});
+  actor.pokemonIds.push('donor');
+  const result=s.gymResults[0];
+  result.paymentId='payment';
+  result.momentumRewards=[{id:'wheel',kind:'momentum-wheel',playerId:rival.id,sourcePaymentId:'payment',status:'pending'}];
+  game.victoryRoad=require('../victory-road-entitlements').prepare(game,new Date().toISOString());
+  game.victoryRoad.rolls=game.victoryRoad.entitlements.map(r=>({...r,stage:'completed',rewardStatus:'completed'}));
+  game.momentumWheel={receipts:[],spins:[{id:'momentum-wheel:wheel',entitlementId:'wheel',playerId:rival.id,
+    paymentId:'payment',resultId:result.id,outcome:'cash',draw:0.71,spunAt:new Date().toISOString()}]};
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate("if(state.liveRefereeCollapsed)document.getElementById('liveRefereeLauncher').click();liveRefereeSetScreen('play');renderLiveRefereePanel()");
+  await evaluate('document.querySelector("[data-drag-open]").click()');
+  assert.match(await evaluate('document.querySelector("[data-drag-roll]").textContent'),/Momentum Wheel/);
+  await evaluate('document.querySelector("[data-drag-donor=donor]").click()');
+  await evaluate('document.querySelector("[data-drag-confirm]").click()');
+  await waitUntil("state.interactionEvents.some(e=>e.payload?.momentumSpinId==='momentum-wheel:wheel')",7000);
+  await evaluate('loadBackendState()');
+  const latest=store.read(file);
+  assert.equal(latest.postRollWindows.find(w=>w.source.momentumSpinId==='momentum-wheel:wheel').status,'responding');
+  assert.equal(latest.state.pokemonRecords.find(p=>p.id==='donor').status,'Released');
+  assert.deepEqual(latest.momentumWheel,game.momentumWheel);
+});
+
+for(const pair of [false,true])test('Rocket Grunt Stick-Up · Trainer grid, payment, pending reload and host undo · pair '+pair,async()=>{
+  const marker=pair?'STICKUP-PAIR':'STICKUP-GRID',id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=game.state,timing=require('../provisional-declaration-runtime'),gym=timing.actionGymState(s,{create:true});
+  const actor=s.players.find(p=>p.id==='gold'),rival=s.players.find(p=>p.id!=='gold');
+  Object.assign(actor,{trainerClass:'Rocket Grunt',trainerClassInstanceId:'rocket'});
+  (s.classStateByPlayerId||={}).gold={className:'Rocket Grunt',instanceId:'rocket'};
+  rival.inventory=[{id:'item',name:'Leftovers',type:'ITEM'},{id:'protected',name:'Master Ball',type:'ITEM'}];
+  const other=s.players.find(p=>p!==actor&&p!==rival);
+  if(pair){
+    require('./double-major-test-fixture')(s,'gold','Rival').infamy={current:3,max:5};
+    other.inventory=[{id:'move',name:'Master Ball',type:'TM'}];
+  }
+  for(const p of pair?[rival,other,actor]:[rival,actor]){
+    const row={id:'visit-'+p.id,locationName:'Game Corner',locationId:'gamecorner',playerId:p.id,actionCost:1};
+    (gym.playerVisits[p.id]||=[]).push(row);
+    timing.recordActionGrant(s,p.id,row,row.locationId);
+  }
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await reviewTrackAAbility('rocket-grunt.stick-up','[data-stick-pick=owner]',pair?'agenda':'sheet');
+  assert.equal(await evaluate('document.activeElement.dataset.stickPick'),'owner');
+  await evaluate('document.querySelector("[data-stick-pick=owner]").click()');
+  assert.equal(await evaluate('document.querySelectorAll("[data-stick-pick=asset]").length'),1);
+  await evaluate('document.querySelector("[data-stick-pick=asset]").click()');
+  if(pair){
+    const click=key=>evaluate('document.querySelector("[data-stick-pick='+key+']").click()');
+    await click('add');
+    assert.equal(await evaluate('!!document.querySelector("[data-stick-confirm]")'),false);
+    await click('remove');
+    assert.match(await evaluate('document.querySelector("[data-stick-confirm]").textContent'),/3,000/);
+    await click('add');
+    assert.equal(await evaluate('document.querySelectorAll("[data-stick-pick=owner]").length'),1);
+    await click('owner');await click('asset');
+    assert.match(await evaluate('document.querySelector("[data-stick-confirm]").textContent'),/5,000.*2 Infamy/);
+  }
+  assert.equal(store.read(file).state.players.find(p=>p.id==='gold').balance,actor.balance);
+  await evaluate('document.querySelector("[data-stick-confirm]").click()');
+  await waitUntil("state.log.some(l=>l.type==='stick-up')",7000);
+  await persistAndReload(id,marker);
+  const latest=store.read(file),decision=latest.undoFoundation.decisions.find(d=>d.type==='undoStickUp');
+  assert.equal(latest.state.players.find(p=>p.id==='gold').balance,actor.balance-(pair?5000:3000));
+  if(pair)assert.equal(latest.state.doubleMajor.byPlayerId.gold.infamy.current,1);
+  assert.equal(latest.state.interactionEvents.find(e=>e.id===decision.id).status,'open');
+  await evaluate(`(async()=>{
+    const current=()=>state.interactionEvents.find(e=>e.payload?.classAbility==='stick-up');
+    for(let i=0;i<state.players.length;i++){
+      const event=current(),priority=ensureInteractionPromptPriority(event,currentInteractionPromptStep(event));
+      if(priority.complete)break;
+      await runServerRefereeControl('pass',event,priority.currentPriorityPlayerId);
+    }
+    await runServerRefereeControl('resolve',current(),'gold');
+  })()`);
+  const resolved=store.read(file);
+  assert.ok(resolved.state.players.find(p=>p.id==='gold').inventory.some(i=>i.id==='item'));
+  if(pair)assert.ok(resolved.state.players.find(p=>p.id==='gold').inventory.some(i=>i.id==='move'));
+  for(const d of resolved.undoFoundation.decisions.slice(latest.undoFoundation.decisions.length).reverse())
+    await evaluate('sendUndoCommand("undo",'+JSON.stringify(d.id)+')');
+  assert.ok(store.read(file).state.players.find(p=>p.id===rival.id).inventory.some(i=>i.id==='item'));
+  await evaluate('sendUndoCommand("undo",'+JSON.stringify(decision.id)+')');
+  assert.equal(store.read(file).state.players.find(p=>p.id==='gold').balance,actor.balance);
+  if(pair){
+    const final=store.read(file).state;
+    assert.equal(final.doubleMajor.byPlayerId.gold.infamy.current,3);
+    assert.ok(final.players.find(p=>p.id===other.id).inventory.some(i=>i.id==='move'));
+  }
+  assert.ok(await evaluate('!!document.querySelector("[data-stick-up]")'));
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Rocket Grunt · only the owner sees exact Grunt Muscle Levels on the Abilities sheet',async()=>{
+  const id='rocket-sheet',room=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const g=room.read(),source=require('./ruin-research-fixture').researchGame();
+  const s=g.state={...controlStateFixture(id),...source.state,activePlayerId:'ninja',testMarker:id};
+  s.players[0].siteUserId=room.owner.body.user.id;
+  s.players[1].siteUserId=room.other.body.user.id;
+  s.players[0].trainerClass=s.classStateByPlayerId.ninja.className='Rocket Grunt';
+  const phase=s.phaseState['Kanto:G3'];
+  phase.currentPhase=s.currentPhase='battle';
+  phase.battlePhase={substep:'rivalBattles'};
+  s.pokemonTierOverrides={omastar:{balanceTier:'LC'},squirtle:{balanceTier:'LC Elite'},onix:{balanceTier:'Safari'}};
+  room.write(g);
+  const other=await room.request(room.base+'/player-view',null,room.other.cookie);
+  assert.equal(other.status,200);
+  assert.ok(!other.body.private.effectStatus.byPlayer.some(p=>p.playerId==='ninja'));
+  const [name,value]=room.owner.cookie.split('=');
+  await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+  const loaded=cdp.once('Page.loadEventFired',60000);
+  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=playerHub'});
+  await loaded;
+  await waitUntil("backendSync.hydrated && state.testMarker==='rocket-sheet' && currentPrivateGameplayView()?.effectStatus",7000);
+  await evaluate("document.querySelector('[data-game-ribbon=sheet]').click();document.getElementById('sheet-tab-abilities').click()");
+  const levels=await evaluate(`[...document.querySelectorAll('[data-ability-key="class:rocket-grunt.grunt-muscle"] .ability-bonuses strong')].map(e=>e.textContent).sort()`);
+  assert.deepEqual(levels,['+3 Levels','+6 Levels']);
+});
+
+test('Rocket Grunt · final Party levels, stats, export and expiry',async()=>{
+  const marker='ROCKET-LEVELS',id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=game.state;
+  Object.assign(s.players.find(p=>p.id==='gold'),{trainerClass:'Rocket Grunt',trainerClassInstanceId:'rocket'});
+  (s.classStateByPlayerId||={}).gold={className:'Rocket Grunt',instanceId:'rocket'};
+  s.pokemonRecords.push(await evaluate("normalizePokemonRecord({id:'rocket-mon',name:'Caterpie',trainerId:'gold',status:'Active',rosterType:'Active'})"));
+  require('../team-rule-context').syncOwnershipLists(s,'gold');
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const result=await evaluate(`(()=>{
+    const phase=ensureGymPhaseState(state.series,state.gym);
+    const p=state.pokemonRecords.find(p=>p.id==='rocket-mon');
+    phase.currentPhase='battle';
+    phase.battlePhase={substep:'teamPreview'};
+    const slot={pokemonRecordId:p.id,slotIndex:0,selectedBattleSpecies:p.name,moves:['Tackle'],setSnapshot:{level:100}};
+    (state.battleTeams||={})[currentPhaseKey()]={gold:{locked:true,lockedSlots:[slot]}};
+    const before=teambuilderEffectiveSlot(slot,p);
+    phase.battlePhase.substep='rivalBattles';
+    const set=teambuilderEffectiveSlot(slot,p);
+    const text=teambuilderExportShowdownText({playerId:'gold',slots:[slot]},activePlayer());
+    const viewer=sanitizeBattleTeamSlot(slot,'gold',{playerId:'gold'});
+    const stats=teambuilderCalculatedStatsForSlot(set,p);
+    phase.currentPhase='battle-results';
+    return {gym:state.gym,tier:pokemonSagaTier(p),before:before.level,level:viewer.set.level,text,
+      after:teambuilderEffectiveSlot(slot,p).level,increased:stats.hp>teambuilderCalculatedStatsForSlot(before,p).hp};
+  })()`);
+  assert.equal(result.before,100);
+  assert.equal(result.after,100);
+  assert.ok(result.level>100,JSON.stringify(result));
+  assert.ok(result.text.includes('Level: '+result.level));
+  assert.ok(result.increased);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Collector · Type Collector reroll and correction, Team Showcase stats and export',async()=>{
+  const marker='COLLECTOR-ROUTE',id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=game.state;
+  Object.assign(s.players.find(p=>p.id==='gold'),{trainerClass:'Collector',trainerClassInstanceId:'collector'});
+  (s.classStateByPlayerId||={}).gold={className:'Collector',instanceId:'collector'};
+  const names='Gible Pidgey Charmander Squirtle Bulbasaur Pikachu Machop Abra Clefairy Sneasel Geodude Gastly Steelix Caterpie'.split(' ');
+  const records=names.map((name,i)=>({id:'collector-'+i,name,trainerId:'gold',status:'Active',rosterType:'Active'}));
+  s.pokemonRecords.push(...await evaluate(JSON.stringify(records)+'.map(p=>normalizePokemonRecord(p))'));
+  require('../team-rule-context').syncOwnershipLists(s,'gold');
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate("v2SetSelectedActionDestination('routes');render()");
+  await evaluate("sendRouteActionCommand('explore',1)");
+  const button='document.querySelector("[data-type-collector]")';
+  await reviewTrackAAbility('collector.type-collector','[data-type-collector]','referee');
+  assert.ok(await evaluate('document.activeElement==='+button));
+  assert.match(await evaluate(button+'.textContent'),/on your roster/);
+  await evaluate(button+'.click()');
+  await waitUntil("state.log.some(l=>l.item?.includes('Type Collector'))",7000);
+  await persistAndReload(id,marker);
+  assert.equal(await evaluate('Boolean('+button+')'),false);
+  const d=store.read(file).undoFoundation.decisions.at(-1);
+  assert.equal(d.afterResult.lastRerollSource.kind,'type-collector');
+  await evaluate('sendUndoCommand("undo",'+JSON.stringify(d.id)+')');
+  assert.ok(await evaluate('Boolean('+button+')'));
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const result=await evaluate(`(()=>{
+    const phase=ensureGymPhaseState(state.series,state.gym),before=phase.currentPhase;
+    const p=state.pokemonRecords.find(p=>p.id==='collector-0');
+    try{
+      phase.currentPhase='battle';
+      const slot={pokemonRecordId:p.id,slotIndex:0,selectedBattleSpecies:'Gible',moves:['Tackle'],level:999};
+      const set=teambuilderEffectiveSlot(slot,p);
+      const text=teambuilderExportShowdownText({playerId:'gold',slots:[slot]},activePlayer());
+      const viewer=sanitizeBattleTeamSlot({...slot,setSnapshot:set},'gold',{playerId:'gold'});
+      const stats=teambuilderCalculatedStatsForSlot(set,p);
+      phase.currentPhase='battle-results';
+      const after=teambuilderEffectiveSlot(slot,p);
+      return {text,level:viewer.set.level,after:after.level,increased:stats.hp>teambuilderCalculatedStatsForSlot(after,p).hp};
+    }finally{phase.currentPhase=before;}
+  })()`);
+  assert.equal(result.level,101);
+  assert.match(result.text,/Level: 101/);
+  assert.equal(result.after,100);
+  assert.ok(result.increased);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Ranger Authority free visit, reload and host correction, Field Experience stats and export',async()=>{
+  const marker='RANGER-AUTHORITY',id=await prepareLocation(marker,'ranger-base');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  const s=game.state;
+  Object.assign(s.players.find(p=>p.id==='gold'),{trainerClass:'Ranger',trainerClassInstanceId:'ranger'});
+  (s.classStateByPlayerId||={}).gold={className:'Ranger',instanceId:'ranger'};
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await reviewTrackAAbility('ranger.ranger-authority','[data-modern-start=ranger-base]');
+  assert.equal(await evaluate('Boolean(modernActionSession("ranger-base","gold"))'),false);
+  const start='document.querySelector("[data-modern-start=ranger-base]")';
+  assert.match(await evaluate(start+'.textContent'),/Free with Ranger Authority/);
+  const used=await evaluate('actionUsedByPlayer("gold")');
+  await evaluate(start+'.click()');
+  await waitUntil('Boolean(modernActionSession("ranger-base","gold"))&&!actionServiceInProgress');
+  await persistAndReload(id,marker);
+  assert.equal(await evaluate('actionUsedByPlayer("gold")'),used);
+  assert.equal(await evaluate("actionVisitCostLabel('ranger-base','gold')"),'Spend 1 Action');
+  const decision=store.read(file).undoFoundation.decisions.findLast(d=>d.type==='undoRangerVisit');
+  await evaluate('sendUndoCommand("undo",'+JSON.stringify(decision.id)+')');
+  assert.equal(await evaluate("actionVisitCostLabel('ranger-base','gold')"),'Free with Ranger Authority');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const result=await evaluate(`(()=>{
+    const phase=ensureGymPhaseState(state.series,state.gym),before=phase.currentPhase;
+    const p={id:'ranger-test',name:'Gible',currentSpecies:'Gible',trainerId:'gold',rosterType:'Active',status:'Active'};
+    state.pokemonRecords.push(p);
+    try{
+      phase.currentPhase='battle';
+      const slot={pokemonRecordId:p.id,slotIndex:0,selectedBattleSpecies:'Gible',moves:['Tackle'],level:999};
+      const set=teambuilderEffectiveSlot(slot,p);
+      const text=teambuilderExportShowdownText({playerId:'gold',slots:[slot]},activePlayer());
+      const viewer=sanitizeBattleTeamSlot({...slot,setSnapshot:set},'gold',{playerId:'gold'});
+      const stats=teambuilderCalculatedStatsForSlot(set,p);
+      phase.currentPhase='battle-results';
+      const after=teambuilderEffectiveSlot(slot,p);
+      return {text,level:viewer.set.level,gym:state.gym,after:after.level,increased:stats.hp>teambuilderCalculatedStatsForSlot(after,p).hp};
+    }finally{phase.currentPhase=before;state.pokemonRecords.pop();}
+  })()`);
+  assert.equal(result.level,100+Number(result.gym));
+  assert.ok(result.text.includes('Level: '+result.level),result.text);
+  assert.equal(result.after,100);
+  assert.equal(result.increased,true);
+  assert.deepEqual(runtimeErrors,[]);
+});
 test('Ranger Contract: browser prices and visit copy match discounted server services',async()=>{
   await prepareLocation('RANGER-CONTRACT-PRICES','ranger-base');
   const result=await evaluate(`(()=>{
@@ -494,9 +2773,11 @@ test('Vending Perk lifecycle: browser normalization retains expiry and extra ass
 test('Black Market: automatic Demo slot, paid visit, reload, closure and host undo', async () => {
   const marker='BLACK-MARKET-LIVE';
   const gameId=await prepareLocation(marker,'routes');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const seed=store.read(file);
+  seed.state.globalPokemonRules.mew={name:'Mew',status:'Banned'};
+  store.write(file,seed);
   await evaluate(`(async()=>{
-    state.globalPokemonRules.mew={name:'Mew',status:'Banned'};
-    await saveState({immediate:true,immediateBackend:true});
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'black-market-host',displayName:'Black Market Host',password:'black-market-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
     const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
@@ -528,9 +2809,8 @@ test('Black Market: automatic Demo slot, paid visit, reload, closure and host un
 
 test('Temporary transfers: Repo and Swap buttons, exact instances, reload and host undo', async () => {
   const marker='TEMP-TRANSFERS',gameId=await prepareLocation(marker,'routes');
+  const rivalBalance=await evaluate('state.players.find(p=>p.id==="red").balance');
   await evaluate(`(async()=>{
-    state.players.find(p=>p.id==='red').inventory.push({id:'repo-test',catalogId:'class-change',name:'Class Change',type:'TOKEN',cooldownUntilGym:7,uses:2});
-    await saveState({immediate:true,immediateBackend:true});
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'transfer-host',displayName:'Transfer Host',password:'transfer-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
     const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
@@ -544,15 +2824,18 @@ test('Temporary transfers: Repo and Swap buttons, exact instances, reload and ho
   await evaluate(`document.querySelector('[data-temp-repo]').nextElementSibling.querySelector('[data-target-player="red"]').click()`);
   assert.equal(await evaluate(`(()=>{const s=document.querySelector('[data-temp-repo]');return [...s.nextElementSibling.querySelectorAll('.action-choice-card')].every((b,i)=>b.hidden || !s.options[i].value || s.options[i].dataset.playerId==='red');})()`),true);
   await evaluate(`(()=>{const s=document.querySelector('[data-temp-repo]');s.value=JSON.stringify(['red','repo-test']);s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  assert.ok(await evaluate('document.querySelector("[data-temp-repo]").value'),await evaluate('Array.from(document.querySelector("[data-temp-repo]").options,o=>o.textContent).join(", ")'));
   assert.match(await evaluate('document.querySelector("[data-temp-visit]").textContent'),/625/);
   const balance=await evaluate('activePlayer().balance');
   await evaluate('document.querySelector("[data-temp-visit]").click()');
   await waitUntil('!temporaryActionBusy && activePlayer().inventory.some(i=>i.id==="repo-test")');
   assert.equal(await evaluate('activePlayer().balance'),balance-625);
+  assert.equal(await evaluate('state.players.find(p=>p.id==="red").balance'),rivalBalance+3000);
   assert.equal(await evaluate('activePlayer().inventory.find(i=>i.id==="repo-test").cooldownUntilGym'),7);
   await persistAndReload(gameId,marker);
   await evaluate(`sendUndoCommand('undo',state.log.find(e=>e.type==='temporary-action-visit').id)`);
   await waitUntil('state.players.find(p=>p.id==="red").inventory.some(i=>i.id==="repo-test")');
+  assert.equal(await evaluate('state.players.find(p=>p.id==="red").balance'),rivalBalance);
   assert.equal(await evaluate('activePlayer().balance'),balance);
   await evaluate(`(()=>{
     document.querySelector('[data-v2-temp-list]').click();
@@ -569,10 +2852,12 @@ test('Temporary transfers: Repo and Swap buttons, exact instances, reload and ho
   await waitUntil('!temporaryActionBusy && state.pokemonRecords.find(p=>p.id==="gold-lucario").trainerId==="red"');
   assert.equal(await evaluate('state.pokemonRecords.find(p=>p.id==="red-garchomp").trainerId'),'gold');
   assert.equal(await evaluate('activePlayer().balance'),balance-4000);
+  assert.equal(await evaluate('state.players.find(p=>p.id==="red").balance'),rivalBalance+3000);
   await persistAndReload(gameId,marker);
   assert.equal(await evaluate('state.pokemonRecords.find(p=>p.id==="red-garchomp").trainerId'),'gold');
   await evaluate(`sendUndoCommand('undo',state.log.find(e=>e.type==='temporary-action-visit' && e.summary.includes('Swap Meet')).id)`);
   await waitUntil('state.pokemonRecords.find(p=>p.id==="gold-lucario").trainerId==="gold"');
+  assert.equal(await evaluate('state.players.find(p=>p.id==="red").balance'),rivalBalance);
   assert.equal(await evaluate('activePlayer().balance'),balance);
   assert.deepEqual(runtimeErrors,[]);
 });
@@ -731,11 +3016,97 @@ test('Estate Office: donor release, inherited access, reload and host undo', asy
   assert.deepEqual(runtimeErrors,[]);
 });
 
+test('Frontier Pass local offer excludes a rival legacy pass until ownership ends', async () => {
+  await prepareLocation('PERK-FRONTIER-MERGER', 'routes');
+  const result = await evaluate(`(() => {
+    const player = activePlayer(), previous = player.perks;
+    const pass = perkDefinitionById('dragon-pass');
+    try {
+      player.perks = [{perkName:'R&D Trial', usesRemaining:1}];
+      const blocked = !perkIsAvailableForOffer(pass);
+      player.perks = [];
+      return [pass.name, pass.uses, blocked, perkIsAvailableForOffer(pass)];
+    } finally { player.perks = previous; }
+  })()`);
+  assert.deepEqual(result, ['Frontier Pass', 2, true, true]);
+  assert.deepEqual(runtimeErrors, []);
+});
+
+test('Route Regular browser quote and local purchase honor historical ownership at the affordability boundary', async () => {
+  await prepareLocation('ROUTE-REGULAR-PRICE', 'routes');
+  const result = await evaluate(`(() => {
+    const player = activePlayer();
+    player.perks = ['Grotto Regular'];
+    player.balance = 1750;
+    const routes = v2EnsureRouteSeriesState(state.series);
+    const rail = getRouteEncounterRailCapabilitiesForPlayer(routes, 1, player.id);
+    const item = v2PurchaseExtraEncounter(player.id);
+    return [rail.extra.canBuy, rail.extra.price, item.price, player.balance];
+  })()`);
+  assert.deepEqual(result, [true, 1750, 1750, 0]);
+  assert.deepEqual(runtimeErrors, []);
+});
+
+test('Perk replacement lists use current Crystal tiers for saved and name-only ownership', async () => {
+  await prepareLocation('PERK-RETIER', 'department-store');
+  const result = await evaluate(`(() => {
+    const p = activePlayer(), prior = p.perks, assignments = state.perkSystem.assignments;
+    try {
+      p.perks = ['Promotion', 'Anti-Carry'];
+      state.perkSystem.assignments = [{ id:'historical', perkId:'promotion', perkName:'Promotion', playerId:p.id, tier:'B', status:'active' }];
+      return [occupiedPerkSlots(p.id, 'A').map(a => a.perkName), perkSlotUsage(p.id, 'B'), perkSlotUsage(p.id, 'C')];
+    } finally { p.perks = prior; state.perkSystem.assignments = assignments; }
+  })()`);
+  assert.deepEqual(result, [['Promotion','Anti-Carry'],0,0]);
+});
+
+test('local Perk offer shortage preserves the pending offer and earned guarantee', async () => {
+  await prepareLocation('PERK-LOCAL-SHORTAGE', 'department-store');
+  const result = await evaluate(`(() => {
+    const player = activePlayer(), owned = player.perks, system = state.perkSystem;
+    try {
+      player.perks = [...owned, ...perkDefinitions().filter(d => d.tier === 'A').map(d => d.name)];
+      const choices = validPerksForTier('C').slice(0, 3).map(perkChoiceFromDefinition);
+      const roll = { rollId: 'waiting', choices, safetyGuaranteed: true };
+      state.perkSystem = { ...system, pendingRolls: [roll], adminWarnings: [], aTierSafetyEligiblePlayerIds: [player.id] };
+      const ready = refreshUnavailablePendingPerkChoices('', roll.rollId);
+      const offer = generatePerkRollOffer(player, 8);
+      return { ready, preserved: roll.choices === choices, deferred: offer === null,
+        guaranteed: state.perkSystem.aTierSafetyEligiblePlayerIds.includes(player.id) };
+    } finally { player.perks = owned; state.perkSystem = system; }
+  })()`);
+  assert.deepEqual(result, {ready:false, preserved:true, deferred:true, guaranteed:true});
+});
+
+test('local Perk offer refresh repairs a guaranteed slot and preserves legal siblings', async () => {
+  await prepareLocation('PERK-LOCAL-REFRESH', 'department-store');
+  const result = await evaluate(`(() => {
+    const system = state.perkSystem;
+    const prior = system.pendingRolls;
+    try {
+      const ids = validPerksForTier('C').slice(0, 3);
+      const choices = ids.map(perkChoiceFromDefinition);
+      const roll = { rollId: 'local-refresh', choices, safetyGuaranteed: true };
+      system.pendingRolls = [roll];
+      refreshUnavailablePendingPerkChoices('', roll.rollId);
+      return { tier: roll.choices[0].tier, preserved: roll.choices.slice(1).every((c, i) => c.perkId === ids[i + 1].id), count: roll.choices.length };
+    } finally { system.pendingRolls = prior; }
+  })()`);
+  assert.deepEqual(result, { tier: 'A', preserved: true, count: 3 });
+});
+
 for(const [perkId,destination,startSelector,collection] of [
+  ['insurance-fraud','routes'],
+  ['grotto-pass','routes','[data-v2-route-confirm="1"]',''],
+  ['team-medic','pokemon-center','[data-pokemon-center-start]','pokemonCenterSessions'],
+  ['ranger-pass','ranger-base','[data-modern-start="ranger-base"]','actionServiceSessions'],
+  ['graveyard-pass','graveyard','[data-modern-start="graveyard"]','actionServiceSessions'],
+  ['dragon-pass','battle-tent','[data-modern-start="battle-tent"]','actionServiceSessions'],
+  ['training-account','battle-tent','[data-modern-start="battle-tent"]','actionServiceSessions'],
   ['clearance-hunter','department-store','[data-department-start]','departmentStoreVisits'],
   ['quest-log','bulletin-board','[data-bulletin-take-quests]','bulletinBoardSessions'],
   ['house-player','gamecorner','[data-modern-start="gamecorner"]','actionServiceSessions']
-])test('Perk first pass: '+perkId+' acquisition, visit, reload and undo',async()=>{
+])test('Perk first pass: '+perkId+(perkId==='insurance-fraud'?' acquisition, reload and undo':' acquisition, visit, reload and undo'),async()=>{
   const marker='PERK-'+perkId,gameId=await prepareLocation(marker,destination);
   await evaluate(`(async()=>{
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'perk-${perkId}',displayName:'Perk Host',password:'perk-password',createOnly:true})});
@@ -746,8 +3117,13 @@ for(const [perkId,destination,startSelector,collection] of [
   })()`);
   const perkFile=path.join(server.dataDir,'games',gameId+'.json');
   const perkFixture=JSON.parse(fs.readFileSync(perkFile,'utf8'));
+  const offerIds = ['battle-tent','routes','graveyard','ranger-base','pokemon-center'].includes(destination) ? [perkId,'quest-log','house-player'] : require('../perk-runtime.js').firstPass;
+  if (perkId === 'training-account') {
+    const key = JSON.stringify([perkFixture.state.series,perkFixture.state.gym,'gold',1]);
+    (perkFixture.frontierReplay ||= {})[key] = ['group-training','badge-training','tm-workshop'];
+  }
   perkFixture.state.perkSystem.pendingRolls.push({rollId:'first-pass-offer',playerId:'gold',createdAt:new Date().toISOString(),sagaPointThreshold:8,claimed:false,
-    choices:require('../team-access-context.js').perkDefinitions.filter(d=>require('../perk-runtime.js').firstPass.includes(d.id)).map(d=>({perkId:d.id,perkName:d.name,tier:d.tier,description:d.description,isConsumable:false,uses:null}))});
+    choices:require('../team-access-context.js').perkDefinitions.filter(d=>offerIds.includes(d.id)).map(d=>({perkId:d.id,perkName:d.name,tier:d.tier,description:d.description,isConsumable:d.isConsumable,uses:d.uses}))});
   fs.writeFileSync(perkFile,JSON.stringify(perkFixture));
   await evaluate(`(async()=>{
     await loadBackendState();
@@ -763,12 +3139,53 @@ for(const [perkId,destination,startSelector,collection] of [
   assert.equal(await evaluate(`playerHasActionPerk('gold','${perkId}')`),false,'claim undo survives reload');
   await evaluate(`chooseServerPerk('first-pass-offer','${perkId}')`);
   assert.equal(await evaluate(`playerHasActionPerk('gold','${perkId}')`),true);
+  if(perkId==='insurance-fraud'){
+    assert.equal(await evaluate("SagaPerkRuntime.effectiveSources(state,'gold','insurance-fraud').length"),1);
+    return;
+  }
+  if (perkId === 'grotto-pass') {
+    await evaluate(`v2SetSelectedActionDestination('routes');v2RouteWorkspaceState().screen='route-list';render();document.querySelector('[data-v2-route-select="1"]').click()`);
+    await evaluate(`document.querySelector('[data-route-pass-for="1"]').selectedIndex=1;document.querySelector('[data-v2-route-confirm="1"]').click()`);
+    await waitUntil('state.perkSystem.assignments.some(a=>a.perkId==="grotto-pass"&&a.usesRemaining===1)');
+    await persistAndReload(gameId,marker);
+    assert.equal(await evaluate('actionUsedByPlayer("gold")'),0);
+    const saved=JSON.parse(fs.readFileSync(perkFile,'utf8'));
+    const d=saved.undoFoundation.decisions.find(d=>d.type==='undoRouteStart'&&d.status==='available');
+    await evaluate(`sendUndoCommand('undo',${JSON.stringify(d.id)})`);
+    await waitUntil('state.perkSystem.assignments.some(a=>a.perkId==="grotto-pass"&&a.usesRemaining===2)');
+    return;
+  }
   await evaluate(`(async()=>{await ensurePokemonBuildDataLoaded();v2SetSelectedActionDestination('${destination}');actionPreparationViews.add(actionPreparationKey('${destination}',activePlayer()));render();})()`);
+  if(['ranger-pass','graveyard-pass','team-medic'].includes(perkId)){
+    await evaluate('document.querySelector(".action-pass-picker .action-choice-card:nth-child(2)").click()');
+    assert.match(await evaluate('document.querySelector('+JSON.stringify(startSelector)+').innerText'),/0 Actions/);
+    await evaluate('document.querySelector('+JSON.stringify(startSelector)+').click()');
+    await waitUntil(`!!state.${collection}?.[0]?.passAssignmentId && !actionServiceInProgress`);
+    await persistAndReload(gameId,marker);
+    assert.deepEqual(await evaluate(`[actionUsedByPlayer('gold'),state.perkSystem.assignments.find(a=>a.id===state.${collection}[0].passAssignmentId).usesRemaining]`),[0,perkId==='team-medic'?2:1]);
+    const decision=JSON.parse(fs.readFileSync(perkFile,'utf8')).undoFoundation.decisions.findLast(d=>d.status==='available'&&d.facilityPass);
+    await evaluate("sendUndoCommand('undo',"+JSON.stringify(decision.id)+")");
+    assert.equal(await evaluate("state.perkSystem.assignments.find(a=>a.perkId==="+JSON.stringify(perkId)+"&&a.status==='active').usesRemaining"),perkId==='team-medic'?3:2);
+    assert.equal(await evaluate(`state.${collection}.length`),0);return;
+  }
+  if (destination === 'battle-tent') await evaluate('document.querySelector(\'[data-frontier-preview="enter"]\')?.click(); document.querySelector("[data-frontier-pokemon]").click()');
+  if (perkId === 'dragon-pass') await evaluate('document.querySelector("[data-frontier-pass]").selectedIndex=1');
   await evaluate(`document.querySelector(${JSON.stringify(startSelector)}).click()`);
-  await waitUntil(`Boolean(state.${collection}?.[0]?.appliedPerks?.length)`);
+  await waitUntil(perkId === 'dragon-pass' ? 'Boolean(state.actionServiceSessions?.[0]?.frontierPassAssignmentId)' : `Boolean(state.${collection}?.[0]?.appliedPerks?.length)`);
   const original=await evaluate(`structuredClone(state.${collection}[0])`);
-  assert.equal(original.appliedPerks[0].sourceRollId,'first-pass-offer');
-  if(perkId==='clearance-hunter'){
+  if (perkId!=='dragon-pass') assert.equal(original.appliedPerks[0].sourceRollId,'first-pass-offer');
+  if (perkId==='dragon-pass') {
+    assert.equal(await evaluate('actionUsedByPlayer("gold")'),0);
+    assert.equal(await evaluate('state.perkSystem.assignments.find(a=>a.id===state.actionServiceSessions[0].frontierPassAssignmentId).usesRemaining'),1);
+  }else if(perkId==='training-account'){
+    assert.equal(original.trainingCredit,3500);
+    await evaluate('document.querySelector(\'[data-frontier-offer="group-training"] button\').click()');
+    await waitUntil('state.actionServiceSessions[0].trainingCredit===1000');
+    await persistAndReload(gameId,marker);
+    await evaluate('document.querySelector(\'[data-frontier-offer="badge-training"] button\').click()');
+    await waitUntil('state.actionServiceSessions[0].trainingCredit===0');
+    assert.deepEqual(await evaluate('state.actionServiceSessions[0].purchases.map(p=>[p.credit,p.paid])'),[[2500,0],[1000,3000]]);
+  }else if(perkId==='clearance-hunter'){
     assert.equal(original.clearanceProducts.length,4);
     await evaluate('document.querySelector("[data-department-buy-clearance]").click()');
     await waitUntil('Boolean(state.departmentStoreVisits[0].clearancePurchase)');
@@ -793,12 +3210,15 @@ for(const [perkId,destination,startSelector,collection] of [
   }
   await persistAndReload(gameId,marker);
   const game=JSON.parse(fs.readFileSync(path.join(server.dataDir,'games',gameId+'.json'),'utf8'));
-  for(const decision of [...game.undoFoundation.decisions].filter(d=>d.status==='available' && d.type!=='undoPerkDecision').reverse())await evaluate(`sendUndoCommand('undo',${JSON.stringify(decision.id)})`);
+  for(const decision of [...game.undoFoundation.decisions].filter(d=>d.status==='available' && d.type!=='undoPerkDecision').reverse()) {
+    await evaluate(`sendUndoCommand('undo',${JSON.stringify(decision.id)})`);
+  }
   await waitUntil(`state.${collection}.length===0`);
+  if (perkId==='dragon-pass') assert.equal(await evaluate('state.perkSystem.assignments.find(a=>a.perkId==="dragon-pass"&&a.status==="active").usesRemaining'),2);
   assert.equal(await evaluate(`playerHasActionPerk('gold','${perkId}')`),true,'visit undo retains the owned Perk');
   if(perkId==='house-player') {
-    await evaluate(`(async()=>{activePlayer().sagaPoints=Number(state.perkSystem.highestThresholdAwardedByPlayerId.gold || 0)+8;awardPendingPerkRollsForPlayer(activePlayer());await saveState({immediate:true,immediateBackend:true});})()`);
-    assert.ok(await evaluate(`state.perkSystem.pendingRolls.some(r=>r.playerId==='gold' && !r.claimed && r.sagaPointThreshold===activePlayer().sagaPoints)`),'earned offer returned from save');
+    await evaluate(`RivalSagaHostControls.correctResource('gold','set-saga-points',SagaClassResearchMentor.schedule(state,'gold').next,'Verify the next earned Perk after visit undo')`);
+    assert.ok(await evaluate(`state.perkSystem.pendingRolls.some(r=>r.playerId==='gold' && !r.claimed && r.sagaPointThreshold===activePlayer().sagaPoints)`),'earned offer returned from host correction');
     await evaluate(`(async()=>{for(const r of state.perkSystem.pendingRolls.filter(r=>r.playerId==='gold' && !r.claimed))await sendPerkCommand('decline','gold',{rollId:r.rollId});state.testingTools.freeMode=true;await saveState({immediate:true,immediateBackend:true});await sendPerkCommand('manual','gold');})()`);
     assert.ok(await evaluate(`state.perkSystem.pendingRolls.some(r=>r.playerId==='gold' && !r.claimed && r.manual)`),'Demo offer uses server');
     const denied=await evaluate(`(async()=>{const forged=createPersistableStateSnapshot(state);forged.players.find(p=>p.id==='gold').perks.push('Forged Perk');return (await backendFetch('/api/games/'+backendSync.gameId+'/state',{method:'PUT',body:JSON.stringify({state:forged,expectedVersion:backendSync.version})})).status;})()`);
@@ -822,6 +3242,7 @@ for(const [offerIndex,vendingOffer] of require('../temporary-offer-data.js').ven
     document.querySelector('[data-v2-action-destination-select="bonus"]').click();
   })()`);
   const file=path.join(server.dataDir,'games',gameId+'.json'),record=JSON.parse(fs.readFileSync(file,'utf8'));
+  if(vendingOffer.id==='talent')markGoldForTax(record.state);
   const rolls=[(offerIndex+.1)/12,0,0],replayKey=JSON.stringify(['demo:Kanto:3:gold:vending-machine',1]);
   record.temporaryOfferReplays={
     [replayKey]:require('../temporary-vending-effects.js').prepare(record.state,'gold',()=>rolls.shift()),
@@ -864,6 +3285,7 @@ for(const [offerIndex,vendingOffer] of require('../temporary-offer-data.js').ven
   }
   if(vendingOffer.id==='talent'){
     assert.equal(await evaluate('activeTemporaryVendingVisit("gold").pending.type'),'vending-talent');
+    assert.equal(await evaluate('activePlayer().balance'),before.balance-750);
     await persistAndReload(gameId,marker);
     await evaluate(`(()=>{const el=document.querySelector('[data-vending-field=moveNames]');[...el.options].filter(o=>o.value).slice(0,2).forEach(o=>o.selected=true);el.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-vending-command=resolve]').click();})()`);
   }
@@ -873,6 +3295,7 @@ for(const [offerIndex,vendingOffer] of require('../temporary-offer-data.js').ven
   if(vendingOffer.id==='sponsor')assert.equal(await evaluate('activePlayer().balance'),before.balance+8000);
   if(vendingOffer.id==='smelter')assert.equal(await evaluate('activePlayer().inventory.some(t=>t.id==="smelter-stake")'),false);
   if(vendingOffer.id==='gambit')assert.equal(await evaluate('activePlayer().badgePoints'),6);
+  if(vendingOffer.id==='talent')assert.deepEqual(await evaluate('SagaTaxCollector.current(state).charges.map(c=>c.effectName)'),['Talent Lottery']);
   await persistAndReload(gameId,marker);
   if(['cosigned','parasite'].includes(vendingOffer.id)){
     await evaluate(`switchActivePlayer(state.temporaryVendingFollowups[0].playerId);render()`);
@@ -891,7 +3314,14 @@ for(const [offerIndex,vendingOffer] of require('../temporary-offer-data.js').ven
   await waitUntil('!activeTemporaryVendingVisit("gold")');
   assert.equal(await evaluate('actionUsedByPlayer("gold")'),before.used);
   assert.equal(await evaluate('activePlayer().balance'),before.balance);
+  if(vendingOffer.id==='talent')assert.equal(await evaluate('SagaTaxCollector.current(state).charges.length'),0);
 });
+
+function markGoldForTax(state){
+  const tax=require('../perk-tax-collector'),collector=state.players.find(p=>p.id==='red');
+  collector.perks=['Tax Collector'];tax.open(state);
+  tax.current(state).marks.push({id:'city-mark',playerId:collector.id,targetId:'gold',status:'active'});
+}
 
 for(const dragonDeal of require('../temporary-offer-data.js').dragons)test('Dragon Den: '+dragonDeal.id+' selection, payment, reload and two-stage undo', async () => {
   const marker='DRAGON-DEN-'+dragonDeal.id,gameId=await prepareLocation(marker,'routes');
@@ -908,6 +3338,7 @@ for(const dragonDeal of require('../temporary-offer-data.js').dragons)test('Drag
   })()`);
   // Seed only this isolated test server's replay cache, never a user save.
   const file=path.join(server.dataDir,'games',gameId+'.json'),record=JSON.parse(fs.readFileSync(file,'utf8'));
+  if(dragonDeal.id==='training')markGoldForTax(record.state);
   const rolls=[0,(require('../temporary-offer-data.js').dragons.findIndex(d=>d.id===dragonDeal.id)+.1)/12,0,0];
   record.temporaryOfferReplays={[JSON.stringify([`demo:Kanto:3:gold:dragons-den`,1])]:require('../temporary-dragon-deals.js').prepare(record.state,'gold',()=>rolls.shift(),new Date().toISOString())};
   fs.writeFileSync(file,JSON.stringify(record));
@@ -929,7 +3360,7 @@ for(const dragonDeal of require('../temporary-offer-data.js').dragons)test('Drag
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await evaluate('document.querySelector("[data-temp-offer-command=resolve]").click()');
   await waitUntil('!temporaryActionBusy && !activeTemporaryDragonVisit("gold")');
-  assert.equal(await evaluate('activePlayer().balance'),before.balance-dragonDeal.cost);
+  assert.equal(await evaluate('activePlayer().balance'),before.balance-dragonDeal.cost-(dragonDeal.id==='training'?750:0));
   assert.equal(await evaluate('actionUsedByPlayer("gold")'),before.used+1);
   if(dragonDeal.levels && !dragonDeal.delayed)assert.equal(await evaluate(`state.pokemonRecords.find(p=>p.id===${JSON.stringify(revealed.pokemonId)}).effectBuffs.find(b=>b.sourceName==="Dragon's Den" && b.type==='levelBonus').amount`),dragonDeal.levels);
   if(dragonDeal.delayed)assert.equal(await evaluate('state.temporaryDelayedRewards[0].dueGym'),5);
@@ -938,6 +3369,7 @@ for(const dragonDeal of require('../temporary-offer-data.js').dragons)test('Drag
   await evaluate(`sendUndoCommand('undo',state.log.find(e=>e.type==='temporary-action-visit').id)`);
   await waitUntil('Boolean(activeTemporaryDragonVisit("gold"))');
   assert.equal(await evaluate('activePlayer().balance'),before.balance);
+  if(dragonDeal.id==='training')assert.equal(await evaluate('SagaTaxCollector.current(state).charges.length'),0);
   await evaluate(`sendUndoCommand('undo',state.log.find(e=>e.type==='temporary-offer-start').id)`);
   await waitUntil('!activeTemporaryDragonVisit("gold")');
   assert.equal(await evaluate('actionUsedByPlayer("gold")'),before.used);
@@ -1096,7 +3528,396 @@ test("Temporary action ninth slot: availability, cycling, picker and cleanup", a
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".action-nav .s9")).visibility'), "hidden");
 });
 
-test("Room foundation: explicit assignment, reload and ownership transfer through lobby controls", async () => {
+test("Launch site introduces the game and public Lobby supports chat and friends", async () => {
+  await openRouteGame("PUBLIC-LOBBY");
+  const savePreview = async (name) => {
+    if (!process.env.LAUNCH_SITE_SCREENSHOTS) return;
+    const screenshot = await cdp.send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(path.join(os.tmpdir(), `rival-saga-launch-${name}.png`), Buffer.from(screenshot.data, "base64"));
+  };
+  await evaluate('openGlobalShellSection("home")');
+  assert.match(await evaluate('document.querySelector("#siteHomePanel h1").textContent'), /Build a team/);
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-site-section]"), (item) => item.textContent.trim())'),
+    ["Home", "Games", "Lobby", "Profile", "Rulebook"]);
+  assert.equal(await evaluate('document.querySelector("#enterCurrentGame").hidden'), true);
+  await waitUntil('document.querySelector(".site-welcome-art").complete && document.querySelector(".site-welcome-art").naturalWidth > 0');
+  assert.match(await evaluate('document.querySelector(".site-welcome-eevee").src'), /official-artwork\/133\.png$/);
+  if (process.env.LAUNCH_SITE_SCREENSHOTS) {
+    await waitUntil('document.querySelector(".site-welcome-eevee").naturalWidth > 0', 10000);
+  }
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await savePreview("home");
+  try {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate('document.querySelector("#siteHomePanel").getBoundingClientRect().right <= innerWidth'), true);
+    await savePreview("mobile");
+  } finally {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
+  await evaluate('document.querySelector("#siteBrowseGames").click()');
+  assert.equal(await evaluate('location.pathname'), "/games");
+  await evaluate('document.querySelector("[data-site-section=lobby]").click()');
+  await waitUntil('document.querySelector("#siteCommunityMessages").textContent.includes("Say hello")');
+  assert.equal(await evaluate('document.querySelector("#siteCommunityComposer").hidden'), true);
+
+  await evaluate(`(async () => {
+    for (const [loginId, displayName] of [["community-fern", "Fern"], ["community-river", "River"]]) {
+      const response = await backendFetch("/api/users", { method: "POST", body: JSON.stringify({
+        loginId, displayName, password: "community-ui-password", createOnly: true
+      }) });
+      if (!response.ok) throw new Error("Could not create browser fixture account");
+    }
+    await loadSiteShellData();
+  })()`);
+  await waitUntil('!document.querySelector("#siteCommunityComposer").hidden');
+  await evaluate(`(() => {
+    document.querySelector("#siteCommunityInput").value = "Anyone up for a Saga?";
+    document.querySelector("#siteCommunityComposer").requestSubmit();
+  })()`);
+  await waitUntil('document.querySelector("#siteCommunityMessages").textContent.includes("Anyone up for a Saga?")');
+  await savePreview("lobby");
+
+  const login = (loginId) => evaluate(`(async () => {
+    await backendFetch("/api/users/login", { method: "POST", body: JSON.stringify({
+      loginId: ${JSON.stringify(loginId)}, password: "community-ui-password"
+    }) });
+    await loadSiteShellData();
+  })()`);
+  await login("community-fern");
+  await waitUntil('document.querySelector("#siteCommunityMessages summary")?.textContent === "River"');
+  await evaluate(`(() => {
+    const menu = document.querySelector("#siteCommunityMessages details");
+    menu.open = true;
+    menu.querySelector("[data-friend-action=request]").click();
+  })()`);
+  await waitUntil('document.querySelector("#siteLobbyFriendStatus").textContent === "Friend request sent."');
+  await login("community-river");
+  await evaluate('document.querySelector("[data-site-section=profiles]").click()');
+  await waitUntil('Boolean(document.querySelector("#siteProfileFriends [data-friend-action=accept]"))');
+  assert.equal(await evaluate('document.querySelector("#siteAccountAccess").open'), false);
+  await evaluate('document.querySelector("#siteProfileFriends [data-friend-action=accept]").click()');
+  await waitUntil('document.querySelector("#siteProfileFriends").textContent.includes("On your friends list")');
+  assert.match(await evaluate('document.querySelector("#siteProfileFriends").textContent'), /Fern/);
+  assert.equal(await evaluate(`(() => {
+    const identity = document.querySelector(".site-profile-current").getBoundingClientRect();
+    const friends = document.querySelector(".site-profile-friends").getBoundingClientRect();
+    const games = document.querySelector(".site-profile-games-card").getBoundingClientRect();
+    return identity.width >= friends.width + games.width && identity.bottom <= friends.top
+      && friends.top === games.top && friends.right <= games.left;
+  })()`), true);
+  await savePreview("profile");
+  await login("community-fern");
+  await waitUntil('document.querySelector("#siteProfileFriends").textContent.includes("River")');
+  await evaluate('logoutSiteProfile()');
+  await waitUntil('document.querySelector("#siteAccountAccess").open');
+  assert.equal(await evaluate('document.querySelector(".site-profile-overview").getClientRects().length'), 0);
+  try {
+    for (const width of [1440, 390]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      assert.equal(await evaluate(`(() => {
+        const bounds = (id) => document.getElementById(id).getBoundingClientRect();
+        const close = (a, b) => Math.abs(a - b) < 1;
+        const signIn = bounds("siteLoginCard");
+        const create = bounds("siteCreateAccountForm");
+        const login = bounds("siteLoginId");
+        const password = bounds("sitePassword");
+        const account = bounds("siteNewLoginId");
+        const displayName = bounds("siteProfileName");
+        const newPassword = bounds("siteNewPassword");
+        const confirmPassword = bounds("siteConfirmPassword");
+        const entries = [login, password, account, displayName, newPassword, confirmPassword];
+        const allFit = entries.every((field) => field.width > 0 && field.left >= 0 && field.right <= innerWidth);
+        const signInAligned = close(login.left, password.left) && close(login.width, password.width) && password.top > login.bottom;
+        if (innerWidth <= 720) {
+          return allFit && signInAligned && create.top > signIn.bottom
+            && [displayName, newPassword, confirmPassword].every((field) => close(field.left, account.left) && close(field.width, account.width));
+        }
+        return allFit && signInAligned && close(signIn.top, create.top) && close(signIn.width, create.width)
+          && close(login.top, account.top) && close(password.top, newPassword.top)
+          && close(account.top, displayName.top) && close(newPassword.top, confirmPassword.top)
+          && close(bounds("loginSiteProfile").top, bounds("createSiteProfile").top);
+      })()`), true, `Account fields should align and fit at ${width}px`);
+      await savePreview(`signed-out-${width}`);
+    }
+  } finally {
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+  }
+});
+
+test("Game Library keeps lobby actions visible at desktop and mobile widths", async () => {
+  const gameId = await openRouteGame("GAME-LIBRARY");
+  await evaluate(`(async () => {
+    await backendFetch("/api/users", { method: "POST", body: JSON.stringify({
+      loginId: "library-host", displayName: "Library Host", password: "library-ui-password", createOnly: true
+    }) });
+    await backendFetch("/api/games/" + backendSync.gameId + "/claim", { method: "POST", body: "{}" });
+    await loadSiteShellData();
+    openGlobalShellSection("games");
+    document.querySelector("#siteGameFilterMine").click();
+  })()`);
+  const card = `document.querySelector('[data-site-open-lobby="${gameId}"]').closest("article")`;
+  assert.equal(await evaluate(`${card}.querySelector("h3").textContent`), "V2 Route GAME-LIBRARY");
+  assert.equal(await evaluate(`${card}.querySelector(".site-game-body p").textContent`), "Hosted by Library Host");
+  assert.equal(await evaluate(`${card}.querySelector(".site-game-progress").textContent`), "Kanto · Gym 3");
+  assert.equal(await evaluate('document.querySelector("#siteGamePageControls").hidden'), true);
+
+  try {
+    for (const width of [1440, 390]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      assert.equal(await evaluate(`(() => {
+        const card = ${card};
+        const bounds = card.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.right <= window.innerWidth &&
+          [...card.querySelectorAll(".site-game-actions button")].every((button) => {
+            const rect = button.getBoundingClientRect();
+            return rect.width > 0 && rect.right <= bounds.right && rect.bottom < bounds.bottom;
+          });
+      })()`), true, `Card and actions should fit at ${width}px`);
+    }
+  } finally {
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+  }
+
+  await evaluate(`(() => {
+    const game = siteShellState.games.find((entry) => entry.id === ${JSON.stringify(gameId)});
+    siteShellState.games = [game, ...Array.from({ length: 10 }, (_, index) => ({
+      ...game, id: "library-fixture-" + index, name: "Additional Game " + (index + 1), members: []
+    }))];
+    document.querySelector("#siteGameFilterAll").click();
+  })()`);
+  assert.equal(await evaluate('document.querySelector("#siteGamePageControls").hidden'), false);
+  await evaluate('document.querySelector("#siteGameNextPage").click()');
+  assert.equal(await evaluate('document.querySelector("#siteGamePageLabel").textContent'), "Page 2 / 2");
+  assert.equal(await evaluate('document.querySelector("#siteGameList h3").textContent'), "Additional Game 10");
+  await evaluate('document.querySelector("#siteGameFilterMine").click()');
+  assert.equal(await evaluate('document.querySelector("#siteGamePageControls").hidden'), true);
+
+  await evaluate(`document.querySelector('[data-site-open-lobby="${gameId}"]').click()`);
+  await waitUntil('!document.querySelector("#siteGameLobbyPanel").hidden');
+  assert.equal(await evaluate('document.querySelector("#siteLobbyTitle").textContent'), "V2 Route GAME-LIBRARY");
+  assert.equal(await evaluate('location.pathname'), "/games");
+  await waitUntil('document.querySelector(\'[aria-label="Players"]\') && document.querySelector(\'[aria-label="Spectators"]\')');
+  try {
+    for (const width of [1440, 390]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      assert.equal(await evaluate(`(() => {
+        const card = ${card}.getBoundingClientRect();
+        const panel = document.querySelector("#siteGameLobbyPanel").getBoundingClientRect();
+        return panel.width > 0 && panel.right <= innerWidth &&
+          (innerWidth > 1050 ? panel.left >= card.right : panel.top >= card.bottom);
+      })()`), true, `Room details should fit alongside or below its card at ${width}px`);
+      assert.equal(await evaluate(`(() => {
+        const players = document.querySelector('[aria-label="Players"]').getBoundingClientRect();
+        const spectators = document.querySelector('[aria-label="Spectators"]').getBoundingClientRect();
+        return innerWidth > 1050 ? spectators.left >= players.right : spectators.top >= players.bottom;
+      })()`), true, `Room roles should fit alongside or below each other at ${width}px`);
+    }
+  } finally {
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+  }
+  await evaluate('document.querySelector("#backToSiteGames").click()');
+  assert.equal(await evaluate('document.querySelector("#siteGameLobbyPanel").hidden'), true);
+  assert.equal(await evaluate('document.activeElement.dataset.siteOpenLobby'), gameId);
+  assert.equal(await evaluate('document.querySelector("#siteCreateGameForm").hidden'), true);
+  await evaluate('document.querySelector("#toggleSiteCreateGame").click()');
+  assert.equal(await evaluate('document.activeElement.id'), "siteGameName");
+  await evaluate(`(() => {
+    document.querySelector("#siteGameName").value = "Library Create Test";
+    document.querySelector("#siteCreateGameForm").requestSubmit();
+  })()`);
+  await waitUntil('document.querySelector("#siteCreateGameForm").hidden && document.querySelector("#siteLobbyTitle").textContent === "Library Create Test"');
+});
+
+test("Game Library joins open and password-protected rooms directly from their cards", async () => {
+  for (const locked of [false, true]) {
+    const marker = locked ? "LIBRARY-PASSWORD" : "LIBRARY-DIRECT";
+    const gameId = await openRouteGame(marker);
+    const loginId = locked ? "library-locked-member" : "library-direct-member";
+    if (locked) {
+      await evaluate(`(async () => {
+        await backendFetch("/api/users", { method: "POST", body: JSON.stringify({
+          loginId: "library-locked-host", displayName: "Locked Host", password: "library-ui-password", createOnly: true
+        }) });
+        const url = "/api/games/" + backendSync.gameId;
+        await backendFetch(url + "/claim", { method: "POST", body: "{}" });
+        const room = await (await backendFetch(url + "/room-authority")).json();
+        const response = await backendFetch(url + "/room-authority", { method: "POST", body: JSON.stringify({
+          command: "set-admission", userId: "", admission: "password", password: "room-password",
+          expectedVersion: room.version, requestId: crypto.randomUUID()
+        }) });
+        if (!response.ok) throw new Error(await response.text());
+      })()`);
+    }
+    await evaluate(`(async () => {
+      await backendFetch("/api/users", { method: "POST", body: JSON.stringify({
+        loginId: ${JSON.stringify(loginId)}, displayName: "Joining Member", password: "library-ui-password", createOnly: true
+      }) });
+      await loadSiteShellData();
+      openGlobalShellSection("games");
+      document.querySelector("#siteGameFilterAll").click();
+    })()`);
+    const join = `document.querySelector('[data-site-join-game="${gameId}"]')`;
+    await waitUntil(join);
+    const clickJoin = () => evaluate(`${join}.click()`);
+    const submitPassword = (password) => evaluate(`(() => {
+      document.querySelector("#siteRoomPassword").value = ${JSON.stringify(password)};
+      document.querySelector("#siteLobbyJoinForm").requestSubmit();
+    })()`);
+
+    if (locked) {
+      await clickJoin();
+      assert.equal(await evaluate('document.activeElement.id'), "siteRoomPassword");
+      assert.equal(await evaluate('location.pathname'), "/games");
+      await submitPassword("wrong-password");
+      await waitUntil('document.querySelector("#siteLobbyStatus").textContent.includes("correct room password")');
+      assert.equal(await evaluate('document.querySelector("#siteRoomPassword").value'), "");
+    }
+    const loaded = cdp.once("Page.loadEventFired", 60000);
+    if (locked) await submitPassword("room-password");
+    else await clickJoin();
+    await loaded;
+    await waitUntil(`typeof siteShellState !== "undefined" && backendSync.hydrated &&
+      shouldShowGameExperience() && siteGameMember(activeSiteGame())?.userId === ${JSON.stringify(loginId)}`, 60000);
+    assert.equal(await evaluate('state.players.find((player) => player.id === "gold").siteUserId'), loginId);
+    assert.equal(await evaluate('state.activePlayerId'), "gold");
+  }
+});
+
+test("Series choice waits for the host and the saved region reaches both accounts", async () => {
+  await openRouteGame("SERIES-START-PREVIEW");
+  const gameId = "opening-series-permission-room";
+  await evaluate(`(async () => {
+    const register = (loginId) => backendFetch("/api/users", { method: "POST", body: JSON.stringify({
+      loginId, password: "series-chooser-password", createOnly: true
+    }) });
+    await register("series-chooser-host");
+    const created = await backendFetch("/api/games", { method: "POST", body: JSON.stringify({
+      id: ${JSON.stringify(gameId)}, name: "Series Choice", readyHost: true
+    }) });
+    if (!created.ok) throw new Error(await created.text());
+    await register("series-chooser-player");
+    const joined = await backendFetch("/api/games/${gameId}/members", { method: "POST", body: "{}" });
+    if (!joined.ok) throw new Error(await joined.text());
+  })()`);
+  const reopen = async (loginId) => {
+    const response = await evaluate(`backendFetch("/api/users/login", { method: "POST", body: JSON.stringify({
+      loginId: ${JSON.stringify(loginId)}, password: "series-chooser-password"
+    }) }).then(response => response.status)`);
+    assert.equal(response, 200);
+    const loaded = cdp.once("Page.loadEventFired", 60000);
+    await cdp.send("Page.navigate", { url: `${server.baseUrl}/games?view=game&game=${gameId}&page=playerHub` });
+    await loaded;
+    await waitUntil(`typeof backendSync !== "undefined" && backendSync.hydrated && document.body.classList.contains("site-game-active")`);
+  };
+
+  await reopen("series-chooser-player");
+  assert.equal(await evaluate('document.querySelector("#advancePhase").disabled'), true);
+  assert.equal(await evaluate('document.querySelector("#advancePhase").textContent'), "Waiting for host");
+  assert.equal(await evaluate('document.querySelector("#gameHeaderContext").textContent'), "Series not started");
+  assert.equal(await evaluate('canChooseSeries({ phase: "nextGym", requiresSeriesChoice: true })'), false);
+  await evaluate("advancePhase()");
+  assert.equal(await evaluate('document.querySelector("#phaseConfirmModal").classList.contains("hidden")'), true);
+  await evaluate('document.querySelector("#liveRefereeLauncher").click()');
+  await waitUntil('document.querySelector("#liveRefereePanel").textContent.includes("Waiting for the host to choose the starting region.")');
+
+  await reopen("series-chooser-host");
+  assert.equal(await evaluate('document.querySelector("#advancePhase").disabled'), false);
+  assert.equal(await evaluate('canChooseSeries({ phase: "nextGym", requiresSeriesChoice: true })'), true);
+  await evaluate(`(() => {
+    document.querySelector("#advancePhase").click();
+    document.querySelector("#phaseSeriesChoiceSelect").value = "Kalos";
+    document.querySelector("#confirmPhaseAdvance").click();
+  })()`);
+  await waitUntil('state.seriesStarter?.series === "Kalos" && backendSync.saveStatus === "saved"');
+  await reopen("series-chooser-player");
+  assert.equal(await evaluate("state.series"), "Kalos");
+  assert.equal(await evaluate("state.seriesChoiceRequired"), false);
+  assert.equal(await evaluate('document.querySelector("#gameHeaderContext").textContent'), "Kalos · Gym 1");
+});
+
+test("Trainer picker shows account links and keeps each account's view through refresh", async () => {
+  const gameId = await openRouteGame("TRAINER-IDENTITY");
+  await evaluate(`(async () => {
+    const url = "/api/games/" + backendSync.gameId;
+    state.players.find((player) => player.id === "red").name = "Player 2";
+    await saveState({ immediate: true, immediateBackend: true });
+    await backendFetch("/api/users", { method: "POST", body: JSON.stringify({
+      loginId: "trainer-map-host", displayName: "Trainer Maple", password: "trainer-map-password", createOnly: true
+    }) });
+    await backendFetch(url + "/claim", { method: "POST", body: JSON.stringify({ readyHost: true }) });
+    await backendFetch("/api/users", { method: "POST", body: JSON.stringify({
+      loginId: "trainer-map-friend", displayName: "Trainer Maple", password: "trainer-map-password", createOnly: true
+    }) });
+    await backendFetch(url + "/members", { method: "POST", body: "{}" });
+    await loadSiteShellData();
+    await loadBackendState();
+    openGlobalGameDestination("sheet");
+  })()`);
+  const reload = async (expectedTrainer) => {
+    const loaded = cdp.once("Page.loadEventFired", 60000);
+    await cdp.send("Page.reload");
+    await loaded;
+    await waitUntil(`typeof backendSync !== "undefined" && backendSync.hydrated && document.body.classList.contains("site-game-active")`);
+    assert.equal(await evaluate("state.activePlayerId"), expectedTrainer);
+  };
+  const login = (loginId) => evaluate(`(async () => {
+    const response = await backendFetch("/api/users/login", { method: "POST", body: JSON.stringify({
+      loginId: ${JSON.stringify(loginId)}, password: "trainer-map-password"
+    }) });
+    if (!response.ok) throw new Error("Could not change fixture account");
+  })()`);
+  const clickTrainer = (id) => evaluate(`(() => {
+    document.querySelector("#gameHeaderTrainerToggle").click();
+    document.querySelector('[data-game-header-player="${id}"]').click();
+  })()`);
+
+  assert.equal(await evaluate("state.activePlayerId"), "red", "a newly signed-in player starts on their assigned seat");
+  assert.equal(await evaluate('document.querySelector("#gameHeaderTrainerName").textContent'), "Trainer Maple");
+  assert.equal(await evaluate('document.querySelector("#activePlayerName").textContent'), "Trainer Maple");
+  assert.equal(await evaluate('document.querySelector("#trainerMetaLine").textContent'), "@trainer-map-friend");
+  assert.equal(await evaluate("activePlayer().name"), "Player 2", "the account label leaves the saved Trainer name intact");
+  await evaluate('document.querySelector("#gameHeaderTrainerToggle").click()');
+  assert.match(await evaluate(`document.querySelector('[data-game-header-player="red"]').textContent`), /@trainer-map-friend · Player 2 · You/);
+  assert.match(await evaluate(`document.querySelector('[data-game-header-player="gold"]').textContent`), /@trainer-map-host · Gold/);
+  await evaluate('document.querySelector("#gameHeaderTrainerToggle").click()');
+
+  await clickTrainer("gold");
+  await evaluate("loadBackendState({ background: true })");
+  assert.equal(await evaluate("state.activePlayerId"), "gold");
+  await reload("gold");
+  assert.equal(await evaluate('currentProfileCanControlPlayer(activePlayer())'), false, "a remembered view never grants control");
+  await clickTrainer("red");
+
+  await login("trainer-map-host");
+  await reload("gold");
+  assert.equal(await evaluate("currentProfileCanControlPlayer(activePlayer())"), true);
+  await clickTrainer("steevee");
+  await reload("steevee");
+  await login("trainer-map-friend");
+  await reload("red");
+
+  await login("trainer-map-host");
+  await evaluate(`(async () => {
+    const url = "/api/games/${gameId}/room-authority";
+    const room = await (await backendFetch(url)).json();
+    const changeRole = await backendFetch(url, { method: "POST", body: JSON.stringify({
+      command: "set-participation", userId: "trainer-map-friend", participation: "spectator",
+      expectedVersion: room.version, requestId: crypto.randomUUID()
+    }) });
+    if (!changeRole.ok) throw new Error("Could not release the fixture seat");
+    const released = await changeRole.json();
+    const assign = await backendFetch(url, { method: "POST", body: JSON.stringify({
+      command: "assign-seat", userId: "trainer-map-friend", playerId: "steevee",
+      expectedVersion: released.version, requestId: crypto.randomUUID()
+    }) });
+    if (!assign.ok) throw new Error("Could not reassign the fixture seat");
+  })()`);
+  await login("trainer-map-friend");
+  await reload("steevee");
+  assert.equal(await evaluate("currentProfileCanControlPlayer(activePlayer())"), true);
+});
+
+test("Room foundation: automatic seats, role swaps, reload and ownership transfer through lobby controls", async () => {
   assert.deepEqual(runtimeErrors, [], 'Previous navigation must not leave browser errors');
   const gameId = await prepareLocation("ROOM-FOUNDATION", "battle-tent");
   await evaluate(`(async () => {
@@ -1108,20 +3929,37 @@ test("Room foundation: explicit assignment, reload and ownership transfer throug
     await backendFetch("/api/users/login", { method: "POST", body: JSON.stringify({ loginId: "room-ui-owner", password: "room-ui-password" }) });
     await loadSiteShellData();
     await loadBackendState();
-    openGlobalShellSection("gameLobby");
+    openGlobalShellSection("games");
     openSiteGameLobby(backendSync.gameId);
+    document.querySelector("#siteLobbySettings").open = true;
   })()`);
-  await waitUntil('document.querySelectorAll("[data-room-seat]").length > 0');
-  assert.equal(await evaluate('state.players.some(player => player.siteUserId)'), false, "joining cannot claim a seat by position");
-  await evaluate(`(() => {
-    const form = document.querySelector('[data-room-seat="gold"]');
-    form.elements.userId.value = "room-ui-member";
-    form.requestSubmit();
-  })()`);
-  await waitUntil('document.querySelector(".room-authority-status").textContent === "Room updated." && !document.querySelector("[data-room-refresh]").disabled');
+  await waitUntil('document.querySelector(\'[data-room-participation="spectator"] input[value="room-ui-member"]\')');
   assert.equal(await evaluate('state.players.find(player => player.id === "gold").siteUserId'), "room-ui-member");
-  assert.equal(await evaluate('state.players.find(player => player.id === "gold").name'), "Gold");
   assert.equal(await evaluate('privatePrepAccessForPlayer(state.players.find(player => player.id === "gold"), "teambuilder").allowed'), false, "host demo controls do not grant draft access");
+  await evaluate(`document.querySelector('[data-room-participation="spectator"] input[value="room-ui-member"]').form.requestSubmit()`);
+  await waitUntil('document.querySelector(\'[aria-label="Spectators"]\').textContent.includes("Same Name") && !document.querySelector("[data-room-refresh]").disabled');
+  assert.equal(await evaluate('state.players.find(player => player.id === "gold").siteUserId'), "");
+
+  await evaluate(`(async () => {
+    await backendFetch("/api/users/login", { method: "POST", body: JSON.stringify({ loginId: "room-ui-member", password: "room-ui-password" }) });
+    await loadSiteShellData();
+  })()`);
+  await waitUntil('document.querySelector(\'[data-room-participation="player"] input[value="room-ui-member"]\')');
+  await evaluate(`document.querySelector('[data-room-participation="player"] input[value="room-ui-member"]').form.requestSubmit()`);
+  await waitUntil('document.querySelector(\'[data-room-participation="spectator"] input[value="room-ui-member"]\') && !document.querySelector("[data-room-refresh]").disabled');
+  assert.equal(await evaluate('state.players.find(player => player.id === "gold").siteUserId'), "room-ui-member");
+  await evaluate(`(() => {
+    document.querySelector('[data-room-participation="spectator"] input[value="room-ui-member"]').form.requestSubmit();
+  })()`);
+  await waitUntil('document.querySelector(\'[data-room-participation="player"] input[value="room-ui-member"]\') && !document.querySelector("[data-room-refresh]").disabled');
+  assert.equal(await evaluate('state.players.find(player => player.id === "gold").siteUserId'), "");
+  await evaluate(`document.querySelector('[data-room-participation="player"] input[value="room-ui-member"]').form.requestSubmit()`);
+  await waitUntil('document.querySelector(".room-authority-status").textContent === "Room updated." && !document.querySelector("[data-room-refresh]").disabled');
+  await evaluate(`(async () => {
+    await backendFetch("/api/users/login", { method: "POST", body: JSON.stringify({ loginId: "room-ui-owner", password: "room-ui-password" }) });
+    await loadSiteShellData();
+  })()`);
+  await waitUntil('document.querySelector("[data-room-admission]")');
   await evaluate(`(() => {
     const form = document.querySelector('[data-room-admission]');
     form.closest('details').open = true;
@@ -1130,11 +3968,11 @@ test("Room foundation: explicit assignment, reload and ownership transfer throug
     form.requestSubmit();
   })()`);
   await waitUntil('document.querySelector(".room-authority-status").textContent === "Room updated." && !document.querySelector("[data-room-refresh]").disabled');
-  assert.equal(await evaluate('document.querySelector("#siteRoomPasswordLabel").hidden'), false);
+  assert.equal(await evaluate('document.querySelector("#siteLobbyMeta").textContent'), "Password-protected room");
   assert.equal(await evaluate('document.querySelector("[data-room-admission] [name=password]").value'), "");
   const snapshot = await evaluate('JSON.stringify(state.pokemonRecords)');
   if (process.env.ROOM_AUTHORITY_SCREENSHOT) {
-    await evaluate('document.querySelector("#siteRoomAuthority").scrollIntoView({block:"center"})');
+    await evaluate('document.querySelector("#siteLobbySettings").open = false; document.querySelector("#siteGameLobbyPanel").scrollIntoView({block:"nearest"})');
     const screenshot = await cdp.send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(process.env.ROOM_AUTHORITY_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
   }
@@ -1214,24 +4052,25 @@ test("Player draft foundation: editor autosave uses scoped command and survives 
 });
 
 test("Server team lock: private normalized snapshot, lost reply retry, reload and scoped revision", async () => {
-  await prepareLocation("SERVER-LOCK", "battle-tent");
+  const gameId=await prepareLocation("SERVER-LOCK", "battle-tent");
+  const file=path.join(server.dataDir,'games',gameId+'.json');
+  const fixture=JSON.parse(fs.readFileSync(file)),s=fixture.state;
+  s.players=s.players.filter(p=>p.id==='gold');s.players[0].badgePoints=0;
+  s.pokemonRecords=[{id:'server-one',trainerId:'gold',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}];
+  require('../team-rule-context').syncOwnershipLists(s);
+  s.lingeringStatuses=[];s.globalPokemonRules={};s.battleTeams={};
+  s.currentPhase='battle';s.phaseState[s.series+':G'+s.gym]={currentPhase:'battle',flowState:'teamBuild',battlePhase:{substep:'teamPreparation',revisionWindows:[],revisionOperations:[]}};
+  fs.writeFileSync(file,JSON.stringify(fixture));
   await evaluate(`(async () => {
-    await ensurePokemonBuildDataLoaded({renderOnLoad:false});
-    state.players=state.players.filter(player=>player.id==='gold');
-    state.players[0].badgePoints=0;
-    state.pokemonRecords=[{id:'server-one',trainerId:'gold',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}];
-    syncPlayerPokemonLists();
-    state.lingeringStatuses=[];state.globalPokemonRules={};state.battleTeams={};
-    state.phaseState[currentPhaseKey()]={currentPhase:'battle',battlePhase:{substep:'teamPreparation',revisionWindows:[],revisionOperations:[]}};
-    const build=activeTeamBuildDraftForPlayer('gold',{create:true});
-    build.slots=Array.from({length:6},(_,slotIndex)=>normalizeTeamBuildSlot({slotIndex},'gold'));
-    build.slots[0]=normalizeTeamBuildSlot({pokemonRecordId:'server-one',selectedBattleSpecies:'Gible',moves:['Tackle'],ability:'Sand Veil'},'gold');
-    await saveState({immediate:true,immediateBackend:true});
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'team-ui-owner',displayName:'Team Owner',password:'team-ui-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
     const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
     await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'team-ui-owner',requestId:'team-seat',expectedVersion:room.version})});
     await loadSiteShellData();await loadBackendState();await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+    const build=activeTeamBuildDraftForPlayer('gold',{create:true});
+    build.slots=Array.from({length:6},(_,slotIndex)=>normalizeTeamBuildSlot({slotIndex},'gold'));
+    build.slots[0]=normalizeTeamBuildSlot({pokemonRecordId:'server-one',selectedBattleSpecies:'Gible',moves:['Tackle'],ability:'Sand Veil'},'gold');
+    if(!await saveState({immediate:true,immediateBackend:true}))throw Error(backendSync.saveError);
     window.__teamFetch=backendFetch;window.__teamLost=true;window.__teamRequests=[];
     backendFetch=async function(url,options){const response=await window.__teamFetch(url,options);if(url.endsWith('/player-teams')){window.__teamRequests.push(JSON.parse(options.body));if(response.ok&&window.__teamLost){window.__teamLost=false;throw new Error('Simulated lost lock acknowledgement');}}return response;};
   })()`);
@@ -1333,34 +4172,42 @@ test("Undo foundation: player request and host approval through Activity Log", a
     await backendFetch('/api/users/login',{method:'POST',body:JSON.stringify({loginId:'undo-browser-host',password:'undo-password'})});
     const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
     await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'undo-browser-player',requestId:'undo-seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();
+    state.activePlayerId="gold";renderSheet(activePlayer());
+    els.addTokenFromSheet.click();
+    els.addTokenOptions.querySelector('[data-token-option-id="legacy-ticket"]').click();
+  })()`);
+  await waitUntil('!els.addTokenOptions.inert && state.players.find(p=>p.id==="gold").inventory[0]?.catalogId==="legacy-ticket"');
+  await evaluate(`(async()=>{
     await backendFetch('/api/users/login',{method:'POST',body:JSON.stringify({loginId:'undo-browser-player',password:'undo-password'})});
     await loadSiteShellData();await loadBackendState();
-    await saveState({immediate:true,immediateBackend:true});
-    const player=state.players.find(p=>p.id==='gold');
-    player.inventory.push({id:'undo-browser-token',name:'Test Undo Token',type:'TOKEN'});
-    addLogEntry({id:'undo-browser-decision',player:player.name,playerId:'gold',item:'Test decision',action:'token',undoable:true,undone:false,undoData:{actionType:'undoManualTokenAdd',playerId:'gold',tokenId:'undo-browser-token'}});
-    await saveState({immediate:true,immediateBackend:true});
+    window.undoTestId=state.log.find(e=>e.type==="host-correction").id;
+    window.undoTestToken=state.players.find(p=>p.id==="gold").inventory[0].id;
+    renderSheet(activePlayer());
+    state.activityLogCollapsed=false;
     renderLog();
   })()`);
-  await waitUntil('Boolean(document.querySelector("[data-server-undo=request][data-decision-id=undo-browser-decision]"))');
+  await waitUntil('Boolean(document.querySelector("[data-server-undo=request][data-decision-id="+CSS.escape(window.undoTestId)+"]"))');
+  assert.equal(await evaluate("els.addTokenFromSheet.hidden"), true);
   assert.equal(await evaluate('document.querySelectorAll("[data-server-undo=undo]").length'),0);
-  await evaluate('document.querySelector("[data-server-undo=request][data-decision-id=undo-browser-decision]").click()');
+  await evaluate('document.querySelector("[data-server-undo=request][data-decision-id="+CSS.escape(window.undoTestId)+"]").click()');
   await waitUntil('Boolean(serverUndoView?.requests?.some(r=>r.status==="pending"))');
   await evaluate(`(async()=>{
     await backendFetch('/api/users/login',{method:'POST',body:JSON.stringify({loginId:'undo-browser-host',password:'undo-password'})});
     await loadSiteShellData();await loadBackendState();renderLog();
   })()`);
-  await waitUntil('document.querySelector("[data-server-undo=undo][data-decision-id=undo-browser-decision]")?.textContent === "Approve Step Undo"');
-  await evaluate('document.querySelector("[data-server-undo=undo][data-decision-id=undo-browser-decision]").click()');
-  await waitUntil('state.log.find(e=>e.id==="undo-browser-decision")?.undone === true');
-  assert.equal(await evaluate('state.players.find(p=>p.id==="gold").inventory.some(i=>i.id==="undo-browser-token")'),false);
+  await waitUntil('document.querySelector("[data-server-undo=undo][data-decision-id="+CSS.escape(window.undoTestId)+"]")?.textContent === "Approve Step Undo"');
+  await evaluate('document.querySelector("[data-server-undo=undo][data-decision-id="+CSS.escape(window.undoTestId)+"]").click()');
+  await waitUntil('state.log.find(e=>e.id===window.undoTestId)?.undone === true');
+  assert.equal(await evaluate('state.players.find(p=>p.id==="gold").inventory.some(i=>i.id===window.undoTestToken)'),false);
   assert.equal(await evaluate('document.querySelectorAll(".undo-log-entry").length'),0);
   assert.deepEqual(runtimeErrors,[]);
 });
 
-test("Level Candies: declaration, exact-instance stats, export and reload", async () => {
-  const marker = "LEVEL-CANDIES", gameId = await prepareLocation(marker, "ranger-base");
+test("Level Candies: offline declaration, exact-instance stats, export and reload", async () => {
+  await prepareLocation("LEVEL-CANDIES", "ranger-base");
   const result = await evaluate(`(async () => {
+    backendSync.enabled=false;
     await ensurePokemonBuildDataLoaded({renderOnLoad:false});
     const actor=state.players.find(p=>p.id==='gold');
     state.pokemonRecords=[{id:'level-own',trainerId:'gold',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'},
@@ -1388,20 +4235,109 @@ test("Level Candies: declaration, exact-instance stats, export and reload", asyn
   assert.ok(result[0].stat > result[0].before); assert.ok(result[1].stat < result[1].before);
   assert.match(result[0].export,/Level: 101/); assert.match(result[1].export,/Level: 99/);
   assert.deepEqual(result.map(entry=>entry.remaining),[false,false]);
-  await persistAndReload(gameId,marker);
+  await evaluate('flushStoredStateSave(state);state=loadState()');
   assert.deepEqual(await evaluate('["level-own","level-rival"].map(id=>teambuilderEffectiveLevelForPokemon(findPokemonRecord(id)))'),[101,99]);
   assert.deepEqual(runtimeErrors,[]);
 });
 
+test('offline Rare Candy charges once on application and restores the Token, Level and payment together',async()=>{
+  await prepareLocation('LOCAL-CANDY-TAX','ranger-base');
+  await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const actor=activePlayer(),collector=state.players.find(p=>p.id==='red');
+    actor.balance=200;collector.balance=1000;collector.perks=['Tax Collector'];SagaTaxCollector.open(state);
+    SagaTaxCollector.current(state).marks.push({id:'candy-mark',playerId:collector.id,targetId:actor.id,status:'active'});
+    state.pokemonRecords=[actor,collector].map(p=>({id:'candy-'+p.id,trainerId:p.id,name:'Gible',status:'Active',rosterType:'Active',effectBuffs:[]}));
+    window.declareCandy=(name,id,owner)=>{
+      const player=state.players.find(p=>p.id==='gold');
+      if(!player.inventory.some(item=>item.id===id))player.inventory.push({id,name,type:'TOKEN'});
+      const a=createTokenPendingEventFromUse({actor:player,actorPlayerId:player.id,tokenName:name,category:TOKEN_TIMING_CATEGORIES.CONTROL,
+        targetPlayerId:owner,targetPokemonId:'candy-'+owner,targetPokemonName:'Gible',targetText:'Gible',targetType:EFFECT_TARGET_TYPES.POKEMON,targetScope:EFFECT_TARGET_SCOPES.ROSTER_INSTANCE});
+      if(!a)throw Error('Candy declaration failed');
+      a.eligiblePlayerIds=[];a.responseTypes=[];a.payload.responsesAllowed=false;return a.id;
+    };
+    window.candyState=()=>({charges:SagaTaxCollector.current(state).charges.map(c=>c.status),
+      balances:['gold','red'].map(id=>state.players.find(p=>p.id===id).balance),
+      levels:['gold','red'].map(id=>findPokemonRecord('candy-'+id).effectBuffs.map(b=>b.amount)),
+      entries:state.moneyLedger.filter(r=>r.sourceType==='tax-collector').length});
+  })()`);
+  const resolve=(id,mode='resolved')=>evaluate('resolveInteractionActivity('+JSON.stringify(id)+','+JSON.stringify(mode)+',{renderAfter:false})');
+  const failed=await evaluate("declareCandy('Rare Candy','overflow-candy','gold')");
+  await evaluate("state.players.find(p=>p.id==='red').balance=Number.MAX_SAFE_INTEGER");
+  await resolve(failed);
+  assert.equal(await evaluate("state.players.find(p=>p.id==='gold').inventory.some(i=>i.id==='overflow-candy')"),true);
+  assert.deepEqual(await evaluate('candyState().levels'),[[],[]]);assert.deepEqual(await evaluate('candyState().charges'),[]);
+  await evaluate("state.players.find(p=>p.id==='red').balance=1000");
+  const negated=await evaluate("declareCandy('Rare Candy','overflow-candy','gold')");
+  await resolve(negated,'negated');
+  const common=await evaluate("declareCandy('Common Candy','common','red')");await resolve(common);
+  const baseline=await evaluate('candyState()');
+  assert.deepEqual(baseline,{charges:[],balances:[200,1000],levels:[[],[-1]],entries:0});
+  const id=await evaluate("declareCandy('Rare Candy','paid-candy','gold')");
+  assert.deepEqual(await evaluate('candyState()'),baseline);
+  await resolve(id);await resolve(id);
+  await evaluate('flushStoredStateSave(state);state=loadState()');
+  assert.deepEqual(await evaluate('candyState()'),{charges:['paid'],balances:[-550,1750],levels:[[1],[-1]],entries:2});
+  await evaluate("undoLogEntry(state.log.find(e=>e.type==='token-effect-resolution'&&e.linkedEventId==="+JSON.stringify(id)+").id)");
+  assert.deepEqual(await evaluate('candyState()'),baseline);
+  assert.equal(await evaluate("state.players.find(p=>p.id==='gold').inventory.filter(i=>i.id==='paid-candy').length"),1);
+  const protectedId=await evaluate(`(()=>{
+    Object.assign(activePlayer(),{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace-candy'});
+    state.classStateByPlayerId={...state.classStateByPlayerId,gold:{className:'Ace Trainer',instanceId:'ace-candy',presence:1,presenceGymKey:currentPhaseKey(),lifetimeGyms:9}};
+    return declareCandy('Rare Candy','paid-candy','gold');
+  })()`);
+  await resolve(protectedId);await evaluate('flushStoredStateSave(state);state=loadState()');
+  assert.equal(await evaluate('SagaTaxCollector.pending(state)?.payload.payment'),true);
+  await evaluate("state.liveRefereeScreen='play';state.liveRefereeCollapsed=false;render();document.querySelector('[data-tax-choice=prevent]').click()");
+  assert.deepEqual(await evaluate('candyState()'),{charges:['prevented'],balances:[200,1000],levels:[[1],[-1]],entries:0});
+  const sourceLog=await evaluate("state.log.find(e=>e.type==='token-effect-resolution'&&e.linkedEventId==="+JSON.stringify(protectedId)+").id");
+  const reason=await evaluate("(()=>{const original=window.alert;let reason;try{window.alert=m=>reason=m;undoLogEntry("+JSON.stringify(sourceLog)+");}finally{window.alert=original;}return reason;})()");
+  assert.match(reason,/later Tax Collector/);
+  await evaluate("undoLogEntry(state.log.find(e=>e.undoData?.actionType==='undoTaxCollector'&&!e.undone).id)");
+  await evaluate('undoLogEntry('+JSON.stringify(sourceLog)+')');
+  assert.deepEqual(await evaluate('candyState()'),baseline);
+  assert.equal(await evaluate('state.classStateByPlayerId.gold.presence'),1);
+  assert.equal(await evaluate('Boolean(SagaTaxCollector.pending(state))'),false);
+  await evaluate('state.classStateByPlayerId.gold.presence=0');
+  for(const tokenId of ['paid-candy','second-candy','third-candy']){
+    const use=await evaluate("declareCandy('Rare Candy',"+JSON.stringify(tokenId)+",'gold')");
+    await resolve(use);
+  }
+  assert.deepEqual(await evaluate('candyState()'),{charges:['paid','paid'],balances:[-1300,2500],levels:[[1,1,1],[-1]],entries:4});
+  await evaluate(`activePlayer().perks=['Tax Collector'];SagaTaxCollector.current(state).owners.push('gold');
+    SagaTaxCollector.current(state).marks.push({id:'gift-mark',playerId:'gold',targetId:'red',status:'active'})`);
+  const picker=await evaluate(`(()=>{
+    activePlayer().inventory.push({id:'gift',name:'Rare Candy',type:'TOKEN'});
+    state.liveRefereeSelectedEffectName='Rare Candy';
+    const screen=document.createElement('div');screen.innerHTML=liveRefereeEffectUseScreenMarkup({},'gold');
+    return [...screen.querySelectorAll('[data-live-referee-effect-field="targetPokemonId"] option')].map(option=>option.value);
+  })()`);
+  assert.ok(picker.includes('candy-red'));assert.ok(picker.includes('candy-gold'));
+  const gift=await evaluate("declareCandy('Rare Candy','gift','red')");
+  await resolve(gift);await evaluate('flushStoredStateSave(state);state=loadState()');
+  assert.deepEqual(await evaluate('candyState()'),{charges:['paid','paid','paid'],balances:[-550,1750],levels:[[1,1,1],[-1,1]],entries:6});
+  assert.equal(await evaluate("findPokemonRecord('candy-red').effectBuffs.at(-1).sourcePlayerId"),'gold');
+  await evaluate("undoLogEntry(state.log.find(e=>e.type==='token-effect-resolution'&&e.linkedEventId==="+JSON.stringify(gift)+").id)");
+  assert.deepEqual(await evaluate('candyState()'),{charges:['paid','paid'],balances:[-1300,2500],levels:[[1,1,1],[-1]],entries:4});
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+async function seedLoadoutBattle(file){
+  await flushAndQuietCurrentPage();
+  const room=JSON.parse(fs.readFileSync(file)),state=room.state,key=state.series+':G'+state.gym;
+  state.players.push({id:'opponent',name:'Opponent',balance:0,inventory:[],pokemon:[],pokemonIds:[],perks:[],buffs:[]});
+  (state.battleSchedules||={})[key]={...state.battleSchedules?.[key],seedOrder:['gold','opponent'],
+    generatedBattles:[{id:'adaptive-battle',order:1,player1Id:'gold',player2Id:'opponent',status:'Not Started'}]};
+  room.version++;
+  fs.writeFileSync(file,JSON.stringify(room));
+  await evaluate('loadBackendState({renderAfter:false})');
+  await evaluate("state.activePage='battlePhase';render()");
+}
 test("Adaptive Loadout: Ranger purchase, two frozen drafts, private battle choice, export and reload", async () => {
   const marker = "ADAPTIVE-LOADOUT";
   const gameId = await prepareLocation(marker, "ranger-base");
   await evaluate(`(async () => {
-    state.players = state.players.filter(player => player.id === 'gold');
     ensureActionPhaseGymState().turnOrderPlayerIds = ['gold'];
-    state.pokemonRecords = [{id:'adaptive-mon',trainerId:'gold',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}];
-    syncPlayerPokemonLists();
-    state.lingeringStatuses=[];state.globalPokemonRules={};state.battleTeams={};
     await saveState({immediate:true,immediateBackend:true});
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'adaptive-owner',password:'adaptive-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
@@ -1418,18 +4354,24 @@ test("Adaptive Loadout: Ranger purchase, two frozen drafts, private battle choic
   await evaluate('purchaseAdaptiveLoadout()');
   assert.equal(await evaluate('activePlayer().balance'), balance - 1500);
   await evaluate('finishCurrentActionOperation()');
+  await flushAndQuietCurrentPage();
+  // Start the team fixture after the real purchase, without fabricating Action spending in a client save.
+  const file=path.join(server.dataDir,'games',gameId+'.json'),fixture=JSON.parse(fs.readFileSync(file)),s=fixture.state;
+  fixture.version++;
+  s.currentPhase='battle';
+  s.phaseState[s.series+':G'+s.gym]={currentPhase:'battle',flowState:'teamBuild',teamBuildingTotals:require('../perk-runtime').teamBuildingTotals(s),
+    battlePhase:{substep:'teamPreparation',revisionWindows:[],revisionOperations:[]}};
+  fs.writeFileSync(file,JSON.stringify(fixture));
   await evaluate(`(async () => {
-    // This scenario starts Battle after seeding the two other completed visits.
-    const gym=ensureActionPhaseGymState();
-    gym.playerVisits.gold.push(...[1,2].map(i=>({id:'fixture-visit-'+i,playerId:'gold',locationId:'routes',actionCost:1,status:'completed'})));
-    await saveState({immediate:true,immediateBackend:true});
-    state.phaseState[currentPhaseKey()]={currentPhase:'battle',battlePhase:{substep:'teamPreparation',revisionWindows:[],revisionOperations:[]}};
+    await loadBackendState();await ensurePokemonBuildDataLoaded({renderOnLoad:false});
     const primary=activeTeamBuildDraftForPlayer('gold',{create:true});
     primary.slots=Array.from({length:6},(_,slotIndex)=>normalizeTeamBuildSlot({slotIndex},'gold'));
     primary.slots[0]=normalizeTeamBuildSlot({pokemonRecordId:'adaptive-mon',selectedBattleSpecies:'Gible',moves:['Tackle'],ability:'Sand Veil'},'gold');
     const alternate=structuredClone(primary);alternate.id='adaptive-alternate';alternate.name='Alternate Sand Attack';alternate.slots[0].moves=['Sand Attack','','',''];
     state.teambuilder.buildsByPlayerId.gold.push(alternate);
-    state.activePage='battlePhase';await saveState({immediate:true,immediateBackend:true});render();
+    state.activePage='battlePhase';
+    if(!await saveState({immediate:true,immediateBackend:true}))throw Error(backendSync.saveError);
+    render();
     const panel=document.querySelector('[data-adaptive-panel="gold"]');
     panel.querySelector('[data-adaptive-pokemon]').value='adaptive-mon';panel.querySelector('[data-adaptive-build]').value='adaptive-alternate';
     panel.querySelector('[data-adaptive-configure]').click();
@@ -1452,13 +4394,8 @@ test("Adaptive Loadout: Ranger purchase, two frozen drafts, private battle choic
   assert.equal(await evaluate('requestServerTeamChange("confirm-revision","gold",activeTeamBuildDraftForPlayer("gold").id,"adaptive-repair")'), true);
   assert.equal(await evaluate('currentPhaseTeams().gold.lockedSlots[0].adaptiveSets[1].nature'), 'Jolly');
   assert.equal(await evaluate('revealTeamPreview()'), true);
+  await seedLoadoutBattle(file);
   await evaluate(`(async () => {
-    state.players.push({id:'opponent',name:'Opponent',balance:0,inventory:[],pokemon:[],pokemonIds:[],perks:[],buffs:[]});
-    currentBattleSchedule().seedOrder=['gold','opponent'];
-    currentBattleSchedule().generatedBattles=[{id:'adaptive-battle',order:1,player1Id:'gold',player2Id:'opponent',status:'Not Started'}];
-    if(!await saveState({immediate:true,immediateBackend:true}))throw Error('Adaptive battle fixture: '+backendSync.saveError);
-    // The new Demo seat changes the server-projected Route eligibility map.
-    await loadBackendState({renderAfter:false});renderBattlePhase();
     const button=document.querySelector('[data-adaptive-select="1"]');
     if (!button) throw new Error('Adaptive battle choice is missing.');
     if(button.disabled)throw Error('Adaptive choice disabled: '+JSON.stringify({button:button.outerHTML,schedule:currentBattleSchedule(),saveError:backendSync.saveError}));
@@ -1481,7 +4418,7 @@ test("Adaptive Loadout: Ranger purchase, two frozen drafts, private battle choic
 
 test("Server Reserve: player command persists six, preserves sets and publishes only lineup identities", async () => {
   const gameId=await prepareLocation("SERVER-RESERVE", "ranger-base");
-  await evaluate(`(async()=>{
+  const seeded=await evaluate(`(()=>{
     state.players=state.players.filter(player=>['gold','red'].includes(player.id));
     state.pokemonRecords=Array.from({length:7},(_,i)=>({id:'reserve-'+i,trainerId:'gold',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}));
     syncPlayerPokemonLists();
@@ -1489,7 +4426,12 @@ test("Server Reserve: player command persists six, preserves sets and publishes 
     state.actionServiceSessions=[{locationId:'ranger-base',playerId:'gold',series:state.series,gym:state.gym,reserveRegistration:{}}];
     state.battleSchedules={[currentPhaseKey()]:{generatedBattles:[{id:'reserve-battle',player1Id:'gold',player2Id:'red',status:'Not Started'}]}};
     state.battleTeams={[currentPhaseKey()]:{gold:{locked:true,selected:state.pokemonRecords.map(p=>p.id),lockedSlots:state.pokemonRecords.map(p=>({pokemonRecordId:p.id,selectedBattleSpecies:'Gible',setSnapshot:{ability:'RESERVE_PRIVATE'}}))}}};
-    await saveState({immediate:true,immediateBackend:true});
+    return {players:state.players,pokemonRecords:state.pokemonRecords,phaseState:state.phaseState,actionServiceSessions:state.actionServiceSessions,battleSchedules:state.battleSchedules,battleTeams:state.battleTeams};
+  })()`);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),fixture=JSON.parse(fs.readFileSync(file));
+  Object.assign(fixture.state,seeded);fixture.state.players.find(p=>p.id==='gold').perks=['Reserve Captain'];
+  fs.writeFileSync(file,JSON.stringify(fixture));
+  await evaluate(`(async()=>{
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'reserve-ui-owner',displayName:'Reserve Owner',password:'reserve-ui-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
     const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
@@ -1508,26 +4450,43 @@ test("Server Reserve: player command persists six, preserves sets and publishes 
   const publicView=await (await fetch(server.baseUrl+'/api/games/'+gameId+'/player-view')).json();
   assert.equal(publicView.public.trainers.find(player=>player.id==='gold').reserveLineup.preparedBattles[battleId].pokemonIds.length,6);
   assert.doesNotMatch(JSON.stringify(publicView),/RESERVE_PRIVATE/);
+  for(const [index,reserveId] of ['reserve-5','reserve-4'].entries()){
+    const saved=JSON.parse(fs.readFileSync(file));
+    const schedule=saved.state.battleSchedules[saved.state.series+':G'+saved.state.gym];
+    schedule.generatedBattles=[];saved.version++;
+    schedule.generatedBattles.push({id:'next-reserve-'+index,order:index+2,player1Id:'gold',player2Id:'red',status:'Not Started'});
+    fs.writeFileSync(file,JSON.stringify(saved));
+    await evaluate('loadBackendState()');
+    assert.equal(await evaluate(`prepareRangerReserveBattle("gold",${JSON.stringify(reserveId)})`),true);
+  }
+  await persistAndReload(gameId,'SERVER-RESERVE');
+  assert.deepEqual(await evaluate('currentPhaseTeams().gold.rangerReserve.swaps.map(s=>s.battleId)'),['next-reserve-0','next-reserve-1']);
   await evaluate('backendFetch=window.__reserveFetch');
   assert.deepEqual(runtimeErrors,[]);
 });
 
-test("Private Battle Report: Ranger visit, real selections, lost reply, reload and account cleanup", async () => {
+test("Private Battle Report: Scout Network, short teams, lost reply, reload and account cleanup", async () => {
   const gameId=await prepareLocation("PRIVATE-REPORT", "ranger-base");
-  await evaluate(`(async()=>{
+  const seeded=await evaluate(`(async()=>{
     const session=startCurrentRangerVisit(); if(!session)throw new Error('Ranger visit unavailable');
-    state.players=state.players.filter(player=>['gold','red'].includes(player.id));
-    state.pokemonRecords=[{id:'report-own',trainerId:'gold',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'},
+    state.players.find(p=>p.id==='gold').perks=['Scout Network'];
+    state.pokemonRecords=[{id:'short-only',trainerId:'steevee',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'},
+      {id:'report-third',trainerId:'red',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'},
+      {id:'report-own',trainerId:'gold',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'},
       {id:'report-target',trainerId:'red',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'},
       {id:'report-other',trainerId:'red',name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}];
     const slot=(id,ability)=>({pokemonRecordId:id,selectedBattleSpecies:'Gible',setSnapshot:{level:100,moves:['Tackle'],ability,item:'Leftovers',nature:'Jolly',teraType:'Dragon',evs:{atk:252,spe:252},ivs:{atk:31,spe:31}}});
-    state.battleTeams={[currentPhaseKey()]:{gold:{locked:true,selected:['report-own'],lockedSlots:[slot('report-own','Sand Veil')]},red:{locked:true,selected:['report-target','report-other'],lockedSlots:[slot('report-target','REPORT_SELECTED_SECRET'),slot('report-other','REPORT_UNSELECTED_SECRET')]}}};
+    state.battleTeams={[currentPhaseKey()]:{'steevee':{locked:true,selected:['short-only'],lockedSlots:[slot('short-only','SHORT_SELECTED')]},gold:{locked:true,selected:['report-own'],lockedSlots:[slot('report-own','Sand Veil')]},red:{locked:true,selected:['report-target','report-third','report-other'],lockedSlots:[slot('report-target','REPORT_SELECTED_SECRET'),slot('report-third','THIRD_SELECTED'),slot('report-other','REPORT_UNSELECTED_SECRET')]}}};
     syncPlayerPokemonLists();
     state.phaseState[currentPhaseKey()]={currentPhase:'battle',battlePhase:{substep:'teamPreview',revisionWindows:[]}};
-    await saveState({immediate:true,immediateBackend:true});
-    // Privacy assertions require real-player authority, not Demo host control of empty seats.
     state.testingTools.freeMode=false;state.testingTools.ignoreTurnOrder=false;
-    await saveState({immediate:true,immediateBackend:true});
+    return JSON.parse(JSON.stringify(state));
+  })()`);
+  const file=path.join(server.dataDir,'games',gameId+'.json');
+  const fixture=JSON.parse(fs.readFileSync(file));
+  fixture.state=seeded;
+  fs.writeFileSync(file,JSON.stringify(fixture));
+  await evaluate(`(async()=>{
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'report-ui-owner',displayName:'Report Owner',password:'report-ui-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
     const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
@@ -1538,8 +4497,8 @@ test("Private Battle Report: Ranger visit, real selections, lost reply, reload a
     backendSync.eventSource?.close();backendSync.eventSource=null;
     backendFetch=async(url,options)=>{const response=await window.__reportFetch(url,options);if(url.endsWith('/player-teams')){window.__reportRequests.push(JSON.parse(options.body));if(response.ok&&window.__reportLost){window.__reportLost=false;throw new Error('Simulated lost report acknowledgement');}}return response;};
   })()`);
-  assert.equal(await evaluate('document.querySelectorAll("[data-report-opponent]").length'),1);
-  await evaluate(`document.querySelector('[data-report-opponent]').value='report-target';document.querySelector('[data-receive-battle-report]').click()`);
+  assert.deepEqual(await evaluate(`['red','steevee'].map(id=>document.querySelectorAll('[data-report-opponent="'+id+'"]').length)`),[2,1]);
+  await evaluate(`const picks=document.querySelectorAll('[data-report-opponent="red"]');picks[0].value='report-target';picks[1].value='report-third';document.querySelector('[data-report-opponent="steevee"]').value='short-only';document.querySelector('[data-receive-battle-report]').click()`);
   await waitUntil('window.__reportLost===false && !document.querySelector("[data-receive-battle-report]").disabled');
   await evaluate('renderBattlePhase()');
   assert.equal(await evaluate('document.querySelector("[data-report-opponent]").value'), 'report-target');
@@ -1558,6 +4517,10 @@ test("Private Battle Report: Ranger visit, real selections, lost reply, reload a
   await waitUntil('backendSync.hydrated && currentPrivateGameplayView()?.battleReports?.length===1');
   await evaluate(`state.activePage='battlePhase';render();document.querySelector('[data-battle-report-panel]').scrollIntoView({block:'center'})`);
   assert.match(await evaluate('document.querySelector(".battle-report-result").textContent'),/REPORT_SELECTED_SECRET/);
+  const reportText=await evaluate('document.querySelector(".battle-report-result").textContent');
+  assert.match(reportText,/THIRD_SELECTED/);
+  assert.match(reportText,/SHORT_SELECTED/);
+  assert.doesNotMatch(reportText,/REPORT_UNSELECTED_SECRET/);
   if(process.env.RIVAL_SAGA_REPORT_SCREENSHOT) {
     const screenshot=await cdp.send('Page.captureScreenshot',{format:'png'});
     fs.writeFileSync(path.join(os.tmpdir(),'rival-saga-battle-report-desktop.png'),Buffer.from(screenshot.data,'base64'));
@@ -1623,7 +4586,7 @@ test("Private teams: host sees lock status, preview reveals identity, saves pres
     syncPlayerPokemonLists();
     state.battleTeams[currentPhaseKey()] = Object.fromEntries(state.players.map(player => {
       const pokemon = state.pokemonRecords.find(record => record.trainerId === player.id);
-      return [player.id, {playerId:player.id, gymId:currentPhaseKey(), locked:true, selected:[pokemon.id], lockedSlots:[{slotIndex:0,pokemonRecordId:pokemon.id,selectedBattleSpecies:player.id === 'red' ? 'Gabite' : pokemon.name,assignedBadgePoints:0,effectiveTierCap:getSlotAllowedTier(state.gym,0),setSnapshot:{ability:'PRIVATE_SET_SENTINEL'}}]}];
+      return [player.id, {playerId:player.id, gymId:currentPhaseKey(), locked:true, selected:[pokemon.id], lockedSlots:[{slotIndex:0,pokemonRecordId:pokemon.id,selectedBattleSpecies:player.id === 'red' ? 'Gabite' : pokemon.name,assignedBadgePoints:0,effectiveTierCap:getSlotAllowedTier(state.gym,0),setSnapshot:{ability:player.id==='red'?'Sand Veil':'',nickname:'PRIVATE_SET_SENTINEL'}}]}];
     }));
     await saveState({immediate:true,immediateBackend:true});
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'private-team-host',displayName:'Host',password:'private-team-password',createOnly:true})});
@@ -1873,7 +4836,8 @@ test("Victory Road: qualification, canonical odds, safe browsing and reload", as
     document.querySelector('#victoryRoadPanel').scrollIntoView({ block: "start" });
   })()`);
   assert.match(await evaluate('document.querySelector("#victoryRoadPanel").textContent'), /base roll earned/);
-  assert.match(await evaluate('document.querySelector("#victoryRoadPanel").textContent'), /rewards not automated yet/);
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-vr-start]"))'),
+    await evaluate('VictoryRoadRuntime.qualification(state, state.activePlayerId).ready && currentProfileCanControlPlayer(activePlayer())'));
   if (process.env.VICTORY_ROAD_SCREENSHOT) {
     const screenshot = await cdp.send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(process.env.VICTORY_ROAD_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
@@ -1888,6 +4852,380 @@ test("Victory Road: qualification, canonical odds, safe browsing and reload", as
   assert.ok(width.scroll <= width.width + 2, JSON.stringify(width));
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   assert.deepEqual(runtimeErrors, []);
+});
+
+test("Game Admin maxes test players, reloads, and tops up without replacing Pokémon", async () => {
+  const marker = "ADMIN-MAX-TEST";
+  const gameId = await prepareLocation(marker, "battle-tent");
+  await evaluate(`(async () => {
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'max-testing-owner',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData(); await loadBackendState();
+    window.confirm=()=>true;
+    openAdminTools();
+  })()`);
+  const original = await evaluate('state.pokemonRecords.map(p=>p.id)');
+  await evaluate('document.querySelector("#adminMaxAllPlayersForTesting").click()');
+  await waitUntil('document.querySelector("#adminMaxTestingStatus").textContent.includes("Test setup saved")');
+  assert.equal(await evaluate('state.players.every(p=>p.balance>=999999 && p.badgePoints>=99 && p.inventory.some(i=>i.type==="TM"))'), true);
+  const seeded = await evaluate('state.pokemonRecords.map(p=>p.id).sort()');
+  assert.ok(original.every(id => seeded.includes(id)));
+  assert.equal(seeded.length - original.length, 26 * await evaluate('state.players.length'));
+  await evaluate('document.querySelector("#adminMaxAllPlayersForTesting").click()');
+  await waitUntil('document.querySelector("#adminMaxTestingStatus").textContent.includes("Added 0 Pokémon and 0 inventory entries")');
+  await persistAndReload(gameId, marker);
+  assert.deepEqual(await evaluate('state.pokemonRecords.map(p=>p.id).sort()'), seeded);
+  for (const enabled of [false, true]) {
+    await evaluate(`setAdminFreeTestingMode(${enabled})`);
+    await waitUntil('!["pending", "saving"].includes(backendSync.saveStatus)');
+    assert.equal(await evaluate('backendSync.saveStatus'), 'saved', await evaluate('backendSync.saveError'));
+  }
+  await evaluate(`(() => {
+    renderTrainerProfilePanel(activePlayer());
+    document.querySelector('[data-trainer-appearance="scene"]').value = 'area-zero';
+    saveTrainerProfileFromPanel();
+  })()`);
+  await waitUntil('!["pending", "saving"].includes(backendSync.saveStatus)');
+  assert.equal(await evaluate('backendSync.saveStatus'), 'saved', await evaluate('backendSync.saveError'));
+  await persistAndReload(gameId, marker);
+  assert.equal(await evaluate('activePlayer().trainerCardAppearance.scene'), 'area-zero');
+  assert.deepEqual(runtimeErrors, []);
+});
+
+test("Host Controls previews and cancels a pending Class Reroll through the browser", async () => {
+  const gameId = await prepareLocation("HOST-CLASS-REROLL", "battle-tent");
+  await evaluate(`(async () => {
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'host-class-recovery',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData();
+  })()`);
+  const file = path.join(server.dataDir, "games", `${gameId}.json`);
+  const store = require("../game-record-store").createStore();
+  const original = store.read(file), owner = require("../room-authority").ownerId(original), state = original.state;
+  const gymKey = `${state.series}:G1`;
+  Object.assign(state, { gym: 1, currentPhase: "start", phaseState: { [gymKey]: { currentPhase: "start" } },
+    classAcquisitions: [], classStateByPlayerId: {}, interactionEvents: [], lingeringStatuses: [] });
+  state.players.forEach((player, index) => { player.trainerClass = ""; player.siteUserId = index === 0 ? owner : ""; });
+  const started = require("../class-window-commands").execute(original, owner,
+    { command: "start", gymKey, requestId: "start-classes", expectedVersion: original.version }, "now");
+  assert.equal(started.ok, true, started.reason);
+  const first = started.game.state.classAcquisitions.find(row => row.status === "awaiting-roll");
+  const rolled = require("../rebrand-acquisition").execute(started.game, owner,
+    { command: "roll", playerId: first.controllerPlayerId, sessionId: first.id, requestId: "initial", expectedVersion: started.game.version }, "now");
+  assert.equal(rolled.ok, true, rolled.error);
+  const token = { id: "test-reroll-recovery", name: "Reroll Token", type: "TOKEN" };
+  rolled.game.state.players[0].inventory.push(token);
+  const pending = require("../referee-route-reroll").declare(rolled.game, { playerId: first.controllerPlayerId, sessionId: first.id }, token, "now");
+  const responder = pending.state.players.find(player => player.id !== first.controllerPlayerId);
+  responder.siteUserId = "linked-responder";
+  pending.members.push({ userId: responder.siteUserId, role: "player", playerId: responder.id });
+  store.write(file, pending);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel()");
+  await waitUntil('!!document.querySelector("#liveRefereePanel [data-live-referee-screen=host]")');
+  await evaluate('document.querySelector("#liveRefereePanel [data-live-referee-screen=host]").click()');
+  await waitUntil('!!document.querySelector("[data-live-host-pass]")');
+  const priority = await evaluate('getCurrentLivePrompt().currentPriorityPlayerId');
+  assert.equal(await evaluate('document.querySelector("[data-live-host-pass]").dataset.liveHostTrainer'), priority);
+  assert.equal(await evaluate('Boolean(document.querySelector("#liveRefereePanel [data-gym-modifier]"))'), false);
+  const activityId = await evaluate('getCurrentLivePrompt().currentPendingEventId');
+  const normalPass = await evaluate(`(async () => {
+    const prompt = getCurrentLivePrompt();
+    const response = await backendFetch('/api/games/'+backendSync.gameId+'/referee/pass', {method:'POST',
+      body:JSON.stringify({activityId:prompt.currentPendingEventId,promptId:prompt.currentPromptId,playerId:prompt.currentPriorityPlayerId,
+        expectedVersion:backendSync.version,requestId:'ordinary-pass-for-linked-trainer'})});
+    return response.status;
+  })()`);
+  assert.equal(priority, responder.id);
+  assert.equal(normalPass, 403);
+  await evaluate('document.querySelector("[data-live-host-pass]").click()');
+  await waitUntil('state.log.some(row=>row.hostDecision && row.item.includes("recorded no response"))');
+  await evaluate('state.activityLogCollapsed=false;state.activityLogFilters.category="host-log";renderLog()');
+  assert.match(await evaluate('document.querySelector("#activityLog .log-entry strong")?.textContent'), /Host recorded no response/);
+  const passed = store.read(file);
+  const pass = passed.undoFoundation.decisions.at(-1);
+  const log = passed.state.log.find(row => row.hostDecision);
+  assert.equal(log.actorUserId, owner);
+  assert.deepEqual(log.playerIds, [priority]);
+  assert.match(log.item, /Host recorded no response/);
+  assert.equal(passed.state.interactionEvents.find(row => row.id === activityId).responses.length, 1);
+  const undoPass = await evaluate(`(async () => {
+    const response = await backendFetch('/api/games/'+backendSync.gameId+'/undo',{method:'POST',body:JSON.stringify(
+      {command:'undo', decisionId:${JSON.stringify(pass.id)}, requestId:'undo-delegated-pass',expectedVersion:backendSync.version})});
+    if (!response.ok) throw new Error(await response.text());
+    return response.status;
+  })()`);
+  assert.equal(undoPass, 200);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate('document.querySelector("#liveRefereePanel [data-live-referee-screen=host]").click()');
+  await evaluate('document.querySelector("#liveRefereePanel [data-take-trainer]").click()');
+  await waitUntil('!!document.querySelector("#liveRefereePanel [data-live-referee-no-response]")');
+  assert.equal(await evaluate('liveRefereeResponderId(getCurrentLivePrompt())'), priority);
+  await evaluate('document.querySelector("#liveRefereePanel [data-live-referee-no-response]").click()');
+  await waitUntil(`getCurrentLivePrompt().currentPriorityPlayerId !== ${JSON.stringify(priority)}`);
+  const controlledPass = store.read(file).undoFoundation.decisions.at(-1);
+  assert.notEqual(controlledPass.id, pass.id);
+  await evaluate('document.querySelector("#liveRefereePanel [data-end-control]").click()');
+  await waitUntil('!RivalSagaHostControls.currentControl()');
+  await evaluate(`(async () => {
+    const response = await backendFetch('/api/games/'+backendSync.gameId+'/undo',{method:'POST',body:JSON.stringify(
+      {command:'undo', decisionId:${JSON.stringify(controlledPass.id)}, requestId:'undo-take-control-pass',expectedVersion:backendSync.version})});
+    if (!response.ok) throw new Error(await response.text());
+    await loadBackendState({renderAfter:true});
+  })()`);
+  await evaluate('document.querySelector("#gameMenuToggle").click();document.querySelector("#gameMenuHostControls").click()');
+  await waitUntil('Boolean(document.querySelector("[data-host-cancel-class]"))');
+  await evaluate('document.querySelector("[data-host-cancel-class]").click()');
+  await waitUntil('Boolean(document.querySelector(".host-repair-preview") || document.querySelector("#hostControlsStatus[data-state=error]"))');
+  assert.match(await evaluate('document.querySelector(".host-repair-preview")?.textContent || document.querySelector("#hostControlsStatus").textContent'), /Original Class result/);
+  await evaluate('document.querySelector("[data-host-apply]").click()');
+  await waitUntil('Boolean(document.querySelector("#hostControlsStatus:is([data-state=success],[data-state=error])"))');
+  assert.match(await evaluate('document.querySelector("#hostControlsStatus").textContent'), /Token refunded/);
+  const saved = store.read(file);
+  assert.equal(saved.state.players[0].inventory.some(item => item.id === token.id), true);
+  assert.equal(saved.state.classAcquisitions.find(row => row.id === first.id).rolls.length, 1);
+  assert.equal(saved.state.interactionEvents.find(row => row.sourceId === "reroll-token").status, "canceled");
+  assert.deepEqual(runtimeErrors, []);
+});
+
+for (const ace of [false, true]) test(ace ? "Take Control completes Ace Trainer choices and releases the linked seat" : "Live Referee Host rolls and confirms a Class for a linked Trainer", async () => {
+  const gameId = await prepareLocation(ace ? "HOST-ACE-CONTROL" : "HOST-CLASS-CHOICE", "battle-tent");
+  await evaluate(`(async () => {
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'host-class-choice-${ace}',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData();
+  })()`);
+  const store = require("../game-record-store").createStore();
+  const file = path.join(server.dataDir, "games", `${gameId}.json`);
+  const game = store.read(file), owner = require("../room-authority").ownerId(game), state = game.state;
+  const gymKey = `${state.series}:G1`;
+  Object.assign(state, { gym:1, currentPhase:"start", phaseState:{ [gymKey]:{ currentPhase:"start" } },
+    classAcquisitions:[], classStateByPlayerId:{}, interactionEvents:[], lingeringStatuses:[] });
+  for (const player of state.players) { player.trainerClass = ""; player.siteUserId = "class-choice-player-" + player.id; }
+  const started = require("../class-window-commands").execute(game, owner,
+    { command:"start", gymKey, requestId:"start-classes", expectedVersion:game.version }, "now");
+  assert.equal(started.ok, true, started.reason);
+  const playerId = started.game.state.classWindow.currentPlayerId;
+  store.write(file, started.game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel()");
+  const hostButton = "#liveRefereePanel [data-live-referee-screen=host]";
+  const openHost = async () => {
+    await waitUntil(`!!document.querySelector(${JSON.stringify(hostButton)})`);
+    await evaluate(`document.querySelector(${JSON.stringify(hostButton)}).click()`);
+  };
+  await openHost();
+  const roll = '[data-rebrand-command=roll][data-rebrand-host]';
+  await waitUntil(`!!document.querySelector('${roll}')`);
+  await evaluate(`document.querySelector('${roll}').click()`);
+  await waitUntil('state.classAcquisitions.some(row=>row.status==="review")');
+  if (!ace) {
+    const review = store.read(file);
+    review.state.classAcquisitions.find(row=>row.status==='review').rolls[0].result = "Blackbelt";
+    store.write(file,review);
+    await evaluate('loadBackendState({renderAfter:true})');
+    const free = '[data-rebrand-command="free-roll"][data-rebrand-host]';
+    if (!await evaluate(`Boolean(document.querySelector('${free}'))`)) await openHost();
+    await waitUntil(`!!document.querySelector('${free}')`);
+    await evaluate(`document.querySelector('${free}').click()`);
+    await waitUntil('state.classWindow.freeUsed && !state.classWindow.freeAvailable');
+    const after = store.read(file);
+    assert.equal(after.state.players.find(p=>p.id===playerId).trainerClass,"");
+    assert.deepEqual(after.state.players.find(p=>p.id===playerId).inventory,review.state.players.find(p=>p.id===playerId).inventory);
+    assert.notEqual(after.state.classAcquisitions.find(row=>row.status==='review').rolls.at(-1).result,'Blackbelt');
+  }
+  const rolled = store.read(file);
+  assert.equal(rolled.state.log.find(row => row.type === "rebrand-roll")?.actorUserId, owner);
+  rolled.state.classAcquisitions.find(row => row.status === "review").rolls.at(-1).result = ace ? "Ace Trainer" : "Sage";
+  if (ace) rolled.state.globalPokemonRules = { abra: { name:"Abra", status:"Banned" } };
+  store.write(file, rolled);
+  await evaluate('loadBackendState({renderAfter:true})');
+  if (!await evaluate('Boolean(document.querySelector("[data-rebrand-command=lock]"))')) await openHost();
+  await evaluate('document.querySelector("[data-rebrand-command=lock]").click()');
+  await waitUntil(`state.players.find(row => row.id === ${JSON.stringify(playerId)}).trainerClass === "${ace ? "Ace Trainer" : "Sage"}"`);
+  if (ace) {
+    const take = '#liveRefereePanel [data-take-trainer]';
+    if (!await evaluate(`Boolean(document.querySelector('${take}'))`)) await openHost();
+    assert.equal(await evaluate(`document.querySelector('${take}')?.dataset.takeTrainer`), playerId);
+    await evaluate(`document.querySelector('${take}').click()`);
+    await waitUntil('!!document.querySelector("#liveRefereePanel [data-end-control]")');
+    await waitUntil('!!document.querySelector("[data-rebrand-command=ace-unban][data-rebrand-product=abra]")');
+    await evaluate('document.querySelector("[data-rebrand-command=ace-unban][data-rebrand-product=abra]").click()');
+    await waitUntil('!!document.querySelector("[data-rebrand-command=ace-recruit]")');
+    await evaluate('loadBackendState({renderAfter:true})');
+    await waitUntil('!!document.querySelector("[data-rebrand-command=ace-recruit]")');
+    await evaluate('document.querySelector("[data-rebrand-command=ace-recruit]").click()');
+    await waitUntil('!!document.querySelector("[data-class-window=keep]")');
+    await evaluate('document.querySelector("[data-class-window=keep]").click()');
+    await waitUntil(`state.classWindow.currentPlayerId !== ${JSON.stringify(playerId)}`);
+    await evaluate('document.querySelector("#liveRefereePanel [data-end-control]").click()');
+    await waitUntil('!RivalSagaHostControls.currentControl()');
+    const saved = store.read(file);
+    assert.equal(saved.trainerControl, undefined);
+    assert.equal(saved.state.players.find(p=>p.id===playerId).siteUserId, "class-choice-player-" + playerId);
+    assert.equal(saved.state.globalPokemonRules.abra.status, "Unbanned");
+    assert.ok(saved.state.pokemonRecords.some(p=>p.trainerId===playerId && p.source==="Elite Recruit"));
+    assert.ok(saved.hostAudit.some(row=>row.item.includes("completed Elite Recruit")));
+    assert.deepEqual(runtimeErrors, []);
+    return;
+  }
+  if (!await evaluate('Boolean(document.querySelector("[data-class-host][data-class-window=keep]"))')) await openHost();
+  await evaluate('document.querySelector("[data-class-host][data-class-window=keep]").click()');
+  await waitUntil(`state.classWindow.currentPlayerId !== ${JSON.stringify(playerId)}`);
+  assert.equal(store.read(file).state.log.find(row => row.hostDecision && row.item.includes("kept the Class"))?.actorUserId, owner);
+  assert.deepEqual(runtimeErrors, []);
+});
+
+test("Take Control from the Trainers menu survives reload and the linked player can reclaim", async () => {
+  const gameId = await prepareLocation("HOST-CONTROL-MENU", "battle-tent");
+  await evaluate(`(async () => {
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'returning-player',password:'test-password',createOnly:true})});
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'menu-host',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData();
+  })()`);
+  const store = require("../game-record-store").createStore();
+  const file = path.join(server.dataDir,"games",gameId+".json");
+  const game = store.read(file);
+  const player = game.state.players.find(row=>row.id==="gold");
+  player.siteUserId = "returning-player";
+  game.members.push({userId:player.siteUserId,role:"player",playerId:player.id});
+  game.state.testingTools = {freeMode:false,ignoreTurnOrder:false};
+  store.write(file, game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate('document.querySelector("#gameMenuToggle").click();document.querySelector("#gameMenuHostControls").click()');
+  await waitUntil('!!document.querySelector("[data-host-area=trainers]")');
+  await evaluate('document.querySelector("[data-host-area=trainers]").click();document.querySelector("#hostControlsDialog [data-take-trainer=gold]").click()');
+  await waitUntil('RivalSagaHostControls.currentControl()?.acting && activePlayer().id==="gold"');
+  const loaded = cdp.once("Page.loadEventFired", 30000);
+  await cdp.send("Page.reload",{ignoreCache:true});
+  await loaded;
+  await waitUntil('backendSync.hydrated && RivalSagaHostControls.currentControl()?.acting && activePlayer().id==="gold"');
+  await evaluate(`(async () => {
+    await backendFetch('/api/users/login',{method:'POST',body:JSON.stringify({loginId:'returning-player',password:'test-password'})});
+    await loadSiteShellData();
+    await loadBackendState({renderAfter:true});
+  })()`);
+  await waitUntil('RivalSagaHostControls.currentControl()?.acting===false');
+  assert.equal(await evaluate('currentProfileCanControlPlayer(state.players.find(row=>row.id==="gold"))'), false);
+  await evaluate('state.liveRefereeCollapsed=true;renderLiveRefereePanel();document.querySelector("#trainerControlDock [data-end-control]").click()');
+  await waitUntil('!RivalSagaHostControls.currentControl() && currentProfileCanControlPlayer(state.players.find(row=>row.id==="gold"))');
+  assert.equal(store.read(file).trainerControl, undefined);
+  assert.deepEqual(runtimeErrors, []);
+});
+
+test("Host Controls opens from Options, inspects phases and saves a balance correction", async () => {
+  await prepareLocation("HOST-OPTIONS", "battle-tent");
+  await evaluate(`(async () => {
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'host-options-owner',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData(); await loadBackendState();
+  })()`);
+  await waitUntil('!document.querySelector("#gameMenuHostControls").hidden');
+  await evaluate('document.querySelector("#gameMenuToggle").click();document.querySelector("#gameMenuHostControls").click()');
+  await waitUntil('document.querySelector("#hostControlsDialog").open && !!document.querySelector("[data-host-phase=battle]")');
+  const startingPhase = await evaluate('currentPhase()');
+  await evaluate('document.querySelector("[data-host-phase=battle]").click()');
+  await waitUntil('document.querySelector(".host-phase-detail")?.textContent.includes("Team Lock")');
+  assert.equal(await evaluate('currentPhase()'), startingPhase);
+  assert.equal(await evaluate('document.activeElement.dataset.hostPhase'), "battle");
+  if (process.env.HOST_CONTROLS_SCREENSHOT) {
+    const screenshot = await cdp.send("Page.captureScreenshot", { format: "png" });
+    const { dir, name, ext } = path.parse(process.env.HOST_CONTROLS_SCREENSHOT);
+    fs.writeFileSync(path.join(dir, `${name}-phase${ext}`), Buffer.from(screenshot.data, "base64"));
+  }
+  await evaluate('document.querySelector("[data-host-area=balance]").click();document.querySelector("[data-host-trainer=gold]").click()');
+  await waitUntil('!!document.querySelector("[data-host-preview]")');
+  await evaluate(`(() => {
+    const form=document.querySelector('[data-host-preview]');
+    form.elements.value.value='99901'; form.elements.reason.value='browser correction'; form.requestSubmit();
+  })()`);
+  await waitUntil('!!document.querySelector("[data-host-apply]")');
+  assert.match(await evaluate('document.querySelector(".host-repair-preview").textContent'), /99,901/);
+  assert.match(await evaluate('document.querySelector(".host-ledger-delta").textContent'), /−\$99/);
+  await evaluate('document.querySelector("[data-host-back]").click()');
+  assert.equal(await evaluate('document.querySelector("[data-host-preview]").elements.reason.value'), "browser correction");
+  await evaluate('document.querySelector("[form=hostRepairForm]").click()');
+  await waitUntil('!!document.querySelector("[data-host-apply]")');
+  if (process.env.HOST_CONTROLS_SCREENSHOT) {
+    const screenshot = await cdp.send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(process.env.HOST_CONTROLS_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
+  }
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 420, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await evaluate(`(() => {
+    const dialog = document.querySelector('#hostControlsDialog');
+    const apply = document.querySelector('[data-host-apply]');
+    const box = apply.getBoundingClientRect();
+    return dialog.scrollWidth <= dialog.clientWidth && box.bottom <= innerHeight && !dialog.querySelector('.host-controls-body').contains(apply);
+  })()`));
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await evaluate('document.querySelector("[data-host-apply]").click()');
+  await waitUntil('state.players.find(p=>p.id==="gold").balance===99901 && document.querySelector("#hostControlsStatus").textContent.includes("saved")');
+  await evaluate('document.querySelector("[data-host-close]").click(); state.activityLogCollapsed=false; state.activityLogFilters.category="host-log"; renderLog()');
+  await waitUntil('document.querySelector("#activityLog").textContent.includes("phase status") && document.querySelector("#activityLog").textContent.includes("balance correction")');
+  assert.doesNotMatch(await evaluate('document.querySelector("#activityLog").textContent'), /browser correction/);
+  await evaluate(`openAdminTools();els.adminTestResourcePlayer.value="gold";els.adminTestResourceKind.value="money-5000";els.adminGiveTestResource.click()`);
+  await waitUntil('!els.adminGiveTestResource.disabled && state.players.find(p=>p.id==="gold").balance===104901');
+  await evaluate('els.adminTestResourcePlayer.value="gold";els.adminTestResourceKind.value="reroll-token";els.adminGiveTestResource.click()');
+  await waitUntil('!els.adminGiveTestResource.disabled && state.players.find(p=>p.id==="gold").inventory[0]?.canonicalDefinitionId==="reroll-token"');
+  await evaluate(`els.adminRepairPlayer.value="gold";els.adminRepairField.value="momentum";els.adminRepairMode.value="set";els.adminRepairAmount.value="12";els.adminRepairNote.value="Test correction";
+    {const prior=window.confirm;try {window.confirm=()=>true;els.adminApplyRepair.click()} finally {window.confirm=prior}}`);
+  await waitUntil('!els.adminApplyRepair.disabled && state.players.find(p=>p.id==="gold").momentum===12');
+  for (const [button, expected] of [["adminApplyActionsUsed", 2], ["adminResetPlayerActions", 0],
+    ["adminApplyActionsUsed", 2], ["adminResetAllActions", 0]]) {
+    await evaluate(`els.adminActionRepairPlayer.value="gold";els.adminSetActionsUsed.value="2";
+      {const prior=window.confirm;try {window.confirm=()=>true;els.${button}.click()} finally {window.confirm=prior}}`);
+    await waitUntil(`!els.${button}.disabled && actionUsedByPlayer("gold")===${expected}`);
+  }
+  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation().then(()=>loadBackendState())');
+  assert.deepEqual(await evaluate('state.players.filter(p=>p.id==="gold").map(p=>[p.balance,p.momentum,p.inventory[0].canonicalDefinitionId])'), [[104901,12,"reroll-token"]]);
+  assert.deepEqual(runtimeErrors, []);
+});
+
+test("Game chrome keeps the navigation and menus usable at desktop and mobile sizes", async () => {
+  await openRouteGame("GAME-CHROME");
+  try {
+    for (const width of [1440, 390]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      const layout = await evaluate(`(() => {
+        const header = document.querySelector("#gameClientHeader");
+        const active = document.querySelector("#gameplayRibbon [aria-current=page]");
+        const liveRef = document.querySelector("#liveRefereeLauncher");
+        const stage = document.querySelector(".v2-action-destination-stage");
+        const title = stage.querySelector("h1");
+        const titleBounds = title.getBoundingClientRect();
+        const stageBounds = stage.getBoundingClientRect();
+        return {
+          headerFits: header.getBoundingClientRect().right <= innerWidth,
+          activeIsRounded: parseFloat(getComputedStyle(active).borderTopLeftRadius) >= 16,
+          refVisible: liveRef.getBoundingClientRect().width > 0,
+          titleFits: title.scrollWidth <= title.clientWidth + 1 && titleBounds.right <= stageBounds.right,
+          stageIsRounded: parseFloat(getComputedStyle(stage).borderTopLeftRadius) >= 16
+        };
+      })()`);
+      assert.deepEqual(layout, { headerFits: true, activeIsRounded: true, refVisible: true, titleFits: true, stageIsRounded: true });
+      if (process.env.GAME_CHROME_SCREENSHOTS) {
+        const screenshot = await cdp.send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(path.join(os.tmpdir(), `rival-saga-action-graphics-${width}.png`), Buffer.from(screenshot.data, "base64"));
+      }
+      await evaluate("openGameLeagueMenu()");
+      assert.equal(await evaluate(`(() => {
+        const menu = document.querySelector("#gameLeagueMenu");
+        const bounds = menu.getBoundingClientRect();
+        return getComputedStyle(menu).backgroundColor === "rgb(255, 253, 244)"
+          && bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth;
+      })()`), true);
+      if (process.env.GAME_CHROME_SCREENSHOTS) {
+        const screenshot = await cdp.send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(path.join(os.tmpdir(), `rival-saga-game-chrome-${width}.png`), Buffer.from(screenshot.data, "base64"));
+      }
+      await evaluate("closeGameLeagueMenu(); document.querySelector('#gameMenuToggle').click()");
+      await waitUntil('!document.querySelector("#gameMenuOverlay").classList.contains("hidden")');
+      await evaluate('document.querySelector("#closeGameMenu").click()');
+    }
+  } finally {
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+  }
 });
 
 test("League menu exposes Activity Log and opens the undo drawer", async () => {
@@ -1940,6 +5278,40 @@ test("League menu exposes Activity Log and opens the undo drawer", async () => {
     fs.writeFileSync(process.env.ACTION_LOG_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
   }
 });
+test('connected Lucky Break compares one Graveyard Rite after sacrifice, persists and restores the choice',async()=>{
+  const marker='RITE-LUCKY-ROOM',gameId=await prepareLocation(marker,'graveyard');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),seed=store.read(file);
+  const s=seed.state,p=s.players.find(p=>p.id==='gold');
+  p.perks=['Lucky Break'];
+  for(let i=0;i<3;i++)s.pokemonRecords.push({id:'lucky-cost-'+i,name:'Rotom-Wash',trainerId:'gold',level:40,rosterType:'Active',status:'Active',log:[]});
+  require('../team-rule-context').syncOwnershipLists(s,p.id);
+  store.write(file,seed);
+  await evaluate('loadBackendState()');
+  const open=()=>evaluate("v2SetSelectedActionDestination('graveyard');render();document.querySelector('[data-action-preview=graveyard]')?.click()");
+  await open();
+  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await waitUntil('Boolean(modernActionSession("graveyard", "gold")) && !actionServiceInProgress');
+  await evaluate("lockGraveyardSacrifices(['lucky-cost-0','lucky-cost-1','lucky-cost-2'])");
+  await waitUntil('document.querySelectorAll("[data-rite-lucky]").length===3');
+  const visit='modernActionSession("graveyard","gold")';
+  const initial=await evaluate(visit);
+  await evaluate('document.querySelectorAll("[data-rite-lucky]")[1].click()');
+  const ready='Boolean(document.querySelector("[data-rite-lucky=keep-rite-reroll]"))';
+  await waitUntil(ready);
+  const candidate=await evaluate('currentPrivateGameplayView().luckyRiteOffers[0].candidate');
+  assert.equal(await evaluate('document.querySelectorAll("[data-draft-graveyard-rite]").length'),0);
+  await persistAndReload(gameId,marker);await open();await waitUntil(ready);
+  assert.deepEqual(await evaluate('currentPrivateGameplayView().luckyRiteOffers[0].candidate'),candidate);
+  await evaluate('document.querySelector("[data-rite-lucky=keep-rite-reroll]").click()');
+  await waitUntil('document.querySelectorAll("[data-draft-graveyard-rite]").length===3');
+  const saved=await evaluate(visit);
+  initial.rites[0].options[1]=candidate;
+  assert.deepEqual(saved.rites,initial.rites);assert.equal(saved.destroyValue,initial.destroyValue);
+  assert.equal(await evaluate('document.querySelectorAll("[data-rite-lucky]").length'),0);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
 test("Graveyard draft: sacrifice, fixed Rites, immediate resolution, legality, reload and undo", async () => {
   const marker = "LOCATION-GRAVEYARD-DRAFT";
   const gameId = await prepareLocation(marker, "graveyard");
@@ -1961,6 +5333,8 @@ test("Graveyard draft: sacrifice, fixed Rites, immediate resolution, legality, r
     const session = modernActionSession("graveyard", "gold");
     session.rites = [{ id: "draft-test-rite", status: "choice", options: [{ family: "badge-hex", name: "Badge Hex", tier: 3 }] }];
     render();
+    if(!document.querySelector('[data-action-visit-finish]').disabled ||
+      !document.getElementById('visitNextStep').textContent.includes('Rite 1 of 1')) throw Error('Missing required Rite guidance');
     document.querySelector("[data-draft-graveyard-rite]").click();
     const target = graveyardRiteTargetPokemon().find((pokemon) => pokemon.trainerId === "red");
     document.querySelector("#draftGraveyardTargets").value = target.id;
@@ -2165,30 +5539,38 @@ test("Ranger Reserve draft: once-per-Gym purchase, seven slots and persisted reg
 test("Game Corner: visible wheel, cascading spins, persisted draft, once-per-visit payment and complete-loss credit", async () => {
   const marker = "LOCATION-CORNER";
   const gameId = await prepareLocation(marker, "gamecorner");
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  // Seed only the temporary server's random results. All decisions and awards use real browser commands.
+  const spins=rows=>{
+    const game=store.read(file);
+    Object.values(game.rouletteReplay).at(-1).spins=rows;
+    store.write(file,game);
+  };
+  const waitFor=condition=>waitUntil('!pendingGameCornerCommand && ('+condition+')');
+  const session='modernActionSession("gamecorner","gold")';
+  await evaluate("v2SetSelectedActionDestination('gamecorner');render();document.querySelector('[data-action-preview=gamecorner]')?.click()");
   await evaluate('document.querySelector("[data-modern-start]").click()');
   await waitUntil('Boolean(modernActionSession("gamecorner", "gold")) && !actionServiceInProgress');
   await evaluate('document.querySelector("[data-corner-roulette-play]").click()');
+  await waitFor(session+'?.roulette?.remainingSpins===1');
+  spins([{index:5},{index:8,options:require('../token-shop-data.js').slice(0,5)},{index:11}]);
   const initial = await evaluate('({ spaces: modernActionSession("gamecorner", "gold").roulette.spaces, balance: activePlayer().balance })');
   assert.equal(initial.spaces.length, 12);
   assert.equal(initial.balance, 99000);
-  await evaluate(`(() => {
-    const random = Math.random;
-    try { Math.random = () => 5.5 / 12; document.querySelector("[data-corner-roulette-spin]").click(); }
-    finally { Math.random = random; }
-  })()`);
+  await evaluate('document.querySelector("[data-corner-roulette-spin]").click()');
+  await waitFor(session+'?.roulette?.remainingSpins===2');
   assert.equal(await evaluate('modernActionSession("gamecorner", "gold").roulette.remainingSpins'), 2);
   await persistAndReload(gameId, marker);
   assert.deepEqual(await evaluate('modernActionSession("gamecorner", "gold").roulette.spaces'), initial.spaces);
   await waitUntil('Boolean(document.querySelector("[data-corner-roulette-spin]"))');
-  await evaluate(`(() => {
-    const random = Math.random;
-    let first = true;
-    try { Math.random = () => { if (first) { first = false; return 8.5 / 12; } return random(); }; document.querySelector("[data-corner-roulette-spin]").click(); }
-    finally { Math.random = random; }
-  })()`);
+  await evaluate('document.querySelector("[data-corner-roulette-spin]").click()');
+  await waitFor(session+'?.pending?.count===2');
   const pending = await evaluate('modernActionSession("gamecorner", "gold").pending');
   assert.equal(pending.count, 2);
   assert.equal(pending.options.length, 5);
+  assert.match(await evaluate("document.querySelector('#visitNextStep').textContent"),/Choose 2 Tokens/);
+  assert.ok(await evaluate("document.querySelector('[data-action-visit-finish]').disabled"));
   await persistAndReload(gameId, marker);
   assert.deepEqual(await evaluate('modernActionSession("gamecorner", "gold").pending'), pending);
   await waitUntil('Boolean(document.querySelector("[data-corner-roulette-choose]"))');
@@ -2196,25 +5578,26 @@ test("Game Corner: visible wheel, cascading spins, persisted draft, once-per-vis
     const checks = document.querySelectorAll("[data-corner-token-choice]");
     checks[0].checked = true; checks[1].checked = true;
     document.querySelector("[data-corner-roulette-choose]").click();
-    const random = Math.random;
-    try { Math.random = () => .99; document.querySelector("[data-corner-roulette-spin]").click(); }
-    finally { Math.random = random; }
-    startTokenRoulette();
   })()`);
+  await waitFor(session+' && !'+session+'.pending');
+  await evaluate('document.querySelector("[data-corner-roulette-spin]").click()');
+  await waitFor(session+'?.roulette?.status==="completed"');
+  assert.ok(await evaluate('!document.querySelector("[data-corner-roulette-play]:enabled")'));
   const completed = await evaluate('({ status: modernActionSession("gamecorner", "gold").roulette.status, rewards: modernActionSession("gamecorner", "gold").roulette.rewards.length, credit: modernActionSession("gamecorner", "gold").houseCredit, balance: activePlayer().balance })');
   assert.deepEqual(completed, { status: "completed", rewards: 2, credit: 0, balance: 99000 });
+  assert.ok(await evaluate(`modernActionSession('gamecorner','gold').roulette.rewards.every(t=>
+    document.querySelector('.action-visit-progress strong').textContent.includes(t.name))`));
   await evaluate('document.querySelector("[data-action-visit-finish]").click()');
   await waitUntil('!currentActionOperation()');
   await evaluate(`document.querySelector('[data-action-preview="gamecorner"]')?.click()`);
   await evaluate('document.querySelector("[data-modern-start]").click()');
   await waitUntil('Boolean(modernActionSession("gamecorner", "gold")) && !actionServiceInProgress');
-  await evaluate(`(() => {
-    document.querySelector("[data-corner-roulette-play]").click();
-    const random = Math.random;
-    try { Math.random = () => .99; document.querySelector("[data-corner-roulette-spin]").click(); }
-    finally { Math.random = random; }
-    spinTokenRoulette();
-  })()`);
+  await evaluate('document.querySelector("[data-corner-roulette-play]").click()');
+  await waitFor(session+'?.roulette?.remainingSpins===1');
+  spins([{index:11}]);
+  await evaluate('document.querySelector("[data-corner-roulette-spin]").click()');
+  await waitFor(session+'?.roulette?.status==="completed"');
+  assert.ok(await evaluate('!document.querySelector("[data-corner-roulette-spin]:enabled")'));
   assert.deepEqual(await evaluate('({ loss: modernActionSession("gamecorner", "gold").roulette.completeLoss, credit: modernActionSession("gamecorner", "gold").houseCredit, used: actionUsedByPlayer("gold"), balance: activePlayer().balance })'), { loss: true, credit: 1000, used: 2, balance: 98000 });
 });
 
@@ -2325,8 +5708,38 @@ test("Legendary Hunt: loss credit is once-only and an unfinished Hunt blocks ser
   assert.deepEqual(runtimeErrors, []);
 });
 
+test('Offline Hunt training charges once, survives reload and reverses with a later Roulette entry in the same visit',async()=>{
+  await prepareLocation('LOCAL-HUNT-TAX','gamecorner');
+  const before=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const owner=activePlayer(),collector=state.players.find(p=>p.id!==owner.id);
+    collector.perks=['Tax Collector'];SagaTaxCollector.open(state);
+    SagaTaxCollector.current(state).marks.push({id:'mark',playerId:collector.id,targetId:owner.id,status:'active'});
+    return {payer:owner.balance,collector:collector.balance};
+  })()`);
+  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await waitUntil('!!modernActionSession("gamecorner","gold")&&!actionServiceInProgress');
+  const applied=await evaluate(`(async()=>{
+    await startLegendaryHunt();
+    const s=modernActionSession('gamecorner','gold'),p=activeRosterForPlayer('gold')[0];
+    Object.assign(s.hunt,{stage:'choice',offers:[{id:'training',label:'Training Prize'}]});
+    claimLegendaryHunt(0,p.id);claimLegendaryHunt(0,p.id);
+    startTokenRoulette();flushStoredStateSave(state);state=loadState();
+    return {id:s.id,charges:SagaTaxCollector.current(state).charges.map(c=>c.effectName),
+      buffs:state.pokemonRecords.find(row=>row.id===p.id).effectBuffs.filter(b=>b.sourceEffectId===s.id).map(b=>b.type)};
+  })()`);
+  assert.deepEqual(applied.charges,['Training Prize']);assert.deepEqual(applied.buffs,['levelBonus','evCapBonus']);
+  const restored=await evaluate(`(()=>{
+    const e=state.log.find(l=>l.actionServiceSessionId===${JSON.stringify(applied.id)}&&l.undoData?.actionType==='undoActionSystemSnapshot');
+    undoLogEntry(e.id);const owner=activePlayer(),collector=state.players.find(p=>p.id!==owner.id);
+    return {undone:e.undone,payer:owner.balance,collector:collector.balance,charges:SagaTaxCollector.current(state).charges.length};
+  })()`);
+  assert.deepEqual(restored,{undone:true,...before,charges:0});assert.deepEqual(runtimeErrors,[]);
+});
+
 test("Legendary Hunt cash-outs: Actions, credit checkout/undo, Tokens and training", async () => {
   await prepareLocation("LOCATION-HUNT-REWARDS", "gamecorner");
+  await evaluate("backendSync.enabled=false");
   await evaluate('document.querySelector("[data-modern-start]").click()');
   await waitUntil('Boolean(modernActionSession("gamecorner", "gold")) && !actionServiceInProgress');
   await evaluate('startLegendaryHunt()');
@@ -2361,24 +5774,25 @@ test("Legendary Hunt cash-outs: Actions, credit checkout/undo, Tokens and traini
   assert.ok(rewards.buffs.some(effect => effect.type === "levelBonus" && effect.amount === 2));
   assert.ok(rewards.buffs.some(effect => effect.type === "evCapBonus" && effect.amount === 50));
   assert.ok(rewards.buffs.some(effect => effect.type === "badgeReduction" && effect.amount === 1));
-  assert.equal(rewards.remaining, 5);
-  assert.equal(rewards.allowance, 6);
-  assert.equal(rewards.routeAllowance, 6);
+  assert.equal(rewards.remaining, 4);
+  assert.equal(rewards.allowance, 5);
+  assert.equal(rewards.routeAllowance, 5);
   assert.equal(rewards.creditOutsideShop, 0);
   await evaluate('document.querySelector("[data-action-visit-finish]").click()');
   await waitUntil('!currentActionOperation()');
-  const checkout = await evaluate(`(() => {
+  const checkout = await evaluate(`(async () => {
     ensureGymPhaseState(state.series, state.gym).currentPhase = "shop";
     activePlayer().balance = 0;
     state.activeShop = "tokens";
     const token = activeTokenCatalog().find(token => token.id === "reroll-token");
     const creditBefore = legendaryShopCredit(activePlayer());
-    buyItem(token);
+    await buyItem(token);if(legendaryShopCredit(activePlayer())!==creditBefore)throw Error("Draft spent Shop credit");
+    await settlePendingShopOrders();
     return { creditBefore, creditAfter: legendaryShopCredit(activePlayer()), price: token.price, balance: activePlayer().balance,
-      logId: state.log.find(entry => entry.undoData?.actionType === "undoPurchase").id };
+      logId: state.log.find(entry => entry.undoData?.actionType === "undoShopOrders").id };
   })()`);
   assert.equal(checkout.creditBefore, 3000);
-  assert.equal(checkout.creditAfter, 3000 - checkout.price);
+  assert.equal(checkout.creditAfter, 0);
   assert.equal(checkout.balance, 0);
   await evaluate(`undoLogEntry(${JSON.stringify(checkout.logId)})`);
   assert.equal(await evaluate('legendaryShopCredit(activePlayer())'), 3000);
@@ -2434,6 +5848,38 @@ test("Battle Frontier: credit, mandatory choices, exact-instance development, re
   assert.equal(paid.credit, 0);
   assert.equal(paid.balance, 100000);
   assert.ok(paid.pending);
+  assert.ok(await evaluate(`document.querySelector('[data-action-visit-finish]').matches(':disabled')`));
+  assert.match(await evaluate(`document.getElementById('visitNextStep').textContent`),/training reward/);
+  assert.match(await evaluate(`playerAgendaTask(getCurrentLivePrompt()).detail`),/training reward/);
+  for (const source of ['agenda','referee','phase']) {
+    assert.deepEqual(await evaluate(`(()=>{
+      openGlobalGameDestination('playerHub','teambuilder');
+      if ('${source}'==='agenda') els.phaseAgendaToggle.click();
+      else if ('${source}'==='phase') els.advancePhase.click();
+      else { state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel(); }
+      const button=document.querySelector('${source==='phase'?'#phaseRecoveryOpen':source==='agenda'?'#agendaOpen':'[data-live-go-action]'}');
+      const label=button.textContent.trim();button.click();
+      return [label,state.activePage,document.activeElement.matches('[data-frontier-filter],[data-frontier-option]'),
+        document.querySelector('[data-frontier-choice]').value,modernActionSession('battle-tent','gold').purchases.length];
+    })()`),['Resume required step','actionPhase',true,'',1],source);
+  }
+  for(const width of [320,390,1280]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+    await delay(75);
+    const reached=await evaluate(`(()=>{
+      const panel=document.querySelector('.action-visit-workspace');
+      panel.scrollTop=0;
+      const button=panel.querySelector('[data-visit-find-choice]'),r=button.getBoundingClientRect();
+      if (!button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))return false;
+      button.click();
+      const active=document.activeElement,rect=active.getBoundingClientRect();
+      return active.matches('[data-frontier-filter],[data-frontier-option]') &&
+        rect.top>=panel.getBoundingClientRect().top && rect.bottom<=panel.querySelector('footer').getBoundingClientRect().top &&
+        !panel.querySelector('[data-frontier-choice]').value && panel.scrollWidth<=panel.clientWidth+1;
+    })()`);
+    assert.ok(reached,'required reward reachable without applying a choice at '+width);
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
   const prematureFinish = await evaluate(`(async () => {
     await ensureBackendStateSavedBeforeAuthoritativeMutation();
     const gym = ensureActionPhaseGymState();
@@ -2445,6 +5891,7 @@ test("Battle Frontier: credit, mandatory choices, exact-instance development, re
   assert.equal(prematureFinish.status, 409);
   assert.equal(prematureFinish.body.error, "location-choice-open");
   await persistAndReload(gameId, marker);
+  assert.ok(await evaluate(`document.querySelector('[data-action-visit-finish]').matches(':disabled')`));
   await evaluate('document.querySelectorAll("[data-frontier-reward-group]").forEach(group=>group.querySelector("[data-frontier-option]").click())');
   await evaluate('document.querySelector("[data-frontier-resolve]").click()');
   const development = await evaluate(`(() => {
@@ -2459,6 +5906,9 @@ test("Battle Frontier: credit, mandatory choices, exact-instance development, re
   await evaluate(`purchaseFrontierOffer("certification", [${JSON.stringify(initial.pokemonId)}], true)`);
   const final = await evaluate('({ balance: activePlayer().balance, count: modernActionSession("battle-tent", "gold").purchases.length })');
   assert.deepEqual(final, { balance: 91000, count: 3 });
+  assert.equal(await evaluate(`!!document.querySelector('[data-visit-find-choice]')`),false);
+  assert.ok(await evaluate(`document.querySelector('[data-action-visit-finish]:enabled') &&
+    document.querySelector('.action-visit-progress strong').textContent===modernActionSession('battle-tent','gold').results.at(-1)`));
   assert.deepEqual(await evaluate(`findPokemonRecord(${JSON.stringify(otherPokemonId)}).effectBuffs`), []);
   assert.equal(await evaluate(`modernActionSession("battle-tent", "gold").purchases.every(purchase => purchase.pokemonIds.length === 1 && purchase.pokemonIds[0] === ${JSON.stringify(initial.pokemonId)})`), true);
   await evaluate('document.querySelector("[data-action-visit-finish]").click()');
@@ -2577,9 +6027,25 @@ async function prepareLocation(marker, destinationId) {
   return gameId;
 }
 
+async function linkOwnerToGold(marker){
+  const userId=marker.toLowerCase();
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:${JSON.stringify(userId)},password:'slot-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:${JSON.stringify(userId)},requestId:'seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();
+  })()`);
+}
+
 test("Department Store: real buttons, fixed offers, separate caps, reload, finish, and History undo", async () => {
   const marker = "LOCATION-STORE";
   const gameId = await prepareLocation(marker, "department-store");
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),seed=store.read(file);
+  seed.state.players.find(p=>p.id==='gold').perks=['Shop Regular'];store.write(file,seed);
+  await evaluate("loadBackendState();");await evaluate("v2SetSelectedActionDestination('department-store');render();document.querySelector('[data-action-preview=department-store]')?.click()");
+
   await evaluate('document.querySelector("[data-department-start]").click()');
   await waitUntil('Boolean(activeDepartmentStoreVisit("gold")) && !actionServiceInProgress');
   const initial = await evaluate(`(() => {
@@ -2589,16 +6055,23 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   assert.equal(initial.tokens.length, 3);
   assert.equal(initial.used, 1);
   await evaluate('document.querySelector("[data-department-buy-token]").click()');
+  await waitUntil('activeDepartmentStoreVisit("gold")?.tokenPurchases?.length===1');
   const bought = await evaluate(`(() => {
     const visit = activeDepartmentStoreVisit("gold");
     const first = visit.tokenPurchases[0];
-    buyDepartmentStoreToken(first.catalogId);
+
     return { count: visit.tokenPurchases.length, allowance: visit.normalSavingsUsed, inventoryId: first.inventoryId, balance: activePlayer().balance };
   })()`);
   assert.equal(bought.count, 1);
   assert.equal(bought.allowance, 0);
   assert.ok(bought.balance < initial.balance);
+  assert.ok(await evaluate(`document.querySelector('.action-visit-progress strong').textContent.includes(activeDepartmentStoreVisit('gold').tokenPurchases[0].name)`));
+  await evaluate('saveState({immediate:true,immediateBackend:true})');
+  assert.equal(await evaluate('backendSync.saveError'), '');
+  await evaluate("document.querySelector('[data-department-product][data-shop-regular]').click()");
+  await waitUntil("state.moneyLedger.some(l=>l.breakdown?.shopRegular)");
   await persistAndReload(gameId, marker);
+  assert.equal(await evaluate("SagaShopCheckout.regularAvailable(state,'gold')"),false);
   const reloaded = await evaluate(`(() => {
     const visit = activeDepartmentStoreVisit("gold");
     return { id: visit.id, rolls: visit.clearanceProducts, tokens: visit.tokenProducts, inventory: activePlayer().inventory.some((entry) => entry.id === "${bought.inventoryId}") };
@@ -2611,43 +6084,191 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   await waitUntil('!currentActionOperation()');
   const finished = await evaluate('({ session: state.departmentStoreVisits[0].status, used: actionUsedByPlayer("gold") })');
   assert.deepEqual(finished, { session: "completed", used: 1 });
+  assert.match(await evaluate("document.querySelector('.action-last-visit')?.innerText || ''"),/Visit complete/);
+  await persistAndReload(gameId,marker);
+  await evaluate("v2SetSelectedActionDestination('department-store');render()");
+  assert.match(await evaluate("document.querySelector('.action-last-visit')?.innerText || ''"),/Bought/);
+  assert.equal(await evaluate(`(()=>{const user=siteShellState.authenticatedUserId;
+    try {siteShellState.authenticatedUserId='spectator';return renderLastVisit('department-store',activePlayer());}
+    finally {siteShellState.authenticatedUserId=user;}})()`),'');
+  for(const decision of store.read(file).undoFoundation.decisions.filter(d=>d.status==='available').reverse()){
+    await evaluate('sendUndoCommand("undo",'+JSON.stringify(decision.id)+')');
+    if(decision.type==='undoDepartmentVisit')break;
+  }
   const undone = await evaluate(`(() => {
-    undoLogEntry(state.log.find((entry) => entry.departmentStoreVisitId === "${initial.id}").id);
     return { used: actionUsedByPlayer("gold"), balance: activePlayer().balance, inventory: activePlayer().inventory.some((entry) => entry.id === "${bought.inventoryId}"), operation: Boolean(currentActionOperation()) };
   })()`);
   assert.deepEqual(undone, { used: 0, balance: initial.balance, inventory: false, operation: false });
+  assert.equal(await evaluate("!!document.querySelector('.action-last-visit,.action-visit-progress')"),false);
   assert.deepEqual(runtimeErrors, []);
 });
 
 test("Pokemon Center: free Restrict, repeat paid Curse treatments, progressive Immunity, refresh and undo", async () => {
   const marker = "LOCATION-CENTER";
   const gameId = await prepareLocation(marker, "pokemon-center");
-  await evaluate(`(() => {
-    activePlayer().nerfs = ["Restricted", "Toxic Curse", "Flame Curse"];
-    render();
-  })()`);
-  await evaluate('saveState({ immediate: true, immediateBackend: true })');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const seed=store.read(file);
+  seed.state.players.find(p=>p.id==='gold').nerfs=["Restricted", "Toxic Curse", "Flame Curse"];
+  store.write(file,seed);
+  await evaluate('loadBackendState()');
+  await evaluate("v2SetSelectedActionDestination('pokemon-center');render();document.querySelector('[data-action-preview=pokemon-center]')?.click()");
   await evaluate('document.querySelector("[data-pokemon-center-start]").click()');
   await waitUntil('Boolean(activePokemonCenterSession("gold")) && !actionServiceInProgress');
-  await evaluate('document.querySelector("[data-pokemon-center-restrict]").click()');
-  await evaluate('document.querySelector("[data-pokemon-center-cleanse]").click()');
-  await evaluate('document.querySelector("[data-pokemon-center-cleanse]").click()');
-  await evaluate('document.querySelector("[data-pokemon-center-immunity]").click()');
-  await evaluate('document.querySelector("[data-pokemon-center-immunity]").click()');
+  const services=['restrict','cleanse','cleanse','immunity','immunity'];
+  for(const [i,service] of services.entries()){
+    await evaluate(`document.querySelector('[data-pokemon-center-${service}]').click()`);
+    await waitUntil(`!pendingCenterCommand && activePokemonCenterSession('gold')?.services?.length===${i+1}`);
+  }
   const treated = await evaluate(`(() => {
     const session = activePokemonCenterSession("gold");
     return { balance: activePlayer().balance, nerfs: activePlayer().nerfs, count: session.emergencyImmunityCount, treatments: session.removedStatuses.length, free: session.removedStatuses.filter((entry) => entry.free).length };
   })()`);
   assert.deepEqual(treated, { balance: 86000, nerfs: [], count: 2, treatments: 3, free: 1 });
+  assert.match(await evaluate("document.querySelector('.action-visit-progress strong').innerText"),/Emergency Immunity/);
   await persistAndReload(gameId, marker);
   assert.equal(await evaluate('activePokemonCenterSession("gold").emergencyImmunityCount'), 2);
+  for(const decision of store.read(file).undoFoundation.decisions.filter(d=>d.status==='available').reverse()){
+    await evaluate('sendUndoCommand("undo",'+JSON.stringify(decision.id)+')');
+    if(decision.type==='undoCenterVisit')break;
+  }
   const restored = await evaluate(`(() => {
-    const session = activePokemonCenterSession("gold");
-    undoLogEntry(state.log.find((entry) => entry.pokemonCenterSessionId === session.id).id);
     return { balance: activePlayer().balance, nerfs: activePlayer().nerfs, used: actionUsedByPlayer("gold"), active: Boolean(activePokemonCenterSession("gold")) };
   })()`);
   assert.deepEqual(restored, { balance: 100000, nerfs: ["Restricted", "Toxic Curse", "Flame Curse"], used: 0, active: false });
   assert.deepEqual(runtimeErrors, []);
+});
+
+for(const predictions of [false,true])test(predictions?"Bulletin Board: declare leads and Called Shot before importing a Showdown replay":"Showdown replay fills the battle form, pays quests automatically and survives reload",async()=>{
+  const marker=predictions?'BULLETIN-PICKS':'BULLETIN-REPLAY';
+  const gameId=await openRouteGame(marker);
+  const log=['|player|p1|Ace|1','|player|p2|Rival|2','|gametype|singles','|start','|switch|p1a: Sparky|Pikachu, L50|100/100',
+    '|switch|p2a: Rival|Squirtle, L50|100/100','|c|Rival|PRIVATE CHAT','|turn|1','|move|p2a: Rival|Shell Smash|p2a: Rival',
+    '|-boost|p2a: Rival|spa|2','|move|p1a: Sparky|Thunderbolt|p2a: Rival','|-supereffective|p2a: Rival','|-damage|p2a: Rival|0 fnt','|faint|p2a: Rival',
+    '|switch|p2a: Rescue|Pawmot, L50|100/100','|turn|2','|move|p2a: Rescue|Revival Blessing|p2a: Rescue',
+    '|-heal|p2: Rival|50/100|[from] move: Revival Blessing','|move|p1a: Sparky|Surf|p2a: Rescue','|-damage|p2a: Rescue|0 fnt','|faint|p2a: Rescue',
+    '|switch|p2a: Rival|Squirtle, L50|50/100','|turn|3','|move|p1a: Sparky|Thunderbolt|p2a: Rival','|-damage|p2a: Rival|0 fnt','|faint|p2a: Rival','|win|Ace'].join('\n');
+  await evaluate(`(async()=>{
+    await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+    state.activePage='battlePhase';state.currentPhase='battle';
+    const phase=ensureGymPhaseState();phase.currentPhase='battle';phase.battlePhase={substep:'rivalBattles',teamPreviewRevealedAt:'now',revisionWindows:[],revisionOperations:[]};
+    state.battleTeams[currentPhaseKey()]=Object.fromEntries(state.players.map(player=>{
+      const p=state.pokemonRecords.find(p=>p.trainerId===player.id),name=player.id==='gold'?'Pikachu':'Squirtle';
+      const slots=[{pokemonRecordId:p.id,selectedBattleSpecies:name,setSnapshot:{}}];
+      if(player.id!=='gold'){
+        const extra={...p,id:p.id+'-revive',name:'Pawmot'};
+        state.pokemonRecords.push(extra);
+        slots.push({pokemonRecordId:extra.id,selectedBattleSpecies:'Pawmot',setSnapshot:{}});
+      }
+      return [player.id,{playerId:player.id,locked:true,selected:slots.map(s=>s.pokemonRecordId),lockedSlots:slots}];
+    }));
+    state.battleRecords=[];state.battleSchedules={};
+    const match=currentBattleSchedule().generatedBattles.find(b=>[b.player1Id,b.player2Id].includes('gold'));
+    match.status='In Progress';
+    state.pendingBattle={scheduledBattleId:match.id,player1Id:match.player1Id,player2Id:match.player2Id,winnerId:match.player1Id};
+    const predict=${predictions};
+    const quests=(predict?['Opening Read','Guts & Glory','Called Shot']:['Ferocity','First Blood','Lead With It']).map((title,i)=>{
+      const [difficulty,rows]=Object.entries(SagaBulletin.pool).find(([,rows])=>rows.some(([t])=>t===title));
+      return {id:'q'+i,title,difficulty,reward:bulletinQuestRewards[difficulty],description:rows.find(([t])=>t===title)[1],status:'active',completed:false,paid:false};
+    });
+    state.bulletinBoardSessions=[{id:'replay-board',series:state.series,gym:state.gym,playerId:'gold',confirmed:true,status:'active',quests}];
+    state.players.find(p=>p.id==='gold').balance=10000;
+    if(predict){
+      phase.battlePhase.substep='teamPreview';match.status='Not Started';state.activePlayerId='gold';
+      state.pendingBattle={};render();
+      document.getElementById('questChoices').click();
+      const other=match.player1Id==='gold'?match.player2Id:match.player1Id;
+      const slot=id=>currentPhaseTeams()[id].lockedSlots[0].pokemonRecordId;
+      for(const [i,values]of [[0,[match.id,slot(other)]],[1,[match.id,slot('gold')]],[2,[other,slot('gold'),slot(other)]]]){
+        const form=document.querySelector('[data-prediction="q'+i+'"]');
+        form.querySelectorAll('select').forEach((el,j)=>{el.value=values[j];el.dispatchEvent(new Event('change'));});
+        if(!form.checkValidity()||!form.querySelector('button'))throw Error('Cannot predict '+form.innerText);
+        form.requestSubmit();
+      }
+      if(!quests[0].calls||!quests[1].calls||!quests[2].pick)throw Error('Missing declarations');
+      document.querySelector('.quest-dialog').close();
+      phase.battlePhase.substep='rivalBattles';match.status='In Progress';
+      state.pendingBattle={scheduledBattleId:match.id,player1Id:match.player1Id,player2Id:match.player2Id,winnerId:match.player1Id};
+    }
+    render();
+    document.getElementById('replayPanel').open=true;
+    document.getElementById('replaySource').value=${JSON.stringify(log)};
+    document.getElementById('importReplay').click();
+  })()`);
+  await waitUntil('!document.getElementById("importReplay").disabled');
+  assert.match(await evaluate("document.getElementById('replayStatus').textContent"),/Review/);
+  assert.equal(await evaluate('els.battleWinner.value'),'gold');
+  const review=await evaluate("document.getElementById('replayReview').textContent");
+  for(const label of ['Lead With It','First Blood','Ferocity','T1','Electric','revived'])assert.ok(review.includes(label),review);
+  assert.doesNotMatch(review,/PRIVATE CHAT|Thunderbolt/);
+  await evaluate('els.battleForm.requestSubmit();saveState({immediate:true,immediateBackend:true})');
+  assert.equal(await evaluate('backendSync.saveError'),'');
+  assert.equal(await evaluate("state.players.find(p=>p.id==='gold').balance"),predictions?18000:19000);
+  await persistAndReload(gameId,marker);
+  assert.equal(await evaluate('state.battleRecords[0].replay.reports[0].turns'),3);
+  assert.equal(await evaluate('Math.max(...[...state.battleRecords[0].player1Pokemon,...state.battleRecords[0].player2Pokemon].map(p=>p.deaths))'),2);
+  assert.equal(await evaluate('Math.max(...[...state.battleRecords[0].player1Pokemon,...state.battleRecords[0].player2Pokemon].map(p=>p.kos))'),3);
+  assert.equal(await evaluate("state.moneyLedger.filter(l=>l.sourceType==='bulletin-board-quest').length"),3);
+  assert.doesNotMatch(await evaluate('JSON.stringify(state.battleRecords)'),/PRIVATE CHAT|Thunderbolt.*p2a/);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test("Bulletin Board: Batch 2 tracks visit wins separately, pays and rolls back after reload",async()=>{
+  const marker="BULLETIN-BATCH2",gameId=await prepareLocation(marker,"bulletin-board");
+  const result=await evaluate(`(async()=>{
+    const titles=['Beat The House','High Roller','Hot Streak'];
+    const ctx={series:state.series,gym:state.gym,playerId:'gold'};
+    state.bulletinBoardSessions=[{...ctx,id:'board',confirmed:true,status:'active',quests:titles.map((title,i)=>{
+      const difficulty=['medium','hard','master'][i],row=SagaBulletin.pool[difficulty].find(([t])=>t===title);
+      return {id:'q'+i,title,difficulty,description:row[1],reward:bulletinQuestRewards[difficulty],status:'active',completed:false,paid:false};
+    })}];
+    const corner={...ctx,locationId:'gamecorner',status:'completed'};
+    state.actionServiceSessions=[{...corner,id:'first',roulette:{status:'completed',rewards:[{name:'Token'}]}},
+      {...corner,id:'second',hunt:{status:'completed',claimed:{id:'one'}}}];
+    await saveState({immediate:true,immediateBackend:true});renderActiveBulletinQuests(activePlayer());
+    return [activePlayer().balance,els.activeBulletinQuests.textContent.includes('1/3 games'),Object.values(SagaBulletin.pool).flat().length];
+  })()`);
+  assert.deepEqual(result,[103000,true,80]);
+  await evaluate(`(async()=>{
+    Object.assign(state.actionServiceSessions[0],{hunt:state.actionServiceSessions[1].hunt,modifierRoulette:{status:'completed',step:'complete'}});
+    await saveState({immediate:true,immediateBackend:true});
+  })()`);
+  await persistAndReload(gameId,marker);
+  assert.deepEqual(await evaluate('[activePlayer().balance,currentBulletinSession("gold").freeNextGymVisit]'),[112000,true]);
+  assert.deepEqual(await evaluate(`(()=>{state.actionServiceSessions[0].hunt.status='failed';saveState();
+    return [activePlayer().balance,currentBulletinSession("gold").freeNextGymVisit];})()`),[107000,false]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+for(const connected of [true,false])test((connected?'connected':'offline')+' Lucky Break compares one Bulletin quest before the free reroll',async()=>{
+  const marker='QUEST-LUCKY-'+(connected?'ROOM':'LOCAL'),gameId=await prepareLocation(marker,'bulletin-board');
+  if(connected)await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),seed=store.read(file);
+  seed.state.players.find(p=>p.id==='gold').perks=['Lucky Break'];store.write(file,seed);
+  await evaluate('loadBackendState()');
+  const open=()=>evaluate("v2SetSelectedActionDestination('bulletin-board');render();document.querySelector('[data-action-preview=bulletin-board]')?.click()");
+  await open();
+  await evaluate('document.querySelector("[data-bulletin-take-quests]").click()');
+  await waitUntil('document.querySelectorAll("[data-bulletin-lucky]").length===3');
+  const original=await evaluate('currentBulletinSession("gold").quests.map(q=>q.id)');
+  await evaluate('document.querySelectorAll("[data-bulletin-lucky]")[1].click()');
+  const ready='Boolean(document.querySelector("[data-bulletin-lucky=keep-quest-reroll]"))';
+  await waitUntil(ready);
+  const candidate='document.querySelector("[data-bulletin-lucky=keep-quest-reroll]").closest("article").textContent';
+  const text=await evaluate(candidate);
+  assert.equal(await evaluate('document.querySelectorAll("[data-bulletin-confirm-quests],[data-bulletin-reroll-quest]").length'),0);
+  await persistAndReload(gameId,marker);await open();await waitUntil(ready);
+  assert.equal(await evaluate(candidate),text);
+  await evaluate('document.querySelector("[data-bulletin-lucky=keep-quest-reroll]").click()');
+  await waitUntil('document.querySelectorAll("[data-bulletin-reroll-quest]").length===3');
+  const session=await evaluate('currentBulletinSession("gold")');
+  assert.equal(session.quests[0].id,original[0]);assert.equal(session.quests[2].id,original[2]);
+  assert.ok(!original.includes(session.quests[1].id));assert.ok(text.includes(session.quests[1].title));
+  assert.equal(session.freeRerollUsed,false);
+  await evaluate('document.querySelector("[data-bulletin-reroll-quest]").click()');
+  await waitUntil('currentBulletinSession("gold").freeRerollUsed');
+  assert.equal(await evaluate('document.querySelectorAll("[data-bulletin-lucky]").length'),0);
+  assert.deepEqual(runtimeErrors,[]);
 });
 
 test("Bulletin Board: official pool, persisted draft, confirmation, once-only rewards and free next visit", async () => {
@@ -2664,9 +6285,15 @@ test("Bulletin Board: official pool, persisted draft, confirmation, once-only re
   assert.equal(await evaluate('Boolean(currentActionOperation())'), false);
   const completed = await evaluate(`(() => {
     const session = currentBulletinSession("gold");
-    const reward = session.quests.reduce((total, quest) => total + quest.reward, 0);
-    session.quests.forEach((quest) => completeBulletinQuest(quest.id));
-    session.quests.forEach((quest) => completeBulletinQuest(quest.id));
+    const reward = 9000;
+    if (document.querySelector('[data-bulletin-complete-quest],[data-bulletin-fail-quest]')) throw Error('Manual quest control');
+    session.quests=['easy','medium','hard'].map((difficulty,i)=>{
+      const [title,description]=bulletinQuestBank[difficulty].find(([name])=>name===['Participant','Contender','Ace In The Hole'][i]);
+      return {...session.quests[i],difficulty,title,description,reward:bulletinQuestRewards[difficulty]};
+    });
+    state.battleRecords=['red','steevee'].map(id=>({id:'battle'+id,series:state.series,gym:state.gym,player1Id:'gold',player2Id:id,winnerId:'gold',
+      player1Pokemon:[{pokemonId:'team',kos:3,alive:true}],player2Pokemon:[1,2,3].map(i=>({pokemonId:id+i,kos:0,alive:false}))}));
+    saveState();saveState();
     return { balance: activePlayer().balance, reward, free: session.freeNextGymVisit, log: state.log.find((entry) => entry.bulletinBoardSessionId === session.id).summary };
   })()`);
   assert.equal(completed.balance, 100000 + completed.reward);
@@ -2692,7 +6319,7 @@ test("Action ownership: verified login persists, rival controls are absent, and 
     const response = await backendFetch("/api/users", { method: "POST", body: JSON.stringify({ loginId: "browser-player", displayName: "Browser Player", password: "browser-test-password", createOnly: true }) });
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'another-player',password:'another-password',createOnly:true})});
-    await backendFetch('/api/games/'+backendSync.gameId+'/members',{method:'POST',body:'{}'});
+    await backendFetch('/api/games/'+backendSync.gameId+'/members',{method:'POST',body:'{"participation":"spectator"}'});
     await backendFetch('/api/users/login',{method:'POST',body:JSON.stringify({loginId:'browser-player',password:'browser-test-password'})});
     for(const [playerId,userId] of [['gold','browser-player'],['red','another-player']]) {
       const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
@@ -2775,4 +6402,3006 @@ test("Action ownership: verified login persists, rival controls are absent, and 
   await waitUntil('document.querySelector("#sitePasswordStatus").textContent.includes("Password updated") && !siteShellState.authBusy');
   assert.equal(await evaluate('currentProfileCanControlPlayer(state.players.find((p) => p.id === "gold"))'), true);
   assert.deepEqual(runtimeErrors, []);
+});
+for(const connected of [true,false])for(const move of [true,false])
+test('Beast In A Dream · '+(connected?'connected':'local')+(move?' Move with no inventory':' Route buttons and Apex recovery'),async()=>{
+  const marker='DREAM-'+connected+'-'+move,gameId=await prepareLocation(marker,'routes');
+  if(connected)await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),g=store.read(file);
+  const p=g.state.players.find(p=>p.id==='gold');
+  p.balance=3500;p.inventory=move?[]:[{id:'keep-dream',name:'Dream Ball',canonicalId:'dream-ball-token',type:'TOKEN'}];
+  p.perks=['Beast In A Dream'];
+  const route=g.state.v2.routeEncounterBySeriesId[g.state.series].routes[0];
+  route.residents=[{residentId:'perk-abra',routeId:route.routeId,speciesId:'abra',displayName:'Abra',permanent:true,battleTier:{id:'lc'},encounterWeight:1}];
+  store.write(file,g);
+  await evaluate('loadBackendState({renderAfter:true})');
+  if(!connected)await evaluate('backendSync.enabled=false');
+  await evaluate('state.activePlayerId="gold";v2SetSelectedActionDestination("routes");render()');
+  await evaluate('takeV2RouteAction(1)');
+  const ball=move?'beast-ball-token':'dream-ball-token',kind=move?'move':'ability',choice=move?'Ice Beam':'Huge Power';
+  await evaluate(`Object.assign(v2RouteEffectsUiState(),{routeEffectsOpen:true,routeEffectsExpandedId:'${ball}'});render()`);
+  await waitUntil(`!!document.querySelector('[data-dream-perk][data-v2-ball-kind=${kind}]')`);
+  assert.equal(await evaluate("!!document.querySelector('[data-v2-token-id=keep-dream]')"),!move);
+  const id=await evaluate("v2EnsureActionPhase(state.series).actions.at(-1).actionId");
+  await evaluate(`(()=>{
+    const button=document.querySelector('[data-dream-perk][data-v2-ball-kind=${kind}]');
+    const field=button.closest('[data-v2-route-effect-card]').querySelector('[data-v2-route-effect-field=ballChoice]');
+    if(!Array.from(field.list.options).some(o=>o.value==='${choice}'))throw Error('Missing customization choices');
+    field.value='${choice}';button.click();
+  })()`);
+  await waitUntil("!SagaPerkRuntime.beastInADream(state,'gold')");
+  assert.equal(await evaluate("activePlayer().inventory.some(t=>t.id==='keep-dream')"),!move);
+  if(connected){
+    await evaluate('loadBackendState({renderAfter:true})');
+    assert.equal(await evaluate("!!SagaPerkRuntime.beastInADream(state,'gold')"),false);
+    await evaluate("sendRouteActionCommand('draw',v2EnsureActionPhase().actions.at(-1).opportunityId)");
+  }else await evaluate("v2DrawRouteActionEncounter(v2EnsureActionPhase().actions.at(-1).actionId,{actingPlayerId:'gold'})");
+  if(move){
+    await evaluate(`acquireV2RouteActionPokemon(${JSON.stringify(id)})`);
+    if(connected)await evaluate('loadBackendState({renderAfter:true})');
+    const outcome=await evaluate(`(()=>{
+      const owner=state.players.find(p=>p.id==='gold');
+      const recipient=state.pokemonRecords.find(p=>p.effectBuffs?.some(b=>b.sourceName==='Beast In A Dream'));
+      return [recipient?.name,recipient&&effectGrantedMoveOptionsForPokemon(recipient,owner).some(m=>m.name==='Ice Beam'),
+        owner.inventory.length,owner.balance,!!SagaPerkRuntime.beastInADream(state,owner.id)];
+    })()`);
+    assert.deepEqual(outcome,['Abra',true,0,3500,false]);
+    return;
+  }
+  await evaluate(`void(window.dreamCatch=acquireV2RouteActionPokemon(${JSON.stringify(id)}))`);
+  await waitUntil("!!document.querySelector('.encounter-ball-recovery')");
+  assert.match(await evaluate("document.querySelector('.encounter-ball-recovery').textContent"),/Beast In A Dream/);
+  await evaluate("document.querySelector('.encounter-ball-recovery input').click()");
+  assert.match(await evaluate("document.querySelector('[data-recovery-total]').textContent"),/1,000/);
+  await evaluate("document.querySelector('.encounter-ball-recovery [type=submit]').click()");
+  await evaluate('window.dreamCatch');
+  if(connected)await evaluate('loadBackendState({renderAfter:true})');
+  assert.deepEqual(await evaluate("(()=>{const p=state.players.find(p=>p.id==='gold');return [p.balance,p.inventory.map(i=>i.id),!!SagaPerkRuntime.beastInADream(state,p.id)]})()"),[2500,['keep-dream'],true]);
+});
+
+test('offline encounter Balls charge only on acquisition and recover atomically from a failed payment',async()=>{
+  await prepareLocation('OFFLINE-BALL-TAX','routes');
+  const expected=await evaluate(`(async()=>{
+    backendSync.enabled=false;
+    const p=activePlayer(),collector=state.players.find(q=>q.id!==p.id);
+    collector.perks=['Tax Collector'];SagaTaxCollector.open(state);
+    SagaTaxCollector.current(state).marks.push({id:'ball-mark',playerId:collector.id,targetId:p.id,status:'active'});
+    for(const [id,name] of [['beast','Beast Ball'],['dream','Dream Ball']])p.inventory.push({id,name,canonicalId:id+'-ball-token'});
+    await takeV2RouteAction(1);
+    const a=v2EnsureActionPhase(state.series).actions.at(-1);
+    v2DeclareEncounterBall(p.id,a.opportunityId,'beast','move','Ice Beam');
+    v2DeclareEncounterBall(p.id,a.opportunityId,'dream','ability','Levitate');
+    v2DrawRouteActionEncounter(a.actionId,{actingPlayerId:p.id});
+    return {action:a.actionId,owner:p.id,collector:collector.id,payerBalance:p.balance,collectorBalance:collector.balance,
+      pokemonCount:state.pokemonRecords.length,charges:SagaTaxCollector.current(state).charges.length};
+  })()`);
+  assert.equal(expected.charges,0);
+  const run=await evaluate(`(()=>{
+    const e=${JSON.stringify(expected)},collector=state.players.find(p=>p.id===e.collector);
+    collector.balance=Number.MAX_SAFE_INTEGER;
+    const acquire=()=>v2FinalizeRouteActionAcquisition(e.action,{actingPlayerId:e.owner});
+    let error;try{acquire();}catch(failure){error=failure.message;}
+    const failed={error,roster:state.pokemonRecords.length,charges:SagaTaxCollector.current(state).charges.length};
+    collector.balance=e.collectorBalance;const p=acquire();flushStoredStateSave(state);state=loadState();
+    const same=acquire();
+    return {failed,same:same.id===p.id,grants:p.effectBuffs.filter(b=>b.sourceType==='token').map(b=>b.sourceName),
+      charges:SagaTaxCollector.current(state).charges.map(c=>c.effectName),payer:state.players.find(p=>p.id===e.owner).balance,
+      collector:state.players.find(p=>p.id===e.collector).balance,roster:state.pokemonRecords.length};
+  })()`);
+  assert.match(run.failed.error,/balance/i);assert.equal(run.failed.roster,expected.pokemonCount);assert.equal(run.failed.charges,0);
+  assert.deepEqual(run.grants,['Beast Ball','Dream Ball']);assert.deepEqual(run.charges,run.grants);
+  assert.equal(run.same,true);assert.equal(run.roster,expected.pokemonCount+1);
+  assert.equal(run.payer,expected.payerBalance-1500);assert.equal(run.collector,expected.collectorBalance+1500);assert.deepEqual(runtimeErrors,[]);
+});
+test('Lucky Break · connected Explorer’s Luck reveals the winning pair and keeps one catch',async()=>{
+  const marker='LUCKY-EXPLORER',id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),g=store.read(file);
+  const s=g.state,owner=s.players.find(p=>p.id==='gold');
+  owner.perks=['Lucky Break'];owner.inventory=[];
+  (s.modifierInstances||=[]).push({id:'luck',gymKey:s.series+':G'+s.gym,status:'active',modifierId:'explorers-luck'});
+  store.write(file,g);await evaluate('loadBackendState()');
+  await evaluate("state.activePage='actionPhase';v2SetSelectedActionDestination('routes');render();");
+  await evaluate("sendRouteActionCommand('explore',1)");
+  const slots="Array.from(document.querySelectorAll('[data-explorer-resident]'),b=>b.dataset.explorerResident)";
+  const prior=await evaluate(slots);assert.equal(prior.length,2);
+  await evaluate("document.querySelector('[data-lucky-roll]').click()");
+  await waitUntil("document.querySelectorAll('[data-lucky-keep]').length===2");
+  await persistAndReload(id,marker);
+  await evaluate("v2SetSelectedActionDestination('routes');render();");
+  const fresh=await evaluate("document.querySelectorAll('[data-lucky-keep]')[1].dataset.luckyKeep");
+  assert.ok(!prior.includes(fresh));
+  await evaluate("document.querySelectorAll('[data-lucky-keep]')[1].click()");
+  await waitUntil("document.querySelectorAll('[data-explorer-resident]').length===2");
+  assert.deepEqual(await evaluate(slots),[fresh,prior[1]]);
+  await evaluate("document.querySelector('[data-explorer-resident]').click()");
+  await waitUntil("!!document.querySelector('[data-v2-route-acquire]')");
+  assert.equal(await evaluate("!!document.querySelector('[data-lucky-roll]')"),false);
+  await evaluate("document.querySelector('[data-v2-route-acquire]').click()");
+  await waitUntil("v2EnsureRouteSeriesState().routes[0].encounterResults.at(-1).status==='acquired'");
+  const route=store.read(file).state.v2.routeEncounterBySeriesId[s.series].routes[0];
+  assert.equal(route.encounterResults.at(-1).revisions[0].residentId,fresh);
+  assert.equal(route.finalizedAcquisitions.length,1);
+});
+for(const mode of ['ordinary','duplicate','family'])test('Lucky Break · offline '+mode+' uses the same comparison and acquires once',async()=>{
+  await prepareLocation('LUCKY-LOCAL-'+mode,'routes');
+  const check=await evaluate(`(async()=>{
+    backendSync.enabled=false;
+    const mode='${mode}',p=activePlayer(),actor={actingPlayerId:p.id},routes=v2EnsureRouteSeriesState(state.series),route=v2FindRoute(routes,1);
+    p.perks=['Lucky Break','Family Reunion','Déjà Vu'];p.inventory=[];
+    state.pokemonRecords=mode==='ordinary'?[]:[{id:'pika',trainerId:p.id,status:'Active',name:'Pikachu',currentSpecies:'Pikachu',rosterType:mode==='family'?'Legacy':'Active'}];
+    const template=route.residents[0];
+    const [pika,...fresh]=['Pikachu','Charmander','Squirtle','Bulbasaur'].map(name=>({...template,residentId:name,displayName:name,speciesId:name.toLowerCase(),encounterWeight:1}));
+    route.residents=[pika];
+    let {action}=v2CommitRouteAction(p.id,1);
+    let result=v2DrawRouteActionEncounter(action.actionId,actor);
+    route.residents.push(...fresh);
+    if(mode==='family'){
+      v2FinalizeRouteActionAcquisition(action.actionId,{...actor,legacyPokemonId:'pika'});
+      action=v2EnsureActionPhase().actions.find(a=>a.familyReunion);
+      v2DrawRouteActionEncounter(action.actionId,actor);
+      result=v2FindOpportunity(routes,action.opportunityId).opportunity;
+    }else if(mode==='duplicate')result=v2RerollRouteActionResult(action.actionId,actor);
+    const original=SagaLuckyBreak.originals(result),target=original[0].residentId,other=original[1]?.residentId;
+    const button=document.createElement('button');button.dataset.routeAction=action.actionId;button.dataset.luckyRoll=target;
+    await resolveRouteLuckyBreak(button);
+    const picked=result.luckyBreak.pending.reroll.residentId;
+    button.dataset.luckyKeep=picked;await resolveRouteLuckyBreak(button);
+    if(other&&SagaLuckyBreak.pair(result)[1].residentId!==other)throw Error('Other slot changed');
+    if(mode==='family')v2DrawRouteActionEncounter(action.actionId,{...actor,familySelection:picked});
+    if(mode==='duplicate')v2RerollRouteActionResult(action.actionId,{...actor,residentId:picked});
+    const caught=v2FinalizeRouteActionAcquisition(action.actionId,actor);
+    return [caught.name===picked,picked!==target,picked!==other,state.pokemonRecords.length,actionUsedByPlayer(p.id)];
+  })()`);
+  assert.deepEqual(check,[true,true,true,mode==='ordinary'?1:2,1]);
+});
+test('offline Family Reunion restores the exact Legacy Pokémon and gives the replacement its own Ball window',async()=>{
+  await prepareLocation('OFFLINE-FAMILY-REUNION','routes');
+  const outcome=await evaluate(`(async()=>{
+    backendSync.enabled=false;
+    await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+    const p=activePlayer(),routes=v2EnsureRouteSeriesState(state.series),route=v2FindRoute(routes,1);
+    p.perks=['Family Reunion'];
+    p.inventory=[{id:'first-ball',name:'Beast Ball',type:'TOKEN',tokenDefinitionId:'beast-ball-token'}];
+    state.pokemonRecords=[{id:'legacy-pika',trainerId:p.id,status:'Active',name:'Pikachu',currentSpecies:'Pikachu',rosterType:'Legacy'}];
+    const template=route.residents[0];
+    const [pika,eevee]=['Pikachu','Eevee'].map(name=>({...template,residentId:name,displayName:name,speciesId:name.toLowerCase(),encounterWeight:1}));
+    route.residents=[pika];
+    const {action}=v2CommitRouteAction(p.id,1), actor={actingPlayerId:p.id};
+    v2DeclareEncounterBall(p.id,action.opportunityId,'first-ball','move','Surf');
+    v2DrawRouteActionEncounter(action.actionId,actor);
+    route.residents.push(eevee);
+    const returned=v2FinalizeRouteActionAcquisition(action.actionId,{...actor,legacyPokemonId:'legacy-pika'});
+    const child=v2EnsureActionPhase().actions.find(a=>a.familyReunion);
+    v2DrawRouteActionEncounter(child.actionId,actor);
+    const fresh=v2FinalizeRouteActionAcquisition(child.actionId,actor);
+    return [returned.id,returned.rosterType,returned.routeEncounterMetadata.ballOutcomes.map(b=>b.name),
+      fresh.name,fresh.routeEncounterMetadata.ballOutcomes,actionUsedByPlayer(p.id)];
+  })()`);
+  assert.deepEqual(outcome,['legacy-pika','Active',['Surf'],'Eevee',[],1]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Déjà Vu keeps its two unowned options until the trainer selects one',async()=>{
+  await prepareLocation('OFFLINE-DEJA-VU','routes');
+  const outcome=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const p=activePlayer(),route=v2FindRoute(v2EnsureRouteSeriesState(state.series),1);
+    p.perks=['Déjà Vu'];
+    const template=route.residents[0];
+    route.residents=['Pikachu','Eevee','Abra'].map(name=>({...template,residentId:name,speciesId:name.toLowerCase(),displayName:name,encounterWeight:1}));
+    state.pokemonRecords=[{id:'owned-pikachu',trainerId:p.id,status:'Active',name:'Pikachu'}];
+    const {action}=v2CommitRouteAction(p.id,1);
+    v2DrawRouteActionEncounter(action.actionId,{actingPlayerId:p.id,residentId:'Pikachu'});
+    const offered=v2RerollRouteActionResult(action.actionId,{actingPlayerId:p.id});
+    const options=offered.dejaVu.options.map(r=>r.residentId).sort(),before=offered.currentRevision;
+    const chosen=v2RerollRouteActionResult(action.actionId,{actingPlayerId:p.id,residentId:'Eevee'});
+    v2FinalizeRouteActionAcquisition(action.actionId,{actingPlayerId:p.id});
+    return [options,chosen.currentRevision-before,v2CurrentResultRevision(chosen).residentId,actionUsedByPlayer(p.id)];
+  })()`);
+  assert.deepEqual(outcome,[['Abra','Eevee'],1,'Eevee',1]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Déjà Vu loses the encounter when its second roll hits Infestation under Safeguard',async()=>{
+  await prepareLocation('OFFLINE-DEJA-VU-HAZARD','routes');
+  const outcome=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const p=activePlayer(),route=v2FindRoute(v2EnsureRouteSeriesState(state.series),1);
+    p.perks=['Déjà Vu'];
+    const template=route.residents[0];
+    route.residents=['Pikachu','Eevee','Abra'].map(name=>({...template,residentId:name,speciesId:name.toLowerCase(),displayName:name,encounterWeight:1}));
+    state.pokemonRecords=[{id:'owned-pikachu',trainerId:p.id,status:'Active',name:'Pikachu'}];
+    const {action}=v2CommitRouteAction(p.id,1);
+    v2DrawRouteActionEncounter(action.actionId,{actingPlayerId:p.id,residentId:'Pikachu'});
+    const rival=state.players.find(row=>row.id!==p.id),starting=p.balance;
+    const hazard=SagaInfestation.establish(state,{actorPlayerId:rival.id,targetPlayerId:p.id,sourceEffectId:'route-hazard'},'now');
+    controlTokenEffects.resolveSafeguard(state,{actorPlayerId:p.id,targetPlayerId:p.id},{series:state.series,gym:state.gym,phase:'action',makeId:()=>'shield'});
+    const draw=SagaInfestation.draw;
+    let count=0;
+    SagaInfestation.draw=(_state,_id,pool)=>++count===1?{kind:'resident',id:'Eevee'}:{kind:'infestation',id:hazard.id,category:'money'};
+    try{
+      const lost=v2RerollRouteActionResult(action.actionId,{actingPlayerId:p.id});
+      return [count,lost.status,!!lost.dejaVu,hazard.trigger.safeguardBlocked,p.balance-starting,actionUsedByPlayer(p.id)];
+    }finally{SagaInfestation.draw=draw;}
+  })()`);
+  assert.deepEqual(outcome,[2,'lost',false,true,0,1]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Encounter Pro adds one encounter to the chosen visit and preserves the inventory',async()=>{
+  await prepareLocation('OFFLINE-ENCOUNTER-PRO','routes');
+  await evaluate(`backendSync.enabled=false;
+    activePlayer().perks=['Encounter Pro','Route Cartographer'];activePlayer().inventory=[];
+    v2SetSelectedActionDestination('routes');v2RouteWorkspaceState().screen='route-list';render();
+    document.querySelector('[data-v2-route-select="1"]').click();`);
+  assert.equal(await evaluate(`document.querySelector('[data-encounter-pro-for="1"]').checked`),false);
+  await evaluate(`document.querySelector('[data-encounter-pro-for="1"]').click();document.querySelector('[data-v2-route-confirm="1"]').click();`);
+  await waitUntil('v2EnsureActionPhase().actions.some(a=>a.encounterProUsed)');
+  const result=await evaluate(`(()=>{
+    const p=activePlayer(), phase=v2EnsureActionPhase(), root=phase.actions.find(a=>a.encounterProUsed);
+    const child=phase.actions.find(a=>a.actionId===root.routePassChildId);
+    const first=v2FinalizeRouteActionAcquisition(root.actionId,{actingPlayerId:p.id});
+    v2DrawRouteActionEncounter(child.actionId,{actingPlayerId:p.id});
+    const second=v2FinalizeRouteActionAcquisition(child.actionId,{actingPlayerId:p.id});
+    return [v2FindRoute(v2EnsureRouteSeriesState(),1).privateKnowledgeByPlayerId[p.id].length,actionUsedByPlayer(p.id),Boolean(first.id && second.id && first.id!==second.id),
+      SagaPerkRuntime.encounterProAvailable(JSON.parse(JSON.stringify(state)),p.id),p.inventory.length];
+  })()`);
+  assert.deepEqual(result,[1,1,true,false,0]);assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Route Pass spends the last legacy use through the Route card and acquires the encounter',async()=>{
+  await prepareLocation('OFFLINE-ROUTE-PASS','routes');
+  await evaluate(`backendSync.enabled=false;
+    activePlayer().perks=[{name:'Grotto Pass',usesRemaining:1}];
+    v2SetSelectedActionDestination('routes');v2RouteWorkspaceState().screen='route-list';render();
+    document.querySelector('[data-v2-route-select="1"]').click();`);
+  assert.equal(await evaluate(`document.querySelector('[data-route-pass-for="1"]').value`),'');
+  await evaluate(`document.querySelector('[data-route-pass-for="1"]').closest('.action-pass-picker').querySelectorAll('button')[1].click()`);
+  assert.match(await evaluate(`document.querySelector('[data-v2-route-confirm="1"]').innerText`),/0 Actions/);
+  await evaluate(`document.querySelector('[data-v2-route-confirm="1"]').click();`);
+  await waitUntil('state.perkSystem.assignments.some(a=>a.perkId==="grotto-pass"&&a.status==="consumed")');
+  const result=await evaluate(`(() => {
+    const p=activePlayer(),phase=v2EnsureActionPhase(state.series),a=phase.actions.find(a=>a.passId);
+    if(!a.resultId)v2DrawRouteActionEncounter(a.actionId,{actingPlayerId:p.id});
+    const acquired=v2FinalizeRouteActionAcquisition(a.actionId,{actingPlayerId:p.id});
+    return [actionUsedByPlayer(p.id),phase.spends.find(s=>s.spendId===a.spendId).amount,p.perks.length,
+      Boolean(acquired.id),SagaPerkRuntime.routePasses(JSON.parse(JSON.stringify(state)),p.id).length];
+  })()`);
+  assert.deepEqual(result,[0,0,0,true,0]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Route Pass consumes a use without prompting an unaffected Payday holder',async()=>{
+  await prepareLocation('OFFLINE-PASS-PAYDAY','routes');
+  const result=await evaluate(`(() => {
+    backendSync.enabled=false;
+    const p=activePlayer(),q=state.players.find(row=>row.id!==p.id);
+    p.perks=['Route Pass'];p.balance=999;q.balance=0;
+    controlTokenEffects.resolvePayday(state,{actorPlayerId:q.id,targetPlayerId:q.id,sourceEffectId:'test-payday'});
+    const passId=SagaPerkRuntime.routePasses(state,p.id)[0].id;
+    const start=()=>v2CommitRouteAction(p.id,1,passId);
+    let prompts=0;
+
+    const confirm=window.confirm;
+    try {
+      window.confirm=()=>{prompts++;return false;};
+
+
+      const {action}=start();
+      const entries=state.moneyLedger.filter(e=>e.linkedEventId===action.actionId&&e.sourceType==='payday');
+      return [prompts,p.balance,q.balance,entries.length,SagaPerkRuntime.routePasses(state,p.id)[0].usesRemaining];
+    } finally {window.confirm=confirm;}
+  })()`);
+  assert.deepEqual(result,[0,999,0,0,1]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Frontier Pass confirms the selected predecessor and restores it on visit undo',async()=>{
+  await prepareLocation('OFFLINE-FRONTIER-PASS','battle-tent');
+  await evaluate(`backendSync.enabled=false;activePlayer().perks=['R&D Trial',{name:'Breeder Pass',usesRemaining:1}];render();
+    document.querySelector('[data-frontier-preview="enter"]')?.click();
+    document.querySelector('[data-frontier-pokemon]').click();`);
+  assert.equal(await evaluate("document.querySelector('[data-frontier-pass]').value"),'');
+  const payment=await evaluate(`(()=>{
+    const pass=document.querySelector('[data-frontier-pass]');
+    const pick=i=>pass.closest('.action-pass-picker').querySelectorAll('button')[i].click();
+    const name=document.querySelector('[data-frontier-pokemon][aria-pressed=true] strong').textContent;
+    const quote=()=>document.querySelector('[data-frontier-confirm]').textContent;
+    const id=document.getElementById('frontierReadyPokemon').value;
+    const index=[...pass.options].findIndex(o=>o.value==='legacy-perk:gold:breeder-pass');
+    pick(index);const first=quote();pick(0);const second=quote();pick(index);
+    return [first.includes(name),first.includes('0 Actions'),second.includes('Spend 1 Action'),
+      id===document.getElementById('frontierReadyPokemon').value,actionUsedByPlayer('gold')];
+  })()`);
+  assert.deepEqual(payment,[true,true,true,true,0]);
+  await evaluate(`document.querySelector('[data-frontier-confirm]').click();`);
+  await waitUntil("Boolean(modernActionSession('battle-tent')?.battleReadyPokemonId)");
+  const observed=await evaluate(`(() => {
+    const s=modernActionSession('battle-tent'),p=activePlayer();
+    const evidence=[s.offers.length,s.frontierPassAssignmentId,actionUsedByPlayer(p.id),SagaPerkRuntime.frontierPasses(state,p.id).map(a=>a.perkName)];
+    undoLogEntry(state.log.find(e=>e.actionServiceSessionId===s.id&&e.undoData).id);
+    return [...evidence,SagaPerkRuntime.frontierPasses(state,p.id).map(a=>[a.perkName,a.usesRemaining]),Boolean(modernActionSession('battle-tent'))];
+  })()`);
+  assert.deepEqual(observed,[3,'legacy-perk:gold:breeder-pass',0,['R&D Trial'],[['Breeder Pass',1],['R&D Trial',2]],false]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+for(const perkId of ['roid-rage','substitute-doll'])test('[OWNED-PERK] '+perkId+' control resolves through the Referee after reload and supports host undo',async()=>{
+  const marker='OWNED-'+perkId,gameId=await prepareLocation(marker,'routes');
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'host-${perkId}',password:'stockpile-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'host-${perkId}',requestId:'seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();
+  })()`);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),g=JSON.parse(fs.readFileSync(file));
+  g.state.players=g.state.players.filter(p=>p.id==='gold');
+  for(const selection of Object.values(g.state.actionPhaseState.selections))selection.turnOrderPlayerIds=['gold'];
+  g.state.players[0].perks=[perkId];
+  const pokemon=g.state.pokemonRecords.find(p=>p.trainerId==='gold'&&p.status==='Active'&&p.rosterType==='Active');
+  fs.writeFileSync(file,JSON.stringify(g));
+  await evaluate(`(async()=>{await loadBackendState();renderPerkRollStatus(activePlayer());
+    const panel=els.infoPerkStatus.querySelector('[data-owned-control]');const target=panel.querySelector('select');target.value=${JSON.stringify(pokemon.id)};target.dispatchEvent(new Event('change'));
+    panel.querySelector('button').click();
+  })()`);
+  await waitUntil("!perkCommandBusy && state.interactionEvents.some(e=>e.sourceType==='perk-activation'&&e.status==='open')");
+  await persistAndReload(gameId,marker);
+  assert.equal(await evaluate("currentPrivateGameplayView().ownedControlPerks[0].wait"),2);
+  assert.equal(await evaluate("serverOwnsRefereeActivity(state.interactionEvents.find(e=>e.sourceType==='perk-activation'))"),true);
+  await evaluate(`(async()=>{
+    const event=state.interactionEvents.find(e=>e.sourceType==='perk-activation');
+    const priority=ensureInteractionPromptPriority(event,currentInteractionPromptStep(event));
+    if(!priority.complete)await runServerRefereeControl('pass',event,priority.currentPriorityPlayerId);
+    await runServerRefereeControl('resolve',state.interactionEvents.find(e=>e.id===event.id),'gold');
+  })()`);
+  await waitUntil("state.interactionEvents.some(e=>e.sourceType==='perk-activation'&&e.status==='resolved')");
+  await persistAndReload(gameId,marker);
+  const effects=()=>evaluate(`(state.lingeringStatuses||[]).filter(e=>e.targetPokemonId===${JSON.stringify(pokemon.id)}&&e.status==='active').length`);
+  assert.equal(await effects(),1);
+  const saved=JSON.parse(fs.readFileSync(file));
+  const decisions=saved.undoFoundation.decisions.filter(d=>d.activityId===saved.state.interactionEvents.find(e=>e.sourceType==='perk-activation').id);
+  for(const d of decisions.reverse())await evaluate(`sendUndoCommand('undo',${JSON.stringify(d.id)})`);
+  assert.equal(await effects(),0);
+  assert.equal(await evaluate("currentPrivateGameplayView().ownedControlPerks[0].wait"),0);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('Smog Stockpile Perk control resolves through the Referee after reload and supports host undo',async()=>{
+  const marker='STOCKPILE-WINDOW',gameId=await prepareLocation(marker,'routes');
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'stockpile-host',password:'stockpile-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'stockpile-host',requestId:'seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();
+  })()`);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),g=JSON.parse(fs.readFileSync(file));
+  g.state.players=g.state.players.filter(p=>p.id==='gold');
+  g.state.players[0].perks=['Smog Stockpile'];
+  const pokemon=g.state.pokemonRecords.find(p=>p.trainerId==='gold'&&p.status==='Active'&&p.rosterType==='Active');
+  pokemon.effectBuffs=[{id:'stockpile-permanent',type:'badgeReduction',amount:1,clearable:true,status:'active'},
+    {id:'stockpile-temporary',type:'levelBonus',duration:'gym',clearable:true,status:'active'}];
+  fs.writeFileSync(file,JSON.stringify(g));
+  await evaluate(`(async()=>{await loadBackendState();renderPerkRollStatus(activePlayer());
+    const target=els.infoPerkStatus.querySelector('[data-stockpile-target]');target.value=${JSON.stringify(pokemon.id)};target.dispatchEvent(new Event('change'));
+    els.infoPerkStatus.querySelector('[data-stockpile-use]').click();
+  })()`);
+  await waitUntil("!perkCommandBusy && state.interactionEvents.some(e=>e.sourceType==='perk-activation'&&e.status==='open')");
+  await persistAndReload(gameId,marker);
+  assert.equal(await evaluate("SagaPerkRuntime.smogStockpiles(state,'gold')[0].usesRemaining"),2);
+  assert.equal(await evaluate("serverOwnsRefereeActivity(state.interactionEvents.find(e=>e.sourceType==='perk-activation'))"),true);
+  await evaluate(`(async()=>{
+    const event=state.interactionEvents.find(e=>e.sourceType==='perk-activation');
+    const priority=ensureInteractionPromptPriority(event,currentInteractionPromptStep(event));
+    if(!priority.complete)await runServerRefereeControl('pass',event,priority.currentPriorityPlayerId);
+    await runServerRefereeControl('resolve',state.interactionEvents.find(e=>e.id===event.id),'gold');
+  })()`);
+  await waitUntil("state.interactionEvents.some(e=>e.sourceType==='perk-activation'&&e.status==='resolved')");
+  await persistAndReload(gameId,marker);
+  const buffs=()=>evaluate(`state.pokemonRecords.find(p=>p.id===${JSON.stringify(pokemon.id)}).effectBuffs.filter(e=>e.id.startsWith('stockpile-')).map(e=>e.status)`);
+  assert.deepEqual(await buffs(),['removed','active']);
+  const saved=JSON.parse(fs.readFileSync(file));
+  const decisions=saved.undoFoundation.decisions.filter(d=>d.activityId===saved.state.interactionEvents.find(e=>e.sourceType==='perk-activation').id);
+  for(const d of decisions.reverse())await evaluate(`sendUndoCommand('undo',${JSON.stringify(d.id)})`);
+  assert.deepEqual(await buffs(),['active','active']);
+  assert.equal(await evaluate("SagaPerkRuntime.smogStockpiles(state,'gold')[0].usesRemaining"),3);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('Graveyard preview and offline sacrifice apply Undertaker and Grave Picker to the same selection',async()=>{
+  await prepareLocation('GRAVEYARD-PERKS','graveyard');
+  await evaluate(`backendSync.enabled=false;activePlayer().perks=['Undertaker',{perkName:'Grave Picker'}];
+    document.querySelector('[data-modern-start]').click();`);
+  await waitUntil('Boolean(modernActionSession("graveyard")) && !actionServiceInProgress');
+  const evidence=await evaluate(`(() => {
+    const p=activePlayer(),s=modernActionSession('graveyard');
+    const template=currentGraveyardSacrificePool(p.id)[0];
+    const chosen=Array.from({length:3},(_,i)=>({...structuredClone(template),id:'grave-perk-'+i,name:'Rotom-Wash',currentSpecies:'Rotom-Wash'}));
+    state.pokemonRecords.push(...chosen);
+    const value=chosen.reduce((sum,row)=>sum+graveyardSacrificeValue(row,p.id),0);
+    const preview=renderGraveyardProgress(p,s,value);
+    lockGraveyardSacrifices(chosen.map(row=>row.id));
+    return [value,preview.includes('Rites from selection</dt><dd>2</dd>'),s.rites.map(r=>r.options.length)];
+  })()`);
+  assert.deepEqual(evidence,[10500,true,[4,4]]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Full Service preview matches the two free Center treatments for legacy ownership',async()=>{
+  await prepareLocation('CENTER-FULL-SERVICE','pokemon-center');
+  await evaluate(`backendSync.enabled=false;
+    activePlayer().perks=[{perkName:'Full Service'}];
+    activePlayer().nerfs=['Curse one','Curse two','Restricted'];render();`);
+  assert.ok(await evaluate("els.actionLocationBoard.textContent.includes('one free Curse treatment and one free Restrict treatment') || els.actionLocationMeta.textContent.includes('one free Curse treatment and one free Restrict treatment')"));
+  await evaluate("document.querySelector('[data-pokemon-center-start]').click()");
+  await waitUntil('Boolean(activePokemonCenterSession("gold")) && !actionServiceInProgress');
+  for(const service of ['cleanse','cleanse','restrict'])await evaluate(`document.querySelector('[data-pokemon-center-${service}]').click()`);
+  assert.deepEqual(await evaluate("activePokemonCenterSession('gold').removedStatuses.map(r=>r.free)"),[true,false,true]);
+  assert.equal(await evaluate('activePlayer().balance'),98000);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('Rental Scout private offer appears on its owner’s Ranger card and rents after reload',async()=>{
+  const marker='RENTAL-SCOUT',gameId=await prepareLocation(marker,'ranger-base');
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'rental-scout-host',password:'rental-scout-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'rental-scout-host',requestId:'seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();
+  })()`);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),game=JSON.parse(fs.readFileSync(file));
+  const phase=game.state.phaseState[game.state.series+':G'+game.state.gym];
+  phase.currentPhase='start';game.state.players.find(p=>p.id==='gold').perks=['Rental Scout'];
+  delete game.rentalScoutOpening;
+  require('../ranger-visit').captureRentalScout(game);
+  const option=require('../ranger-visit').scoutOption(game,'gold');assert.ok(option);
+  phase.currentPhase='action';fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate("loadBackendState().then(()=>{render();document.querySelector('[data-modern-start=\"ranger-base\"]').click()})");
+  await waitUntil("Boolean(modernActionSession('ranger-base','gold')) && !actionServiceInProgress");
+  await persistAndReload(gameId,marker);
+  await evaluate("v2SetSelectedActionDestination('ranger-base');render()");
+  await waitUntil("document.querySelectorAll('[data-ranger-rental]').length===4");
+  await evaluate(`document.querySelector('[data-ranger-rental="${option.id}"]').click()`);
+  await waitUntil(`modernActionSession('ranger-base','gold')?.rental?.pokemon?.name===${JSON.stringify(option.name)}`);
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('[data-ranger-rental]')).every(b=>b.disabled)"),true);
+  assert.deepEqual(runtimeErrors,[]);
+});
+async function prepareConnectedSlotEditor(marker,perks,names,slots,badgePoints=0){
+  const gameId=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),game=JSON.parse(fs.readFileSync(file)),s=game.state;
+  const player=s.players.find(p=>p.id==='gold');
+  if(['EQUIPMENT','EQUIPMENT-DUAL','SHOWBOAT-PAIRED','SHOWBOAT-DUAL','SHOWBOAT-FLEX','CONNECTED-SHOWBOAT','CONNECTED-GIMMICKS','CONNECTED-SPECIALISTS','FIELD-SPECIALIST','CONNECTED-ADAPTABLE','CONNECTED-LAWYER','CONNECTED-LAWYER-LIST','CONNECTED-LAWYER-CUSTOM','CONNECTED-LAWYER-MIN','CONNECTED-SLOT-PERKS','CONNECTED-LIMIT-TESTING'].includes(marker))s.players=[player];
+  if(marker==='CONNECTED-LAWYER-MIN')s.modifierInstances=['ability-clause','tier-diversity','type-diversity','tier-showcase'].map(modifierId=>({
+    id:'source-'+modifierId,modifierId,gymKey:s.series+':G1',status:'active',contributesToLoad:true}));
+  if(marker==='CONNECTED-LAWYER-LIST')s.modifierInstances=[{
+    id:'source-list',modifierId:'restricted-list',gymKey:s.series+':G1',status:'active',contributesToLoad:true}];
+  if(marker==='CONNECTED-LAWYER')s.modifierInstances=['ability-clause','no-setup','prize-money'].map((modifierId,i)=>({
+    id:'source-'+i,modifierId,gymKey:s.series+':G1',status:'active',contributesToLoad:true}));
+  if(marker==='CONNECTED-ADAPTABLE')s.openingFlow={gymKey:s.series+':G1',stage:'complete',modifierLoad:3,modifiers:[]};
+  Object.assign(player,{badgePoints,perks});
+  s.gym=1;s.currentPhase='battle';s.phaseState[s.series+':G1']={currentPhase:'battle',flowState:'teamBuild',battlePhase:{substep:'teamPreparation'}};
+  s.battleTeams={};s.interactionEvents=[];
+  s.pokemonRecords=names.map(name=>({id:name,trainerId:player.id,name,currentSpecies:name,status:'Active',rosterType:'Active'}));
+  if(marker==='CONNECTED-LAWYER-CUSTOM'){
+    s.modifierInstances=['ability-embargo','move-embargo','bluntmons-exhibition'].map(modifierId=>({
+      id:'source-'+modifierId,modifierId,gymKey:s.series+':G1',status:'active',contributesToLoad:true}));
+    for(const p of s.pokemonRecords)p.effectBuffs=[
+      {type:'abilityGrant',status:'active',duration:'permanent',abilityName:'Drizzle',pokemonRecordId:p.id}];
+  }
+  if(marker==='CONNECTED-LAWYER-LIST')require('../token-control-effects').createInstanceRestriction(s,{
+    sourceType:'gym-modifier',sourceEffectId:'source-list',id:'source-list:Gible',targetPlayerId:'gold',
+    targetPokemonId:'Gible',selectedRosterInstanceIds:['Gible'],targetPokemonName:'Gible',applicationScope:'rosterInstance',
+    duration:'Current Gym',durationGyms:1,payload:{restrictedList:true}},require('../server-team-rules').ruleOptions(s));
+  require('../team-rule-context').syncOwnershipLists(s);
+  s.teambuilder={activeBuildByPlayerId:{gold:'slot-draft'},buildsByPlayerId:{gold:[{id:'slot-draft',playerId:'gold',series:s.series,gym:1,
+    slots}]}};
+  if(marker==='CONNECTED-GIMMICKS')player.inventory=[];
+  if(marker.startsWith('EQUIPMENT'))player.inventory=[{id:'left',name:'Leftovers',type:'ITEM',quantity:1},{id:'scarf',name:'Choice Scarf',type:'ITEM',quantity:1}];
+  if(['EQUIPMENT-DUAL','SHOWBOAT-DUAL','SHOWBOAT-FLEX','SHOWBOAT-PAIRED'].includes(marker)){
+    const builds=s.teambuilder.buildsByPlayerId.gold;
+    builds.push({...structuredClone(builds[0]),id:'draft-two',name:'Second Gible',slots:[{pokemonRecordId:'Gible',moves:['Sand Attack'],ability:'Sand Veil',nature:'Careful'}]});
+    if(marker==='EQUIPMENT-DUAL')builds[0].adaptiveLoadout={pokemonRecordId:'Gible',alternateBuildId:'draft-two'};
+    if(marker==='SHOWBOAT-PAIRED'){
+      builds[1].slots.push({pokemonRecordId:'Pichu',nature:'Timid',moves:['Thunder Shock'],ability:'Static'});
+      builds[0].adaptiveLoadout={pokemonRecordId:'Pichu',alternateBuildId:'draft-two'};
+    }
+    if(marker!=='SHOWBOAT-FLEX'){
+      s.actionServiceSessions=[{id:'ranger',actionVisitId:'visit',playerId:'gold',locationId:'ranger-base',series:s.series,gym:1,status:'completed',adaptiveLoadout:{}}];
+      s.actionPhaseState={selections:{[s.series+'-G1']:{playerVisits:{gold:[{id:'visit',locationId:'ranger-base'}]}}}};
+    }
+  }
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate('loadBackendState()');await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  return {file,s};
+}
+test('connected Fresh Blood announces a public Move in the slot editor and reloads',async()=>{
+  const marker='CONNECTED-FRESH-BLOOD';
+  await prepareConnectedSlotEditor(marker,['Fresh Blood'],['Venusaur'],[{pokemonRecordId:'Venusaur',assignedBadgePoints:6,ability:'Overgrow',moves:['Tackle']}],12);
+  assert.ok(await evaluate(`(()=>{
+    setSelectedTeamBuildSlotIndex(0,'gold');renderTeambuilder(activePlayer());
+    const select=els.teambuilderSlots.querySelector('[data-specialist-access="fresh-blood"]');
+    select.value='Ice Beam';if(!select.value)return false;
+    els.teambuilderSlots.querySelector('[data-specialist-grant="fresh-blood"]').click();return true;
+  })()`));
+  await waitUntil("!perkCommandBusy && !!SagaBattlePerkChoices.freshChoice(state,'gold')");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  assert.equal(await evaluate("SagaBattlePerkChoices.freshChoice(state,'gold').move"),'Ice Beam');
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('connected STABMons and Bluntmons declarations survive backend reload',async()=>{
+  const marker='CONNECTED-MOVE-FORMATS';
+  const {file}=await prepareConnectedSlotEditor(marker,['STABMons','Bluntmons'],['Pikachu'],[{pokemonRecordId:'Pikachu'}]);
+  const read=()=>JSON.parse(fs.readFileSync(file)),game=read(),s=game.state;
+  s.currentPhase='action';
+  s.phaseState[s.series+':G1']={currentPhase:'action',flowState:'action'};
+  delete s.openingFlow;
+  game.version++;
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate('loadBackendState()');
+  for(const id of ['stabmons','bluntmons']){
+    await evaluate(`renderPerkRollStatus(state.players.find(p=>p.id==='gold'));els.infoPerkStatus.querySelector('[data-move-format="${id}"]').click()`);
+    await waitUntil('!perkCommandBusy');
+    assert.ok(Object.values(read().moveFormatDeclarations||{}).some(d=>d.perkId===id));
+  }
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  assert.ok(await evaluate("state.lingeringStatuses.some(s=>s.format==='stabmons') && state.interactionEvents.some(e=>e.payload?.rewardCommitment?.sliceId==='bluntmons')"));
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('connected Team Building recalculates the saved Badge allocation after choosing both slot Perks',async()=>{
+  const {file,s}=await prepareConnectedSlotEditor('CONNECTED-SLOT-PERKS',['Wildcard','Limit Removal'],['Pikachu','Gengar'],
+    [{pokemonRecordId:'Pikachu',assignedBadgePoints:2,ability:'Static',moves:['Thunder Shock']},
+      {pokemonRecordId:'Gengar',assignedBadgePoints:6,ability:'Cursed Body',moves:['Lick']}]);
+  for(const [index,id] of ['wildcard','limit-removal'].entries()){
+    await evaluate(`(()=>{setSelectedTeamBuildSlotIndex(${index},'gold');renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-slot-perk="${id}"]').click()})()`);
+    await waitUntil(`!perkCommandBusy && SagaBattlePerkChoices.choice(state,'gold','${id}')?.slotIndex===${index}`);
+  }
+  assert.equal(await evaluate("submitAndLockTeambuilderTeam('gold')"),true);
+  const team=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold;
+  assert.deepEqual(team.lockedSlots.slice(0,2).map(x=>[x.pokemonRecordId,x.assignedBadgePoints]),[['Pikachu',0],['Gengar',0]]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('connected Field Specialist grants and equips a private terrain Ability through reload and Team Lock',async()=>{
+  const marker='FIELD-SPECIALIST';
+  const {file,s}=await prepareConnectedSlotEditor(marker,['Field Specialist'],['Gible'],[
+    {pokemonRecordId:'Gible',moves:['Tackle'],ability:'Sand Veil'}]);
+  const options=await evaluate(`(()=>{
+    setSelectedTeamBuildSlotIndex(0,'gold');renderTeambuilder(activePlayer());
+    const select=els.teambuilderSlots.querySelector('[data-specialist-access="field-specialist"]');
+    select.value='Misty Terrain';
+    els.teambuilderSlots.querySelector('[data-specialist-grant="field-specialist"]').click();
+    return Array.from(select.options,o=>o.textContent);
+  })()`);
+  assert.equal(options.length,8);assert.ok(options.includes('Misty Terrain · Misty Surge'));
+  await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.choice(state,'gold','field-specialist')?.access==='Misty Terrain'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  await evaluate(`setTeambuilderInspector('gold',{mode:'ability'});renderTeambuilder(activePlayer());
+    els.teambuilderSlots.querySelector('[data-teambuilder-choose-ability="Misty Surge"]').click();`);
+  await evaluate("submitAndLockTeambuilderTeam('gold')");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  const locked=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold;
+  assert.equal(locked.lockedSlots[0].setSnapshot.ability,'Misty Surge');
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('connected Rules Lawyer hides collective requirements and preserves the two-tier error after reload',async()=>{
+  const marker='CONNECTED-LAWYER-MIN';
+  await prepareConnectedSlotEditor(marker,['Rules Lawyer'],['Pikachu','Pichu'],[
+    {pokemonRecordId:'Pikachu',moves:['Thunder Shock'],ability:'Static',assignedBadgePoints:2},
+    {pokemonRecordId:'Pichu',moves:['Thunder Shock'],ability:'Static'}],2);
+  const options=await evaluate(`(()=>{
+    setSelectedTeamBuildSlotIndex(0,'gold');renderTeambuilder(activePlayer());
+    const select=els.teambuilderSlots.querySelector('[data-lawyer-modifier]');
+    const names=Array.from(select.options,o=>o.text);
+    els.teambuilderSlots.querySelector('[data-lawyer-grant]').click();return names;
+  })()`);
+  assert.deepEqual(options,['Ability Clause']);
+  await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.ignoredModifier(state,'gold','Pikachu')==='ability-clause'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const errors=await evaluate("teambuilderPartyModifierIssues(activeTeamBuildDraftForPlayer('gold'),activePlayer()).map(i=>i.message).join(' ')");
+  assert.match(errors,/Tier Diversity.*Party has 2/);
+  assert.match(errors,/Type Diversity/);
+  assert.match(errors,/Tier Showcase/);
+  assert.doesNotMatch(errors,/Ability Clause/);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('connected Rules Lawyer restores the selected injected Ability through export and Team Lock',async()=>{
+  const marker='CONNECTED-LAWYER-CUSTOM';
+  const {s,file}=await prepareConnectedSlotEditor(marker,['Rules Lawyer'],['Gible','Pichu'],[
+    {pokemonRecordId:'Gible',moves:['Tackle'],ability:'Drizzle'},
+    {pokemonRecordId:'Pichu',moves:['Tail Whip'],ability:'Static'}]);
+  const access="state.pokemonRecords.map(p=>teambuilderAbilityOptionsForPokemon(p,{pokemonRecord:p}).includes('Drizzle'))";
+  assert.deepEqual(await evaluate(access),[false,false]);
+  const options=await evaluate(`(()=>{
+    setSelectedTeamBuildSlotIndex(0,'gold');renderTeambuilder(activePlayer());
+    const select=els.teambuilderSlots.querySelector('[data-lawyer-modifier]');
+    const names=Array.from(select.options,o=>o.text);
+    select.value='source-ability-embargo';
+    els.teambuilderSlots.querySelector('[data-lawyer-grant]').click();return names;
+  })()`);
+  assert.deepEqual(options,['Ability Embargo','Move Embargo','Bluntmons Exhibition']);
+  await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.ignoredModifier(state,'gold','Gible')==='ability-embargo'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  assert.deepEqual(await evaluate(access),[true,false]);
+  assert.match(await evaluate("teambuilderExportShowdownText(activeTeamBuildDraftForPlayer('gold'),activePlayer())"),/Drizzle/);
+  assert.equal(await evaluate("submitAndLockTeambuilderTeam('gold')"),true);
+  const slots=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold.lockedSlots;
+  assert.deepEqual(slots.slice(0,2).map(slot=>slot.setSnapshot.ability),['Drizzle','Static']);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('connected Rules Lawyer grants a private Restricted List exception through export, reload and Team Lock',async()=>{
+  const marker='CONNECTED-LAWYER-LIST';
+  const {s,file}=await prepareConnectedSlotEditor(marker,['Rules Lawyer'],['Gible'],[
+    {pokemonRecordId:'Gible',moves:['Tackle'],ability:'Sand Veil'}]);
+  const report="teambuilderPartyModifierIssues(activeTeamBuildDraftForPlayer('gold'),activePlayer()).map(i=>i.message).join(' ')";
+  assert.match(await evaluate(report),/Restricted List/);
+  await evaluate("setSelectedTeamBuildSlotIndex(0,'gold');renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-lawyer-grant]').click()");
+  await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.ignoredModifier(state,'gold','Gible')==='restricted-list'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  assert.equal(await evaluate(report),'');
+  assert.match(await evaluate("teambuilderExportShowdownText(activeTeamBuildDraftForPlayer('gold'),activePlayer())"),/Gible/);
+  await evaluate("submitAndLockTeambuilderTeam('gold')");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  const saved=JSON.parse(fs.readFileSync(file)).state;
+  assert.equal(saved.battleTeams[s.series+':G1'].gold.lockedSlots[0].pokemonRecordId,'Gible');
+  assert.ok(saved.lingeringStatuses.some(row=>row.sourceEffectId==='source-list' && row.status==='active'));
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('connected Rules Lawyer lists applicable Modifiers and exempts only one duplicate Ability at Team Lock',async()=>{
+  const marker='CONNECTED-LAWYER';
+  const {s,file}=await prepareConnectedSlotEditor(marker,['Rules Lawyer'],['Pikachu','Pichu'],[
+    {pokemonRecordId:'Pikachu',moves:['Thunder Shock'],ability:'Static',assignedBadgePoints:2},
+    {pokemonRecordId:'Pichu',moves:['Thunder Shock'],ability:'Static'}],2);
+  const options=await evaluate(`(()=>{
+    setSelectedTeamBuildSlotIndex(1,'gold');renderTeambuilder(activePlayer());
+    const select=els.teambuilderSlots.querySelector('[data-lawyer-modifier]');
+    select.value='source-0';els.teambuilderSlots.querySelector('[data-lawyer-grant]').click();
+    return Array.from(select.options,o=>o.text);
+  })()`);
+  assert.deepEqual(options,['Ability Clause','No Setup']);
+  await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.ignoredModifier(state,'gold','Pichu')==='ability-clause'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const info=await evaluate("[0,1].map(i=>{setSelectedTeamBuildSlotIndex(i,'gold');renderTeambuilder(activePlayer());return els.teambuilderSlots.textContent})");
+  assert.doesNotMatch(info[0],/Ignores Ability Clause/);assert.match(info[1],/Ignores Ability Clause/);
+  await evaluate("submitAndLockTeambuilderTeam('gold')");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  const slots=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold.lockedSlots;
+  assert.deepEqual(slots.slice(0,2).map(x=>x.setSnapshot.ability),['Static','Static']);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Rules Lawyer corrects one private Move exemption without relaxing the rest of the party',async()=>{
+  await prepareLocation('OFFLINE-LAWYER','routes');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=1;setCurrentGymPhase('battle');state.interactionEvents=[];
+    const p=activePlayer();p.perks=['Rules Lawyer'];p.badgePoints=0;
+    currentGymPhaseState().flowState='teamBuild';currentGymPhaseState().battlePhase.substep='teamPreparation';
+    state.battleTeams[currentPhaseKey()]={[p.id]:{locked:false}};
+    state.modifierInstances=[{gymKey:currentPhaseKey(),id:'source',modifierId:'all-out-offense',status:'active'}];
+    state.pokemonRecords=['one','two'].map(id=>({id,trainerId:p.id,name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}));
+    const build=activeTeamBuildDraftForPlayer(p.id,{create:true});
+    Object.assign(build,{series:state.series,gym:1,slots:['one','two'].map(pokemonRecordId=>({pokemonRecordId,moves:['Tackle'],ability:'Sand Veil'}))});
+    const issues=()=>teambuilderPartyModifierIssues(build,p).filter(i=>i.message.includes('All-Out Offense')).map(i=>i.slot);
+    setSelectedTeamBuildSlotIndex(0,p.id);renderTeambuilder(p);
+    const before=issues();els.teambuilderSlots.querySelector('[data-lawyer-grant]').click();
+    const after=issues();flushStoredStateSave(state);
+    const saved=loadState(),row=SagaBattlePerkChoices.choice(saved,p.id,'rules-lawyer');
+    undoLogEntry(row.id);
+    return [before,after,SagaBattlePerkChoices.ignoredModifier(saved,p.id,'one'),issues()];
+  })()`);
+  assert.deepEqual(result,[[0,1],[1],'all-out-offense',[0,1]]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('connected Adaptable uses the saved opening despite fewer live Modifiers and locks only the chosen Pokémon at +2',async()=>{
+  const marker='CONNECTED-ADAPTABLE';
+  const {s,file}=await prepareConnectedSlotEditor(marker,['Adaptable'],['Gible','Pichu'],[
+    {pokemonRecordId:'Gible',moves:['Tackle'],ability:'Sand Veil'},
+    {pokemonRecordId:'Pichu',moves:['Thunder Shock'],ability:'Static'}]);
+  await evaluate("setSelectedTeamBuildSlotIndex(1,'gold');renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-slot-perk=adaptable]').click()");
+  await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.choice(state,'gold','adaptable')?.pokemonIds[0]==='Pichu'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const texts=await evaluate("[0,1].map(i=>{setSelectedTeamBuildSlotIndex(i,'gold');renderTeambuilder(activePlayer());return els.teambuilderSlots.textContent})");
+  assert.doesNotMatch(texts[0],/Adaptable/);
+  assert.match(texts[1],/Adaptable\s*\+2 Levels this Gym/);
+  await evaluate("submitAndLockTeambuilderTeam('gold')");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  const slots=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold.lockedSlots;
+  assert.equal(slots[1].setSnapshot.level,slots[0].setSnapshot.level+2);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Adaptable freezes the opening threshold and restores the selection on undo',async()=>{
+  await prepareLocation('OFFLINE-ADAPTABLE','routes');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=1;state.interactionEvents=[];
+    const p=activePlayer();p.perks=['Adaptable'];p.badgePoints=0;
+    const rows=['one','two','three'].map(id=>({id,gymKey:currentPhaseKey(),status:'active',contributesToLoad:true}));
+    function open(count){
+      setCurrentGymPhase('start');state.modifierInstances=rows.slice(0,count);setCurrentGymPhase('action');
+      state.modifierInstances=count===2?rows:[];setCurrentGymPhase('battle');
+      currentGymPhaseState().flowState='teamBuild';currentGymPhaseState().battlePhase.substep='teamPreparation';
+      state.battleTeams[currentPhaseKey()]={[p.id]:{locked:false}};
+    }
+    open(2);
+    const blocked=!SagaBattlePerkChoices.options(state,p.id,'adaptable');
+    open(3);
+    state.pokemonRecords=[{id:'one',trainerId:p.id,name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}];
+    const build=activeTeamBuildDraftForPlayer(p.id,{create:true});
+    Object.assign(build,{series:state.series,gym:1,slots:[{pokemonRecordId:'one',moves:['Tackle'],ability:'Sand Veil'}]});
+    setSelectedTeamBuildSlotIndex(0,p.id);renderTeambuilder(p);
+    els.teambuilderSlots.querySelector('[data-slot-perk=adaptable]').click();
+    flushStoredStateSave(state);
+    const saved=loadState(),row=SagaBattlePerkChoices.choice(saved,p.id,'adaptable');
+    undoLogEntry(row.id);
+    return [blocked,saved.phaseState[currentPhaseKey()].localOpeningModifierLoad,row.pokemonIds,!!SagaBattlePerkChoices.options(state,p.id,'adaptable')];
+  })()`);
+  assert.deepEqual(result,[true,3,['one'],true]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+for(const pair of [false,true])test('Lucky Break · Rebrand from Blair to Alex across accounts'+(pair?' with Career Counselor':''),async()=>{
+  const id=pair?'lucky-career':'lucky-rebrand';
+  const {owner,other,read,write}=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const room=read(),s=room.state,[blair,alex]=s.players;
+  blair.name='Blair';alex.name='Alex';
+  blair.inventory=[{id:'paid',type:'TOKEN',name:'Reroll Token',tokenDefinitionId:'reroll-token'}];
+  const event={id:'lucky-root',status:'resolved',actorPlayerId:blair.id,payload:{tokenId:'rebrand',consumptionRecordId:'spent',targetPlayerId:alex.id}};
+  room.refereeDeclarationReceipts={[event.id]:{identity:JSON.stringify([event.id,'spent',blair.id])}};
+  Object.assign(s,{currentPhase:'action',phase:'action',activePage:'actionPhase',phaseState:{'Kanto:G3':{currentPhase:'action'}},
+    interactionEvents:[event],classAcquisitions:[],lingeringStatuses:[],modifierInstances:[],liveRefereeCollapsed:false,
+    perkSystem:{assignments:[blair,alex].map(p=>({id:'luck-'+p.id,playerId:p.id,perkId:'lucky-break',perkName:'Lucky Break',tier:'C',status:'active'}))}});
+  if(pair)s.perkSystem.assignments.push({id:'cc',playerId:alex.id,perkId:'career-counselor',perkName:'Career Counselor',tier:'B',status:'active'});
+  write(require('../rebrand-acquisition').open(room,event,'now').game);
+  async function open(account){
+    const [name,value]=account.cookie.split('=');
+    await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+    const loaded=cdp.once('Page.loadEventFired',60000);
+    await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
+    await loaded;
+    await waitUntil(`backendSync.hydrated&&state.testMarker==='${id}'&&siteShellState.authenticatedUserId===${JSON.stringify(account.body.user.id)}`,8000);
+    await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel()");
+  }
+  const buttons=verb=>`Array.from(document.querySelectorAll('#liveRefereePanel [data-rebrand-command="${verb}"]'))`;
+  const click=async(verb,index=0)=>{
+    await waitUntil(buttons(verb)+'.length>'+index);
+    await evaluate(buttons(verb)+'['+index+'].click()');
+  };
+  const options=async verb=>{
+    await waitUntil(buttons(verb)+'.length===2');
+    return evaluate(buttons(verb)+'.map(b=>b.querySelector("strong")?.textContent||b.textContent.trim())');
+  };
+  const roll='state.classAcquisitions[0].rolls.at(-1)';
+  await open(owner);
+  await click('roll');
+  await waitUntil(roll+"?.luckyBreak?.stage==='offered'");
+  assert.equal(await evaluate(buttons('use-lucky-break')+'.length'),0);
+  assert.equal(await evaluate(buttons('lock')+'.length'),0);
+  await open(other);
+  const prior=pair?await options('choose-career'):null;
+  await click('use-lucky-break',pair?1:0);
+  const compare=await options('choose-lucky-break');
+  assert.equal(new Set(compare).size,2);
+  if(pair)assert.equal(compare[0],prior[1]);
+  await open(owner);
+  assert.equal(await evaluate(buttons('choose-lucky-break')+'.length'),0);
+  assert.equal(await evaluate(buttons('reroll')+'.length'),0);
+  assert.ok(!(await evaluate('els.liveRefereePanel.innerText')).includes(compare[1]));
+  await open(other);
+  assert.deepEqual(await options('choose-lucky-break'),compare);
+  await click('choose-lucky-break',1);
+  if(pair){
+    assert.deepEqual(await options('choose-career'),[prior[0],compare[1]]);
+    await click('choose-career',1);
+  }
+  await waitUntil(roll+'.result==='+JSON.stringify(compare[1]));
+  assert.equal(await evaluate(buttons('lock')+'.length'),0);
+  await open(owner);
+  assert.equal(await evaluate(buttons('reroll')+'.length'),1);
+  assert.equal(await evaluate(buttons('lock')+'.length'),1);
+  await click('lock');
+  await waitUntil("state.players.find(p=>p.id==="+JSON.stringify(alex.id)+").trainerClass==="+JSON.stringify(compare[1]));
+  const saved=read().state;
+  assert.equal(saved.players[0].inventory[0].id,'paid');
+  assert.equal(saved.classAcquisitions[0].rolls[0].luckyBreak.stage,'spent');
+});
+test('Career Counselor keeps a private pair on reload and returns Rebrand control after selection',async()=>{
+  const marker='CAREER-COUNSELOR',gameId=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const game=store.read(file),s=game.state,rival=s.players.find(p=>p.id!=='gold');
+  rival.siteUserId='career-rival';
+  game.members.push({userId:rival.siteUserId,role:'player'});
+  const event={id:'career-root',status:'resolved',actorPlayerId:rival.id,
+    payload:{tokenId:'rebrand',consumptionRecordId:'spent',targetPlayerId:'gold'}};
+  (game.refereeDeclarationReceipts||={})[event.id]={identity:JSON.stringify([event.id,'spent',rival.id])};
+  Object.assign(s,{interactionEvents:[event],classAcquisitions:[],classStateByPlayerId:{},lingeringStatuses:[],modifierInstances:[],
+    perkSystem:{assignments:[{id:'career',playerId:'gold',perkId:'career-counselor',perkName:'Career Counselor',tier:'B',status:'active'}]}});
+  s.players.find(p=>p.id==='gold').trainerClass='Youngster';
+  const wheel=require('../rebrand-acquisition'),opened=wheel.open(game,event,'now').game;
+  const sessionId=opened.state.classAcquisitions[0].id;
+  const rolled=wheel.execute(opened,rival.siteUserId,{command:'roll',playerId:rival.id,sessionId,requestId:'roll-career',expectedVersion:opened.version},'now');
+  assert.ok(rolled.ok,rolled.error||rolled.reason);
+  store.write(file,rolled.game);
+  const options=async()=>{
+    await evaluate('loadBackendState({renderAfter:true})');
+    await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel()");
+    await waitUntil("document.querySelectorAll('#liveRefereePanel [data-career-option]').length===2");
+    return evaluate("Array.from(document.querySelectorAll('#liveRefereePanel [data-career-option]'),b=>b.textContent.trim())");
+  };
+  const names=await options();
+  assert.equal(new Set(names).size,2);
+  assert.deepEqual(await options(),names);
+  await evaluate("document.querySelector('#liveRefereePanel [data-career-option=\"1\"]').click()");
+  await waitUntil("!!state.classAcquisitions[0]?.rolls[0]?.result");
+  const saved=store.read(file).state;
+  assert.equal(saved.classAcquisitions[0].rolls[0].result,names[1]);
+  assert.equal(saved.interactionEvents.find(e=>e.id===sessionId).situation.actingPlayerId,rival.id);
+  assert.equal(saved.players.find(p=>p.id==='gold').trainerClass,'Youngster');
+  assert.equal(await evaluate("!!document.querySelector('[data-career-option]')"),false);
+});
+
+test('Career Counselor submits a private Gym-opening Class Shuffle decision through Live Referee',async()=>{
+  const marker='CAREER-SHUFFLE',id=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const game=store.read(file),s=game.state,gymKey=s.series+':G1';
+  Object.assign(s,{gym:1,currentPhase:'start',phaseState:{[gymKey]:{currentPhase:'start',flowState:'gymStart'}},
+    classWindow:{gymKey,status:'complete'},interactionEvents:[],lingeringStatuses:[],classStateByPlayerId:{},
+    classAcquisitions:[],modifierInstances:[],seriesChoiceRequired:false,openingFlow:{id:'opening',gymKey,stage:'setup',modifiers:[]},
+    perkSystem:{assignments:[{id:'cc',playerId:'gold',perkId:'career-counselor',perkName:'Career Counselor',tier:'B',status:'active'}]}});
+  for(const p of s.players){p.trainerClass=p.id==='gold'?'Youngster':'';p.trainerClassInstanceId='old-'+p.id;}
+  game.openingFlowLedger={id:'opening',gymKey,profile:'forecasts',stage:'setup',history:[],receipts:[],cursor:0,order:s.players.map(p=>p.id),generation:{instances:[]}};
+  game.gymEventEngine={evaluations:[],procedures:[{id:'shuffle',eventId:'class-shuffle',series:s.series,gym:1,timing:'gym-opening',status:'scheduled'}]};
+  const start=require('../opening-flow-commands').execute(game,require('../room-authority').ownerId(game),
+    {command:'advance',gymKey,requestId:'shuffle',expectedVersion:game.version},{now:'now',random:()=>0.4});
+  assert.ok(start.ok,start.reason);
+  store.write(file,start.game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel()");
+  await waitUntil("document.querySelectorAll('#liveRefereePanel [data-career-index]').length===2");
+  const name=await evaluate("document.querySelectorAll('#liveRefereePanel [data-career-index]')[1].textContent.trim()");
+  await evaluate("document.querySelectorAll('#liveRefereePanel [data-career-index]')[1].click()");
+  await waitUntil("!!state.openingFlow?.identityEvent?.results");
+  assert.equal(store.read(file).state.players.find(p=>p.id==='gold').trainerClass,name);
+});
+
+for(const crisis of [false,true])test('Career Counselor on Victory Road keeps the draft private through '+(crisis?'Identity Crisis':'Class Shuffle'),async t=>{
+  const marker=crisis?'CAREER-CRISIS':'CAREER-ROAD',id=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const room=store.read(file),owner=require('../room-authority').ownerId(room);
+  const seed=require('./pandaemonium-test-fixture').fixture(crisis?'identity':'chaos',4,crisis?'identity-crisis':'class-shuffle');
+  seed.state.classStateByPlayerId={};
+  seed.state.players.forEach((p,i)=>Object.assign(p,{trainerClass:['Fisherman','Ranger','Breeder'][i],
+    trainerClassInstanceId:'old-'+p.id,balance:10000,badgePoints:0,pokemon:[],pokemonIds:[]}));
+  for(const p of seed.state.players)seed.state.classStateByPlayerId[p.id]={instanceId:p.trainerClassInstanceId,
+    className:p.trainerClass,obtainedSeries:'Kanto',obtainedGym:1,obtainedPhase:'start',obtainedAt:'then',lifetimeGyms:9,classAge:1};
+  seed.state.perkSystem={assignments:[{id:'cc',playerId:'a',perkId:'career-counselor',perkName:'Career Counselor',tier:'B',status:'active'}]};
+  const claim=require('../victory-road-rewards').execute(seed,'a',{command:'claim',playerId:'a',choices:[],requestId:'claim',
+    rollId:seed.victoryRoad.rolls[0].id,expectedVersion:seed.version},'now');
+  assert.ok(claim.ok,claim.reason);
+  const waiting=require('./referee-response-fixture').passAll(claim.game),event=waiting.state.interactionEvents.find(e=>e.status==='open');
+  t.mock.method(require('node:crypto'),'randomInt',()=>0);
+  const result=require('../referee-resolution-command').apply(waiting,{activityId:event.id,promptId:'event:'+event.id,playerId:'a',
+    expectedVersion:waiting.version,requestId:'deal'},'now');
+  assert.ok(result.ok,result.error);
+  const game={...room,...result.game,id:room.id,members:room.members,version:room.version+1};
+  game.state={...room.state,...game.state,activePlayerId:'a',testingTools:{freeMode:true,controlledPlayerId:'a'}};
+  game.state.players[0].siteUserId=owner;
+  store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:false})');
+  await evaluate('state.liveRefereeCollapsed=false;liveRefereeSetScreen("play");renderLiveRefereePanel()');
+  await waitUntil("document.querySelectorAll('[data-chairs-confirm][data-career-index]').length===2");
+  assert.equal(await evaluate("backendFetch('/api/games/'+backendSync.gameId+'/state').then(r=>r.json()).then(g=>JSON.stringify(g).includes('careerShuffle'))"),false);
+  if(crisis)assert.match(await evaluate("document.getElementById('liveRefereePanel').textContent"),/next two Gyms/);
+  const name=await evaluate("document.querySelectorAll('[data-chairs-confirm][data-career-index]')[1].textContent.trim()");
+  await evaluate("document.querySelectorAll('[data-chairs-confirm][data-career-index]')[1].click()");
+  await waitUntil("!!document.querySelector('[data-chairs-mode=keep]')");
+  assert.equal(store.read(file).state.players[0].trainerClass,'Fisherman');
+  await evaluate("document.querySelector('[data-chairs-mode=keep]').click()");
+  await waitUntil("state.interactionEvents.some(e=>e.sourceType==='victory-road-hostile'&&e.status==='resolved')");
+  const saved=store.read(file).state;
+  if(crisis){
+    assert.equal(saved.players[0].trainerClass,'Fisherman');
+    assert.equal(saved.victoryRoadIdentityCrisis[0].allocation.find(r=>r.playerId==='a').className,name);
+  }else assert.equal(saved.players[0].trainerClass,name);
+});
+
+test('Career Counselor resumes a Double Major Roulette spin in Live Referee',async t=>{
+  const marker='CAREER-ROULETTE',id=await prepareLocation(marker,'gamecorner');
+  await linkOwnerToGold(marker);
+  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await waitUntil('Boolean(modernActionSession("gamecorner", "gold")) && !actionServiceInProgress');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const game=store.read(file),s=game.state,now='2026-12-27T18:00:00Z';
+  const visit=s.actionServiceSessions.find(r=>r.locationId==='gamecorner'&&r.status==='active');
+  const action=require('../provisional-declaration-runtime').actionGymState(s);
+  visit.gym=3;action.gym=3;s.gym=3;s.actionPhaseState.selections={[s.series+'-G3']:action};
+  s.phaseState={[s.series+':G3']:{currentPhase:'action'}};
+  s.perkSystem={assignments:[{id:'cc',playerId:'gold',perkId:'career-counselor',perkName:'Career Counselor',tier:'B',status:'active'}]};
+  s.modifierInstances=[];
+  t.mock.method(require('../modifier-roulette-effects'),'preflight',()=>({ready:true,emptyGym:true,targets:[],
+    add:{eligible:[{modifierId:'double-major',weight:1,legalParameters:[{}]}]}}));
+  t.mock.method(require('../event-engine-commands'),'random',()=>0.45);
+  const spun=require('../game-corner-commands').execute(game,require('../room-authority').ownerId(game),
+    {command:'modifier-roulette-start',playerId:'gold',requestId:'spin',expectedVersion:game.version},now);
+  assert.ok(spun.ok,spun.error);
+  store.write(file,spun.game);
+  await evaluate('loadBackendState({renderAfter:false})');
+  await evaluate('state.liveRefereeCollapsed=false;liveRefereeSetScreen("play");renderLiveRefereePanel()');
+  await waitUntil("document.querySelectorAll('[data-temporary-career]').length===2");
+  const name=await evaluate("document.querySelectorAll('[data-temporary-career]')[1].textContent.trim()");
+  await evaluate("document.querySelectorAll('[data-temporary-career]')[1].click()");
+  await waitUntil("state.actionServiceSessions.some(s=>s.modifierRoulette?.status==='completed')");
+  assert.equal(store.read(file).state.doubleMajor.byPlayerId.gold.className,name);
+});
+
+test('Career Counselor keeps temporary Class offers private, reopens and restores them on reload',async()=>{
+  const marker='TEMPORARY-CAREER',id=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const game=store.read(file),s=game.state,gymKey=s.series+':G3';
+  const instances=['identity-crisis','double-major'].map(modifierId=>({modifierId,id:modifierId+'-source',gymKey,status:'active'}));
+  Object.assign(s,{gym:3,currentPhase:'start',phaseState:{[gymKey]:{currentPhase:'start',flowState:'preGym'}},
+    classWindow:{gymKey,status:'complete'},interactionEvents:[],lingeringStatuses:[],classStateByPlayerId:{},
+    classAcquisitions:[],modifierInstances:instances,seriesChoiceRequired:false,
+    perkSystem:{assignments:[{id:'cc',playerId:'gold',perkId:'career-counselor',perkName:'Career Counselor',tier:'B',status:'active'}]}});
+  for(const [i,p] of s.players.entries()){
+    p.trainerClass=['Sage','Fisherman','Ranger','Veteran','Professor','Breeder'][i]||'Youngster';
+    p.trainerClassInstanceId='old-'+p.id;
+    s.classStateByPlayerId[p.id]={instanceId:p.trainerClassInstanceId,className:p.trainerClass,
+      lifetimeGyms:9,classAge:1,obtainedGym:1,obtainedSeries:s.series,obtainedPhase:'start',obtainedAt:'then'};
+  }
+  game.classWindowLedger={...s.classWindow,entries:[],receipts:[]};
+  game.modifierEffectLedger={events:[],receipts:[],instances:instances.map(row=>({...row,identityCrisisSeed:'first',doubleMajorSeed:'second'}))};
+  store.write(file,game);
+  const load=async()=>{
+    await evaluate('loadBackendState({renderAfter:true})');
+    await evaluate('state.liveRefereeCollapsed=false;liveRefereeSetScreen("play");renderLiveRefereePanel()');
+    await waitUntil("document.querySelectorAll('[data-temporary-career]').length===2");
+  };
+  const names=()=>evaluate("Array.from(document.querySelectorAll('[data-temporary-career]'),b=>b.textContent.trim())");
+  await load();
+  const primary=await names();
+  assert.equal(new Set(primary).size,2);
+  await evaluate("document.querySelectorAll('[data-temporary-career]')[1].click()");
+  await waitUntil("!!document.querySelector('[data-temporary-career=reopen]')&&!gymOpeningBusy");
+  const secondary=(await names()).slice(1);
+  assert.equal(new Set(secondary).size,2);
+  assert.ok(!secondary.includes(primary[1]));
+  await evaluate("document.querySelector('[data-temporary-career=reopen]').click()");
+  await waitUntil("!document.querySelector('[data-temporary-career=reopen]')&&!gymOpeningBusy");
+  assert.deepEqual(await names(),primary);
+  await evaluate("document.querySelectorAll('[data-temporary-career]')[1].click()");
+  await waitUntil("!!document.querySelector('[data-temporary-career=reopen]')&&!gymOpeningBusy");
+  await evaluate("document.querySelectorAll('[data-temporary-career]')[2].click()");
+  await waitUntil("document.querySelectorAll('[data-temporary-career]').length===1&&!gymOpeningBusy");
+  await evaluate('loadBackendState({renderAfter:true})');
+  const saved=store.read(file);
+  assert.deepEqual(saved.modifierEffectLedger.instances.map(i=>i.careerSelections.gold.className),[primary[1],secondary[1]]);
+  assert.equal(await evaluate("backendFetch('/api/games/'+backendSync.gameId+'/state').then(r=>r.json()).then(g=>JSON.stringify(g.state).includes('careerSelections'))"),false);
+  assert.equal(saved.state.players.find(p=>p.id==='gold').trainerClassInstanceId,'old-gold');
+});
+
+test('Lucky Break · Old Friends compares one Battle Box choice, reloads and retrieves once',async()=>{
+  const marker='LEGACY-LUCKY',gameId=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),read=()=>JSON.parse(fs.readFileSync(file));
+  const game=read(),owner=game.state.players.find(p=>p.id==='gold');
+  owner.perks=['Old Friends','Lucky Break'];
+  owner.inventory=[{id:'paid',catalogId:'legacy-ticket',type:'TICKET',name:'Legacy Ticket'}];
+  for(const name of ['Abra','Ditto','Eevee','Pikachu','Geodude','Squirtle']){
+    game.state.pokemonRecords.push({id:'legacy-'+name,trainerId:'gold',name,status:'Active',rosterType:'Legacy',legacyPool:'battle-box'});
+  }
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate("loadBackendState()");
+  const click=async(command,index=0)=>{
+    const selector='[data-legacy-command="'+command+'"]';
+    await waitUntil('!!document.querySelector('+JSON.stringify(selector+':enabled')+')',7000);
+    await evaluate('document.querySelectorAll('+JSON.stringify(selector)+')['+index+'].click()');
+    await waitUntil('!legacyAccessBusy');
+  };
+  await evaluate("document.querySelector('.action-nav [data-legacy-open]').click()");
+  await click('start');await click('random');
+  const selection=()=>read().state.actionServiceSessions.find(v=>v.locationId==='legacy-access').selection;
+  const before=selection().offerIds;
+  assert.equal(before.length,5);
+  await click('lucky-break',3);
+  const compare=()=>evaluate("[...document.querySelectorAll('.legacy-lucky-card strong')].map(s=>s.textContent)");
+  const shown=await compare();
+  assert.equal(shown.length,2);
+  assert.equal('legacy-'+shown[0],before[3]);
+  assert.ok(!before.includes('legacy-'+shown[1]));
+  assert.equal(await evaluate("document.querySelectorAll('[data-legacy-command=choose]').length"),0);
+  await persistAndReload(gameId,marker);
+  assert.deepEqual(await compare(),shown);
+  await click('lucky-keep-reroll');
+  const winner='legacy-'+shown[1];
+  const after=before.slice();after[3]=winner;
+  assert.deepEqual(selection().offerIds,after);
+  assert.equal(await evaluate("document.querySelectorAll('[data-legacy-command=lucky-break]').length"),0);
+  await click('choose',3);
+  assert.equal(selection().pokemonId,winner);
+  assert.equal(selection().tickets.length,1);
+  assert.equal(read().state.pokemonRecords.find(p=>p.id===winner).rosterType,'Active');
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Legacy Access cycles with Routes and explains Franchise income only to its owner',async()=>{
+  const marker='LEGACY-DESTINATION';
+  await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  assert.deepEqual(await evaluate(`(()=>{
+    const pokemon=state.pokemonRecords.find(p=>p.trainerId==='gold');
+    const selection={pokemonId:pokemon.id,resolved:true};
+    return [
+      legacyVisitOutcome({...selection,kind:'transfer',perkId:'bill'}).includes(pokemon.name+' entered the Battle Box · Bill covered'),
+      legacyVisitOutcome({...selection,kind:'direct',tickets:[{},{}]}).includes(pokemon.name+' joined the Active Roster · 2 Tickets'),
+      legacyVisitOutcome({...selection,kind:'random',tickets:[{}]}).endsWith('1 Ticket')
+    ];
+  })()`),[true,true,true]);
+  await evaluate("v2SetSelectedActionDestination('department-store');render()");
+  const screen=async name=>{
+    if(!process.env.LEGACY_SCREEN)return;
+    const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(path.join(os.tmpdir(),'legacy-nav-'+name+'.png'),Buffer.from(shot.data,'base64'));
+  };
+  const before=await evaluate("actionUsedByPlayer('gold')");
+  await evaluate("document.querySelector('.action-nav [data-legacy-open]').click()");
+  await waitUntil("!!document.querySelector('[data-v2-action-destination-workspace=legacy-access] .legacy-access-panel')");
+  assert.equal(await evaluate("document.querySelector('.legacy-access-panel').innerText.includes('Franchise')"),false);
+  assert.equal(await evaluate(`(()=>{
+    const s=state.perkSystem.assignments;
+    const grant={id:'preview',playerId:'gold',perkId:'franchise-owner',status:'active',franchiseLocationId:'graveyard'};
+    s.push(grant);
+    try{
+      if(renderLegacyAccess().includes('legacy-scope-note'))return false;
+      grant.franchiseLocationId='routes';
+      return renderLegacyAccess().includes('Your Routes Franchise');
+    }finally{s.pop();}
+  })()`),true);
+  await screen('wide');
+  try{
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+    assert.ok(await evaluate(`(()=>{
+      const button=document.querySelector('[data-legacy-return]'),b=button.getBoundingClientRect();
+      const tile=button.closest('.v2-route-slot').getBoundingClientRect();
+      return b.left>=tile.left && b.right<=tile.right && b.bottom<=tile.bottom && b.width>=24;
+    })()`));
+    await screen('phone');
+  }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+  await evaluate("document.querySelector('[data-legacy-close]').click()");
+  assert.equal(await evaluate("document.querySelector('[data-v2-action-destination-workspace]').dataset.v2ActionDestinationWorkspace"),'department-store');
+  await evaluate("document.querySelector('[data-legacy-open]').click();document.querySelector('[data-legacy-return]').click()");
+  assert.equal(await evaluate("document.querySelector('[data-v2-action-destination-workspace]').dataset.v2ActionDestinationWorkspace"),'routes');
+  await evaluate("document.querySelector('[data-v2-route-enter]')?.click()");
+  assert.equal(await evaluate("document.querySelectorAll('[data-legacy-open]').length"),1);
+  assert.equal(await evaluate("document.querySelector('[data-v2-route-menu] [data-legacy-open]')"),null);
+  assert.equal(await evaluate("actionUsedByPlayer('gold')"),before);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('Franchise Owner saves a location from the picker without paying on the owner’s visit',async()=>{
+  const marker='FRANCHISE-CHOICE',gameId=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),store=require('../game-record-store').createStore();
+  const g=store.read(file),choices=require('../team-access-context').perkDefinitions.filter(d=>['franchise-owner','quest-log','flex-slot'].includes(d.id))
+    .map(d=>({perkId:d.id,perkName:d.name,tier:d.tier,description:d.description,isConsumable:d.isConsumable,uses:d.uses}));
+  g.state.perkSystem.pendingRolls.push({rollId:'franchise',playerId:'gold',createdAt:new Date().toISOString(),sagaPointThreshold:8,claimed:false,choices});
+  store.write(file,g);
+  await evaluate(`(async()=>{
+    await loadBackendState();renderPendingPerkRolls(activePlayer());
+    document.querySelector('[data-choose-perk-roll="franchise"][data-perk-id="franchise-owner"]').click();
+    const dialog=document.querySelector('[data-perk-destination=franchise-owner]'),select=dialog.querySelector('select');
+    select.value='routes';select.dispatchEvent(new Event('change'));
+    if(!dialog.querySelector('#franchiseRouteScope:not([hidden])')?.innerText.includes('Legacy Access'))throw Error('Missing Routes scope');
+    select.value='department-store';select.dispatchEvent(new Event('change'));
+    if(!dialog.querySelector('#franchiseRouteScope').hidden)throw Error('Unexpected Routes scope');
+    dialog.querySelector('[data-confirm]').click();
+  })()`);
+  await waitUntil("!perkCommandBusy && state.perkSystem.assignments.some(a=>a.franchiseLocationId==='department-store')");
+  await persistAndReload(gameId,marker);
+  await evaluate("v2SetSelectedActionDestination('department-store');render();document.querySelector('[data-action-preview=department-store]')?.click()");
+  await evaluate('document.querySelector("[data-department-start]").click()');
+  await waitUntil('Boolean(activeDepartmentStoreVisit("gold")) && !actionServiceInProgress');
+  const saved=store.read(file);
+  assert.ok(saved.state.perkSystem.assignments.some(a=>a.franchiseLocationId==='department-store'));
+  assert.equal(saved.state.moneyLedger.some(row=>row.sourceType==='franchise-owner'),false);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('Franchise Owner credits a rival once for a Department Store visit and reverses on host undo',async()=>{
+  const marker='FRANCHISE-STORE',gameId=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),store=require('../game-record-store').createStore();
+  const g=store.read(file),owner=g.state.players.find(p=>p.id!=='gold');
+  g.state.perkSystem.assignments.push({id:'franchise',playerId:owner.id,perkId:'franchise-owner',perkName:'Franchise Owner',
+    tier:'B',status:'active',franchiseLocationId:'department-store'});
+  store.write(file,g);
+  await evaluate("loadBackendState()");
+  await evaluate("v2SetSelectedActionDestination('department-store');render();document.querySelector('[data-action-preview=department-store]')?.click()");
+  await evaluate('document.querySelector("[data-department-start]").click()');
+  await waitUntil('Boolean(activeDepartmentStoreVisit("gold")) && !actionServiceInProgress');
+  await persistAndReload(gameId,marker);
+  const read=()=>store.read(file);
+  const balance=()=>read().state.players.find(p=>p.id===owner.id).balance;
+  assert.equal(balance(),owner.balance+500);
+  const d=read().undoFoundation.decisions.findLast(d=>d.type==='undoDepartmentVisit');
+  assert.equal(d.franchisePayments.length,1);
+  await evaluate("sendUndoCommand('undo',"+JSON.stringify(d.id)+")");
+  assert.equal(balance(),owner.balance);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('VIP Card commits a permanent facility from the picker and starts an upgraded visit after reload',async()=>{
+  const marker='VIP-CARD',gameId=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),store=require('../game-record-store').createStore();
+  const g=store.read(file),choices=require('../team-access-context').perkDefinitions.filter(d=>['vip-card','quest-log','flex-slot'].includes(d.id))
+    .map(d=>({perkId:d.id,perkName:d.name,tier:d.tier,description:d.description,isConsumable:d.isConsumable,uses:d.uses}));
+  g.state.perkSystem.pendingRolls.push({rollId:'vip',playerId:'gold',createdAt:new Date().toISOString(),sagaPointThreshold:8,claimed:false,choices});
+  store.write(file,g);
+  await evaluate(`(async()=>{
+    await loadBackendState();renderPendingPerkRolls(activePlayer());
+    document.querySelector('[data-choose-perk-roll="vip"][data-perk-id="vip-card"]').click();
+  })()`);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-perk-destination=vip-card] option')].map(o=>o.value)`),
+    ['','ranger-base','battle-tent','pokemon-center','graveyard','department-store']);
+  await evaluate(`(()=>{
+    const dialog=document.querySelector('[data-perk-destination=vip-card]'),select=dialog.querySelector('select');
+    select.value='department-store';select.dispatchEvent(new Event('change'));
+    dialog.querySelector('[data-confirm]').click();
+  })()`);
+  await waitUntil("!perkCommandBusy && state.perkSystem.assignments.some(a=>a.vipFacilityId==='department-store')");
+  await persistAndReload(gameId,marker);
+  await evaluate("v2SetSelectedActionDestination('department-store');render();document.querySelector('[data-action-preview=department-store]')?.click()");
+  await evaluate('document.querySelector("[data-department-start]").click()');
+  await waitUntil('Boolean(activeDepartmentStoreVisit("gold")) && !actionServiceInProgress');
+  const visit=store.read(file).state.departmentStoreVisits.at(-1);
+  assert.equal(visit.departmentVip,true);
+  assert.equal(visit.clearanceProducts.length,5);
+  assert.equal(visit.cityGrantId,undefined);
+  assert.deepEqual(runtimeErrors,[]);
+});
+for(const [reward,sample,size,picks] of [['token-draft',.6,6,3],['token-vault',.7,8,4],['candy-jar',0,10,0],['draft-pick',.2,5,1]]){
+  const species=reward==='draft-pick';
+  test('Lucky Break · '+(species?'single slot ':'whole batch ')+reward+' comparison, reload and exact grant',async()=>{
+    const marker='LUCKY-'+reward.toUpperCase(),gameId=await prepareLocation(marker,'routes');
+    await linkOwnerToGold(marker);
+    await flushAndQuietCurrentPage();
+    const file=path.join(server.dataDir,'games',gameId+'.json'),store=require('../game-record-store').createStore();
+    const g=store.read(file),s=g.state,playerId='gold';
+    s.perkSystem.assignments.push({id:'luck',perkId:'lucky-break',playerId,status:'active'});
+    s.currentPhase='battle-results';s.phaseState[s.series+':G'+s.gym]={currentPhase:'battle-results',flowState:'victoryRoad'};
+    s.interactionEvents=[];s.lingeringStatuses=[];s.modifierInstances=[];
+    s.gymResults=[{id:'batch-gym',key:s.series+':G'+s.gym,finalizedAt:'now',
+      placements:[playerId,...s.players.filter(p=>p.id!==playerId).map(p=>p.id)].map((id,i)=>({playerId:id,rank:i+1}))}];
+    const values=[species ? .2 : picks ? .45 : 0,.99];
+    const started=require('../victory-road-ledger').start(g,{playerId,expectedVersion:g.version,requestId:'batch-start'},{now:'now',random:()=>values.shift()});
+    assert.ok(started.ok,started.reason);
+    g.victoryRoad=started.ledger;
+    const original=g.victoryRoad.rolls[0];
+    original.gateAcceptedAt='now';
+    if(picks&&!species){
+      const wheel=require('../victory-road-token-wheel');
+      original.tokenWheel=wheel.create(1,()=>sample);
+      g.victoryRoad.rolls=[wheel.landing(original,'slot-6')];
+    }else Object.assign(original,{stage:'reward-pending',sliceId:reward});
+    assert.equal(g.victoryRoad.rolls[0].sliceId,reward);
+    g.victoryRoad.events.push({type:'victory-road-slice-selected',rollId:original.id,playerId,sliceId:reward});
+    g.version++;store.write(file,g);
+    await evaluate('loadBackendState({renderAfter:false})');
+    const open=()=>evaluate("state.activePage='victoryRoad';render();document.querySelector('[data-vr-saved]').click()");
+    const read=()=>store.read(file).victoryRoad.rolls[0];
+    const press=async(name,index=0)=>{
+      const selector='[data-vr-command="'+name+'"]';
+      await waitUntil(`!!document.querySelectorAll('${selector}')[${index}]`,7000);
+      await evaluate(`document.querySelectorAll('${selector}')[${index}].click()`);
+    };
+    await open();await press('accept-spin');await press(species?'draw-pokemon':picks?'draw-token-draft':'draw-candies');
+    if(species){
+      await waitUntil("document.querySelectorAll('[data-vr-reroll-index]').length===5");
+      await evaluate("document.querySelectorAll('[data-vr-reroll-index]')[1].click()");
+    }
+    await press('use-batch-lucky');
+    const compare=async()=>{
+      await waitUntil("document.querySelectorAll('[data-batch-index]').length===2",8000);
+      assert.equal(await evaluate("!!document.querySelector('[data-vr-draft-choice],[data-vr-command=accept-spin],[data-vr-command=reroll-spin]')"),false);
+      return evaluate("[...document.querySelectorAll('.vr-batch-options > div')].map(e=>e.innerText)");
+    };
+    const labels=await compare();
+    assert.match(labels[0],/Original/);assert.match(labels[1],/Reroll/);
+    assert.equal(await evaluate("document.querySelector('.vr-batch-options').scrollWidth<=document.querySelector('.vr-batch-options').clientWidth"),true);
+    const saved=Object.entries(store.read(file).postRollReplay).find(([key])=>key.includes('lucky-batch')&&!key.endsWith('-samples'))[1];
+    if(species){
+      assert.equal(read().luckyBatch.slot,1);
+      assert.ok(labels[0].includes(saved[0].options[1].name));
+      assert.ok(labels[1].includes(saved[1].options[1].name));
+      assert.equal(saved[1].options.length,size);
+    }else assert.equal(saved[1].length,size);
+    await persistAndReload(gameId,marker);await open();
+    assert.deepEqual(await compare(),labels);
+    await press('choose-batch-lucky',1);
+    await waitUntil("!!document.querySelector('[data-vr-command=accept-spin]')");
+    assert.deepEqual(read()[species?'pokemonBatch':picks?'tokenDraft':'candyBatch'],saved[1]);
+    await press('undo-batch-lucky');
+    assert.deepEqual(await compare(),labels);
+    await press('choose-batch-lucky',1);
+    await press('accept-spin');
+    if(species){
+      await waitUntil("document.querySelectorAll('[data-vr-species]').length===5");
+      await evaluate("document.querySelectorAll('[data-vr-species]')[1].click()");
+    }else if(picks){
+      await waitUntil(`document.querySelectorAll('[data-vr-draft-choice]:enabled').length===${size}`);
+      assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-vr-draft-choice]')].map(e=>e.value)"),saved[1]);
+      await evaluate(`[...document.querySelectorAll('[data-vr-draft-choice]')].slice(0,${picks}).forEach(e=>e.click())`);
+    }
+    await press('claim');
+    await waitUntil("!!document.querySelector('[data-vr-command=undo-reward]')");
+    const grant=store.read(file).victoryRoad.grants[0];
+    if(species)assert.equal(store.read(file).state.pokemonRecords.at(-1).name,saved[1].options[1].name);
+    else assert.deepEqual(grant.items.map(item=>item.tokenDefinitionId||item.catalogId),saved[1].slice(0,picks||size));
+    await press('undo-reward');
+    await waitUntil("!!document.querySelector('[data-vr-command=claim]')");
+    assert.equal(store.read(file).state.luckyBreakWheelUses.length,1);
+    assert.deepEqual(runtimeErrors,[]);
+  });
+}
+for(const lucky of [false,true])test((lucky?'Lucky Break · ':'')+'Road Scholar claims a Gate and keeps both Token spaces unchanged until selection and acceptance',async()=>{
+  const marker=lucky?'ROAD-SCHOLAR-LUCKY':'ROAD-SCHOLAR',gameId=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),store=require('../game-record-store').createStore();
+  let g=store.read(file);
+  const playerId='gold',choices=require('../team-access-context').perkDefinitions.filter(d=>['road-scholar','quest-log','flex-slot'].includes(d.id))
+    .map(d=>({perkId:d.id,perkName:d.name,tier:d.tier,description:d.description,isConsumable:d.isConsumable,uses:d.uses}));
+  g.state.perkSystem.pendingRolls.push({rollId:'scholar',playerId,createdAt:new Date().toISOString(),sagaPointThreshold:8,claimed:false,choices});
+  store.write(file,g);
+  await evaluate(`(async()=>{
+    await loadBackendState();renderPendingPerkRolls(activePlayer());
+    document.querySelector('[data-choose-perk-roll="scholar"][data-perk-id="road-scholar"]').click();
+    const select=document.querySelector('[data-perk-destination=road-scholar] select');
+    select.value='token';select.dispatchEvent(new Event('change'));
+    document.querySelector('[data-perk-destination=road-scholar] [data-confirm]').click();
+  })()`);
+  await waitUntil("!perkCommandBusy && state.perkSystem.assignments.some(a=>a.roadScholarGateId==='token')");
+  await flushAndQuietCurrentPage();
+  g=store.read(file);
+  const s=g.state;
+  if(lucky)s.perkSystem.assignments.push({id:'luck',perkId:'lucky-break',playerId,status:'active'});
+  s.currentPhase='battle-results';s.phaseState[s.series+':G'+s.gym]={currentPhase:'battle-results',flowState:'victoryRoad'};
+  s.interactionEvents=[];s.lingeringStatuses=[];s.modifierInstances=[];
+  s.gymResults=[{id:'scholar-gym',key:s.series+':G'+s.gym,finalizedAt:'now',
+    placements:[playerId,...s.players.filter(p=>p.id!==playerId).map(p=>p.id)].map((id,i)=>({playerId:id,rank:i+1}))}];
+  const values=[.45,.99];
+  const started=require('../victory-road-ledger').start(g,{playerId,expectedVersion:g.version,requestId:'scholar-start'},{now:'now',random:()=>values.shift()});
+  assert.ok(started.ok,started.reason);g.victoryRoad=started.ledger;
+  assert.equal(started.roll.gateId,'token');g.version++;store.write(file,g);
+  await evaluate('loadBackendState({renderAfter:false})');
+  const open=()=>evaluate(`state.activePage='victoryRoad';render();document.querySelector('[data-vr-saved]').click()`);
+  const press=async name=>{
+    const selector='[data-vr-command="'+name+'"]';
+    await waitUntil(`!!document.querySelector('${selector}')`,10000);
+    await evaluate(`document.querySelector('${selector}').click()`);
+  };
+  await open();await press('accept-spin');await press('prepare-token-wheel');
+  await waitUntil("!!document.querySelector('[data-vr-command=draw-reward]')");
+  const read=()=>store.read(file).victoryRoad.rolls[0];
+  const before=read().tokenWheel;
+  await press('draw-reward');
+  await waitUntil("document.querySelectorAll('[data-vr-command=choose-road-scholar]').length===2",10000);
+  let offered=read().roadScholar.options;
+  if(lucky){
+    const chooseLucky="[data-vr-command=choose-scholar-lucky]";
+    await evaluate("document.querySelectorAll('[data-vr-command=use-scholar-lucky]')[1].click()");
+    const comparing=async()=>{
+      await waitUntil(`document.querySelectorAll('${chooseLucky}').length===2`);
+      assert.equal(await evaluate("!!document.querySelector('[data-vr-command=choose-road-scholar]')"),false);
+      assert.deepEqual(read().tokenWheel,before);
+    };
+    await comparing();
+    const saved=read().roadScholar.luckyBreak;
+    // Another client changed the game after the options were displayed.
+    const newer=store.read(file);
+    newer.version++;
+    store.write(file,newer);
+    await evaluate(`backendSync.version++;
+      window.staleScholarMessage=document.querySelector('[data-vr-command=choose-scholar-lucky]').closest('[data-vr-roll]').querySelector('[data-vr-message]');
+      true`);
+    await press('choose-scholar-lucky');
+    await waitUntil("window.staleScholarMessage.textContent.includes('Refresh this spin')",5000);
+    assert.deepEqual(read().roadScholar.luckyBreak,saved);
+    assert.equal(saved.index,1);
+    await persistAndReload(gameId,marker);await open();
+    await comparing();
+    assert.deepEqual(read().roadScholar.luckyBreak,saved);
+    await press('undo-scholar-lucky');
+    await waitUntil("!!document.querySelector('[data-vr-command=use-scholar-lucky]')");
+    await evaluate("document.querySelectorAll('[data-vr-command=use-scholar-lucky]')[1].click()");
+    await comparing();
+    assert.deepEqual(read().roadScholar.luckyBreak,saved);
+    await evaluate("document.querySelectorAll('[data-vr-command=choose-scholar-lucky]')[1].click()");
+    await waitUntil("document.querySelectorAll('[data-vr-command=choose-road-scholar]').length===2");
+    assert.equal(await evaluate("!!document.querySelector('[data-vr-command=use-scholar-lucky]')"),false);
+    offered=[offered[0],saved.reroll];
+    assert.deepEqual(read().roadScholar.options,offered);
+  }
+  assert.deepEqual(read().tokenWheel,before);assert.equal(read().sliceId,undefined);
+  await persistAndReload(gameId,marker);await open();
+  await waitUntil("document.querySelectorAll('[data-vr-command=choose-road-scholar]').length===2",10000);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-vr-command=choose-road-scholar]')].map(e=>e.textContent.trim())"),offered.map(o=>o.name));
+  await evaluate(`document.querySelector('[data-scholar-index="1"]').click()`);
+  await waitUntil("!!document.querySelector('[data-vr-command=accept-spin][data-spin-stage=slice]')");
+  assert.equal(read().tokenWheel.landing.id,offered[1].id);assert.deepEqual(read().tokenWheel.slots,before.slots);
+  await press('accept-spin');
+  await waitUntil("document.querySelector('[data-vr-spins]').textContent.includes('accepted') || !document.querySelector('[data-vr-command=accept-spin]')");
+  const result=read();
+  assert.equal(result.tokenWheel.status,'accepted');
+  assert.deepEqual(result.tokenWheel.slots.filter(p=>p.id!==offered[1].id),before.slots.filter(p=>p.id!==offered[1].id));
+  assert.deepEqual(runtimeErrors,[]);
+});
+for(const dual of [false,true])test('Equipment Manager shares both Items across '+(dual?'two Adaptive sets':'a single set'),async()=>{
+  const marker=dual?'EQUIPMENT-DUAL':'EQUIPMENT';
+  const {file,s}=await prepareConnectedSlotEditor(marker,['Showboat','Equipment Manager'],['Gible'],[{},{},{},
+    {pokemonRecordId:'Gible',moves:['Tackle'],nature:'Adamant',ability:'Sand Veil',item:'Leftovers',itemInventoryItemId:'left'}]);
+  await evaluate(`(()=>{
+    state.activePage='battlePhase';render();
+    const panel=document.querySelector('[data-loadout-source="equipmentManager"]');
+    panel.querySelector('[data-equipment-alternate]').value='scarf';
+    panel.querySelector('[data-adaptive-configure]').click();
+  })()`);
+  await waitUntil("activeTeamBuildDraftForPlayer('gold').equipmentManager?.item==='Choice Scarf' && !backendSync.stateSaveInFlight");
+  await evaluate("setSelectedTeamBuildSlotIndex(3,'gold');renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-slot-perk=showboat]').click()");
+  await waitUntil("!perkCommandBusy && SagaShowboat.current(state,'gold')?.revealedItems?.length===2");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const reveal=await evaluate(`(()=>{renderBattlePhase();return [document.querySelector('#showboatReveals').textContent,!!document.querySelector('[data-equipment-alternate]')];})()`);
+  assert.match(reveal[0],/Leftovers.*Choice Scarf/);assert.equal(reveal[1],false);
+  if(dual)assert.match(reveal[0],/Careful/);
+  assert.equal(await evaluate("submitAndLockTeambuilderTeam('gold')"),true);
+  assert.equal(await evaluate('revealTeamPreview()'),true);
+  await seedLoadoutBattle(file);
+  await evaluate(`(()=>{
+    const set=document.querySelector('[data-paired-set="adaptive"]');
+    if(set)set.value='1';
+    document.querySelector('[data-paired-set="item"]').value='1';
+    document.querySelector('[data-adaptive-select="paired"]').click();
+  })()`);
+  await waitUntil('!!document.querySelector("[data-adaptive-export]")');
+  const exported=await evaluate('document.querySelector("[data-adaptive-export]").value');
+  assert.match(exported,/Gible @ Choice Scarf/);
+  assert.match(exported,dual?/Sand Attack/:/Tackle/);
+  const team=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold;
+  assert.equal(team.lockedSlots[3].setSnapshot.item,'Leftovers');
+  assert.equal(team.adaptiveSelections['adaptive-battle'].itemIndex,1);
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  assert.equal(await evaluate("currentPhaseTeams().gold.adaptiveSelections['adaptive-battle'].itemIndex"),1);
+  assert.deepEqual(runtimeErrors,[]);
+});
+for(const marker of ['SHOWBOAT-DUAL','SHOWBOAT-FLEX','SHOWBOAT-PAIRED'])test('connected Showboat locks both sets with '+marker,async()=>{
+  const flex=marker!=='SHOWBOAT-DUAL',paired=marker==='SHOWBOAT-PAIRED',index=flex?4:0;
+  const slots=[{pokemonRecordId:'Gible',moves:['Tackle'],nature:'Adamant',ability:'Sand Veil'},
+    {pokemonRecordId:'Pichu',nature:'Jolly',moves:['Thunder Shock'],ability:'Static'}];
+  if(flex){slots[4]=slots[0];slots[0]={};slots[2]={};slots[3]={};}
+  const {file,s}=await prepareConnectedSlotEditor(marker,flex?['Showboat','Flex Slot']:['Showboat'],['Gible','Pichu'],slots);
+  const source=flex?'flexSlot':'adaptiveLoadout';
+  await evaluate(`(()=>{
+    state.activePage='battlePhase';render();
+    const panel=document.querySelector('[data-loadout-source="${source}"]');
+    panel.querySelector('[data-adaptive-pokemon]').value='Gible';
+    panel.querySelector('[data-adaptive-build]').value='draft-two';
+    panel.querySelector('[data-adaptive-configure]').click();
+  })()`);
+  await waitUntil(`activeTeamBuildDraftForPlayer("gold").${source}?.alternateBuildId==='draft-two' && !backendSync.stateSaveInFlight`);
+  await evaluate(`setSelectedTeamBuildSlotIndex(${index},'gold');renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-slot-perk=showboat]').click()`);
+  await waitUntil("!perkCommandBusy && SagaShowboat.current(state,'gold')?.alternateRevealed?.nature==='Careful'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const view=await evaluate(`(()=>{renderBattlePhase();renderTeambuilder(activePlayer());
+    return [document.getElementById('showboatReveals').textContent,!!document.querySelector('[data-adaptive-clear]'),updateTeamBuildSlot(${index},{nature:'Bold'},'gold')===null];})()`);
+  assert.match(view[0],/Set 1[\s\S]*Adamant[\s\S]*Set 2[\s\S]*Careful/);
+  assert.doesNotMatch(view[0],/Jolly|Timid/);assert.deepEqual(view.slice(1),[paired,true]);
+  if(paired){
+    const visible=await evaluate(`(()=>{
+      state.activePage='battlePhase';render();
+      const card=document.querySelector('#showboatReveals details');
+      card.open=true;card.scrollIntoView({block:'center',behavior:'instant'});
+      const check=()=>[...card.querySelectorAll('strong')].every(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth);
+      const wide=check();card.style.width='310px';const narrow=check();card.style.width='';
+      return [wide,narrow,card.querySelectorAll('.showboat-sets section').length];
+    })()`);
+    assert.deepEqual(visible,[true,true,2]);
+    const screenshot=await cdp.send('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(path.join(os.tmpdir(),'rival-saga-showboat-sets.png'),Buffer.from(screenshot.data,'base64'));
+  }
+  await evaluate("submitAndLockTeambuilderTeam('gold')");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  const locked=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold.lockedSlots;
+  if(flex)assert.equal(locked[4].pokemonRecordId,'Gible');
+  const sets=locked.find(slot=>slot.pokemonRecordId==='Gible').adaptiveSets;
+  assert.deepEqual(sets.map(set=>set.nature),['Adamant','Careful']);
+  assert.ok(sets.every(set=>set.level===locked.find(slot=>slot.pokemonRecordId==='Pichu').setSnapshot.level+2));
+  assert.equal(await evaluate('revealTeamPreview()'),true);
+  await seedLoadoutBattle(file);
+  if(paired){
+    await evaluate(`(()=>{
+      document.querySelector('[data-paired-set="adaptive"]').value='0';
+      document.querySelector('[data-paired-set="flex"]').value='1';
+      document.querySelector('[data-adaptive-select="paired"]').click();
+    })()`);
+  }else await evaluate(`document.querySelector('[data-adaptive-select="1"]').click()`);
+  await waitUntil('!!document.querySelector("[data-adaptive-export]")');
+  const exported=await evaluate('document.querySelector("[data-adaptive-export]").value');
+  assert.match(exported,/Sand Attack/);
+  if(paired){assert.match(exported,/Jolly/);assert.doesNotMatch(exported,/Timid/);}
+  const choice=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold.adaptiveSelections['adaptive-battle'];
+  assert.equal(choice.setIndex,paired?0:1);
+  if(paired)assert.equal(choice.flexSetIndex,1);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('connected Showboat reveals only the selected set and preserves it through Team Lock and reload',async()=>{
+  const marker='CONNECTED-SHOWBOAT';
+  const {s,file}=await prepareConnectedSlotEditor(marker,['Showboat'],['Gible','Pichu'],[
+    {pokemonRecordId:'Gible',moves:['Tackle'],nature:'Adamant',ability:'Sand Veil',evs:{atk:8},ivs:{spe:0}},
+    {pokemonRecordId:'Pichu',nature:'Jolly',moves:['Thunder Shock'],ability:'Static'}]);
+  await evaluate("setSelectedTeamBuildSlotIndex(0,'gold');renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-slot-perk=showboat]').click()");
+  await waitUntil("!perkCommandBusy && SagaShowboat.current(state,'gold')?.revealed.nature==='Adamant'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const info=await evaluate(`(()=>{renderBattlePhase();renderTeambuilder(activePlayer());
+    const failed=updateTeamBuildSlot(0,{nature:'Bold'},'gold');
+    return [document.getElementById('showboatReveals').textContent,failed===null,!!updateTeamBuildSlot(1,{nature:'Hardy'},'gold')];})()`);
+  assert.match(info[0],/Adamant/);assert.doesNotMatch(info[0],/Jolly/);assert.deepEqual(info.slice(1),[true,true]);
+  await evaluate("submitAndLockTeambuilderTeam('gold')");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  const slots=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold.lockedSlots;
+  assert.equal(slots[0].setSnapshot.nature,'Adamant');assert.equal(slots[0].setSnapshot.level,slots[1].setSnapshot.level+2);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('connected Limit Testing confirms the over-cap battle form in Slot 2, then locks and reloads it',async()=>{
+  const {file,s}=await prepareConnectedSlotEditor('CONNECTED-LIMIT-TESTING',['Limit Testing'],['Pichu'],
+    [{},{pokemonRecordId:'Pichu',selectedBattleSpecies:'Pikachu',assignedBadgePoints:2,ability:'Static',moves:['Thunder Shock']}]);
+  const label=await evaluate(`(()=>{
+    setSelectedTeamBuildSlotIndex(1,'gold');renderTeambuilder(activePlayer());
+    const button=els.teambuilderSlots.querySelector('[data-slot-perk="limit-testing"]');
+    const label=button.textContent;button.click();return label;
+  })()`);
+  assert.match(label,/Slot 2 empty for the next 2 Gyms/);
+  await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.choice(state,'gold','limit-testing')?.species==='Pikachu'");
+  await evaluate("renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-teambuilder-lock-team]').click()");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  await persistAndReload(await evaluate('backendSync.gameId'),'CONNECTED-LIMIT-TESTING');
+  assert.equal(await evaluate("SagaBattlePerkChoices.choice(state,'gold','limit-testing').fielded"),true);
+  const team=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold;
+  assert.deepEqual(team.lockedSlots.slice(0,2).map(x=>[x.pokemonRecordId,x.selectedBattleSpecies,x.assignedBadgePoints]),[['','',0],['Pichu','Pikachu',0]]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Rocket Supply winner receives one temporary Steal on payout, reloads and corrects',async()=>{
+  const marker='GRUNT-WINNER',{file}=await prepareConnectedSlotEditor(marker,[],[],[]);
+  const game=JSON.parse(fs.readFileSync(file)),s=game.state,key=s.series+':G1';
+  s.players=s.players.filter(p=>['gold','red'].includes(p.id));
+  Object.assign(s.players.find(p=>p.id==='gold'),{trainerClass:'Rocket Grunt',trainerClassInstanceId:'winner'});
+  (s.classStateByPlayerId||={}).gold={className:'Rocket Grunt',instanceId:'winner'};
+  s.gymResults=[];s.currentPhase='battle-results';s.phaseState[key]={currentPhase:'battle-results',flowState:'gymPayout'};
+  s.battleRecords=[{id:'won',series:s.series,gym:1,player1Id:'gold',player2Id:'red',winnerId:'gold',player1Differential:2,player2Differential:-2}];
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate('loadBackendState()');
+  await evaluate('sendGymPaymentCommand()');
+  const supply="state.players.find(p=>p.id==='gold').inventory.filter(i=>i.classLease?.instanceId==='winner').map(i=>i.id)";
+  const earned=await evaluate(supply);
+  assert.equal(earned.length,1);
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  assert.deepEqual(await evaluate(supply),earned);
+  const saved=require('../game-record-store').createStore().read(file);
+  await evaluate('sendGymPaymentCommand({command:"undo",paymentId:'+JSON.stringify(saved.gymPayments.payments.at(-1).id)+'})');
+  assert.deepEqual(await evaluate(supply),[]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Team Rocket Gym winner declares Steal from the payout UI and resolves the ordinary response window after reload',async()=>{
+  const marker='ROCKET-GYM-WINNER',{file}=await prepareConnectedSlotEditor(marker,['Team Rocket'],[],[]);
+  const game=JSON.parse(fs.readFileSync(file)),s=game.state,key=s.series+':G1';
+  s.players=s.players.filter(p=>['gold','red'].includes(p.id));s.testingTools={freeMode:true};
+  s.gymResults=[];s.currentPhase='battle-results';s.phaseState[key]={currentPhase:'battle-results',flowState:'gymPayout'};
+  s.pokemonRecords=[{id:'rival-abra',trainerId:'red',name:'Abra',level:12,status:'Active',rosterType:'Active'}];
+  require('../team-rule-context').syncOwnershipLists(s);
+  s.battleRecords=[{id:'won',series:s.series,gym:1,player1Id:'gold',player2Id:'red',winnerId:'gold',player1Differential:2,player2Differential:-2}];
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate('loadBackendState()');await evaluate('sendGymPaymentCommand()');
+  assert.ok(await evaluate("state.gymResults.some(r=>r.finalizedAt && r.placements[0].playerId==='gold')"));
+  assert.deepEqual(await evaluate(`(()=>{renderPerkRollStatus(activePlayer());const target=els.infoPerkStatus.querySelector('[data-rocket-target]');
+    const values=Array.from(target.options,o=>o.value);target.value='rival-abra';target.onchange();els.infoPerkStatus.querySelector('[data-rocket-declare]').click();return values;})()`),['','rival-abra']);
+  await waitUntil("!perkCommandBusy && state.interactionEvents.some(e=>e.payload?.perkId==='team-rocket')");
+  const gameId=await evaluate('backendSync.gameId');await persistAndReload(gameId,marker);
+  assert.equal(await evaluate("state.pokemonRecords.find(p=>p.id==='rival-abra').trainerId"),'red');
+  await evaluate(`(async()=>{const current=()=>state.interactionEvents.find(e=>e.payload?.perkId==='team-rocket');
+    for(let i=0;i<2;i++){const event=current(),priority=ensureInteractionPromptPriority(event,currentInteractionPromptStep(event));
+      if(!priority.complete)await runServerRefereeControl('pass',event,priority.currentPriorityPlayerId);}
+    await runServerRefereeControl('resolve',current(),'gold');
+  })()`);
+  await persistAndReload(gameId,marker);
+  assert.deepEqual(await evaluate(`(()=>{renderPerkRollStatus(activePlayer());return [state.pokemonRecords.find(p=>p.id==='rival-abra').trainerId,
+    !!els.infoPerkStatus.querySelector('[data-rocket-declare]'),(state.tokenConsumptions||[]).length];})()`),['gold',false,0]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Dark Sage locks every call before Lucky Break and scores once after reload',async()=>{
+  const marker='CONNECTED-DARK-SAGE';
+  const {file}=await prepareConnectedSlotEditor(marker,['Dark Sage','Lucky Break'],[],[]);
+  const read=()=>JSON.parse(fs.readFileSync(file)),game=read(),s=game.state;
+  const owner=s.players.find(p=>p.id==='gold'),rivals=s.players.filter(p=>p.id!==owner.id).slice(0,2);
+  owner.balance=500;s.players=[owner,...rivals];
+  for(const p of rivals){
+    Object.assign(p,{trainerClass:'Rich Kid',trainerClassInstanceId:'rich-'+p.id,balance:5000,perks:[],
+      inventory:[{id:'one-'+p.id,name:'Berry Juice',type:'ITEM',tier:'Level 1'},{id:'two-'+p.id,name:'Splash',type:'TM',tier:'Level 2'}]});
+    (s.classStateByPlayerId||={})[p.id]={className:'Rich Kid',instanceId:p.trainerClassInstanceId,lifetimeGyms:9,obtainedSeries:s.series,obtainedGym:1};
+  }
+  s.currentPhase='start';s.phaseState[s.series+':G1']={currentPhase:'start',flowState:'preGym'};s.testingTools={freeMode:false};
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate('loadBackendState()');
+  await evaluate("performPhaseAdvance({phase:'start',flowOnly:true,flowState:LIVE_REFEREE_FLOW_STATES.GYM_START})");
+  await evaluate("if(state.openingFlow?.stage!=='gym-start')sendGymOpeningCommand('advance',{})");
+  const open=()=>evaluate("if(state.liveRefereeCollapsed)document.getElementById('liveRefereeLauncher').click();liveRefereeSetScreen('play');renderLiveRefereePanel()");
+  const step=stage=>waitUntil("!perkCommandBusy&&!!document.querySelector('[data-sage-step="+stage+"]')",6000);
+  const click=action=>evaluate("document.querySelector('[data-sage-action="+action+"]').click()");
+  const select=()=>evaluate("document.querySelectorAll('[data-sage-target]').forEach(el=>{el.selectedIndex=1;el.dispatchEvent(new Event('change',{bubbles:true}));})");
+  await open();await step('call');
+  assert.ok(await evaluate("document.querySelector('[data-sage-action=call]').disabled"));
+  await select();await click('call');await step('review');
+  const original=await evaluate("currentDarkSage().coins");
+  assert.equal(original.length,2);
+  await click('compare');await step('compare');
+  const reroll=await evaluate("currentDarkSage().comparison");
+  assert.equal(read().state.players[0].balance,500);
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);await open();await step('compare');
+  assert.deepEqual(await evaluate("currentDarkSage().comparison"),reroll);
+  await evaluate("document.querySelector('[data-sage-action=keep][data-value=reroll]').click()");
+  await step('review');
+  original[0].face=reroll.face;
+  assert.deepEqual(await evaluate("currentDarkSage().coins"),original);
+  assert.equal(await evaluate("document.querySelectorAll('[data-sage-action=compare]').length"),0);
+  const correct=original.filter(c=>c.call===c.face).length;
+  await click('score');await step(correct?'select':'summary');
+  if(correct){await select();await click('select');await step('summary');}
+  const after=read();
+  assert.equal(after.state.players[0].balance,500-(2-correct)*1000);
+  assert.equal(after.state.players.slice(1).flatMap(p=>p.inventory).length,4-correct);
+  assert.equal(after.state.luckyBreakWheelUses.length,1);
+  await click('finish');await waitUntil("!perkCommandBusy&&!currentDarkSage()",7000);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+for(const gym of [1,8])test('connected Meta Maker owner confirms rival species at Gym Start and reloads the scheduled restrictions, Gym '+gym,async()=>{
+  const marker='CONNECTED-META-MAKER-'+gym;
+  const {file}=await prepareConnectedSlotEditor(marker,['Meta Maker'],[],[]);
+  const game=JSON.parse(fs.readFileSync(file)),s=game.state,key=s.series+':G'+gym,rivals=s.players.filter(p=>p.id!=='gold');
+  s.gym=gym;
+  if(gym>1)s.gymResults=[{series:s.series,gym:gym-1,finalizedAt:'2026-12-27T12:00:00Z',
+    placements:s.players.map((p,i)=>({playerId:p.id,rank:i+1}))}];
+  for(const p of rivals.slice(0,2)){
+    Object.assign(p,{trainerClass:'Rich Kid',trainerClassInstanceId:'meta-rich-'+p.id,balance:5000});
+    (s.classStateByPlayerId||={})[p.id]={className:'Rich Kid',instanceId:p.trainerClassInstanceId,lifetimeGyms:9,obtainedSeries:s.series,obtainedGym:1};
+  }
+  s.currentPhase='start';s.phaseState[key]={currentPhase:'start',flowState:'preGym'};s.testingTools={freeMode:false};
+  s.pokemonRecords=['Pikachu','Gengar'].map((name,i)=>({id:name,name,currentSpecies:name,trainerId:rivals[i].id,rosterType:'Active',status:'Active'}));
+  // A second owner keeps the correction window open. The host otherwise
+  // advances automatically when the last owner confirms.
+  s.players=[s.players.find(p=>p.id==='gold'),...rivals];
+  rivals[1].perks=['Meta Maker'];
+  s.pokemonRecords.push({id:'Abra',name:'Abra',currentSpecies:'Abra',trainerId:'gold',rosterType:'Active',status:'Active'});
+  require('../team-rule-context').syncOwnershipLists(s);fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate("loadBackendState()");
+  await evaluate("performPhaseAdvance({phase:'start',flowOnly:true,flowState:LIVE_REFEREE_FLOW_STATES.GYM_START})");
+  await evaluate("if(!state.openingFlow?.metaMakerPlayerId)sendGymOpeningCommand('advance',{})");
+  assert.equal(await evaluate("state.openingFlow?.metaMakerPlayerId"),'gold');
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  await evaluate("if(state.liveRefereeCollapsed)document.getElementById('liveRefereeLauncher').click();liveRefereeSetScreen('play');renderLiveRefereePanel()");
+  const screen=await evaluate("({form:!!document.querySelector('[data-meta-maker-form]'),text:els.liveRefereePanel?.innerText,screen:liveRefereeCurrentScreen(),owner:state.openingFlow?.metaMakerPlayerId,can:currentProfileCanControlPlayer(state.players.find(p=>p.id==='gold'))})");
+  assert.ok(screen.form,JSON.stringify(screen));
+  assert.match(screen.text,gym===8?/Gym 9 only/i:/next two Gyms/i);
+  assert.equal(await evaluate("document.getElementById('agendaTask').textContent"),'Meta Maker');
+  assert.deepEqual(await evaluate(`(()=>{
+    const form=document.querySelector('#liveRefereePanel [data-meta-maker-form]'),[a,b]=form.querySelectorAll('select');
+    const confirm=form.querySelector('button'),initial=confirm.disabled&&b.disabled;
+    a.selectedIndex=1;a.dispatchEvent(new Event('change',{bubbles:true}));
+    const repeated=b.options[1].disabled;b.selectedIndex=2;b.dispatchEvent(new Event('change',{bubbles:true}));
+    const ready=!confirm.disabled;confirm.click();return [initial,repeated,ready];
+  })()`),[true,true,true]);
+  await waitUntil("!gymOpeningBusy && state.openingFlow?.metaMakerPlayerId==="+JSON.stringify(rivals[1].id));
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  assert.deepEqual(await evaluate("state.lingeringStatuses.filter(s=>s.payload?.perkId==='meta-maker').map(s=>s.targetPokemonName).sort()"),['Gengar','Pikachu']);
+  const paid=JSON.parse(fs.readFileSync(file)).state;
+  assert.deepEqual(paid.lingeringStatuses.filter(r=>r.payload?.perkId==='meta-maker').map(r=>r.durationGyms),
+    Array(2).fill(gym===8?2:3));
+  assert.deepEqual(rivals.slice(0,2).map(p=>paid.players.find(x=>x.id===p.id).balance),[6000,6000]);
+  assert.equal(paid.classCompensationPayouts.length,2);
+  await evaluate("if(state.liveRefereeCollapsed)document.getElementById('liveRefereeLauncher').click();liveRefereeSetScreen('play');renderLiveRefereePanel()");
+  await evaluate("document.querySelector('[data-opening-flow=meta-maker-reopen]').click()");
+  await waitUntil("!gymOpeningBusy && state.openingFlow?.metaMakerPlayerId==='gold'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const corrected=JSON.parse(fs.readFileSync(file)).state;
+  assert.deepEqual(rivals.slice(0,2).map(p=>corrected.players.find(x=>x.id===p.id).balance),[5000,5000]);
+  assert.equal(corrected.classCompensationPayouts.length,0);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Meta Maker shortfall persists at Gym Start and undo restores the choice',async()=>{
+  await prepareLocation('OFFLINE-META-MAKER','routes');
+  const result=await evaluate(`(async()=>{
+    backendSync.enabled=false;state.gym=1;setCurrentGymPhase('start');state.interactionEvents=[];
+    const owner=activePlayer(),rival=state.players.find(p=>p.id!==owner.id);
+    owner.perks=['Meta Maker'];state.pokemonRecords=[{id:'one',name:'Gengar',trainerId:rival.id,rosterType:'Active'}];
+    await performPhaseAdvance({phase:'start',flowOnly:true,flowState:LIVE_REFEREE_FLOW_STATES.GYM_START});
+    const pending=SagaPerkSpeciesRestrict.pendingOwner(state,currentGymPhaseState().metaMakerOpening)===owner.id;
+    await confirmLocalMetaMaker(owner.id,[{playerId:rival.id,species:'Gengar'}]);
+    flushStoredStateSave(state);const saved=loadState(),row=saved.phaseState[currentPhaseKey()].metaMakerOpening.decisions[0];
+    const committed=saved.lingeringStatuses.some(s=>s.id===row.changes[0].restriction.id);
+    undoLogEntry(row.id);return [pending,committed,SagaPerkSpeciesRestrict.pendingOwner(state,currentGymPhaseState().metaMakerOpening)===owner.id,
+      state.lingeringStatuses.some(s=>s.id===row.changes[0].restriction.id)];
+  })()`);
+  assert.deepEqual(result,[true,true,true,false]);assert.deepEqual(runtimeErrors,[]);
+});
+
+test('connected Power Limiter owner picks the fielded Fast Track species and reloads its Restrict',async()=>{
+  const marker='CONNECTED-POWER-LIMITER';
+  const {file}=await prepareConnectedSlotEditor(marker,['Power Limiter'],['Gible'],[{pokemonRecordId:'Gible'}]);
+  const game=JSON.parse(fs.readFileSync(file)),s=game.state;
+  s.gym=2;s.currentPhase='battle-results';const gym=s.series+':G2';
+  s.phaseState[gym]={currentPhase:'battle-results',flowState:'gymPayout'};
+  s.battleTeams[gym]={red:{locked:true,lockedSlots:[{pokemonRecordId:'used',selectedBattleSpecies:'Pikachu'},{pokemonRecordId:'benched',selectedBattleSpecies:'Gengar'}]}};
+  s.battleRecords=[{id:'match',series:s.series,gym:2,player1Id:'gold',player2Id:'red',winnerId:'red',player1Pokemon:[],player2Pokemon:[{pokemonId:'used',pokemonName:'Pichu'}]}];
+  s.lingeringStatuses=[{id:'fast',type:'victory-road-fast-track',targetPlayerId:'red',status:'active',series:s.series,gym:1}];s.gymResults=[];
+  const rich=s.players.find(p=>p.id==='red');Object.assign(rich,{trainerClass:'Sage',trainerClassInstanceId:'power-rich',balance:5000});
+  (s.classStateByPlayerId||={}).red={className:'Sage',instanceId:'power-rich',lifetimeGyms:9,obtainedSeries:s.series,obtainedGym:1};
+  require('./double-major-test-fixture')(s,'red','Rich Kid');
+  s.pokemonRecords.push({id:'rich-copy',name:'Pikachu',currentSpecies:'Pikachu',trainerId:'red',status:'Active',rosterType:'Active'});
+  require('../token-control-effects').resolvePayday(s,{actorPlayerId:'red',targetPlayerId:'red',sourceEffectId:'tax'},{series:s.series,gym:2});
+  const startingGold=s.players.find(p=>p.id==='gold').balance;
+  fs.writeFileSync(file,JSON.stringify(game));await evaluate('loadBackendState()');
+  assert.deepEqual(await evaluate(`(()=>{renderPerkRollStatus(activePlayer());const select=els.infoPerkStatus.querySelector('[data-limiter-species]');
+    const options=Array.from(select.options).map(o=>o.value);select.value='Pikachu';select.dispatchEvent(new Event('change'));
+    els.infoPerkStatus.querySelector('[data-limiter-use]').click();return options;})()`),['','Pikachu']);
+  await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.choice(state,'gold','power-limiter')?.species==='Pikachu'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  assert.deepEqual(await evaluate(`(()=>{renderPerkRollStatus(activePlayer());return [state.globalPokemonRules.pikachu.status,
+    Boolean(els.infoPerkStatus.querySelector('[data-limiter-use]')),state.lingeringStatuses.filter(s=>s.type==='restrict').length];})()`),['Restricted',false,1]);
+  const paid=JSON.parse(fs.readFileSync(file));assert.equal(paid.state.players.find(p=>p.id==='red').balance,7000);
+  assert.equal(paid.state.classCompensationPayouts.length,1);
+  const decision=paid.undoFoundation.decisions.find(d=>d.type==='undoBattlePerkChoice');
+  await evaluate('document.getElementById("activityLogTab").click();resetActivityLogFilters();renderLog()');
+  await waitUntil('[...document.querySelectorAll("[data-server-undo]")].some(b=>b.dataset.decisionId==='+JSON.stringify(decision.id)+'&&!b.disabled)');
+  await evaluate('[...document.querySelectorAll("[data-server-undo]")].find(b=>b.dataset.decisionId==='+JSON.stringify(decision.id)+').click()');
+  await waitUntil("!SagaBattlePerkChoices.choice(state,'gold','power-limiter') && state.players.find(p=>p.id==='red').balance===5000");
+  await evaluate('loadBackendState()');await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const corrected=JSON.parse(fs.readFileSync(file)).state;
+  assert.equal(corrected.players.find(p=>p.id==='red').balance,5000);assert.equal(corrected.players.find(p=>p.id==='gold').balance,startingGold);
+  assert.equal(corrected.classCompensationPayouts.length,0);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Power Limiter restores the selected species and Substitute after local save and undo',async()=>{
+  await prepareLocation('OFFLINE-POWER-LIMITER','routes');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=2;setCurrentGymPhase('battle-results');state.gymResults=[];state.interactionEvents=[];
+    const owner=activePlayer(),rival=state.players.find(p=>p.id!==owner.id);
+    owner.perks=['Power Limiter'];
+    const mon={id:'power-copy',trainerId:rival.id,name:'Pikachu',currentSpecies:'Pikachu',status:'Active',rosterType:'Active'};
+    state.pokemonRecords.push(mon);state.battleTeams[currentPhaseKey()]={};
+    state.battleRecords=[{id:'legacy-match',series:state.series,gym:2,winnerId:rival.id,player1Id:owner.id,player2Id:rival.id,player1Pokemon:[],player2Pokemon:[{pokemonId:mon.id,pokemonName:'Pikachu'}]}];
+    controlTokenEffects.resolveSubstitutePlacement(state,{sourceEffectId:'local-shield',targetPokemonId:mon.id},controlTokenEffectOptions());
+    renderPerkRollStatus(owner);const select=els.infoPerkStatus.querySelector('[data-limiter-species]');
+    select.value='Pikachu';select.onchange();els.infoPerkStatus.querySelector('[data-limiter-use]').click();
+    flushStoredStateSave(state);const saved=loadState(),row=SagaBattlePerkChoices.choice(saved,owner.id,'power-limiter');
+    const before=saved.lingeringStatuses.find(s=>s.sourceEffectId==='local-shield').status;
+    undoLogEntry(row.id);
+    return [row.species,before,state.lingeringStatuses.find(s=>s.sourceEffectId==='local-shield').status,
+      state.lingeringStatuses.some(s=>s.sourceEffectId===row.id)];
+  })()`);
+  assert.deepEqual(result,['Pikachu','consumed','active',false]);assert.deepEqual(runtimeErrors,[]);
+});
+
+test('connected Badge Bandit owner selects a defeated Trainer and reloads the resulting Badge loss',async()=>{
+  const marker='CONNECTED-BADGE-BANDIT';
+  const {file}=await prepareConnectedSlotEditor(marker,['Badge Bandit'],['Pichu'],[{pokemonRecordId:'Pichu'}]);
+  const game=JSON.parse(fs.readFileSync(file)),s=game.state,rival=s.players.find(p=>p.id==='red');
+  Object.assign(rival,{perks:['Secret Badge','Insurance Fraud'],badgePoints:1,balance:0});
+  s.currentPhase='battle-results';s.phaseState[s.series+':G1']={currentPhase:'battle-results',flowState:'gymPayout'};
+  s.battleRecords=[{id:'defeated-red',series:s.series,gym:1,player1Id:'red',player2Id:'gold',winnerId:'gold'}];
+  s.gymResults=[];fs.writeFileSync(file,JSON.stringify(game));await evaluate('loadBackendState()');
+  assert.deepEqual(await evaluate(`(()=>{renderPerkRollStatus(activePlayer());const target=els.infoPerkStatus.querySelector('[data-bandit-target]');
+    const options=Array.from(target.options).map(o=>o.value);target.value='red';target.dispatchEvent(new Event('change'));els.infoPerkStatus.querySelector('[data-bandit-use]').click();return options;})()`),['','red']);
+  await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.choice(state,'gold','badge-bandit')?.targetPlayerId==='red'");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const result=await evaluate(`(()=>{const rival=state.players.find(p=>p.id==='red');renderPerkRollStatus(activePlayer());
+    return [rival.badgePoints,SagaPerkRuntime.effectiveBadgePoints(state,rival),rival.balance,Boolean(els.infoPerkStatus.querySelector('[data-bandit-use]'))];})()`);
+  assert.deepEqual(result,[0,1,3000,false]);assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Competitive Battler and Gimmick Guy equip temporary held Items through connected lock and reload',async()=>{
+  const marker='CONNECTED-GIMMICKS';
+  const {file,s}=await prepareConnectedSlotEditor(marker,['Competitive Battler','Gimmick Guy'],['Venusaur','Pikachu'],
+    [{pokemonRecordId:'Venusaur',assignedBadgePoints:6,ability:'Overgrow',moves:['Tackle']},
+      {pokemonRecordId:'Pikachu',assignedBadgePoints:2,ability:'Static',moves:['Thunder Shock']}],12);
+  const inventory=s.players.find(p=>p.id==='gold').inventory;
+  for(const [count,access] of ['Grass','Venusaurite'].entries()){
+    assert.ok(await evaluate(`(()=>{
+      setSelectedTeamBuildSlotIndex(0,'gold');renderTeambuilder(activePlayer());
+      const select=els.teambuilderSlots.querySelector('[data-specialist-access="gimmick-guy"]');
+      select.value='${access}';if(!select.value)return false;
+      els.teambuilderSlots.querySelector('[data-specialist-grant="gimmick-guy"]').click();return true;
+    })()`));
+    await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.gimmickGrants(state,'gold').length==="+(count+1));
+  }
+  for(const [index,item] of ['Venusaurite','Leftovers'].entries()){
+    await evaluate(`(()=>{
+      setSelectedTeamBuildSlotIndex(${index},'gold');renderTeambuilder(activePlayer());
+      if(!${index}){
+        const select=els.teambuilderSlots.querySelector('[data-field="teraType"]');
+        select.value='Grass';select.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      setTeambuilderInspector('gold',{mode:'item',itemQuery:'${item}'});renderTeambuilder(activePlayer());
+      els.teambuilderSlots.querySelector('[data-teambuilder-choose-item="${item}"]').click();
+    })()`);
+  }
+  await evaluate("renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-teambuilder-lock-team]').click()");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const saved=JSON.parse(fs.readFileSync(file)).state,slots=saved.battleTeams[s.series+':G1'].gold.lockedSlots;
+  assert.equal(slots[0].setSnapshot.teraType,'Grass');
+  assert.deepEqual(slots.slice(0,2).map(p=>p.setSnapshot.itemInventoryItemId),['perk:gimmick-guy','competitive-battler:leftovers']);
+  assert.deepEqual(saved.players.find(p=>p.id==='gold').inventory,inventory);
+  assert.equal(require('../perk-battle-choices').gimmickPass(saved,'gold').usesRemaining,1);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('connected Specialist controls grant Tera, Mega and Z access to the chosen Pokémon through Team Lock',async()=>{
+  const permissions=[['tera-specialist',0,'Grass'],['mega-specialist',0,'Venusaurite'],['z-move-specialist',1,'Pikanium Z']];
+  const {file,s}=await prepareConnectedSlotEditor('CONNECTED-SPECIALISTS',['Tera Specialist','Mega Specialist','Z-Move Specialist'],['Venusaur','Pikachu'],
+    [{pokemonRecordId:'Venusaur',assignedBadgePoints:6,ability:'Overgrow',moves:['Tackle']},
+      {pokemonRecordId:'Pikachu',assignedBadgePoints:2,ability:'Static',moves:['Thunder Shock']}],12);
+  for(const [id,index,access] of permissions){
+    const found=await evaluate(`(()=>{
+      setSelectedTeamBuildSlotIndex(${index},'gold');renderTeambuilder(activePlayer());
+      const select=els.teambuilderSlots.querySelector('[data-specialist-access="${id}"]');
+      if(!select)return false;select.value=${JSON.stringify(access)};
+      if(!select.value)return false;
+      els.teambuilderSlots.querySelector('[data-specialist-grant="${id}"]').click();return true;
+    })()`);
+    assert.equal(found,true,id+' offers '+access);
+    await waitUntil(`!perkCommandBusy && SagaBattlePerkChoices.choice(state,'gold','${id}')?.access===${JSON.stringify(access)}`);
+    await evaluate(`(()=>{
+      setSelectedTeamBuildSlotIndex(${index},'gold');renderTeambuilder(activePlayer());
+      if('${id}'==='tera-specialist'){
+        const select=els.teambuilderSlots.querySelector('[data-field="teraType"]');select.value='${access}';
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+      }else{
+        setTeambuilderInspector('gold',{mode:'item',itemQuery:'${access}'});renderTeambuilder(activePlayer());
+        els.teambuilderSlots.querySelector('[data-teambuilder-choose-item="${access}"]').click();
+      }
+    })()`);
+  }
+  await evaluate("renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-teambuilder-lock-team]').click()");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  await persistAndReload(await evaluate('backendSync.gameId'),'CONNECTED-SPECIALISTS');
+  const slots=JSON.parse(fs.readFileSync(file)).state.battleTeams[s.series+':G1'].gold.lockedSlots;
+  assert.deepEqual(slots.slice(0,2).map(x=>[x.setSnapshot.item,x.setSnapshot.itemInventoryItemId]),[['Venusaurite','perk:mega-specialist'],['Pikanium Z','perk:z-move-specialist']]);
+  assert.equal(slots[0].setSnapshot.teraType,'Grass');
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Gimmick Guy saves a permission and refunds the use before Team Lock',async()=>{
+  await prepareLocation('OFFLINE-GIMMICK','routes');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const observed=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=1;setCurrentGymPhase('battle');currentGymPhaseState().flowState='teamBuild';state.interactionEvents=[];
+    const p=activePlayer();p.perks=['Gimmick Guy','Competitive Battler'];p.badgePoints=12;p.inventory=[];
+    const pokemon={...activeRosterForPlayer(p.id)[0],id:'gg-venusaur',name:'Venusaur',currentSpecies:'Venusaur',effectBuffs:[],buffs:[]};
+    state.pokemonRecords.push(pokemon);state.battleTeams[currentPhaseKey()]={[p.id]:{locked:false}};
+    const build=activeTeamBuildDraftForPlayer(p.id,{create:true});
+    Object.assign(build,{series:state.series,gym:1,slots:[{pokemonRecordId:pokemon.id}]});
+    setSelectedTeamBuildSlotIndex(0,p.id);renderTeambuilder(p);
+    const rules=SagaBattlePerkChoices;
+    const select=els.teambuilderSlots.querySelector('[data-specialist-access="gimmick-guy"]');
+    select.value='Venusaurite';
+    els.teambuilderSlots.querySelector('[data-specialist-grant="gimmick-guy"]').click();
+    flushStoredStateSave(state);
+    const saved=loadState(),grants=rules.gimmickGrants(saved,p.id);
+    const sources=legalHeldItemOptionsForPlayer(p,build.slots[0]).filter(i=>['Leftovers','Venusaurite'].includes(i.name)).map(i=>i.source).sort();
+    undoLogEntry(grants[0].id);
+    return [grants[0].access,sources,rules.gimmickPass(saved,p.id).usesRemaining,rules.gimmickPass(state,p.id).usesRemaining,rules.gimmickGrants(state,p.id).length];
+  })()`);
+  assert.deepEqual(observed,['Venusaurite',['competitive-battler','gimmick-guy'],2,3,0]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Specialist permissions survive a local save and release their individual choices on undo',async()=>{
+  await prepareLocation('OFFLINE-SPECIALISTS','routes');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const observed=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=1;setCurrentGymPhase('battle');currentGymPhaseState().flowState='teamBuild';state.interactionEvents=[];
+    const p=activePlayer();p.perks=['Tera Specialist','Mega Specialist','Z-Move Specialist'];p.badgePoints=12;
+    const pokemon={...activeRosterForPlayer(p.id)[0],id:'offline-venusaur',name:'Venusaur',currentSpecies:'Venusaur',effectBuffs:[],buffs:[]};
+    state.pokemonRecords.push(pokemon);state.battleTeams[currentPhaseKey()]={[p.id]:{locked:false}};
+    const build=activeTeamBuildDraftForPlayer(p.id,{create:true});
+    Object.assign(build,{series:state.series,gym:1,slots:[{pokemonRecordId:pokemon.id}]});
+    const options=[['tera-specialist','Grass'],['mega-specialist','Venusaurite'],['z-move-specialist','Grassium Z']];
+    for(const [id,access] of options){
+      setSelectedTeamBuildSlotIndex(0,p.id);renderTeambuilder(p);
+      const select=els.teambuilderSlots.querySelector('[data-specialist-access="'+id+'"]');select.value=access;
+      els.teambuilderSlots.querySelector('[data-specialist-grant="'+id+'"]').click();
+    }
+    flushStoredStateSave(state);const disk=loadState(),before=options.map(([id])=>SagaBattlePerkChoices.choice(disk,p.id,id)?.access);
+    undoLogEntry(SagaBattlePerkChoices.choice(state,p.id,'mega-specialist').id);
+    return [before,options.map(([id])=>Boolean(SagaBattlePerkChoices.choice(state,p.id,id)))];
+  })()`);
+  assert.deepEqual(observed,[['Grass','Venusaurite','Grassium Z'],[true,false,true]]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Field Specialist restores field access on reload and removes it on correction',async()=>{
+  await prepareLocation('OFFLINE-FIELD','routes');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const outcome=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=1;setCurrentGymPhase('battle');state.interactionEvents=[];
+    const p=activePlayer();p.perks=['Field Specialist'];
+    currentGymPhaseState().flowState='teamBuild';currentGymPhaseState().battlePhase.substep='teamPreparation';
+    state.battleTeams[currentPhaseKey()]={[p.id]:{locked:false}};
+    const pokemon={id:'gible',trainerId:p.id,name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'};
+    state.pokemonRecords=[pokemon];
+    const build=activeTeamBuildDraftForPlayer(p.id,{create:true});
+    Object.assign(build,{series:state.series,gym:1,slots:[{pokemonRecordId:pokemon.id}]});
+    setSelectedTeamBuildSlotIndex(0,p.id);renderTeambuilder(p);
+    els.teambuilderSlots.querySelector('[data-specialist-access="field-specialist"]').value='Rain';
+    els.teambuilderSlots.querySelector('[data-specialist-grant="field-specialist"]').click();
+    flushStoredStateSave(state);
+    const row=SagaBattlePerkChoices.choice(loadState(),p.id,'field-specialist');
+    const hasDrizzle=()=>teambuilderAbilityOptionsForPokemon(pokemon).includes('Drizzle');
+    const active=hasDrizzle();
+    undoLogEntry(row.id);
+    return [row.access,active,hasDrizzle()];
+  })()`);
+  assert.deepEqual(outcome,['Rain',true,false]);assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Showboat keeps Flex Slot in Slot 5 through local Team Lock and reload',async()=>{
+  await prepareLocation('OFFLINE-SHOWBOAT-FLEX','routes');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=1;setCurrentGymPhase('battle');state.interactionEvents=[];
+    const p=activePlayer();p.perks=['Showboat','Flex Slot'];p.badgePoints=0;
+    currentGymPhaseState().flowState='teamBuild';currentGymPhaseState().battlePhase.substep='teamPreparation';
+    state.battleTeams[currentPhaseKey()]={[p.id]:{locked:false}};
+    state.pokemonRecords=[{id:'one',trainerId:p.id,name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}];
+    const build=activeTeamBuildDraftForPlayer(p.id,{create:true});
+    const base={pokemonRecordId:'one',moves:['Tackle'],ability:'Sand Veil',nature:'Adamant'};
+    Object.assign(build,{series:state.series,gym:1,slots:[{},{},{},{},base,{}],flexSlot:{pokemonRecordId:'one',alternateBuildId:'second'}});
+    state.teambuilder.buildsByPlayerId[p.id].push({id:'second',playerId:p.id,series:state.series,gym:1,
+      slots:[{...base,nature:'Careful',moves:['Sand Attack']}]});
+    setSelectedTeamBuildSlotIndex(4,p.id);renderTeambuilder(p);
+    els.teambuilderSlots.querySelector('[data-slot-perk=showboat]').click();
+    if(!submitAndLockTeambuilderTeam(p.id))throw Error('Local Team Lock failed');
+    flushStoredStateSave(state);
+    const saved=loadState(),sets=saved.battleTeams[currentPhaseKey()][p.id].lockedSlots[4].adaptiveSets;
+    return [SagaShowboat.current(saved,p.id).alternateRevealed.nature,sets.map(s=>s.nature)];
+  })()`);
+  assert.deepEqual(result,['Careful',['Adamant','Careful']]);assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Showboat locks only the revealed set, persists its snapshot and accepts host correction',async()=>{
+  await prepareLocation('OFFLINE-SHOWBOAT','routes');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=1;setCurrentGymPhase('battle');state.interactionEvents=[];
+    const p=activePlayer();p.perks=['Showboat'];p.badgePoints=0;
+    currentGymPhaseState().flowState='teamBuild';currentGymPhaseState().battlePhase.substep='teamPreparation';
+    state.battleTeams[currentPhaseKey()]={[p.id]:{locked:false}};
+    state.pokemonRecords=['one','two'].map(id=>({id,trainerId:p.id,name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'}));
+    const build=activeTeamBuildDraftForPlayer(p.id,{create:true});
+    Object.assign(build,{series:state.series,gym:1,slots:['one','two'].map(pokemonRecordId=>({pokemonRecordId,moves:['Tackle'],ability:'Sand Veil',nature:'Adamant'}))});
+    setSelectedTeamBuildSlotIndex(0,p.id);renderTeambuilder(p);
+    els.teambuilderSlots.querySelector('[data-slot-perk=showboat]').click();
+    const row=SagaShowboat.current(state,p.id),locked=updateTeamBuildMove(0,0,'Sand Attack',p.id)===null;
+    const editable=!!updateTeamBuildSlot(1,{nature:'Jolly'},p.id);
+    flushStoredStateSave(state);
+    const saved=SagaShowboat.current(loadState(),p.id);undoLogEntry(row.id);
+    return [locked,editable,saved.revealed.moves,!SagaShowboat.current(state,p.id),!!updateTeamBuildSlot(0,{nature:'Hardy'},p.id)];
+  })()`);
+  assert.deepEqual(result,[true,true,['Tackle'],true,true]);assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Limit Testing binds the editor choice to Slot 2, persists it at lock and shows the expiring hole',async()=>{
+  await prepareLocation('LIMIT-TESTING-EDITOR','routes');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const result=await evaluate(`(async()=>{
+    backendSync.enabled=false;state.gym=1;setCurrentGymPhase('battle');state.interactionEvents=[];
+    const p=activePlayer();p.perks=['Limit Testing'];p.badgePoints=0;
+    currentGymPhaseState().flowState='teamBuild';state.battleTeams[currentPhaseKey()]={[p.id]:{locked:false}};
+    const base=activeRosterForPlayer(p.id)[0];
+    state.pokemonRecords.push({...structuredClone(base),id:'testing-pika',name:'Pikachu',currentSpecies:'Pikachu',effectBuffs:[],buffs:[]});
+    const build=activeTeamBuildDraftForPlayer(p.id,{create:true});
+    Object.assign(build,{series:state.series,gym:1,slots:[{},{pokemonRecordId:'testing-pika',ability:'Static',moves:['Thunder Shock']}]});
+    state.activePage='playerHub';state.activeView='teambuilder';setSelectedTeamBuildSlotIndex(1,p.id);renderTeambuilder(p);
+    const button=els.teambuilderSlots.querySelector('[data-slot-perk="limit-testing"]'),label=button.textContent;button.click();
+    const selected=SagaBattlePerkChoices.choice(state,p.id,'limit-testing');undoLogEntry(selected.id);
+    renderTeambuilder(p);els.teambuilderSlots.querySelector('[data-slot-perk="limit-testing"]').click();
+    let reason='';const previousAlert=window.alert;window.alert=message=>{reason=String(message)};
+    const locked=submitAndLockTeambuilderTeam(p.id);window.alert=previousAlert;
+    if(!locked)throw Error(reason||'Limit Testing team lock failed');
+    flushStoredStateSave(state);
+    const disk=loadState(),row=SagaBattlePerkChoices.choice(disk,p.id,'limit-testing');
+    const order=disk.battleTeams[currentPhaseKey()][p.id].lockedSlots.slice(0,2).map(s=>s.pokemonRecordId);
+    const advance=async()=>{setCurrentGymPhase('shop');await performPhaseAdvance({phase:'nextGym'});};
+    const remaining=()=>SagaLimitTesting.active(state,p.id).map(entry=>entry.remaining);
+    await advance();const first=remaining();
+    setCurrentGymPhase('battle');activeTeamBuildDraftForPlayer(p.id).gym=2;renderTeambuilder(p);
+    const notice=els.teambuilderSlots.textContent.includes('Keep Slot 2 empty · 2 Gyms left');
+    await advance();const last=remaining();await advance();const expired=remaining();
+    const transition=state.log.find(entry=>entry.type==='phase-advance'&&!entry.undone);
+    undoLogEntry(transition.id);const restored=remaining();await advance();
+    return {label,locked,order,used:row.fielded,notice,timers:[first,last,expired,restored,remaining()]};
+  })()`);
+  assert.match(result.label,/Slot 2 empty for the next 2 Gyms/);
+  assert.deepEqual([result.locked,result.order,result.used,result.notice],[true,['','testing-pika'],true,true]);
+  assert.deepEqual(result.timers,[[2],[1],[],[1],[]]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Low Tier Menace chooses the registered Reserve and restores its locked Level on undo',async()=>{
+  await prepareLocation('OFFLINE-LOW-TIER-MENACE','routes');
+  const observed=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=5;setCurrentGymPhase('battle');state.interactionEvents=[];
+    const player=activePlayer(),gym=currentPhaseKey(),roster=activeRosterForPlayer(player.id);
+    player.perks=['Low Tier Menace','Reinforcements'];const member={...roster[0],id:'brought-reserve',name:'Gible',currentSpecies:'Gible',buffs:[],effectBuffs:[]};
+    state.pokemonRecords.push(member);
+    const slots=Array.from({length:7},(_,i)=>({slotIndex:i,pokemonRecordId:i===6?member.id:'',selectedBattleSpecies:i===6?'Gible':'',setSnapshot:i===6?{level:100}:{}}));
+    state.battleTeams[gym]={[player.id]:{locked:true,lockedSlots:slots,reinforcementsReserve:true}};
+    renderPerkRollStatus(player);
+    const select=els.infoPerkStatus.querySelector('[data-menace-pokemon]');
+    const label=select.options[1].textContent;
+    select.value=member.id;select.onchange();els.infoPerkStatus.querySelector('[data-menace-confirm]').click();
+    const saved=loadState(),row=SagaBattlePerkChoices.choice(saved,player.id,'low-tier-menace'),slot=saved.battleTeams[gym][player.id].lockedSlots[6];
+    const during=teambuilderEffectiveLevelForPokemon(member,6);
+    undoLogEntry(row.id);
+    return {label,levels:row.levels,locked:slot.setSnapshot.level,during,undo:state.battleTeams[gym][player.id].lockedSlots[6].setSnapshot.level,permanent:member.effectBuffs.length};
+  })()`);
+  assert.match(observed.label,/Gible.*\+4 Levels/);
+  assert.deepEqual([observed.levels,observed.locked,observed.during,observed.undo,observed.permanent],[4,104,104,100,0]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Team Building chooses Wildcard and Limit Removal in the editor and locks their selected slots',async()=>{
+  await prepareLocation('PERK-SLOT-CHOICES','routes');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const observed=await evaluate(`(()=>{
+    backendSync.enabled=false;state.gym=1;
+    const p=activePlayer(),key=currentPhaseKey(),template=activeRosterForPlayer(p.id)[0];
+    p.perks=['Wildcard','Limit Removal'];p.badgePoints=0;
+    state.pokemonRecords.push(...['Pikachu','Gengar'].map(name=>({...structuredClone(template),id:name,name,currentSpecies:name,effectBuffs:[],buffs:[]})));
+    state.interactionEvents=[];state.battleTeams[key]={[p.id]:{locked:false}};
+    setCurrentGymPhase('battle');currentGymPhaseState().flowState='teamBuild';
+    const build=activeTeamBuildDraftForPlayer(p.id,{create:true});
+    Object.assign(build,{series:state.series,gym:1,slots:[{pokemonRecordId:'Pikachu'},{},{pokemonRecordId:'Gengar'}]});
+    state.activePage='playerHub';state.activeView='teambuilder';
+    const select=(index,id)=>{
+      setSelectedTeamBuildSlotIndex(index,p.id);renderTeambuilder(p);
+      const btn=els.teambuilderSlots.querySelector('[data-slot-perk="'+id+'"]');
+      if(!btn)throw Error('Missing '+id+' control in Slot '+(index+1));
+      btn.click();
+    };
+    select(0,'wildcard');const id=SagaBattlePerkChoices.choice(state,p.id,'wildcard').id;
+    undoLogEntry(id);const undone=!SagaBattlePerkChoices.choice(state,p.id,'wildcard');
+    select(0,'wildcard');select(2,'limit-removal');
+    const saved=loadState(),positions=['wildcard','limit-removal'].map(id=>SagaBattlePerkChoices.choice(saved,p.id,id).slotIndex);
+    const locked=submitAndLockTeambuilderTeam(p.id),team=state.battleTeams[key][p.id];
+    return {undone,positions,locked,badges:p.badgePoints,slots:team.lockedSlots?.slice(0,3).map(s=>[s.pokemonRecordId,s.assignedBadgePoints,s.effectiveTierCap])};
+  })()`);
+  assert.deepEqual(observed,{undone:true,positions:[0,2],locked:true,badges:0,slots:[['Pikachu',0,'Safari'],['',0,'LC'],['Gengar',0,'Master Elite']]});
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('battle editor derives Sixth Man level and Ace Slot Badge cost from party position',async()=>{
+  await prepareLocation('BATTLE-SLOT-PERKS','routes');
+  const outcome=await evaluate(`(() => {
+    const player=activePlayer(),p=activeRosterForPlayer(player.id)[0];
+    player.perks=['Sixth Man','Ace Slot'];p.name='Ivysaur';p.currentSpecies='Ivysaur';p.effectBuffs=[];p.buffs=[];
+    state.gym=1;ensureGymPhaseState(state.series,1).currentPhase='battle';
+    return [0,4,5].map(slotIndex=>{
+      const slot=normalizeTeamBuildSlot({pokemonRecordId:p.id,selectedBattleSpecies:'Ivysaur',slotIndex},player.id);
+      return [teambuilderEffectiveSlot(slot,p).level,teambuilderRequiredBadgePointsForSlot(slot,1)];
+    });
+  })()`);
+  assert.deepEqual(outcome,[[100,0],[100,1],[102,1]]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Reinforcements provides seven slots and prevents paying for Reserve Registration',async()=>{
+  await prepareLocation('REINFORCEMENTS','ranger-base');
+  const result=await evaluate(`(()=>{
+    const player=activePlayer();
+    player.perks=['Reinforcements'];
+    const capacity=battleTeamSlotCount(player.id);
+    const session=startCurrentRangerVisit();
+    if(!session)throw Error('Ranger visit unavailable');
+    render();
+    const button=document.querySelector('[data-ranger-reserve-buy]');
+    const balance=player.balance;
+    purchaseRangerReserve();
+    return [capacity,button?.disabled,button?.textContent.trim(),balance===player.balance,Boolean(session.reserveRegistration)];
+  })()`);
+  assert.deepEqual(result,[7,true,'Registered this Gym',true,false]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('Secret Badge appears in the Trainer total and covers exactly one point in the battle editor',async()=>{
+  await prepareLocation('SECRET-BADGE','routes');
+  const totals=await evaluate(`(() => {
+    const player=activePlayer(),slot={assignedBadgePoints:1},build={slots:[slot,slot]};
+    player.badgePoints=1;player.perks=['Secret Badge'];
+    const snapshot=()=>{render();return [document.getElementById('activeBadgePoints').textContent,teambuilderBadgeBudget(build,player),player.badgePoints];};
+    const owned=snapshot();player.perks=[];return [owned,snapshot()];
+  })()`);
+  assert.deepEqual(totals,[['2',{total:2,used:2,remaining:0,over:0},1],['1',{total:1,used:2,remaining:0,over:1},1]]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Research Mentor follows the last Perk threshold across payout, reload and correction',async()=>{
+  await prepareLocation('OFFLINE-RESEARCH-MENTOR','routes');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const player=state.players[0];
+    Object.assign(player,{trainerClass:'Professor',sagaPoints:11});
+    state.perkSystem.highestThresholdAwardedByPlayerId[player.id]=8;
+    state.interactionEvents=[];state.battleSchedules={};state.battleRecords=[];state.gymResults=[];
+    for(const [i,p] of state.players.entries())for(const rival of state.players.slice(i+1)){
+      state.battleRecords.push({id:p.id+'-'+rival.id,series:state.series,gym:state.gym,player1Id:p.id,player2Id:rival.id,winnerId:p.id,player1Differential:1,player2Differential:-1,player1Pokemon:[],player2Pokemon:[]});
+    }
+    function progress(){renderPerkRollStatus(player);return els.infoPerkStatus.textContent;}
+    const before=progress();
+    setCurrentGymPhase('battle-results');finalizeGymResults({skipPendingGuard:true});
+    saveState({immediate:true});
+    const paid=progress(),saved=loadState().perkSystem,offers=saved.pendingRolls.filter(r=>r.playerId===player.id);
+    const retry=awardPendingPerkRollsForPlayer(player);
+    undoLogEntry(state.log.find(e=>e.undoData?.actionType==='undoGymResults').id);
+    const restored=progress();player.trainerClass='Youngster';const lost=progress();
+    return {before,paid,thresholds:offers.map(r=>r.sagaPointThreshold),retry:retry.length,restored,lost,anchor:state.perkSystem.highestThresholdAwardedByPlayerId[player.id]};
+  })()`);
+  assert.match(result.before,/3 SP to Next/);assert.match(result.paid,/6 SP to Next/);
+  assert.deepEqual(result.thresholds,[14]);assert.equal(result.retry,0);
+  assert.equal(result.anchor,8);assert.match(result.restored,/3 SP to Next/);assert.match(result.lost,/5 SP to Next/);
+  assert.deepEqual(runtimeErrors,[]);
+});
+for(const eliteOnly of [false,true])test(eliteOnly?'offline Elite Conditioning streak and Tax Collector survive payout replacement and ordered undo':'offline Pokerus, Homegrown, Iron Wall and Specialist Bonus persist at Battle Results and undo with payment',async()=>{
+  await prepareLocation(eliteOnly?'OFFLINE-ELITE':'OFFLINE-PARTY-LEVELS','routes');
+  const result=await evaluate(`(() => {
+    backendSync.enabled=false;
+    const player=activePlayer(),template=state.pokemonRecords.find(p=>p.trainerId===player.id);
+    const ids=['party-a','party-b','party-c','party-d'];
+    state.pokemonRecords.push(...ids.slice(0,3).map(id=>({...structuredClone(template),id,effectBuffs:[]})));
+    state.secretRentals={visit:{series:state.series,gym:state.gym,playerId:player.id,pokemon:{...structuredClone(template),id:ids[3],rental:true,effectBuffs:[]}}};
+    player.perks=['Pokerus','Homegrown','Iron Wall','Specialist Bonus'];
+    if(${eliteOnly}){
+      player.perks=[];Object.assign(player,{trainerClass:'Ace Trainer',trainerClassInstanceId:'offline-ace'});
+      state.classStateByPlayerId[player.id]={className:'Ace Trainer',instanceId:'offline-ace'};
+      const collector=state.players.find(p=>p.id!==player.id);collector.perks=['Tax Collector'];SagaTaxCollector.open(state);
+      SagaTaxCollector.current(state).marks.push({id:'conditioned',playerId:collector.id,targetId:player.id,status:'active'});
+      state.pokemonRecords.find(p=>p.id===ids[0]).effectBuffs=[{id:'old',sourceType:'elite-conditioning',classInstanceId:'offline-ace',classSourceKind:'primary',sourcePlayerId:player.id,status:'active',type:'evCapBonus',series:state.series,gym:state.gym-1,amount:50}];
+    }
+    const species=['Bulbasaur','Ivysaur','Oddish','Bellsprout'];
+    const lock=party=>({locked:true,lockedSlots:party.map((pokemonRecordId,i)=>({pokemonRecordId,selectedBattleSpecies:species[i]}))});
+    state.battleTeams[currentPhaseKey()]={[player.id]:lock(ids)};
+    state.battleTeams[state.series+':G'+(state.gym-1)]={[player.id]:lock(ids.slice(0,3))};
+    state.interactionEvents=[];state.battleSchedules={};state.battleRecords=[];
+    const players=state.players.map(p=>p.id);
+    for(let i=0;i<players.length;i++)for(let j=i+1;j<players.length;j++)state.battleRecords.push({id:'party-battle'+i+j,series:state.series,gym:state.gym,player1Id:players[i],player2Id:players[j],winnerId:players[i],player1Differential:2,player2Differential:-2,player1Pokemon:[],player2Pokemon:[]});
+    for(const battle of state.battleRecords){
+      const entries=ids.map((pokemonId,i)=>({pokemonId,kos:i===1?2:0}));
+      if(battle.player1Id===player.id)battle.player1Pokemon=entries;
+      if(battle.player2Id===player.id)battle.player2Pokemon=entries;
+    }
+    const inspect=s=>${eliteOnly}?[SagaEliteConditioning.capacity(s,s.pokemonRecords.find(p=>p.id===ids[1])),SagaTaxCollector.current(s).charges.length,s.pokemonRecords.find(p=>p.id===ids[0]).effectBuffs.length]:
+      ids.map(id=>[...s.pokemonRecords,...SagaTeamRuleContext.rentals(s)].find(p=>p.id===id).effectBuffs.map(b=>b.perkId));
+    setCurrentGymPhase('battle-results');finalizeGymResults({skipPendingGuard:true});
+    saveState({immediate:true});
+    const paid=inspect(loadState());
+    const first=state.log.find(e=>e.undoData?.actionType==='undoGymResults').id;
+    const originalConfirm=window.confirm;
+    try {window.confirm=()=>true;finalizeGymResults({skipPendingGuard:true});}
+    finally {window.confirm=originalConfirm;}
+    const replaced=inspect(state);
+    undoLogEntry(state.log.find(e=>e.undoData?.actionType==='undoGymResults' && e.id!==first).id);
+    const restored=inspect(state);
+    undoLogEntry(first);
+    saveState({immediate:true});
+    return {paid,replaced,restored,reversed:inspect(loadState())};
+  })()`);
+  const allFour=['pokerus','homegrown','specialist-bonus','iron-wall'];
+  assert.deepEqual(result.paid,eliteOnly?[100,0,0]:[allFour,['pokerus','homegrown','specialist-bonus'],allFour,['pokerus','specialist-bonus','iron-wall']]);
+  assert.deepEqual(result.replaced,result.paid);
+  assert.deepEqual(result.restored,result.paid);
+  assert.deepEqual(result.reversed,eliteOnly?[50,0,1]:[[],[],[],[]]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Small Sponsor and Bench Warmer use the owner pickers, ignore unrelated Payday and survive payment correction',async()=>{
+  await prepareLocation('OFFLINE-BATTLE-CHOICES','routes');
+  const observed=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const p=activePlayer(),q=state.players.find(t=>t.id!==p.id),key=currentPhaseKey();
+    p.perks=['Small Sponsor','Bench Warmer'];p.balance=3000;q.balance=200;q.perks=['Tax Collector'];
+    SagaTaxCollector.open(state);SagaTaxCollector.current(state).marks.push({id:'local-tax',playerId:q.id,targetId:p.id,status:'active'});
+    const template=state.pokemonRecords.find(row=>row.trainerId===p.id);
+    state.pokemonRecords.push(...['sponsored','benched'].map(id=>({...structuredClone(template),id,effectBuffs:[]})));
+    state.battleTeams[key]={[p.id]:{locked:true,lockedSlots:[{pokemonRecordId:'sponsored'}]}};
+    state.battleSchedules={};state.battleRecords=[];state.interactionEvents=[];
+    setCurrentGymPhase('battle');
+    controlTokenEffects.resolvePayday(state,{actorPlayerId:q.id,targetPlayerId:q.id,sourceEffectId:'battle-tax'});
+    const original=window.confirm;window.confirm=()=>true;
+    try{
+      const select=(attr,id)=>{const el=document.querySelector('[data-'+attr+']');el.value=id;el.onchange();};
+      const click=attr=>document.querySelector('[data-'+attr+']').click();
+      const sponsor=()=>{renderPerkRollStatus(p);select('sponsor-rival',q.id);select('sponsor-pokemon','sponsored');click('sponsor-confirm');};
+      sponsor();const paid=[p.balance,q.balance];
+      undoLogEntry(SagaBattlePerkChoices.choice(state,p.id,'small-sponsor').id);const refunded=[p.balance,q.balance];
+      sponsor();const ids=state.players.map(row=>row.id);
+      for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)state.battleRecords.push({id:'b'+i+j,series:state.series,gym:state.gym,player1Id:ids[i],player2Id:ids[j],winnerId:ids[i],player1Differential:2,player2Differential:-2,player1Pokemon:[{pokemonId:'sponsored',kos:2}],player2Pokemon:[{pokemonId:'sponsored',kos:2}]});
+      setCurrentGymPhase('battle-results');renderPerkRollStatus(p);
+      click('bench-pass');const passBalance=p.balance;
+      undoLogEntry(SagaBattlePerkChoices.choice(state,p.id,'bench-warmer').id);
+      renderPerkRollStatus(p);select('bench-first','benched');click('bench-confirm');
+      const before=SagaBattlePerkChoices.choice(loadState(),p.id,'bench-warmer').pokemonIds;
+      finalizeGymResults({skipPendingGuard:true});
+      const result=finalizedGymResult(),award=result.placements.find(row=>row.playerId===p.id).perkPayout.find(row=>row.perkId==='small-sponsor').amount;
+      const level=()=>state.pokemonRecords.find(row=>row.id==='benched').effectBuffs.reduce((n,b)=>n+b.amount,0);
+      const gain=level();if(SagaTaxCollector.current(state).charges[0]?.status!=='paid')throw Error('Missing Tax Collector payment');
+      undoLogEntry(state.log.find(e=>e.undoData?.gymResultId===result.id).id);
+      if(SagaTaxCollector.current(state).charges.length)throw Error('Tax Collector did not restore the charge');
+      return {paid,refunded,passBalance,before,award,gain,reversed:level()};
+    } finally {window.confirm=original;}
+  })()`);
+  assert.deepEqual(observed,{paid:[3000,200],refunded:[3000,200],passBalance:3000,before:['benched'],award:1000,gain:2,reversed:0});
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Beatdown chooses the rival, does not charge Payday, then pays a Badge for the matchup',async()=>{
+  await prepareLocation('OFFLINE-BEATDOWN','routes');
+  const result=await evaluate(`(() => {
+    backendSync.enabled=false;
+    const p=activePlayer(),q=state.players.find(t=>t.id!==p.id),key=currentPhaseKey();
+    p.perks=['Beatdown'];p.badgePoints=3;q.badgePoints=1;p.balance=999;q.balance=100;
+    state.interactionEvents=[];state.battleRecords=[];state.battleSchedules={};
+    setCurrentGymPhase('battle');currentGymPhaseState().teamBuildingTotals=SagaPerkRuntime.teamBuildingTotals(state);
+    controlTokenEffects.resolvePayday(state,{actorPlayerId:q.id,targetPlayerId:q.id,sourceEffectId:'offline-tax'});
+    const oldAlert=window.alert,oldConfirm=window.confirm,messages=[];
+    const click=()=>{renderPerkRollStatus(p);const s=document.querySelector('[data-beatdown-target]');s.value=q.id;s.onchange();document.querySelector('[data-beatdown-choose]').click();};
+    try {
+      window.alert=m=>messages.push(m);window.confirm=()=>false;
+      click();const id=state.beatdownChoices[key][p.id].id;
+
+
+      const loaded=loadState();const persisted=loaded.beatdownChoices?.[key]?.[p.id]?.id===id && loaded.log.some(e=>e.id===id && e.undoData?.ledger?.length===0);
+      const paid=[p.balance,q.balance,state.moneyLedger.filter(r=>r.linkedEventId===id).length];
+
+
+      undoLogEntry(id);const refunded=[p.balance,q.balance,state.moneyLedger.filter(r=>r.linkedEventId===id).length];
+      click();const chosen=state.beatdownChoices[key][p.id].id;
+      const ids=state.players.map(t=>t.id);
+      for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)state.battleRecords.push({id:'b'+i+j,series:state.series,gym:state.gym,player1Id:ids[i],player2Id:ids[j],winnerId:ids[i],player1Differential:2,player2Differential:-2,player1Pokemon:[],player2Pokemon:[]});
+      undoLogEntry(chosen);setCurrentGymPhase('battle-results');finalizeGymResults();
+      const award=finalizedGymResult()?.placements.find(row=>row.playerId===p.id)?.perkPayout;
+      return {paid,refunded,messages,award,badges:p.badgePoints,persisted};
+    } finally {window.alert=oldAlert;window.confirm=oldConfirm;}
+  })()`);
+  assert.equal(result.persisted,true);
+  assert.deepEqual(result.paid,[999,100,0]);assert.deepEqual(result.refunded,[999,100,0]);
+  assert.match(result.messages.join(' '),/dependent battle/);
+  assert.deepEqual(result.award,[{perkId:'beatdown',name:'Beatdown',badges:1,amount:0}]);assert.equal(result.badges,5);
+  assert.deepEqual(runtimeErrors,[]);
+});
+for(const [loc,name] of [['graveyard','Graveyard Pass'],['ranger-base','Ranger Pass'],['pokemon-center','Team Medic']]){
+  test('offline '+name+' uses the visit picker, avoids unrelated Payday and restores the last legacy use',async()=>{
+    await prepareLocation('LOCAL-'+loc+'-PASS',loc);
+    const result=await evaluate(`(async()=>{
+      backendSync.enabled=false;
+      const location=${JSON.stringify(loc)},name=${JSON.stringify(name)},player=activePlayer(),other=state.players.find(p=>p.id!==player.id);
+      player.perks=[{perkName:name,usesRemaining:1}];player.balance=1000;other.balance=0;
+      controlTokenEffects.resolvePayday(state,{actorPlayerId:other.id,targetPlayerId:other.id,sourceEffectId:'local-pass'});
+      render();document.querySelector('[data-facility-pass]').selectedIndex=1;
+      const priorConfirm=window.confirm;window.confirm=()=>true;
+      try{
+        await startCurrentRuleLocation(location);
+        const session=location==='pokemon-center'?activePokemonCenterSession(player.id):modernActionSession(location,player.id),entry=state.log.find(e=>e.actionVisitId===session.actionVisitId && e.undoData);
+        const paid=[actionUsedByPlayer(player.id),player.balance,other.balance,SagaPerkRuntime.facilityPasses(state,player.id,location).length];
+        undoLogEntry(entry.id);
+        return [paid,state.players.find(p=>p.id===player.id).balance,state.players.find(p=>p.id===other.id).balance,SagaPerkRuntime.facilityPasses(state,player.id,location)[0].usesRemaining];
+      }finally{window.confirm=priorConfirm;}
+    })()`);
+    assert.deepEqual(result,[[0,1000,0,0],1000,0,1]);assert.deepEqual(runtimeErrors,[]);
+  });
+}
+test('Extra Action displays the fourth turn, stacks with Hunt and restores the turn after local visit undo',async()=>{
+  await prepareLocation('EXTRA-ACTION-PERK','ranger-base');
+  const result=await evaluate(`(async()=>{
+    backendSync.enabled=false;
+    const p=activePlayer(),gym=ensureActionPhaseGymState(),other=state.players.find(t=>t.id!==p.id);
+    p.perks=['Extra Action'];gym.turnOrderPlayerIds=[other.id,p.id];
+    setPlayerActionVisitsForCurrentGym(p.id,3);setPlayerActionVisitsForCurrentGym(other.id,3);
+    const turn=provisionalDeclarationRuntime.actionDecisionContext(state);
+    els.adminActionRepairPlayer.value=p.id;renderAdminActionRepairSummary();
+    const summary=els.adminActionRepairSummary.textContent,max=els.adminSetActionsUsed.max;
+    await startCurrentRuleLocation('ranger-base');
+    const v=modernActionSession('ranger-base',p.id),entry=state.log.find(e=>e.actionServiceSessionId===v.id);
+    const used=actionUsedByPlayer(p.id);undoLogEntry(entry.id);
+    const remaining=actionRemainingForPlayer(p.id);
+    state.actionServiceSessions.push({playerId:p.id,locationId:'gamecorner',series:state.series,gym:state.gym,hunt:{status:'completed',bonusActions:1}});
+    const stacked=provisionalDeclarationRuntime.actionAllowance(state,p.id);
+    return [turn.actionNumber,turn.currentPlayerId===p.id,summary,max,used,remaining,stacked];
+  })()`);
+  assert.deepEqual(result.slice(0,2),[4,true]);assert.match(result[2],/3\/4 actions used, 1 remaining/);
+  assert.deepEqual(result.slice(3),['4',4,1,5]);assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline The Sell Mechanic preserves the sale-funded order and the exact inventory copy on undo',async()=>{
+ await prepareLocation('OFFLINE-SELL-MECHANIC','routes');
+ const result=await evaluate(`(async()=>{
+   backendSync.enabled=false;setCurrentGymPhase('shop');currentGymPhaseState().flowState='shopping';
+   const owner=activePlayer();owner.balance=500;owner.perks=['The Sell Mechanic'];state.activeShop='items';
+   owner.inventory=[{id:'offline-sold',catalogId:'tm-strength',name:'Strength',type:'TM'}];
+   renderShop(owner);document.querySelector('[data-shop-sale]').click();
+   await addToCart(itemShopData.find(p=>p.id==='item-scope-lens'),1);
+   await settlePendingShopOrders();flushStoredStateSave(state);
+   const paid=loadState().players.find(p=>p.id===owner.id);
+   undoLogEntry(state.log.find(l=>l.type==='shop-settlement').id);flushStoredStateSave(state);
+   const restored=loadState(),p=restored.players.find(p=>p.id===owner.id);
+   return [paid.balance,paid.inventory.map(i=>i.catalogId),p.balance,p.inventory.map(i=>i.id),
+     SagaPerkRuntime.sellMechanicUses(restored,p.id).length,restored.localShopOrders.byPlayer[p.id].length];
+ })()`);
+ assert.deepEqual(result,[0,['item-scope-lens'],500,['offline-sold'],1,2]);assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Broke Boy Bonus keeps the opening choice across a save and an undo',async()=>{
+ await prepareLocation('OFFLINE-BROKE-BOY','routes');
+ const result=await evaluate(`(()=>{
+   backendSync.enabled=false;
+   const owner=activePlayer();for(const p of state.players)p.balance=p.id===owner.id?0:1000;
+   owner.perks=['Broke Boy Bonus'];setCurrentGymPhase('shop');renderShop(owner);
+   document.querySelector('[data-broke-boy-choice=cash]').click();flushStoredStateSave(state);
+   const paid=loadState().players.find(p=>p.id===owner.id).balance;
+   undoLogEntry(currentGymPhaseState().brokeBoyBonus.id);renderShop(owner);
+   document.querySelector('[data-broke-boy-choice=credit]').click();flushStoredStateSave(state);
+   const saved=loadState();return [paid,saved.players.find(p=>p.id===owner.id).balance,SagaBrokeBoyBonus.credit(saved,owner.id)];
+ })()`);
+ assert.deepEqual(result,[2000,0,3000]);assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Black Market selects one unit and settles alongside Shop Regular, reloads and reopens',async()=>{
+ await prepareLocation('BLACK-MARKET-UNIT','routes');
+ const result=await evaluate(`(async()=>{
+   backendSync.enabled=false;setCurrentGymPhase('shop');currentGymPhaseState().flowState='shopping';
+   const owner=activePlayer();owner.balance=30000;owner.perks=['Black Market','Shop Regular'];state.activeShop='items';
+   await addToCart(itemShopData.find(p=>p.id==='item-leftovers'),3);
+   for(const [key,n] of [['regular-unit',1],['black-market-unit',2]]){
+     renderShop(owner);
+     const select=document.querySelector('[data-'+key+']');
+     select.value='0:'+n;select.dispatchEvent(new Event('change'));
+   }
+   flushStoredStateSave(state);
+   const order=loadState().localShopOrders.byPlayer[owner.id][0];
+   await settlePendingShopOrders();flushStoredStateSave(state);
+   const paid=loadState().players.find(p=>p.id===owner.id);
+   undoLogEntry(state.log.find(l=>l.type==='shop-settlement').id);flushStoredStateSave(state);
+   const restored=loadState();
+   return [order.regularUnit,order.blackMarketUnit,paid.balance,restored.players.find(p=>p.id===owner.id).balance,
+     restored.localShopOrders.byPlayer[owner.id][0].blackMarketUnit,SagaShopCheckout.blackMarketAvailable(restored,owner.id)];
+ })()`);
+ assert.deepEqual(result,[1,2,14000,30000,2,true]);assert.deepEqual(runtimeErrors,[]);
+});
+test('Black Market Department Store signed-in purchase survives reload',async()=>{
+  const marker='BLACK-MARKET-DEPT';
+  const gameId=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),seed=store.read(file);
+  seed.state.players.find(p=>p.id==='gold').perks=['Black Market'];store.write(file,seed);
+  await evaluate("loadBackendState();");await evaluate("v2SetSelectedActionDestination('department-store');render();document.querySelector('[data-action-preview=department-store]')?.click()");
+  await evaluate("document.querySelector('[data-department-start]').click()");
+  await waitUntil('Boolean(activeDepartmentStoreVisit("gold")) && !actionServiceInProgress');
+  await evaluate("document.querySelector('[data-department-product][data-black-market]:not(:disabled)').click()");
+  await waitUntil("state.moneyLedger.some(l=>l.breakdown?.blackMarket)");
+  await persistAndReload(gameId,marker);
+  assert.equal(await evaluate("SagaShopCheckout.blackMarketAvailable(state,'gold')"),false);
+  const row=store.read(file).state.moneyLedger.find(r=>r.breakdown?.blackMarket);
+  assert.equal(row.breakdown.blackMarket.savings,Math.floor(row.breakdown.blackMarket.listedPrice/2));
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('Black Market copies a purchase for cash after Market Watcher follows a settled rival order and ordered undo restores the draft',async()=>{
+ await prepareLocation('BLACK-MARKET-COPY','routes');
+ const result=await evaluate(`(async()=>{
+   backendSync.enabled=false;setCurrentGymPhase('shop');currentGymPhaseState().flowState='shopping';
+   const rival=activePlayer(),owner=state.players.find(p=>p.id!==rival.id);
+   owner.perks=['Market Watcher','Black Market'];state.moneyLedger=[];state.activeShop='tms';
+   for(const p of [owner,rival]){p.balance=10000;p.shopLevels={...p.shopLevels,tms:1};}
+   const item=tmShopData.find(i=>i.id==='tm-strength');
+   await addToCart(item,1);flushStoredStateSave(state);
+   const draft=loadState();if(draft.localShopOrders?.byPlayer[rival.id]?.[0]?.id!==item.id||draft.players.find(p=>p.id===rival.id).balance!==10000)throw Error('Pending local order was not saved.');
+   state.activePlayerId=owner.id;await performPhaseAdvance(nextPhaseTarget());render();
+   const buyer=activePlayer();buyer.inventory.push({id:'credit',type:'SHOP_CREDIT',amount:3000,series:state.series,gym:state.gym});
+   buyer.balance=499;renderMarketWatcher(buyer);
+   if(!document.querySelector('[data-market-black-market="tm-strength"]').disabled||!document.querySelector('[data-market-product="tm-strength"]').disabled)throw Error('Market Watcher offered credit toward a copy.');
+   buyer.balance=10000;renderMarketWatcher(buyer);
+   const button=document.querySelector('[data-market-black-market="tm-strength"]');
+   button.click();flushStoredStateSave(state);
+   const saved=loadState(),purchase=state.log.find(l=>l.undoData?.actionType==='undoPurchase'&&l.undoData.playerId===owner.id);
+   const price=saved.players.find(p=>p.id===owner.id).inventory.find(i=>i.catalogId==='tm-strength').price;
+   undoLogEntry(purchase.id);
+   const refunded=state.players.find(p=>p.id===owner.id).balance,offers=SagaPerkRuntime.marketWatcherOffers(state,owner.id).length;
+   if(!SagaShopCheckout.blackMarketAvailable(state,owner.id))throw Error('Black Market was not restored.');
+   undoLogEntry(state.log.find(l=>l.undoData?.actionType==='undoShopOrders').id);flushStoredStateSave(state);
+   const reopened=loadState();
+   return [price,refunded,offers,reopened.players.find(p=>p.id===rival.id).balance,reopened.localShopOrders?.byPlayer[rival.id]];
+ })()`);
+ assert.deepEqual(result,[1000,10000,1,10000,[{shopType:'tms',id:'tm-strength',quantity:1}]]);assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Market Watcher follows a settled rival order and ordered undo restores the draft',async()=>{
+ await prepareLocation('OFFLINE-MARKET-WATCHER','routes');
+ const result=await evaluate(`(async()=>{
+   backendSync.enabled=false;setCurrentGymPhase('shop');currentGymPhaseState().flowState='shopping';
+   const rival=activePlayer(),owner=state.players.find(p=>p.id!==rival.id);
+   owner.perks=['Market Watcher','Shop Regular'];state.moneyLedger=[];state.activeShop='tms';
+   for(const p of [owner,rival]){p.balance=10000;p.shopLevels={...p.shopLevels,tms:1};}
+   const item=tmShopData.find(i=>i.id==='tm-strength');
+   await addToCart(item,1);flushStoredStateSave(state);
+   const draft=loadState();if(draft.localShopOrders?.byPlayer[rival.id]?.[0]?.id!==item.id||draft.players.find(p=>p.id===rival.id).balance!==10000)throw Error('Pending local order was not saved.');
+   state.activePlayerId=owner.id;await performPhaseAdvance(nextPhaseTarget());render();
+   const buyer=activePlayer();buyer.inventory.push({id:'credit',type:'SHOP_CREDIT',amount:3000,series:state.series,gym:state.gym});
+   buyer.balance=499;renderMarketWatcher(buyer);
+   if(!document.querySelector('[data-market-regular="tm-strength"]').disabled||!document.querySelector('[data-market-product="tm-strength"]').disabled)throw Error('Market Watcher offered credit toward a copy.');
+   buyer.balance=10000;renderMarketWatcher(buyer);
+   const button=document.querySelector('[data-market-regular="tm-strength"]');
+   button.click();flushStoredStateSave(state);
+   const saved=loadState(),purchase=state.log.find(l=>l.undoData?.actionType==='undoPurchase'&&l.undoData.playerId===owner.id);
+   const price=saved.players.find(p=>p.id===owner.id).inventory.find(i=>i.catalogId==='tm-strength').price;
+   undoLogEntry(purchase.id);
+   const refunded=state.players.find(p=>p.id===owner.id).balance,offers=SagaPerkRuntime.marketWatcherOffers(state,owner.id).length;
+   if(!SagaShopCheckout.regularAvailable(state,owner.id))throw Error('Shop Regular was not restored.');
+   undoLogEntry(state.log.find(l=>l.undoData?.actionType==='undoShopOrders').id);flushStoredStateSave(state);
+   const reopened=loadState();
+   return [price,refunded,offers,reopened.players.find(p=>p.id===rival.id).balance,reopened.localShopOrders?.byPlayer[rival.id]];
+ })()`);
+ assert.deepEqual(result,[500,10000,1,10000,[{shopType:'tms',id:'tm-strength',quantity:1}]]);assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Middleman credits an observer once and saves the trade-linked award',async()=>{
+ await prepareLocation('OFFLINE-MIDDLEMAN','routes');
+ const result=await evaluate(`(()=>{
+   backendSync.enabled=false;
+   const [from,to,owner]=state.players;from.balance=100;owner.perks=['Middleman'];owner.balance=50;
+   state.moneyLedger=[];state.transactions=[];
+   for(const id of ['first','second']){
+     const trade=normalizeTransactionRecord({id,fromPlayerId:from.id,toPlayerId:to.id,moneyAmount:5,status:'pendingAcceptance',series:state.series,gym:state.gym});
+     state.transactions.push(trade);
+     if(!applyAcceptedTransaction(trade,to.id).ok)throw Error('Local trade acceptance failed');
+   }
+   saveState({immediate:true});const saved=loadState();
+   return [saved.players.find(p=>p.id===owner.id).balance,saved.moneyLedger.filter(r=>r.sourceType==='perk-middleman').map(r=>r.transactionId)];
+ })()`);
+ assert.deepEqual(result,[1050,['first']]);
+});
+for(const [tokenId,tokenName,prevented=false,tm=false] of [['wicked-blow','Wicked Blow'],['common-candy','Common Candy'],['clear-smog','Clear Smog'],['toxic-curse','Toxic Curse'],['flame-curse','Flame Curse'],['iron-ball-curse','Iron Ball Curse'],['silencing-curse','Silencing Curse'],['imprison-curse','Imprison Curse'],['haze-curse','Haze Curse'],['devolve-token','Devolve Token'],['steal-token','Steal'],['incinerate','Incinerate'],['cold-wave','Cold Wave'],['arena-trap','Arena Trap'],['inverse-candy','Inverse Candy'],['embargo','Embargo'],['embargo','Embargo',true],['knock-off-curse','Knock Off Curse'],['knock-off-curse','Knock Off Curse',true],['knock-off-curse','Knock Off Curse',false,true]])test('Offline Insurance Fraud resolution and undo for '+tokenName+(prevented?' prevented':tm?' TM':''),async()=>{
+  await prepareLocation('OFFLINE-INSURANCE-'+tokenId,'routes');
+  if(['devolve-token','wicked-blow'].includes(tokenId))await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const actor=activePlayer(),owner=state.players.find(p=>p.id!==actor.id);
+    const pokemon=state.pokemonRecords.find(p=>p.trainerId===owner.id);
+    owner.perks=['Insurance Fraud'];owner.balance=2000;
+    if(${JSON.stringify(tokenId)}==='arena-trap'){owner.badgePoints=20;pokemon.name='Gible';pokemon.currentSpecies='Gible';}
+    pokemon.effectBuffs=[{id:'permanent',type:'badgeReduction',amount:1,status:'active',duration:'permanent'}];
+    const activity={id:'insured-effect',status:'open',sourceType:'token-use',actorPlayerId:actor.id,targetPlayerId:owner.id,phase:'action',
+      payload:{tokenId:${JSON.stringify(tokenId)},tokenName:${JSON.stringify(tokenName)},targetPokemonId:pokemon.id,targetPokemonName:pokemon.name,
+        targetPlayerId:owner.id,selectedRosterInstanceIds:[pokemon.id],tokenDeclarationUndo:tokenUseRollbackSnapshot()}};
+    if(activity.payload.tokenId==='wicked-blow'){
+      pokemon.name=pokemon.currentSpecies='Sylveon';
+      state.broughtTeamSnapshots=[{series:state.series,gym:state.gym,players:[{playerId:owner.id,pokemon:[{rosterInstanceId:pokemon.id}]}]}];
+    }
+    if(activity.payload.tokenId==='cold-wave')activity.payload.choiceKind='perks';
+    if(activity.payload.tokenId==='knock-off-curse'){
+      const tm=${tm};
+      owner.inventory.push({id:'insured-item',name:tm?'Earthquake':'Leftovers',type:tm?'TM':'ITEM'});
+      if(!tm)pokemon.heldItemInventoryId='insured-item';
+      const slot=tm?{pokemonRecordId:pokemon.id,moves:['Earthquake'],moveProvenance:[{moveName:'Earthquake',source:'tm',inventoryRecordId:'insured-item'}]}:{pokemonRecordId:pokemon.id,item:'Leftovers',itemInventoryItemId:'insured-item'};
+      state.battleTeams={[currentPhaseKey()]:{[owner.id]:{locked:true,lockedSlots:[slot]}}};
+      Object.assign(activity.payload,{choiceKind:tm?'tm':'item',moveName:tm?'Earthquake':${prevented}?'Choice Scarf':'Leftovers'});
+    }
+    if(activity.payload.tokenId==='embargo'&&${prevented})controlTokenEffects.resolveSafeguard(state,{targetPlayerId:owner.id},controlTokenEffectOptions());
+    activity.payload.tokenDeclarationUndo=tokenUseRollbackSnapshot();
+    if(activity.payload.tokenId==='incinerate'){
+      activity.payload.resourceSelections=[];
+      for(const rival of state.players.filter(p=>p.id!==actor.id)){
+        rival.inventory=[{id:'item-'+rival.id,name:'Leftovers',type:'ITEM'}];
+        activity.payload.resourceSelections.push({playerId:rival.id,resourceId:'item-'+rival.id});
+        if(rival.id!==owner.id){
+          rival.perks=['Insurance Fraud'];rival.balance=2000;
+          controlTokenEffects.resolveSafeguard(state,{targetPlayerId:rival.id},controlTokenEffectOptions());
+        }
+      }
+      activity.payload.tokenDeclarationUndo=tokenUseRollbackSnapshot();
+    }
+    const resolution=applyResolvedTokenPendingEvent(activity);
+    if(resolution?.blocked&&!${prevented})throw Error(JSON.stringify(resolution));
+    applyResolvedTokenPendingEvent(activity);
+    saveState({immediate:true});
+    const saved=loadState();
+    if(activity.payload.tokenId==='embargo'&&controlTokenEffects.playerHasEmbargo(saved,owner.id)===${prevented})throw Error('Unexpected Embargo status');
+    if(activity.payload.tokenId==='knock-off-curse'&&saved.players.find(p=>p.id===owner.id).inventory.some(i=>i.id==='insured-item')!==${prevented})throw Error('Unexpected Knock Off inventory');
+    if(activity.payload.tokenId==='incinerate'){
+      for(const rival of saved.players.filter(p=>p.id!==actor.id)){
+        if(rival.inventory.some(item=>item.id==='item-'+rival.id)!==(rival.id!==owner.id))throw Error('Unexpected inventory after Incinerate');
+        if(rival.id!==owner.id&&rival.balance!==2000)throw Error('Safeguard preserved the item but the owner received Insurance Fraud');
+      }
+    }
+    if(activity.payload.tokenId==='cold-wave'&&SagaPerkRuntime.has(saved,owner.id,'insurance-fraud'))throw Error('Cold Wave failed to suppress the paid owner’s Perks');
+    if(activity.payload.tokenId==='arena-trap'&&!saved.lingeringStatuses.some(s=>s.payload?.forcedTeamMember&&s.targetPokemonId===pokemon.id))throw Error('Arena Trap failed to lock the selected Pokémon');
+    if(activity.payload.tokenId==='steal-token'&&saved.pokemonRecords.find(p=>p.id===pokemon.id).trainerId!==actor.id)throw Error('Steal did not transfer the selected Pokémon');
+    const paid=saved.players.find(p=>p.id===owner.id).balance;
+    const payments=saved.moneyLedger.filter(row=>row.sourceEffectId===activity.id).length;
+    const entry=state.log.find(e=>e.type==='token-effect-resolution'&&e.linkedEventId===activity.id);
+    if(!entry)return {resolution};
+    const undo=JSON.parse(JSON.stringify(entry.undoData));
+    if(undo.actionType==='undoTokenEffectContractCausal')restoreCausalTokenEffectUndoData(undo);else restoreTokenEffectContractUndoData(undo);
+    if(activity.payload.tokenId==='steal-token'&&state.pokemonRecords.find(p=>p.id===pokemon.id).trainerId!==owner.id)throw Error('Undo did not restore Pokémon ownership');
+    if(['cold-wave','arena-trap'].includes(activity.payload.tokenId)&&state.lingeringStatuses.some(s=>s.sourceEffectId===activity.id))throw Error('Undo retained the applied status');
+    if(activity.payload.tokenId==='incinerate'&&!state.players.find(p=>p.id===owner.id).inventory.some(i=>i.id==='item-'+owner.id))throw Error('Undo did not restore the destroyed item');
+    return {paid,payments,restored:state.players.find(p=>p.id===owner.id).balance,remaining:state.moneyLedger.filter(r=>r.sourceEffectId===activity.id).length};
+  })()`);
+  assert.deepEqual(result,{paid:prevented?2000:5000,payments:prevented?0:1,restored:2000,remaining:0});
+});
+
+test('Market owner selects league-wide Unbans and keeps one through the connected Perks panel',async()=>{
+  const marker='MARKET-UNBAN',gameId=await prepareLocation(marker,'routes');
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'market-host',password:'market-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'market-host',requestId:'seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();
+  })()`);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),g=JSON.parse(fs.readFileSync(file));
+  g.state.players=g.state.players.filter(p=>p.id==='gold');
+
+  const id=require('../team-access-context').marketUnbanPerk.id;
+  const state=g.state,owner=state.players[0];
+  const catalog=require('../team-access-context').perkDefinitions;
+  owner.perks=['A Bigger Blacker Market'];
+  state.perkSystem.assignments=[];
+  state.perkSystem.pendingRolls=[{rollId:'market-offer',playerId:owner.id,choices:[id,'quest-log','house-player'].map(key=>{const d=catalog.find(p=>p.id===key);return {perkId:d.id,perkName:d.name,tier:d.tier,description:d.description,isConsumable:d.isConsumable,uses:d.uses};})}];
+  const names=['Abra','Gengar'];
+  state.globalPokemonRules=Object.fromEntries(names.map(name=>[name.toLowerCase(),{name,status:'Banned'}]));
+  state.pokemonRecords.push(...names.map(name=>({id:'market-'+name,trainerId:owner.id,name,rosterType:'Active',status:'Active'})));
+  const phase=state.phaseState[state.series+':G'+state.gym];
+  Object.assign(phase,{currentPhase:'battle',flowState:'teamPreparation'});state.currentPhase='battle';
+  fs.writeFileSync(file,JSON.stringify(g));
+  await evaluate("(async()=>{await loadBackendState();await sendPerkCommand('claim','gold',{rollId:'market-offer',perkId:'a-bigger-blacker-market-unban'});renderPerkRollStatus(activePlayer());for(const input of els.infoPerkStatus.querySelectorAll('[data-market-species]'))input.click();els.infoPerkStatus.querySelector('[data-market-activate]').click()})()");
+  await waitUntil("!perkCommandBusy && state.perkSystem.marketUnbans?.length===1");
+  const pending=JSON.parse(fs.readFileSync(file));
+  pending.state.currentPhase='shop';
+  Object.assign(pending.state.phaseState[state.series+':G'+state.gym],{currentPhase:'shop',flowState:'endGym'});
+  fs.writeFileSync(file,JSON.stringify(pending));
+  await evaluate("(async()=>{await loadBackendState();renderPerkRollStatus(activePlayer());const panel=els.infoPerkStatus.querySelector('[data-market-session]'),select=panel.querySelector('select');select.value='gengar';select.dispatchEvent(new Event('change'));panel.querySelector('button').click()})()");
+  await waitUntil("!perkCommandBusy && state.perkSystem.marketUnbans?.[0]?.kept==='gengar'");
+  const final=JSON.parse(fs.readFileSync(file)).state;
+  assert.ok(final.perkSystem.assignments.some(a=>a.perkId==='a-bigger-blacker-market' && a.status==='active'));
+  assert.ok(final.perkSystem.assignments.some(a=>a.perkId===id && a.status==='consumed'));
+  assert.equal(final.globalPokemonRules.gengar.status,'Unbanned');assert.equal(final.globalPokemonRules.abra.status,'Banned');
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Lucky Break privately compares a Perk after reload and leaves Perk Broker available',async()=>{
+  const marker='PERK-LUCKY',gameId=await prepareLocation(marker,'routes');
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'lucky-host',password:'broker-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'lucky-host',requestId:'seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();
+  })()`);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),g=JSON.parse(fs.readFileSync(file));
+  g.state.players=g.state.players.filter(p=>p.id==='gold');
+
+
+  g.state.players[0].perks=['Lucky Break','Perk Broker'];
+  g.state.players[0].sagaPoints=8;
+  g.state.perkSystem.highestThresholdAwardedByPlayerId={};g.state.perkSystem.pendingRolls=[];
+  fs.writeFileSync(file,JSON.stringify(g));
+  await evaluate("(async()=>{await loadBackendState();await sendPerkCommand('award-earned','gold');renderPendingPerkRolls(activePlayer())})()");
+  const before=await evaluate("state.perkSystem.pendingRolls[0].choices");
+  await evaluate("els.infoPendingPerkRolls.querySelectorAll('[data-lucky-offer]')[1].click()");
+  await waitUntil("!perkCommandBusy");
+  assert.equal(await evaluate("state.perkSystem.pendingRolls[0].luckyBreak?.stage"),'comparing');
+  const inspect=()=>evaluate(`(()=>{
+    renderPendingPerkRolls(activePlayer());
+    const panel=els.infoPendingPerkRolls;
+    return {names:[...panel.querySelectorAll('[data-lucky-offer] strong')].map(b=>b.textContent),
+      bypass:!!panel.querySelector('[data-broker-roll],[data-choose-perk-roll],[data-skip-perk-roll]')};
+  })()`);
+  const pending=await inspect();
+  assert.equal(pending.bypass,false);assert.equal(pending.names.length,2);
+  assert.equal(pending.names[0],before[1].perkName);
+  const privateView=require('../private-gameplay-delivery').project;
+  const snapshot=JSON.parse(fs.readFileSync(file));
+  assert.deepEqual(privateView(snapshot,'unseated').luckyPerkOffers,[]);
+  assert.equal(privateView(snapshot,'lucky-host').luckyPerkOffers[0].reroll.perkName,pending.names[1]);
+  assert.equal(await evaluate("openTestRollPerks();els.perkTestRollerResults.querySelectorAll('[data-lucky-offer]').length"),2);
+  await persistAndReload(gameId,marker);
+  assert.deepEqual(await inspect(),pending);
+  await evaluate(`els.infoPendingPerkRolls.querySelector('[data-command="keep-offer-reroll"]').click()`);
+  await waitUntil("!perkCommandBusy");
+  const after=await evaluate("state.perkSystem.pendingRolls[0].choices");
+  assert.deepEqual(after[0],before[0]);assert.deepEqual(after[2],before[2]);
+  assert.equal(after[1].perkName,pending.names[1]);
+  assert.equal(await evaluate("renderPendingPerkRolls(activePlayer());els.infoPendingPerkRolls.querySelectorAll('[data-broker-roll]').length"),3);
+  assert.equal(await evaluate("els.infoPendingPerkRolls.querySelectorAll('[data-lucky-offer]').length"),0);
+  assert.equal(JSON.parse(fs.readFileSync(file)).state.perkSystem.pendingRolls[0].luckyBreak.stage,'spent');
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Lucky Break keeps the original Perk and replays the same private comparison after undo',async()=>{
+  await prepareLocation('PERK-LUCKY-LOCAL','routes');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const player=activePlayer();player.perks=['Lucky Break'];
+    const roll=generatePerkRollOffer(player,8);state.perkSystem.pendingRolls=[roll];
+    const press=command=>{
+      renderPendingPerkRolls(player);
+      els.infoPendingPerkRolls.querySelector('[data-command="'+command+'"]').click();
+    };
+    const original=JSON.stringify(roll.choices);
+    press('lucky-offer');
+    const drawn=roll.luckyDraw.reroll.perkId;
+    press('keep-offer-original');
+    const kept=JSON.stringify(roll.choices)===original && !SagaLuckyBreak.availableForPlayer(state,player.id);
+    undoLogEntry(state.log.find(e=>e.type==='perk-compared-kept').id);
+    const pending=roll.luckyBreak?.stage;
+    undoLogEntry(state.log.find(e=>e.type==='perk-compared').id);
+    const restored=SagaLuckyBreak.availableForPlayer(state,player.id);
+    press('lucky-offer');
+    return {kept,pending,restored,replay:drawn===roll.luckyDraw.reroll.perkId};
+  })()`);
+  assert.deepEqual(result,{kept:true,pending:'comparing',restored:true,replay:true});
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Perk Broker owner rerolls a normal offer through the connected offer panel and claims after reload',async()=>{
+  const marker='PERK-BROKER',gameId=await prepareLocation(marker,'routes');
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'broker-host',password:'broker-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'broker-host',requestId:'seat',expectedVersion:room.version})});
+    await loadSiteShellData();await loadBackendState();
+  })()`);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),g=JSON.parse(fs.readFileSync(file));
+  g.state.players=g.state.players.filter(p=>p.id==='gold');
+
+
+  g.state.players[0].perks=['Perk Broker'];g.state.players[0].sagaPoints=8;
+  g.state.perkSystem.highestThresholdAwardedByPlayerId={};g.state.perkSystem.pendingRolls=[];
+  fs.writeFileSync(file,JSON.stringify(g));
+  await evaluate("(async()=>{await loadBackendState();await sendPerkCommand('award-earned','gold');renderPendingPerkRolls(activePlayer())})()");
+  const before=await evaluate("state.perkSystem.pendingRolls[0].choices");
+  await evaluate("els.infoPendingPerkRolls.querySelector('[data-broker-roll]').click()");
+  await waitUntil("!perkCommandBusy && Boolean(state.perkSystem.pendingRolls[0].brokerReplacement)");
+  await persistAndReload(gameId,marker);
+  const after=await evaluate("state.perkSystem.pendingRolls[0].choices");
+  assert.deepEqual(after.slice(1),before.slice(1));assert.equal(after[0].tier,before[0].tier);assert.notEqual(after[0].perkId,before[0].perkId);
+  await evaluate(`(()=>{
+    renderPendingPerkRolls(activePlayer());
+    els.infoPendingPerkRolls.querySelector('[data-choose-perk-roll]').click();
+    const destination=document.querySelector('[data-perk-destination]');
+    if(destination){
+      const select=destination.querySelector('select');
+      select.selectedIndex=1;
+      select.dispatchEvent(new Event('change'));
+      destination.querySelector('[data-confirm]').click();
+    }
+  })()`);
+  await waitUntil("!perkCommandBusy && state.perkSystem.pendingRolls[0].claimed");
+  assert.equal(JSON.parse(fs.readFileSync(file)).state.perkSystem.pendingRolls[0].chosenPerkId,after[0].perkId);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline stale choice reveals the first Crystal and guarantees the other trainer’s next normal offer',async()=>{
+  await prepareLocation('PERK-CRYSTAL-REFRESH','routes');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const owner=activePlayer(),rival=state.players.find(p=>p.id!==owner.id);
+    owner.perks=[];rival.perks=[];
+    state.perkSystem={assignments:[],pendingRolls:[],aTierSafetyEligiblePlayerIds:[],aTierSafetyCompletedPlayerIds:[]};
+    const pool=perkDefinitions().filter(d=>perkIsAvailableForOffer(d,new Set()));
+    const chosen=pool.filter(d=>d.tier==='C').slice(0,3);
+    rival.perks=pool.filter(d=>d.tier!=='A'&&!chosen.some(c=>c.id===d.id)).map(SagaPerkRuntime.mirrorLabel);
+    const roll={playerId:owner.id,rollId:'refresh',choices:chosen.map(perkChoiceFromDefinition),claimed:false};
+    state.perkSystem.pendingRolls.push(roll);
+    rival.perks.push(chosen[0].name);
+    if(!refreshUnavailablePendingPerkChoices('',roll.rollId))throw Error('Expected a full offer');
+    const recipient=state.perkSystem.aTierSafetyTriggeringPlayerId;
+    const eligible=[...state.perkSystem.aTierSafetyEligiblePlayerIds];
+    const persisted=JSON.parse(JSON.stringify(state.perkSystem));state.perkSystem=persisted;
+    const next=generatePerkRollOffer(rival,8);
+    return {tiers:roll.choices.map(c=>c.tier),recipient,owner:owner.id,eligible,rival:rival.id,guaranteed:next.safetyGuaranteed,nextTier:next.choices[0].tier};
+  })()`);
+  assert.deepEqual(result.tiers,['A','C','C']);
+  assert.equal(result.recipient,result.owner);
+  assert.ok(result.eligible.includes(result.rival));
+  assert.equal(result.guaranteed,true);assert.equal(result.nextTier,'A');
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Market slot accounting distinguishes the retired name from the new assignment',async()=>{
+  await prepareLocation('PERK-MARKET-SLOTS','routes');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const player=activePlayer(),name='A Bigger Blacker Market',current=SagaTeamAccessContext.marketUnbanPerk;
+    state.perkSystem.assignments=[];player.perks=[name];
+    const slots=()=>occupiedPerkSlots(player.id,'B').map(s=>s.perkId);
+    const legacy=slots();
+    state.perkSystem.assignments=[{id:'current',perkId:current.id,perkName:name,playerId:player.id,tier:'B',status:'active'}];
+    player.perks.push(current.id);
+    const both=slots();
+    removePlayerPerkName(player,state.perkSystem.assignments[0]);
+    return {legacy,both,remaining:player.perks};
+  })()`);
+  assert.deepEqual(result.legacy,['a-bigger-blacker-market']);
+  assert.deepEqual(result.both,['a-bigger-blacker-market-unban','a-bigger-blacker-market']);
+  assert.deepEqual(result.remaining,['A Bigger Blacker Market']);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Perk Broker rerolls through the offer panel, restores the offer on undo and replays the reveal',async()=>{
+  await prepareLocation('PERK-BROKER-LOCAL','routes');
+  const result=await evaluate(`(()=>{
+    backendSync.enabled=false;
+    const player=activePlayer();player.perks=['Perk Broker'];
+    const roll=generatePerkRollOffer(player,8);state.perkSystem.pendingRolls=[roll];
+    const offer=()=>state.perkSystem.pendingRolls.find(r=>r.rollId===roll.rollId).choices.map(c=>c.perkId),original=offer();
+    renderPendingPerkRolls(player);
+    els.infoPendingPerkRolls.querySelector('[data-broker-roll]').click();
+    const changed=offer();
+    undoLogEntry(state.log.find(e=>e.type==='perk-rerolled').id);
+    const restored=offer();
+    renderPendingPerkRolls(player);els.infoPendingPerkRolls.querySelector('[data-broker-roll]').click();
+    return {original,changed,restored,replayed:offer()};
+  })()`);
+  assert.notEqual(result.changed[0],result.original[0]);assert.deepEqual(result.changed.slice(1),result.original.slice(1));
+  assert.deepEqual(result.restored,result.original);assert.deepEqual(result.replayed,result.changed);
+  assert.deepEqual(runtimeErrors,[]);
+});
+test('offline Trade School restores the passed choice and the exact awarded Levels in order',async()=>{
+  await prepareLocation('LOCAL-TRADE-SCHOOL','routes');
+  await evaluate(`(() => {
+    backendSync.enabled=false;
+    const recipient=activePlayer(),sender=state.players.find(p=>p.id!==recipient.id);recipient.perks=['Trade School'];
+    const incoming=['school-one','school-two'].map(id=>({id,name:'Abra',species:'Abra',trainerId:sender.id,status:'Active',effectBuffs:[]}));
+    state.pokemonRecords.push(...incoming);
+    const trade=normalizeTransactionRecord({id:'school-trade',fromPlayerId:sender.id,toPlayerId:recipient.id,status:'pendingAcceptance',
+      series:state.series,gym:state.gym,pokemon:incoming.map(p=>({pokemonRecordId:p.id}))});
+    state.transactions.push(trade);
+    const result=applyAcceptedTransaction(trade,recipient.id);if(!result.ok)throw Error(result.reason);
+    updateTransactionCopies(trade.id,trade);state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');render();
+  })()`);
+  const click=async (choice,id)=>evaluate('document.querySelector(\'[data-trade-school="'+choice+'"][data-school-pokemon="'+id+'"]\').click()');
+  await click('pass','school-one');await click('grant','school-two');
+  const data=await evaluate(`(()=>{flushStoredStateSave(state);state=loadState();
+    const [grant,pass]=state.log.filter(l=>l.type==='trade-school');
+    const target=state.pokemonRecords.find(p=>p.id==='school-two');
+    const initial=target.effectBuffs.find(b=>b.sourceType==='trade-school')?.amount;
+    const originalAlert=window.alert;let refusal;
+    try{window.alert=m=>{refusal=m};undoLogEntry(pass.id);}finally{window.alert=originalAlert;}
+    const blocked=!pass.undone&&refusal?.includes('later Trade School');
+    undoLogEntry(grant.id);const afterGrant=SagaPerkRuntime.tradeSchoolPending(transactionById('school-trade'),activePlayer().id);
+    undoLogEntry(pass.id);flushStoredStateSave(state);const restored=loadState();
+    return [initial,blocked,afterGrant,SagaPerkRuntime.tradeSchoolPending(restored.transactions.find(t=>t.id==='school-trade'),activePlayer().id),
+      restored.interactionEvents.find(e=>e.sourceType==='trade-school').status,target.effectBuffs.length];
+  })()`);
+  assert.deepEqual(data,[2,true,['school-two'],['school-one','school-two'],'open',0]);assert.deepEqual(runtimeErrors,[]);
+});
+
+test('offline Tax Collector follows a Frontier purchase and its pending reward through Presence, reload and whole-visit undo',async()=>{
+ await prepareLocation('LOCAL-FRONTIER-TAX','battle-tent');
+ const before=await evaluate(`(()=>{
+   backendSync.enabled=false;
+   const owner=activePlayer(),collector=state.players.find(p=>p.id!==owner.id);
+   collector.perks=['Tax Collector'];SagaTaxCollector.open(state);
+   SagaTaxCollector.current(state).marks.push({id:'mark',playerId:collector.id,targetId:owner.id,status:'active'});
+   Object.assign(owner,{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace-tax'});
+   state.classStateByPlayerId={...state.classStateByPlayerId,[owner.id]:{className:'Ace Trainer',instanceId:'ace-tax',presence:2,presenceGymKey:currentPhaseKey(),lifetimeGyms:9,obtainedSeries:state.series,obtainedGym:1}};
+   return {payer:owner.balance,collector:collector.balance,collectorId:collector.id};
+ })()`);
+ await evaluate('document.querySelector("[data-frontier-pokemon]").click();document.querySelector("[data-modern-start]").click()');
+ await waitUntil('!!modernActionSession("battle-tent","gold")?.battleReadyPokemonId');
+ const session=await evaluate(`(()=>{const s=modernActionSession('battle-tent','gold');s.offers=['day-care','group-training','badge-training'];return {pokemon:s.battleReadyPokemonId,id:s.id};})()`);
+ const buy=offer=>evaluate('purchaseFrontierOffer('+JSON.stringify(offer)+',['+JSON.stringify(session.pokemon)+'],false)');
+ const answer=async action=>{
+   await evaluate("state.liveRefereeScreen='play';state.liveRefereeCollapsed=false;render()");
+   await evaluate("document.querySelector('[data-tax-choice="+action+"]').click()");
+ };
+ await buy('day-care');await answer('prevent');
+ await evaluate('resolveFrontierChoices([0])');
+ assert.equal(await evaluate('SagaTaxCollector.current(state).charges.length'),1);
+ await buy('group-training');await answer('allow');await buy('badge-training');
+ await evaluate('flushStoredStateSave(state);state=loadState()');
+ assert.deepEqual(await evaluate('SagaTaxCollector.current(state).charges.map(c=>c.status)'),['prevented','paid']);
+ assert.equal(await evaluate('state.players.find(p=>p.id==='+JSON.stringify(before.collectorId)+').balance'),before.collector+750);
+ const undone=await evaluate(`(()=>{const e=state.log.find(l=>l.actionServiceSessionId===${JSON.stringify(session.id)}&&l.undoData?.actionType==='undoActionSystemSnapshot');
+ const old=window.alert;let error;try{window.alert=m=>error=m;undoLogEntry(e.id);}finally{window.alert=old;}
+ return {error:error||'',undone:e.undone,charges:SagaTaxCollector.current(state).charges.length,payer:activePlayer().balance,presence:state.classStateByPlayerId.gold.presence,
+ collector:state.players.find(p=>p.id===${JSON.stringify(before.collectorId)}).balance,open:!!SagaTaxCollector.pending(state),answers:state.log.filter(e=>e.type==='tax-collector'&&!e.undone).length};})()`);
+ assert.deepEqual(undone,{error:'',undone:true,charges:0,payer:before.payer,presence:2,collector:before.collector,open:false,answers:0});assert.deepEqual(runtimeErrors,[]);
+});
+
+test("Opening host picker rolls a linked starter and completes a pre-Gym turn",async()=>{
+  const id=await prepareLocation("OPENING-HOST-PICKER","battle-tent");
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'opening-host',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData();
+  })()`);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const game=store.read(file),s=game.state,gymKey=s.series+':G1';
+  const player=s.players.find(p=>p.id==='gold');
+  player.siteUserId='opening-guest';
+  game.members.push({userId:player.siteUserId,role:'player',playerId:player.id});
+  Object.assign(s,{gym:1,currentPhase:'start',phase:'start',phaseState:{[gymKey]:{currentPhase:'start',flowState:'preGym'}},
+    classWindow:{gymKey,status:'complete'},testingTools:{freeMode:false,ignoreTurnOrder:false},interactionEvents:[],lingeringStatuses:[],
+    classAcquisitions:[],seriesChoiceRequired:false,openingFlow:{id:'opening',gymKey,stage:'pre-gym',modifiers:[],currentPlayerId:'gold'}});
+  game.openingFlowLedger={id:'opening',gymKey,profile:'forecasts',stage:'pre-gym',history:[],receipts:[],cursor:0,order:['gold'],generation:{instances:[]}};
+  s.seriesStarter={series:s.series,choices:require('../series-starter').pool(s.series),playerIds:['gold'],rolls:[]};
+  store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel()");
+  const click=async selector=>{
+    const el='document.querySelector('+JSON.stringify('#liveRefereePanel '+selector)+')';
+    await waitUntil(el+'?.getClientRects().length && !'+el+'.disabled');
+    await evaluate(el+'.click()');
+  };
+  await click('[data-live-referee-screen=host]');
+  await click('[data-starter-host]');
+  await waitUntil('state.seriesStarter.rolls.length===1');
+  await click('.opening-host-controls summary');
+  await click('.opening-host-controls [data-take-trainer=gold]');
+  await waitUntil('RivalSagaHostControls.currentControl()?.acting');
+  await click('[data-opening-flow=pass]');
+  await waitUntil('currentPhase()==="action"');
+  await click('[data-end-control]');
+  await waitUntil('!RivalSagaHostControls.currentControl()');
+  const saved=store.read(file);
+  assert.equal(saved.state.seriesStarter.rolls.length,1);
+  await evaluate(`state.modifierInstances=[
+    {gymKey:currentPhaseKey(),modifierId:'all-out-offense',status:'active'},
+    {gymKey:'other:G2',modifierId:'torment',status:'active'}];
+    renderLiveRefereePanel();document.querySelector('#gymGuideToggle').dispatchEvent(new MouseEvent('mouseenter'))`);
+  await waitUntil("document.querySelector('#gymGuidePanel').textContent.includes('2 damaging moves')");
+  assert.equal(await evaluate("document.querySelector('#gymGuideToggle strong').textContent"),'1');
+  assert.equal(await evaluate("document.querySelector('#gymGuidePanel').textContent.includes(state.seriesStarter.rolls[0].name)"),true);
+  await evaluate("document.querySelector('#gymGuidePanel').hidePopover()");
+  try {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+    await evaluate("document.querySelector('#gymGuideToggle').click()");
+    assert.ok(await evaluate(`['#gymGuideToggle','#gymGuidePanel','#liveRefereeLauncher'].every(selector=>{
+      const r=document.querySelector(selector).getBoundingClientRect();
+      return r.width>0 && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
+    })`));
+    await evaluate("document.querySelector('#gymGuideToggle').click()");
+    assert.equal(await evaluate("document.querySelector('#gymGuidePanel').matches(':popover-open')"),false);
+  } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+  assert.equal(saved.state.openingFlow.stage,'complete');
+  assert.equal(saved.state.players.find(p=>p.id==='gold').siteUserId,'opening-guest');
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+for(const modifierId of ['open-enrollment','restricted-list'])test('Opening host private prompt for '+modifierId,async()=>{
+  const id=await prepareLocation('HOST-'+modifierId.toUpperCase(),'battle-tent');
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'host-${modifierId}',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData();
+  })()`);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const game=store.read(file),s=game.state,gymKey=s.series+':G3';
+  game.members.push({userId:'opening-guest',role:'player',playerId:'gold'});
+  s.players.find(p=>p.id==='gold').siteUserId='opening-guest';
+  game.classWindowLedger={gymKey,status:'complete',entries:[],receipts:[]};
+  Object.assign(s,{gym:3,currentPhase:'start',phase:'start',phaseState:{[gymKey]:{currentPhase:'start',flowState:'preGym'}},
+    classWindow:{gymKey,status:'complete'},testingTools:{freeMode:true},interactionEvents:[],lingeringStatuses:[],
+    classAcquisitions:[],seriesChoiceRequired:false,pokemonRecords:s.players.flatMap(p=>[0,1].map(n=>({
+      id:p.id+'-'+n,name:'Pikachu',trainerId:p.id,rosterType:'Active',status:'Active'
+    })))});
+  const applied=require('../modifier-facility-commands').execute(game,require('../room-authority').ownerId(game),
+    {command:'apply',modifierId,gymKey,expectedVersion:game.version,requestId:'apply'},{now:new Date().toISOString()});
+  assert.ok(applied.ok,applied.reason);
+  applied.game.state.testingTools={freeMode:false,ignoreTurnOrder:false};
+  store.write(file,applied.game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel()");
+  const form=modifierId==='open-enrollment'?'[data-open-enrollment=gold]':'[data-restricted-list-form=gold]';
+  const exists=`!!document.querySelector('#liveRefereePanel ${form}')`;
+  assert.equal(await evaluate(exists),false);
+  await evaluate('document.querySelector(".opening-host-controls summary").click();document.querySelector(".opening-host-controls [data-take-trainer=gold]").click()');
+  await waitUntil(exists);
+  await evaluate(`(()=>{const f=document.querySelector('#liveRefereePanel ${form}');
+    f.querySelectorAll('[name=pokemonId]').forEach((el,i)=>el.selectedIndex=i+1);
+    f.requestSubmit();})()`);
+  await waitUntil('!('+exists+') && !gymOpeningBusy');
+  const saved=store.read(file).modifierEffectLedger.instances.find(row=>row.modifierId===modifierId);
+  assert.ok((saved.ballots||saved.choices).some(row=>row.playerId==='gold'));
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test("Opening host auto starts after setup",async()=>{
+  const id=await prepareLocation("AUTO-OPENING","battle-tent");
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'auto-opening-host',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData();
+  })()`);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const game=store.read(file),s=game.state,gymKey=s.series+':G1';
+  const player=s.players.find(p=>p.id==='gold');
+  player.siteUserId='opening-guest';
+  game.members.push({userId:player.siteUserId,role:'player',playerId:player.id});
+  Object.assign(s,{gym:1,currentPhase:'start',phase:'start',phaseState:{[gymKey]:{currentPhase:'start',flowState:'preGym'}},
+    classWindow:{gymKey,status:'complete'},testingTools:{freeMode:false,ignoreTurnOrder:false},interactionEvents:[],lingeringStatuses:[],
+    classAcquisitions:[],seriesChoiceRequired:false});
+  delete s.openingFlow;
+  delete game.openingFlowLedger;
+  game.classWindowLedger={gymKey,status:'complete',entries:[],receipts:[]};
+  s.seriesStarter={series:s.series,choices:require('../series-starter').pool(s.series),playerIds:['gold'],rolls:[{playerId:'gold',name:'Pikachu'}]};
+  store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel()");
+  await waitUntil("!!state.openingFlow && !gymOpeningBusy");
+  const saved=store.read(file);
+  assert.ok(['modifiers','setup','pre-gym'].includes(saved.state.openingFlow.stage),saved.state.openingFlow.stage);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test("Gym guide explains legacy name-only rolls once and shows Loaner choices",async()=>{
+  await prepareLocation("GYM-GUIDE","battle-tent");
+  const fixture={
+    openingFlow:{modifiers:[{name:'TM Giveaway'},{name:'Loaner Program'}],events:[]},
+    modifierInstances:[{id:'reward',instanceId:'reward',modifierId:'tm-giveaway',status:'active'},
+      {id:'pool',instanceId:'pool',modifierId:'loaner-program',status:'active',parameters:{pool:
+        ['Turtwig','Binacle','Grimer','Taillow','Chespin'].map(name=>({id:name,name}))}}],
+    awards:[{sourceType:'gym-modifier',sourceId:'reward',type:'TM',name:'Dive'}]
+  };
+  const result=await evaluate(`(()=>{
+    const data=${JSON.stringify(fixture)},gymKey=currentPhaseKey();
+    state.openingFlow={...data.openingFlow,gymKey};
+    state.modifierInstances=data.modifierInstances.map(row=>({...row,gymKey}));
+    state.players[0].inventory=data.awards;
+    renderGymGuide();
+    document.querySelector('#gymGuideToggle').click();
+    const panel=document.querySelector('#gymGuidePanel');
+    const result={count:panel.querySelectorAll('.gym-rule').length,text:panel.innerText,
+      picker:renderLoanerProgram(state.players[0]),recap:gymSummaryMarkup(state.openingFlow)};
+    panel.hidePopover();
+    return result;
+  })()`);
+  assert.equal(result.count,2);
+  for(const text of [result.text,result.recap]){
+    assert.match(text,/random eligible TM/);
+    assert.match(text,/Dive/);
+    assert.match(text,/Turtwig, Binacle, Grimer, Taillow, Chespin/);
+    assert.match(text,/disappear after Battle Payout/);
+  }
+  assert.match(result.picker,/disappear after Battle Payout/);
+  assert.equal(result.picker.match(/data-loaner-command="choose"/g)?.length,5);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Route exploration recovers an older missing Action order once',async()=>{
+  const id=await prepareLocation('ROUTE-ORDER-RECOVERY','routes');
+  await linkOwnerToGold('route-order-owner');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const game=store.read(file),s=game.state;
+  delete s.openingFlow;
+  delete s.actionPhaseState.selections[s.series+'-G'+s.gym];
+  store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  const outcome=await evaluate(`(async()=>{
+    state.activePlayerId='gold';
+    return await sendRouteActionCommand('explore',1);
+  })()`);
+  const saved=store.read(file);
+  assert.ok(outcome?.actionId,JSON.stringify(outcome));
+  assert.equal(saved.version,game.version+2);
+  assert.ok(saved.state.actionPhaseState.selections[s.series+'-G'+s.gym].turnOrderPlayerIds.length);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Advanced timing drops manual creation and closes without saving gameplay',async()=>{
+  await prepareLocation('TIMING-DRAWER','routes');
+  const before=await evaluate('backendSync.version');
+  await evaluate('openLiveTimingControls()');
+  await waitUntil('document.activeElement===els.closeActivityResponseDrawer');
+  assert.equal(await evaluate(`!!els.activityResponseDrawer.querySelector('[data-token-use-form]') &&
+    !document.querySelector('[data-manual-timing-window],[data-live-manual-form],[data-live-create-manual]') &&
+    !liveRefereeHostScreenMarkup(getCurrentLivePrompt()).includes('Create Manual Event')`),true);
+  await evaluate(`els.activityResponseList.style.minHeight='200vh';
+    els.activityResponseDrawer.scrollTop=1000;`);
+  await waitUntil('els.closeActivityResponseDrawer.getBoundingClientRect().top>0 && els.closeActivityResponseDrawer.getBoundingClientRect().right<=innerWidth');
+  await evaluate('els.closeActivityResponseDrawer.click()');
+  assert.equal(await evaluate('els.activityResponseDrawer.inert && !state.activityResponseDrawerOpen'),true);
+  await evaluate('openLiveTimingControls();writeClientUiState(state)');
+  assert.equal(await evaluate('loadState().activityResponseDrawerOpen'),false);
+  await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await waitUntil('!state.activityResponseDrawerOpen');
+  assert.equal(await evaluate('backendSync.version'),before);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+for (const name of ['Mystic','Plasma Grunt']) test('Abilities sheet shows all registered entries for '+name,async()=>{
+  const marker=name==='Mystic'?'ABILITIES-MYSTIC':'ABILITIES-PLASMA';
+  const gameId=await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const game=store.read(file),s=game.state,p=s.players.find(p=>p.id==='gold');
+  Object.assign(p,{trainerClass:name,trainerClassInstanceId:'test-class'});
+  (s.classStateByPlayerId||={}).gold={className:name,instanceId:'test-class',shrineUses:2};
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate("document.querySelector('[data-game-ribbon=sheet]').click()");
+  await evaluate("document.querySelector('#sheet-tab-abilities').click()");
+  const keys=()=>evaluate(`Array.from(document.querySelectorAll('#sheetAbilities [data-ability-key^="class:"]'),el=>el.dataset.abilityKey).sort()`);
+  const expected=Object.values(require('../class-copy-registry')).filter(a=>a.className===name).map(a=>'class:'+a.id).sort();
+  assert.deepEqual(await keys(),expected);
+  if(name==='Mystic')assert.match(await evaluate("document.querySelector('#sheetAbilities').innerText"),/Shrine Uses left.*2/);
+  await evaluate("document.querySelector('#sheetAbilities [data-filter=response]').click()");
+  assert.deepEqual(await keys(),[name==='Mystic'?'class:mystic.emergency-escape':'class:plasma-grunt.dirty-trick']);
+});
+
+test('Abilities sheet covers every registered Class ability exactly once',async()=>{
+  await openRouteGame('ABILITIES-REGISTRY');
+  await evaluate("document.querySelector('[data-game-ribbon=sheet]').click()");
+  await evaluate("document.querySelector('#sheet-tab-abilities').click()");
+  const entries=Object.values(require('../class-copy-registry'));
+  const actual=await evaluate(`(()=>{
+    const player=activePlayer(),previous=player.trainerClass;
+    try {
+      return ${JSON.stringify([...new Set(entries.map(a=>a.className))])}.flatMap(name=>{
+        player.trainerClass=name;
+        SagaPlayerSheet.sync();
+        return Array.from(document.querySelectorAll('#sheetAbilities [data-ability-key^="class:"]'),card=>{
+          if(!card.querySelector('p')?.textContent.trim())throw Error('Missing rule for '+card.dataset.abilityKey);
+          return name+' '+card.dataset.abilityKey;
+        });
+      }).sort();
+    } finally {player.trainerClass=previous;SagaPlayerSheet.sync();}
+  })()`);
+  assert.deepEqual(actual,entries.map(a=>a.className+' class:'+a.id).sort());
+});
+
+test("Bulletin Board: shared host checks all three submissions and returns feedback",async()=>{
+  const marker='LOCATION-REVIEWS';
+  const gameId=await prepareLocation(marker,'bulletin-board');
+  const expected=await evaluate(`(()=>{
+    const quests=['Voice Acting','Artist','Master Baiter'].map((title,i)=>{
+      const [difficulty,rows]=Object.entries(SagaBulletin.pool).find(([,rows])=>rows.some(([t])=>t===title));
+      return {id:'local'+i,title,difficulty,description:rows.find(([t])=>t===title)[1],reward:bulletinQuestRewards[difficulty],status:'active',paid:false,completed:false};
+    });
+    state.bulletinBoardSessions=[{id:'local-board',playerId:'gold',series:state.series,gym:state.gym,status:'active',confirmed:true,quests}];
+    render();
+    const panel=()=>document.querySelector('.quest-dialog[open]');
+    function submit(i){
+      const f=panel().querySelector('[data-prediction="local'+i+'"]');
+      for(const select of f.querySelectorAll('select')){
+        select.selectedIndex=1;
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      if(!i)f.querySelector('input').value='Bird call';
+      if(!f.checkValidity())throw Error(f.innerText);
+      f.requestSubmit();
+    }
+    document.getElementById('questChoices').click();
+    for(let i=0;i<3;i++)submit(i);
+    panel().close();
+    document.getElementById('questReviews').click();
+    if(panel().querySelectorAll('article').length!==3)throw Error('Missing submissions');
+    panel().querySelector('article > input').value='Try once more';
+    panel().querySelector('.inline-actions button').click();
+    panel().close();
+    document.getElementById('questChoices').click();
+    if(!panel().innerText.includes('Try once more'))throw Error('Feedback missing');
+    submit(0);
+    panel().close();
+    document.getElementById('questReviews').click();
+    for(let i=0;i<3;i++){
+      panel().querySelector('input[type=checkbox]').click();
+      panel().querySelector('.buy-button').click();
+    }
+    panel().close();
+    return quests.reduce((sum,q)=>sum+q.reward,100000);
+  })()`);
+  await persistAndReload(gameId,marker);
+  assert.deepEqual(await evaluate("[state.players.find(p=>p.id==='gold').balance,currentBulletinSession('gold').freeNextGymVisit]"),[expected,true]);
 });

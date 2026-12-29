@@ -26,6 +26,51 @@ function repairFixture() {
     affectedPlayerId: "a", affectedPokemonRecordId: "one", scopeBaseline: { teamPokemonRecordIds: ["one"], badgeAssignments: [0], unrelatedSlots: [] } }];
   return game;
 }
+test("M9.11 an Adaptive alternate using AAA binds the same protected holder at Team Lock", () => {
+  const game = fixture();
+  game.state.modifierInstances = [{ modifierId: "aaa-exhibition", gymKey: "Kanto:G1", status: "active" }];
+  game.state.teambuilder.buildsByPlayerId.a[1].slots[0].ability = "Intimidate";
+  const result = lock(game);
+  assert.equal(result.ok, true, result.error);
+  const team = result.game.state.battleTeams["Kanto:G1"].a;
+  assert.deepEqual(team.lockedSlots[0].adaptiveSets.map(set => set.ability), ["Sand Veil", "Intimidate"]);
+  assert.equal(team.aaaExhibitionPokemonId, "one");
+});
+test('Rules Lawyer applies to both Adaptive sets of its recipient while the alternate still needs a legal grant',()=>{
+  const game=fixture(),s=game.state;
+  s.players[0].perks=['Rules Lawyer'];
+  s.modifierInstances=[{id:'block',modifierId:'ability-embargo',gymKey:'Kanto:G1',status:'active'}];
+  s.pokemonRecords[0].effectBuffs=[{type:'abilityGrant',status:'active',abilityName:'Drizzle',duration:'permanent'}];
+  s.teambuilder.buildsByPlayerId.a[1].slots[0].ability='Drizzle';
+  assert.match(lock(game).error,/Alternate set.*Ability Embargo/);
+  const picked=require('../perk-commands').execute(game,'alice',{command:'choose-battle-perk',playerId:'a',perkId:'rules-lawyer',
+    pokemonIds:['one'],slotIndex:0,access:'block',requestId:'claim',expectedVersion:1},now);
+  assert.ok(picked.ok,picked.error);
+  const saved=JSON.parse(JSON.stringify(picked.game));
+  const result=lock(saved);
+  assert.ok(result.ok,result.error);
+  const slot=result.game.state.battleTeams['Kanto:G1'].a.lockedSlots[0];
+  assert.deepEqual(slot.adaptiveSets.map(set=>set.ability),['Sand Veil','Drizzle']);
+  assert.doesNotMatch(JSON.stringify(delivery.project(result.game,'host')),/Drizzle|Sand Veil/);
+  saved.state.pokemonRecords[0].effectBuffs=[];
+  assert.match(lock(saved).error,/Alternate set.*ability list/);
+});
+test("M9.12 Adaptive sets keep one exhibition donor", () => {
+  const game = fixture();
+  game.state.modifierInstances = [{ modifierId: "inheritance-exhibition", gymKey: "Kanto:G1", status: "active" }];
+  game.state.pokemonRecords.push(...["Charmander", "Cyndaquil"].map((name,index)=>({
+    name, id:"donor"+index, trainerId:"a", rosterType:"Active", status:"Active"
+  })));
+  const [main,alt] = game.state.teambuilder.buildsByPlayerId.a.map(build=>build.slots[0]);
+  Object.assign(main,{inheritanceDonorId:"donor0",ability:"Blaze",moves:["Ember"]});
+  Object.assign(alt,{inheritanceDonorId:"donor1",ability:"Blaze",moves:["Ember"]});
+  assert.match(lock(game).error,/same Inheritance donor/);
+  alt.inheritanceDonorId="donor0";
+  const result=lock(game);
+  assert.equal(result.ok,true,result.error);
+  assert.deepEqual(result.game.state.battleTeams["Kanto:G1"].a.lockedSlots[0].adaptiveSets.map(set=>set.inheritanceDonorId),
+    ["donor0","donor0"]);
+});
 test("Adaptive alternate repair stays scoped and survives ordinary revision confirmation", () => {
   let game = repairFixture();
   const request = { command: "repair-adaptive-alternate", playerId: "a", gymId: "Kanto:G1", windowId: "repair", requestId: "repair-alt", expectedVersion: game.version,
@@ -80,6 +125,23 @@ test("Adaptive rejects missing purchase, wrong draft, wrong form and illegal alt
     assert.equal(lock(game).ok, false); assert.deepEqual(game, before);
   }
 });
+test("A preselected blind report allows private choices only until the server starts the matchup", () => {
+  const game = lock().game, gymId = 'Kanto:G1', battleId = 'next';
+  const phase = game.state.phaseState[gymId].battlePhase;
+  phase.substep = 'rivalBattles';
+  game.state.modifierInstances = [{gymKey:gymId,modifierId:'hidden-information',status:'active'}];
+  game.state.battleSchedules = {[gymId]:{generatedBattles:[{id:battleId,player1Id:'a',player2Id:'b',status:'Not Started'}]}};
+  game.state.pendingBattle = {scheduledBattleId:battleId};
+  const choose = () => adaptive.execute(game,'alice',{command:'choose-adaptive-set',playerId:'a',gymId,battleId,
+    setIndex:1,requestId:'private',expectedVersion:game.version},now);
+  assert.equal(choose().ok,true);
+  phase.blindBattleStarts = [{battleId}];
+  assert.equal(choose().status,409);
+  phase.blindBattleStarts = [];
+  game.battlePreparationReceipts = [{gymId,battleId}];
+  assert.equal(choose().status,409);
+});
+
 test("per-battle selection is private, immutable, authorized and idempotent", () => {
   let game = lock().game;
   game.state.phaseState["Kanto:G1"].battlePhase.substep = "teamPreview";

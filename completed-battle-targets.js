@@ -9,6 +9,16 @@ function capturePreview(state, gymId) {
   return (state.players || []).map(player => ({ playerId: player.id,
     pokemonIds: (teams[player.id]?.lockedSlots || []).map(slot => slot.pokemonRecordId).filter(Boolean) }));
 }
+function capturePreviewReceipt(state,gymId){
+  const painterDevelopment={},fullPalette={};
+  for(const player of state.players||[]){
+    const row=require('./class-smeargle-growth').preview(state,state.battleTeams?.[gymId]?.[player.id],player);
+    if(row)painterDevelopment[player.id]=row;
+    const grants=require('./class-full-palette').capture(state,player,state.battleTeams?.[gymId]?.[player.id]);
+    if(grants.base.length||grants.alternate?.length)fullPalette[player.id]=grants;
+  }
+  return {broughtPokemonByPlayer:capturePreview(state,gymId),painterDevelopment,fullPalette};
+}
 
 function completionCandidate(game, series, gym) {
   const key = `${series}:G${Number(gym)}`;
@@ -30,9 +40,37 @@ function completionCandidate(game, series, gym) {
   if (!phase || !["battle-results", "shop"].includes(phase.currentPhase)) return { ok: false, reason: "This Battle Phase has not completed." };
   if (!Array.isArray(game.state.battleRecords)) return { ok: false, reason: "Battle results are unavailable." };
   const records = game.state.battleRecords.filter(record => record && record.series === series && Number(record.gym) === Number(gym) && !record.undone);
+  // A host-confirmed mid-Gym substitution changes only subsequent matchups.
+  // Its receipt lives on the game envelope, outside client state snapshots.
+  const substitutions = new Map();
+  const confirmed=require('./pre-battle-party-swap').confirmedSwaps(game,key);
+  const included=new Set(require('./pre-battle-party-swap').capturedSwapIds(game,preview));
+  if([...included].some(id=>!confirmed.some(swap=>swap.id===id)))
+    return {ok:false,reason:'The revised preview depends on a missing confirmed party swap.'};
+  for (const swap of confirmed) {
+    if(included.has(swap.id))continue;
+    const party = players.find(player => player.playerId === swap.playerId)?.pokemonIds;
+    const played = swap.priorBattleRecordIds;
+    const earlier=substitutions.get(swap.playerId)||[];
+    const current=earlier.reduce((ids,row)=>ids.map(id=>id===row.outgoingId?row.incomingId:id),party||[]);
+    if (!party || !current.includes(swap.outgoingId)
+      || !swap.incomingId || current.includes(swap.incomingId) || !Array.isArray(played)
+      || !swap.battleId || !records.some(record => record.scheduledBattleId === swap.battleId
+        && !played.includes(record.id) && [record.player1Id, record.player2Id].includes(swap.playerId))
+      || new Set(played).size !== played.length || played.some(id => !records.some(record =>
+        record.id === id && [record.player1Id, record.player2Id].includes(swap.playerId)))) {
+      return {ok:false, reason:'Reconcile the confirmed party swap with its original battle history.'};
+    }
+    substitutions.set(swap.playerId, [...earlier,swap]);
+  }
   const requiredPairs = [];
   for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) requiredPairs.push([ids[i], ids[j]].sort().join(":"));
   const seen = new Set(), brought = new Set(), recordIds = new Set();
+  const modifier=require('./team-preview-modifiers').modifier;
+  const shortMatch=modifier(game.state,'short-match',key,true),longMatch=modifier(game.state,'long-match',key,true);
+  const matchSize=shortMatch?4:longMatch?8:null;
+  const lockedLineups=new Map((game.battlePreparationReceipts||[]).filter(row=>row.gymId===key&&row.battleId&&row.lineups)
+    .map(row=>[row.battleId,row]));
   for (const record of records) {
     const pair = [record.player1Id, record.player2Id].sort().join(":");
     if (!record.id || recordIds.has(record.id) || !requiredPairs.includes(pair) || seen.has(pair)
@@ -43,15 +81,37 @@ function completionCandidate(game, series, gym) {
       const roster = record[`player${side}Pokemon`];
       if (!Array.isArray(roster)) return { ok: false, reason: "Battle participants must be an exact Pokémon list." };
       const selected = roster.map(entry => entry?.pokemonId);
-      if (selected.length !== 6 || new Set(selected).size !== 6 || selected.some(id => !owner.pokemonIds.includes(id))) {
-        return { ok: false, reason: "Each result must identify six exact Pokémon from its server-revealed team." };
+      const swaps=substitutions.get(owner.playerId)||[];
+      const partyIds=swaps.reduce((ids,swap)=>swap.priorBattleRecordIds.includes(record.id)?ids:
+        ids.map(id=>id===swap.outgoingId?swap.incomingId:id),owner.pokemonIds);
+      const start=lockedLineups.get(record.scheduledBattleId),excluded=start?.gambitCount||0;
+      const expected = matchSize||excluded?start?.lineups[owner.playerId]:partyIds;
+      const restricted=require('./limit-testing').active(game.state,owner.playerId,series,gym).length;
+      const expectedCount = (matchSize===8 ? 8-restricted : matchSize===4 ? Math.min(4,6-restricted) : Math.min(6-restricted, owner.pokemonIds.length))-excluded;
+      if((matchSize||excluded)&&(!expected||expected.length!==expectedCount||expected.some(id=>!partyIds.includes(id))))
+        return {ok:false,reason:'A server-locked Battle Lineup is required for each format result.'};
+      if (selected.length !== expectedCount || new Set(selected).size !== expectedCount || selected.some(id => !expected.includes(id))) {
+        return { ok: false, reason: `Each result must identify ${expectedCount} distinct Pokémon for this side from its server-revealed team.` };
       }
       for (const id of selected) brought.add(id);
+      if(excluded)for(const id of start.gambitBenched||[])if(partyIds.includes(id))brought.add(id);
     }
   }
   if (seen.size !== requiredPairs.length) return { ok: false, reason: "Complete every matchup before updating historical targets." };
-  return { ok: true, source: { series, gym: Number(gym), previewRequestId: preview.requestId,
-    battleRecordIds: [...recordIds].sort(), pokemonIds: [...brought].sort() } };
+  for (const swap of confirmed) brought.add(swap.outgoingId);
+  const partyByPlayer = players.map(player => {
+    const swaps=confirmed.filter(swap=>swap.playerId===player.playerId);
+    return swaps.length ? {...player,pokemonIds:[...new Set([...player.pokemonIds,...swaps.flatMap(swap=>[swap.outgoingId,swap.incomingId])])]} : player;
+  });
+  // Match reports prove who fought. The finalized Party proves who was brought,
+  // including an unused Reserve and members never selected in Short Match.
+  const source = {series,gym:Number(gym),previewRequestId:preview.requestId,battleRecordIds:[...recordIds].sort(),
+    pokemonIds:[...new Set(partyByPlayer.flatMap(row=>row.pokemonIds))].sort()};
+  // Keep a previously published lineup-only source stable across ordinary saves.
+  // A changed preview or corrected result still goes through the dependency guard.
+  const previous=game.latestCompletedBattleTargets;
+  if(previous && equal(previous,{...source,pokemonIds:[...brought].sort()}))source.pokemonIds=[...previous.pokemonIds];
+  return {ok:true,partyByPlayer,source};
 }
 
 function recordCompletion(game, series, gym) {
@@ -112,10 +172,20 @@ function prepareSnapshot(game, incoming) {
     // on it. Ordinary advancement to a newer completed pool remains legal.
     const advances = source && seriesOrder.indexOf(source.series) * 9 + source.gym
       > seriesOrder.indexOf(previous.series) * 9 + previous.gym;
-    const dependent = (game.state?.interactionEvents || []).some(event => event.payload?.historicalBattleSourceId === sourceId(previous)
+    const dependent = [...(game.state?.metamorphosisUses||[]),...(game.state?.blackbeltTrainingUses||[])].some(use=>use.historicalBattleSourceId===sourceId(previous)) || (game.state?.interactionEvents || []).some(event => event.payload?.historicalBattleSourceId === sourceId(previous)
       && !["undone", "withdrawn", "cancelled"].includes(event.status));
-    if (!advances && dependent) return { ok: false, reason: "Undo the dependent historical-target effects before changing their completed Battle source." };
+    const familyMemory = (game.legacySubstituteReceipts||[]).some(row => row.gymId===previous.series+':G'+previous.gym &&
+      (row.memoryId || (game.undoFoundation?.decisions||[]).some(d=>d.status==='available'&&d.boundary?.source?.substituteId===row.id)));
+    if (!advances && (dependent || familyMemory)) return { ok: false, reason: "Undo the dependent historical-target effects before changing their completed Battle source." };
   }
   return { ok: true, source, unavailableReason };
 }
-module.exports = { capturePreview, completionCandidate, recordCompletion, eligibleRecords, prepareSnapshot, sourceId };
+function archivedPartyLookup(game) {
+  const parties=new Map();
+  return (series,gym,playerId)=>{
+    const key=series+':G'+gym;
+    if(!parties.has(key))parties.set(key,completionCandidate(game,series,gym).partyByPlayer || []);
+    return parties.get(key).find(row=>row.playerId===playerId)?.pokemonIds;
+  };
+}
+module.exports = { capturePreview, capturePreviewReceipt, completionCandidate, archivedPartyLookup, recordCompletion, eligibleRecords, prepareSnapshot, sourceId };

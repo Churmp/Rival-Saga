@@ -1,5 +1,4 @@
 'use strict';
-// Server-only source. HTTP enablement waits for all Format result consumers.
 const equal=require('node:util').isDeepStrictEqual;
 const runtime=require('./victory-road-runtime');
 function context(game,id){
@@ -12,7 +11,7 @@ function context(game,id){
   if(Object.values(state.battleTeams?.[state.series+':G'+Number(state.gym)]||{}).some(t=>t.locked))throw Error('Resolve the Format replacement before Team Lock.');
   const event=state.interactionEvents?.filter(e=>e.id===record.id);
   if(event?.length!==1||event[0].sourceType!=='format-replacement'||event[0].payload?.formatReplacementId!==id||event[0].actorPlayerId!==record.playerId||!require('./interaction-situation-lifecycle').isBlocking(event[0]))throw Error('The replacement no longer has a pending required choice.');
-  const expected=runtime.slicePool('format',record.placement).map(({id,weight})=>({id,weight}));
+  const expected=runtime.slicePool('format',roll.wheelPlacement ?? record.placement).map(({id,weight})=>({id,weight}));
   if(!equal(record.weightedCandidates,expected))throw Error('Reconcile the replacement wheel before rolling.');
   return record;
 }
@@ -28,10 +27,13 @@ function pool(game,record){
 function save(game,record){
   game.formatReplacementLedger={...game.formatReplacementLedger,records:game.formatReplacementLedger.records.map(r=>r.id===record.id?record:r)};
 }
+function drawResult(candidates,random){
+  return runtime.draw(candidates,random||(()=>require('node:crypto').randomInt(0x100000000)/0x100000000));
+}
 function draw(game,id,{random,now=new Date().toISOString()}={}){
   const record=context(game,id);
   if(record.status!=='awaitingReplacement'||record.draws?.length)throw Error('This replacement already has a saved result.');
-  const candidates=pool(game,record),result=runtime.draw(candidates,random||(()=>require('node:crypto').randomInt(0x100000000)/0x100000000));
+  const candidates=pool(game,record),result=drawResult(candidates,random);
   const next={...game};save(next,{...record,status:'review',draws:[{result,at:now}],slicePool:candidates});return next;
 }
 function read(game,ref,{allowTerminal=false}={}){
@@ -40,12 +42,13 @@ function read(game,ref,{allowTerminal=false}={}){
   if(!(record.status==='review'||allowTerminal&&record.status==='accepted')||!record.draws?.length||record.draws.some(d=>!record.weightedCandidates.some(c=>c.id===d.result)))throw Error('No saved replacement spin is awaiting review.');
   return {record,ownerPlayerId:record.playerId,revision:record.draws.length,identity:{replacementId:record.id,sourceRollId:record.sourceRollId,playerId:record.playerId,placement:record.placement,series:record.coveredSeries,gym:record.coveredGym}};
 }
-function replace(game,ref,value,{result,random,now=new Date().toISOString()}={}){
+function replace(game,ref,value,{result,additional,random,now=new Date().toISOString()}={}){
   const current=read(game,ref);
   if(!equal(current.identity,value.identity)||current.revision!==value.revision)throw Error('The replacement spin changed.');
   const candidates=pool(game,current.record);
   if(result!==undefined&&!candidates.some(c=>c.id===result))throw Error('The saved replacement is no longer eligible.');
-  const chosen=result??runtime.draw(candidates,random||(()=>require('node:crypto').randomInt(0x100000000)/0x100000000));
-  save(game,{...current.record,draws:[...current.record.draws,{result:chosen,at:now}],slicePool:candidates});
+  if(additional!==undefined&&!candidates.some(c=>c.id===additional))throw Error('The extra Format is no longer eligible.');
+  const chosen=result??drawResult(candidates,random);
+  save(game,{...current.record,...(additional!==undefined?{additionalFormats:[...(current.record.additionalFormats||[]),additional]}:{}),draws:[...current.record.draws,{result:chosen,at:now}],slicePool:candidates});
 }
-module.exports={context,pool,draw,read,replace,canReroll:(game,value,actorId)=>actorId===value.ownerPlayerId};
+module.exports={context,pool,drawResult,draw,read,replace,canReroll:(game,value,actorId)=>actorId===value.ownerPlayerId};

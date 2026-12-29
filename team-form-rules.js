@@ -19,6 +19,12 @@
   }
   const tierName = index => tiers[Math.max(0, Math.min(Number(index) || 0, tiers.length - 1))];
   const naturalTier = gym => naturalCaps[Number(gym)] || "Ultra";
+  function gymNaturalTier(state,gym=state.gym) {
+    const key=`${state.series}:G${Number(gym)}`;
+    const modifier=(state.modifierInstances || []).find(row=>row.gymKey===key&&row.status==='active'&&!row.suppressed&&
+      ['power-creep','power-recession'].includes(row.modifierId));
+    return tierName(tierIndex(naturalTier(gym))+(modifier ? modifier.modifierId==='power-creep'?1:-1 : 0));
+  }
   function personalTierBonus(state,playerId,series=state.series,gym=state.gym) {
     const order=state.seriesOrder||[];
     return (state.lingeringStatuses||[]).filter(e=>e.type==='victory-road-fast-track'&&e.status==='active'&&e.targetPlayerId===playerId)
@@ -28,10 +34,20 @@
         return sum+(age===1?1:0);
       },0);
   }
-  const personalNaturalTier = (state,playerId,gym=state.gym) => tierName(tierIndex(naturalTier(gym))+personalTierBonus(state,playerId,state.series,gym));
-  const slotTier = (gym,badges = 0) => tierName(tierIndex(naturalTier(gym)) + Math.max(0,Number(badges) || 0));
+  const personalNaturalTier = (state,playerId,gym=state.gym) => tierName(tierIndex(gymNaturalTier(state,gym))+personalTierBonus(state,playerId,state.series,gym));
+  function naturalLeagueTier(state, playerId, gym = state.gym, pokemonId) {
+    if(state.battlePerkChoices && pokemonId && Number(gym)===Number(state.gym)){
+      const choices=typeof module==='object'&&module.exports?require('./perk-battle-choices'):globalThis.SagaBattlePerkChoices;
+      if(choices.ignoredModifier(state,playerId,pokemonId)==='natural-league')return '';
+    }
+    const gymKey = `${state.series}:G${Number(gym)}`;
+    return (state.modifierInstances || []).some(row=>row.modifierId==='natural-league' &&
+      row.gymKey===gymKey && row.status==='active' && !row.suppressed) ? personalNaturalTier(state,playerId,gym) : '';
+  }
+  const limitTier = (tier, ceiling) => ceiling && tierIndex(tier)>tierIndex(ceiling) ? ceiling : tier;
+  const slotTier = (gym,badges = 0,baseline=naturalTier(gym)) => tierName(tierIndex(baseline) + Math.max(0,Number(badges) || 0));
   const atOrBelow = (candidate,allowed) => tierIndex(candidate) >= 0 && tierIndex(allowed) >= 0 && tierIndex(candidate) <= tierIndex(allowed);
-  const requiredBadges = (tier,gym) => tierIndex(tier) < 0 || tierIndex(naturalTier(gym)) < 0 ? 0 : Math.max(0,tierIndex(tier) - tierIndex(naturalTier(gym)));
+  const requiredBadges = (tier,gym,baseline=naturalTier(gym)) => tierIndex(tier) < 0 || tierIndex(baseline) < 0 ? 0 : Math.max(0,tierIndex(tier) - tierIndex(baseline));
   const assignedBadges = (slot = {}) => Math.max(0,Math.floor(Number(slot.assignedBadgePoints ?? slot.badgeBoost ?? 0) || 0));
   function ironmanRules(state,playerId,slot,rules) {
     if(!Number.isInteger(slot?.slotIndex)||slot.slotIndex<0||slot.slotIndex>2)return rules;
@@ -39,10 +55,45 @@
     const grants=(state.lingeringStatuses||[]).filter(s=>s.type==='ironman-contract'&&s.sourceType==='victory-road'&&s.status==='active'&&s.targetPlayerId===playerId&&order.includes(s.series)&&order.includes(state.series)&&(order.indexOf(state.series)-order.indexOf(s.series))*9+Number(state.gym)-Number(s.gym)===1);
     return grants.length?{...rules,effectBuffs:[...rules.effectBuffs,...grants.map(s=>({id:s.id,type:'badgeReduction',amount:1,sourceName:'Ironman Contract'}))]}:rules;
   }
+  function badgeOffering(state,playerId) {
+    return state.badgeOfferings?.[JSON.stringify([state.series,Number(state.gym),playerId])];
+  }
+  function partySlotRules(state,playerId,slot,rules,gym=state.gym) {
+    const ceiling=naturalLeagueTier(state,playerId,gym,slot?.pokemonRecordId);
+    const result=ironmanRules(state,playerId,slot,{...rules,naturalGymTier:gymNaturalTier(state,gym),...(ceiling?{naturalLeagueTier:ceiling}:{})});
+    if (!Number.isInteger(slot?.slotIndex) || !playerId) return result;
+    const perks=typeof module==='object'&&module.exports?require('./perk-runtime'):globalThis.SagaPerkRuntime;
+    const buffs=[...result.effectBuffs];
+    const offering=Number(gym)===Number(state.gym)&&badgeOffering(state,playerId);
+    if(offering?.slotIndex===slot.slotIndex&&slot.pokemonRecordId){
+      const pokemon=state.pokemonRecords?.find(p=>p.id===slot.pokemonRecordId&&p.trainerId===playerId);
+      const species=pokemon&&String(slot.selectedBattleSpecies||committedSpecies(pokemon)).trim();
+      const dragon=species&&(typeof module==='object'&&module.exports
+        ? require('./class-typed-acquisition-pool').matchesType(species,'Dragon')
+        : globalThis.getPokemonTypes(species).includes('Dragon'));
+      if(dragon)buffs.push({type:'badgeReduction',amount:offering.bonusTiers,sourceName:'Badge Offering'});
+    }
+    if (slot.slotIndex===0 && perks.has(state,playerId,'ace-slot')) buffs.push({type:'badgeReduction',amount:1,sourceName:'Ace Slot'});
+    if (state.battlePerkChoices && Number(gym)===Number(state.gym)) {
+      const choices=typeof module==='object'&&module.exports?require('./perk-battle-choices'):globalThis.SagaBattlePerkChoices;
+      for (const id of choices.slotPerks) {
+        const row=choices.choice(state,playerId,id);
+        if (row?.slotIndex!==slot.slotIndex || !perks.has(state,playerId,id)) continue;
+        if(id==='limit-testing'){
+          const testing=typeof module==='object'&&module.exports?require('./limit-testing'):globalThis.SagaLimitTesting;
+          if(!testing.matches(row,slot,state.pokemonRecords?.find(p=>p.id===slot.pokemonRecordId)))continue;
+        }
+        if (id==='wildcard') buffs.push({type:'badgeReduction',amount:2,sourceName:'Wildcard'});
+        else result.normalTierWaived=true;
+      }
+    }
+    return {...result,effectBuffs:buffs};
+  }
   const badgeReduction = rules => Number(rules.naturalTierBonus||0)+rules.effectBuffs.filter(buff => buff.type === "badgeReduction").reduce((sum,buff) => sum + Number(buff.amount || 0),0);
   const badgeWaived = rules => rules.effectBuffs.some(buff => buff.type === 'badgeWaiver');
-  const requiredSlotBadges = (tier,gym,rules) => badgeWaived(rules) ? 0 : Math.max(0,requiredBadges(tier,gym) - badgeReduction(rules) + rules.badgeRequirementIncrease);
-  const slotCap = (slot,gym,rules) => badgeWaived(rules) ? tiers[tiers.length - 1] : slotTier(gym,Math.max(0,assignedBadges(slot) + badgeReduction(rules) - rules.badgeRequirementIncrease));
+  const requiredSlotBadges = (tier,gym,rules) => badgeWaived(rules) ? 0 : Math.max(0,(rules.normalTierWaived ? 0 : requiredBadges(tier,gym,rules.naturalGymTier)) - badgeReduction(rules) + rules.badgeRequirementIncrease);
+  const slotCap = (slot,gym,rules) => limitTier(badgeWaived(rules) || rules.normalTierWaived ? tiers[tiers.length - 1] :
+    slotTier(gym,Math.max(0,assignedBadges(slot) + badgeReduction(rules) - rules.badgeRequirementIncrease),rules.naturalGymTier),rules.naturalLeagueTier);
   function createCatalog(data, providers) {
     if (!data || typeof data.species !== "object" || !providers
         || ["key", "displayName", "apiName"].some(name => typeof providers[name] !== "function")) {
@@ -280,6 +331,9 @@
     function getBattleFormOptionsForSlot(pokemon, slotTierCap, context = {}) {
       const currentSpecies = pokemonCommittedSpecies(pokemon);
       if (!pokemon || !currentSpecies) return [];
+      const state = getState();
+      const leagueTier = context.pendingLawyerModifier==='natural-league' ? '' : naturalLeagueTier(state,pokemon.trainerId,state.gym,pokemon.id);
+      const effectiveCap = limitTier(slotTierCap,leagueTier);
       const allowMultiStage = context.allowMultiStageEvolutionOnTeamReveal ?? RIVAL_SAGA_RULES.allowMultiStageEvolutionOnTeamReveal;
       const currentStage = teambuilderEvolutionStageIndex(currentSpecies);
       const currentKey = teambuilderDataKey(currentSpecies);
@@ -300,7 +354,9 @@
         })
         .map((form) => {
           const battleTier = pokemonSagaTier(form.species);
-          const tierLegal = !battleTier || isTierAtOrBelow(battleTier, slotTierCap);
+          const tierLegal = (!leagueTier && !battleTier) || isTierAtOrBelow(battleTier, effectiveCap);
+          const leagueReason = leagueTier && !isTierAtOrBelow(battleTier,leagueTier)
+            ? `Natural League requires ${leagueTier} or lower for ${form.species}.` : '';
           const speciesKey = teambuilderDataKey(form.species);
           const wouldEvolve = speciesKey !== currentKey;
           const ceilingReason = wouldEvolve ? evolutionCeilingReason(getState(), pokemon, battleTier) : '';
@@ -311,7 +367,7 @@
             isCurrentCommittedForm: !wouldEvolve,
             wouldEvolve,
             isLegal: tierLegal && !ceilingReason,
-            illegalReasons: [...(tierLegal ? [] : [`${form.species} requires ${formatPokemonBalanceTierLabel(battleTier)}, but this slot only allows ${formatPokemonBalanceTierLabel(slotTierCap)}.`]), ...(ceilingReason ? [ceilingReason] : [])],
+            illegalReasons: [...(tierLegal ? [] : [leagueReason || `${form.species} requires ${formatPokemonBalanceTierLabel(battleTier)}, but this slot only allows ${formatPokemonBalanceTierLabel(effectiveCap)}.`]), ...(ceilingReason ? [ceilingReason] : [])],
             pendingEvolution: {
               wouldEvolve,
               fromSpecies: currentSpecies,
@@ -320,7 +376,36 @@
           };
         });
     }
-    return {pokemonCommittedSpecies, activeSeriesEvolutionLock, seriesEvolutionLockPathEntries, getBattleFormOptionsForSlot};
+    function restorationTier(pokemon) {
+      // Price the owned form, never a temporary Devolve overlay or a Battle set.
+      const name = pokemon.currentSpecies || pokemon.name;
+      const tier = pokemonSagaTier(name);
+      if (![0,1].includes(tierIndex(tier))) return tier;
+      const current = catalog.teambuilderSpeciesByName(name);
+      if (!current) return "";
+      const state = getState();
+      const locked = activeSeriesEvolutionLock(pokemon)
+        ? new Set(seriesEvolutionLockPathEntries(pokemon).map(row => teambuilderDataKey(row.species))) : null;
+      const children = catalog.teambuilderEvolutionChildrenByParent();
+      const seen = new Set();
+      let highest = tierIndex("Safari");
+      function visit(node) {
+        const id = String(node.speciesId);
+        if (seen.has(id)) return;
+        seen.add(id);
+        for (const child of children.get(id) || []) {
+          if (locked && !locked.has(teambuilderDataKey(child.name))) continue;
+          const next = pokemonSagaTier(child.name);
+          // A blocked intermediate stage also closes the branch beyond it.
+          if (evolutionCeilingReason(state,pokemon,next)) continue;
+          highest = Math.max(highest,tierIndex(next));
+          visit(child);
+        }
+      }
+      visit(current);
+      return tierName(highest);
+    }
+    return {pokemonCommittedSpecies, activeSeriesEvolutionLock, seriesEvolutionLockPathEntries, getBattleFormOptionsForSlot, restorationTier};
   }
-  return {ironmanRules,evolutionCeilingReason,personalTierBonus,personalNaturalTier,assignedBadges, requiredSlotBadges, slotCap, buildTierMap, committedSpecies, createBattleForms, createCatalog, tiers, naturalCaps, tierIndex, tierName, naturalTier, slotTier, atOrBelow, requiredBadges};
+  return {badgeOffering,partySlotRules,ironmanRules,evolutionCeilingReason,personalTierBonus,personalNaturalTier,naturalLeagueTier,assignedBadges, requiredSlotBadges, slotCap, buildTierMap, committedSpecies, createBattleForms, createCatalog, tiers, naturalCaps, tierIndex, tierName, naturalTier, gymNaturalTier, slotTier, atOrBelow, requiredBadges};
 });

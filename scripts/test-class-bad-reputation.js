@@ -1,0 +1,34 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const teams=require('../player-team-commands'),rules=require('../server-team-rules');
+const fixture=require('./class-elemental-fixture');
+const key='Kanto:G3',now='2026-12-20T01:00:00Z';
+const command={command:'submit-team',playerId:'a',buildId:'draft',gymId:key,requestId:'lock',expectedVersion:1};
+const level=(s,p)=>require('../team-set-rules').create(rules.createValidationContext(s)).teambuilderEffectiveLevelForPokemon(p);
+for(const secondary of [false,true])test('Bad Reputation locks exact Infamy once and expires after battle, secondary '+secondary,()=>{
+  const g=fixture('Rival',2,secondary),s=g.state;
+  const source=state=>secondary?state.doubleMajor.byPlayerId.a:state.classStateByPlayerId.a;
+  source(s).infamy={current:5,max:6,gymKey:key,credited:[],notorious:false};
+  assert.equal(level(s,s.pokemonRecords[0]),100);
+  assert.equal(teams.execute(g,'host',command,now).status,403);
+  const r=teams.execute(g,'alice',command,now);assert.ok(r.ok,r.error);
+  const saved=JSON.parse(JSON.stringify(r.game)),state=saved.state;
+  assert.ok(teams.execute(saved,'alice',command,now).duplicate);
+  const team=state.battleTeams[key].a;
+  assert.deepEqual(team.badReputation,{infamy:5});
+  const forged=structuredClone(state);forged.battleTeams[key].a.badReputation.infamy=10;
+  assert.match(teams.snapshotConflict(saved,forged),/locked teams/);
+  source(state).infamy.current=6;
+  for(const p of state.pokemonRecords)assert.equal(level(state,p),102);
+  assert.equal(level(state,{...state.pokemonRecords[0],id:'bench'}),100);
+  const final={};require('../class-rival-infamy').lock(state,'a',final,team);
+  assert.equal(final.badReputation.infamy,5);
+  state.phaseState[key].currentPhase='battle-results';
+  assert.equal(level(state,state.pokemonRecords[0]),100);
+});
+test('Frozen Bad Reputation does not attach a level bonus',()=>{
+  const g=fixture('Rival',1);
+  Object.assign(g.state.classStateByPlayerId.a,{infamy:{current:5},frozenAbilities:[{instanceId:'primary',abilityId:'rival.bad-reputation'}]});
+  const r=teams.execute(g,'alice',command,now);assert.ok(r.ok,r.error);
+  assert.equal(r.game.state.battleTeams[key].a.badReputation,undefined);
+});

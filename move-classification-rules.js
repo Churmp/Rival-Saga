@@ -18,7 +18,6 @@ const rivalSagaMoveClassificationRules = Object.freeze({
     "Hold Hands",
     "Quash",
     "Rage Powder",
-    "Splash",
     "Spotlight",
     "Wide Guard"
   ])

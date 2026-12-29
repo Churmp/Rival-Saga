@@ -19,9 +19,9 @@ function apply(game,roll,choices,now){
  for(const trait of [{type:'moveGrant',mode:'specific-moves',moveNames:[c.move],pokemonRecordId:recipient.id,sourceLabel:'DNA Splice'},{type:'abilityGrant',abilityName:c.ability}]){
   (recipient.effectBuffs||=[]).push({id:randomUUID(),duration:'permanent',status:'active',clearable:true,sourceType:'victory-road',sourceName:'DNA Splice',sourceEffectId:roll.id,donorId:donor.id,createdAt:now,series:state.series,gym:state.gym,...trait});
  }
- Object.assign(donor,{status:'Released',rosterType:'Released',rosterStatus:'released',releasedSeries:state.series,releasedGym:state.gym,releasedAt:now,releaseReason:'Roster release'});
+ Object.assign(donor,{status:'Released',rosterType:'Released',rosterStatus:'released',releasedSeries:state.series,releasedGym:state.gym,releasedAt:now,releasedByEffectId:roll.id,releaseReason:'Roster release'});
  for(const [p,action,notes] of [[donor,'Released',`DNA Splice: donated ${c.move} and ${c.ability} to ${recipient.name}.`],[recipient,'DNA Splice',`Permanently gained ${c.move} and ${c.ability} from ${donor.name}.`]])(p.log||=[]).unshift({id:randomUUID(),pokemonId:p.id,trainerId:roll.playerId,action,notes,series:state.series,gym:state.gym,timestamp:now});
  const statuses=structuredClone((state.lingeringStatuses||[]).filter(s=>ids.has(s.targetPokemonId)));
- return {state,patch:{before,after:structuredClone(state.pokemonRecords.filter(p=>ids.has(p.id))),beforeStatuses:statuses,afterStatuses:structuredClone(statuses),rosterPlayerId:roll.playerId}};
+ return {state,releasedPokemonId:donor.id,patch:{before,after:structuredClone(state.pokemonRecords.filter(p=>ids.has(p.id))),beforeStatuses:statuses,afterStatuses:structuredClone(statuses),rosterPlayerId:roll.playerId}};
 }
 module.exports={candidates,apply};

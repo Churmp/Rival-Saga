@@ -361,5 +361,8 @@
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/(^-|-$)/g, "");
   }
-  return {spriteAliasMap, pokemonIndexCollapsedAliasMap, normalizePokemonApiName, normalizePokemonName, getPokemonIndexKey, pokemonRuleKey, teambuilderDataKey, slugify};
+  function abilityDataKey(name) {
+    return teambuilderDataKey(String(name || '').replace(/['’]/g, ''));
+  }
+  return {spriteAliasMap, pokemonIndexCollapsedAliasMap, normalizePokemonApiName, normalizePokemonName, getPokemonIndexKey, pokemonRuleKey, teambuilderDataKey, abilityDataKey, slugify};
 });

@@ -73,6 +73,19 @@ for (const definition of ["substitute", "safeguard"]) test(definition === 'safeg
   forgedBenefit.lingeringStatuses[0].targetPlayerId = "c";
   assert.ok(guard.snapshotConflict(result.game, forgedBenefit));
 });
+test('Unshaken blocks pending Snatch before consumption for primary and secondary Blackbelt',()=>{
+ for(const secondary of [false,true]){
+  const g=declarationFixture('substitute'),p=g.state.players.find(p=>p.id==='a');
+  Object.assign(p,{trainerClass:secondary?'Sage':'Blackbelt',trainerClassInstanceId:'blackbelt'});
+  g.state.classStateByPlayerId={a:{className:p.trainerClass,instanceId:'blackbelt'}};
+  if(secondary)require('./double-major-test-fixture')(g.state,'a','Blackbelt');
+  const before=structuredClone(g),command=require('../referee-response-command'),result=command.apply(g,declarationInput(g));
+  assert.equal(result.ok,false);assert.match(result.error,/Unshaken/);assert.deepEqual(g,before);
+  (g.state.modifierInstances||=[]).push({id:'classless',modifierId:'classless-gym',gymKey:g.state.series+':G'+g.state.gym,status:'active'});
+  const suppressed=command.apply(g,declarationInput(g));assert.equal(suppressed.ok,true,suppressed.error);
+ }
+});
+
 test("Snatch rejects missing, rival-owned, released and protected choices before consumption", () => {
   const command = require("../referee-response-command.js");
   for (const mode of ["missing", "rival", "released", "duplicate-recipient", "duplicate-original", "safeguard", "embargo", "unsupported"]) {
@@ -210,6 +223,7 @@ test("server Snatch rejects harmful roots and forged redirect recipients without
 });
 test("Snatched Rare Candy preserves original source and protects the redirected buff through reload and undo", () => {
   let game = gameFor("rare-candy");
+  Object.assign(game.state.players.find(p=>p.id==="a"),{balance:1500,perks:["Insurance Fraud"]});
   const redirected = response.apply(game, responseInput(game));assert.equal(redirected.ok, true, redirected.error);
   assert.equal((redirected.game.state.pokemonRecords[0].effectBuffs || []).length, 0);
   game = passAll(JSON.parse(JSON.stringify(redirected.game)));
@@ -217,6 +231,14 @@ test("Snatched Rare Candy preserves original source and protects the redirected 
   const buff = result.game.state.pokemonRecords.find(pokemon => pokemon.id === "abra").effectBuffs[0];
   assert.equal(buff.amount, 1);assert.equal(buff.sourcePlayerId, "a");
   assert.equal((result.game.state.pokemonRecords.find(pokemon => pokemon.id === "own").effectBuffs || []).length, 0);
+  const saved=JSON.parse(JSON.stringify(result.game.state));
+  assert.equal(saved.players.find(p=>p.id==="a").balance,1500);
+  assert.ok(!(saved.moneyLedger||[]).some(row=>row.sourceType==="insurance-fraud"));
+  // A later opposing Pokémon theft in the same Gym can still use the allowance.
+  const before=structuredClone(saved);
+  saved.pokemonRecords.find(p=>p.id==="own").trainerId="b";
+  require("../insurance-fraud").settle(before,saved,{id:"later-steal",actorPlayerId:"b",payload:{tokenId:"steal-token",targetPokemonId:"own"}},{result:"resolved"},"later");
+  assert.equal(saved.players.find(p=>p.id==="a").balance,4500);
   const forged = structuredClone(result.game.state);forged.pokemonRecords[0].effectBuffs = [];
   assert.ok(require("../referee-save-guard.js").snapshotConflict(result.game, forged));
   const decision = result.game.undoFoundation.decisions.at(-1);assert.equal(undo.reason(result.game, decision), "");

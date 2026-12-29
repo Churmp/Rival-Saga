@@ -1,29 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const passAll=require('./referee-response-fixture').passAll;
-const reward=require('../victory-road-rebrand'),history=require('../completed-battle-targets');
-function fixture(){
- const players=['a','b','c'].map(id=>({id,name:id,siteUserId:id==='a'?'alice':'bob',inventory:[],trainerClass:id==='a'?'Ranger':id==='b'?'Hiker':'Fisherman'}));
- const pokemonRecords=players.flatMap(p=>Array.from({length:6},(_,i)=>({id:p.id+i,name:'Abra',trainerId:p.id,status:'Active',rosterType:'Active'})));
- const state={series:'Kanto',gym:2,currentPhase:'battle-results',seriesOrder:['Kanto','Johto'],players,pokemonRecords,lingeringStatuses:[],log:[],gymResults:[{id:'payout',key:'Kanto:G2',finalizedAt:'now',placements:[{playerId:'a',rank:2},{playerId:'b',rank:1},{playerId:'c',rank:3}]}],phaseState:{'Kanto:G2':{currentPhase:'battle-results',flowState:'victoryRoad'}},
-  battleTeams:{'Kanto:G2':Object.fromEntries(players.map(p=>[p.id,{lockedSlots:pokemonRecords.filter(r=>r.trainerId===p.id).map(r=>({pokemonRecordId:r.id}))}]))},
-  battleRecords:[{id:'result',series:'Kanto',gym:2,player1Id:'a',player2Id:'b',winnerId:'a',
-   player1Pokemon:pokemonRecords.filter(p=>p.trainerId==='a').map(p=>({pokemonId:p.id})),
-   player2Pokemon:pokemonRecords.filter(p=>p.trainerId==='b').map(p=>({pokemonId:p.id}))}]};
- return {version:1,members:[{userId:'host',role:'owner'}],state,battlePreparationReceipts:[{gymId:'Kanto:G2',requestId:'preview',broughtPokemonByPlayer:history.capturePreview(state,'Kanto:G2')}]};
-}
-const roll={gateId:'control',sliceId:'rebrand',playerId:'a',series:'Kanto',gym:2};
-function production(shortfall=false){
- const g=fixture(),L=require('../victory-road-ledger'),R=require('../victory-road-runtime');
- if(shortfall)g.state.classStateByPlayerId={c:{classLock:{status:'active'}}};
- const draw=(pool,id)=>(pool.slice(0,pool.findIndex(p=>p.id===id)).reduce((n,p)=>n+p.weight,0)+.001)/pool.reduce((n,p)=>n+p.weight,0);
- const values=[draw(R.gatePool(2),'control'),.99];
- let r=L.start(g,{playerId:'a',expectedVersion:1,requestId:'start'},{now:'now',random:()=>values.shift()});assert.equal(r.ok,true,r.reason);g.victoryRoad=r.ledger;
- const id=r.roll.id;r=L.select(g,{playerId:'a',rollId:id,expectedVersion:1,requestId:'select'},{now:'now',eligibility:()=>true,random:()=>draw(R.slicePool('control',2),'rebrand')});assert.equal(r.ok,true,r.reason);g.victoryRoad=r.ledger;
- r=require('../victory-road-roll-commands').execute(g,'alice',{command:'accept-spin',spinStage:'slice',playerId:'a',rollId:id,expectedVersion:1,requestId:'accept'},'now');assert.equal(r.ok,true,r.reason);
- r=require('../victory-road-rewards').execute(r.game,'alice',{command:'claim',playerId:'a',rollId:id,expectedVersion:r.game.version,requestId:'claim',choices:shortfall?[{playerId:'b'}]:[{playerId:'b'},{playerId:'c'}]},'now');assert.equal(r.ok,true,r.reason);return r.game;
-}
-
+const production=require('./victory-road-rebrand-fixture');
 function resolve(g,suffix=""){g=passAll(g);const e=g.state.interactionEvents.find(e=>e.status==='open');const r=require('../referee-resolution-command').apply(g,{activityId:e.id,promptId:'event:'+e.id,playerId:'a',expectedVersion:g.version,requestId:'resolve-'+e.id+suffix},'now');assert.equal(r.ok,true,r.error);return r.game;}
 function respond(g,name){
  g.state.players.find(p=>p.id==='b').inventory.push({id:'reply',name,type:'TOKEN',tokenDefinitionId:name.toLowerCase()});
@@ -74,7 +52,7 @@ test('shortfall supports one rival and single-Trainer Smokescreen',t=>{
 });
 test('Teleport delays only one rival, then opens its Class wheel without another response window',()=>{
  let g=resolve(respond(production(),'Teleport'));assert.deepEqual(g.state.classAcquisitions.map(s=>s.targetPlayerId),['c']);
- const id=g.state.classAcquisitions[0].id;g=command(g,'roll',id).game;g.state.classAcquisitions[0].rolls.at(-1).result='Electrician';g=command(g,'lock',id).game;
+ const id=g.state.classAcquisitions[0].id;g=command(g,'roll',id).game;g.state.classAcquisitions[0].rolls.at(-1).result='Engineer';g=command(g,'lock',id).game;
  g.state.gym=3;g.state.phaseState['Kanto:G3']={currentPhase:'battle-results',flowState:'victoryRoad'};
  require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'return');
  assert.equal(g.state.interactionEvents.find(e=>e.status==='open').payload.responsesAllowed,false);
@@ -97,4 +75,83 @@ test('authorized Class undo cannot bypass a phase advance or post-payout obligat
  assert.ok(boundary.snapshotConflict(g,g.state));assert.equal(boundary.snapshotConflict(g,g.state,{allowClassDecisionUndo:true}),'');
  const next=structuredClone(g.state);next.phaseState['Kanto:G2']={currentPhase:'shop'};assert.ok(boundary.snapshotConflict(g,next,{allowClassDecisionUndo:true}));
  g.state.postPayoutProcedures=[{series:'Kanto',gym:2,status:'pending'}];assert.ok(boundary.snapshotConflict(g,g.state,{allowClassDecisionUndo:true}));
+});
+
+for(const protect of [false,true])test('delayed Rebrand collects current Gym Presence before opening the returning wheel '+protect,()=>{
+ let g=resolve(respond(production(),'Teleport'));
+ const id=g.state.classAcquisitions[0].id;g=command(g,'roll',id).game;g.state.classAcquisitions[0].rolls.at(-1).result='Engineer';g=command(g,'lock',id).game;
+ g.state.gym=3;g.state.phaseState['Kanto:G3']={currentPhase:'battle-results',flowState:'victoryRoad'};
+ Object.assign(g.state.players[1],{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});
+ g.state.classStateByPlayerId={...g.state.classStateByPlayerId,b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G3'}};
+ require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'return');
+ g=resolve(g,'return');const e=g.state.interactionEvents.find(e=>e.payload.presencePending);assert.ok(e);assert.equal(e.payload.responsesAllowed,false);
+ const api=require('../class-presence-choice'),body={playerId:'b',activityId:e.id,protect,requestId:'delayed-presence',expectedVersion:g.version};
+ assert.equal(api.execute(g,'host',body).status,403);
+ const r=api.execute(JSON.parse(JSON.stringify(g)),'bob',body);assert.equal(r.ok,true,r.error);assert.equal(api.execute(r.game,'bob',body).duplicate,true);
+ assert.equal(r.game.state.classStateByPlayerId.b.presence,protect?1:2);
+ assert.deepEqual(r.game.state.classAcquisitions.filter(s=>s.status!=='completed').map(s=>s.targetPlayerId),protect?[]:['b']);
+ const undo=require('../referee-resolution-undo'),d=r.game.undoFoundation.decisions.at(-1);assert.equal(undo.reason(r.game,d),'');undo.reverse(r.game,d);assert.equal(r.game.state.classStateByPlayerId.b.presence,2);
+});
+
+for(const protect of [false,true])test('Rebrand Presence prevents only the chosen owner Class wheel with reload retry undo '+protect,()=>{
+ const g=production();Object.assign(g.state.players[1],{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});g.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G2'}};
+ const staged=resolve(g),e=staged.state.interactionEvents.find(e=>e.payload.presencePending);assert.ok(e);assert.equal(staged.state.classAcquisitions?.length||0,0);assert.deepEqual(staged.state.players,g.state.players);const api=require('../class-presence-choice'),body={playerId:'b',activityId:e.id,protect,requestId:'presence',expectedVersion:staged.version};assert.equal(api.execute(staged,'host',body).status,403);const r=api.execute(JSON.parse(JSON.stringify(staged)),'bob',body);assert.equal(r.ok,true,r.error);assert.equal(api.execute(r.game,'bob',body).duplicate,true);assert.equal(r.game.state.classStateByPlayerId.b.presence,protect?1:2);assert.deepEqual(r.game.state.classAcquisitions.map(s=>s.targetPlayerId),protect?['c']:['b','c']);
+ const u=require('../referee-resolution-undo'),d=r.game.undoFoundation.decisions.at(-1);assert.equal(u.reason(r.game,d),'');u.reverse(r.game,d);assert.equal(r.game.state.classAcquisitions?.length||0,0);assert.deepEqual(r.game.state.players,staged.state.players);assert.equal(r.game.state.classStateByPlayerId.b.presence,2);
+});
+
+for(const shortfall of [false,true])test('Youngster redirects one Victory Road Rebrand wheel, shortfall '+shortfall,()=>{
+ const game=production(shortfall),state=game.state,event=state.interactionEvents[0];
+ Object.assign(state.players[1],{trainerClass:'Youngster',trainerClassInstanceId:'young'});
+ (state.classStateByPlayerId||={}).b={className:'Youngster',instanceId:'young'};
+ state.players.push({id:'d',name:'D',trainerClass:'Hiker',inventory:[]});
+ for(const player of state.players)player.seriesPerformance=[{label:state.series,sagaPoints:player.id==='a'?9:1}];
+ const offer=require('../class-rookie-response').offer(game,event,'b');
+ assert.deepEqual(offer.originals.map(row=>row.id),shortfall?[]:['b','c']);
+ assert.ok(offer.options.every(row=>row.id==='d'));
+ const input={activityId:event.id,playerId:'b',classAbility:'rookie-interference',requestId:'rookie',promptId:offer.promptId,originalId:shortfall?'':'b',replacementId:'d',expectedVersion:game.version};
+ const declared=require('../referee-response-command').apply(game,input);assert.ok(declared.ok,declared.error);
+ const passed=passAll(declared.game);
+ const changed=require('../referee-response-resolution').apply(passed,{...input,requestId:'redirect',promptId:declared.response.promptStepId,expectedVersion:passed.version});
+ assert.ok(changed.ok,changed.error);
+ const saved=JSON.parse(JSON.stringify(changed.game)),done=resolve(saved);
+ assert.deepEqual(done.state.classAcquisitions.map(row=>row.targetPlayerId),shortfall?['d']:['d','c']);
+ assert.deepEqual(saved.state.interactionEvents[0].payload.rewardCommitment.choices,event.payload.rewardCommitment.choices);
+ const undo=require('../referee-resolution-undo'),decision=done.undoFoundation.decisions.at(-1);
+ assert.equal(undo.reason(done,decision),'');undo.reverse(done,decision);
+ assert.deepEqual(done.state.classAcquisitions||[],[]);
+});
+
+for(const protect of [true,false])test('Redirected Rebrand offers Presence to the replacement alone, protect '+protect,()=>{
+  const game=production(false,true),event=game.state.interactionEvents[0];
+  const offer=require('../class-rookie-response').offer(game,event,'b');
+  const input={activityId:event.id,playerId:'b',classAbility:'rookie-interference',requestId:'rookie',promptId:offer.promptId,originalId:'c',replacementId:'d',expectedVersion:game.version};
+  const declared=require('../referee-response-command').apply(game,input);
+  assert.ok(declared.ok,declared.error);
+  const undo=require('../referee-resolution-undo'),boundary=require('../post-payout-boundary');
+  const decision=declared.game.undoFoundation.decisions.at(-1),corrected=structuredClone(declared.game);
+  undo.reverse(corrected,decision);
+  assert.match(boundary.entryReason(declared.game),/pending interaction/);
+  assert.match(boundary.snapshotConflict(declared.game,corrected.state),/pending interaction/);
+  assert.equal(boundary.snapshotConflict(declared.game,corrected.state,{undoDecision:decision}),'');
+  corrected.state.interactionEvents[0].payload.targetPlayerIds=['b','d'];
+  assert.match(boundary.snapshotConflict(declared.game,corrected.state,{undoDecision:decision}),/pending interaction/);
+  const passed=passAll(declared.game);
+  const change=require('../referee-response-resolution').apply(passed,{...input,requestId:'redirect',promptId:declared.response.promptStepId,expectedVersion:passed.version});
+  assert.ok(change.ok,change.error);
+  const pending=resolve(change.game);
+  assert.equal(pending.state.interactionEvents[0].payload.presencePending.playerId,'d');
+  assert.equal(pending.state.classAcquisitions?.length||0,0);
+  const api=require('../class-presence-choice');
+  const choice={activityId:event.id,playerId:'d',protect,requestId:'presence',expectedVersion:pending.version};
+  for(const user of ['host','bob'])assert.equal(api.execute(pending,user,choice).status,403);
+  const result=api.execute(JSON.parse(JSON.stringify(pending)),'dana',choice);
+  assert.ok(result.ok,result.error);
+  assert.equal(api.execute(result.game,'dana',choice).duplicate,true);
+  assert.deepEqual(result.game.state.classAcquisitions.map(row=>row.targetPlayerId),protect?['b']:['b','d']);
+  assert.equal(result.game.state.classStateByPlayerId.d.presence,protect?1:2);
+  const root=result.game.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(result.game,root),'');
+  undo.reverse(result.game,root);
+  assert.equal(result.game.state.classAcquisitions?.length||0,0);
+  assert.equal(result.game.state.classStateByPlayerId.d.presence,2);
 });

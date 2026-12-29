@@ -8,7 +8,11 @@ const identity = require("./pokemon-identity.js");
 const formIdentity = require("./pokemon-form-identity.js");
 const forms = require("./team-form-rules.js");
 const key = value => identity.normalizePokemonApiName(value).replace(/[^a-z0-9]/g, "");
-const aliases = { "basculegion-female": "Basculegion-F", "basculegion-male": "Basculegion" };
+const aliases = {
+  "basculegion-female": "Basculegion-F", "basculegion-male": "Basculegion",
+  "indeedee-female": "Indeedee-F", "indeedee-male": "Indeedee",
+  "oinkologne-female": "Oinkologne-F", "oinkologne-male": "Oinkologne"
+};
 function dexEntry(name) {
   const resolved = formIdentity.resolve(name);
   const candidate = Dex.species.get(aliases[resolved?.formKey] || resolved?.formKey || name);

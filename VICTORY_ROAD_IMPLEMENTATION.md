@@ -3,6 +3,12 @@
 
 # Victory Road implementation
 
+December 11 current delivery: **Victory Road certification is closed** for all twelve Gates and the current cross-Gate contracts. Qualified Trainers use **Start base roll** and earned **Start extra roll** controls on the Battle page. Normal production checks the complete live pool before drawing, persists authoritative results, and resumes saved decisions after reload. V6.2 verifies real grants, Shiny, forfeiture, exact correction and progression; extras cannot bypass unfinished results. [Final certification and limits](VICTORY_ROAD_CERTIFICATION.md). The unused `rewardsAvailable:false` response flag has been removed. General Class/Perk/Modifier/Event rollout remains separately owned.
+
+## Historical foundation plan
+
+The remainder records the earlier staged implementation. Statements below about disabled draws, read-only UI or missing reward resolvers describe those historical milestones, not current availability. Use the linked final certification record for current status and preserved Gate evidence.
+
 Current sequencing review (2026-11-20): [Foundation dependency review](FOUNDATION_DEPENDENCY_REVIEW.md) and [bounded reward inventory](docs/FOUNDATION_VICTORY_ROAD_CHECKPOINTS.md). These supersede the broad work ordering below without changing gameplay rules or the retained foundation evidence. Token migration now provides reusable private-delivery, response and undo contracts; each new Victory Road source still needs its own integration. Draws remain disabled in normal play. Completing all Gates depends on Modifier/Event procedures and separate Class/Perk lifecycle work.
 
 ## Source and current delivery

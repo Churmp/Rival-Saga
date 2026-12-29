@@ -1,6 +1,24 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),T=require('../victory-road-training');
 function fixture(){return {state:{series:'Kanto',gym:2,seriesOrder:['Kanto'],players:[{id:'a'}],pokemonRecords:[{id:'abra',name:'Abra',trainerId:'a',status:'Active',rosterType:'Active',effectBuffs:[]},{id:'other',name:'Abra',trainerId:'b',status:'Active',rosterType:'Active'}],lingeringStatuses:[]}};}
+test('Headstart and Fast Track expire on their authoritative Gym boundaries',()=>{
+ const reward=require('../victory-road-headstart'),lifecycle=require('../referee-lifecycle');
+ let {state}=fixture();
+ for(const sliceId of ['headstart','fast-track'])state=reward.apply(state,{id:sliceId,sliceId,playerId:'a'},'now').state;
+ const advance=gym=>{
+  state.gym=gym;
+  state.phaseState={[`Kanto:G${gym}`]:{currentPhase:'start'}};
+  const before=structuredClone(state);
+  const patch=lifecycle.settle(state,'later');
+  assert.equal(lifecycle.merge(before,patch),true);
+  assert.deepEqual(before.lingeringStatuses,state.lingeringStatuses);
+  return patch.statuses.map(row=>row.after.type);
+ };
+ assert.deepEqual(advance(3),[]);
+ assert.deepEqual(advance(4),['victory-road-fast-track']);
+ assert.deepEqual(advance(5),['victory-road-headstart']);
+ assert.deepEqual(advance(5),[]);
+});
 test('Training Gate now explicitly classifies all weighted rewards without dropping unsupported slices',()=>{
  const g=fixture(),roll={gateId:'training',playerId:'a',placement:1};
  const eligibility=require('../victory-road-eligibility'),runtime=require('../victory-road-runtime');
@@ -77,15 +95,23 @@ test('Lake of Rage uses canonical duration extension and preserves prior effects
 for(const sliceId of ['action-replay','lake-of-rage','battle-certification','ace-pass','intensive-training','power-level','rare-candy-xl'])test(`${sliceId} authoritative claim binds choices, survives persistence and blocks dependent undo`,()=>{
  const g=fixture(),L=require('../victory-road-ledger'),R=require('../victory-road-rewards');g.version=1;g.members=[{userId:'host',role:'owner'}];g.state.players[0].siteUserId='alice';g.state.players[0].inventory=[];
  if(sliceId==='power-level'){g.state.pokemonRecords[0].name='Butterfree';g.state.gym=5;}
+ const tax=require('../perk-tax-collector');g.state.players[0].balance=500;
+ g.state.players.push({id:'b',balance:100,perks:['Tax Collector']});tax.open(g.state);
+ tax.current(g.state).marks.push({id:'mark',playerId:'b',targetId:'a',status:'active'});
  g.state.phaseState={[`Kanto:G${g.state.gym}`]:{currentPhase:'battle-results',flowState:'victoryRoad'}};g.state.gymResults=[{id:'result',key:`Kanto:G${g.state.gym}`,finalizedAt:'now',placements:[{playerId:'a',rank:1}]}];
- const values=[0,.99],start=L.start(g,{playerId:'a',requestId:'start',expectedVersion:1},{now:'now',random:()=>values.shift()});g.victoryRoad=start.ledger;
+ g.state.gymResults[0].placements.push({playerId:'b',rank:2});
+ const values=[0,.99],start=L.start(g,{playerId:'a',requestId:'start',expectedVersion:1},{now:'now',random:()=>values.shift()});assert.ok(start.ok,start.reason);g.victoryRoad=start.ledger;
  const select=L.select(g,{playerId:'a',rollId:start.roll.id,requestId:'select',expectedVersion:1},{now:'now',eligibility:()=>true,random:()=>sliceId==='action-replay'?.01:sliceId==='battle-certification'?.55:sliceId==='ace-pass'?.62:sliceId==='intensive-training'?.8:sliceId==='power-level'?.9:sliceId==='rare-candy-xl'?.99:.3});g.victoryRoad=select.ledger;
  const choices=Array.from({length:sliceId==='action-replay'?3:['battle-certification','ace-pass','power-level','rare-candy-xl'].includes(sliceId)?1:2},(_,i)=>({pokemonId:'abra',...(['action-replay','intensive-training'].includes(sliceId)?{move:T.candidates(g.state,'a',sliceId)[0].moves[sliceId==='intensive-training'?i:0]}:{})}));
  const c={command:'claim',playerId:'a',rollId:start.roll.id,choices,requestId:'claim',expectedVersion:1};
  assert.equal(R.execute(g,'stranger',c,'now').ok,false);const result=R.execute(g,'alice',c,'now');assert.equal(result.ok,true,result.reason);
  const saved=JSON.parse(JSON.stringify(result.game));assert.equal(R.execute(saved,'alice',c,'now').duplicate,true);assert.equal(R.execute(saved,'alice',{...c,choices:[]},'now').ok,false);
+ const permanent=!['ace-pass','lake-of-rage'].includes(sliceId);
+ assert.deepEqual(tax.current(saved.state).charges.map(c=>c.applicationId),permanent?[start.roll.id]:[]);
+ assert.deepEqual(saved.state.players.map(p=>p.balance),permanent?[-250,850]:[500,100]);
  const undo={command:'undo-reward',playerId:'a',rollId:start.roll.id,requestId:'undo',expectedVersion:1};
  const changed=structuredClone(saved);changed.state.pokemonRecords[0].trainerId='b';assert.equal(R.execute(changed,'host',undo,'later').ok,false);
  const reversed=R.execute(saved,'host',undo,'later');assert.equal(reversed.ok,true,reversed.reason);assert.deepEqual(reversed.game.state.pokemonRecords,g.state.pokemonRecords);
+ assert.deepEqual(tax.current(reversed.game.state).charges,[]);assert.deepEqual(reversed.game.state.players.map(p=>p.balance),[500,100]);
  assert.equal(R.execute(reversed.game,'alice',c,'later').duplicate,true);assert.equal(reversed.game.victoryRoad.rolls[0].rewardStatus,'pending');
 });

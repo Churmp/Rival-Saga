@@ -4,6 +4,18 @@ const rewards = require("../class-acquisition-pokemon.js");
 const options = { classInstanceId: "instance", sourceEventId: "acquire", now: "now" };
 function fixture() { return { series: "Kanto", gym: 2, players: [{ id: "a", trainerClass: "Professor", trainerClassInstanceId: "instance" }],
   classStateByPlayerId: { a: { instanceId: "instance", className: "Professor" } }, pokemonRecords: [] }; }
+test('M7.6 Starter Research pays three separate bounties and the Class resource inverse restores all three',()=>{
+ const state=fixture(),player=state.players[0];
+ player.balance=500;
+ state.modifierInstances=[{id:'bounty',modifierId:'type-bounty',gymKey:'Kanto:G2',status:'active',parameters:{types:['Grass','Water','Fire']}}];
+ const before=structuredClone(state);
+ rewards.starterResearch(state,'a',{...options,random:()=>0});
+ assert.equal(player.balance,3500);assert.equal(new Set(state.moneyLedger.map(row=>row.acquisitionId)).size,3);
+ rewards.starterResearch(state,'a',options);assert.equal(player.balance,3500);
+ const resources=require('../class-acquisition-resources'),inverse=resources.capture(before,state,'a');
+ const undone=resources.reverse(state,inverse);assert.equal(undone.players[0].balance,500);assert.deepEqual(undone.moneyLedger,[]);
+});
+
 test("All nine regions yield three base-form starters with effective Level 101", () => {
   const { Dex } = require("pokemon-showdown"), sets = require("../team-set-rules.js"), validation = require("../team-build-validation.js");
   assert.deepEqual(Object.values(rewards.starterPools).map(p => p.length), [9, 9, 9]);

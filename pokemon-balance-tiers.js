@@ -17,13 +17,13 @@ globalThis.RIVAL_SAGA_BALANCE_TIERS = [
         "id": "safari",
         "label": "Safari",
         "rank": 3,
-        "count": 159
+        "count": 162
     },
     {
         "id": "safari-elite",
         "label": "Safari Elite",
         "rank": 4,
-        "count": 93
+        "count": 95
     },
     {
         "id": "poke",
@@ -35,7 +35,7 @@ globalThis.RIVAL_SAGA_BALANCE_TIERS = [
         "id": "poke-elite",
         "label": "Poke Elite",
         "rank": 6,
-        "count": 62
+        "count": 65
     },
     {
         "id": "great",
@@ -47,7 +47,7 @@ globalThis.RIVAL_SAGA_BALANCE_TIERS = [
         "id": "great-elite",
         "label": "Great Elite",
         "rank": 8,
-        "count": 77
+        "count": 78
     },
     {
         "id": "ultra",
@@ -59,7 +59,7 @@ globalThis.RIVAL_SAGA_BALANCE_TIERS = [
         "id": "ultra-elite",
         "label": "Ultra Elite",
         "rank": 10,
-        "count": 51
+        "count": 52
     },
     {
         "id": "master",
@@ -71,7 +71,7 @@ globalThis.RIVAL_SAGA_BALANCE_TIERS = [
         "id": "master-elite",
         "label": "Master Elite",
         "rank": 12,
-        "count": 12
+        "count": 14
     }
 ];
 
@@ -7179,6 +7179,78 @@ globalThis.RIVAL_SAGA_BALANCE_TIER_ROWS = [
         "balanceTier": "lc",
         "balanceTierLabel": "LC",
         "balanceTierOrder": 1
+    },
+    {
+        "displayName": "Wormadam-Sandy-Cloak",
+        "balanceTier": "safari",
+        "balanceTierLabel": "Safari",
+        "balanceTierOrder": 3
+    },
+    {
+        "displayName": "Wormadam-Trash-Cloak",
+        "balanceTier": "safari",
+        "balanceTierLabel": "Safari",
+        "balanceTierOrder": 3
+    },
+    {
+        "displayName": "Oinkologne-Female",
+        "balanceTier": "safari",
+        "balanceTierLabel": "Safari",
+        "balanceTierOrder": 3
+    },
+    {
+        "displayName": "Shaymin-Sky",
+        "balanceTier": "poke-elite",
+        "balanceTierLabel": "Poke Elite",
+        "balanceTierOrder": 6
+    },
+    {
+        "displayName": "Oricorio-Pom-Pom",
+        "balanceTier": "poke-elite",
+        "balanceTierLabel": "Poke Elite",
+        "balanceTierOrder": 6
+    },
+    {
+        "displayName": "Oricorio-Sensu",
+        "balanceTier": "poke-elite",
+        "balanceTierLabel": "Poke Elite",
+        "balanceTierOrder": 6
+    },
+    {
+        "displayName": "Floette-Eternal",
+        "balanceTier": "great-elite",
+        "balanceTierLabel": "Great Elite",
+        "balanceTierOrder": 8
+    },
+    {
+        "displayName": "Floette-Mega",
+        "balanceTier": "ultra-elite",
+        "balanceTierLabel": "Ultra Elite",
+        "balanceTierOrder": 10
+    },
+    {
+        "displayName": "Oricorio-Pau",
+        "balanceTier": "safari-elite",
+        "balanceTierLabel": "Safari Elite",
+        "balanceTierOrder": 4
+    },
+    {
+        "displayName": "Indeedee-Female",
+        "balanceTier": "safari-elite",
+        "balanceTierLabel": "Safari Elite",
+        "balanceTierOrder": 4
+    },
+    {
+        "displayName": "Necrozma-Dawn",
+        "balanceTier": "master-elite",
+        "balanceTierLabel": "Master Elite",
+        "balanceTierOrder": 12
+    },
+    {
+        "displayName": "Necrozma-Dusk",
+        "balanceTier": "master-elite",
+        "balanceTierLabel": "Master Elite",
+        "balanceTierOrder": 12
     }
 ];
 

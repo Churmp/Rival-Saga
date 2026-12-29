@@ -57,8 +57,9 @@ function token(player,id,session,now) {
   (player.inventory ||= []).push(item);return item;
 }
 function money(state,player,amount,session,now) {
+  const income=require('./cash-income').quote(state,player.id,amount);amount=income.amount;
   const balanceBefore=player.balance;player.balance+=amount;
-  (state.moneyLedger ||= []).unshift({id:randomUUID(),playerId:player.id,amount,direction:amount<0?'spend':'gain',sourceType:'temporary-action',sourceLabel:'Vending Machine · Mystery Sponsor',balanceBefore,balanceAfter:player.balance,actionVisitId:session.actionVisitId,series:state.series,gym:state.gym,phase:'action',timestamp:now});
+  (state.moneyLedger ||= []).unshift({...income,id:randomUUID(),playerId:player.id,amount,direction:amount<0?'spend':'gain',sourceType:'temporary-action',sourceLabel:'Vending Machine · Mystery Sponsor',balanceBefore,balanceAfter:player.balance,actionVisitId:session.actionVisitId,series:state.series,gym:state.gym,phase:'action',timestamp:now});
 }
 function apply(game,player,session,c,now,random) {
   const s=game.state,offer=definitions.find(o=>o.id===c.offerId);
@@ -73,7 +74,7 @@ function apply(game,player,session,c,now,random) {
   const stake=offer.id==='smelter' && c.gamble?stakes(player).find(t=>t.id===c.inventoryId):null;
   const replacement=offer.id==='smelter' && c.gamble?smelterPool().find(t=>t.id===c.tokenId):null;
   if(offer.id==='smelter' && c.gamble && (!stake || !replacement))throw Error('Choose an eligible owned stake and replacement Token.');
-  if(offer.id==='gambit' && c.gamble && Number(player.badgePoints || 0)<1)throw Error('The wager requires a Badge owned before accepting this offer.');
+  if(offer.id==='gambit' && c.gamble && require('./perk-runtime').effectiveBadgePoints(game.state,player)<1)throw Error('The wager requires a Badge owned before accepting this offer.');
   if(!Number.isFinite(player.balance))throw Error('Invalid Trainer balance.');
   if(offer.id==='parasite') {
     const result=require('./temporary-vending-perks.js').apply(game,player,session,now,random);
@@ -88,7 +89,7 @@ function apply(game,player,session,c,now,random) {
     ids.forEach(id=>grant(owned.find(p=>p.id===id),session,'badgeReduction',{amount:1,label:'Co-Signed Certification'},now));
     (s.temporaryVendingFollowups ||= []).push({id:randomUUID(),type:'cosigned',status:'pending',playerId:saved.playerId,sourcePlayerId:player.id,sourceSessionId:session.id,sourceActionVisitId:session.actionVisitId,series:s.series,gym:Number(s.gym),createdAt:now});
     session.selectedOfferId=offer.id;
-    return {cost:0,pending:false,summary:'Co-Signed Certification: two Pokémon now need 1 fewer Badge. '+rivals.find(p=>p.id===saved.playerId).name+' may certify one Pokémon.'};
+    return {cost:0,pending:false,buffedPokemonId:ids[0],effectName:offer.name,summary:'Co-Signed Certification: two Pokémon now need 1 fewer Badge. '+rivals.find(p=>p.id===saved.playerId).name+' may certify one Pokémon.'};
   }
   if(offer.id==='mutation') {
     const result=require('./temporary-vending-mutation.js').apply(game,player,session,c,now,random);
@@ -134,7 +135,7 @@ function apply(game,player,session,c,now,random) {
     if(roll>=.5 && roll<.85){grant(p,session,'badgeReduction',{amount:1,label:'Battle Certification'},now);summary+='Battle Certification awarded.';}
     else {pending=true;session.pending={type:'vending-talent',pokemonId:p.id,reward:roll<.5?'tm':'move',count:roll<.5?2:1,choices:roll<.5?available.tms:available.moves};summary+='Choose '+(roll<.5?'2 legal TMs.':'1 legal Move Injection.');}
   }
-  session.selectedOfferId=offer.id;return {cost:0,summary,pending};
+  session.selectedOfferId=offer.id;return {cost:0,summary,pending,...(p?{buffedPokemonId:p.id,effectName:offer.name}:{})};
 }
 function resolveBonus(game,player,session,c,now) {
   const pending=session.pending,s=game.state;
@@ -144,6 +145,6 @@ function resolveBonus(game,player,session,c,now) {
   const legal=training.options(s,p,{reward:pending.reward}).map(o=>key(o.name));
   if(names.some(n=>!pending.choices.some(v=>key(v)===key(n)) || !legal.includes(key(n))))throw Error('A selected Move is no longer legal.');
   grant(p,session,'moveGrant',{mode:'specific-moves',pokemonRecordId:p.id,moveNames:[...names],label:'Talent Lottery: '+names.join(', ')},now);
-  session.pending=null;return {cost:0,pending:false,summary:p.name+' learned '+names.join(' and ')+'.'};
+  session.pending=null;return {cost:0,pending:false,buffedPokemonId:p.id,effectName:'Talent Lottery',summary:p.name+' learned '+names.join(' and ')+'.'};
 }
 module.exports={supported,locations,prepare,eligible,eligiblePokemon,smelterPool,stakes,talentOptions,apply,resolveBonus};

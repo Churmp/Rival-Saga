@@ -1,0 +1,3 @@
+'use strict';
+function fixture(){return {id:'rental-test',version:1,members:[{userId:'host',role:'owner'}],state:{series:'Kanto',gym:1,players:[{id:'a',siteUserId:'alice',badgePoints:0,balance:12000,trainerClass:'Rich Kid',trainerClassInstanceId:'rich'}],classStateByPlayerId:{a:{className:'Rich Kid',instanceId:'rich',rentalStable:[{speciesId:'gible',name:'Gible',tier:'LC',classInstanceId:'rich',used:false}]}},pokemonRecords:[{id:'owned',name:'Gible',trainerId:'a',status:'Active'}],phaseState:{'Kanto:G1':{currentPhase:'battle',battlePhase:{substep:'teamPreparation'}}},teambuilder:{activeBuildByPlayerId:{a:'draft'},buildsByPlayerId:{a:[{id:'draft',playerId:'a',series:'Kanto',gym:1,slots:[]}]}},log:[],interactionEvents:[],lingeringStatuses:[]}};}
+module.exports={fixture};

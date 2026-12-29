@@ -11,12 +11,13 @@ function sample(pool, count) {
 }
 function start(game, playerId, now) {
   const state = game.state, gym = timing.actionGymState(state), decision = timing.actionDecisionContext(state);
+  const cost = require('./modifier-action-rules').visitCost(state, playerId, 'department-store');
   const vending = require('./temporary-vending-rules.js');
   if (vending.locationBlocked(state, playerId, 'department-store')) throw Error('Department Store is unavailable this Gym after Malfunctioning Upgrade.');
-  const departmentVip = vending.upgradeActive(state, playerId, 'department-store');
+  const departmentVip = vending.upgradeActive(state, playerId, 'department-store',cost.actionCost);
   const modifierVip = require('./modifier-facilities').departmentRules(state);
   if (timing.phaseFor(state) !== "action" || !gym?.turnOrderPlayerIds?.length || decision.operation
-    || (!(state.testingTools?.freeMode || state.testingTools?.ignoreTurnOrder) && decision.currentPlayerId !== playerId) || timing.actionUsed(gym, playerId, state) >= timing.actionAllowance(state, playerId)) throw Error("Department Store requires your available Action turn.");
+    || (!(state.testingTools?.freeMode || state.testingTools?.ignoreTurnOrder) && decision.currentPlayerId !== playerId) || timing.actionUsed(gym, playerId, state) + Math.max(1, cost.actionCost) > timing.actionAllowanceForLocation(state, playerId, 'department-store')) throw Error("Department Store requires your available Action turn.");
   if (state.departmentStoreVisits?.some(v => v.playerId === playerId && v.series === state.series && Number(v.gym) === Number(state.gym) && v.status === "active")) throw Error("Finish the existing Department Store visit first.");
   const accepted = timing.activeDestinationCommit(gym);
   if (!accepted || accepted.status !== timing.DESTINATION_STATES.ACCEPTED || accepted.playerId !== playerId
@@ -26,7 +27,8 @@ function start(game, playerId, now) {
   const beforeGym = structuredClone(gym);
   // Undo refunds the decision rather than leaving a stale reservation blocking play.
   beforeGym.destinationCommit = null;
-  const replayKey = JSON.stringify([state.series, state.gym, playerId, timing.actionUsed(gym, playerId, state) + 1, ...(departmentVip ? ['vip'] : [])]);
+  const replayKey = JSON.stringify([state.series, state.gym, playerId, timing.actionUsed(gym, playerId, state) + 1,
+    ...(departmentVip ? ['vip'] : []), ...(cost.actionCost===0&&cost.actionModifierId?[cost.actionModifierId]:[])]);
   game.departmentStoreReplay ||= {};
   const player = state.players.find(p => p.id === playerId);
   const perkSources=require('./perk-runtime.js').effectiveSources(state,playerId,'clearance-hunter');
@@ -42,9 +44,10 @@ function start(game, playerId, now) {
   };
   const visitId = randomUUID(), actionVisitId = randomUUID(), operationId = `action-operation-${actionVisitId}`;
   const action = { id: actionVisitId, playerId, locationId: "department-store", locationName: "Department Store",
-    serviceId: "department-store-primary", serviceLabel: "Visit Department Store", actionCost: 1, series: state.series, gym: Number(state.gym),
+    serviceId: "department-store-primary", serviceLabel: "Visit Department Store", ...cost, series: state.series, gym: Number(state.gym),
     phase: "action", createdAt: now, placeholder: false, actionOperationId: operationId, actionOperationStatus: "resolving" };
   (gym.playerVisits[playerId] ||= []).push(action);
+  timing.recordActionGrant(state,playerId,action,'department-store');
   gym.actionOperations.push({ id: operationId, visitId: actionVisitId, playerId, actionNumber: accepted.actionNumber,
     locationId: action.locationId, locationName: action.locationName, serviceId: action.serviceId, committed: true, committedAt: now, status: "resolving",
     linkedFeatureType: "department-store", linkedFeatureSessionId: visitId, linkedPendingSituationId: "", completedAt: "", completionReason: "" });
@@ -56,12 +59,13 @@ function start(game, playerId, now) {
   (state.departmentStoreVisits ||= []).unshift(visit);
   const id = randomUUID();
   (state.log ||= []).unshift({ id, action: "phase", category: "purchases", playerId, player: player.name,
-    item: `${player.name} visited Department Store`, summary: "Spent 1 Action at Department Store"+(offers.appliedPerks?.length?' · Clearance Hunter: 4 Clearance offers.':''), type: "department-store-action",
+    item: `${player.name} visited Department Store`, summary: `Spent ${cost.actionCost} Action at Department Store`+(offers.appliedPerks?.length?' · Clearance Hunter: 4 Clearance offers.':''), type: "department-store-action",
     departmentStoreVisitId: visitId, actionVisitId, series: state.series, gym: state.gym, phase: "action", timestamp: now,
     undoable: true, undoData: { actionType: "undoDepartmentVisit", playerId } });
   (game.undoFoundation ||= { decisions: [], requests: [], receipts: [] }).decisions.push({ id, type: "undoDepartmentVisit", playerId,
     series: state.series, gym: state.gym, phaseState: structuredClone(state.phaseState), status: "available", visitId,
     beforeGym, afterGym: structuredClone(gym), afterVisit: structuredClone(visit) });
+  require('./perk-franchise-owner').settle(state,game.undoFoundation.decisions.at(-1),action,now);
 }
 function reason(game, d) {
   const gym = timing.actionGymState(game.state);

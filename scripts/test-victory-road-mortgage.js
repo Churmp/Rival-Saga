@@ -17,6 +17,18 @@ test('Mortgage Normal Token paid Reroll preserves reward identity, placement flo
  let next=require('./referee-response-fixture').passAll(r.game);const event=next.state.interactionEvents.find(e=>e.payload?.tokenId==='reroll-token');next=require('../referee-auto-resolution').advance(next,event.id).game;
  assert.equal(next.state.interactionEvents.find(e=>e.id===event.id).status,'resolved');const updated=next.victoryRoad.rolls.find(r=>r.id===child.id);assert.equal(updated.sliceId,'normal-token-combined');assert.ok(require('../victory-road-token-wheel').pool(child.placement).some(t=>t.id===updated.tokenWheel.landing.tokenId));assert.equal(updated.sliceRevision,child.sliceRevision+1);
  const decision=next.undoFoundation.decisions.at(-1),u=require('../undo-commands').execute(next,'host',{command:'undo-referee-use',decisionId:decision.id,requestId:'undo-normal',expectedVersion:next.version},'later');assert.equal(u.ok,true,u.error);assert.deepEqual(u.game.victoryRoad.rolls.find(r=>r.id===child.id).tokenWheel,before);assert.ok(u.game.state.players[0].inventory.some(t=>t.id==='rr'));
+ const key=Object.keys(u.game.postRollReplay)[0],landing=updated.tokenWheel.landing;
+ assert.deepEqual(u.game.postRollReplay[key],{slotId:landing.id,tokenId:landing.tokenId});
+ for(const retained of [u.game.postRollReplay[key],landing.id]){
+   const restored=JSON.parse(JSON.stringify(u.game));restored.postRollReplay[key]=retained;
+   const replay=C.execute(restored,'a',{...c,requestId:'again',expectedVersion:restored.version},'later');
+   assert.ok(replay.ok,replay.reason);
+   const pending=require('./referee-response-fixture').passAll(replay.game);
+   const done=require('../referee-auto-resolution').advance(pending,pending.state.interactionEvents[0].id);
+   assert.ok(!done.error,done.error);
+   assert.deepEqual(done.game.victoryRoad.rolls.find(r=>r.id===child.id).tokenWheel,updated.tokenWheel);
+ }
+
 });
 test('Mortgage Token Draft uses the ordinary draft and collection pipeline',()=>{
  const R=require('../victory-road-rewards'),C=require('../victory-road-roll-commands');let g=fixture();let seq=0;
@@ -38,10 +50,16 @@ test('Mortgage names a reward without rerolling Gate/Shiny or mutating the origi
  assert.equal(r.game.victoryRoad.rolls[1].sliceId,'starter-pack');assert.equal(r.game.victoryRoad.rolls[1].shiny,false);assert.equal(r.game.victoryRoad.rolls[0].sliceId,'mortgage-the-future');assert.equal(r.game.victoryRoad.forfeitures.length,1);
  assert.deepEqual(M.reverse(r.game,r.patch).victoryRoad.rolls,before.victoryRoad.rolls);assert.throws(()=>M.handoff(r.game,parent.id,choice,'later'),/unfinished/);
 });
-test('Mortgage rejects recursion and distinguishes unfinished integration from gameplay ineligibility',()=>{
+test('Mortgage rejects recursion and distinguishes unfinished integration from gameplay ineligibility',t=>{
  const g=fixture(),id=g.victoryRoad.rolls[0].id;
  assert.throws(()=>M.handoff(g,id,{gateId:'risk',sliceId:'mortgage-the-future'},'now'),/non-recursive/);
- assert.throws(()=>M.handoff(g,id,{gateId:'risk',sliceId:'all-in'},'now'),/not gameplay-ineligible/);
+ const classy={gateId:'identity',sliceId:'classy'};
+ assert.equal(M.handoff(g,id,classy,'now').patch.child.sliceId,'classy');
+ // Exercise the missing-adapter boundary independently of the live catalog.
+ const eligibility=require('../victory-road-eligibility'),forRoll=eligibility.forRoll;
+ t.mock.method(eligibility,'forRoll',(game,roll)=>slice=>
+   roll.gateId==='identity' && slice==='classy'?undefined:forRoll(game,roll)(slice));
+ assert.throws(()=>M.handoff(g,id,classy,'now'),/not gameplay-ineligible/);
  assert.ok(M.options(g,g.victoryRoad.rolls[0]).some(o=>o.status==='pending-integration'));
 });
 test('Mortgage preserves generated replacement outcomes against parent undo',()=>{
@@ -55,4 +73,16 @@ for(const cross of [false,true])test('Mortgage forfeits only the next base rewar
  next.victoryRoad=E.prepare(next,'next');next.victoryRoad=E.issueExtra(next,{sourceId:'unrelated',playerId:parent.playerId},'next');
  const available=E.available(next,parent.playerId);assert.equal(available.find(e=>e.source==='base').status,'forfeited');assert.equal(available.find(e=>e.source==='extra').status,'earned');assert.equal(E.validForfeiture(next,available.find(e=>e.source==='base')),true);
  assert.match(M.reason(next,r.patch),/forfeiture/);
+});
+
+test('Drag Under on a Mortgage Normal Token rerolls its Token and retains the exact result after undo',async()=>{
+ const g=fixture();g.state.players=g.state.players.slice(0,1);
+ const result=M.execute(g,'a',{command:'choose-mortgage',playerId:'a',rollId:g.victoryRoad.rolls[0].id,requestId:'normal',expectedVersion:g.version,choices:[{gateId:'token',sliceId:'normal-token-combined'}]},'now');
+ assert.ok(result.ok,result.reason);await require('./drag-under-reward-fixture')(result.game,'slice');
+});
+
+test('House Odds on a Mortgage Normal Token rerolls its Token and retains the exact result after undo',()=>{
+ const g=fixture();g.state.players=g.state.players.slice(0,1);
+ const result=M.execute(g,'a',{command:'choose-mortgage',playerId:'a',rollId:g.victoryRoad.rolls[0].id,requestId:'normal',expectedVersion:g.version,choices:[{gateId:'token',sliceId:'normal-token-combined'}]},'now');
+ assert.ok(result.ok,result.reason);require('./house-odds-fixture')(result.game);
 });

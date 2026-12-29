@@ -53,15 +53,15 @@ Start of Gym resolves in this order:
 
 The legal timing name for this window is `gymStartPreparationControl`, not `gymStart`. It begins only after Start-of-Gym expiration and trigger processing finish.
 
-Gym Start Preparation uses previous-Gym placement order, or the established initial player order for Gym 1. Priority cycles through that order. A player may declare one legal Control effect or pass; a declaration resolves its full pending event and response chain before priority resumes with the next player. A declaration resets the consecutive-pass chain, and the window closes only when all players pass consecutively without a new declaration.
+Gym Start Preparation uses previous-Gym placement order, or the established initial player order for Gym 1. Priority cycles through that order. A player may declare one effect whose text grants pre-Gym timing or pass; a declaration resolves its full pending event and response chain before priority resumes with the next player. A declaration resets the consecutive-pass chain, and the window closes only when all players pass consecutively without a new declaration.
 
 ## Control Timing
 
-Ordinary Control Timing is open whenever no phase-boundary procedure, pending effect, response chain, Action/location operation, or other game operation is currently resolving, unless the current rules explicitly close Control Timing.
+Ordinary Roots may be declared during Actions, pre-lock Team Building and Shopping after Victory Road when gameplay is clear for a new declaration. [Ordinary Root Window](TIMING_AND_PHASES.md#control-timing)
 
 - Control Timing cannot be used as a response.
-- Known Control contexts include Gym Start Preparation Control, open Action Phase moments, Team Building, Shop Phase, and post-Battle Control after End-of-Battle procedures finish.
-- Ordinary Control Timing is closed during Team Lock, Sabotage, Team Preview, Rival Battle Phase, unfinished Battle Payout, and all Start- or End-of-phase procedures. It reopens after Battle Payout reaches its terminal result.
+- Gym Start Preparation Control and post-Battle Control apply only to sources that grant those windows.
+- Ordinary Control Timing is closed during Team Lock, Sabotage, Team Preview, Rival Battle Phase, unfinished Battle Payout, and all Start- or End-of-phase procedures. It reopens in Shopping after Victory Road finishes.
 - A phase-specific effect cannot be inserted through ordinary Control Timing.
 - Control Timing does not naturally include Sabotage.
 - Curse Tokens have an explicit Sabotage Curse window in addition to their normal Control windows. This exception belongs to canonical Curse contracts and does not open Sabotage to ordinary Control effects.
@@ -90,7 +90,7 @@ Start- and End-of-phase procedures are automatic controller work, not ordinary C
 2. The End-of-Battle Phase procedure opens automatically.
 3. Mandatory End-of-Battle effects resolve.
 4. Optional End-of-Battle effects are offered in the established applicable player order.
-5. Ordinary Control Timing reopens after every required effect and decision finishes.
+5. Resolve Victory Road before reopening ordinary declarations in Shopping.
 
 ## Response Timing
 
@@ -311,6 +311,8 @@ Teleport stores the parent effect and its original declaration-phase anchor, the
 The delayed-effect record, production phase-return scheduler, deterministic Live Referee continuation, revalidation classification, idempotency, and refund/no-effect split are implemented for exact root Token events handled by the Control controller. Nested response effects and effects without a safe Control-controller return path remain unavailable before consumption.
 
 ## Move Deleter
+
+[Owner ruling](RULEBOOK.md#the-move-deleter). Move Deleter is a Control Token. The historical Curse label does not grant access through Voodoo or Sneak Peek. The dedicated Perk grants a separate Team Building use.
 
 Move Deleter uses ordinary Control Timing and selects one exact canonical move. That move is globally unavailable for the rest of the current Gym. Affected legal sets may revise their moves in response. Teambuilder selection, import/export, validation, and generated sets must reject the move while the restriction is active. The restriction expires at the current Gym's end. Source: Notion 7.4 Curses, revision 2026-09-23T21:27:06.318Z.
 

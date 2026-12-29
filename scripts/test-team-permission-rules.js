@@ -49,3 +49,15 @@ test("Item permits expand choices, enforce one Pokemon per permit and expire", (
   assert.deepEqual(runtime.rangerPermitItemValidation(player,{slots:[{item:"Venusaurite"}]}),[]);
   assert.throws(()=>permissions.create({}),/complete trusted permission context/);
 });
+
+test("Open Equipment shares one extra slot across Ranger permit families and ordinary loans",()=>{
+  const {state,runtime}=fixture(),player={id:"a",inventory:[]};
+  state.modifierInstances=[{modifierId:"open-equipment",gymKey:"Kanto:G1",status:"active"}];
+  state.actionServiceSessions=[{locationId:"ranger-base",playerId:"a",series:"Kanto",gym:1,permits:[{mechanic:"mega",status:"active"}]}];
+  const build={slots:[{item:"Venusaurite"},{item:"Charizardite X"}]};
+  assert.deepEqual(runtime.rangerPermitItemValidation(player,build),[]);
+  build.slots.push({item:"Firium Z"});
+  assert.equal(runtime.rangerPermitItemValidation(player,build).length,1);
+  state.modifierInstances.push({modifierId:"no-held-items",gymKey:"Kanto:G1",status:"active"});
+  assert.ok(!runtime.legalHeldItemOptionsForPlayer(player).some(item=>item.source==="open-equipment"));
+});

@@ -16,12 +16,16 @@ function tokenRecord(record = {}) {
     record.sourceTokenName, record.tokenName, record.effectContractId, record.tokenId, record.name].some(value => ids.has(definition(value)));
 }
 function activity(record) {
-  return Boolean(record && (tokenRecord(record.payload) || tokenRecord({ tokenId: record.sourceId })
+  return Boolean(record && (require('./class-stick-up').isRoot(record)||require('./class-appraisal').isRoot(record)||require('./class-seasonal').isRoot(record)||record.sourceType==='stance-choice'||require('./class-stance').isRoot(record)||require('./class-scientist-lab').isRoot(record) || require('./class-ruin-shards').isRoot(record) || require('./class-sound-ko-report').isTrigger(record) || require('./class-encore-training').isTrigger(record) || require('./class-liberation-tactics').isTrigger(record) || require('./perk-dark-sage').isTrigger(record) || ['guardian-choice','opening-class-presence'].includes(record.sourceType) || ['maroon','ability-hex','prop-juggle','catch-juggle','roster-juggle','screech','dragons-presence','venom-seal','shared-reward','drag-under','mass-liberation'].includes(record.payload?.classAbility) || tokenRecord(record.payload) || tokenRecord({ tokenId: record.sourceId })
     || (record.responses || []).some(tokenRecord)));
 }
 function hasAuthoritativeDeclaration(game, id) {
   const root = (game.state?.interactionEvents || []).find(entry => entry.id === id);
   if (!root) return false;
+  if (require('./perk-referee-declaration').receiptRoot(root)) {
+    try { require('./perk-referee-declaration').verify(game,root); return true; }
+    catch { return false; }
+  }
   if(root.sourceType==='victory-road-hostile'){
     try{require('./victory-road-hostile-response').verify(game,root);return true;}catch{return false;}
   }
@@ -35,7 +39,7 @@ function view(state, baseline) {
   const statusIds = new Set([...(baseline.lingeringStatuses || []), ...(state.lingeringStatuses || [])]
     .filter(entry => statusTypes.has(entry.type) || tokenRecord(entry) || activityIds.has(entry.sourceEffectId)).map(entry => entry.id));
   const tokenIds = new Set([...(baseline.players || []), ...(state.players || [])].flatMap(player => (player.inventory || [])
-    .filter(item => tokenRecord(item) || item.tokenRuntimeState).map(item => item.id)));
+    .filter(item => tokenRecord(item) || item.tokenRuntimeState || (item.sourceType==='perk' && ['foresight','family-business'].includes(item.sourceId))).map(item => item.id)));
   const rows = (key, predicate) => (state[key] || []).filter(predicate).map(entry => structuredClone(entry)).sort((a,b) => String(a.id).localeCompare(String(b.id)));
   return {
     infestationChoices: rows("interactionEvents", entry => entry.sourceType === "infestation-choice"),
@@ -65,6 +69,16 @@ function snapshotConflict(game, incoming) {
   // roster exists, even receipt-free legacy Token records are server-owned.
   if (!game.state?.players?.length) return "";
   const before = view(game.state, incoming), after = view(incoming, game.state);
+  // Compare protected inventory against the exact server-calculated opening reward.
+  if (!equal(before.inventory, after.inventory)) {
+    const grants=require('./opening-flow-commands').normalGymStartGrants(game.state,incoming);
+    for (const {playerId,item} of grants || []) {
+      const inventory=incoming.players?.find(p=>p.id===playerId)?.inventory || [];
+      if (!inventory.some(record=>equal(record,item))) continue;
+      const index=after.inventory.findIndex(row=>row.playerId===playerId && row.id===item.id);
+      if (index>=0) after.inventory.splice(index,1);
+    }
+  }
   const changed = Object.keys(before).filter(key => !equal(before[key], after[key]));
   return !changed.length ? ""
     : `Token effects and inventory must change through server commands (${changed.join(", ")}). Legacy Token records cannot be edited by a shared snapshot.`;

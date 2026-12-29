@@ -43,6 +43,6 @@ function apply(game, player, command, visitId, now) {
       notes:transfers.filter(t=>t.donor.id === id || t.recipient.id === id).map(t=>`${t.buff.label || t.buff.type}: ${t.donor.name} → ${t.recipient.name}`).join('; ')+(id === badgePokemon.id ? '; permanent −1 Badge requirement.' : '')};
     (pokemon.log ||= []).unshift(entry); (s.pokemonLog ||= []).unshift(entry);
   }
-  return {cost:0,summary:`Reassigned ${transfers.length} permanent buff(s). ${badgePokemon.name} permanently needs 1 fewer Badge.`};
+  return {cost:0,buffedPokemonId:badgePokemon.id,summary:`Reassigned ${transfers.length} permanent buff(s). ${badgePokemon.name} permanently needs 1 fewer Badge.`};
 }
 module.exports = {apply};

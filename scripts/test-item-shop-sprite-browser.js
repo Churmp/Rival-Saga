@@ -999,7 +999,7 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
   assert.equal(badgePointVisual.localStatus, 200);
   assert.ok(badgePointVisual.naturalWidth > 0);
   assert.equal(badgePointVisual.labelOpacity, "0");
-  assert.equal(badgePointVisual.buttonText, "Buy");
+  assert.equal(badgePointVisual.buttonText, "Add");
   assert.equal(badgePointVisual.buttonDisabled, false);
   assert.match(badgePointVisual.priceText, /4,000/);
   const legacyTicketVisual = productVisuals.find((report) => report.name === "Legacy Ticket");
@@ -1046,25 +1046,23 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
     const cardFor = (name) => [...document.querySelectorAll('#shopGrid .item-shop-main-section .shop-row:not([data-item-shop-folder])')]
       .find((row) => row.querySelector('.shop-name-cell strong')?.textContent?.trim() === name);
     const priceFor = (name) => cardFor(name)?.querySelector('.price')?.textContent?.replace(/\\s+/g, ' ').trim() || '';
+    const previousLocalOrders=structuredClone(state.localShopOrders);
     const initialBadgePrice = priceFor('Badge Point');
     const initialLegacyPrice = priceFor('Legacy Ticket');
     cardFor('Legacy Ticket')?.querySelector('.shop-buy-button')?.click();
     await sleep(120);
     cardFor('Legacy Ticket')?.querySelector('.shop-buy-button')?.click();
     await sleep(120);
-    const cartPrices = (state.shopCart?.items || [])
-      .filter((entry) => entry.name === 'Legacy Ticket')
-      .map((entry) => ({ price: entry.price, quantity: entry.quantity }));
-    const cartTotal = (state.shopCart?.items || []).reduce((total, entry) => total + entry.price * entry.quantity, 0);
-    finalizeCartPurchase();
-    await sleep(150);
+    const order=SagaShopOrders.quote(state,player.id,pendingShopOrderBook()[player.id]);
+    const cartPrices=order.rows.find(r=>r.id==='legacy-ticket').prices.map(price=>({price,quantity:1}));
+    const cartTotal=order.total;
     const legacyCountAfterPurchase = player.legacyTicketPurchasesThisSeries;
     const nextLegacyPrice = priceFor('Legacy Ticket');
     cardFor('Badge Point')?.querySelector('.shop-buy-button')?.click();
     await sleep(150);
     const badgePurchasesAfterFirst = player.badgePurchasesThisSeries;
     const nextBadgePrice = priceFor('Badge Point');
-    Object.assign(player, previousPlayer);
+    state.localShopOrders=previousLocalOrders;Object.assign(player, previousPlayer);
     state.shopCart = previousCart;
     state.currentPhase = previousPhase;
     state.phase = previousPhaseAlias;
@@ -1089,9 +1087,9 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
   assert.match(trainerResourceScaling.initialLegacyPrice, /4,000/);
   assert.deepEqual(trainerResourceScaling.cartPrices, [{ price: 4000, quantity: 1 }, { price: 5000, quantity: 1 }]);
   assert.equal(trainerResourceScaling.cartTotal, 9000);
-  assert.equal(trainerResourceScaling.legacyCountAfterPurchase, 2);
+  assert.equal(trainerResourceScaling.legacyCountAfterPurchase, 0);
   assert.match(trainerResourceScaling.nextLegacyPrice, /6,000/);
-  assert.equal(trainerResourceScaling.badgePurchasesAfterFirst, 1);
+  assert.equal(trainerResourceScaling.badgePurchasesAfterFirst, 0);
   assert.match(trainerResourceScaling.nextBadgePrice, /5,000/);
 
   const affordHierarchy = await evaluate(`(async () => {
@@ -1248,6 +1246,9 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
   await waitUntil("document.querySelector('.item-shop-browse-copy h3')?.textContent?.trim() === 'Items'");
   const mobileReport = await evaluate(`(async () => {
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    state.currentPhase = 'shop';
+    Object.assign(currentGymPhaseState(), {currentPhase:'shop', flowState:'shopping'});
+    render();
     const rootNames = [...document.querySelectorAll('#shopGrid .shop-name-cell strong')].map((node) => node.textContent.trim());
     document.querySelector('#itemShopFiltersToggle')?.click();
     await sleep(150);
@@ -1263,6 +1264,7 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
       sectionTitles: [...document.querySelectorAll('#shopGrid > .shop-tier-section .shop-tier-header h3')].map((node) => node.textContent.trim()),
       rootNames,
       firstCardVisible: Boolean(document.querySelector('#shopGrid .shop-row')?.getBoundingClientRect().top < window.innerHeight),
+      firstCardTop: document.querySelector('#shopGrid .shop-row')?.getBoundingClientRect().top,
       filtersOpen: !document.querySelector('#itemShopAdvancedFilters')?.classList.contains('hidden'),
       roleWrap: getComputedStyle(roleRow).flexWrap,
       roleOverflowX: getComputedStyle(roleRow).overflowX,
@@ -1271,6 +1273,14 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
     };
   })()`, 20000);
   await captureShopHudScreenshot("shop-hud-mobile-top-250.png");
+  const mobileOrderWorks = await evaluate(`(() => {
+    const toggle = document.getElementById('shopOrderToggle'), panel = document.getElementById('shopOrderPanel');
+    if (!toggle.getBoundingClientRect().height || panel.getBoundingClientRect().height) return false;
+    toggle.click();
+    const visible = panel.getBoundingClientRect().height > 0 && panel.textContent.includes('After shopping');
+    panel.querySelector('.shop-order-close').click();
+    return visible && !panel.getBoundingClientRect().height;
+  })()`);
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   await evaluate(`(() => {
     if (storedStateSaveTimer) clearTimeout(storedStateSaveTimer);
@@ -1302,12 +1312,13 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
   assert.equal(mobileReport.rootNames.includes("Berry Juice"), false);
   assert.equal(mobileReport.rootNames.includes("Booster Energy"), false);
   assert.equal(mobileReport.rootBackVisible, false);
-  assert.equal(mobileReport.firstCardVisible, true);
+  assert.equal(mobileReport.firstCardVisible, true, JSON.stringify(mobileReport));
   assert.equal(mobileReport.filtersOpen, true);
   assert.equal(mobileReport.roleWrap, "wrap");
   assert.notEqual(mobileReport.roleOverflowX, "auto");
   assert.equal(mobileReport.tagWrap, "wrap");
   assert.notEqual(mobileReport.tagOverflowX, "auto");
+  assert.equal(mobileOrderWorks, true);
   assert.deepEqual(actionableBrowserErrors(), []);
   assert.deepEqual(actionableExternalRequests(), []);
 });

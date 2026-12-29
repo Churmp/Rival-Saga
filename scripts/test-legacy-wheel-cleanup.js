@@ -22,10 +22,14 @@ test('cleanup provenance cannot be forged or removed by snapshots; undo refuses 
 test('legacy random encounter cleanup closes only its empty old prompt and preserves the saved result on undo',()=>{
  const g=fixture();g.state.randomPokemonSessions=[{id:'random',sourceType:'game-corner-token',status:'pending',playerId:'a',resultDisplayName:'Eevee',interactionEventId:'prompt'}];g.state.interactionEvents=[{id:'prompt',type:'pokemon-result',status:'open',payload:{randomPokemonSessionId:'random'},responses:[],transactions:[]}];
  const c={...input,kind:'random-pokemon',sessionId:'random'};
+ g.state.modifierInstances=[{id:'bounty',modifierId:'type-bounty',gymKey:'Kanto:G2',status:'active',parameters:{types:['Normal','Fire','Water']}}];
  g.state.liveTable={currentPendingEventId:'prompt'};
  const blocked=structuredClone(g);blocked.state.interactionEvents[0].responses=[{id:'response'}];assert.equal(cleanup.execute(blocked,'host',c).ok,false);
  const r=cleanup.execute(g,'host',c);assert.equal(r.ok,true,r.error);assert.equal(r.game.state.interactionEvents[0].status,'canceled');assert.equal(r.game.state.randomPokemonSessions[0].resultDisplayName,'Eevee');
  assert.equal(r.game.state.liveTable.currentPendingEventId,'');
+ assert.deepEqual(r.game.state.players,g.state.players);
+ assert.deepEqual(r.game.state.moneyLedger||[],[]);
+ assert.deepEqual(r.game.state.pokemonRecords||[],[]);
  const d=r.game.undoFoundation.decisions.at(-1);assert.equal(cleanup.reason(r.game,d),'');
  const changed=structuredClone(r.game.state);changed.randomPokemonSessions[0].resultDisplayName='Mew';assert.match(require('../rebrand-save-guard').snapshotConflict(r.game,changed),/cleanup/);
  cleanup.reverse(r.game,d);assert.deepEqual(r.game.state.randomPokemonSessions,g.state.randomPokemonSessions);assert.deepEqual(r.game.state.interactionEvents,g.state.interactionEvents);assert.equal(r.game.state.liveTable.currentPendingEventId,'prompt');

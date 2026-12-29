@@ -25,26 +25,47 @@
     if (type === 'TOKEN' && (value > 10000 || ['game-corner', 'legacy'].includes(product.tokenType))) return null;
     return value;
   }
-  function repoOptions(state, playerId) {
+  function theftOptions(state, playerId, price) {
     const result = [], options = {series:state.series,gym:Number(state.gym)};
     for (const owner of state.players || []) {
-      if (owner.id === playerId || effects.witnessProtectionReason(state,playerId,owner.id) || effects.playerHasStickyHold(state,owner.id)) continue;
+      if (owner.id === playerId || effects.opposingPlayerEffectReason(state,playerId,owner.id) || effects.playerHasStickyHold(state,owner.id)) continue;
       for (const item of owner.inventory || []) {
         if (!item.id || item.reserved || item.consumed || ['destroyed','consumed','removed'].includes(item.status)) continue;
+        const storage = typeof module === 'object' && module.exports ? require('./class-cold-storage-protection') : globalThis.SagaColdStorageProtection;
+        if (storage?.blocks(state,item,'tokenSteal')) continue;
         const stealCategory = { TOKEN: 'tokenSteal', TM: 'tmSteal', ITEM: 'itemSteal' }[String(item.type || '').toUpperCase()];
         if (stealCategory && effects.playerHasActiveSafeguard(state,owner.id,stealCategory,options)) continue;
-        const listedValue = assetValue(item);
-        if (listedValue === null) continue;
+        const quote = price(item,owner);
+        if (!quote) continue;
         const duplicate = owner.inventory.filter(other=>other.name === item.name).length > 1;
-        result.push({ownerId:owner.id,ownerName:owner.name,inventoryId:item.id,name:item.name+(duplicate ? ` · Copy ${owner.inventory.filter(other=>other.name === item.name).indexOf(item)+1}` : ''),type:item.type,listedValue,cost:listedValue * 0.25});
+        result.push({ownerId:owner.id,ownerName:owner.name,inventoryId:item.id,name:item.name+(duplicate ? ` · Copy ${owner.inventory.filter(other=>other.name === item.name).indexOf(item)+1}` : ''),type:item.type,...quote});
       }
     }
     return result;
   }
+  function repoOptions(state, playerId) {
+    return theftOptions(state,playerId,item=>{
+      const listedValue=assetValue(item);
+      return listedValue===null ? null : {listedValue,cost:listedValue*0.25};
+    });
+  }
+  // The visit trigger supplies eligible rivals. Never infer co-visitation from inventory.
+  function stickUpOptions(state,playerId,rivals) {
+    const counts=new Map();
+    for(const p of state.players||[])for(const item of p.inventory||[])counts.set(item.id,(counts.get(item.id)||0)+1);
+    return theftOptions(state,playerId,(item,owner)=>{
+      if(!rivals.has(owner.id)||counts.get(item.id)!==1||item.rental)return null;
+      const type=String(item.type||'').toUpperCase();
+      if(type==='TM')return {cost:2000};
+      if(type!=='ITEM'||[item.catalogId,item.name].some(v=>key(v)==='masterball'))return null;
+      return {cost:3000};
+    });
+  }
   function swapOptions(state, playerId, own) {
-    return (state.pokemonRecords || []).filter(p => (own ? p.trainerId === playerId : p.trainerId !== playerId) && !effects.safeHavenProtects(state,p.id,playerId)
+    const perks=typeof module==='object'&&module.exports?require('./perk-runtime'):globalThis.SagaPerkRuntime;
+    return (state.pokemonRecords || []).filter(p => (own ? p.trainerId === playerId&&!perks.linkedAssignment(state,p.id) : p.trainerId !== playerId) && !effects.safeHavenProtects(state,p.id,playerId)
       && state.players?.some(owner => owner.id === p.trainerId)
-      && (p.rosterType || 'Active') === 'Active' && !['Released','Removed'].includes(p.status) && !p.rental
+      && (p.rosterType || 'Active') === 'Active' && !['Released','Removed'].includes(p.status) && !p.rental && !p.paintedCopy
       && !p.reserved && !p.teamLocked && !p.breederStatus?.status && !p.dragonDenStatus?.status && !p.silphCoStatus?.status)
       .map(p => ({id:p.id,name:pokemonLabel(p,state.pokemonRecords.filter(other=>other.trainerId===p.trainerId)),level:p.level,ownerId:p.trainerId,ownerName:state.players.find(owner=>owner.id===p.trainerId)?.name}));
   }
@@ -52,23 +73,26 @@
     return (state.pokemonRecords || []).filter(p=>p.trainerId === playerId && !['Released','Removed'].includes(p.status)
       && !p.rental && !p.reserved && !p.teamLocked && !p.breederStatus?.status && !p.dragonDenStatus?.status && !p.silphCoStatus?.status);
   }
-  function reassignmentOptions(state, playerId) {
+  function reassignmentOptions(state, playerId, {allowEncounterBall = false,allowTypePackage = false} = {}) {
     const legality = typeof module === 'object' && module.exports ? require('./reassignment-legality.js') : globalThis.SagaReassignmentLegality;
     return reassignmentPokemon(state,playerId).flatMap(p=>(p.effectBuffs || []).filter(b=>b.id
-      && ((['levelBonus','badgeReduction'].includes(b.type) && Number.isFinite(b.amount) && b.amount > 0) || legality.frontierOffer(b))
+      && ((['levelBonus','badgeReduction'].includes(b.type) && Number.isFinite(b.amount) && b.amount > 0) || legality.frontierOffer(b) || (allowEncounterBall && legality.encounterBallGrant(b)) || (allowTypePackage && legality.typePackageGrant(b)))
       && b.duration === 'permanent' && (!b.status || b.status === 'active')
       && !b.identityBound && !b.nontransferable && !b.nonTransferable && b.transferable !== false && b.reassignable !== false
-      && !b.sourceStatusId && !b.targetPokemonId && (!b.pokemonRecordId || b.type === 'moveGrant' && b.pokemonRecordId === p.id) && !b.rosterInstanceId
+      && !b.sourceStatusId && !b.targetPokemonId && (!b.pokemonRecordId || (b.type === 'moveGrant' || allowTypePackage && legality.typePackageGrant(b)) && b.pokemonRecordId === p.id) && !b.rosterInstanceId
       && !b.expiresAt && !b.durationGyms && !b.eligibility && !b.constraints)
       .map(b=>({pokemonId:p.id,pokemonName:p.name,buffId:b.id,label:b.label || `${b.type}: ${b.amount}`,type:b.type,amount:b.amount,
-        targetIds:reassignmentPokemon(state,playerId).filter(target=>target.id !== p.id && legality.targetAllowed(state,b,target)).map(target=>target.id)})));
+        targetIds:reassignmentPokemon(state,playerId).filter(target=>target.id !== p.id && legality.targetAllowed(state,b,target,{allowEncounterBall,allowTypePackage})).map(target=>target.id)})));
   }
-  function estatePokemon(state,playerId) { return reassignmentPokemon(state,playerId); }
+  function estatePokemon(state,playerId) { return reassignmentPokemon(state,playerId).filter(p=>!p.paintedCopy); }
   function pokemonLabel(p,roster=[]) {
     const name=p.nickname ? `${p.nickname} (${p.name})` : p.name;
     const copies=roster.filter(other=>other.name===p.name && other.nickname===p.nickname && !['Released','Removed'].includes(other.status));
     return name+(copies.length>1 ? ` · Copy ${copies.findIndex(other=>other.id===p.id)+1}` : '');
   }
-  function fusionPokemon(state,playerId) { return reassignmentPokemon(state,playerId).filter(p=>!p.fusionHistory && !(p.effectBuffs || []).some(b=>b.type==='fusion')); }
-  return {assetValue,repoOptions,swapOptions,reassignmentPokemon,reassignmentOptions,estatePokemon,fusionPokemon,pokemonLabel};
+  function fusionPokemon(state,playerId) {
+    return reassignmentPokemon(state,playerId).filter(p=>(p.rosterType||'Active')==='Active' &&
+      !p.paintedCopy && !p.classLease && !p.fusionHistory && !(p.effectBuffs || []).some(b=>b.type==='fusion'));
+  }
+  return {assetValue,repoOptions,stickUpOptions,swapOptions,reassignmentPokemon,reassignmentOptions,estatePokemon,fusionPokemon,pokemonLabel};
 });

@@ -16,6 +16,24 @@ function fixture(tokenId = "rare-candy") {
   return game;
 }
 const query = game => taunt.selection(game.state, "a", "b", "forced", { excludeActivityId: "root", game });
+test('Delayed paired Taunt can return with only the second original Token available',()=>{
+  const game=fixture(),event=game.state.interactionEvents[0];
+  Object.assign(event.payload,{dirtyTricks:true,targetPlayerId:'c',targetPlayerIds:['c','b'],
+    resourceSelections:[{playerId:'c',resourceId:'gone'},{playerId:'b',resourceId:'forced'}]});
+  assert.equal(taunt.returnEligibility(game.state,event,game).ok,true);
+  game.state.players[1].inventory.find(i=>i.id==='forced').reserved=true;
+  assert.equal(taunt.returnEligibility(game.state,event,game).ok,false);
+});
+test('Rookie immunity matches the Taunt picker and the exact forced Token selection',()=>{
+  const g=fixture(),s=g.state;
+  Object.assign(s.players[0],{trainerClass:'Youngster',trainerClassInstanceId:'young'});
+  s.classStateByPlayerId={a:{className:'Youngster',instanceId:'young'}};
+  for(const p of s.players)p.seriesPerformance=[{label:s.series,sagaPoints:p.id==='b'?7:1}];
+  assert.match(query(g).reason,/leader/);
+  assert.equal(taunt.choices(s,'a','root',g).find(r=>r.inventoryRecordId==='forced').available,false);
+  s.players[0].seriesPerformance[0].sagaPoints=7;
+  assert.ok(query(g).ok);
+});
 
 for (const tokenId of ["wicked-blow","surging-strikes"]) test(`Taunt hands off ${tokenId} using authoritative history without choosing the target or rolling`, () => {
   let game=fixture();Object.assign(game.state.players[1].inventory.at(-1),{tokenDefinitionId:tokenId,name:tokenId === "wicked-blow" ? "Wicked Blow" : "Surging Strikes"});
@@ -31,7 +49,7 @@ for (const tokenId of ["wicked-blow","surging-strikes"]) test(`Taunt hands off $
   assert.equal(child.payload.draftSelections.targetPokemonId,"");assert.equal(result.game.wickedBlowRolls,undefined);assert.equal(result.game.surgingStrikesRolls,undefined);
   assert.ok(result.game.state.players[1].inventory.some(item=>item.id==="forced"));
 });
-test("Taunt legal-use probing preserves state and excludes responses, missing targets, cooldown, Embargo and unpaid costs", () => {
+test("Taunt legal-use probing preserves state and excludes responses, missing targets, cooldown and Embargo", () => {
   const game = fixture(), before = structuredClone(game);
   assert.equal(query(game).ok, true); assert.deepEqual(game, before);
   assert.equal(taunt.selection(game.state, "a", "b", "item-immunity", { excludeActivityId: "root" }).ok, false);
@@ -39,11 +57,13 @@ test("Taunt legal-use probing preserves state and excludes responses, missing ta
     g => { g.state.players[1].inventory.at(-1).reserved = true; },
     g => { g.state.players[1].inventory.push(structuredClone(g.state.players[1].inventory.at(-1))); },
     g => { g.state.players[1].inventory.at(-1).tokenRuntimeState = { kind: "cooldown", status: "active", createdSeries: "Kanto", createdGym: 1, cooldownGyms: 2, anchorPhase: "shop" }; },
-    g => { require("../token-control-effects.js").resolveEmbargo(g.state, { targetPlayerId: "b", sourceEffectId: "embargo" }); },
-    g => { require("../token-control-effects.js").resolvePayday(g.state, { actorPlayerId: "a", targetPlayerId: "a", sourceEffectId: "payday" }); g.state.players[1].balance = 0; }]) {
+    g => { require("../token-control-effects.js").resolveEmbargo(g.state, { targetPlayerId: "b", sourceEffectId: "embargo" }); }]) {
     const blocked = fixture(); mutate(blocked); const snapshot = structuredClone(blocked);
     assert.equal(query(blocked).ok, false); assert.deepEqual(blocked, snapshot);
   }
+  require("../token-control-effects.js").resolvePayday(game.state, {actorPlayerId:"a",targetPlayerId:"a",sourceEffectId:"payday"});
+  game.state.players[1].balance=0;
+  assert.ok(query(game).ok,'A forced Rare Candy does not affect the Payday holder.');
 });
 for (const tokenId of ["rare-candy", "clear-smog", "steal-token"]) test(`Taunt ${tokenId} hands exact Token to its owner without preselecting targets or consuming it; persisted retry and undo are safe`, () => {
   const game = passAll(fixture(tokenId)), input = { requestId: "taunt", activityId: "root", promptId: "event:root", playerId: "a", expectedVersion: game.version };
@@ -122,10 +142,33 @@ test('Taunt rejects circular forced choices after the declaring Token is consume
  assert.equal(taunt.available(game.state,'b','nested-token',{excludeActivityId:parent.id}).ok,true);
 });
 
+test('Taunt can force Youngster Incinerate with an immune leader and another eligible rival',()=>{
+ const game=fixture(),s=game.state;
+ Object.assign(s.players[1],{trainerClass:'Youngster',trainerClassInstanceId:'young'});
+ s.classStateByPlayerId={b:{className:'Youngster',instanceId:'young'}};
+ for(const p of s.players)p.seriesPerformance=[{label:s.series,sagaPoints:p.id==='a'?5:1}];
+ Object.assign(s.players[1].inventory.find(i=>i.id==='forced'),{tokenDefinitionId:'incinerate',name:'Incinerate'});
+ s.players[0].inventory.push({id:'immune',name:'Leftovers',type:'ITEM'});
+ s.players[2].inventory.push({id:'eligible',name:'Leftovers',type:'ITEM'});
+ const before=structuredClone(game),result=query(game);
+ assert.ok(result.ok,result.reason);
+ assert.deepEqual(game,before);
+});
+
 test('Taunt current-scope audit: authoritative roots obey normal timing and legal-use requirements',()=>{
  const contract=require('../token-effect-contract.js');
  for(const id of [...Object.keys(roots.supportedRoots),'ditto-token']){
   const game=fixture(),definition=contract.definitionFor(id);
+  const classAbility=Object.keys(require('../class-copy-registry')).some(key=>key.endsWith('.'+id));
+  if((!definition&&classAbility)||['birthright','champion-s-tribute','forced-retirement',...Object.keys(require('../perk-inventory-control').names),...Object.keys(require('../perk-development-rules').names),...Object.keys(require('../perk-class-change').names),'drag-under','venom-seal','fully-paralyzed','encore-training',
+    'liberation-tactics','mass-liberation','sound-ko-silence','permafrost','seasonal','scientist-lab','screech','ruin-workshop','artifact-find','scrap-metal',
+    'catch-juggle','roster-juggle','prop-juggle','ability-hex-curse','dragons-presence','stance-swap','downhill-target','cold-tax','dark-sage'].includes(id)){
+   // Sharing the Referee window does not make a Class or Perk an inventory Token.
+   assert.equal(definition,null);
+   Object.assign(game.state.players[1].inventory.find(i=>i.id==='forced'),{tokenDefinitionId:id,name:id});
+   assert.equal(query(game).ok,false,id);
+   continue;
+  }
   const item=game.state.players[1].inventory.find(i=>i.id==='forced');Object.assign(item,{tokenDefinitionId:id,name:definition.name});
   // Source-bound responses and phase-exclusive roots cannot be forced by Control Taunt.
   if(!definition.usesControlTiming||definition.isResponse||['purge-curse','parting-shot'].includes(id)){
@@ -138,7 +181,13 @@ test('Taunt current-scope audit: authoritative roots obey normal timing and lega
   if(id==='devolve-token')Object.assign(game.state.pokemonRecords[0],{name:'Kadabra',currentSpecies:'Kadabra'});
   if(id==='steal-token')game.state.pokemonRecords.push({id:'audit-rival',name:'Abra',trainerId:'c',status:'Active',rosterType:'Active'});
   if(id==='revenge')require('./revenge-test-fixture').prepare(game,'b','c');
-  if(id==='arena-trap')game.state.pokemonRecords.push({id:'audit-rival',name:'Gible',trainerId:'c',status:'Active',rosterType:'Active'});
+  if(id==='arena-trap'){
+   game.state.pokemonRecords.push({id:'audit-rival',name:'Gible',trainerId:'c',status:'Active',rosterType:'Active'});
+   assert.equal(query(game).ok,false,'Arena Trap cannot be forced in Shopping');
+   game.state.currentPhase='action';
+   game.state.phaseState['Kanto:G1']={currentPhase:'action'};
+   game.state.interactionEvents[0].phase='action';
+  }
   if(id==='surging-strikes')game.state.pokemonRecords.push({id:'second',name:'Charizard',trainerId:'c',status:'Active',rosterType:'Active'});
   if(['wicked-blow','surging-strikes'].includes(id))Object.assign(game.state.pokemonRecords[0],{name:'Sylveon',currentSpecies:'Sylveon'});
   if(['wicked-blow','surging-strikes'].includes(id))game.latestCompletedBattleTargets={series:'Kanto',gym:1,previewRequestId:'audit',pokemonIds:game.state.pokemonRecords.map(p=>p.id)};
@@ -173,4 +222,21 @@ test('Taunt hands Class Change to its owner without starting or choosing the Cla
  const game=fixture();Object.assign(game.state.players[1].inventory.at(-1),{tokenDefinitionId:'class-change',name:'Class Change'});
  assert.equal(query(game).ok,true);const ready=passAll(game),result=roots.apply(ready,{requestId:'force-class',activityId:'root',promptId:'event:root',playerId:'a',expectedVersion:ready.version});assert.equal(result.ok,true,result.error);
  const child=result.game.state.interactionEvents.find(e=>e.payload?.tauntParentId==='root');assert.equal(child.payload.effectContractId,'class-change');assert.equal(child.actorPlayerId,'b');assert.equal(result.game.state.classAcquisitions?.length||0,0);assert.ok(result.game.state.players[1].inventory.some(i=>i.id==='forced'));
+});
+test('Insurance Fraud pays on applied taunt and follows resolution undo',()=>{
+  let game=fixture();
+  const owner=game.state.players.find(p=>p.id==='b');
+  owner.perks=['Insurance Fraud'];
+  const balance=Number(owner.balance||0);
+  game=passAll(game);
+  const body={requestId:'insured',activityId:'root',promptId:'event:root',playerId:'a',expectedVersion:game.version};
+  const result=roots.apply(game,body);
+  assert.equal(result.ok,true,result.error);
+  const saved=JSON.parse(JSON.stringify(result.game));
+  assert.equal(saved.state.players.find(p=>p.id==='b').balance,balance+3000);
+  assert.equal(roots.apply(saved,body).duplicate,true);
+  const undo=require('../referee-resolution-undo'),decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');
+  undo.reverse(saved,decision);
+  assert.equal(Number(saved.state.players.find(p=>p.id==='b').balance||0),balance);
 });

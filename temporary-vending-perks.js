@@ -1,13 +1,11 @@
 'use strict';
 const {randomUUID,randomInt}=require('node:crypto');
 const definitions=require('./team-access-context.js').perkDefinitions;
+const runtime=require('./perk-runtime.js');
 const draws=require('./temporary-offer-draws.js'),rules=require('./temporary-vending-rules.js');
-const key=v=>String(v || '').toLowerCase().replace(/[^a-z0-9]/g,'');
+const key=runtime.identityKey;
 function active(state,playerId) {
-  const p=state.players?.find(p=>p.id===playerId);
-  const entries=[...(p?.perks || []).filter(v=>typeof v==='string' || !v.status || v.status==='active').map(v=>typeof v==='string'?v:v.name),
-    ...(state.perkSystem?.assignments || []).filter(a=>a.playerId===playerId && a.status==='active' && (!a.vendingTemporary || rules.elapsed(state,a)>=0 && rules.elapsed(state,a)<2)).map(a=>a.perkId)];
-  return definitions.filter(d=>entries.some(v=>key(v)===key(d.id) || key(v)===key(d.name)));
+  return definitions.filter(d => runtime.sources(state,playerId,d.id).length || runtime.sources(state,playerId,runtime.mirrorLabel(d)).length);
 }
 function goldPool(state) {
   const owned=new Set((state.players || []).flatMap(p=>active(state,p.id).map(d=>d.id)));
@@ -15,12 +13,16 @@ function goldPool(state) {
 }
 function grant(state,playerId,definition,source,now) {
   const player=state.players.find(p=>p.id===playerId);
-  const mirroredPerkAdded=!(player.perks || []).some(p=>key(typeof p==='string'?p:p.name)===key(definition.name));
-  if(mirroredPerkAdded)(player.perks ||= []).push(definition.name);
+  const names = new Set([key(runtime.mirrorLabel(definition)), key(definition.id)]);
+  const legacyPerkPreserved = runtime.sources(state,playerId,definition.id).some(s => s.legacy);
+  const mirroredPerkAdded = !(player.perks || []).some(p => typeof p === 'string'
+    ? names.has(key(p))
+    : (!p.status || p.status === 'active') && [p.perkId,p.perkName,p.name].some(v => names.has(key(v))));
+  if(mirroredPerkAdded)(player.perks ||= []).push(runtime.mirrorLabel(definition));
   state.perkSystem ||= {};state.perkSystem.assignments ||= [];
   const assignment={id:randomUUID(),playerId,perkId:definition.id,perkName:definition.name,tier:definition.tier,isConsumable:Boolean(definition.isConsumable),
     usesRemaining:definition.isConsumable?Number(definition.uses || 0):null,status:'active',acquiredAt:now,sourceSessionId:source.sourceSessionId || source.id,
-    series:source.series,gym:Number(source.gym),vendingTemporary:true,beyondSlots:true,mirroredPerkAdded};
+    series:source.series,gym:Number(source.gym),vendingTemporary:true,beyondSlots:true,mirroredPerkAdded,legacyPerkPreserved};
   state.perkSystem.assignments.push(assignment);return assignment;
 }
 function apply(game,player,session,now,random=()=>randomInt(1000000)/1000000) {
@@ -39,6 +41,6 @@ function apply(game,player,session,now,random=()=>randomInt(1000000)/1000000) {
 }
 function choices(state,followup) {
   const age=rules.elapsed(state,followup);
-  return age>=0 && age<2?active(state,followup.sourcePlayerId).filter(d=>!d.isConsumable):[];
+  return age>=0 && age<2?active(state,followup.sourcePlayerId).filter(d=>!d.isConsumable&&!d.offerBanned):[];
 }
 module.exports={active,goldPool,grant,apply,choices};

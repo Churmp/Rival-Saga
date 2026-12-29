@@ -19,6 +19,52 @@ function fixture() {
 const request = (game=fixture()) => ({command:"receive-battle-report", playerId:"a", gymId:"Kanto:G1", sessionId:"visit-session",
   requestId:"report", expectedVersion:game.version, selections:[{ownerPlayerId:"b", pokemonRecordId:"b0"}, {ownerPlayerId:"c", pokemonRecordId:"c1"}]});
 
+test('Equipment Manager reveals both shared Items in each complete report set without inventory or battle choices',()=>{
+  const game=fixture(),member=game.state.battleTeams['Kanto:G1'].b.lockedSlots[0];
+  member.equipmentManager={item:'Choice Scarf',itemInventoryItemId:'SECOND_PRIVATE_COPY'};
+  member.adaptiveLoadout=true;
+  member.adaptiveSets=[member.setSnapshot,{...member.setSnapshot,nature:'Bold'}];
+  const cmd=request(game),result=commands.execute(game,'alice',cmd,now);
+  assert.ok(result.ok,result.error);
+  const saved=JSON.parse(JSON.stringify(result.game)),reports=delivery.project(saved,'alice').battleReports;
+  const target=reports[0].targets.find(t=>t.pokemonRecordId==='b0');
+  assert.equal(target.sets.length,2);
+  for(const set of [target.set,...target.sets])assert.deepEqual(set.items,['Leftovers','Choice Scarf']);
+  assert.doesNotMatch(JSON.stringify(reports),/SECOND_PRIVATE_COPY|PRIVATE_INVENTORY|itemIndex|setIndex/);
+  assert.deepEqual(delivery.project(saved,'bob').battleReports,[]);
+  assert.ok(commands.execute(saved,'alice',cmd,now).duplicate);
+});
+test("M10.5 a Preview report can inspect visible opponents but cannot select hidden slots",()=>{
+  const game=fixture(),gymId="Kanto:G1";
+  game.state.modifierInstances=[{id:"partial",modifierId:"partial-preview",gymKey:gymId,status:"active"}];
+  game.partialPreviewLedger={[gymId]:{sourceId:"partial",choices:{b:["b0","b1"]}}};
+  const original=request(game);
+  assert.equal(commands.execute(game,"alice",original,now).ok,false);
+  const r=commands.execute(game,"alice",{...original,selections:original.selections.slice(1)},now);
+  assert.equal(r.ok,true,r.error);
+  assert.deepEqual(delivery.project(r.game,"alice").battleReports[0].targets.map(row=>row.pokemonRecordId),["c1"]);
+});
+
+test("M10.5 Scouting freezes one selected set per opponent despite Hidden Information",()=>{
+  const game=fixture(),gymId="Kanto:G1";
+  const modifiers=require("../team-preview-modifiers");
+  game.state.modifierInstances=["scouting-report","hidden-information","open-books","partial-preview"]
+    .map(modifierId=>({id:modifierId,modifierId,gymKey:gymId,status:"active"}));
+  game.serverLockedTeams={[gymId]:["a","b","c"]};
+  let draws=0;
+  modifiers.captureScouting(game,n=>{draws++;return n-1;});
+  assert.equal(draws,6);
+  const report=delivery.project(game,"alice").scoutingReports;
+  assert.deepEqual(report[0].targets.map(target=>target.ability),["b1_PRIVATE_ABILITY","c1_PRIVATE_ABILITY"]);
+  assert.doesNotMatch(JSON.stringify(report),/Leftovers|Jolly|PRIVATE_INVENTORY/);
+  assert.deepEqual(delivery.project(game,"host").scoutingReports,[]);
+  game.state.battleTeams[gymId].b.lockedSlots[1].setSnapshot.ability="CHANGED";
+  modifiers.captureScouting(game,()=>{throw Error("Scouting must not reroll");});
+  assert.deepEqual(delivery.project(game,"alice").scoutingReports,report);
+  assert.equal(modifiers.partialSource(game.state),null);
+  assert.deepEqual(require("../gameplay-visibility").publicSlots(game,gymId,"b"),[]);
+});
+
 test('Ranger Contract receives two frozen sets per rival only during Preview',()=>{
   const game=fixture();game.state.actionServiceSessions[0].rangerContract=true;
   assert.equal(delivery.project(game,'alice').battleReportOptions[0].choicesPerOpponent,2);
@@ -142,6 +188,36 @@ test("Scout Network requires two distinct selections per opponent and reports ca
   assert.ok(commands.snapshotConflict(result.game,incoming));
   assert.equal(commands.snapshotConflict(result.game,result.game.state),'');
 });
+test("claimed Scout Network respects suppression, replacement and a short revealed team", () => {
+  const game = fixture();
+  const choices = require("../team-access-context").perkDefinitions
+    .filter(d => ["scout-network", "reserve-captain", "ace-slot"].includes(d.id))
+    .map(d => ({perkId:d.id, perkName:d.name, tier:d.tier, description:d.description, isConsumable:d.isConsumable, uses:d.uses}));
+  game.state.perkSystem = {assignments:[], pendingRolls:[{rollId:"offer", playerId:"a", choices, claimed:false}]};
+  const claim = require("../perk-commands").execute(game, "alice", {command:"claim", rollId:"offer", perkId:"scout-network",
+    playerId:"a", requestId:"claim", expectedVersion:game.version}, now);
+  assert.equal(claim.outcome, "claimed", claim.error);
+  const saved = JSON.parse(JSON.stringify(claim.game));
+  saved.state.battleTeams["Kanto:G1"].b.lockedSlots.pop();
+  const cmd = request(saved);
+  cmd.selections.push({ownerPlayerId:"c", pokemonRecordId:"c0"});
+  for (const mode of ["suppressed", "expired", "replaced"]) {
+    const copy = structuredClone(saved);
+    const assignment = copy.state.perkSystem.assignments[0];
+    if (mode === "suppressed") require("../token-control-effects").resolveColdWave(copy.state,
+      {targetPlayerId:"a", choiceKind:"perks", sourceEffectId:"freeze"}, {series:"Kanto", gym:1});
+    if (mode === "expired") Object.assign(assignment, {vendingTemporary:true, series:"Kanto", gym:-1});
+    if (mode === "replaced") assignment.status = "replaced";
+    assert.equal(delivery.project(copy, "alice").battleReportOptions[0].choicesPerOpponent, 1, mode);
+    assert.equal(commands.execute(copy, "alice", cmd, now).status, 400, mode);
+  }
+  const result = commands.execute(saved, "alice", cmd, now);
+  assert.equal(result.ok, true, result.error);
+  const reload = JSON.parse(JSON.stringify(result.game));
+  assert.equal(commands.execute(reload, "alice", cmd, now).duplicate, true);
+  assert.equal(delivery.project(reload, "alice").battleReports[0].targets.length, 3);
+  assert.deepEqual(delivery.project(reload, "bob").battleReports, []);
+});
 test("HTTP reports persist privately across commands, reloads, generic saves and logout", async () => {
   const server=await startTemporaryServer('battle-reports');
   try {
@@ -177,4 +253,28 @@ test("HTTP reports persist privately across commands, reloads, generic saves and
     await req('/api/users/logout',{},alice.cookie);
     assert.deepEqual((await req('/api/games/reports/state',null,alice.cookie)).body.privateGameplay.battleReports,[]);
   } finally { await stopTemporaryServer(server); }
+});
+
+test('Weak Spot freezes only above-cap opposing items and abilities for the controlling seat',()=>{
+  const game=fixture(),gymId='Kanto:G1',state=game.state;
+  state.players[0].perks=['Weak Spot'];
+  state.phaseState[gymId].battlePhase.teamPreviewRevealedAt=now;
+  const teams=state.battleTeams[gymId];
+  teams.a.lockedSlots[0].selectedBattleSpecies='Gengar';
+  teams.b.lockedSlots[0].selectedBattleSpecies='Gengar';
+  const commit=g=>require('../server-team-rules').commitPreview(g.state,gymId,now,g,undefined,{previewItems:true});
+  const read=(g,user)=>delivery.project(g,user).weakSpotReports;
+  const blind=structuredClone(game);
+  blind.state.modifierInstances=[{id:'blind',gymKey:gymId,modifierId:'hidden-information',status:'active'}];
+  commit(blind);assert.deepEqual(read(blind,'alice'),[]);
+  commit(game);
+  assert.deepEqual(read(game,'alice'),[{playerId:'a',targets:[{playerId:'b',species:'Gengar',item:'Leftovers',ability:'b0_PRIVATE_ABILITY'}]}]);
+  for(const viewer of ['bob','carol','host',''])assert.deepEqual(read(game,viewer),[]);
+  const reloaded=JSON.parse(JSON.stringify(game));
+  reloaded.state.battleTeams[gymId].b.lockedSlots[0].setSnapshot.item='Changed';
+  commit(reloaded);assert.deepEqual(read(reloaded,'alice'),read(game,'alice'));
+  const redacted=require('../private-draft-snapshots').project(state,game,'carol');
+  assert.doesNotMatch(JSON.stringify(redacted.battleTeams[gymId].b),/b0_PRIVATE_ABILITY|Leftovers/);
+  delete reloaded.state.phaseState[gymId].battlePhase.teamPreviewRevealedAt;
+  assert.deepEqual(read(reloaded,'alice'),[]);
 });

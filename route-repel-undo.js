@@ -24,7 +24,7 @@ function capture(before, after, entry) {
   const expected = clone(oldPlayer.inventory || []);
   const index = expected.findIndex(token => token.id === operation.tokenInventoryId && equal(token, operation.consumedToken));
   if (index < 0) return null;
-  expected.splice(index, 1);
+  if (!after.state.tokenHolidayUses?.some(row => row.decisionId === entry.id && row.tokenId === operation.tokenInventoryId)) expected.splice(index, 1);
   if (!equal(expected, newPlayer.inventory || [])) return null;
   return { ...decision, operation: clone(operation), afterRoute: clone(current),
     beforeInventory: clone(oldPlayer.inventory || []), afterInventory: clone(newPlayer.inventory || []) };

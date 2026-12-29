@@ -8,13 +8,14 @@ test('HTTP carryover is player authorized, persistent, guarded and host undoable
  const actor=(await request('/api/users','',{loginId:'series-actor',password:'series-password',createOnly:true})).cookie;
  const created=await request('/api/games',owner,{id:'series-room',members:[{userId:'series-actor'}]}),base='/api/games/series-room';
  const state=controlStateFixture('series-room');state.perkSystem={};state.currentPhase='shop';state.phase='shop';state.gym=9;state.phaseState={};state.players.forEach(p=>p.siteUserId='');state.interactionEvents=[];
+ const picks=Array.from({length:3},(_,i)=>'carry-'+i);state.pokemonRecords.push(...picks.map(id=>({id,trainerId:state.players[0].id,name:'Lapras',rosterType:'Active',status:'Active'})));
  const initialized=await request(base+'/state',owner,{state,expectedVersion:created.body.game.version},'PUT');assert.equal(initialized.status,200,JSON.stringify(initialized.body));
  const seat=state.players[0].id;
  const assigned=await request(base+'/room-authority',owner,{command:'assign-seat',playerId:seat,userId:'series-actor',requestId:'seat',expectedVersion:initialized.body.version});assert.equal(assigned.status,200,JSON.stringify(assigned.body));
- const c={command:'confirm-carryover',playerId:seat,pokemonIds:[],requestId:'carryover',expectedVersion:assigned.body.version};
+ const c={command:'confirm-carryover',playerId:seat,pokemonIds:picks,requestId:'carryover',expectedVersion:assigned.body.version};
  assert.equal((await request(base+'/series-transition','',c)).status,401);assert.equal((await request(base+'/series-transition',owner,c)).status,403);
  const saved=await request(base+'/series-transition',actor,c);assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal((await request(base+'/series-transition',actor,c)).body.duplicate,true);
- const loaded=(await request(base+'/state',actor)).body;assert.deepEqual(loaded.state.seriesCarryoverChoices[state.series][seat].pokemonIds,[]);assert.equal(loaded.seriesTransitionReceipts,undefined);
+ const loaded=(await request(base+'/state',actor)).body;assert.deepEqual(loaded.state.seriesCarryoverChoices[state.series][seat].pokemonIds,picks);assert.equal(loaded.seriesTransitionReceipts,undefined);
  const forged=structuredClone(loaded.state);forged.seriesCarryoverChoices={};assert.equal((await request(base+'/state',owner,{state:forged,expectedVersion:loaded.version},'PUT')).status,409);
  const decisionId=loaded.state.seriesCarryoverChoices[state.series][seat].decisionId;
  const reverted=await request(base+'/undo',owner,{command:'undo',decisionId,requestId:'undo',expectedVersion:loaded.version});assert.equal(reverted.status,200,JSON.stringify(reverted.body));
@@ -42,4 +43,69 @@ test('HTTP tiebreak entry persists, retries once, rejects visitors and supports 
  const persisted=JSON.parse(fs.readFileSync(file,'utf8'));assert.equal(persisted.state.seriesTiebreaks.Kanto.rounds[0].battles[0].winnerId,'a');
  const undo=await request(base+'/series-transition',cookie,{command:'undo-tiebreak',requestId:'undo-first',expectedVersion:loaded.version});assert.equal(undo.status,200,JSON.stringify(undo.body));
  assert.equal((await request(base+'/state',cookie)).body.state.seriesTiebreaks.Kanto,undefined);
+});
+
+test('final Saga waits for all nine Series and competitive tiebreaks, then advances Red and Leaf through HTTP',async()=>{
+ const host=(await request('/api/users','',{loginId:'saga-owner',password:'series-password',createOnly:true})).cookie;
+ const other=(await request('/api/users','',{loginId:'saga-rival',password:'series-password',createOnly:true})).cookie;
+ const {regions}=require('../gym-payment-calculation');
+ const id='saga-finale',base='/api/games/'+id;
+ const created=await request('/api/games',host,{id,members:[{userId:'saga-rival'}]});
+ assert.equal(created.status,201);
+ const store=require('../game-record-store').createStore(),file=require('node:path').join(server.dataDir,'games',id+'.json');
+ const game=store.read(file);
+ game.state={
+  series:'Paldea',gym:9,currentPhase:'shop',phaseState:{'Paldea:G9':{currentPhase:'shop',flowState:'endGym'}},
+  seriesOrder:[...regions],players:['a','b','c'].map((id,index)=>({
+   id,name:id,sagaPoints:270,siteUserId:['saga-owner','saga-rival',''][index]
+  })),gymResults:[],battleRecords:[],seriesSettlements:{}
+ };
+ for(const series of regions){
+  const settlement={id:'paid-'+series,series,settledAt:'2026-12-01T00:00:00Z',
+   placements:game.state.players.map((player,index)=>({playerId:player.id,placement:index+1})),resultIds:[],battleIds:[]};
+  for(let gym=1;gym<=9;gym++){
+   const gymId=series+gym;
+   settlement.resultIds.push(gymId);
+   game.state.gymResults.push({id:gymId,series,gym,finalizedAt:'2026-12-01T00:00:00Z'});
+   for(const [a,b,winnerId] of [['a','b','a'],['a','c','c'],['b','c','b']]){
+    const id=gymId+a+b,margin=winnerId===a?2:-2;
+    settlement.battleIds.push(id);
+    game.state.battleRecords.push({id,series,gym,player1Id:a,player2Id:b,winnerId,player1Differential:margin,player2Differential:-margin});
+   }
+  }
+  game.state.seriesSettlements[series]=settlement;
+ }
+ const incomplete=structuredClone(game);
+ delete incomplete.state.seriesSettlements.Kanto;
+ store.write(file,incomplete);
+ const command=(command,requestId,extra={})=>({command,requestId,expectedVersion:store.read(file).version,...extra});
+ const settle=()=>request(base+'/series-transition',host,command('settle-saga','finish'));
+ assert.match((await settle()).body.error,/official Series results for Kanto/);
+ store.write(file,game);
+ assert.equal((await request(base+'/series-transition',other,command('settle-saga','forged'))).status,403);
+ const blocked=await settle();
+ assert.equal(blocked.status,409);
+ assert.deepEqual(blocked.body.sagaTiebreak.nextPair,['a','b']);
+ assert.equal((await request('/api/trainer-coins/progress',host)).body.career.sagaWins,0);
+ const send=(name,id,extra)=>request(base+'/series-transition',host,command(name,id,extra));
+ assert.equal((await send('record-saga-tiebreak','first',{winnerId:'a',margin:2})).status,200);
+ assert.equal((await send('undo-saga-tiebreak','reverse-first')).status,200);
+ assert.deepEqual((await settle()).body.sagaTiebreak.nextPair,['a','b']);
+ for(const [id,winnerId] of [['replay-first','a'],['second','a'],['third','b']]){
+  const recorded=await send('record-saga-tiebreak',id,{winnerId,margin:2});
+  assert.equal(recorded.status,200,JSON.stringify(recorded.body));
+ }
+ const final=command('settle-saga','finish');
+ const paid=await request(base+'/series-transition',host,final);
+ assert.equal(paid.status,200,JSON.stringify(paid.body));
+ assert.equal((await request(base+'/series-transition',host,final)).body.duplicate,true);
+ const loaded=await request(base+'/state',host);
+ assert.deepEqual(loaded.body.state.sagaSettlement.placements.map(row=>row.playerId),['a','b','c']);
+ assert.equal((await request('/api/trainer-coins/progress',host)).body.career.sagaWins,1);
+ const rival=(await request('/api/trainer-coins/progress',other)).body.career;
+ assert.equal(rival.sagaWins,0);
+ assert.equal(rival.sagasCompleted,1);
+ const forged=structuredClone(loaded.body.state);
+ delete forged.sagaSettlement;
+ assert.equal((await request(base+'/state',host,{state:forged,expectedVersion:loaded.body.version},'PUT')).status,409);
 });

@@ -26,7 +26,7 @@ test('Gym 9 scheduling remains inactive until the next Series',()=>{
 test('personal exclusion leaves no lock and Guardian prevents one Trainer effect',()=>{
  const g=fixture();assert.equal(reward.apply(g,roll,[{playerId:'b'}],'now',{excludedPlayerIds:['b']}).state.lingeringStatuses.length,0);
  g.state.lingeringStatuses.push({id:'guardian',type:'victory-road-guardian-angel',status:'active',targetPlayerId:'b',series:'Kanto',gym:1,payload:{uses:{}}});
- assert.equal(apply(g).state.lingeringStatuses.filter(s=>s.payload?.totalEmbargo).length,0);
+ assert.equal(reward.apply(g,roll,[{playerId:'b'}],'now',{guardianChoices:{b:['b']}}).state.lingeringStatuses.filter(s=>s.payload?.totalEmbargo).length,0);
 });
 test('status patch supports persistent undo and rejects forged removal',()=>{
  const g=fixture(),r=reward.apply(g,roll,[{playerId:'b'}],'now');g.state=JSON.parse(JSON.stringify(r.state));
@@ -37,12 +37,23 @@ test('status patch supports persistent undo and rejects forged removal',()=>{
 test('actual Series transition retains scheduled Embargo for the next Gym',()=>{
  const g=require('./series-transition-fixture')();g.state.players.push({id:'b',name:'B',inventory:[]});g.state.seriesCarryoverChoices.Kanto.b={pokemonIds:[]};g.victoryRoad.rolls.push({series:'Kanto',gym:9,playerId:'b',resultId:'r9',stage:'completed'});
  g.state=reward.apply(g,roll,[{playerId:'b'}],'now').state;
+ Object.assign(g.state.players.find(p=>p.id==='b'),{perks:['Insurance Fraud'],balance:2000});
  const result=require('../series-transition-commands').execute(g,'host',{command:'finalize-series',nextSeries:'Johto',requestId:'embargo-carry',expectedVersion:g.version},'2026-11-28T12:00:00Z');assert.equal(result.ok,true,result.error);
  assert.equal(effects.playerHasEmbargo(result.game.state,'b'),true);
+ assert.equal(result.game.state.players.find(p=>p.id==='b').balance,5000);
+ assert.ok(result.game.state.moneyLedger.some(row=>row.sourceType==='insurance-fraud'&&row.series==='Johto'&&row.gym===1));
 });
 test('Safeguard and Witness Protection prevent application before Guardian is spent',()=>{
  for(const kind of ['safeguard','victory-road-witness-protection']){
   const g=fixture();g.state.lingeringStatuses.push({id:'protection',type:kind,status:'active',targetPlayerId:'b',series:'Kanto',gym:kind==='safeguard'?2:1,payload:{}});
   assert.equal(apply(g).state.lingeringStatuses.filter(s=>s.payload?.totalEmbargo).length,0);
  }
+});
+
+for(const protect of [false,true])test('Total Embargo uses shared player protection with authority, reload, retry and source undo '+protect,()=>{
+ let g=require('./pandaemonium-test-fixture').fixture('control',2,'total-embargo');let r=require('../victory-road-rewards').execute(g,'a',{command:'claim',playerId:'a',rollId:g.victoryRoad.rolls[0].id,choices:[{playerId:'b'}],expectedVersion:g.version,requestId:'claim'},'now');assert.equal(r.ok,true,r.reason);g=r.game;
+ Object.assign(g.state.players.find(p=>p.id==='b'),{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});g.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G1'}};
+ const before=structuredClone(g);g=require('./referee-response-fixture').passAll(g);const e=g.state.interactionEvents.find(e=>e.status==='open');r=require('../referee-resolution-command').apply(g,{activityId:e.id,promptId:'event:'+e.id,playerId:'a',requestId:'resolve',expectedVersion:g.version},'now');assert.equal(r.ok,true,r.error);const staged=r.game;assert.deepEqual(staged.state.lingeringStatuses,before.state.lingeringStatuses);assert.equal(staged.state.classStateByPlayerId.b.presence,2);
+ const api=require('../class-presence-choice'),body={playerId:'b',activityId:e.id,protect,requestId:'presence',expectedVersion:staged.version};assert.equal(api.execute(staged,'host',body).status,403);assert.equal(api.execute(staged,'b',{...body,pokemonIds:[]}).status,400);r=api.execute(JSON.parse(JSON.stringify(staged)),'b',body,'chosen');assert.equal(r.ok,true,r.error);assert.equal(api.execute(r.game,'b',body).duplicate,true);assert.equal(r.game.state.classStateByPlayerId.b.presence,protect?1:2);assert.equal(r.game.state.lingeringStatuses.some(s=>s.payload?.totalEmbargo),!protect);
+ const saved=JSON.parse(JSON.stringify(r.game)),u=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(u.reason(saved,d),'');u.reverse(saved,d);assert.deepEqual(saved.state.lingeringStatuses,staged.state.lingeringStatuses);assert.equal(saved.state.classStateByPlayerId.b.presence,2);
 });

@@ -2,7 +2,8 @@
 const events = require('./event-catalog.json');
 const supported = ['event-forecast', 'family-forecast', 'event-surge', 'false-alarm'];
 function eligibleEvents(context) {
-  return events.entries.filter(e => context.gym >= e.earliestGym && context.gym <= e.latestGym);
+  return events.entries.filter(e => context.gym >= e.earliestGym && context.gym <= e.latestGym
+    && (context.eventEligibility?.[e.id]?.status || 'eligible') === 'eligible');
 }
 const providers = Object.fromEntries(supported.map(id => [id, {
   inspect(context) {
@@ -21,4 +22,11 @@ const providers = Object.fromEntries(supported.map(id => [id, {
     return { status: 'supported', context: next, changes: [{ modifierId: id, parameters, eventRules: structuredClone(rules) }] };
   }
 }]));
-module.exports = { supported, providers };
+function providersFor(game) {
+  const eventEligibility = require('./event-roster').eligibility(game);
+  return Object.fromEntries(Object.entries(providers).map(([id, provider]) => [id, {
+    ...provider,
+    inspect: context => provider.inspect({...context, eventEligibility})
+  }]));
+}
+module.exports = { supported, providers, providersFor };

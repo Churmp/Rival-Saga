@@ -1,21 +1,30 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
 const authority=require('./room-authority.js');
-const roots=new Set(['undoFrontierStart','undoDepartmentVisit','undoCenterVisit','undoGraveyardVisit','undoRangerVisit','undoGameCornerVisit','undoBulletinVisit','undoLegacyVisit']);
-const labels={undoFrontierStart:'Battle Frontier',undoDepartmentVisit:'Department Store',undoCenterVisit:'Pokémon Center',undoGraveyardVisit:'Graveyard',undoRangerVisit:'Ranger Base',undoGameCornerVisit:'Game Corner',undoBulletinVisit:'Bulletin Board',undoLegacyVisit:'Legacy Access',undoRouteStart:'Routes'};
+const roots=new Set(['undoPaint','undoFrontierStart','undoDepartmentVisit','undoCenterVisit','undoGraveyardVisit','undoRangerVisit','undoGameCornerVisit','undoBulletinVisit','undoLegacyVisit']);
+const labels={undoPaint:'Paint',undoFrontierStart:'Battle Frontier',undoDepartmentVisit:'Department Store',undoCenterVisit:'Pokémon Center',undoGraveyardVisit:'Graveyard',undoRangerVisit:'Ranger Base',undoGameCornerVisit:'Game Corner',undoBulletinVisit:'Bulletin Board',undoLegacyVisit:'Legacy Access',undoRouteStart:'Routes'};
 function groups(game){
  const decisions=game.undoFoundation?.decisions||[],logs=game.state.log||[];
  const routeOpportunity=d=>{
   const opportunityId=d.opportunityId||Object.values(game.state.v2?.routeEncounterBySeriesId||{}).flatMap(s=>s.routes||[]).flatMap(r=>r.encounterResults||[]).find(r=>r.resultId===d.resultId)?.opportunityId;
   const actions=game.state.v2?.actionPhaseBySeriesId?.[d.series]?.actions||[],action=actions.find(a=>a.opportunityId===opportunityId);
+  const wheel=game.state.v2?.routeEffectOperationsBySeriesId?.[d.series]?.find(o=>o.opportunityId===opportunityId&&o.wheel);
+  if(wheel)return wheel.wheel.groupId;
+  const op=action?.familyReunion && game.state.v2?.routeEncounterBySeriesId?.[d.series]?.routes?.find(r=>r.routeId===action.routeId)?.pendingEncounterOpportunities.find(o=>o.opportunityId===opportunityId);
+  if(op?.kind==='family-reunion')return op.source.familyReunion.groupId;
   return action?.routePassParentId ? actions.find(a=>a.actionId===action.routePassParentId)?.opportunityId||opportunityId : opportunityId;
  };
  const key=d=>{
-  if(d.type.startsWith('undoRoute')||d.type==='undoEncounterBall')return 'route:'+routeOpportunity(d);
+  if(d.bonusRootId){
+    const parent=decisions.find(row=>row.id===d.bonusRootId);
+    if(parent&&!parent.bonusRootId)return key(parent);
+  }
+  if(d.flyOpportunityId)return 'route:'+d.flyOpportunityId;
+  if(d.type.startsWith('undoRoute')||d.type==='undoEncounterBall'||(d.type==='undoRosterRelease'&&d.resultId))return 'route:'+routeOpportunity(d);
   const log=logs.find(e=>e.id===d.id);
   return 'visit:'+(d.sessionId||d.visitId||log?.actionServiceSessionId||log?.departmentStoreVisitId||log?.pokemonCenterSessionId||'');
  };
- return decisions.filter(d=>roots.has(d.type)||(d.type==='undoRouteStart'&&d.selectionKind!=='master-ball'&&routeOpportunity(d)===d.opportunityId)).map(root=>{
+ return decisions.filter(d=>roots.has(d.type)||(d.type==='undoRouteStart'&&!['master-ball','expert-offer','expert-choice','ball-draw'].includes(d.selectionKind)&&routeOpportunity(d)===d.opportunityId)).map(root=>{
   const groupKey=key(root),members=decisions.filter(d=>key(d)===groupKey&&d.playerId===root.playerId&&d.series===root.series&&d.gym===root.gym);
   const memberIds=new Set(members.map(d=>d.id));
   const sessionId=root.sessionId||root.visitId;

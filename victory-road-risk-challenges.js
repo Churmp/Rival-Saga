@@ -9,9 +9,9 @@ function apply(game,roll,choices,now){
  if(s.lingeringStatuses?.some(r=>r.id===status.id))throw Error('This challenge already exists.');
  const state={...s,lingeringStatuses:[...(s.lingeringStatuses||[]),status]},patch={before:[],after:[],beforeStatuses:[],afterStatuses:[],riskChallenge:{status}};
  if(bounty){
-  const p=s.players.find(p=>p.id===roll.playerId),after=p.balance+3000;
+  const p=s.players.find(p=>p.id===roll.playerId),income=require('./cash-income').quote(s,p.id,3000),after=p.balance+income.amount;
   if(!Number.isSafeInteger(p.balance)||!Number.isSafeInteger(after))throw Error('Invalid Bounty Hunter balance.');
-  const money={id:'bounty-start:'+roll.id,playerId:p.id,amount:3000,direction:'gain',sourceType:'victory-road',sourceLabel:'Bounty Hunter',sourceEffectId:roll.id,series:s.series,gym:s.gym,timestamp:now,balanceBefore:p.balance,balanceAfter:after};
+  const money={...income,id:'bounty-start:'+roll.id,playerId:p.id,direction:'gain',sourceType:'victory-road',sourceLabel:'Bounty Hunter',sourceEffectId:roll.id,series:s.series,gym:s.gym,timestamp:now,balanceBefore:p.balance,balanceAfter:after};
   state.moneyLedger=[money,...(s.moneyLedger||[])];patch.payment={playerId:p.id,before:p.balance,after};patch.riskChallenge.money=money;
  }
  return {state,patch};

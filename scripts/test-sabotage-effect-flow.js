@@ -55,7 +55,9 @@ test("parent operations wait for every child and block proactive progression", (
   const phaseAdvance = functionSource("confirmPhaseAdvance", "advancePhase");
   assert.match(phaseAdvance, /currentBlockingBattleRevisionOperation/);
   assert.match(functionSource("revealTeamPreview", "validateBattleTeamSlots"), /currentBlockingBattleRevisionOperation/);
-  assert.match(functionSource("renderLiveRefereeMainPromptScreen", "liveRefereeHistoryPromptForActivity"), /Sabotage paused - team revision required/);
+  const panel = functionSource("renderLiveRefereeMainPromptScreen", "liveRefereeHistoryPromptForActivity");
+  assert.match(panel, /liveTeamRevision\(\)/);
+  assert.match(panel, /data-live-open-revision/);
 });
 
 test("revision confirmation validates the full team and enforces allowed scope", () => {

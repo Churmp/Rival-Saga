@@ -1,0 +1,118 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {token,player}=require('./campaign-hostile-interactions').helpers;
+
+async function transfer(room,from,to,amount,key){
+  const {post,seat,read}=room;
+  await post('transaction',seat(from),{command:'offer',playerId:from,requestId:key+'-offer',draft:{fromPlayerId:from,toPlayerId:to,moneyAmount:amount}});
+  const deal=read().state.transactions.find(row=>row.status==='pendingAcceptance');
+  assert.equal(deal.money.amount,amount);
+  const body={command:'accept',playerId:to,transactionId:deal.id,requestId:key+'-accept'};
+  await post('transaction',seat(to),body);
+  assert.ok((await post('transaction',seat(to),body,{expectedVersion:0})).duplicate);
+}
+
+module.exports=async room=>{
+  const {post,seat,timing,t,read,switchBrowserSeat,evaluate}=room;
+  const state=()=>read().state,balance=id=>player(state(),id).balance;
+  assert.match(require('../token-control-effects').witnessTokenReason(state(),'infestation','green','gold'),/Witness Protection/);
+  const current=()=>timing.actionDecisionContext(state()).currentPlayerId;
+  t.diagnostic('Gym 4 order '+timing.actionGymState(state()).turnOrderPlayerIds.join(', '));
+  await token(room,'green','green-fee',{targetPlayerId:'green'});
+  const old=balance('green');
+  await token(room,'red','second-wave',{targetPlayerId:'green',choiceKind:'class'});
+  assert.equal(balance('green'),old+500);
+  const rows=state().moneyLedger.filter(r=>r.sourceType==='payday'&&r.gym===4);
+  assert.deepEqual(rows.filter(r=>r.playerId==='green').map(r=>[r.grossAmount,r.amount]),[[1000,500]]);
+  assert.deepEqual(rows.filter(r=>r.playerId==='red').map(r=>r.amount),[-1000]);
+  const hazard=async(id,key)=>{
+    const event=await token(room,'green',key,{targetPlayerId:id});
+    assert.equal(event.resolution,'resolved');
+    return state().lingeringStatuses.find(s=>s.type==='infestation'&&s.sourceEffectId===event.id).id;
+  };
+  const roll=async(id,hazardId,key)=>{
+    const body={command:'explore',playerId:id,routeNumber:1,requestId:key};
+    await post('route-action',seat(id),body);
+    assert.ok((await post('route-action',seat(id),body,{expectedVersion:0})).duplicate);
+    const s=state(),trigger=s.lingeringStatuses.find(row=>row.id===hazardId).trigger;
+    assert.equal(trigger.category,'money');
+    assert.equal(trigger.encounterLost,true);
+    assert.equal(trigger.rerollAllowed,false);
+    return trigger;
+  };
+  {
+    const id=current();
+    assert.equal(id,'gold');
+    const who=seat(id),actionNumber=timing.actionDecisionContext(state()).actionNumber;
+    await post('action-destination-commits',who,{playerId:id,locationId:'pokemon-center',serviceId:'pokemon-center-visit',actionNumber,requestId:'center-'+id},{status:201});
+    await post('pokemon-center',who,{command:'start',playerId:id,requestId:'visit-'+id});
+    await post('pokemon-center',who,{command:'immunity',playerId:id,requestId:'buy-'+id});
+    const commit=timing.actionGymState(state()).destinationCommit;
+    await post('action-destination-commits/'+commit.id+'/complete',who,{operationId:commit.operationId});
+  }
+  assert.equal(current(),'red');
+  const protectedHazard=await hazard('red','hazard-2');
+  await token(room,'red','guard-red',{targetPlayerId:'red'});
+  const sourceBalance=balance('green'),victim=balance('red');
+  assert.ok((await roll('red',protectedHazard,'protected')).safeguardBlocked);
+  assert.equal(balance('green'),sourceBalance);
+  assert.equal(balance('red'),victim);
+  const id=current();
+  assert.equal(id,'blue');
+  const hazardId=await hazard(id,'hazard');
+  await transfer(room,id,'gold',balance(id)-1000,'reserve');
+  assert.equal(balance(id),1000);
+  const before=balance('green');
+  const result=await roll(id,hazardId,'loss');
+  assert.equal(result.status,'resolved');
+  assert.equal(balance(id),-2000);
+  assert.equal(balance('green'),before+1500);
+  t.diagnostic('Full $3,000 forced theft from '+id+' with $1,000. Green received $1,500.');
+  const lastLoss=()=>read().undoFoundation.decisions.findLast(d=>d.type==='undoRouteStart'&&d.status==='available').id;
+  const reverse=decisionId=>({command:'undo',decisionId,requestId:'reverse-'+decisionId});
+  const lossRows=()=>state().moneyLedger.filter(m=>m.infestationPaymentId?.startsWith('infestation:'+hazardId+':'));
+  assert.equal(lossRows().length,2);
+  await post('undo',room.seats[0],reverse(lastLoss()));
+  assert.equal(balance(id),1000);
+  assert.equal(balance('green'),before);
+  assert.equal(lossRows().length,0);
+  assert.ok(require('../infestation-runtime').active(state(),id).some(r=>r.id===hazardId));
+  await roll(id,hazardId,'loss-replay');
+  const decision=lastLoss();
+  assert.equal(lossRows().length,2);
+  assert.equal(balance(id),-2000);
+  assert.equal(balance('green'),before+1500);
+  const ledger=async (owner,name)=>{
+    await switchBrowserSeat(seat(owner),{page:'playerHub',panel:'sheet'});
+    await evaluate('state.liveRefereeCollapsed=true;render();els.activeBalance.click()');
+    assert.equal(await evaluate('activePlayer().balance'),balance(owner));
+    assert.deepEqual(await evaluate('state.lingeringStatuses.filter(s=>s.type==="infestation").map(s=>s.status)'),['triggered','triggered']);
+    const data=await evaluate('({summary:els.moneyLedgerSummary.innerText,first:els.moneyLedgerEntries.firstElementChild.innerText,all:els.moneyLedgerEntries.innerText})');
+    await room.captureLedger(name);
+    await room.pauseBrowser();
+    return data;
+  };
+  const debt=await ledger(id,'debt');
+  assert.match(debt.summary,/Available to spend\s+\$0\s+Debt\s+\$2,000/i);
+  assert.match(debt.first,/Infestation theft/);
+  assert.match(debt.first,/\$1,000 → −\$2,000/);
+  const income=await ledger('green','income');
+  assert.match(income.summary,/50% income/);
+  assert.match(income.first,/\$3,000 earned − \$1,500 Advance Payment/);
+  assert.match(income.all,/\$1,000 earned − \$500 Advance Payment/);
+  const denied=await post('transaction',seat(id),{command:'offer',playerId:id,requestId:'debt-spend',draft:{fromPlayerId:id,toPlayerId:'gold',moneyAmount:5}},{status:409});
+  assert.match(denied.reason||denied.error,/affordable/);
+  await transfer(room,'gold',id,2500,'repay');
+  assert.equal(balance(id),500);
+  const conflict=await post('undo',room.seats[0],reverse(decision),{status:409});
+  assert.match(conflict.error,/later Infestation/);
+  assert.equal(balance(id),500);
+  assert.equal(lossRows().length,2);
+  await transfer(room,'gold','green',115,'rounding');
+  assert.equal(balance('green'),before+1555);
+  const purchases=await ledger('red','discounts');
+  assert.match(purchases.all,/Gym discount \$500 · Shop Regular saved \$1,500/);
+  await switchBrowserSeat(seat(id),{page:'playerHub',panel:'sheet'});
+  assert.equal(await evaluate('activePlayer().balance'),500);
+  t.diagnostic('Reversed and replayed the theft. Debt blocked spending, repayment survived reload, and $115 netted $55.');
+};

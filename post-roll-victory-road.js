@@ -1,11 +1,14 @@
 'use strict';
 // Private source adapter. Callers authenticate and persist the surrounding transaction.
 const runtime=require('./victory-road-runtime'),catalog=require('./victory-road-catalog');
-function read(game,ref) {
+function read(game,ref,{allowLuckyBatch=false,allowLuckySpin=false}={}) {
  if(ref?.kind!=='victory-road'||!['gate','slice','candy','pokemon','token-draft'].includes(ref.stage))throw Error('Select an exact Victory Road spin.');
  const ledger=game.victoryRoad,rows=(ledger?.rolls||[]).filter(r=>r.id===ref.rollId);
  if(rows.length!==1)throw Error('The saved Victory Road roll is missing or ambiguous.');
- const roll=rows[0];if(roll.tokenRootId&&ledger.rolls.find(r=>r.id===roll.tokenRootId)?.tokenQueue?.activeRollId!==roll.id)throw Error('This bonus spin is not active.');
+ const roll=rows[0];
+ if(!allowLuckySpin&&roll.luckySpin&&roll.luckySpin.kept===undefined)throw Error('Finish Lucky Break before changing this spin.');
+ if(!allowLuckyBatch&&require('./victory-road-lucky-batch').pending(roll))throw Error('Finish Lucky Break before changing these offers.');
+ if(roll.tokenRootId&&ledger.rolls.find(r=>r.id===roll.tokenRootId)?.tokenQueue?.activeRollId!==roll.id)throw Error('This bonus spin is not active.');
  if(require('./victory-road-mortgage').isReplacement(game,roll)&&['gate','slice'].includes(ref.stage)&&!(ref.stage==='slice'&&roll.gateId==='token'&&roll.sliceId==='normal-token-combined'))throw Error('Mortgage chose this reward; only its inner random results may be rerolled.');
  const entries=(ledger.entitlements||[]).filter(e=>e.id===roll.id);
  if(entries.length!==1||entries[0].status!=='started'||['resultId','playerId','series','gym','placement','catalogRevision'].some(k=>entries[0][k]!==roll[k]))throw Error('The roll has no matching authoritative entitlement.');
@@ -24,18 +27,27 @@ function read(game,ref) {
  if(!(ledger.events||[]).some(e=>e.type===eventType&&e.rollId===roll.id&&e.playerId===roll.playerId))throw Error('The spin has no authoritative selection receipt.');
  if(ref.stage==='slice'&&roll.gateId==='token')require('./victory-road-token-wheel').validate(roll);
  if(ref.stage==='gate'&&roll.stage!=='gate-selected'||ref.stage==='slice'&&roll.stage!=='reward-pending')throw Error('This spin is no longer pending.');
- if(!require('./victory-road-mortgage').isReplacement(game,roll)&&!runtime.gatePool(roll.placement).some(g=>g.id===roll.gateId))throw Error('The saved Gate is not legal for this placement.');
+ if(!require('./victory-road-mortgage').isReplacement(game,roll)&&!runtime.gatePool(roll.placement,game.state).some(g=>g.id===roll.gateId))throw Error('The saved Gate is not legal for this placement.');
  if(ref.stage==='slice'&&!runtime.gateById(roll.gateId).slices.some(s=>s.id===roll.sliceId))throw Error('The saved reward does not belong to this Gate.');
  const revision=Number(roll[ref.stage==='token-draft'?'tokenDraftRevision':ref.stage==='pokemon'?'pokemonRevision':ref.stage==='candy'?'candyRevision':ref.stage==='gate'?'gateRevision':'sliceRevision']||1);
  if(!Number.isSafeInteger(revision)||revision<1)throw Error('Invalid saved spin revision.');
  return {roll,ownerPlayerId:roll.playerId,revision,identity:{rollId:roll.id,stage:ref.stage,resultId:roll.resultId,playerId:roll.playerId,series:roll.series,gym:roll.gym,placement:roll.placement,catalogRevision:roll.catalogRevision,...(ref.stage==='slice'?{gateId:roll.gateId}:{})}};
 }
-function canReroll(game,value,actorId){return actorId===value.ownerPlayerId;}
+function canReroll(game,value,actorId){return actorId===value.ownerPlayerId&&!(value.roll.choiceEventId&&value.identity.stage==='gate');}
 function replace(game,ref,value,{result,random,eligibility,optionIndex,now=new Date().toISOString()}={}) {
  const roll=value.roll;
  if(ref.stage==='slice'&&require('./victory-road-mortgage').isReplacement(game,roll)&&roll.gateId==='token'&&roll.sliceId==='normal-token-combined'){
-  if(result!==undefined)throw Error('Mortgage Token replacements are server-generated.');
-  const landed=require('./victory-road-token-wheel').rerollMortgageNormal(roll,random);
+  // Older saves retained only the space ID. Its resolved undo record owns
+  // the exact Token that was drawn on that space for this revision.
+  let replay=result;
+  if(typeof result==='string'){
+    const saved=(game.undoFoundation?.decisions||[]).map(d=>d.postRollPrivate?.victoryRoad).findLast(d=>
+      d?.rollId===roll.id && d.before?.sliceRevision===value.revision && d.after?.sliceRevision===value.revision+1 &&
+      d.after.tokenWheel?.landing?.id===result);
+    if(!saved)throw Error('The original Mortgage Token result is missing from decision history.');
+    replay={slotId:result,tokenId:saved.after.tokenWheel.landing.tokenId};
+  }
+  const landed=require('./victory-road-token-wheel').rerollMortgageNormal(roll,random,replay);
   game.victoryRoad={...game.victoryRoad,rolls:game.victoryRoad.rolls.map(r=>r.id===roll.id?landed:r),events:[...game.victoryRoad.events,{id:require('node:crypto').randomUUID(),type:'victory-road-rerolled',rollId:roll.id,playerId:roll.playerId,stage:'slice',result:landed.sliceId,tokenId:landed.tokenWheel.landing.tokenId,createdAt:now}]};return;
  }
  if(ref.stage==='token-draft'){const chosen=result??require('./victory-road-token-draft').draw(roll,random);if(!require('./victory-road-token-draft').valid(roll,chosen))throw Error('Invalid Token draft replacement.');game.victoryRoad={...game.victoryRoad,rolls:game.victoryRoad.rolls.map(r=>r.id===roll.id?{...r,tokenDraft:[...chosen],tokenDraftRevision:value.revision+1}:r),events:[...game.victoryRoad.events,{id:require('node:crypto').randomUUID(),type:'victory-road-rerolled',rollId:roll.id,playerId:roll.playerId,stage:'token-draft',result:chosen,createdAt:now}]};return;}
@@ -47,12 +59,22 @@ function replace(game,ref,value,{result,random,eligibility,optionIndex,now=new D
  }
  // Gate weights are complete. Slice eligibility must be supplied by its trusted
  // reward owner; missing implementation must never prune the probability pool.
- const pool=ref.stage==='gate'?runtime.gatePool(roll.placement):runtime.legalSlicePool(roll.gateId,roll.placement,eligibility||require('./victory-road-eligibility').forRoll(game,roll));
+ const festival=ref.stage==='gate'&&roll.personalGateIds;
+ if(festival){
+  if(!Number.isInteger(optionIndex)||!festival[optionIndex])throw Error('Choose a personal Gate to replace.');
+  if(roll.gateAcceptedAt||roll.roadToll?.paid&&roll.roadToll.optionIndex===optionIndex)throw Error('This personal Gate has been accepted.');
+ }
+ const pool=ref.stage==='gate'?runtime.gatePool(roll.placement,game.state).filter(row=>!festival||!festival.some((id,i)=>i!==optionIndex&&id===row.id)):runtime.legalSlicePool(roll.gateId,roll.wheelPlacement ?? roll.placement,eligibility||require('./victory-road-eligibility').forRoll(game,roll));
  if(result!==undefined&&!pool.some(p=>p.id===result))throw Error('The saved replacement is no longer legal.');
  const chosen=result??runtime.draw(pool,random||(()=>require('node:crypto').randomInt(0x100000000)/0x100000000));
  const field=ref.stage==='gate'?'gateId':'sliceId',revisionField=ref.stage==='gate'?'gateRevision':'sliceRevision';
  const replacement={...roll,[field]:chosen,[revisionField]:value.revision+1};
+ if(festival){
+  replacement.personalGateIds=festival.map((id,i)=>i===optionIndex?chosen:id);
+  replacement.gateId=replacement.personalGateIds[0];
+ }
  if(ref.stage==='slice')replacement.slicePool=pool.map(p=>({id:p.id,weight:p.weight}));
- game.victoryRoad={...game.victoryRoad,rolls:game.victoryRoad.rolls.map(r=>r.id===roll.id?replacement:r),events:[...game.victoryRoad.events,{id:require('node:crypto').randomUUID(),type:'victory-road-rerolled',rollId:roll.id,playerId:roll.playerId,stage:ref.stage,fromRevision:value.revision,toRevision:value.revision+1,previous:roll[field],result:chosen,createdAt:now}]};
+ if(ref.stage==='gate')replacement.gatePool=pool.map(p=>({id:p.id,weight:p.weight}));
+ game.victoryRoad={...game.victoryRoad,rolls:game.victoryRoad.rolls.map(r=>r.id===roll.id?replacement:r),events:[...game.victoryRoad.events,{id:require('node:crypto').randomUUID(),type:'victory-road-rerolled',rollId:roll.id,playerId:roll.playerId,stage:ref.stage,fromRevision:value.revision,toRevision:value.revision+1,previous:festival?festival[optionIndex]:roll[field],...(festival?{optionIndex}:{}),result:chosen,createdAt:now}]};
 }
 module.exports={read,canReroll,replace};

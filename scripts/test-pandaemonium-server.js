@@ -7,7 +7,11 @@ test.before(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));origi
 test.after(async()=>{await new Promise(r=>server.close(r));fs.rmSync(root,{recursive:true,force:true});});
 async function request(user,body,endpoint='/api/games/panda/pandaemonium'){const r=await fetch(origin+endpoint,{method:body?'POST':'GET',headers:{cookie:cookies[user],'content-type':'application/json'},body:body?JSON.stringify(body):undefined});return {status:r.status,body:await r.json()};}
 test('HTTP authoritative source, member isolation, private delivery, durable locks/retries and host correction',async()=>{
- const {fixture,start}=require('./pandaemonium-test-fixture'),g=fixture();store.write(file,g);
+ const {fixture,start}=require('./pandaemonium-test-fixture'),g=fixture(),copy=require('../class-copy-customization');
+ Object.assign(g.state.players.find(p=>p.id==='a'),{trainerClass:'Painter',trainerClassInstanceId:'painter-a'});
+ const buff={id:'gift',type:'abilityGrant',abilityName:'Levitate',duration:'permanent',status:'active'};
+ (g.state.pokemonRecords||=[]).push({id:'gift-source',name:'Abra',trainerId:'c',effectBuffs:[buff]});
+ copy.capture(g,[{pokemonId:'gift-source',buff}],'now');store.write(file,g);
  assert.equal((await request('outsider',null,'/api/games/panda/pandaemonium?sessionId=missing')).status,403);
  const started=await request('a',start(g));assert.equal(started.status,200,JSON.stringify(started.body));const id=started.body.ballot.id;let saved=store.read(file);assert.ok(saved.pandaemoniumBallots[id]);
  const c={command:'lock',sessionId:id,playerId:'b',allocations:[{speciesKey:started.body.ballot.eligibleSpecies[0].speciesKey,points:7}],requestId:'b-lock',expectedVersion:saved.version};
@@ -18,6 +22,9 @@ test('HTTP authoritative source, member isolation, private delivery, durable loc
  saved=store.read(file);assert.deepEqual(saved.pandaemoniumBallots[id].ballots.b,c.allocations);
  const cLock=await request('c',{command:'lock',sessionId:id,playerId:'c',allocations:[],requestId:'c-lock',expectedVersion:saved.version});assert.equal(cLock.status,200,JSON.stringify(cLock.body));
  const roller=(await request('a',null,'/api/games/panda/pandaemonium?sessionId='+encodeURIComponent(id))).body.ballot;assert.equal(roller.totals[0].points,7);assert.equal((await request('host',null,'/api/games/panda/pandaemonium?sessionId='+encodeURIComponent(id))).body.ballot.totals,null);
- saved=store.read(file);const final=await request('a',{command:'lock',sessionId:id,playerId:'a',allocations:[],requestId:'a-lock',expectedVersion:saved.version});assert.equal(final.status,200,JSON.stringify(final.body));assert.equal(final.body.ballot.result.selected.length,1);saved=store.read(file);assert.equal(saved.state.interactionEvents[0].status,'open','P3 application must finish before progression');assert.equal(Object.keys(saved.state.globalPokemonRules||{}).length,0,'P2 does not apply Bans');
+ saved=store.read(file);const final=await request('a',{command:'lock',sessionId:id,playerId:'a',allocations:[],requestId:'a-lock',expectedVersion:saved.version});assert.equal(final.status,200,JSON.stringify(final.body));assert.equal(final.body.ballot.result.selected.length,1);assert.deepEqual(final.body.painterCopyOffersForOwner,[]);saved=store.read(file);assert.equal(saved.state.interactionEvents[0].status,'open','P3 application must finish before progression');assert.equal(Object.keys(saved.state.globalPokemonRules||{}).length,0,'P2 does not apply Bans');
  const corrected=await request('host',{command:'undo-last',sessionId:id,requestId:'undo-last',expectedVersion:saved.version});assert.equal(corrected.status,200,JSON.stringify(corrected.body));assert.equal(store.read(file).pandaemoniumBallots[id].stage,'roller');
+ const privateView=async user=>(await request(user,null,'/api/games/panda/state')).body.privateGameplay.painterCopyOffersForOwner;
+ assert.deepEqual((await privateView('a')).map(r=>r.name),['Levitate']);
+ assert.deepEqual(await privateView('host'),[]);assert.deepEqual(await privateView('b'),[]);
 });

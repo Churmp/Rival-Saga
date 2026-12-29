@@ -29,8 +29,8 @@
     "neo-circuit": "neo-circuit-bronze-preview.png",
     "ancient-relic": "ancient-temple-preview.png",
     "electric-thunderstorm": "storm-luminous-preview.png",
-    "tidal-elegance": "tidal-elegance-soft-open.png",
-    "tidal-elegance-gloss": "tidal-elegance-raised-open.png",
+    "tidal-elegance": "tidal-elegance-sculpted.png",
+    "tidal-elegance-gloss": "tidal-elegance-sculpted.png",
     "solar-dawn": "solar-dawn-raised-preview.png",
     "celestial-moonlit": "celestial-moonlit-enamel-open.png",
     "art-nouveau": "art-nouveau-enamel-open.png",
@@ -65,7 +65,7 @@
     for (const [index, keys] of order.entries()) for (const key of keys) (index ? right : left).append(byId(`saga-${key}`).closest('.saga-stat'));
     if (vectorFrames[id]) {
       const asset = artwork[id];
-      card.insertAdjacentHTML('afterbegin', `<img class="saga-vector-art" src="/assets/trainer-frames/${asset}" alt="" aria-hidden="true"><div class="saga-vector-glass" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`);
+      card.insertAdjacentHTML('afterbegin', `<img class="saga-vector-art" src="/assets/trainer-frames/circular/${asset}" alt="" aria-hidden="true"><div class="saga-vector-glass" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`);
       return;
     }
   }
@@ -102,6 +102,11 @@
     move("activePlayerName", "saga-name", "saga-profile__name");
     move("trainerMetaLine", "saga-title", "saga-profile__title");
     move("activeTrainerClassDetail", "saga-class", "saga-class-button");
+    const primaryClass=byId("activeTrainerClassDetail");
+    const classLabels=document.createElement("span");
+    classLabels.className="saga-class-labels";
+    primaryClass.before(classLabels);
+    classLabels.append(primaryClass,byId("activeSecondaryTrainerClass"),byId("collectionProgress"));
     const avatar = byId("trainerAvatarButton");
     avatar.className = "saga-avatar-button";
     byId("activeTrainerAvatar").className = "saga-profile__avatar";
@@ -109,7 +114,7 @@
     const statIds = { activeSeriesRecord: "saga-series-record", activeRecord: "saga-overall-record", activeMomentum: "saga-momentum", activeBadgePoints: "saga-badges", activeSagaPoints: "saga-saga-points", activeBalance: "saga-balance" };
     for (const [id, target] of Object.entries(statIds)) byId(target).replaceChildren(byId(id));
     const toolbar = host.querySelector(".identity-actions");
-    host.append(byId("trainerAvatarInput"), byId("trainerProfilePanel"), byId("playerNotificationsPanel"));
+    host.append(byId("trainerProfilePanel"), byId("playerNotificationsPanel"));
     const preferences = document.querySelector(".game-menu-preferences");
     const controls = document.createElement("div");
     controls.className = "trainer-preference-controls";
@@ -223,19 +228,11 @@
   function readFields(panel) {
     return normalize({ trim: byId("saga-trainer-card").dataset.trim, ...Object.fromEntries([...panel.querySelectorAll("[data-trainer-appearance]")].map(select => [select.dataset.trainerAppearance, select.value])) });
   }
-  function safeAvatar(value) {
-    if (typeof value !== "string" || !value) return "assets/trainer-card/avatar-traveler.svg";
-    if (/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(value)) return value;
-    try {
-      const url = new URL(value, location.href);
-      if (url.origin === location.origin && ["http:", "https:"].includes(url.protocol)) return url.href;
-    } catch (_) { /* Use the supplied anonymous portrait. */ }
-    return "assets/trainer-card/avatar-traveler.svg";
-  }
   function render({ player, assignments = [], statuses = [] }) {
     mount();
     const card = byId("saga-trainer-card");
     if (!card) return;
+    refreshCollection();
     const appearance = normalize(player.trainerCardAppearance);
     for (const key of ["trim", "frame", "font"]) card.dataset[key] = appearance[key];
     card.style.setProperty("--trainer-decoration-opacity", appearance.cardOpacity / 100);
@@ -249,7 +246,7 @@
     byId("activePlayerName").title = player.name || "";
     byId("saga-balance").style.setProperty("--balance-digits", String(Math.max(6, byId("activeBalance").textContent.length)));
     byId("trainerMetaLine").title = player.title || "No title unlocked";
-    byId("activeTrainerAvatar").src = safeAvatar(player.avatarUrl);
+    byId("activeTrainerAvatar").src = TrainerCoinUI.portrait(player) || "assets/trainer-card/avatar-traveler.svg";
     byId("activeTrainerAvatar").alt = `${player.name || "Trainer"} avatar`;
     byId("activeTrainerAvatar").onerror = function () {
       this.onerror = null;
@@ -314,8 +311,57 @@
     }
     byId("saga-effect-items").replaceChildren(...effects);
   }
-  window.SagaTrainerCard = { mount, render, fields, readFields, normalize, safeAvatar };
+  window.SagaTrainerCard = { mount, render, fields, readFields, normalize };
   mount();
+  const refreshCollection=mountCollection();
+  function mountCollection(){
+    'use strict';
+    const trigger=document.getElementById('collectionProgress'),dialog=document.getElementById('collectorPromotion');
+    const body=dialog.querySelector('[data-collection-body]'),submit=dialog.querySelector('[data-collection-submit]');
+    const offer=()=>currentPrivateGameplayView()?.collectorPromotions?.find(o=>o.playerId===activePlayer()?.id);
+    let key='',choice='';
+    function refresh(){
+      const o=offer();
+      trigger.hidden=!o;
+      trigger.classList.toggle('hidden',!o);
+      if(!o){dialog.close();return;}
+      trigger.textContent=o.classes.length?'Promote Collector':'Collection · '+(o.total-o.missing.length)+' / '+o.total;
+      if(!dialog.open)return;
+      const next=JSON.stringify([currentBackendGameId(),o]);
+      if(key===next)return;
+      key=next;choice='';
+      body.innerHTML=o.missing.length?'<h3>Types still needed</h3><p>'+o.missing.map(escapeHtml).join(' · ')+'</p><p>Previously obtained Pokémon count even after leaving your roster.</p>':
+        o.classes.length?'<h3>All '+o.total+' types collected</h3><p>Choose a new Trainer Class. You can close this window to decide later.</p><div class="action-choice-grid">'+
+        o.classes.map(name=>'<button type="button" class="action-choice-card" aria-pressed="false" data-promote-class="'+escapeHtml(name)+'">'+escapeHtml(name)+'</button>').join('')+'</div>':
+        '<p>'+(o.used?'Promotion complete.':'All types collected. No promotion is available right now.')+'</p>';
+      submit.closest('footer').hidden=!o.classes.length;
+      submit.closest('footer').classList.toggle('hidden',!o.classes.length);
+      submit.disabled=true;
+      dialog.querySelector('[role=status]').textContent='Choose a Class to preview your promotion.';
+    }
+
+    trigger.addEventListener('click',()=>{key='';dialog.showModal();refresh();});
+    dialog.querySelector('[data-collection-close]').onclick=()=>dialog.close();
+    body.addEventListener('click',event=>{
+      const b=event.target.closest('[data-promote-class]');
+      if(!b)return;
+      choice=b.dataset.promoteClass;
+      for(const item of body.querySelectorAll('[data-promote-class]')){
+        item.setAttribute('aria-pressed',String(item===b));
+        item.classList.toggle('selected',item===b);
+      }
+      dialog.querySelector('[role=status]').textContent='Your primary Class will change to '+choice+'.';
+      submit.disabled=false;
+    });
+    submit.onclick=async()=>{
+      const o=offer();
+      if(!o?.classes.includes(choice)||key!==JSON.stringify([currentBackendGameId(),o]))return refresh();
+      submit.disabled=true;
+      if(await requestServerTeamChange('complete-the-collection',o.playerId,'','',{sourceId:o.sourceId,className:choice}))dialog.close();
+      else submit.disabled=false;
+    };
+    return refresh;
+  }
 }());
 
 

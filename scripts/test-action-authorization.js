@@ -43,11 +43,24 @@ test("existing accounts and memberships authorize Action endpoints using a verif
   const release = url + "/" + allowed.body.commit.id + "/release";
   assert.equal((await request(release, { cookie: rival.cookie, body: { expectedVersion: allowed.body.version, userId: "auth-owner" } })).status, 403);
   assert.equal((await request(release, { cookie: owner.cookie, body: { expectedVersion: allowed.body.version } })).status, 200);
-  const saved = await loadGame(server.baseUrl, "auth-game");
+  // A write must use that account's Route projection, never a spectator snapshot.
+  const saved = (await request("/api/games/auth-game/state",{cookie:rival.cookie})).body;
   const ownChange = structuredClone(saved.state);
   ownChange.players[1].balance += 500;
-  assert.equal((await request("/api/games/auth-game/state", { method: "PUT", cookie: rival.cookie, body: { state: ownChange, expectedVersion: saved.version } })).status, 200);
-  const forged = structuredClone(ownChange);
+  assert.equal((await request("/api/games/auth-game/state", { method: "PUT", cookie: rival.cookie, body: { state: ownChange, expectedVersion: saved.version } })).status, 409);
+  const unchanged = (await request("/api/games/auth-game/state", { cookie: rival.cookie })).body;
+  assert.equal(unchanged.version, saved.version);
+  assert.equal(unchanged.state.players[1].balance, saved.state.players[1].balance);
+  assert.equal((await request("/api/games/auth-game/state", { method: "PUT", cookie: rival.cookie, body: { state: saved.state, expectedVersion: saved.version } })).status, 200);
+  // Older clients select the first rival automatically, even with the drawer closed.
+  const priorDrawer = (await loadGame(server.baseUrl, "auth-game")).state.opponentDrawer;
+  const browsing = (await request("/api/games/auth-game/state", { cookie: rival.cookie })).body;
+  browsing.state.opponentDrawer = { open: false, playerId: "gold", search: "private filter" };
+  const viewed = await request("/api/games/auth-game/state", { method: "PUT", cookie: rival.cookie,
+    body: { state: browsing.state, expectedVersion: browsing.version } });
+  assert.equal(viewed.status, 200, viewed.body.error);
+  assert.deepEqual((await loadGame(server.baseUrl, "auth-game")).state.opponentDrawer, priorDrawer);
+  const forged = structuredClone(browsing.state);
   const currentVersion = (await loadGame(server.baseUrl, "auth-game")).version;
   forged.players[0].balance = 0;
   assert.equal((await request("/api/games/auth-game/state", { method: "PUT", cookie: rival.cookie, body: { state: forged } })).status, 400);

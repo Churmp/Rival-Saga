@@ -7,7 +7,7 @@ function fixture(className) {
     classStateByPlayerId: { a: { instanceId: "instance", className } } };
 }
 const options = className => ({ className, classInstanceId: "instance", sourceEventId: "acquire", now: "now" });
-for (const [name, reward] of Object.entries({ Firebreather: "Will-O-Wisp", Electrician: "Thunder Wave", Ninja: "Toxic", Birdkeeper: "Heavy-Duty Boots" })) {
+for (const [name, reward] of Object.entries({ Firebreather: "Will-O-Wisp", Engineer: "Thunder Wave", Ninja: "Toxic", Birdkeeper: "Heavy-Duty Boots" })) {
   test(`${name}: canonical grant, serialized retry, source identity and permanent retention`, () => {
     let state = fixture(name);
     const r = grants.apply(state, "a", options(name));
@@ -50,4 +50,8 @@ test("Wrong Class instance and overflowing compensation leave input untouched", 
   assert.deepEqual(state, before);
   assert.throws(() => grants.apply(state, "a", { ...options("Parasol Lady"), classInstanceId: "old" }), /finalized/);
   assert.deepEqual(state, before);
+});
+
+test('Advance Payment reduces existing Class on-obtain cash compensation',()=>{
+ const s=fixture('Parasol Lady');s.players[0].inventory=[{id:'rain',type:'TM',name:'Rain Dance'}];require('./advance-payment-fixture')(s,'a');const r=grants.apply(s,'a',options('Parasol Lady'));assert.equal(r.receipt.compensation,1000);assert.equal(s.players[0].balance,6000);assert.equal(s.moneyLedger[0].grossAmount,2000);
 });

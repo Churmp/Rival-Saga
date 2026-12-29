@@ -10,7 +10,7 @@ All 38 native pages were audited. Current acquisition coverage: 18 reward bundle
 | [Fisherman](https://app.notion.com/p/3d6ee8471dea81f99dfff868f7dcc890?pvs=204) | No acquisition reward; Tackle Box removed by November 30 ruling | Complete without reward; ongoing abilities separate |
 | [Aroma Lady](https://app.notion.com/p/3d6ee8471dea81358f6fe5a7f204df96?pvs=204) | No explicit acquisition grant | Complete without reward; ongoing abilities separate |
 | [Firebreather](https://app.notion.com/p/3d6ee8471dea81dcb654eaa6d5534e1a?pvs=204) | Will-O-Wisp permanent TM | Production acquisition enabled; see checkpoint evidence below |
-| [Electrician](https://app.notion.com/p/3d6ee8471dea8124afa5d5836a36dd4a?pvs=204) | Thunder Wave permanent TM | Production acquisition enabled; see checkpoint evidence below |
+| [Engineer](https://app.notion.com/p/3d6ee8471dea8124afa5d5836a36dd4a?pvs=204) | Thunder Wave permanent TM | Production acquisition enabled; see checkpoint evidence below |
 | [Ninja](https://app.notion.com/p/3d6ee8471dea81e4a63de0fc4487a1c9?pvs=204) | Toxic permanent TM | Production acquisition enabled; see checkpoint evidence below |
 | [Youngster](https://app.notion.com/p/3d6ee8471dea8145aebac0e731089f2c?pvs=204) | Choose any obtainable species as Active Roster Partner (approved December 1 ruling) | Production acquisition enabled; see checkpoint evidence below |
 | [Mystic](https://app.notion.com/p/3d6ee8471dea8191bf2dc68d37646a61?pvs=204) | Choose Psychic TM; 2 Shrine Uses | Production acquisition enabled; see checkpoint evidence below |
@@ -19,7 +19,7 @@ All 38 native pages were audited. Current acquisition coverage: 18 reward bundle
 | [Birdkeeper](https://app.notion.com/p/3d6ee8471dea814fb2d9ef2fc7ddc2cd?pvs=204) | Permanent Heavy-Duty Boots | Production acquisition enabled; see checkpoint evidence below |
 | [Blackbelt](https://app.notion.com/p/3d6ee8471dea816c8735e645cefb3ef3?pvs=204) | Choose Fighting TM | Production acquisition enabled; see checkpoint evidence below |
 | [Mechanic](https://app.notion.com/p/3d6ee8471dea81cb95bcf68db92e1da0?pvs=204) | No explicit acquisition grant | Complete without reward; ongoing abilities separate |
-| [Snowboarder Skier](https://app.notion.com/p/3d6ee8471dea817bb4a2cba73293179b?pvs=204) | No explicit acquisition grant | Complete without reward; ongoing abilities separate |
+| [Snowboarder Skier](https://app.notion.com/p/3d6ee8471dea817bb4a2cba73293179b?pvs=204) | Owner chooses Snowboarder or Skier | Initial stance only. No swap or triggers. [CB53](CLASS_TRACK_B.md) |
 | [Dragon Tamer](https://app.notion.com/p/3d6ee8471dea811d9dedfae8c6ed490c?pvs=204) | No explicit acquisition grant | Complete without reward; ongoing abilities separate |
 | [Fairy Tale Girl](https://app.notion.com/p/3d6ee8471dea8153bd9bc980b0d25eb6?pvs=204) | No explicit acquisition grant | Complete without reward; ongoing abilities separate |
 | [Plasma Grunt](https://app.notion.com/p/3d6ee8471dea815db228e3b97b2f1805?pvs=204) | No explicit acquisition grant | Complete without reward; ongoing abilities separate |

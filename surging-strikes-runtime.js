@@ -8,7 +8,7 @@ const series = ["Kanto", "Johto", "Hoenn", "Sinnoh", "Unova", "Kalos", "Alola", 
 function bind(game, event) {
   if (!event.id || event.payload?.tokenId !== "surging-strikes") throw new Error("Choose a Surging Strikes interaction.");
   if (game.surgingStrikesSources?.[event.id]) throw new Error("Surging Strikes already has a bound Battle source.");
-  const preview = planner.preview(game, event.payload.targetPokemonIds);
+  const preview = planner.preview(game, event.payload.targetPokemonIds,event.payload.dirtyTricks);
   if (!preview.results || preview.results.some(result => !result.ok)) {
     throw new Error(preview.reason || "Both Surging Strikes targets must be legal at declaration.");
   }
@@ -22,7 +22,13 @@ function bind(game, event) {
 }
 
 function context(game, event) {
-  const bound = game.surgingStrikesSources?.[event.id];
+  let bound = game.surgingStrikesSources?.[event.id];
+  for(const response of event.responses||[]){
+    const change=require('./class-rookie-response').confirmedReplacement(game,event,response);
+    if(!change||!bound)continue;
+    if(!bound.targetPokemonIds.includes(change.originalId)||bound.targetPokemonIds.includes(change.replacementId))throw Error('The redirected Surging Strikes slot changed.');
+    bound={...bound,targetPokemonIds:bound.targetPokemonIds.map(id=>id===change.originalId?change.replacementId:id)};
+  }
   if (event.payload?.tokenId !== "surging-strikes" || !bound
     || history.sourceId(bound.source) !== event.payload.historicalBattleSourceId
     || !equal(bound.targetPokemonIds, event.payload.targetPokemonIds)

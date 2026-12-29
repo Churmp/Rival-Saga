@@ -29,7 +29,9 @@ function replaceOne(state,roll,n,random){
 }
 function valid(state,roll,batch){
  const rule=definition(roll.sliceId);
- return batch?.tier===rule.name&&batch.options?.length>=rule.min&&batch.options.length<=3&&batch.options.length===roll.pokemonBatch.options.length&&new Set(batch.options.map(p=>p.pokemonId)).size===batch.options.length&&batch.options.every((p,i)=>{
+ const size=batch?.options?.length;
+ const validCount=roll.screechCustomization?size===1:size>=rule.min&&size<=3;
+ return batch?.tier===rule.name&&validCount&&size===roll.pokemonBatch.options.length&&new Set(batch.options.map(p=>p.pokemonId)).size===size&&batch.options.every((p,i)=>{
   if(p.pokemonId!==roll.pokemonBatch.options[i].pokemonId)return false;
   const pool=replacementPool(state,roll,i);
   return p.choices?.length===rule.abilities+rule.moves&&p.choices.filter(o=>o.kind==='ability').length===rule.abilities&&p.choices.filter(o=>o.kind==='move').length===rule.moves&&new Set(p.choices.map(o=>o.kind+':'+o.name)).size===p.choices.length&&p.choices.every(o=>(o.kind==='ability'?pool.abilities:pool.moves).some(q=>require('node:util').isDeepStrictEqual(q,o)));

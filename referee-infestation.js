@@ -10,7 +10,7 @@ function resolve(state, activity, now) {
     && row.smokescreenWheelResultPlayerId === targetPlayerId);
   const status = runtime.establish(state, { sourceEffectId: activity.id,
     sourceTokenId: activity.payload.consumedTokenId, actorPlayerId: activity.actorPlayerId,
-    targetPlayerId }, now, { allowRedirectedSelf: redirected });
+    targetPlayerId }, now, { allowRedirectedSelf: redirected, paired: activity.payload.dirtyTricks === true });
   return { resolution: { result: "resolved", statusIds: [status.id], status,
     reason: "Infestation remains on this Trainer until its Route hazard is rolled." } };
   } catch (error) {

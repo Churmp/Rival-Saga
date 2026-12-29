@@ -17,7 +17,7 @@ test('personal exclusion preserves the other rival without prematurely changing 
 });
 test('Guardian prevention is planned without mutating the input or generating a Class',()=>{
  const g=fixture();g.state.lingeringStatuses.push({id:'guardian',type:'victory-road-guardian-angel',status:'active',targetPlayerId:'b',series:'Kanto',gym:1,payload:{uses:{}}});const before=structuredClone(g);
- assert.deepEqual(reward.prepare(g,roll,[{playerId:'b'},{playerId:'c'}],'now').targets.map(t=>t.playerId),['c']);assert.deepEqual(g,before);
+ assert.deepEqual(reward.prepare(g,roll,[{playerId:'b'},{playerId:'c'}],'now',{guardianChoices:{b:['b']}}).targets.map(t=>t.playerId),['c']);assert.deepEqual(g,before);
 });
 
 test('shortfalls choose all remaining legal rivals, including none',()=>{

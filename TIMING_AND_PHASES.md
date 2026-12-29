@@ -8,7 +8,7 @@
 The gameplay controller distinguishes two timing states:
 
 - A **phase-boundary procedure** resolves scheduled work at the start or end of a phase. Ordinary Control Timing is closed while that procedure is active.
-- A **Control window** is an open game state in which no phase-boundary procedure, pending effect, response chain, Action/location operation, or other game operation is resolving. Proactive Control effects may be declared unless a rule explicitly closes Control Timing.
+- A **Control window** is an open game state in which no phase-boundary procedure, pending effect, response chain, Action/location operation, or other game operation is resolving. A declaration also requires an open window for its source.
 
 Phase-boundary procedures are not extra manual phases. Live Referee detects them, explains the current situation, presents only required choices, and continues automatically when their mandatory triggers and optional offers are complete.
 
@@ -30,7 +30,7 @@ The legal timing name is `gymStartPreparationControl`, not the broad value `gymS
 Pre-Gym decisions, including Gym Start Preparation Control, use previous-Gym placement order, first through fifth, unless an effect explicitly specifies another order. Gym 1 uses the established initial player order. Steven reaffirmed this default on October 1, 2026; it also appears in Notion 2.2, 2.3 and 2.9.
 
 1. First place receives the first opportunity.
-2. That player may declare one legal Control effect or pass.
+2. That player may declare an effect with explicit pre-Gym timing or pass.
 3. A declaration resolves its complete pending event and response chain.
 4. Control priority resumes with the next player in placement order.
 5. After the final player, priority cycles to the first player.
@@ -71,7 +71,7 @@ Approved October 1, 2026: finalize battle records and placements, then resolve e
 2. The End-of-Battle Phase procedure opens automatically.
 3. Mandatory End-of-Battle effects resolve.
 4. Optional End-of-Battle effects are offered to eligible players in the established applicable player order.
-5. After all required effects and decisions finish, ordinary Control Timing reopens.
+5. After required effects and decisions finish, continue through Victory Road. Ordinary Roots reopen when Shopping begins.
 
 This procedure is not ordinary post-Battle-Payout Control Timing and is not a separate phase the host must manually enter or pass.
 
@@ -94,10 +94,11 @@ Aliases do not create rules or legal timing.
 
 ## Control Timing
 
-- Ordinary Control Timing is open whenever no phase-boundary procedure, pending effect, response chain, Action/location operation, or other game operation is currently resolving, unless the current rules explicitly close Control Timing.
-- Control Timing is the default for an effect that does not specify another activation timing.
+- The **Ordinary Root Window** for freely declared Tokens, Class abilities and Perks opens during Actions, during Team Building before Team Lock, and during Shopping after Victory Road fully resolves. Shopping uses the outgoing Gym’s remaining allowances. Declarations affect current game state and preserve the completed Battle Team and results. [Chapter 2.9](https://app.notion.com/p/3ceee8471dea81ed9dd1e0cfa007034b)
+- An ordinary declaration also requires that no phase-boundary procedure, pending effect, response chain, Action/location operation or other game operation is resolving.
+- Effects with a specific Control window or response trigger follow their written timing.
 - Control Timing cannot be used as a response.
-- Known open contexts include Gym Start Preparation Control, open moments during Action Phase, Team Building, Shop Phase, and the post-Battle Control period after End-of-Battle procedures complete.
+- Gym Start Preparation and post-Battle decisions require timing granted by the source. Team Rocket follows a winning payout. Arena Trap requires a battle still ahead of Team Lock. Purge requires Sabotage.
 - Control Timing closes while another operation resolves.
 - It is explicitly closed during Team Lock, Sabotage, Team Preview, Rival Battle Phase, Battle Payout, and Start- or End-of-phase procedures.
 - Control legality must be determined from the current controller state, not solely from a copied list of broad phase names.

@@ -4,28 +4,27 @@
 const teams=require('./server-team-rules');
 const validation=require('./team-build-validation');
 const roster=require('./team-rule-context');
-const data=require('./pokemon-build-data');
-const identity=require('./pokemon-identity');
 function assess(state,playerId,format,{now=Date.now(),maxNodes=50000}={}){
   if(!['monotype','type-clause'].includes(format))throw Error('Unknown team constraint.');
-  const context=teams.createValidationContext(state,now),player=state.players.find(p=>p.id===playerId);
+  const context={...teams.createValidationContext(state,now),deferPartyModifiers:()=>false};
+  const player=state.players.find(p=>p.id===playerId);
   if(!player)return {status:'blocked',reason:'Trainer is missing.'};
   if(context.controlTokenEffects.pendingArenaTrapCustomizations(state,playerId,context.controlTokenEffectOptions()).length)
     return {status:'blocked',reason:'Finish pending Arena Trap customization before testing feasibility.'};
-  const size=roster.partyFormats(state,playerId).includes('late-registration')?6:roster.teamSize(state,playerId),budget=Number(player.badgePoints||0),rows=[];
+  const size=roster.partyFormats(state,playerId).includes('late-registration')?6:roster.teamSize(state,playerId),budget=require('./perk-runtime').effectiveBadgePoints(state,player),rows=[];
   if(!Number.isInteger(size)||size<1)return {status:'blocked',reason:'Team size is unresolved.'};
-  const individual={...context,formatTeamErrors:()=>[],tokenControlController:{validateDraftArenaTrapRequirements:()=>({errors:[]})},rangerPermitItemValidation:()=>[]};
+  const individual={...context,deferPartyModifiers:()=>true,formatTeamErrors:()=>[],tokenControlController:{validateDraftArenaTrapRequirements:()=>({errors:[]})},rangerPermitItemValidation:()=>[]};
   for(const pokemon of context.battleRosterForPlayer(playerId)){
     const options=[];
     for(const form of context.battleFormOptionsForPokemon(pokemon).filter(f=>f.isLegal)){
       const slot={pokemonRecordId:pokemon.id,selectedBattleSpecies:form.species,moves:[]};
       slot.assignedBadgePoints=context.teambuilderRequiredBadgePointsForSlot(slot);
-      const species=data.pokemon[identity.normalizePokemonApiName(form.species)]||data.pokemon[identity.teambuilderDataKey(form.species)];
-      if(!species?.types?.length)return {status:'blocked',reason:'A candidate Type catalogue is unavailable.'};
+      const types=context.speciesTypes(form.species);
+      if(!types.length)return {status:'blocked',reason:'A candidate Type catalogue is unavailable.'};
       if(slot.assignedBadgePoints>budget||!validation.validate({slots:[slot],gym:state.gym},playerId,individual).valid)continue;
       // Species with identical Types and Badge cost are interchangeable for this
       // search only when final validation agrees; keep each actual form.
-      options.push({slot,types:species.types,cost:slot.assignedBadgePoints});
+      options.push({slot,types,cost:slot.assignedBadgePoints});
     }
     if(options.length)rows.push({id:pokemon.id,options:options.sort((a,b)=>a.cost-b.cost)});
   }

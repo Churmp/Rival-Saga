@@ -104,6 +104,16 @@ test("every obtainable tier entry has an acquisition root and a stable evolution
   }
 });
 
+test("female Pokédex forms keep their own identity in the evolution catalog", () => {
+  const catalog = require("../reroll-evolution-catalog.js").createCatalog();
+  for (const [female, base, root] of [["Oinkologne-Female", "Oinkologne", "Lechonk"],
+    ["Indeedee-Female", "Indeedee", "Indeedee-Female"]]) {
+    const entry = catalog.teambuilderSpeciesByName(female);
+    assert.notEqual(entry.speciesId, catalog.teambuilderSpeciesByName(base).speciesId);
+    assert.equal(catalog.teambuilderEvolutionRoot(entry).name, root);
+  }
+});
+
 test("every LC Elite replacement group resolves, including regional forms, without mutating the source", () => {
   const game = fixture(), pokemon = game.state.pokemonRecords[0], before = structuredClone(game);
   const preview = plan(game, pokemon, {preview:true});

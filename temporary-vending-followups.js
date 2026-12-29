@@ -35,6 +35,11 @@ function execute(game,userId,c,now) {
     const id=randomUUID(),type='undoVendingFollowup';
     (s.log ||= []).unshift({id,playerId:c.playerId,player:s.players.find(p=>p.id===c.playerId)?.name || 'Trainer',category:'action',type:'vending-shared-reward',summary,timestamp:now,series:s.series,gym:s.gym,phase:'action',undoable:true,undoData:{actionType:type,playerId:c.playerId}});
     (next.undoFoundation ||= {decisions:[],requests:[],receipts:[]}).decisions.push({id,type,playerId:c.playerId,series:s.series,gym:s.gym,phaseState:structuredClone(s.phaseState),status:'available',before,after:snapshot(s)});
+    if(!c.decline&&followup.type==='cosigned'){
+      const grant={playerId:c.playerId,pokemonId:pokemon.id,effectName:'Co-Signed Certification',applicationId:followup.sourceSessionId};
+      const tax=require('./perk-tax-collector').collect(next,[grant],now);
+      if(tax)next.undoFoundation.decisions.at(-1).taxCollector=tax;
+    }
     const outcome={summary};(next.temporaryOfferReceipts ||= []).push({id:c.requestId,userId,fingerprint,outcome});next.version++;next.updatedAt=now;
     return {ok:true,game:next,outcome};
   }catch(error){return fail(409,error.message);}

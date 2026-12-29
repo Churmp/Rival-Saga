@@ -15,6 +15,9 @@ function fixture(){
 function run(game,command,extra={},random=()=>.1){return commands.execute(game,'actor',{command,playerId:'a',grantId:'grant',requestId:command+game.version,expectedVersion:game.version,...extra},now,{random});}
 for(const [index,offer] of offers.entries())test('Vending full command: '+offer.name,()=>{
   const initial=fixture(),rolls=[(index+.1)/12,0,0];
+  const tax=require('../perk-tax-collector');
+  initial.state.players[1].perks=['Tax Collector'];tax.open(initial.state);
+  tax.current(initial.state).marks.push({id:'mark',playerId:'b',targetId:'a',status:'active'});
   let result=run(initial,'start',{},()=>rolls.shift());assert.equal(result.ok,true,result.error);
   let game=JSON.parse(JSON.stringify(result.game)),session=game.state.actionServiceSessions[0];
   assert.ok(session.offers.includes(offer.id));assert.equal(new Set(session.offers).size,3);
@@ -30,6 +33,8 @@ for(const [index,offer] of offers.entries())test('Vending full command: '+offer.
     result=run(game,'resolve',{...selection,moveNames:bonus.choices.slice(0,bonus.count)});assert.equal(result.ok,true,result.error);game=result.game;
   }
   assert.equal(game.state.actionServiceSessions[0].status,'completed');
+  const taxable=['talent','redline','cosigned','accelerant'].includes(offer.id);
+  assert.deepEqual(tax.current(game.state).charges.map(c=>c.effectName),taxable?[offer.name]:[]);
   assert.equal(game.state.actionServiceSessions[0].offerId,offer.id);
   assert.equal(game.state.temporaryActionGrants[0].completedVisits.length,1);
   assert.equal(game.state.temporaryActionGrants[0].status,'active','no Machine closure roll');
@@ -50,6 +55,7 @@ for(const [index,offer] of offers.entries())test('Vending full command: '+offer.
   }
   assert.equal(timing.actionUsed(timing.actionGymState(game.state),'a',game.state),0);
   assert.deepEqual(game.state.players,initial.state.players);
+  assert.deepEqual(tax.current(game.state).charges,[]);
   assert.deepEqual(game.state.pokemonRecords,initial.state.pokemonRecords);
   timing.actionGymState(game.state).destinationCommit=structuredClone(timing.actionGymState(initial.state).destinationCommit);
   result=run(game,'start',{},()=>{throw Error('Offers must not reroll');});assert.equal(result.ok,true,result.error);

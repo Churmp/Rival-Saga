@@ -58,15 +58,34 @@ test('concurrent HTTP retry persists growth and evaluation once; forged RNG, pre
   assert.deepEqual(first.map(r => r.status), [200,200]); assert.equal(first.filter(r => r.body.duplicate).length,1);
   const begun = read('persist'); assert.equal(begun.gymEventEngine.evaluations.length,1);
   const done = await command('persist','evaluate',2, { random: 0.99999, pressures: {}, rules: { prevented: true }, eligibility: { 'ban-list': { status:'ineligible', reason:'forged' } } });
-  assert.equal(done.status,200,JSON.stringify(done.body)); assert.equal(done.body.procedures.length,15);
+  assert.equal(done.status,200,JSON.stringify(done.body)); assert.equal(done.body.procedures.length,13);
+  assert.ok(done.body.procedures.every(row => !['final-cut','roster-roulette'].includes(row.eventId)));
   assert.ok(done.body.procedures.every(p => p.status === 'scheduled')); assert.equal(done.body.state,undefined);
   assert.equal((await command('persist','evaluate',2)).body.duplicate,true);
   assert.equal((await command('persist','evaluate',3,{requestId:'new-evaluation'})).status,409);
   const saved = read('persist'); assert.equal(saved.version,3); assert.deepEqual(saved.state,original.state);
   const fresh = await request('/api/games/persist',undefined,'host','GET');
   assert.equal(fresh.status,200); assert.equal(JSON.stringify(fresh.body).includes('beforeEvaluation'),false);
-  const hostView = await request('/api/games/persist/event-engine',undefined,'host','GET'); assert.equal(hostView.body.procedures.length,15);
+  const hostView = await request('/api/games/persist/event-engine',undefined,'host','GET'); assert.deepEqual(hostView.body.procedures,done.body.procedures);
   assert.equal((await request('/api/games/persist/event-engine',undefined,'guest','GET')).status,403);
+});
+test('reloaded Event summaries expose timing and completion while keeping Purge battle records private', async () => {
+  seed('summary');
+  assert.equal((await command('summary','begin',1)).status,200);
+  assert.equal((await command('summary','evaluate',2)).status,200);
+  const game = read('summary');
+  const purge = game.gymEventEngine.procedures.find(row => row.eventId === 'the-purge');
+  Object.assign(purge, { status: 'completed', completedAt: 'after-payment',
+    completedBattleSource: { pokemonIds: ['private-roster-instance'] } });
+  store.write(path.join(root, 'games', 'summary.json'), game);
+  const response = await request('/api/games/summary/event-engine', undefined, 'host', 'GET');
+  assert.equal(response.status, 200);
+  const summary = response.body.procedures.find(row => row.id === purge.id);
+  assert.equal(summary.timing, purge.timing);
+  assert.equal(summary.completedAt, purge.completedAt);
+  assert.equal(summary.status, 'completed');
+  assert.equal(Object.hasOwn(summary, 'completedBattleSource'), false);
+  assert.deepEqual(read('summary').gymEventEngine.procedures.find(row => row.id === purge.id), purge);
 });
 test('snapshot forgery and pending phase escape fail; Series changes preserve Pressure and families', async () => {
   seed('series',9); assert.equal((await command('series','begin',1,{gymKey:'Kanto:G9'})).status,200);

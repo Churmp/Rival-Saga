@@ -33,7 +33,7 @@ const rivalSagaBuildData = Object.freeze({
     "pokeapiEnrichedAt": "2026-08-27T20:22:02.529Z",
     "pokeapiPokemonCount": 1229,
     "pokeapiMoveCount": 826,
-    "abilityCount": 306,
+    "abilityCount": 309,
     "speciesCount": 1025,
     "missingPokemon": [],
     "missingMoves": [],
@@ -791,7 +791,6 @@ const rivalSagaBuildData = Object.freeze({
       "Hold Hands",
       "Quash",
       "Rage Powder",
-      "Splash",
       "Spotlight",
       "Wide Guard"
     ],
@@ -35703,7 +35702,8 @@ const rivalSagaBuildData = Object.freeze({
         "Play Rough",
         "Charm",
         "Slam",
-        "Bounce"
+        "Bounce",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -35795,6 +35795,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 15,
           "name": "Bounce",
           "moveId": 340
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -36519,7 +36524,8 @@ const rivalSagaBuildData = Object.freeze({
         "Water Gun",
         "Water Sport",
         "Bubble Beam",
-        "Bounce"
+        "Bounce",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -36561,6 +36567,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 23,
           "name": "Bounce",
           "moveId": 340
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -62502,7 +62513,8 @@ const rivalSagaBuildData = Object.freeze({
         "Magical Leaf",
         "Teeter Dance",
         "Flail",
-        "Aromatherapy"
+        "Aromatherapy",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -62544,6 +62556,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 36,
           "name": "Aromatherapy",
           "moveId": 312
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -70729,7 +70746,8 @@ const rivalSagaBuildData = Object.freeze({
         "Baby-Doll Eyes",
         "Double Kick",
         "Headbutt",
-        "Flatter"
+        "Flatter",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -70821,6 +70839,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 44,
           "name": "Flatter",
           "moveId": 260
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -101721,7 +101744,8 @@ const rivalSagaBuildData = Object.freeze({
         "Muddy Water",
         "Hone Claws",
         "Aura Sphere",
-        "Bounce"
+        "Bounce",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -101798,6 +101822,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 45,
           "name": "Bounce",
           "moveId": 340
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -102196,7 +102225,8 @@ const rivalSagaBuildData = Object.freeze({
         "Aqua Jet",
         "Muddy Water",
         "Hone Claws",
-        "Bounce"
+        "Bounce",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -102288,6 +102318,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 49,
           "name": "Bounce",
           "moveId": 340
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -103413,7 +103448,8 @@ const rivalSagaBuildData = Object.freeze({
         "Magical Leaf",
         "Bestow",
         "Lucky Chant",
-        "Wake-Up Slap"
+        "Wake-Up Slap",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -103577,6 +103613,11 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceGeneration": 7,
           "inheritedFrom": "clefairy"
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -104583,7 +104624,8 @@ const rivalSagaBuildData = Object.freeze({
         "Magical Leaf",
         "Bestow",
         "Lucky Chant",
-        "Wake-Up Slap"
+        "Wake-Up Slap",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -104747,6 +104789,11 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceGeneration": 7,
           "inheritedFrom": "clefairy"
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -105747,7 +105794,8 @@ const rivalSagaBuildData = Object.freeze({
         "Charm",
         "Copycat",
         "Life Dew",
-        "Magical Leaf"
+        "Magical Leaf",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -105882,6 +105930,11 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceGeneration": 7,
           "inheritedFrom": "cleffa"
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -106834,7 +106887,8 @@ const rivalSagaBuildData = Object.freeze({
         "Sweet Kiss",
         "Magical Leaf",
         "Copycat",
-        "Disarming Voice"
+        "Disarming Voice",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -106876,6 +106930,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 12,
           "name": "Disarming Voice",
           "moveId": 574
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -116093,7 +116152,8 @@ const rivalSagaBuildData = Object.freeze({
       "canonicalVersionGroup": "scarlet-violet",
       "levelUpMoves": [
         "Cosmic Power",
-        "Teleport"
+        "Teleport",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -116105,6 +116165,14 @@ const rivalSagaBuildData = Object.freeze({
           "level": 1,
           "name": "Teleport",
           "moveId": 100
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150,
+          "source": "pokemon-showdown",
+          "sourceGeneration": 9,
+          "inheritedFrom": "cosmog"
         }
       ],
       "abilities": [
@@ -116141,13 +116209,19 @@ const rivalSagaBuildData = Object.freeze({
       "familyChainId": 413,
       "canonicalVersionGroup": "scarlet-violet",
       "levelUpMoves": [
-        "Teleport"
+        "Teleport",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
           "level": 23,
           "name": "Teleport",
           "moveId": 100
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -137234,7 +137308,8 @@ const rivalSagaBuildData = Object.freeze({
         "Snowscape",
         "Trailblaze",
         "Chilling Water",
-        "Happy Hour"
+        "Happy Hour",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -137821,6 +137896,12 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceCode": "6S1",
           "inheritedFrom": "delibird"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "scarlet-violet",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -196761,7 +196842,8 @@ const rivalSagaBuildData = Object.freeze({
       "canonicalVersionGroup": "scarlet-violet",
       "levelUpMoves": [
         "Tackle",
-        "Flail"
+        "Flail",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -196773,6 +196855,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 30,
           "name": "Flail",
           "moveId": 175
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -201746,7 +201833,8 @@ const rivalSagaBuildData = Object.freeze({
         "Flip Turn",
         "Tera Blast",
         "Chilling Water",
-        "Alluring Voice"
+        "Alluring Voice",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -202060,6 +202148,12 @@ const rivalSagaBuildData = Object.freeze({
           "moveId": 914,
           "versionGroup": "scarlet-violet",
           "learnMethod": "machine"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "brilliant-diamond-shining-pearl",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -246167,7 +246261,7 @@ const rivalSagaBuildData = Object.freeze({
           "moveId": 341
         }
       ],
-      "abilities": [],
+      "abilities": ["Tough Claws"],
       "hiddenAbilities": [],
       "pokeapiKey": "golisopod-mega",
       "pokeapiPokemonId": 10316,
@@ -246184,7 +246278,7 @@ const rivalSagaBuildData = Object.freeze({
         "spd": 120,
         "spe": 40
       },
-      "abilityKeys": [],
+      "abilityKeys": ["tough-claws"],
       "height": 23,
       "weight": 1480,
       "sprite": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/10316.png",
@@ -267925,7 +268019,8 @@ const rivalSagaBuildData = Object.freeze({
         "Teeter Dance",
         "Belch",
         "Confusion",
-        "Growl"
+        "Growl",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -268017,6 +268112,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 10,
           "name": "Growl",
           "moveId": 45
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -271177,7 +271277,8 @@ const rivalSagaBuildData = Object.freeze({
         "Waterfall",
         "Flail",
         "Whirlpool",
-        "Brine"
+        "Brine",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -271274,6 +271375,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 12,
           "name": "Brine",
           "moveId": 362
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -271901,7 +272007,8 @@ const rivalSagaBuildData = Object.freeze({
         "Waterfall",
         "Flail",
         "Whirlpool",
-        "Brine"
+        "Brine",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -271998,6 +272105,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 12,
           "name": "Brine",
           "moveId": 362
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -290509,7 +290621,8 @@ const rivalSagaBuildData = Object.freeze({
         "Memento",
         "Acrobatics",
         "Fairy Wind",
-        "Absorb"
+        "Absorb",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -290601,6 +290714,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 1,
           "name": "Absorb",
           "moveId": 71
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -291262,7 +291380,8 @@ const rivalSagaBuildData = Object.freeze({
         "Scale Shot",
         "Flip Turn",
         "Tera Blast",
-        "Chilling Water"
+        "Chilling Water",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -291588,6 +291707,12 @@ const rivalSagaBuildData = Object.freeze({
           "moveId": 886,
           "versionGroup": "scarlet-violet",
           "learnMethod": "machine"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "scarlet-violet",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -311297,7 +311422,8 @@ const rivalSagaBuildData = Object.freeze({
         "Memento",
         "Acrobatics",
         "Fairy Wind",
-        "Absorb"
+        "Absorb",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -311389,6 +311515,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 1,
           "name": "Absorb",
           "moveId": 71
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -320818,7 +320949,8 @@ const rivalSagaBuildData = Object.freeze({
         "Skull Bash",
         "Dragon Rage",
         "Octazooka",
-        "Razor Wind"
+        "Razor Wind",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -321210,6 +321342,12 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceCode": "7E",
           "inheritedFrom": "horsea"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "scarlet-violet",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -352873,7 +353011,8 @@ const rivalSagaBuildData = Object.freeze({
         "Double Kick",
         "Headbutt",
         "Flatter",
-        "Frustration"
+        "Frustration",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -352993,6 +353132,11 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceGeneration": 7,
           "inheritedFrom": "buneary"
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -353660,7 +353804,8 @@ const rivalSagaBuildData = Object.freeze({
         "Double Kick",
         "Headbutt",
         "Flatter",
-        "Frustration"
+        "Frustration",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -353780,6 +353925,11 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceGeneration": 7,
           "inheritedFrom": "buneary"
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -359972,7 +360122,8 @@ const rivalSagaBuildData = Object.freeze({
         "Aurora Beam",
         "Nature Power",
         "Sweet Kiss",
-        "Tickle"
+        "Tickle",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -360322,6 +360473,15 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceCode": "9E",
           "inheritedFrom": "finneon"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "showdown-gen-7",
+          "learnMethod": "egg",
+          "source": "pokemon-showdown",
+          "sourceCode": "7E",
+          "inheritedFrom": "finneon"
         }
       ]
     },
@@ -360347,7 +360507,8 @@ const rivalSagaBuildData = Object.freeze({
         "Dream Eater",
         "Phantom Force",
         "Hyper Beam",
-        "Psychic"
+        "Psychic",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -360434,6 +360595,14 @@ const rivalSagaBuildData = Object.freeze({
           "level": 49,
           "name": "Psychic",
           "moveId": 94
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150,
+          "source": "pokemon-showdown",
+          "sourceGeneration": 9,
+          "inheritedFrom": "cosmog"
         }
       ],
       "abilities": [
@@ -362319,7 +362488,8 @@ const rivalSagaBuildData = Object.freeze({
         "Scale Shot",
         "Flip Turn",
         "Tera Blast",
-        "Snowscape"
+        "Snowscape",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -362579,6 +362749,12 @@ const rivalSagaBuildData = Object.freeze({
           "moveId": 883,
           "versionGroup": "scarlet-violet",
           "learnMethod": "machine"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "scarlet-violet",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -370782,7 +370958,8 @@ const rivalSagaBuildData = Object.freeze({
       "canonicalVersionGroup": "scarlet-violet",
       "levelUpMoves": [
         "Tackle",
-        "Flail"
+        "Flail",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -370794,6 +370971,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 30,
           "name": "Flail",
           "moveId": 175
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -380225,7 +380407,8 @@ const rivalSagaBuildData = Object.freeze({
         "Confide",
         "Liquidation",
         "Body Press",
-        "Dual Wingbeat"
+        "Dual Wingbeat",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -380611,6 +380794,12 @@ const rivalSagaBuildData = Object.freeze({
           "moveId": 814,
           "versionGroup": "sword-shield",
           "learnMethod": "tutor"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "brilliant-diamond-shining-pearl",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -380789,7 +380978,8 @@ const rivalSagaBuildData = Object.freeze({
         "Scald",
         "Acrobatics",
         "Bulldoze",
-        "Confide"
+        "Confide",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -381061,6 +381251,12 @@ const rivalSagaBuildData = Object.freeze({
           "moveId": 590,
           "versionGroup": "ultra-sun-ultra-moon",
           "learnMethod": "machine"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "brilliant-diamond-shining-pearl",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -382543,7 +382739,8 @@ const rivalSagaBuildData = Object.freeze({
         "Play Rough",
         "Charm",
         "Slam",
-        "Bounce"
+        "Bounce",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -382635,6 +382832,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 15,
           "name": "Bounce",
           "moveId": 340
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -410836,7 +411038,8 @@ const rivalSagaBuildData = Object.freeze({
         "Flail",
         "Tackle",
         "Life Dew",
-        "Surf"
+        "Surf",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -410943,6 +411146,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 40,
           "name": "Surf",
           "moveId": 57
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -412816,7 +413024,8 @@ const rivalSagaBuildData = Object.freeze({
         "Shadow Claw",
         "Hone Claws",
         "Play Rough",
-        "Pain Split"
+        "Pain Split",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -412893,6 +413102,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 50,
           "name": "Pain Split",
           "moveId": 220
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -481984,7 +482198,8 @@ const rivalSagaBuildData = Object.freeze({
         "Ice Ball",
         "Mind Reader",
         "Refresh",
-        "Sweet Kiss"
+        "Sweet Kiss",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -482514,6 +482729,12 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceCode": "3S0",
           "inheritedFrom": "poliwag"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "scarlet-violet",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -482716,7 +482937,8 @@ const rivalSagaBuildData = Object.freeze({
         "Liquidation",
         "Tera Blast",
         "Chilling Water",
-        "Sweet Kiss"
+        "Sweet Kiss",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -483069,6 +483291,12 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceCode": "3S0",
           "inheritedFrom": "poliwag"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "scarlet-violet",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -483288,7 +483516,8 @@ const rivalSagaBuildData = Object.freeze({
         "Ice Ball",
         "Mind Reader",
         "Refresh",
-        "Sweet Kiss"
+        "Sweet Kiss",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -483752,6 +483981,12 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceCode": "3S0",
           "inheritedFrom": "poliwag"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "scarlet-violet",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -484025,7 +484260,8 @@ const rivalSagaBuildData = Object.freeze({
         "Upper Hand",
         "Ice Ball",
         "Refresh",
-        "Sweet Kiss"
+        "Sweet Kiss",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -484624,6 +484860,12 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceCode": "3S0",
           "inheritedFrom": "poliwag"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "scarlet-violet",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -555362,7 +555604,8 @@ const rivalSagaBuildData = Object.freeze({
         "Chilling Water",
         "Dragon Rage",
         "Octazooka",
-        "Razor Wind"
+        "Razor Wind",
+        "Splash"
       ],
       "tmMoveDetails": [
         {
@@ -555721,6 +555964,12 @@ const rivalSagaBuildData = Object.freeze({
           "source": "pokemon-showdown",
           "sourceCode": "7E",
           "inheritedFrom": "horsea"
+        },
+        {
+          "name": "Splash",
+          "moveId": 150,
+          "versionGroup": "scarlet-violet",
+          "learnMethod": "egg"
         }
       ]
     },
@@ -578507,7 +578756,8 @@ const rivalSagaBuildData = Object.freeze({
         "Memento",
         "Acrobatics",
         "Fairy Wind",
-        "Absorb"
+        "Absorb",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -578599,6 +578849,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 1,
           "name": "Absorb",
           "moveId": 71
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -598798,7 +599053,8 @@ const rivalSagaBuildData = Object.freeze({
         "Noble Roar",
         "Flare Blitz",
         "Giga Impact",
-        "Wild Charge"
+        "Wild Charge",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -598885,6 +599141,14 @@ const rivalSagaBuildData = Object.freeze({
           "level": 56,
           "name": "Wild Charge",
           "moveId": 528
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150,
+          "source": "pokemon-showdown",
+          "sourceGeneration": 9,
+          "inheritedFrom": "cosmog"
         }
       ],
       "abilities": [
@@ -604533,7 +604797,8 @@ const rivalSagaBuildData = Object.freeze({
         "Power Gem",
         "Psyshock",
         "Confusion",
-        "Growl"
+        "Growl",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -604615,6 +604880,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 10,
           "name": "Growl",
           "moveId": 45
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -613793,7 +614063,8 @@ const rivalSagaBuildData = Object.freeze({
         "Captivate",
         "Aromatherapy",
         "Leaf Storm",
-        "Flail"
+        "Flail",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -613855,6 +614126,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 1,
           "name": "Flail",
           "moveId": 175
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -632542,7 +632818,8 @@ const rivalSagaBuildData = Object.freeze({
         "Muddy Water",
         "Nasty Plot",
         "Mirror Coat",
-        "Dragon Pulse"
+        "Dragon Pulse",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -632594,6 +632871,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 52,
           "name": "Dragon Pulse",
           "moveId": 406
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -632814,7 +633096,8 @@ const rivalSagaBuildData = Object.freeze({
         "Muddy Water",
         "Nasty Plot",
         "Mirror Coat",
-        "Dragon Pulse"
+        "Dragon Pulse",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -632866,6 +633149,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 52,
           "name": "Dragon Pulse",
           "moveId": 406
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [],
@@ -659209,7 +659497,8 @@ const rivalSagaBuildData = Object.freeze({
         "Punishment",
         "Power Whip",
         "Flail",
-        "Play Nice"
+        "Play Nice",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -659296,6 +659585,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 1,
           "name": "Play Nice",
           "moveId": 589
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -689867,7 +690161,8 @@ const rivalSagaBuildData = Object.freeze({
         "Dive",
         "Bounce",
         "Heavy Slam",
-        "Body Slam"
+        "Body Slam",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -689949,6 +690244,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 36,
           "name": "Body Slam",
           "moveId": 34
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -690359,7 +690659,8 @@ const rivalSagaBuildData = Object.freeze({
         "Heavy Slam",
         "Soak",
         "Noble Roar",
-        "Body Slam"
+        "Body Slam",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -690451,6 +690752,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 36,
           "name": "Body Slam",
           "moveId": 34
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -701841,7 +702147,8 @@ const rivalSagaBuildData = Object.freeze({
         "Destiny Bond",
         "Charm",
         "Encore",
-        "Amnesia"
+        "Amnesia",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -701878,6 +702185,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 1,
           "name": "Amnesia",
           "moveId": 133
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -705681,7 +705993,8 @@ const rivalSagaBuildData = Object.freeze({
         "Safeguard",
         "Destiny Bond",
         "Counter",
-        "Amnesia"
+        "Amnesia",
+        "Splash"
       ],
       "levelUpMoveDetails": [
         {
@@ -705718,6 +706031,11 @@ const rivalSagaBuildData = Object.freeze({
           "level": 1,
           "name": "Amnesia",
           "moveId": 133
+        },
+        {
+          "level": 1,
+          "name": "Splash",
+          "moveId": 150
         }
       ],
       "abilities": [
@@ -749661,6 +749979,33 @@ const rivalSagaBuildData = Object.freeze({
     "Quirky"
   ],
   "abilities": {
+    "primordial-sea": {
+      "name": "Primordial Sea",
+      "abilityId": 189,
+      "pokeapiKey": "primordial-sea",
+      "generation": "Generation Vi",
+      "effect": "When this Pokémon enters battle or gains this ability, the weather becomes heavy rain.  Heavy rain has all the properties of Rain Dance and also causes damaging Fire moves to fail.\n\nHeavy rain ends when this Pokémon leaves battle or loses this ability, or when this ability is nullified.  The weather cannot otherwise be changed except by the effects of Delta Stream and Desolate Land.\n\nAir Lock and Cloud Nine will prevent the effects of heavy rain, including allowing Fire moves to work, but will not allow the weather to be changed.",
+      "shortDesc": "Creates heavy rain, which has all the properties of Rain Dance, cannot be replaced, and causes damaging Fire moves to fail.",
+      "description": "Creates heavy rain, which has all the properties of Rain Dance, cannot be replaced, and causes damaging Fire moves to fail."
+    },
+    "desolate-land": {
+      "name": "Desolate Land",
+      "abilityId": 190,
+      "pokeapiKey": "desolate-land",
+      "generation": "Generation Vi",
+      "effect": "When this Pokémon enters battle or gains this ability, the weather becomes extremely harsh sunlight.  Extremely harsh sunlight has all the properties of Sunny Day and also causes damaging Water moves to fail.\n\nExtremely harsh sunlight ends when this Pokémon leaves battle or loses this ability, or when this ability is nullified.  The weather cannot otherwise be changed except by the effects of Delta Stream and Primordial Sea.\n\nAir Lock and Cloud Nine will prevent the effects of extremely harsh sunlight, including allowing Water moves to work, but will not allow the weather to be changed.",
+      "shortDesc": "Creates extremely harsh sunlight, which has all the properties of Sunny Day, cannot be replaced, and causes damaging Water moves to fail.",
+      "description": "Creates extremely harsh sunlight, which has all the properties of Sunny Day, cannot be replaced, and causes damaging Water moves to fail."
+    },
+    "neuroforce": {
+      "name": "Neuroforce",
+      "abilityId": 233,
+      "pokeapiKey": "neuroforce",
+      "generation": "Generation Vii",
+      "effect": "Increases super-effective damage dealt to 1.25×.",
+      "shortDesc": "Increases super-effective damage dealt to 1.25×.",
+      "description": "Increases super-effective damage dealt to 1.25×."
+    },
     "adaptability": {
       "name": "Adaptability",
       "abilityId": 91,

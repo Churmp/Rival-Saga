@@ -61,4 +61,6 @@ Acceptance: targeted render counts and network assertions; refresh/reconnect res
 
 ## P4 — Measured acceptance
 
+On 2026-12-15, three signed-in Opera visits to Splash over Tailscale measured the Pokédex route and the first Live Ref opening. The two startup Pokédex renders took 2.56–2.60 s combined with all 1,199 cards mounted. Rendering an initial 42 cards, appending on scroll and building detailed references on demand reduced those renders to 214–224 ms combined. Using the same two-animation-frame readiness check before and after, median room opening fell from 3,998 to 695 ms and first Live Ref opening from 496 to 33 ms. A separate Chromium check reached all 1,199 unique cards, searched beyond the first batch and verified detail-dialog focus restoration.
+
 Run the representative large-save latency scenarios and affected reliability suites. Record all budgets, failures and remaining slow paths. Resume feature migration only when routine interactions meet the agreed responsiveness requirement; implementation completion alone is insufficient.

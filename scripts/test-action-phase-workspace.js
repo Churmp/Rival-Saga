@@ -37,14 +37,14 @@ function functionBody(name) {
   throw new Error(`${name} body was not closed`);
 }
 
-function cssRule(selector) {
-  const start = presentationCss.indexOf(selector);
+function cssRule(selector, source = presentationCss) {
+  const start = source.indexOf(selector);
   assert.notEqual(start, -1, `${selector} should exist`);
-  const bodyStart = presentationCss.indexOf("{", start);
-  const bodyEnd = presentationCss.indexOf("}", bodyStart);
+  const bodyStart = source.indexOf("{", start);
+  const bodyEnd = source.indexOf("}", bodyStart);
   assert.notEqual(bodyStart, -1, `${selector} should have a body`);
   assert.notEqual(bodyEnd, -1, `${selector} body should close`);
-  return presentationCss.slice(bodyStart + 1, bodyEnd);
+  return source.slice(bodyStart + 1, bodyEnd);
 }
 
 function exactCssRule(selector) {
@@ -118,10 +118,10 @@ test("V2 Action Workspace mounts a persistent destination shell", () => {
   assert.match(navigatorBody, /class="topline"/);
   assert.match(navigatorBody, /class="v2-action-destination-grid grid"/);
   assert.match(navigatorBody, /class="v2-action-destination-card slot s\$\{slotNumber\}/);
-  assert.match(navigatorBody, /class="num"/);
+  assert.match(navigatorBody, /data-v2-action-destination-slot=/);
   assert.match(navigatorBody, /class="mark"/);
   assert.match(navigatorBody, /class="name"/);
-  assert.match(navigatorBody, /class="tiny"/);
+  assert.match(navigatorBody, /aria-current=/);
   assert.match(navigatorBody, /data-v2-action-destination-select/);
   assert.match(navigatorBody, /data-v2-action-destination-navigator/);
   assert.doesNotMatch(navigatorBody, /class="[^"]*v2-action-destination-(navigator|slot|button|header|symbol|number|copy)/);
@@ -152,7 +152,7 @@ test("V2 Action Workspace mounts a persistent destination shell", () => {
   assert.doesNotMatch(appJs, /const V2_ACTION_PREVIEW_STANDARD_SLOTS/);
   assert.doesNotMatch(appJs, /id: "move"|id: "search"|id: "engage"|id: "rest"|id: "interact"|id: "scout"|id: "explore"/);
   assert.match(renderBody, /actionPhaseBalance\.hidden = true/);
-  assert.match(renderBody, /`\$\{remaining\}\/\$\{ledger\.available\} Actions`/);
+  assert.match(renderBody, /actionStatus:\s*\{\s*playerName: player\.name,\s*used,\s*available: allowance/);
   assert.doesNotMatch(renderBody, /renderActionWorkspaceRootMenu/);
   assert.doesNotMatch(appJs, /data-action-workspace-action/);
   assert.doesNotMatch(renderBody, /Legacy-backed Action/);
@@ -165,7 +165,7 @@ test("V2 Action Workspace mounts a persistent destination shell", () => {
   });
   assert.doesNotMatch(functionBody("renderV2RouteLanding"), /v2-route-landing-art|v2-route-scenery|v2-route-map-marker|v2-route-signpost/);
   assert.doesNotMatch(functionBody("renderV2BattleTentPreview"), /v2-battle-tent-ops|v2-battle-tent-op|v2-battle-tent-facility|operations\.map/);
-  assert.doesNotMatch(cssSource, /\.v2-action-location-landing::before\s*\{[\s\S]*repeating-linear-gradient/);
+  assert.doesNotMatch(cssSource, /\.v2-action-location-landing::before\s*\{[^}]*repeating-linear-gradient/);
 });
 
 test("Route Encounter nested flow separates route selection from commit", () => {
@@ -200,7 +200,7 @@ test("Route Encounter nested flow separates route selection from commit", () => 
   assert.doesNotMatch(appJs, /data-v2-route-select[\s\S]{0,240}takeV2RouteAction/);
   assert.match(appJs, /function enterV2RouteBrowser/);
   assert.match(appJs, /workspace\.screen = "route-list";[\s\S]{0,220}workspace\.selectedRouteNumber = Number\(routeButton\.dataset\.v2RouteSelect/);
-  assert.match(takeBody, /v2CommitRouteAction\(player\.id, routeNumber\)/);
+  assert.match(takeBody, /v2CommitRouteAction\(player\.id, routeNumber, passId, useEncounterPro\)/);
   assert.match(takeBody, /v2DrawRouteActionEncounter\(committed\.action\.actionId,\s*\{\s*actingPlayerId:\s*player\.id\s*\}\)/);
   assert.match(takeBody, /workspace\.screen = "result"/);
 });
@@ -228,10 +228,10 @@ test("public discovery helpers are used without rendering hidden route populatio
 });
 
 test("Action Workspace CSS supports V1 cards and V2 spatial Route Encounter screens", () => {
-  const shellScreenRule = cssRule(".v2-action-phase-screen");
-  const actionNavRule = cssRule(".action-nav");
-  const actionGridRule = cssRule(".action-nav .grid");
-  const actionSlotRule = cssRule(".action-nav .slot");
+  const shellScreenRule = cssRule(".v2-action-phase-screen", actionPhaseShellCss);
+  const actionNavRule = cssRule(".action-nav", actionDestinationBarCss);
+  const actionGridRule = cssRule(".action-nav .grid", actionDestinationBarCss);
+  const actionSlotRule = cssRule(".action-nav .slot", actionDestinationBarCss);
   assert.match(cssSource, /\.action-compact-hud\s*\{/);
   assert.match(cssSource, /\.action-inline-status\s*\{/);
   assert.match(cssSource, /\.action-turn-rail\.hidden\s*\{/);
@@ -251,7 +251,8 @@ test("Action Workspace CSS supports V1 cards and V2 spatial Route Encounter scre
   assert.match(cssSource, /\.action-nav \.s9\s*\{[\s\S]*grid-row:\s*2[\s\S]*grid-column:\s*9 \/ span 2/);
   assert.match(cssSource, /\.action-nav\[data-v2-action-destination-bonus-granted="false"\] \.s9\s*\{[\s\S]*visibility:\s*hidden/);
   assert.match(actionSlotRule, /height:\s*34px/);
-  assert.match(actionSlotRule, /clip-path:\s*polygon\(6% 0, 100% 0, 94% 100%, 0 100%\)/);
+  assert.match(actionSlotRule, /border-radius:\s*999px/);
+  assert.match(actionSlotRule, /clip-path:\s*none/);
   assert.doesNotMatch(presentationCss, /\.v2-action-destination-(navigator|header|slot|button|symbol|number|copy)\b/);
   assert.doesNotMatch(functionBody("renderV2ActionDestinationNavigator"), /destination\.kicker \|\| "Action Location"/);
   assert.match(actionPhaseShellCss, /\.v2-action-destination-stage\s*\{[\s\S]*flex:\s*1 1 auto/);

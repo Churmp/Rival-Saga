@@ -134,6 +134,8 @@ Stop at acceptance before V4-roster.7 Waiver Claim. Remaining sources and combin
 
 ## V4-roster.7 — Waiver Claim accepted
 
+**December 1 timing correction accepted:** Teleport is now illegal against Waiver Claim, superseding the historical whole-reward delay ruling below. Server rejection is atomic and the response UI excludes it. Other protections remain valid. Evidence: artifacts/v4-risk-6-teleport.log (11 checks) and artifacts/v4-risk-6-teleport-browser.log (two production flows). Earlier unrelated evidence remains intact; older delay evidence is superseded, not repeated.
+
 Canonical Roster Gate rechecked November 28, 2026. User approved whole-reward Teleport. Reuses End of the Road's one-per-rival legality, legal shortfalls, personal Immunity and release protection evaluation. A saved eligible-claim list follows response completion; protected Pokémon are excluded. The roller chooses one exact identity through choose-waiver. Releases, protection consumption and the one acquisition commit together after that choice; the unclaimed Pokémon retain original release ownership/timing and ordinary paid Center restoration. No new response window opens. Zero successful releases complete without an acquisition.
 
 Permanent development, attached state and Loan Shark provenance follow the claimed identity. Permanent move grants follow ownership; private drafts do not. Stale ownership/protection changes reject instead of silently replacing the claim pool. Teleport defers the entire sequence and preserves prior personal exclusions. Single-target shortfall Smokescreen uses the existing redirect contract; multi-target Smokescreen remains illegal.

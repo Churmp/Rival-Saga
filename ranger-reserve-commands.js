@@ -3,7 +3,7 @@ const {randomUUID}=require("node:crypto");
 const {isDeepStrictEqual}=require("node:util");
 const authority=require("./room-authority.js");
 const roster=require("./team-rule-context.js");
-const identity=require("./pokemon-identity.js");
+const perks=require("./perk-runtime.js");
 function execute(game,userId,command,now){
  const fail=(status,error)=>({ok:false,status,error});
  if(!userId)return fail(401,"Sign in before preparing a Reserve lineup.");
@@ -15,27 +15,38 @@ function execute(game,userId,command,now){
  if(!Number.isInteger(command.expectedVersion)||command.expectedVersion!==game.version)return fail(409,"The game changed. Refresh before preparing the lineup.");
  const state=game.state||{},gymId=state.series+':G'+Number(state.gym),phase=state.phaseState?.[gymId];
  if(command.gymId!==gymId||phase?.currentPhase!=="battle"||!["teamPreview","rivalBattles"].includes(phase.battlePhase?.substep))return fail(409,"Prepare Reserve lineups after Team Preview and before a Rival Battle starts.");
+ const format=game.formatTeamLedger?.[gymId];
+ if(format&&format.stage!=='completed')return fail(409,"Finish the Party choices before preparing a Reserve lineup.");
  if(!roster.reserveRegistration(state,command.playerId))return fail(409,"Reserve Registration is unavailable for this Gym.");
  const battle=(state.battleSchedules?.[gymId]?.generatedBattles||[]).find(entry=>!entry.battleRecordId&&[entry.player1Id,entry.player2Id].includes(command.playerId));
- if(!battle||battle.id!==command.battleId||battle.status!=="Not Started"||state.pendingBattle?.scheduledBattleId===battle.id)return fail(409,"Prepare the next unstarted Rival Battle.");
+ if(!battle||battle.id!==command.battleId||!require('./battle-preparation-commands').canPrepareBattle(game,gymId,battle))
+   return fail(409,"Prepare the next unstarted Rival Battle.");
  if((phase.battlePhase.revisionWindows||[]).some(window=>window.status==='open'&&window.affectedPlayerId===command.playerId))return fail(409,"Finish the pending team revision before preparing your battle six.");
  const team=state.battleTeams?.[gymId]?.[command.playerId],ids=(team?.lockedSlots||[]).map(slot=>slot.pokemonRecordId).filter(Boolean);
- if(!team?.locked||ids.length!==7||new Set(ids).size!==7||!ids.includes(command.reserveId))return fail(409,"Choose a Reserve from the seven submitted Pokemon.");
+ const testing=require('./limit-testing'),count=testing.capacity(state,command.playerId,7);
+ if(ids.some(id=>roster.retired(state,id)))return fail(409,'Forced Retirement prevents this Pokémon from joining the lineup.');
+ if(!team?.locked||ids.length!==count||new Set(ids).size!==count||testing.slotError(state,command.playerId,team.lockedSlots)||!ids.includes(command.reserveId))return fail(409,"Choose a Reserve from the registered Pokémon in available slots.");
  const previous=team.rangerReserve||{currentIds:[],reserveId:'',swaps:[],preparedBattles:{}};
  if(previous.preparedBattles?.[battle.id])return fail(409,"The lineup for this battle is already locked.");
- const player=state.players.find(entry=>entry.id===command.playerId),key=identity.teambuilderDataKey('Reserve Captain');
- const captain=(player.perks||[]).some(perk=>identity.teambuilderDataKey(typeof perk==='string'?perk:perk?.name)===key&&(typeof perk==='string'||!perk.status||perk.status==='active'))
-  ||(state.perkSystem?.assignments||[]).some(entry=>entry.status==='active'&&entry.playerId===player.id&&identity.teambuilderDataKey(entry.perkName||entry.name||entry.perkId)===key);
+ const player=state.players.find(entry=>entry.id===command.playerId);
  const swap=Boolean(previous.reserveId&&previous.reserveId!==command.reserveId);
- if(swap&&(previous.swaps||[]).length>=(captain?2:1))return fail(409,"No Reserve swaps remain this Gym.");
+ if(swap&&(previous.swaps||[]).length>=perks.reserveSwapLimit(state,player.id))return fail(409,"No Reserve swaps remain this Gym.");
  const next=structuredClone(game),reserve=structuredClone(previous);reserve.swaps||=[];reserve.preparedBattles||={};
  if(swap)reserve.swaps.push({battleId:battle.id,incomingId:reserve.reserveId,outgoingId:command.reserveId});
  reserve.reserveId=command.reserveId;reserve.currentIds=ids.filter(id=>id!==command.reserveId);
+ const leadError=require('./open-leads').lineupError(game,player.id,reserve.currentIds);if(leadError)return fail(409,leadError);
  reserve.preparedBattles[battle.id]={pokemonIds:[...reserve.currentIds],reserveId:command.reserveId,preparedAt:now};
+ if(count<7){
+   reserve.slotPokemonIds=testing.reservePositions(team,command.reserveId);
+   reserve.currentIds=reserve.slotPokemonIds.filter(Boolean);
+   Object.assign(reserve.preparedBattles[battle.id],{pokemonIds:[...reserve.currentIds],slotPokemonIds:[...reserve.slotPokemonIds]});
+ }
  next.state.battleTeams[gymId][player.id].rangerReserve=reserve;
  next.playerTeamReceipts||=[];next.playerTeamReceipts.push({userId,requestId:command.requestId,fingerprint});
  next.roomHistory||=[];next.roomHistory.push({id:randomUUID(),type:'ranger-reserve-lineup',actorUserId:userId,playerId:player.id,gymId,battleId:battle.id,createdAt:now});
- next.state.log||=[];next.state.log.unshift({id:randomUUID(),timestamp:now,series:state.series,gym:state.gym,phase:'battle',action:'battle',category:'battle',type:'ranger-reserve-lineup',playerId:player.id,player:player.name||player.id,item:'Locked the battle six'+(swap?' with a Reserve swap.':'.'),pokemonIds:[...reserve.currentIds],scheduledBattleId:battle.id});
+ const hidden=require('./gameplay-visibility').hiddenInformation(state,gymId)||require('./team-preview-modifiers').partialSource(state,gymId);
+ next.state.log||=[];next.state.log.unshift({id:randomUUID(),timestamp:now,series:state.series,gym:state.gym,phase:'battle',action:'battle',category:'battle',type:'ranger-reserve-lineup',playerId:player.id,player:player.name||player.id,item:'Locked the battle six'+(swap?' with a Reserve swap.':'.'),
+   ...(hidden?{}:{pokemonIds:[...reserve.currentIds]}),scheduledBattleId:battle.id});
  next.version=Number(game.version||0)+1;next.updatedAt=now;return {ok:true,duplicate:false,game:next};
 }
 function snapshotConflict(game,incoming){

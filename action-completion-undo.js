@@ -14,7 +14,8 @@ function capture(before,game,operation,now){
 function reason(game,d){
  const gym=timing.actionGymState(game.state),expected=structuredClone(d.afterGym);
  if(!gym?.destinationCommit&&expected.destinationCommit?.status===timing.DESTINATION_STATES.COMPLETED)expected.destinationCommit=gym.destinationCommit;
- expected.selectedLocationId=gym.selectedLocationId;
+ if(Object.hasOwn(gym,'selectedLocationId'))expected.selectedLocationId=gym.selectedLocationId;
+ else delete expected.selectedLocationId;
  return equal(gym,expected)&&equal(game.state[d.collection||'actionServiceSessions']?.find(v=>v.id===d.sessionId),d.afterSession)?'':'Undo later Action changes before reopening this visit.';
 }
 function reverse(game,d){const gym=timing.actionGymState(game.state);for(const k of Object.keys(gym))delete gym[k];Object.assign(gym,structuredClone(d.beforeGym));game.state[d.collection||'actionServiceSessions'][game.state[d.collection||'actionServiceSessions'].findIndex(v=>v.id===d.sessionId)]=structuredClone(d.beforeSession);}

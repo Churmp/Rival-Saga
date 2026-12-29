@@ -13,6 +13,58 @@ function fixture() {
     battleTeams:{"Kanto:G1":{a:{locked:true,lockedSlots:[{pokemonRecordId:"one",selectedBattleSpecies:"Pikachu",assignedBadgePoints:2,setSnapshot:{ability:"Static"}}]}}}}};
 }
 const command = () => ({command:"reveal-preview",gymId:"Kanto:G1",requestId:"one",expectedVersion:3});
+test("M10.2 opens a blind window, leaves private Foresight timing, and reveals only the started matchup",()=>{
+  const game=fixture(),state=game.state,gymId="Kanto:G1",now="2026-12-04T12:00:00Z",actor={userId:"host"};
+  state.modifierInstances=[{id:"hidden",modifierId:"hidden-information",gymKey:gymId,status:"active"}];
+  state.pokemonRecords[0].name="Gible";
+  const first=state.battleTeams[gymId].a.lockedSlots[0];
+  Object.assign(first,{selectedBattleSpecies:"Gabite",assignedBadgePoints:1,setSnapshot:{ability:"Sand Veil"}});
+  for(const id of ["b","c"]){
+    state.players.push({id,siteUserId:id,badgePoints:2});
+    state.pokemonRecords.push({id,trainerId:id,name:"Pikachu",status:"Active"});
+    state.battleTeams[gymId][id]={locked:true,lockedSlots:[{pokemonRecordId:id,selectedBattleSpecies:"Pikachu",assignedBadgePoints:2,setSnapshot:{ability:"Static"}}]};
+  }
+  state.battleSchedules={[gymId]:{generatedBattles:[{id:"ab",player1Id:"a",player2Id:"b",status:"Not Started"}]}};
+  game.serverLockedTeams={[gymId]:["a","b","c"]};
+  const opened=reveal(game,actor,command(),now);
+  assert.equal(opened.ok,true,opened.error);
+  const blind=opened.game;
+  assert.ok(visibility.previewWindowReached(blind.state,gymId));
+  assert.equal(visibility.identitiesRevealed(blind.state,gymId),false);
+  assert.equal(blind.state.pokemonRecords[0].name,"Gible");
+  assert.equal(blind.state.battleRevealGrants,undefined);
+  assert.equal(project(blind,"host").public.trainers[0].team,null);
+  const report=require("../battle-report-commands").execute(blind,"alice",{command:"receive-battle-report",playerId:"a",
+    requestId:"report",gymId,sessionId:"session",expectedVersion:blind.version,selections:[]},now);
+  assert.match(report.error,/revealed Team Preview/);
+  const timing=require("../referee-control-timing")(blind.state,"parting-shot");
+  assert.equal(timing.open,false);
+  const mark={sourceEffectId:"marker",type:"private-foresight-marker",status:"active",authorizedPlayerId:"a",sourcePlayerId:"a",
+    series:"Kanto",gym:1,selectedRosterInstanceIds:["b","never1","never2","never3","never4"]};
+  const privateMatch=require("../foresight-private").capture(blind,mark,now);
+  assert.equal(privateMatch.ok,true,privateMatch.error);
+  assert.deepEqual(privateMatch.record.targets.map(target=>target.pokemonRecordId),["b"]);
+  const forgery=structuredClone(blind.state);
+  forgery.battleSchedules[gymId].generatedBattles[0].status="In Progress";
+  assert.match(visibility.snapshotRevealConflict(blind,forgery),/Start the matchup/);
+  const start={command:"start-hidden-battle",gymId,battleId:"ab",requestId:"start",expectedVersion:blind.version};
+  assert.equal(reveal(blind,{userId:"alice"},start,now).status,403);
+  const started=reveal(blind,actor,start,now);
+  assert.equal(started.ok,true,started.error);
+  assert.equal(started.game.state.pokemonRecords[0].name,"Gabite");
+  const teams=project(started.game,"").public.trainers;
+  assert.deepEqual(teams.slice(0,2).map(row=>row.team.map(slot=>slot.species)),[["Gabite"],["Pikachu"]]);
+  assert.equal(teams[2].team,null);
+  assert.doesNotMatch(JSON.stringify(teams),/Sand Veil|Static/);
+  assert.equal(reveal(JSON.parse(JSON.stringify(started.game)),actor,start,now).duplicate,true);
+  const recording=structuredClone(started.game.state);
+  const score={id:"record",scheduledBattleId:"ab",series:"Kanto",gym:1,player1Id:"a",player2Id:"b",
+    player1Pokemon:[{pokemonId:"one"}],player2Pokemon:[{pokemonId:"c"}]};
+  recording.battleRecords=[score];
+  assert.match(visibility.snapshotRevealConflict(started.game,recording),/only the Pokémon revealed/);
+  score.player2Pokemon[0].pokemonId="b";
+  assert.equal(visibility.snapshotRevealConflict(started.game,recording),"");
+});
 test("Preview persists evolution, public summary grants and logs in the same commit without a browser", () => {
   const game=fixture();game.state.pokemonRecords[0].name="Gible";game.state.pokemonRecords[0].spriteUrl="old-gible.png";game.state.pokemonRecords[0].chosenSpriteKey="gible";
   const slot=game.state.battleTeams["Kanto:G1"].a.lockedSlots[0];slot.selectedBattleSpecies="Gabite";slot.setSnapshot.ability="Sand Veil";slot.assignedBadgePoints=1;

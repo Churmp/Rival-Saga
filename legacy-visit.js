@@ -4,8 +4,9 @@ const { isDeepStrictEqual: equal } = require("node:util");
 const timing = require("./provisional-declaration-runtime.js");
 function start(game, playerId, now) {
   const state = game.state, gym = timing.actionGymState(state), decision = timing.actionDecisionContext(state);
+  const cost = require('./modifier-action-rules').visitCost(state, playerId, 'legacy-access');
   if (timing.phaseFor(state) !== "action" || !gym?.turnOrderPlayerIds?.length || decision.operation
-    || (!(state.testingTools?.freeMode || state.testingTools?.ignoreTurnOrder) && decision.currentPlayerId !== playerId) || timing.actionUsed(gym, playerId, state) >= timing.actionAllowance(state, playerId)) throw Error("Legacy Access requires your available Action turn.");
+    || (!(state.testingTools?.freeMode || state.testingTools?.ignoreTurnOrder) && decision.currentPlayerId !== playerId) || timing.actionUsed(gym, playerId, state) + Math.max(1, cost.actionCost) > timing.actionAllowanceForLocation(state, playerId, 'legacy-access')) throw Error("Legacy Access requires your available Action turn.");
   if (state.actionServiceSessions?.some(v => v.locationId === "legacy-access" && v.playerId === playerId && v.series === state.series && Number(v.gym) === Number(state.gym) && v.status === "active")) throw Error("Finish the existing Legacy Access visit first.");
   const accepted = timing.activeDestinationCommit(gym);
   if (!accepted || accepted.status !== timing.DESTINATION_STATES.ACCEPTED || accepted.playerId !== playerId
@@ -18,9 +19,10 @@ function start(game, playerId, now) {
   const player = state.players.find(p => p.id === playerId);
   const visitId = randomUUID(), actionVisitId = randomUUID(), operationId = `action-operation-${actionVisitId}`;
   const action = { id: actionVisitId, playerId, locationId: "legacy-access", locationName: "Legacy Access",
-    serviceId: "legacy-access-visit", serviceLabel: "Visit Legacy Access", actionCost: 1, series: state.series, gym: Number(state.gym),
+    serviceId: "legacy-access-visit", serviceLabel: "Visit Legacy Access", ...cost, series: state.series, gym: Number(state.gym),
     phase: "action", createdAt: now, placeholder: false, actionOperationId: operationId, actionOperationStatus: "resolving" };
   (gym.playerVisits[playerId] ||= []).push(action);
+  timing.recordActionGrant(state,playerId,action,'legacy-access');
   gym.actionOperations.push({ id: operationId, visitId: actionVisitId, playerId, actionNumber: accepted.actionNumber,
     locationId: action.locationId, locationName: action.locationName, serviceId: action.serviceId, committed: true, committedAt: now, status: "resolving",
     linkedFeatureType: "action-service", linkedFeatureSessionId: visitId, linkedPendingSituationId: "", completedAt: "", completionReason: "" });
@@ -31,7 +33,7 @@ function start(game, playerId, now) {
   (state.actionServiceSessions ||= []).unshift(visit);
   const id = randomUUID();
   (state.log ||= []).unshift({ id, action: "phase", category: "action", playerId, player: player.name,
-    item: `${player.name} visited Legacy Access`, summary: "Spent 1 Action at Legacy Access", type: "legacy-access-action",
+    item: `${player.name} visited Legacy Access`, summary: `Spent ${cost.actionCost} Action at Legacy Access`, type: "legacy-access-action",
     actionServiceSessionId: visitId, actionVisitId, series: state.series, gym: state.gym, phase: "action", timestamp: now,
     undoable: true, undoData: { actionType: "undoLegacyVisit", playerId } });
   (game.undoFoundation ||= { decisions: [], requests: [], receipts: [] }).decisions.push({ id, type: "undoLegacyVisit", playerId,

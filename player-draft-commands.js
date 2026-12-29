@@ -21,10 +21,11 @@ function save(game, userId, command, now) {
   if (receipt) return receipt.fingerprint === fingerprint ? { ok: true, duplicate: true, game } : fail(409, "Request ID already used for a different draft.");
   if (!Number.isInteger(command.expectedVersion) || command.expectedVersion !== game.version) return fail(409, "The game changed. Refresh before saving.");
   const key = `${game.state.series}:G${Number(game.state.gym)}`;
+  const showboatError=require('./perk-showboat').draftError(game.state,command.playerId,draft);
+  if(showboatError && !(require('./perk-showboat').repairOpen(game.state,command.playerId) && !revisionScope.draftErrors(game.state,command.playerId,draft).length))return fail(409,showboatError);
   const arenaError = require('./arena-trap-save-guard.js').draftError(game.state,command.playerId,draft);
   if (arenaError) return fail(409,arenaError);
-  const formatChoice=game.formatTeamLedger?.[key];
-  const freeAgentDraft=formatChoice?.stage==="free-agent"&&formatChoice.participants.some(p=>p.playerId===command.playerId&&p.freeAgent)&&!formatChoice.freeAgentDone.includes(command.playerId);
+  const freeAgentDraft=require('./format-team-commands').mayEditFreeAgent(game,command.playerId,Date.parse(now));
   if (game.state.battleTeams?.[key]?.[command.playerId]?.locked && !freeAgentDraft) {
     const errors = revisionScope.draftErrors(game.state, command.playerId, draft);
     if (errors.length) return fail(409, errors.join(" "));

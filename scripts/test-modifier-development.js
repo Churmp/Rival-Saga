@@ -35,10 +35,13 @@ test('M3.3 Move Tutor Day validates ownership and compatibility, grants permanen
  let g=run(game(),'host','apply','move-tutor-day');const move=api.tutorCandidates(g.state,'p1','bulba')[0];assert.ok(move);
  g.version=2;g=run(g,'u1','choose','move-tutor-day',{playerId:'p1',pokemonId:'bulba',moveName:move});
  const buff=g.state.pokemonRecords[0].effectBuffs[0];assert.equal(buff.type,'moveGrant');assert.equal(buff.duration,'permanent');assert.deepEqual(buff.moveNames,[move]);
+ const coin=require('../trainer-coin-progress');
+ assert.equal(coin.readCustomizationProgress(g,'p1').career.customizedPokemon,1);
  assert.ok(require('../server-team-rules').createAccess(g.state).legalMoveOptionsForPokemon(g.state.pokemonRecords[0],g.state.players[0],{pokemonRecord:g.state.pokemonRecords[0]}).some(row=>row.name===move));
  const secondBody=body(g,'choose','move-tutor-day',{playerId:'p1',pokemonId:'bulba',moveName:api.tutorCandidates(g.state,'p1','bulba')[1]});secondBody.requestId='second-tutor-choice';
  const second=api.execute(g,'u1',secondBody,{now:'later'});assert.equal(second.ok,false);assert.match(second.reason,/already used/);
  g.version=3;g=run(g,'host','undo','move-tutor-day');assert.equal(g.state.pokemonRecords[0].effectBuffs.length,0);
+ assert.equal(coin.readCustomizationProgress(g,'p1').career.customizedPokemon,0);
 });
 
 test('M3.2/M3.3 reject wrong authority, stale versions, invalid pools and choices atomically',()=>{

@@ -8,6 +8,11 @@ test('lossless repeated snapshots preserve history and independent undo objects'
  decoded.state.players[0].inventory.pop();assert.equal(decoded.undoFoundation.decisions[0].before.players[0].inventory.length,1);
  decoded.undoFoundation.decisions[0].before.players[0].name='changed';assert.equal(decoded.undoFoundation.decisions[1].before.players[0].name,'Trainer');
 });
+test('compact saves distinguish absent patch fields from explicit null like plain saves',()=>{
+ const patch={changes:[{before:undefined,after:{id:'return'}},{before:null,after:{id:'return'}}],slots:[undefined,null]};
+ const plain=JSON.parse(JSON.stringify(patch));
+ assert.deepEqual(codec.parse(codec.stringify(patch)),plain);
+});
 test('old JSON, reference-shaped user values and invalid references',()=>{
  const old={state:{literal:['$n',7],marker:{$sagaString:3},empty:[],nil:null},id:'test'};
  assert.deepEqual(codec.parse(JSON.stringify(old)),old);assert.deepEqual(codec.parse(codec.stringify(old)),old);

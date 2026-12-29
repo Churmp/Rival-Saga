@@ -30,13 +30,27 @@ function project(payload, game, userId = "") {
     if (value.suppressionId && Array.isArray(value.residentIds) && !value.operationId) {
       return { suppressionId: value.suppressionId, routeId: value.routeId, count: value.count, status: value.status, delivery: "private-route-suppression" };
     }
-    if (Array.isArray(value.temporaryResidents) && value.opportunityId && !owned.has(value.playerId)) value = { ...value, temporaryResidents: [] };
+    if (Array.isArray(value.temporaryResidents) && value.opportunityId) value = { ...value, temporaryResidents: owned.has(value.playerId)
+      ? value.temporaryResidents.filter(row=>row.source?.kind!=='cross-regional-migration') : [] };
+    if(value.familyReunionChoices && !owned.has(value.playerId)){value={...value};delete value.familyReunionChoices;}
+    if(value.opportunityId&&value.chosenCatch&&!owned.has(value.playerId)){value={...value};delete value.chosenCatch;}
+    if((value.resultId||value.opportunityId)&&value.luckyBreak?.pending&&!owned.has(value.playerId))value={...value,luckyBreak:{...value.luckyBreak,pending:true}};
+    if(value.resultId&&value.dejaVu&&!owned.has(value.playerId))value={...value,dejaVu:{pending:true}};
+    if(value.resultId&&value.premiumSelection&&!owned.has(value.playerId)){
+      const {options,luckyBreak,...publicChoice}=value.premiumSelection;
+      value={...value,premiumSelection:publicChoice};
+    }
     if (Array.isArray(value.residents) && value.routeId) {
+      const vision=require('./class-route-vision');
+      const privateKnowledgeByPlayerId={...value.privateKnowledgeByPlayerId};
+      for(const id of owned){const ids=vision.residentIds(game.state,value,id);if(ids.length)privateKnowledgeByPlayerId[id]=[...new Set([...(privateKnowledgeByPlayerId[id]||[]),...ids])];}
+      value={...value,privateKnowledgeByPlayerId};
       const known = new Set([...(value.publicDiscoveryResidentIds || []), ...[...owned].flatMap(id => value.privateKnowledgeByPlayerId?.[id] || [])]);
       const extraEncounterEligibleByPlayerId = Object.fromEntries([...owned].map(playerId => {
         const ownedPokemon = require('./random-acquisition-pool').owned(game.state,playerId);
         const pool = require("./versions/next-action-phase/implementation/route-encounter-engine.js").getEligibleRouteResidents({...seriesState,routes:seriesState?.routes||[value],encounterContext:{gym:Number(game.state.gym),phase:require('./provisional-declaration-runtime').phaseFor(game.state)}}, { routeId: value.routeId, playerId, ownedPokemon });
-        return [playerId, pool.some(row => Number(row.encounterWeight ?? 1) > 0)];
+        return [playerId, pool.some(row => Number(row.encounterWeight ?? 1) > 0) || require('./modifier-route-injection').residents(game.state,playerId).length>0
+          || require('./modifier-route-acquisition').regionalVisitors(game,value.routeId).length>0];
       }));
       value = { ...value, extraEncounterEligibleByPlayerId, repelTierCapabilities: [...owned].flatMap(playerId=>repelTiers(value,playerId,game.state)), residents: value.residents.map(resident => known.has(resident.residentId) ? resident
         : Object.fromEntries(["residentId", "routeId", "permanent", "slotKind", "premium", "encounterWeight"].filter(key => Object.hasOwn(resident, key)).map(key => [key, resident[key]]))) };
@@ -103,13 +117,28 @@ function restore(game, state, userId = "") {
         for (const opportunity of route.pendingEncounterOpportunities || []) {
           const proposed = candidate.pendingEncounterOpportunities?.find(row => row.opportunityId === opportunity.opportunityId);
           if (!proposed) continue;
-          const visible = project(opportunity, game, userId);
+          const visible = expected.pendingEncounterOpportunities.find(row=>row.opportunityId===opportunity.opportunityId);
+          if(!equal(proposed.luckyBreak,visible.luckyBreak))throw Error('Lucky Break choices are server-owned.');
+          if(opportunity.luckyBreak)proposed.luckyBreak=structuredClone(opportunity.luckyBreak);
+          if(!equal(proposed.familyReunionChoices,visible.familyReunionChoices))throw Error('Family Reunion choices are server-owned.');
+          if(opportunity.familyReunionChoices)proposed.familyReunionChoices=structuredClone(opportunity.familyReunionChoices);
+          if(!equal(proposed.chosenCatch,visible.chosenCatch))throw Error('Chosen Catch declarations are server-owned.');
+          if(opportunity.chosenCatch)proposed.chosenCatch=structuredClone(opportunity.chosenCatch);else delete proposed.chosenCatch;
           if (!equal(proposed.temporaryResidents || [], visible.temporaryResidents || [])) throw new Error("Temporary Route pools are server-owned.");
           if (Object.hasOwn(opportunity, "temporaryResidents")) proposed.temporaryResidents = structuredClone(opportunity.temporaryResidents);
         }
         for (const result of route.encounterResults || []) {
           const proposed = candidate.encounterResults?.find(row => row.resultId === result.resultId);
-          if (proposed) transfer(result, proposed, "undoRerollReplay");
+          if (proposed) {
+            const visible=expected.encounterResults.find(row=>row.resultId===result.resultId);
+            transfer(result, proposed, "undoRerollReplay");
+            if(!equal(proposed.luckyBreak,visible.luckyBreak))throw Error('Lucky Break choices are server-owned.');
+            if(result.luckyBreak)proposed.luckyBreak=structuredClone(result.luckyBreak);
+            if(!equal(proposed.dejaVu,visible.dejaVu))throw Error('Déjà Vu choices are server-owned.');
+            if(result.dejaVu)proposed.dejaVu=structuredClone(result.dejaVu);
+            if(!equal(proposed.premiumSelection,visible.premiumSelection))throw Error('Premium Selection is server-owned.');
+            if(result.premiumSelection)proposed.premiumSelection=structuredClone(result.premiumSelection);
+          }
         }
       }
     }

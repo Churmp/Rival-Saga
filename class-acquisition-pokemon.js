@@ -56,9 +56,11 @@ function starterResearch(state, playerId, { classInstanceId, sourceEventId, now,
   });
   const receipt = { sourceEventId, classInstanceId, selection: [...selection], pokemonIds: pokemon.map(p => p.id), grantedAt: now };
   state.pokemonRecords = [...(state.pokemonRecords || []), ...pokemon];
+  for(const record of pokemon)require('./modifier-acquisition-rewards').award(state,player,record,record.acquisitionMetadata.acquisitionId,now);
   player.pokemonIds = [...(player.pokemonIds || []), ...receipt.pokemonIds];
   player.pokemon = [...(player.pokemon || []), ...selection];
   owned.starterResearchReceipt = receipt;
+  for(const record of pokemon)require('./insurance-fraud').applyRosterEntry(state,record,now);
   return receipt;
 }
 function forecastPartner(state, playerId, { classInstanceId, sourceEventId, now }) {
@@ -93,9 +95,11 @@ function forecastPartner(state, playerId, { classInstanceId, sourceEventId, now 
     notes: "Obtained Castform from Parasol Lady.", timestamp: now }];
   const receipt = { sourceEventId, classInstanceId, pokemonId: pokemon.id, acquisitionId, grantedAt: now };
   state.pokemonRecords = [...(state.pokemonRecords || []), pokemon];
+  require('./modifier-acquisition-rewards').award(state,player,pokemon,acquisitionId,now);
   player.pokemonIds = [...(player.pokemonIds || []), pokemon.id];
   player.pokemon = [...(player.pokemon || []), pokemon.name];
   owned.forecastPartnerReceipt = receipt;
+  require('./insurance-fraud').applyRosterEntry(state,pokemon,now);
   return receipt;
 }
 module.exports = { award, forecastPartner, starterResearch, starterPools };

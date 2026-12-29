@@ -80,6 +80,7 @@ Contract declarations, resolver names, and passing infrastructure tests are not 
 
 ## Bounded Development Workflow
 
+- Read [Shared coordination](COORDINATION.md) at the start of a work batch and recheck it before editing shared files. Record your scope when work overlaps another track. Update your own row at handoff with verification, remaining dependencies and any required server restart. Keep detailed evidence in the owning plan or status file.
 - Start with the current batch and acceptance checklist in [Token migration plan](TOKEN_MIGRATION_PLAN.md), not the full chronological work history. Reuse this batch/checklist approach for other systems.
 - Complete a mechanic or closely related family through implementation and its agreed verification. Do not stop after every helper or additional test; stop at meaningful checkpoints, blockers, or required user decisions.
 - Run changed-case tests during edits, relevant integration tests at batch completion, and broader regression when shared infrastructure changes or a major milestone is reached.

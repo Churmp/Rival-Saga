@@ -11,11 +11,19 @@ function apply(game,roll,choices,now){
  if(old?.awardSourceIds?.includes(roll.id))throw Error('Ceasefire already awarded.');
  const instances=[...rows.filter(r=>r.instanceId!==instance.instanceId),instance];
  if(!pending)modifiers.validateInstances(instances,gymKey);
- const ledger={id:`vr-ceasefire-cash:${roll.id}`,playerId:p.id,amount:4000,direction:'earn',sourceType:'victory-road',sourceLabel:'Ceasefire',sourceEffectId:roll.id,series:s.series,gym:s.gym,timestamp:now,balanceBefore:p.balance,balanceAfter:p.balance+4000};
- return {state:{...s,modifierInstances:instances,moneyLedger:[ledger,...(s.moneyLedger||[])]},patch:{ceasefire:{before:old?structuredClone(old):null,after:structuredClone(instance),ledger,series:s.series,gym:s.gym},payment:{playerId:p.id,before:p.balance,after:p.balance+4000},before:[],after:[],beforeStatuses:[],afterStatuses:[]}};
+ const income=require('./cash-income').quote(s,p.id,4000);
+ const ledger={...income,id:`vr-ceasefire-cash:${roll.id}`,playerId:p.id,direction:'earn',sourceType:'victory-road',sourceLabel:'Ceasefire',sourceEffectId:roll.id,series:s.series,gym:s.gym,timestamp:now,balanceBefore:p.balance,balanceAfter:p.balance+income.amount};
+ return {state:{...s,modifierInstances:instances,moneyLedger:[ledger,...(s.moneyLedger||[])]},patch:{ceasefire:{before:old?structuredClone(old):null,after:structuredClone(instance),ledger,series:s.series,gym:s.gym},payment:{playerId:p.id,before:p.balance,after:p.balance+income.amount},before:[],after:[],beforeStatuses:[],afterStatuses:[]}};
 }
 function reason(s,patch){const p=patch.ceasefire;return s.series!==p.series||s.gym!==p.gym||!equal(s.modifierInstances?.find(r=>r.instanceId===p.after.instanceId),p.after)||!equal(s.moneyLedger?.find(r=>r.id===p.ledger.id),p.ledger)||s.players.find(r=>r.id===patch.payment.playerId)?.balance!==patch.payment.after?'Undo later Ceasefire awards or balance changes in the award Gym first.':'';}
 function reverse(s,patch){const p=patch.ceasefire;return {...s,modifierInstances:[...(s.modifierInstances||[]).filter(r=>r.instanceId!==p.after.instanceId),...(p.before?[structuredClone(p.before)]:[])],moneyLedger:(s.moneyLedger||[]).filter(r=>r.id!==p.ledger.id)};}
 function bindNextSeries(s,previous,next){s.modifierInstances=(s.modifierInstances||[]).map(r=>r.pendingNextSeries===previous?{...r,pendingNextSeries:null,series:next,gymKey:`${next}:G1`,expiresAt:{series:next,gym:1,boundary:'gym-end'}}:r);}
-function snapshotConflict(game,next){const cash=s=>(s.moneyLedger||[]).filter(r=>r.sourceLabel==='Ceasefire');return equal(game.state.modifierInstances||[],next.modifierInstances||[])&&equal(cash(game.state),cash(next))?'':'Gym Modifiers and Ceasefire payments require authoritative commands.';}
+function snapshotConflict(game,next,options={}){
+ const cash=s=>(s.moneyLedger||[]).filter(r=>r.sourceLabel==='Ceasefire');
+ const restoredIds=require('./modifier-gym-end').undoIds(game.state,next,options.gymEndModifierUndo);
+ if(options.undoDecision?.type==='undoModifierRoulette')
+  for(const id of require('./modifier-roulette-effects').undoRestoredIds(game.state,next,options.undoDecision))restoredIds.add(id);
+ const instances=s=>(s.modifierInstances||[]).filter(row=>!restoredIds.has(row.id));
+ return equal(require('./modifier-economy').expectedUndoRows(instances(game.state),options.undoDecision),instances(next))&&equal(cash(game.state),cash(next))?'':'Gym Modifiers and Ceasefire payments require authoritative commands.';
+}
 module.exports={apply,reason,reverse,bindNextSeries,snapshotConflict};

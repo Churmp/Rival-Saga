@@ -39,7 +39,7 @@ function execute(game, userId, command, { now = new Date().toISOString(), draw }
   const session = game.pandaemoniumBallots?.[command.sessionId];
   if (!session) return fail('This ballot is unavailable.');
   const undo = command.command === 'undo-last';
-  if (undo ? authority.ownerId(game) !== userId : !authority.controlledTrainerIds(game, userId).includes(command.playerId)) return fail('You cannot submit or correct this Trainer’s ballot.', 403);
+  if (undo ? authority.ownerId(game) !== userId : !decisionSeats(game,userId).includes(command.playerId)) return fail('You cannot submit or correct this Trainer’s ballot.', 403);
   const identity = hash([userId, command.command, command.playerId, command.allocations]);
   const receipt = session.receipts[command.requestId];
   if (receipt) return receipt.identity === identity ? { ok: true, duplicate: true, game } : fail('Request identity changed.');
@@ -56,14 +56,7 @@ function execute(game, userId, command, { now = new Date().toISOString(), draw }
       const participant = next.participants.find(p => p.playerId === command.playerId);
       if (!participant || next.stage === 'resolved' || Object.hasOwn(next.ballots, command.playerId)) throw Error('This Trainer’s ballot is already locked or unavailable.');
       if ((next.stage === 'roller') !== (command.playerId === next.rollerId)) throw Error('The roller submits only after all other Trainers lock.');
-      const allocations = command.allocations;
-      if (!Array.isArray(allocations) || allocations.length > participant.allowance
-        || allocations.some(row => !row || Object.keys(row).some(k => !['speciesKey', 'points'].includes(k))
-          || !Number.isSafeInteger(row.points) || row.points <= 0
-          || !next.eligibleSpecies.some(p => p.speciesKey === row.speciesKey))
-        || new Set(allocations.map(row => row.speciesKey)).size !== allocations.length
-        || allocations.reduce((sum, row) => sum + row.points, 0) > participant.allowance) throw Error('Assign whole positive points within your allowance to eligible species, or submit an empty ballot.');
-      next.ballots[command.playerId] = allocations.map(p => ({ speciesKey: p.speciesKey, points: p.points })).sort((a, b) => a.speciesKey.localeCompare(b.speciesKey));
+      next.ballots[command.playerId] = rules.allocationsFor(command.allocations,participant,next.eligibleSpecies);
       next.lockOrder.push(command.playerId);
     }
     const othersLocked = next.participants.filter(p => p.playerId !== next.rollerId).every(p => Object.hasOwn(next.ballots, p.playerId));
@@ -74,17 +67,34 @@ function execute(game, userId, command, { now = new Date().toISOString(), draw }
       next.savedResolutions[key] = next.result;
     }
     next.receipts[command.requestId] = { identity, at: now };
-    return { ok: true, game: { ...game, pandaemoniumBallots: { ...game.pandaemoniumBallots, [session.id]: next },
-      version: game.version + 1, updatedAt: now } };
+    const updated={...game,pandaemoniumBallots:{...game.pandaemoniumBallots,[session.id]:next},version:game.version+1,updatedAt:now};
+    const copy=require('./class-copy-customization');
+    if(undo)copy.undoSessionChoice(updated,next);
+    else copy.recordSessionChoice(updated,next,command.playerId,command.requestId);
+    return {ok:true,game:updated};
   } catch (error) { return fail(error.message); }
+}
+
+// Extra seats are submission-only. Taking a real Trainer's seat still uses
+// temporary control, and the private ballot view follows that control.
+function decisionSeats(game,userId){
+  const ids=new Set(authority.gameplayTrainerIds(game,userId));
+  if(userId && authority.ownerId(game)===userId){
+    const tests=new Set(authority.members(game).filter(m=>m.testAccount===true).map(m=>m.userId));
+    for(const p of game.state.players||[]){
+      if(tests.has(authority.trainerOwnerId(game,p.id)))ids.add(p.id);
+    }
+  }
+  return [...ids];
 }
 
 function view(game, userId, sessionId) {
   const session = game.pandaemoniumBallots?.[sessionId];
   if (!session) return null;
-  const controlled = authority.controlledTrainerIds(game, userId);
+  const controlled = authority.gameplayTrainerIds(game, userId);
   const own = session.participants.filter(p => controlled.includes(p.playerId));
   return { id: session.id, rollId: session.rollId, rollerId: session.rollerId, stage: session.stage,
+    decisionPlayerIds: decisionSeats(game,userId),
     participants: session.participants.map(p => ({ ...p, locked: Object.hasOwn(session.ballots, p.playerId) })),
     eligibleSpecies: structuredClone(session.eligibleSpecies),
     ownBallots: Object.fromEntries(own.filter(p => Object.hasOwn(session.ballots, p.playerId)).map(p => [p.playerId, structuredClone(session.ballots[p.playerId])])),
@@ -92,4 +102,4 @@ function view(game, userId, sessionId) {
     result: session.stage === 'resolved' ? structuredClone(session.result) : null };
 }
 
-module.exports = { create, execute, view };
+module.exports = { create, execute, view, decisionSeats };

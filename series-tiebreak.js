@@ -3,14 +3,18 @@ const {createHash,randomUUID}=require('node:crypto');
 function sourceKey(state,series=state.series){
  const byId=(a,b)=>String(a.id).localeCompare(String(b.id));
  return createHash('sha256').update(JSON.stringify({
-  players:(state.players||[]).map(p=>({id:p.id,points:(p.seriesPerformance||[]).filter(e=>e.label===series).map(e=>e.sagaPoints)})).sort(byId),
+  players:(state.players||[]).map(p=>({id:p.id,points:(p.seriesPerformance||[]).filter(e=>e?.label===series).map(e=>e.sagaPoints)})).sort(byId),
   results:(state.gymResults||[]).filter(r=>r.series===series).sort(byId),
   battles:(state.battleRecords||[]).filter(r=>r.series===series).sort(byId)
  })).digest('hex');
 }
 function resolver(state){
- const saved=state.seriesTiebreaks?.[state.series];let cursor=0;
+ const saved=state.seriesTiebreaks?.[state.series];
  if(saved&&saved.sourceKey!==sourceKey(state))throw Error('Series tiebreak source results changed.');
+ return resolveRounds(saved);
+}
+function resolveRounds(saved){
+ let cursor=0;
  function resolve(group){
   const index=cursor++,ids=group.map(r=>r.playerId).sort(),round=saved?.rounds[index],pairs=[];
   for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)pairs.push([ids[i],ids[j]]);
@@ -49,4 +53,4 @@ function apply(game,command,now){
  (s.log||=[]).unshift({id:randomUUID(),action:'phase',category:'series',type:command.command,series:s.series,gym:9,timestamp:now,
   item:command.command==='undo-tiebreak'?'Host reversed the latest Series tiebreak result':'Recorded Series tiebreak: '+command.winnerId+' won by '+command.margin,undoable:false});
 }
-module.exports={sourceKey,resolver,pending,apply};
+module.exports={sourceKey,resolver,resolveRounds,pending,apply};

@@ -8,12 +8,19 @@ const gameShellContract = require("./game-shell-contract.js");
 const saveCompactionRuntime = require("./save-compaction.js");
 const interactionSituationLifecycle = require("./interaction-situation-lifecycle.js");
 const provisionalDeclarationRuntime = require("./provisional-declaration-runtime.js");
+const modifierActionRules = require('./modifier-action-rules');
+const facilityCommandLocations = Object.freeze({
+  frontier:'battle-tent', 'department-store':'department-store', 'game-corner':'gamecorner',
+  graveyard:'graveyard', ranger:'ranger-base', 'pokemon-center':'pokemon-center',
+  bulletin:'bulletin-board', legacy:'legacy-access'
+});
 const tokenEffectContract = require("./token-effect-contract.js");
 const tokenInventoryRuntime = require("./token-inventory-runtime.js");
 const tokenControlEffects = require("./token-control-effects.js");
 const victoryRoadRuntime = require("./victory-road-runtime.js");
 const victoryRoadLedger = require("./victory-road-ledger.js");
 const roomAuthority = require("./room-authority.js");
+const trainerControl = require("./trainer-control.js");
 const playerDelivery = require("./player-delivery.js");
 const playerEventDelivery = require("./player-event-delivery.js");
 const privateDraftSnapshots = require("./private-draft-snapshots.js");
@@ -42,26 +49,91 @@ const STATIC_FILES = new Set([
   "/index.html",
   "/app.js",
   "/bulletin-quest-data.js",
+  "/battle-replay.js",
+  "/battle-replay-ui.js",
+  "/bulletin-gameplay.js",
+  "/bulletin-predictions.js",
+  "/bulletin-review.js",
+  "/bulletin-review-ui.js",
+  "/bulletin-prediction-ui.js",
+  "/bulletin-automation.js",
+  "/plot-twist-ui.js",
   "/battle-report-ui.js",
+  "/castform-forecast-ui.js",
+  "/burn-payout-ui.js",
+  "/ninja-hazard-pay-ui.js",
+  "/sound-ko-report-ui.js",
+  "/encore-training-ui.js",
+  "/martyrdom-ui.js",
+  "/sage-blessing-ui.js",
+  "/ruin-research-ui.js",
+  "/aroma-rewards-ui.js",
+  "/school-of-fish-ui.js",
+  "/cold-storage-ui.js",
+  "/toxic-cultivation-ui.js",
+  "/bitter-fragrance-ui.js",
+  "/drag-under-ui.js",
+  "/bet-slip-ui.js",
+  "/mass-liberation-ui.js",
+  "/ability-hex-ui.js",
+  "/juggle-ui.js",
+  "/venom-seal-ui.js",
+  "/feed-flame-ui.js",
+  "/current-transfer-ui.js",
   "/ranger-adaptive-ui.js",
   "/team-build-validation.js",
+  "/class-ability-source.js",
+  "/class-copy-registry.js",
+  "/class-actor-ui.js",
+  "/trainer-class-migration.js",
+  "/class-rookie-interference.js",
+  "/class-bully.js",
+  "/series-live-standings.js",
+  "/screech-wheel-view.js",
+  "/type-package-training-ui.js",
+  "/class-type-package.js",
+  "/class-research-mentor.js",
+  "/insurance-fraud.js",
+  "/class-ace-runtime.js",
   "/team-rule-context.js",
   "/team-set-rules.js",
   "/team-form-rules.js",
   "/team-access-rules.js",
   "/team-access-context.js",
   "/perk-runtime.js",
+  "/perk-token-access.js",
+  "/perk-franchise-owner.js",
+  "/perk-route-cartographer.js",
+  "/perk-deja-vu.js",
+  "/perk-lucky-break.js",
+  "/perk-family-reunion.js",
+  "/team-loadouts.js",
+  "/perk-showboat.js",
+  "/perk-battle-choices.js",
+  "/perk-development-rules.js",
+  "/limit-testing.js",
+  "/perk-party-levels.js",
+  "/pokemon-mvp-stats.js",
   "/team-permission-rules.js",
   "/pokemon-identity.js",
   "/pokemon-acquisition-rules.js",
+  "/class-veteran-runtime.js",
+  "/class-elite-conditioning.js",
   "/player-revision-scope.js",
   "/room-chat-ui.js",
   "/ui/room-chat.css",
+  "/community-ui.js",
+  "/ui/launch-site.css",
   "/ui/trainer-card.css",
+  "/ui/trainer-coins.css",
   "/ui/player-sheet.css",
+  "/ui/track-a-abilities.js",
+  "/ui/track-b-abilities.js",
+  "/ui/track-c-abilities.js",
   "/ui/player-sheet.js",
   "/ui/trainer-card-template.js",
   "/ui/trainer-card.js",
+  "/trainer-coin-ui.js",
   "/ui/trainer-backgrounds.js",
   "/save-compaction.js",
   "/game-storage-codec.js",
@@ -69,13 +141,21 @@ const STATIC_FILES = new Set([
   "/game-shell-contract.js",
   "/interaction-situation-lifecycle.js",
   "/provisional-declaration-runtime.js",
+  "/momentum-entitlements.js",
+  "/modifier-action-rules.js",
+  "/cash-income.js",
+  "/insurance-fraud.js",
   "/gym-placement.js",
   "/token-effect-contract.js",
   "/token-control-effects.js",
+  "/market-species.js",
   "/token-control-controller.js",
+  "/class-smoke-signal-runtime.js",
+  "/perk-species-restrict.js",
   "/referee-priority.js",
   "/referee-lifecycle.js",
   "/token-result-summary.js",
+  "/fully-paralyzed-access.js",
   "/token-inventory-runtime.js",
   "/token-sandbox-session.js",
   "/token-qa-harness.html",
@@ -84,6 +164,20 @@ const STATIC_FILES = new Set([
   "/styles.css",
   "/ui/action-destination-bar.css",
   "/ui/action-phase-shell.css",
+  "/perk-broke-boy-bonus.js",
+  "/shop-checkout.js",
+  "/class-breeder-discount.js",
+  "/shop-orders.js",
+  "/payday-costs.js",
+  "/class-presence-counter.js",
+  "/rival-infamy-gain.js",
+  "/infestation-runtime.js",
+  "/guardian-angel.js",
+  "/perk-tax-collector.js",
+  "/tax-collector-ui.js",
+  "/dark-sage-ui.js",
+  "/perk-sell-mechanic.js",
+  "/shop-order-ui.js",
   "/shop-data.js",
   "/token-shop-data.js",
   "/frontier-training-data.js",
@@ -102,6 +196,7 @@ const STATIC_FILES = new Set([
   "/legacy-ticket.js",
   "/route-legacy-choice.js",
   "/legacy-access-ui.js",
+  "/series-carryover-rules.js",
   "/series-transition-ui.js",
   "/encounter-customization-rules.js",
   "/route-encounter-balls.js",
@@ -113,6 +208,7 @@ const STATIC_FILES = new Set([
   "/action-draft-services.js",
   "/ranger-rentals.js",
   "/room-authority.js",
+  "/max-testing-setup.js",
   "/player-draft-routing.js",
   "/room-authority-ui.js",
   "/ui/room-authority.css",
@@ -123,10 +219,13 @@ const STATIC_FILES = new Set([
   "/temporary-delayed-rewards.js",
   "/temporary-vending-rules.js",
   "/temporary-action-options.js",
+  "/class-cold-storage-protection.js",
   "/reassignment-legality.js",
   "/reassignment-legality.js",
   "/victory-road-ui.js",
-  "/victory-road-training-ui.js",
+  "/victory-road-presentation.js",
+  "/host-controls-ui.js",
+  "/victory-road-migration-ui.js", "/victory-road-training-ui.js",
   "/ui/victory-road.css",
   "/ARCHITECTURE.md",
   "/SAGA_TOKEN_RULES.md",
@@ -136,6 +235,7 @@ const COMPRESSIBLE_STATIC_EXTENSIONS = new Set([".html", ".js", ".css", ".json",
 const SITE_SHELL_ROUTES = new Set([
   "/",
   "/games",
+  "/lobby",
   "/rulebook",
   "/patch-notes",
   "/profiles",
@@ -238,7 +338,7 @@ function setLoginSession(req, res, user) {
     && entry.tokenHash !== loginSessionHash(requestLoginToken(req)));
   payload.sessions.push({ tokenHash: loginSessionHash(token), userId: user.id, expiresAt: now + 7 * 86400000 });
   writeJsonFile(LOGIN_SESSIONS_FILE, payload);
-  res.setHeader("set-cookie", `rival_saga_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${req.socket.encrypted ? "; Secure" : ""}`);
+  res.setHeader("set-cookie", `rival_saga_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${req.playtest || req.socket.encrypted ? "; Secure" : ""}`);
 }
 
 function revokeUserSessions(userId) {
@@ -262,13 +362,17 @@ function authorizeGameStateSave(req, game, nextState) {
   }) || (nextState.players || []).some(player => player.siteUserId && !players.some(entry => entry.id === player.id)))) {
     return { ok: false, status: 403, error: "Trainer assignments must be changed through the room's seat controls." };
   }
+  if (roomAuthority.activeControl(game)?.assignedId === user.id) {
+    return { ok: false, status: 409, error: "Reclaim your Trainer before saving gameplay changes." };
+  }
   if (userCanAdminGame(user.id, game.id)) return { ok: true };
   const ownedIds = new Set(players.filter((player) => serverPlayerOwnerId(game, player.id) === user.id).map((player) => player.id));
   if (!ownedIds.size) return { ok: false, status: 403, error: "This account does not control a trainer in this game." };
   const playerIds = new Set(players.map((player) => player.id));
   // Identity and host controls never come from a player's submitted snapshot.
   for (const key of ["testingTools", "series", "gym", "currentPhase", "phase", "phaseState", "battleRevealGrants"]) {
-    if (!isDeepStrictEqual(game.state?.[key], nextState[key])) return { ok: false, status: 403, error: "Host authorization is required to change game controls or reveal permissions." };
+    const canonical=key==='phaseState'?require('./referee-resolution-undo').comparablePhaseState:value=>value;
+    if (!isDeepStrictEqual(canonical(game.state?.[key]), canonical(nextState[key]))) return { ok: false, status: 403, error: "Host authorization is required to change game controls or reveal permissions." };
   }
   if (!isDeepStrictEqual(players.map((player) => [player.id, player.siteUserId]), (nextState.players || []).map((player) => [player.id, player.siteUserId]))) {
     return { ok: false, status: 403, error: "Host authorization is required to change trainer ownership." };
@@ -309,6 +413,11 @@ function authorizeActionPlayer(req, game, playerId) {
   if (!linked) return { ok: true }; // Unlinked local/demo games have no account ownership.
   const user = requestAuthenticatedUser(req);
   if (!user) return { ok: false, status: 401, reason: "Log in to the profile linked to this trainer." };
+  const control = roomAuthority.activeControl(game);
+  if (control && control.playerId === playerId) {
+    if (user.id === control.hostId) return { ok: true, user };
+    return { ok: false, status: 403, reason: "Reclaim this Trainer before acting." };
+  }
   if (user.id === ownerId || userCanAdminGame(user.id, game.id)) return { ok: true, user };
   return { ok: false, status: 403, reason: "This Action belongs to another player's profile." };
 }
@@ -320,10 +429,7 @@ function authorizeVictoryRoadPlayer(req, game, playerId) {
   if (!linked) return { ok: true };
   const user = requestAuthenticatedUser(req);
   if (!user) return { ok: false, status: 401, reason: "Log in to the account assigned to this Trainer." };
-  const ownerId = serverPlayerOwnerId(game, playerId);
-  // Room ownership/site administration never grants another Trainer's choices.
-  // Legacy membership-array position is not evidence of seat ownership.
-  if (ownerId !== user.id&&!roomAuthority.controlledTrainerIds(game,user.id).includes(playerId)) return { ok: false, status: 403, reason: "This Trainer must be explicitly assigned to your account." };
+  if (!roomAuthority.gameplayTrainerIds(game,user.id).includes(playerId)) return { ok: false, status: 403, reason: "You do not control this Trainer." };
   return { ok: true };
 }
 
@@ -384,6 +490,7 @@ function normalizeUser(user = {}) {
     passwordAlgorithm: String(user.passwordAlgorithm || "sha256"),
     createdAt: user.createdAt || nowIso(),
     updatedAt: user.updatedAt || nowIso(),
+    trainerCoinId: typeof user.trainerCoinId === 'string' ? user.trainerCoinId : '',
     gameIds: Array.isArray(user.gameIds) ? [...new Set(user.gameIds.map(safeGameId))] : []
   };
 }
@@ -454,8 +561,17 @@ function readGame(gameId = "default", { beforeSettlement } = {}) {
   }
   try {
     const record=require("./test-account-identity.js").decorate(gameRecordStore.read(file, { lazy: true }), readUsers().users);
+    require('./class-silencing-aura').seed(record);
     if (beforeSettlement) beforeSettlement(record);
     if(record.state)require('./temporary-vending-rules.js').applyDue(record.state);
+    if (record.state?.openingFlow?.stage==='complete' && record.state.openingFlow.gymKey===record.state.series+':G'+record.state.gym)
+      require('./class-window-commands').initializeActionOrder(record.state);
+    const opening=record.state?.openingFlow;
+    if(opening?.stage==='complete' && opening.modifierLoad==null && record.openingFlowLedger?.gymKey===opening.gymKey &&
+      record.openingFlowLedger?.generation?.instances && opening.gymKey===record.state.series+':G'+record.state.gym)
+      opening.modifierLoad=require('./opening-flow-commands').openingLoad(record.openingFlowLedger,record.state);
+    if(opening?.stage==='setup'&&!opening.canRestartReset&&opening.events?.some(row=>row.name==='Great Reset'&&row.status==='completed')
+      &&require('./event-great-reset').correctable(record))opening.canRestartReset=true;
     return record;
   } catch (error) {
     // Never replace a save when a referenced chunk is missing or unreadable.
@@ -464,13 +580,33 @@ function readGame(gameId = "default", { beforeSettlement } = {}) {
   }
 }
 
-function writeGame(record) {
-  if(record.state)require('./temporary-delayed-rewards.js').applyDue(record.state);
+function writeGame(record,options) {
+
+  for (const player of record.state?.players || []) {
+    if (isPlainObject(player)) delete player.avatarUrl;
+  }
+  if (record.trainerControl && !roomAuthority.activeControl(record)) delete record.trainerControl;
+  require('./trainer-coin-account').captureSeats(record,nowIso());
+  require('./modifier-facilities').captureGymStart(record);
+  if (record.state?.temporaryDelayedRewards?.length) {
+    const priorRewards = options?.previousDelayedRewards || record.state.temporaryDelayedRewards;
+    const pendingIds = new Set(priorRewards.filter(reward => reward.status === 'pending').map(reward => reward.id));
+    require('./temporary-delayed-rewards.js').applyDue(record.state);
+    if (pendingIds.size) require('./trainer-coin-progress').captureDelayedCustomizations(record,pendingIds,nowIso());
+  }
   if(record.state)require('./temporary-vending-rules.js').applyDue(record.state);
+  require('./ranger-visit').captureRentalScout(record);
+  require('./class-silencing-aura').collect(record,options);
+  require('./class-maroon').collect(record);
+  require('./team-readiness').reconcile(record);
+  const bulletinChanges = require('./bulletin-settlement').settle(record,nowIso(),options?.bulletinSource);
   ensureDataDirs();
   const file = gamePath(record.id);
   gameRecordStore.write(file, record);
+  equippedCoinProgress.clear();
   gameSummaryCache.delete(safeGameId(record.id));
+  if (trainerControl.consumeAuditNotice(record)) broadcast(record.id, { type: "host-log-updated", gameId: record.id });
+  return bulletinChanges;
 }
 
 function writeTokenArt(gameId, key, setting) {
@@ -568,7 +704,11 @@ function recordReferencesForesight(record) {
   ].some((value) => /foresight/i.test(String(value || "")));
 }
 
-function stripPrivateForesightSetDataFromSharedPayload(payload) {
+function privateForesightRollback(payload) {
+  return payload?.mysticForesightInstanceId || payload?.tokenId === 'foresight-curse';
+}
+
+function stripPrivateForesightSetDataFromSharedPayload(payload, { preserveForesightRollback = false } = {}) {
   let changed = false;
   const visit = (value, withinForesightRecord = false) => {
     if (Array.isArray(value)) {
@@ -578,6 +718,13 @@ function stripPrivateForesightSetDataFromSharedPayload(payload) {
     if (!isPlainObject(value)) return;
     const foresightRecord = withinForesightRecord || recordReferencesForesight(value);
     Object.keys(value).forEach((key) => {
+      if (key === "tokenDeclarationUndo" && privateForesightRollback(value)) {
+        if (!preserveForesightRollback) {
+          delete value[key];
+          changed = true;
+        }
+        return;
+      }
       if (foresightRecord && FORESIGHT_PRIVATE_SET_KEYS.has(sharedPayloadKey(key))) {
         delete value[key];
         changed = true;
@@ -596,7 +743,7 @@ function sanitizeSharedGamePayloadForDelivery(payload) {
     if (Array.isArray(value)) return value.forEach(removePrivateEffectCollections);
     if (!isPlainObject(value)) return;
     Object.keys(value).forEach((key) => {
-      if (["declarationrollbackarchives", "privateeffectrecords", "privategameplayrecords", "privategameplayreceipts", "roomaccesssecret", "roomcommandreceipts", "playerdraftreceipts"].includes(sharedPayloadKey(key))) {
+      if (["declarationrollbackarchives", "privateeffectrecords", "privategameplayrecords", "privategameplayreceipts", "roomaccesssecret", "roomcommandreceipts", "playerdraftreceipts", "hostaudit", "hostrepairreceipts", "avatarurl"].includes(sharedPayloadKey(key))) {
         delete value[key];
         return;
       }
@@ -709,7 +856,7 @@ function compactGameStateForStorage(gameId, state, { compactUndoSnapshots = fals
       player.perks = perks;
     }
   });
-  changed = stripPrivateForesightSetDataFromSharedPayload(next) || changed;
+  changed = stripPrivateForesightSetDataFromSharedPayload(next, { preserveForesightRollback: true }) || changed;
   if (compactUndoSnapshots) changed = compactUndoSnapshotsForStorage(next) || changed;
 
   return { state: next, changed };
@@ -876,7 +1023,7 @@ function scanLargeGameSummary(file, fallbackId) {
       const stringMember = line.match(/^    (".*")(?:,)?$/);
       if (stringMember) summary.members.push(parseSummaryScalar(stringMember[1]));
       if (/^    \{$/.test(line)) currentMember = {};
-      const memberValue = line.match(/^      "(userId|id|role)": (.*)$/);
+      const memberValue = line.match(/^      "(userId|id|role|roomMode)": (.*)$/);
       if (memberValue && currentMember) currentMember[memberValue[1]] = parseSummaryScalar(memberValue[2]);
       if (/^    \},?$/.test(line) && currentMember) {
         summary.members.push(currentMember);
@@ -946,6 +1093,7 @@ function listGames() {
           userId,
           displayName: users.find((user) => user.id === userId)?.displayName || userId,
           testAccount: require("./test-account-identity.js").isGeneratedTestAccount(game, userId, users),
+          roomMode: rawMembers.find((member) => roomAuthority.memberId(member) === userId)?.roomMode,
           role: rawMembers.find((member) => (typeof member === "string" ? member : member.userId || member.id) === userId)?.role || "player"
         }))
       }, { fallbackId });
@@ -960,7 +1108,7 @@ function listGames() {
   return { games, rejected, excluded, authoritativeCount: games.length + rejected.length + excluded.length };
 }
 
-function addGameMembership(gameId, userId, role = "player") {
+function addGameMembership(gameId, userId, role = "player", participation = "") {
   const safeGame = safeGameId(gameId);
   const safeUser = safeUserId(userId);
   if (!safeUser || safeUser === "guest") return;
@@ -976,12 +1124,17 @@ function addGameMembership(gameId, userId, role = "player") {
   const game = readGame(safeGame);
   game.members ||= [];
   if (!game.members.some((member) => (typeof member === "string" ? member : member.userId || member.id) === safeUser)) {
+    require('./trainer-coin-account').captureSeats(game,nowIso());
     game.members.push({ userId: safeUser, role });
+    if (participation) {
+      roomAuthority.setParticipation(game, safeUser, participation === "player" && roomAuthority.availablePlayerSlots(game) ? "player" : "spectator");
+    }
     game.version = Number(game.version || 0) + 1;
     game.updatedAt = nowIso();
     writeGame(game);
     broadcast(game.id, { type: "state-updated", gameId: game.id, version: game.version, updatedAt: game.updatedAt });
   }
+  return game;
 }
 
 function siteRoleAllowsAdmin(role) {
@@ -1050,9 +1203,13 @@ function readBody(req) {
   return new Promise((resolve, reject) => {
     let body = "";
     const maxBodyBytes = 96 * 1024 * 1024;
+    // A UTF-8 character can straddle two incoming chunks.
+    req.setEncoding("utf8");
+    let bytes = 0;
     req.on("data", (chunk) => {
       body += chunk;
-      if (body.length > maxBodyBytes) {
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > maxBodyBytes) {
         reject(new Error("Request body too large"));
         req.destroy();
       }
@@ -1069,25 +1226,164 @@ function readBody(req) {
   });
 }
 
-const omittedDeliveryKeys = new Set(["pandaemoniumBallots","victoryRoadLoadoutResults","victoryRoadDowngradeRolls","guardianChoiceReceipts", "insuranceChoiceReceipts", "postRollWindows", "postRollReplay", "revengeSources", "declarationRollbackArchives", "surgingStrikesSources", "surgingStrikesRolls", "wickedBlowSources", "wickedBlowRolls", "wickedBlowOwnerChoices", "wickedBlowChoiceReceipts", "rebrandOrigins", "rebrandReceipts", "rebrandUndo", "temporaryOfferReplays", "temporaryOfferReceipts", "temporaryActionReceipts", "temporaryActionClosureOutcomes", "roomAccessSecret", "roomCommandReceipts", "playerDraftReceipts", "battlePreparationReceipts", "playerTeamReceipts", "arenaTrapChoiceReceipts", "silencingRepairReceipts", "graveyardRitualReceipts", "graveyardRitualUndo", "serverLockedTeams", "privateGameplayRecords", "privateGameplayReceipts", "undoFoundation", "routeActionReceipts", "routeRollReceipts", "encounterTokenReceipts", "departmentStoreReceipts", "departmentStoreReplay", "frontierReceipts", "frontierReplay", "frontierVisitReplayKeys", "frontierResearchReplay", "centerReceipts", "graveyardVisitReceipts", "graveyardSacrificeReplay", "graveyardCurseReplay", "gameCornerReceipts", "rouletteReplay", "huntReplay", "rangerVisitReceipts", "shopReceipts", "inventoryReceipts", "transactionReceipts", "paydayPaymentReceipts", "bulletinReceipts", "bulletinReplay", "bulletinRerollReplay", "rosterReceipts", "legacyReceipts", "seriesTransitionReceipts", "seriesDraftArchives", "legacyReplay", "routeDrawReplay"]);
+const omittedDeliveryKeys = new Set(["presenceChoiceReceipts", "oldFriendsReceipts", "warStoriesReceipts", "classLoanReceipts", "premiumSelectionReplay", "premiumRouteReceipts", "metamorphosisReceipts", "bugNetReplay", "bugRouteReceipts", "pandaemoniumBallots", "blackMarketExchanges","victoryRoadLoadoutResults","victoryRoadDowngradeRolls","guardianChoiceReceipts", "insuranceChoiceReceipts", "postRollWindows", "postRollReplay", "revengeSources", "declarationRollbackArchives", "surgingStrikesSources", "surgingStrikesRolls", "wickedBlowSources", "wickedBlowRolls", "wickedBlowOwnerChoices", "wickedBlowChoiceReceipts", "rebrandOrigins", "rebrandReceipts", "rebrandUndo", "temporaryOfferReplays", "temporaryOfferReceipts", "temporaryActionReceipts", "temporaryActionClosureOutcomes", "roomAccessSecret", "roomCommandReceipts", "playerDraftReceipts", "battlePreparationReceipts", "playerTeamReceipts", "arenaTrapChoiceReceipts", "silencingRepairReceipts", "graveyardRitualReceipts", "graveyardRitualUndo", "serverLockedTeams", "privateGameplayRecords", "privateGameplayReceipts", "undoFoundation", "routeActionReceipts", "routeRollReceipts", "encounterTokenReceipts", "departmentStoreReceipts", "departmentStoreReplay", "frontierReceipts", "frontierReplay", "frontierVisitReplayKeys", "frontierResearchReplay", "centerReceipts", "graveyardVisitReceipts", "graveyardSacrificeReplay", "graveyardCurseReplay", "gameCornerReceipts", "rouletteReplay", "huntReplay", "rangerVisitReceipts", "shopReceipts", "inventoryReceipts", "transactionReceipts", "paydayPaymentReceipts", "bulletinReceipts", "bulletinReplay", "bulletinRerollReplay", "rosterReceipts", "legacyReceipts", "seriesTransitionReceipts", "seriesDraftArchives", "legacyReplay", "routeDrawReplay"]);
 
+omittedDeliveryKeys.add('teamConfirmations');
+omittedDeliveryKeys.add('coinBattleEvidence');
+omittedDeliveryKeys.add('coinSeatHistory');
+omittedDeliveryKeys.add('pendingShopOrders');
+omittedDeliveryKeys.add('sailorDraws');
+omittedDeliveryKeys.add('sailorPassageReplay');
+omittedDeliveryKeys.add('secondChanceReplay');
+omittedDeliveryKeys.add('painterCopyOffers');
+omittedDeliveryKeys.add('painterCopyDecisions');
+omittedDeliveryKeys.add('painterDirectUndo');
+omittedDeliveryKeys.add('inventoryPurgePresence');
+omittedDeliveryKeys.add('maxTestingReceipts');
+omittedDeliveryKeys.add('blackbeltTrainingReceipts');
+// Keep report details and reward evidence out of shared snapshots.
+const privateBattleResultKeys=['burnPayoutReports','paralysisBountyReports','feedFlameUses'];
+for(const key of privateBattleResultKeys)omittedDeliveryKeys.add(key);
+omittedDeliveryKeys.add('paralysisBountyReceipts');
+omittedDeliveryKeys.add('fullyParalyzedDeclarations');
+omittedDeliveryKeys.add('fullyParalyzedReceipts');
+omittedDeliveryKeys.add('castformForecastReports');
+omittedDeliveryKeys.add('castformForecastReceipts');
+omittedDeliveryKeys.add('burnPayoutReceipts');
+omittedDeliveryKeys.add('ninjaHazardPayReports');
+omittedDeliveryKeys.add('ninjaHazardPayReceipts');
+omittedDeliveryKeys.add('encoreTrainingUses');
+omittedDeliveryKeys.add('soundKoReports');
+omittedDeliveryKeys.add('sageBlessingChoices');
+omittedDeliveryKeys.add('martyrdomWindow');
+omittedDeliveryKeys.add('sageIntercessions');
+omittedDeliveryKeys.add('ruinResearchChoices');
+omittedDeliveryKeys.add('aromaRewardUses');
+omittedDeliveryKeys.add('aromaRewardReceipts');
+omittedDeliveryKeys.add('schoolOfFishAwards');
+omittedDeliveryKeys.add('coldStorageAwards');
+omittedDeliveryKeys.add('coldStorageReceipts');
+omittedDeliveryKeys.add('schoolOfFishReceipts');
+omittedDeliveryKeys.add('toxicCultivationChoices');
+omittedDeliveryKeys.add('toxicCultivationReceipts');
+omittedDeliveryKeys.add('bitterFragranceReceipts');
+omittedDeliveryKeys.add('bitterFragranceDeclarations');
+omittedDeliveryKeys.add('dirtyTrickDraws');
+omittedDeliveryKeys.add('liberationTacticsTriggers');
+omittedDeliveryKeys.add('massLiberationDeclarations');
+omittedDeliveryKeys.add('massLiberationReceipts');
+omittedDeliveryKeys.add('venomSealDeclarations');
+omittedDeliveryKeys.add('venomSealReceipts');
+omittedDeliveryKeys.add('finalPartyCurseRolls');
+omittedDeliveryKeys.add('doubleGraveSpins');
+omittedDeliveryKeys.add('feedFlameReceipts');
+omittedDeliveryKeys.add('gritLosses');
+omittedDeliveryKeys.add('starterTrialReceipts');
+omittedDeliveryKeys.add('betSlips');
+omittedDeliveryKeys.add('familyBusinessRematches');
+omittedDeliveryKeys.add('familyVisits');
+omittedDeliveryKeys.add('flyVisits');
+omittedDeliveryKeys.add('flyReplay');
+omittedDeliveryKeys.add('dragonCallingVisits');
+omittedDeliveryKeys.add('dragonCallingReplay');
+omittedDeliveryKeys.add('cartographerReplay');
+omittedDeliveryKeys.add('dejaVuReplay');
+omittedDeliveryKeys.add('luckyBreakReplay');
+omittedDeliveryKeys.add('collectorWheelReplay');
+omittedDeliveryKeys.add('encounterExpertReplay');
+omittedDeliveryKeys.add('routeDuplicateReplay');
+omittedDeliveryKeys.add('voltSwitchReceipts');
+omittedDeliveryKeys.add('legacySubstituteReceipts');
+omittedDeliveryKeys.add('fightingDrawReplay');
+omittedDeliveryKeys.add('adoptionReplay');
+omittedDeliveryKeys.add('contestPrizeReplay');
+omittedDeliveryKeys.add('scientistSpecimenReplay');
+omittedDeliveryKeys.add('flockBonusReplay');
+omittedDeliveryKeys.add('flockBonusUses');
+omittedDeliveryKeys.add('flockAcquisitionChoices');
+omittedDeliveryKeys.add('webHarvestChoices');
+omittedDeliveryKeys.add('tradeDeadlinePresence');
+omittedDeliveryKeys.add('openingClassPresenceChoices');
+omittedDeliveryKeys.add('openingClassPresenceCommitted');
+omittedDeliveryKeys.add('secretRentalReceipts');
+omittedDeliveryKeys.add('perkCommandReceipts');
+omittedDeliveryKeys.add('backupSaveChoiceReceipts');
+omittedDeliveryKeys.add('vultureReceipts');
+omittedDeliveryKeys.add('battleFinishDeclarations');
+omittedDeliveryKeys.add('winnerPerkDeclarations');
+omittedDeliveryKeys.add('teamRocketDeclarations');
+omittedDeliveryKeys.add('stockpileDeclarations');
+omittedDeliveryKeys.add('birthrightDeclarations');
+omittedDeliveryKeys.add('classPerkDeclarations');
+omittedDeliveryKeys.add('developmentPerkDeclarations');
 omittedDeliveryKeys.add('gymOpeningLedger');
+omittedDeliveryKeys.add('rentalScoutOpening');
 omittedDeliveryKeys.add('gymEventEngine');
 omittedDeliveryKeys.add('eventEngineReceipts');
 omittedDeliveryKeys.add('openingFlowLedger');
 omittedDeliveryKeys.add('classWindowLedger');
+omittedDeliveryKeys.add('classHistoryRecoveryReceipts');
 omittedDeliveryKeys.add('modifierEffectLedger');
+omittedDeliveryKeys.add('facilityGymStart');
 omittedDeliveryKeys.add('gymPayments');
+omittedDeliveryKeys.add('momentumWheel');
 omittedDeliveryKeys.add('victoryRoad');
 omittedDeliveryKeys.add('formatReplacementLedger');
 omittedDeliveryKeys.add('formatTeamLedger');
+omittedDeliveryKeys.add('partialPreviewLedger');
+omittedDeliveryKeys.add('teamRevealLedger');
+omittedDeliveryKeys.add('moveFormatDeclarations');
+omittedDeliveryKeys.add('openPreparationLedger');
+omittedDeliveryKeys.add('openLeadLedger');
+omittedDeliveryKeys.add('shortMatchLedger');
+omittedDeliveryKeys.add('identityCrisis');
+omittedDeliveryKeys.add('victoryRoadIdentityCrisis');
+omittedDeliveryKeys.add('identityCrisisSeed');
+omittedDeliveryKeys.add('modifierRouletteReplay');
+omittedDeliveryKeys.add('doubleMajor');
+omittedDeliveryKeys.add('doubleMajorSeed');
+omittedDeliveryKeys.add('battleDraftLedger');
+omittedDeliveryKeys.add('gymBattleDraftAssignments');
+omittedDeliveryKeys.add('juggleReplay');
+omittedDeliveryKeys.add('trainerControlReceipts');
+omittedDeliveryKeys.add('ownedControlDeclarations');
+omittedDeliveryKeys.add('emergencyExitReceipts');
 function sendJson(res, status, payload) {
   if (res.playerDraftContext && fs.existsSync(gamePath(res.playerDraftContext.gameId))) {
     const { gameId, req } = res.playerDraftContext;
     const deliveryGame = res.playerDraftContext.snapshot || readGame(gameId);
     const viewerId = requestAuthenticatedUser(req)?.id || "";
     payload = privateDraftSnapshots.project(payload, deliveryGame, viewerId);
+    if(!payload.privateGameplay && (payload.state || payload.stateUpdate) && deliveryGame.state &&
+        (payload.version===undefined || payload.version===deliveryGame.version)){
+      payload={...payload,effectStatus:require('./effect-delivery').project(deliveryGame,viewerId),
+        luckyTricks:require('./class-dirty-trick').luckyView(deliveryGame,roomAuthority.controlledTrainerIds(deliveryGame,viewerId)),
+        luckyShards:require('./perk-lucky-shards').view(deliveryGame,viewerId),
+        luckyFind:require('./perk-lucky-find').view(deliveryGame,viewerId),
+        classPerks:require('./perk-class-change').view(deliveryGame,roomAuthority.gameplayTrainerIds(deliveryGame,viewerId)),
+        darkSage:require('./perk-dark-sage').view(deliveryGame,viewerId),
+        acquisitionBonus:require('./class-bonus-choice').view(deliveryGame,roomAuthority.gameplayTrainerIds(deliveryGame,viewerId))||null,
+        luckyForecast:require('./class-open-forecast').luckyView(deliveryGame,roomAuthority.controlledTrainerIds(deliveryGame,viewerId))};
+    }
+    if(!payload.privateGameplay && (payload.state || payload.stateUpdate) &&
+        (deliveryGame.state?.actionServiceSessions?.some(v=>v.status==='active'&&(v.locationId==='legacy-access'||v.luckyRite))||
+         deliveryGame.state?.bulletinBoardSessions?.some(v=>v.luckyBreak&&v.status==='active'&&!v.confirmed))){
+      payload={...payload,luckyRiteOffers:require('./graveyard-rite-choice').luckyOffers(deliveryGame,roomAuthority.controlledTrainerIds(deliveryGame,viewerId)),
+        luckyQuestOffers:require('./bulletin-draft').luckyOffers(deliveryGame,roomAuthority.controlledTrainerIds(deliveryGame,viewerId)),
+        luckyLegacyOffers:require('./legacy-services').luckyOffers(deliveryGame,roomAuthority.controlledTrainerIds(deliveryGame,viewerId))};
+    }
+    if(!payload.privateGameplay && (payload.state || payload.stateUpdate) && deliveryGame.state?.perkSystem?.pendingRolls?.some(r=>r.luckyBreak)){
+      payload={...payload,luckyPerkOffers:require('./perk-commands').luckyOffers(deliveryGame,roomAuthority.gameplayTrainerIds(deliveryGame,viewerId))};
+    }
+    if(!payload.privateGameplay&&(payload.state||payload.stateUpdate)&&deliveryGame.painterCopyOffers?.length){
+      const controlled=roomAuthority.controlledTrainerIds(deliveryGame,viewerId);
+      if(deliveryGame.painterCopyOffers.some(row=>controlled.includes(row.playerId)))
+        payload={...payload,painterCopyOffersForOwner:controlled.flatMap(id=>require('./class-copy-customization').offers(deliveryGame,id))};
+    }
     payload = require("./route-private-runtime.js").project(payload, deliveryGame, viewerId);
+    if ((payload.state || payload.stateUpdate) && Object.hasOwn(deliveryGame.state || {}, 'doubleMajor')) {
+      payload = {...payload, secondaryClassView:require('./modifier-double-major').view(deliveryGame,roomAuthority.controlledTrainerIds(deliveryGame,viewerId))};
+    }
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Vary", "Cookie");
   }
@@ -1391,12 +1687,23 @@ function serverTokenDefinitionForItem(item) {
 
 function serverExactTokenRecord(state, playerId, inventoryRecordId, effectContractId = "") {
   const player = (state.players || []).find((entry) => String(entry.id || "") === String(playerId || ""));
+  if(player&&String(inventoryRecordId).startsWith('perk-declaration:')){
+    const claim=require('./perk-token-access').claim(state,player.id,inventoryRecordId,effectContractId);
+    if(!claim.ok)return claim;
+    if(tokenControlEffects.playerHasEmbargo(state,player.id))return {ok:false,reason:'Embargo prevents this activation.'};
+    if(tokenControlEffects.tokenEmbargoActive(state))return {ok:false,reason:'Token Embargo prevents this activation.'};
+    const use=tokenEffectContract.activationUsabilityFor(claim.definition);
+    return use.ok?claim:use;
+  }
   const index = (player?.inventory || []).findIndex((entry) => String(entry.id || "") === String(inventoryRecordId || ""));
   if (!player || index < 0) return { ok: false, reason: "The exact owned effect is no longer in this player's inventory." };
   const item = player.inventory[index];
   const definition = serverTokenDefinitionForItem(item);
   if (!definition || definition.id !== String(effectContractId || "")) {
     return { ok: false, reason: "The exact inventory record no longer matches the declared effect." };
+  }
+  if (definition.consumptionMode === 'consumeOnUse' && tokenControlEffects.tokenEmbargoActive(state)) {
+    return { ok: false, reason: 'Token Embargo prevents consumable Token activation until Gym End.' };
   }
   const usability = tokenEffectContract.activationUsabilityFor(definition);
   if (!usability.ok) return { ok: false, reason: usability.reason || "This effect is not runtime-usable." };
@@ -1439,6 +1746,7 @@ function serverDeclarationHasConstructiblePath(state, playerId, definition) {
   if (Number(definition.minTargets || 0) < 1) return true;
   if (definition.targetScope === "rosterInstance") {
     return activeRosterRecords(state).some((pokemon) => {
+      if (tokenControlEffects.ceasefirePokemonReason(state,definition.id,playerId,[pokemon.id])) return false;
       if ((definition.selfOnly || definition.targetControllerRelation === "self") && pokemon.trainerId !== playerId) return false;
       if ((definition.otherPlayerOnly || ["rival", "otherPlayer", "differentController"].includes(definition.targetControllerRelation)) && pokemon.trainerId === playerId) return false;
       return true;
@@ -1489,7 +1797,27 @@ function serverNextEventOrder(state) {
 }
 
 const declarationUpdateBases = new WeakMap();
+function recordPainterDecision(game, body, actor, decisionId){
+  if(!actor||!game.painterCopyOffers?.some(row=>row.playerId===actor))return;
+  require('./class-copy-customization').closeWindow(game,actor,decisionId||('gameplay:'+game.version+':'+String(body.requestId||'')));
+}
 function writeAuthoritativeTimingMutation(game, body, type, activity = null) {
+  const viewer=declarationUpdateBases.get(game)?.viewerId;
+  const controlLabels = {
+    "class-window-updated": body.command === "free" ? "started a free Class reroll" : "kept the Class",
+    "series-starter-rolled": "rolled a Starter",
+    "opening-flow-updated": "made a Gym opening choice",
+    "gym-modifier-updated": "made a Gym Modifier choice",
+    "victory-road-reward-updated": "made a Victory Road choice",
+    "momentum-wheel-updated": "made a Momentum choice"
+  };
+  if (controlLabels[type]) trainerControl.recordDecision(game, viewer, body.playerId, controlLabels[type], nowIso());
+  const isSeatDecision=['action-destination-committed','action-destination-completed','provisional-declaration-confirmed','taunt-ditto-confirmed'].includes(type)
+    || viewer&&roomAuthority.controlledTrainerIds(game,viewer).includes(body.playerId)&&
+       ['victory-road-reward-updated','format-replacement-updated','momentum-wheel-updated','series-starter-rolled'].includes(type)
+       && !['initialize','prepare','start','advance'].includes(body.command)&&!String(body.command).startsWith('undo');
+  if(isSeatDecision || (type==='series-starter-rolled' && body.hostDecision===true))recordPainterDecision(game,body,activity?.actorPlayerId||body.playerId);
+
   syncGameActivitiesFromState(game);
   game.version = Number(game.version || 0) + 1;
   game.updatedAt = nowIso();
@@ -1530,32 +1858,7 @@ function writeAuthoritativeTimingMutation(game, body, type, activity = null) {
 }
 
 function exactPurge(activity){return activity?.payload?.tokenId==='purge-curse';}
-function serverB1OrdinaryTiming(state, definitionId, excludedActivityId = "") {
-  if (!Object.hasOwn(require("./referee-resolution-command.js").supportedRoots, definitionId)) return null;
-  const current = Object.defineProperties({}, Object.getOwnPropertyDescriptors(state));
-  current.interactionEvents = (state.interactionEvents || []).filter(entry => entry.id !== excludedActivityId);
-  const phase = provisionalDeclarationRuntime.phaseStateRecord(current);
-  const blocked = (phase?.battlePhase?.revisionWindows || []).some(window => window.status === "open")
-    || (phase?.battlePhase?.revisionOperations || []).some(operation => operation.status === "WAITING_FOR_REVISIONS")
-    || (current.playerNotifications || []).some(notification => notification.requiresAction !== false
-      && !["completed", "resolved", "cancelled", "dismissed"].includes(String(notification.status || "pending").toLowerCase()));
-  if (definitionId === "parting-shot") {
-    const open = phase?.currentPhase === "battle" && phase.battlePhase?.substep === "teamPreview" && !blocked && !provisionalDeclarationRuntime.blockingActivity(current, interactionSituationLifecycle.isBlocking);
-    return {open, context:"teamPreview", phase:"battle", decision:provisionalDeclarationRuntime.actionDecisionContext(current,{actionsPerPlayer:3}), provisionalDestinationRace:false, reason:open ? "" : "Parting Shot requires Team Preview with no pending gameplay choices."};
-  }
-  const timing = provisionalDeclarationRuntime.ordinaryControlTimingStatus(current, {
-    allowSabotageCurse: tokenEffectContract.definitionFor(definitionId)?.timingPermissions?.sabotageCurseWindow === true,
-    isBlocking: interactionSituationLifecycle.isBlocking,
-    battlePayoutComplete: (current.gymResults || []).some(result => !result.undone && result.series === current.series && Number(result.gym) === Number(current.gym)),
-    blockingReason: blocked ? "Finish the required gameplay choice before declaring another effect." : ""
-  });
-  const definition = tokenEffectContract.definitionFor(definitionId);
-  if (timing.open && (!definition.legalControlContexts.includes(timing.context)
-    || (timing.context === "teamBuilding" && (phase?.battlePhase?.substep || "teamPreparation") !== "teamPreparation"))) {
-    return { ...timing, open: false, reason: "This Token is not legal in the current Control window." };
-  }
-  return timing;
-}
+const serverB1OrdinaryTiming = require('./referee-control-timing');
 
 function confirmServerProvisionalDeclaration(game, activity, body) {
   const lineage = activity.payload?.tauntParentId && require("./taunt-runtime.js").lineageReason(game, activity);
@@ -1569,7 +1872,7 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
   const continuation = activity.payload.interruptedContinuation || {};
   const ordinaryDeclaration = activity.payload.timingContext?.authoritativeOrdinaryControl
     || (activity.payload.effectContractId === "move-deleter" && activity.payload.timingContext?.type === "teamBuilding");
-  const ordinary = ordinaryDeclaration ? serverB1OrdinaryTiming(game.state, activity.payload.effectContractId, activity.id) : null;
+  const ordinary = ordinaryDeclaration ? serverB1OrdinaryTiming(game.state, activity.payload.effectContractId, activity.id, activity.payload.declaringPlayerId, game.serverLockedTeams, activity.payload.exactInventoryRecordId) : null;
   if (ordinaryDeclaration ? (!ordinary?.open || ordinary.context !== activity.payload.timingContext.type
     || ordinary.phase !== activity.phase
     || activity.series !== game.state.series || Number(activity.gym) !== Number(game.state.gym))
@@ -1585,14 +1888,26 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
     activity.payload.effectContractId
   );
   if (!exact.ok) return { ok: false, error: "stale-effect-record", reason: exact.reason };
+  if((activity.payload.fundingPerk||'')!==(exact.perk||'')||(exact.perk==='the-move-deleter'&&ordinary?.context!=='teamBuilding'))
+    return {ok:false,error:'stale-effect-record',reason:'Reopen this Perk declaration.'};
+  if(activity.payload.previewCurse&&(!require('./perk-preview-curse').permission(game.state,exact.player.id,exact.definition,exact.item.id)||
+    (exact.perk==='toxic-haze'&&exact.assignment.id!==activity.payload.toxicAssignmentId)))
+    return {ok:false,error:'stale-effect-record',reason:'This Preview choice has changed.'};
   const validated = serverValidateDeclarationDraft(game.state, activity, exact.definition, body.draftSelections, game);
   if (!validated.ok) return { ok: false, error: "illegal-declaration", reason: validated.reason };
 
   const now = nowIso();
+  const {dirtyTricks,trashTalk}=validated.draft;
+  const rival=require('./class-rival-infamy');
+  const declarationTargets=require('./declaration-targets');
+  const infamyCost=declarationTargets.payment(game.state,exact.player.id,validated.draft);
+  if((dirtyTricks||trashTalk)&&!infamyCost)return {ok:false,error:'illegal-declaration-cost',reason:'The Rival ability or required Infamy is unavailable.'};
   const declarationTargetPlayerIds = [...new Set([
     exact.definition.targetType === "player" ? validated.targetPlayer?.id : "",
     ...(validated.draft.targetPlayerIds || [])
   ].filter(Boolean))];
+  const sage = require('./class-sage');
+  const sabotageTargets = sage.token(game.state,exact.player.id,exact.definition.id,validated);
   let rollbackSnapshot = serverTokenRollbackSnapshot(game.state, activity.id);
   const aromaCosts = tokenControlEffects.applyLingeringAromaTargetingCosts(game.state, {
     declaringPlayerId: exact.player.id,
@@ -1604,7 +1919,11 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
   }
   let paydayPayment;
   try {
-    paydayPayment = require("./payday-costs.js").commit(game, {
+    const payday = require("./payday-costs.js");
+    paydayPayment = payday.commit(game, {
+      affectedPlayerIds: payday.tokenTargets(game.state, exact.definition.id, {
+        ...validated.draft, targetPlayerId: validated.targetPlayer?.id, targetPokemonId: validated.targetPokemon?.id
+      }),
       paymentId: `payday:${activity.id}${activity.payload.tauntParentId ? `:${Number(activity.payload.tauntAttempt || 0)}` : ""}`, sourceEffectId: activity.id, payerId: exact.player.id
     }, now);
   } catch (error) {
@@ -1613,7 +1932,10 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
   if (Object.hasOwn(require('./referee-resolution-command.js').supportedRoots, exact.definition.id)) {
     rollbackSnapshot = require('./declaration-rollback.js').archiveHistory(game, rollbackSnapshot);
   }
-  const consumedToken = exact.player.inventory.splice(exact.index, 1)[0];
+  const sagePayment = sage.commit(game.state,exact.player.id,activity.id,sabotageTargets,body.sanctuaryIds,now);
+  if(sagePayment.error)return {ok:false,...sagePayment,reason:sagePayment.error};
+  if(infamyCost)rival.commit(game.state,infamyCost);
+  const consumedToken = exact.perk?require('./perk-token-access').receipt(game.state,exact,activity.id):exact.player.inventory.splice(exact.index, 1)[0];
   const consumption = {
     id: `token-consumption-${randomUUID()}`,
     playerId: exact.player.id,
@@ -1630,6 +1952,7 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
     refundStatus: "not-refunded",
     refundedAt: "", refundReason: "", restoredTokenId: "", restoredByResponseId: "", restoredAt: "",
     source: "provisional-declaration-confirmation",
+    ...(exact.perk?{isVirtualActivation:true,fundingPerk:exact.perk,perkSeries:game.state.series,perkGym:Number(game.state.gym)}:{}),
     inventoryItem: cloneJson(consumedToken),
     eventOrder: serverNextEventOrder(game.state)
   };
@@ -1642,15 +1965,19 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
   const targetText = exact.definition.id === "incinerate"
     ? `${draft.resourceSelections.length} selected rival record${draft.resourceSelections.length === 1 ? "" : "s"}`
     : targetPokemon?.name || draft.targetText || targetPlayer?.name || "";
-  const targetLabel = exact.definition.id === "surging-strikes"
+  const shape=dirtyTricks&&declarationTargets.token(exact.definition.id,draft.choiceKind)?.shape;
+  const speciesChoice=shape==='rosterSpecies';
+  const rosterPair=shape==='pokemon';
+  const trainerPair=shape==='trainer';
+  const targetLabel = trainerPair ? draft.targetPlayerIds.map(id=>game.state.players.find(p=>p.id===id).name).join(" and ") : draft.additionalSpecies ? [targetText,draft.additionalSpecies].join(" and ") : rosterPair || speciesChoice || exact.definition.id === "surging-strikes" || draft.choiceKind === "spider-web"
     ? draft.targetPokemonIds.map(id => { const pokemon = game.state.pokemonRecords.find(record => record.id === id); const owner = game.state.players.find(player => player.id === pokemon.trainerId); return `${owner.name}’s ${pokemon.name}`; }).join(" and ")
     : targetPokemon && targetPlayer
     ? `${targetPlayer.name}'s ${targetPokemon.name}`
     : targetText || targetPlayer?.name || "the table";
   Object.assign(activity, {
     type: exact.definition.timingCategory === "curse" ? "curseToken" : "controlToken",
-    title: `${exact.player.name} used ${exact.definition.name}${targetLabel ? ` on ${targetLabel}` : ""}.`,
-    message: `${exact.player.name} used ${exact.definition.name}${targetLabel ? ` targeting ${targetLabel}` : ""}.`,
+    title: `${exact.player.name} used ${exact.perk==='toxic-haze'?'Toxic Haze':exact.definition.name}${targetLabel ? ` on ${targetLabel}` : ""}.`,
+    message: `${exact.player.name} used ${exact.perk==='toxic-haze'?'Toxic Haze':exact.definition.name}${targetLabel ? ` targeting ${targetLabel}` : ""}.`,
     targetPlayerId: targetPlayer?.id || "",
     sourceType: "token-use",
     sourceId: exact.definition.id,
@@ -1668,9 +1995,19 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
     mutationState: provisionalDeclarationRuntime.MUTATION_STATES.NOT_STARTED,
     declarationRevision: Math.max(1, Number(activity.payload.declarationRevision || 1)) + 1,
     confirmedAt: now,
+    directedNegativeEffect: require('./perk-runtime').directsNegativeEffect(game.state,exact.definition.id,exact.player.id,{...draft,targetPlayerId:targetPlayer?.id}),
+    ...(dirtyTricks?{dirtyTricks:true}:{}),
+    ...(trainerPair||rosterPair?{targetPlayerIds:[...draft.targetPlayerIds]}:{}),
+    ...(draft.additionalSpecies?{selectedSpeciesNames:[targetText,draft.additionalSpecies]}:{}),
+    ...(speciesChoice?{selectedSpeciesNames:draft.targetPokemonIds.map(id=>{
+      const record=game.state.pokemonRecords.find(p=>p.id===id);
+      return record.name||record.currentSpecies;
+    })}:{}),
+    ...(trashTalk?{trashTalk:true}:{}),
     draftSelections: draft,
     tokenId: exact.definition.id,
-    tokenName: exact.definition.name,
+    tokenName: exact.perk==='toxic-haze'?'Toxic Haze':draft.choiceKind === "spider-web" ? "Spider Web" : exact.definition.name,
+    ...(validated.spiderWebClassInstanceId?{spiderWebClassInstanceId:validated.spiderWebClassInstanceId}:{}),
     tokenTimingCategory: exact.definition.timingCategory,
     livePromptType: exact.definition.timingCategory === "curse" ? "curseToken" : "controlToken",
     targetText,
@@ -1687,7 +2024,7 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
     selectedRosterInstanceId: targetPokemon?.id || "",
     selectedSpeciesId: speciesId,
     speciesId,
-    selectedRosterInstanceIds: [targetPokemon?.id].filter(Boolean),
+    selectedRosterInstanceIds: draft.choiceKind === "spider-web" ? cloneJson(draft.targetPokemonIds) : [targetPokemon?.id].filter(Boolean),
     affectedRosterInstanceIds: [targetPokemon?.id].filter(Boolean),
     excludedRosterInstanceIds: [],
     resourceSelections: cloneJson(draft.resourceSelections),
@@ -1696,6 +2033,7 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
     choiceKind: draft.choiceKind,
     inventoryRecordId: draft.inventoryRecordId,
     moveName: draft.moveName,
+    ...(dirtyTricks&&exact.definition.id==='knock-off-curse'?{secondGuess:draft.secondGuess}:{}),
     selectedRosterInstanceIds: draft.targetPokemonIds.length ? cloneJson(draft.targetPokemonIds) : [targetPokemon?.id].filter(Boolean),
     lingeringAromaDeclarationCostOperationId: aromaCosts.operation?.id || "",
     notes: draft.notes,
@@ -1719,7 +2057,10 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
   activity.promptResolutions = {};
   if (Object.hasOwn(require("./referee-resolution-command.js").supportedRoots, exact.definition.id)) {
     activity.payload.serverRefereeOwned = true;
-    (game.refereeDeclarationReceipts ||= {})[activity.id] = { identity: JSON.stringify([activity.id, consumption.id, exact.player.id]) };
+    delete activity.payload.overextension;
+    require('./perk-overextension').confirm(game.state,activity);
+    const toxicHaze=exact.perk==='toxic-haze'?require('./perk-preview-curse').spend(game.state,exact):null;
+    (game.refereeDeclarationReceipts ||= {})[activity.id] = { ...(toxicHaze?{toxicHaze}:{}),identity: JSON.stringify([activity.id, consumption.id, exact.player.id]), ...(sabotageTargets?{sabotageGym:require('./class-sage-sabotage').key(game.state)}:{}), ...(infamyCost?{infamyCost}:{}), ...(sagePayment.rows?{sageRows:sagePayment.rows}:{}) };
   }
   activity.situation = {
     ...(activity.situation || {}),
@@ -1728,7 +2069,7 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
     actingPlayerId: "",
     requiredAction: "Respond or choose No Response.",
     blockingReason: `${exact.definition.name} must finish resolving before the interrupted Action continues.`,
-    tokenConsumed: true,
+    tokenConsumed: !exact.perk,
     mutationState: provisionalDeclarationRuntime.MUTATION_STATES.NOT_STARTED,
     mutationsStarted: false,
     mutationsCompleted: false,
@@ -1758,10 +2099,11 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
     timestamp: now,
     series: game.state.series,
     gym: Number(game.state.gym || 1),
-    phase: "action",
-    timingWindow: ["actionOpen"],
+    phase: exact.perk?activity.phase:"action",
+    timingWindow: [exact.perk?activity.payload.timingContext.type:"actionOpen"],
     targets: { playerId: targetPlayer?.id || "", pokemonId: targetPokemon?.id || "", text: targetLabel },
-    tokenConsumed: true,
+    ...(exact.perk?{perkId:exact.perk}:{}),
+    tokenConsumed: !exact.perk,
     resolverMode: exact.definition.resolverMode,
     resolutionResult: "pending",
     stateMutations: [],
@@ -1769,13 +2111,14 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
   };
   game.state.effectAuditRecords.unshift(declarationAudit);
   activity.payload.declarationAuditId = declarationAudit.id;
+  require('./class-sage-sabotage').declare(game,activity,exact.definition,[...(sabotageTargets?.owners||[]),...declarationTargetPlayerIds]);
   game.state.log ||= [];
   game.state.log.unshift({
     id: `log-${randomUUID()}`,
     action: "token",
     category: "tokens",
     player: exact.player.name,
-    item: `${exact.player.name} used ${exact.definition.name}.`,
+    item: `${exact.player.name} used ${exact.definition.name}${exact.perk?' through '+(require('./perk-token-access').names[exact.perk]||'Toxic Haze'):''}.`+(sagePayment.summary?' · '+sagePayment.summary:''),
     title: `${exact.definition.timingCategory === "curse" ? "Curse" : "Control Token"} window opened`,
     summary: `${activity.title}\nThe interrupted Action remains paused until this effect resolves.`,
     type: "interaction-created",
@@ -1790,10 +2133,123 @@ function confirmServerProvisionalDeclaration(game, activity, body) {
   return { ok: true, activity, consumption };
 }
 
+const handleCommunity = require("./community.js").createCommunity({
+  dataDir: DATA_DIR,
+  readBody,
+  writeJson: writeJsonFile,
+  authenticate: requestAuthenticatedUser,
+  listAccounts: () => readUsers().users,
+  sendJson,
+  sendError
+});
+
+const trainerCoinCatalog = require('./trainer-coin-catalog');
+const equippedCoinProgress = new Map();
+
+function accountTrainerCoinProgress(user) {
+  const coins = require('./trainer-coin-account');
+  const testAccounts = require('./test-account-identity');
+  ensureDataDirs();
+  function* accountGames() {
+    for (const name of fs.readdirSync(GAMES_DIR)) {
+      if (!name.endsWith('.json') || gameShellContract.isIsolatedGameRecord({}, name.slice(0, -5))) continue;
+      const game = gameRecordStore.read(path.join(GAMES_DIR, name), { lazy: true });
+      if (testAccounts.isGeneratedTestAccount(game, user.id, [user])) continue;
+      if (coins.couldContribute(game, user.id)) yield game;
+    }
+  }
+  return coins.collectionProgress(accountGames(), user.id);
+}
+
+function equippedCoin(user, progress) {
+  const coin = trainerCoinCatalog.getCoin(user?.trainerCoinId);
+  if (!coin || (coin.target && trainerCoinCatalog.progressFor(coin, progress) < coin.target)) return null;
+  return coin;
+}
+
+function trainerPortraitProjection(game, users) {
+  const owners = new Set((game.state?.players || []).map(player => roomAuthority.trainerOwnerId(game, player.id)).filter(Boolean));
+  const portraits = Object.create(null);
+  for (const user of users) {
+    if (!owners.has(user.id) || !user.trainerCoinId) continue;
+    const coin = trainerCoinCatalog.getCoin(user.trainerCoinId);
+    if (!coin) continue;
+    if (coin.target && !equippedCoinProgress.has(user.id)) {
+      try {
+        equippedCoinProgress.set(user.id, accountTrainerCoinProgress(user));
+      } catch {
+        // A career save that cannot be read must not prevent opening this room.
+        continue;
+      }
+    }
+    const effective = equippedCoin(user, equippedCoinProgress.get(user.id));
+    if (effective) portraits[user.id] = effective.imagePath;
+  }
+  return portraits;
+}
+
 async function handleApi(req, res, url) {
+  if ((req.method === 'GET' && ['/api/trainer-coins/progress', '/api/trainer-coins'].includes(url.pathname)) ||
+      (req.method === 'PUT' && url.pathname === '/api/trainer-coins/equipped')) {
+    const user = requestAuthenticatedUser(req);
+    if (!user) return sendError(res, 401, 'Sign in to see your trainer coin progress.');
+    if (req.playtest) return sendError(res, 403, 'Playtest games do not contribute to trainer coin progress.');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Cookie');
+    if (req.method === 'GET') {
+      const progress = accountTrainerCoinProgress(user);
+      if (url.pathname.endsWith('/progress')) return sendJson(res, 200, progress);
+      return sendJson(res, 200, {
+        progress, equippedId: equippedCoin(user, progress)?.id || '',
+        coins: [...trainerCoinCatalog.famousCoins, ...trainerCoinCatalog.classCoins]
+      });
+    }
+    const body = await readBody(req);
+    if (!isPlainObject(body) || Object.keys(body).length !== 1 || typeof body.coinId !== 'string') {
+      return sendError(res, 400, 'Choose a trainer coin.');
+    }
+    const coin = trainerCoinCatalog.getCoin(body.coinId);
+    if (body.coinId && !coin) return sendError(res, 400, 'Choose a coin from the collection.');
+    if (coin?.target) {
+      const progress = accountTrainerCoinProgress(user);
+      equippedCoinProgress.set(user.id, progress);
+      if (trainerCoinCatalog.progressFor(coin, progress) < coin.target) return sendError(res, 409, 'This coin is still locked.');
+    }
+    const payload = readUsers();
+    const account = payload.users.find(entry => entry.id === user.id);
+    if (!account) return sendError(res, 401, 'Sign in to equip a trainer coin.');
+    if (account.trainerCoinId !== body.coinId) {
+      account.trainerCoinId = body.coinId;
+      writeUsers(payload);
+    }
+    return sendJson(res, 200, { equippedId: body.coinId, imagePath: coin?.imagePath || '' });
+  }
+  if (req.method==='GET' && url.pathname==='/api/gym-modifier-guide') {
+    return sendJson(res,200,require('./modifier-catalog.json').entries.map(({id,name,displayEffect,tags})=>({id,name,displayEffect,tag:tags?.[0]})));
+  }
   const deliveryGame = url.pathname.match(/^\/api\/games\/([^/]+)(?:\/|$)/);
   if (deliveryGame) res.playerDraftContext = { gameId: safeGameId(deliveryGame[1]), req };
   if (req.method === "OPTIONS") return sendJson(res, 204, {});
+  if (req.playtest && (deliveryGame || url.pathname === "/api/games")) {
+    if (!requestAuthenticatedUser(req)) return sendError(res, 401, "Sign in to enter the playtest league.");
+    if (deliveryGame && !fs.existsSync(gamePath(safeGameId(deliveryGame[1])))) return sendError(res, 404, "Game not found.");
+    if (req.method === "POST" && url.pathname === "/api/games" && !req.playtest.isHost) {
+      return sendError(res, 403, "The playtest host creates the league.");
+    }
+  }
+  if (deliveryGame && req.method==="POST" && url.pathname==='/api/games/'+deliveryGame[1]+'/battle-replay') {
+    const gameId=safeGameId(deliveryGame[1]);
+    if (!fs.existsSync(gamePath(gameId))) return sendError(res,404,'Game not found.');
+    const game=readGame(gameId),user=requestAuthenticatedUser(req);
+    if (roomAuthority.linked(game) && (!user || !(game.members||[]).some(m=>m.userId===user.id)))
+      return sendError(res,403,'Join this game before importing replays.');
+    const body=await readBody(req);
+    try {
+      const log=await require('./battle-replay-server').download(body.url);
+      res.setHeader('Cache-Control','no-store');
+      return sendJson(res,200,{log});
+    } catch(error) { return sendError(res,400,error.message+' You can paste the log directly.'); }
+  }
   const playerViewMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/player-view$/);
   if (playerViewMatch && req.method === "GET") {
     const gameId = safeGameId(playerViewMatch[1]);
@@ -1804,15 +2260,36 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, playerDelivery.project(readGame(gameId), requestAuthenticatedUser(req)?.id || ""));
   }
   if (!["GET", "HEAD"].includes(req.method) && req.headers.origin) {
-    const expectedOrigin = `${req.socket.encrypted ? "https" : "http"}://${req.headers.host}`;
+    const expectedOrigin = req.playtest?.origin || `${req.socket.encrypted ? "https" : "http"}://${req.headers.host}`;
     if (req.headers.origin !== expectedOrigin) return sendError(res, 403, "Cross-origin account and game changes are not allowed.");
+  }
+  if (url.pathname.startsWith("/api/community/")) return handleCommunity(req, res, url);
+  if (deliveryGame && req.method === "POST" && url.pathname === deliveryGame[0] + "trainer-control") {
+    const gameId = safeGameId(deliveryGame[1]);
+    if (!fs.existsSync(gamePath(gameId))) return sendError(res, 404, "Game not found.");
+    const body = await readBody(req);
+    const game = gameRecordStore.read(gamePath(gameId), { lazy: true });
+    const user = requestAuthenticatedUser(req);
+    const result = trainerControl.change(game, user, isPlainObject(body) ? body : {}, nowIso());
+    if (result.error) return sendError(res, result.status, result.error);
+    if (result.changed) {
+      gameRecordStore.write(gamePath(gameId), game);
+      gameSummaryCache.delete(gameId);
+      broadcast(gameId, { type: "state-updated", gameId, version: game.version, clientId: body.clientId });
+      broadcast(gameId, { type: "host-log-updated", gameId });
+    }
+    return sendJson(res, 200, { version: game.version, control: trainerControl.view(game, user.id), duplicate: Boolean(result.duplicate) });
   }
   if (deliveryGame && !["GET", "HEAD"].includes(req.method)) {
     const gameId = safeGameId(deliveryGame[1]);
     if (fs.existsSync(gamePath(gameId))) {
       const route = url.pathname.slice(('/api/games/' + deliveryGame[1]).length).replace(/^\//, '');
       const classGame=readGame(gameId),classGuard=require("./rebrand-save-guard.js");
-      if(route==='victory-road'&&req.method==='POST'&&classGuard.pending(classGame))req.classAcquisitionBody=await readBody(req);
+      if (req.method==='POST' && require('./class-sailor-island').blocksAction(classGame,route)) {
+        return requestAuthenticatedUser(req) ? sendError(res,409,'Finish the Treasure Island choice first.') : sendError(res,401,'Sign in before changing this game.');
+      }
+      if (req.method === 'POST' && (route === 'host-controls' ||
+        (['opening-flow','victory-road','presence-choice','player-teams','roster','vulture-choice'].includes(route) && classGuard.pending(classGame)))) req.classAcquisitionBody=await readBody(req);
       const conflict = classGuard.writeConflict(classGame, route, req.method, req.classAcquisitionBody);
       if (conflict) return sendError(res, requestAuthenticatedUser(req) ? 409 : 401,
         requestAuthenticatedUser(req) ? conflict : "Sign in before changing this game.");
@@ -1861,7 +2338,7 @@ async function handleApi(req, res, url) {
     const hash = loginSessionHash(requestLoginToken(req));
     payload.sessions = (payload.sessions || []).filter((entry) => entry.tokenHash !== hash && Number(entry.expiresAt) > Date.now());
     writeJsonFile(LOGIN_SESSIONS_FILE, payload);
-    res.setHeader("set-cookie", "rival_saga_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
+    res.setHeader("set-cookie", `rival_saga_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${req.playtest || req.socket.encrypted ? "; Secure" : ""}`);
     return sendJson(res, 200, { ok: true });
   }
   if (url.pathname === "/api/users" && req.method === "POST") {
@@ -1890,6 +2367,7 @@ async function handleApi(req, res, url) {
       loginId: existingId,
       displayName: body.displayName || body.name || "Guest Player",
       role: usersPayload.users[existingIndex]?.role || "player",
+      trainerCoinId: usersPayload.users[existingIndex]?.trainerCoinId || '',
       ...passwordFields
     });
     if (existingIndex >= 0) {
@@ -1944,6 +2422,7 @@ async function handleApi(req, res, url) {
     }).filter((member) => member.userId) : [];
     if (creator) {
       game.members = [{ userId: creator.id, role: "owner" }, ...game.members.filter((member) => member.userId !== creator.id).map((member) => ({ ...member, role: "player" }))];
+      if (body.readyHost === true) roomAuthority.setParticipation(game, creator.id, "player");
     }
     writeGame(game);
     game.members.forEach((member) => addGameMembership(game.id, member.userId, member.role));
@@ -1964,6 +2443,7 @@ async function handleApi(req, res, url) {
     }));
     writeUsers(usersPayload);
     gameRecordStore.remove(gamePath(gameId));
+    equippedCoinProgress.clear();
     fs.rmSync(path.join(TOKEN_ART_DIR, gameId), { recursive: true, force: true });
     broadcast(gameId, {
       type: "game-deleted",
@@ -1988,7 +2468,7 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res,200,{ok:true,duplicate:Boolean(result.duplicate),version:result.game.version});
   }
-  const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(guardian-choice|insurance-choice|legacy-wheel-cleanup|infestation-choice|encounter-token|route-roll|route-action|department-store|frontier|pokemon-center|graveyard|game-corner|ranger|shop|inventory|transaction|bulletin|roster|legacy|series-transition|temporary-action|perk|rebrand|wicked-blow-choice)$/);
+const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-master|presence-choice|guardian-choice|insurance-choice|backup-save-choice|vulture-choice|legacy-wheel-cleanup|infestation-choice|encounter-token|route-roll|route-action|department-store|frontier|pokemon-center|graveyard|game-corner|ranger|shop|inventory|transaction|bulletin|roster|legacy|series-transition|temporary-action|perk|rebrand|wicked-blow-choice|mystic-foresight-choice)$/);
   if (encounterTokenMatch?.[2] === 'rebrand' && req.method === 'GET') {
     const gameId=safeGameId(encounterTokenMatch[1]);
     if(!fs.existsSync(gamePath(gameId)))return sendError(res,404,'Game not found.');
@@ -2009,8 +2489,13 @@ async function handleApi(req, res, url) {
     const gameId = safeGameId(encounterTokenMatch[1]);
     if (!fs.existsSync(gamePath(gameId))) return sendError(res, 404, "Game not found.");
     const body = await readBody(req), game = readGame(gameId), user = requestAuthenticatedUser(req);
-    const handler = encounterTokenMatch[2] === "guardian-choice" ? require("./guardian-choice.js")
+    const handler = encounterTokenMatch[2] === "game-master" ? require("./game-master-commands.js")
+      : encounterTokenMatch[2] === "mystic-foresight-choice" ? require("./class-mystic-foresight")
+      : encounterTokenMatch[2] === "presence-choice" ? require("./class-presence-choice.js")
+      : encounterTokenMatch[2] === "guardian-choice" ? require("./guardian-choice.js")
       : encounterTokenMatch[2] === "insurance-choice" ? require("./insurance-choice.js")
+      : encounterTokenMatch[2] === "backup-save-choice" ? require("./perk-backup-save.js")
+      : encounterTokenMatch[2] === "vulture-choice" ? require("./perk-vulture.js")
       : encounterTokenMatch[2] === "infestation-choice" ? require("./infestation-choice.js")
       : encounterTokenMatch[2] === "wicked-blow-choice" ? require("./wicked-blow-choice.js")
       : encounterTokenMatch[2] === "rebrand" ? require("./rebrand-acquisition.js")
@@ -2033,12 +2518,28 @@ async function handleApi(req, res, url) {
       : encounterTokenMatch[2] === "route-action" ? require("./route-action-commands.js")
       : encounterTokenMatch[2] === "route-roll" ? require("./route-roll-commands.js") : require("./route-encounter-commands.js");
     const result = handler.execute(game, user?.id || "", isPlainObject(body) ? body : {}, nowIso());
-    if (!result.ok) return sendJson(res, result.ballRecovery?200:result.status, { error: result.error, currentVersion: game.version, ...(result.ballRecovery?{ballRecovery:result.ballRecovery}:{}) });
+    const facility = facilityCommandLocations[encounterTokenMatch[2]];
+    if (facility && !(encounterTokenMatch[2]==='bulletin' && ['predict','submit-review','review'].includes(body?.command)) && !result.duplicate && !(facility === 'legacy-access' && body?.command === 'initialize')
+      && (result.ok || roomAuthority.controlledTrainerIds(game, user?.id).includes(body?.playerId))) {
+      const closure = modifierActionRules.closureReason(game.state, facility);
+      if (closure) return sendError(res, 409, closure);
+    }
+    if (!result.ok) return sendJson(res, result.ballRecovery?200:result.status, { error: result.error, currentVersion: game.version, ...(result.ballRecovery?{ballRecovery:result.ballRecovery}:{}), ...(result.sagaTiebreak?{sagaTiebreak:result.sagaTiebreak}:{}) });
     if (!result.duplicate) {
-      syncGameActivitiesFromState(result.game); writeGame(result.game);
+      const label = encounterTokenMatch[2] === "rebrand"
+        ? ({ roll: "rolled a Class", lock: "confirmed a Class", reroll: "used a Reroll Token",
+          "ace-unban": "completed the Ace Trainer unban", "ace-recruit": "completed Elite Recruit" }[body.command] || "made a Class choice")
+        : "made a " + encounterTokenMatch[2].replaceAll("-", " ") + " decision";
+      const hostReview=encounterTokenMatch[2]==='bulletin' && body.command==='review';
+      if(!hostReview)trainerControl.recordDecision(result.game, user?.id, body.playerId, label, nowIso());
+      if(!hostReview&&!['initialize','prepare'].includes(body.command)&&!String(body.command).startsWith('undo')&&roomAuthority.controlledTrainerIds(game,user?.id).includes(body.playerId)){
+        const latest=result.game.undoFoundation?.decisions?.at(-1);
+        recordPainterDecision(result.game,body,body.playerId,latest?.id!==game.undoFoundation?.decisions?.at(-1)?.id ? latest?.id : null);
+      }
+      syncGameActivitiesFromState(result.game); writeGame(result.game,{bulletinSource:game});
       broadcast(gameId, { type: "state-updated", gameId, version: result.game.version, clientId: String(body.clientId || "") });
     }
-    if (["guardian-choice","insurance-choice","infestation-choice"].includes(encounterTokenMatch[2]) && !result.duplicate) {
+    if (["presence-choice","guardian-choice","insurance-choice","backup-save-choice","vulture-choice","infestation-choice"].includes(encounterTokenMatch[2]) && !result.duplicate) {
       const project = state => JSON.parse(JSON.stringify(sanitizeSharedGamePayloadForDelivery({state}),
         (key,value)=>omittedDeliveryKeys.has(key)?undefined:value)).state || {};
       const update = require('./referee-state-update').create(game.state,result.game.state,project,{unchanged:gameRecordStore.sameStoredField});
@@ -2046,6 +2547,53 @@ async function handleApi(req, res, url) {
         stateUpdate:{...update,baseVersion:game.version,version:result.game.version,gameId:game.id}});
     }
     return sendJson(res, 200, { ok: true, duplicate: Boolean(result.duplicate), version: result.game.version, ...(result.outcome ? { outcome: result.outcome } : {}) });
+  }
+  const maxTestingMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/max-testing-setup$/);
+  if (maxTestingMatch && req.method === "POST") {
+    const gameId = safeGameId(maxTestingMatch[1]);
+    if (!fs.existsSync(gamePath(gameId))) return sendError(res, 404, "Game not found.");
+    const user = requestAuthenticatedUser(req);
+    if (!user) return sendError(res, 401, "Sign in as the room host to run the test setup.");
+    const body = await readBody(req), game = gameRecordStore.read(gamePath(gameId), { lazy: true });
+    const result = require("./max-testing-setup.js").execute(game, user, isPlainObject(body) ? body : {}, nowIso());
+    if (result.error) return sendError(res, result.status, result.error);
+    if (result.game) {
+      gameRecordStore.write(gamePath(gameId), result.game);
+      equippedCoinProgress.clear();
+      gameSummaryCache.delete(gameId);
+      broadcast(gameId, { type: "state-updated", gameId, version: result.game.version, clientId: String(body.clientId || "") });
+    }
+    return sendJson(res, 200, { version: result.game?.version ?? game.version, duplicate: Boolean(result.duplicate), data: result.data });
+  }
+  const hostControlsMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/host-controls$/);
+  if (hostControlsMatch && ["GET", "POST"].includes(req.method)) {
+    const gameId = safeGameId(hostControlsMatch[1]);
+    if (!fs.existsSync(gamePath(gameId))) return sendError(res, 404, "Game not found.");
+    const body = req.method === "POST" ? await readBody(req) : null;
+    const user = requestAuthenticatedUser(req);
+    if (!user) return sendError(res, 401, "Sign in to view this room's host activity.");
+    // Inspection writes carry audit metadata only and must not run gameplay lifecycle handlers.
+    const game = gameRecordStore.read(gamePath(gameId), { lazy: true });
+    const hostControls = require("./host-controls.js");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Vary", "Cookie");
+    const result = req.method === "GET" ? hostControls.metadata(game, user, { logOnly: url.searchParams.has("log") })
+      : hostControls.execute(game, user, isPlainObject(body) ? body : {}, nowIso());
+    if (!result.ok) return sendError(res, result.status, result.error);
+    if (req.method === "GET") return sendJson(res, 200, result);
+    if (result.game) {
+      const changed = result.game.version !== game.version;
+      if (changed) syncGameActivitiesFromState(result.game);
+      gameRecordStore.write(gamePath(gameId), result.game);
+      if (changed) {
+        equippedCoinProgress.clear();
+        gameSummaryCache.delete(gameId);
+      }
+      if (changed) broadcast(gameId, { type: "state-updated", gameId, version: result.game.version });
+      broadcast(gameId, { type: "host-log-updated", gameId });
+    }
+    return sendJson(res, 200, { ok: true, duplicate: Boolean(result.duplicate),
+      version: result.game?.version ?? result.version, data: result.data });
   }
   const undoMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/undo$/);
   if (undoMatch && ["GET", "POST"].includes(req.method)) {
@@ -2060,25 +2608,42 @@ async function handleApi(req, res, url) {
     if (req.method === "GET") return sendJson(res, 200, undo.view(game, user.id));
     const result = undo.execute(game, user.id, isPlainObject(body) ? body : {}, nowIso());
     if (!result.ok) return sendJson(res, result.status, { error: result.error, currentVersion: game.version });
-    const openingConflict = require('./gym-opening-commands').snapshotConflict(game, result.game.state);
+    const decisions=game.undoFoundation?.decisions||[];
+    const rootDecision=decisions.find(row=>row.id===body.decisionId);
+    const cornerSteps=body.command==='undo-action'&&rootDecision?.type==='undoGameCornerVisit'?
+      decisions.filter(row=>row.sessionId===rootDecision.visitId&&row.status==='available'):[];
+    const undoDecision=body.command==='undo'?rootDecision:cornerSteps.findLast(row=>row.type==='undoModifierRoulette');
+    const openingConflict = require('./gym-opening-commands').snapshotConflict(game, result.game.state,undoDecision);
     if (openingConflict) return sendJson(res, 409, { error: openingConflict, currentVersion: game.version });
-    const modifierConflict = require('./modifier-resource-grant-commands').snapshotConflict(game, result.game.state);
+    const boundaryDecision = undoDecision?.type==='undoRefereeBoundary' ? undoDecision : null;
+    const gymEndModifierUndo = require('./modifier-gym-end').expiries(boundaryDecision);
+    const modifierConflict = require('./modifier-resource-grant-commands').snapshotConflict(game, result.game.state,
+      {allowActionVisitUndo:true,allowBountyUndo:true,gymEndModifierUndo,undoDecision});
     if (modifierConflict) return sendJson(res,409,{error:modifierConflict,currentVersion:game.version});
+    const reversedFacilityLedger=cornerSteps.length?cornerSteps.flatMap(row=>row.payment||row.ledger||[]):
+      undoDecision?.type==='undoModifierRoulette'?undoDecision.payment:undoDecision?.ledger;
+    const facilityConflict = require('./modifier-facilities').snapshotConflict(game, result.game.state,reversedFacilityLedger);
+    if (facilityConflict) return sendJson(res,409,{error:facilityConflict,currentVersion:game.version});
     const eventEngineConflict = require('./event-engine-commands').snapshotConflict(game, result.game.state);
     if (eventEngineConflict) return sendJson(res, 409, { error: eventEngineConflict, currentVersion: game.version });
-    const flowConflict = require('./opening-flow-commands').snapshotConflict(game, result.game.state);
+    const flowConflict = require('./opening-flow-commands').snapshotConflict(game, result.game.state,{trustedUndo:body.command==='undo'});
     if (flowConflict) return sendJson(res, 409, { error: flowConflict, currentVersion: game.version });
     const classUndoDecision=(game.undoFoundation?.decisions||[]).find(d=>d.id===body.decisionId&&d.type==='undoRebrandDecision');
     const rewardConflict = victoryRoadLedger.snapshotConflict(game, result.game.state, {allowInsuranceUsageUndo:true,allowGuardianUsageUndo:true,
+      gymEndModifierUndo,undoDecision,
+      classlessUndoPlayerIds:boundaryDecision?.resumedClassChoices?.playerIds,
       classDecisionUndoPlayerId:classUndoDecision?.playerId,
       restrictionOrderUndoIds:(game.undoFoundation?.decisions||[]).find(d=>d.id===body.decisionId)?.restrictionOrderUndoIds||[]})
-      || require('./post-payout-boundary').snapshotConflict(game, result.game.state,{allowClassDecisionUndo:(()=>{const d=(game.undoFoundation?.decisions||[]).find(d=>d.id===body.decisionId);return d?.type==='undoRebrandDecision'||d?.hostileReward?.before?.sliceId==='rebrand';})()});
+      || require('./post-payout-boundary').snapshotConflict(game, result.game.state,{undoDecision,
+        allowClassDecisionUndo:rootDecision?.type==='undoRebrandDecision'||['rebrand','class-shuffle'].includes(rootDecision?.hostileReward?.before?.sliceId)});
     if (rewardConflict) return sendJson(res,409,{error:rewardConflict,currentVersion:game.version});
-    const paymentConflict = require('./gym-payment-commands').snapshotConflict(game,result.game.state,{allowLegacyUndo:true});
+    const paymentConflict = require('./gym-payment-commands').snapshotConflict(game,result.game.state,{allowLegacyUndo:true,undoDecision});
     if(paymentConflict)return sendJson(res,409,{error:paymentConflict,currentVersion:game.version});
     if (!result.duplicate) {
+      if (body.command === "undo") require("./host-controls.js").recordReversal(result.game, user, body.decisionId, result.game.updatedAt);
       syncGameActivitiesFromState(result.game);
-      writeGame(result.game);
+      writeGame(result.game,{undo:body.command==='undo'});
+      if (result.game.hostAudit?.length !== game.hostAudit?.length) broadcast(gameId, { type: "host-log-updated", gameId });
       broadcast(gameId, { type: "state-updated", gameId, version: result.game.version, clientId: String(body.clientId || "") });
     }
     return sendJson(res, 200, { ok: true, duplicate: result.duplicate, ...undo.view(result.game, user.id) });
@@ -2141,7 +2706,12 @@ async function handleApi(req, res, url) {
     const result = battlePreparationCommands.reveal(game, {userId:user?.id || "", isSiteAdmin:Boolean(user && userCanManageSite(user.id))}, isPlainObject(body) ? body : {}, nowIso());
     if (!result.ok) return sendJson(res, result.status, {error:result.error, currentVersion:game.version});
     if (!result.duplicate) {
-      writeGame(result.game);
+      if (body.command === 'reveal-preview' && !result.game.martyrdomWindow && (result.game.state.delayedEffects || []).some(row =>
+          row.status === 'pending' && row.parentEffect?.payload?.mysticForesightInstanceId)) {
+        require('./referee-teleport').settle(result.game,{log:[]},nowIso());
+        syncGameActivitiesFromState(result.game);
+      }
+      writeGame(result.game,{bulletinSource:game});
       broadcast(gameId, {type:"state-updated", gameId, version:result.game.version, clientId:String(body.clientId || "")});
     }
     res.setHeader("Cache-Control", "private, no-store");
@@ -2156,17 +2726,35 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const user = requestAuthenticatedUser(req);
     const game = readGame(gameId);
+    // Legacy clients cannot bypass collective readiness by submitting an individual lock.
+    const legacySubmission=body?.command==='submit-team';
+    if (legacySubmission && roomAuthority.linked(game) &&
+        !game.playerTeamReceipts?.some(r=>r.requestId===body.requestId && r.userId===user?.id && r.fingerprint?.startsWith('["submit-team"'))) {
+      body.command='ready-team';
+    }
     const result = ["silencing-choice","silencing-recover"].includes(body?.command)
       ? require("./silencing-repair-commands.js").execute(game,user?.id || "",body,nowIso())
       : playerTeamCommands.execute(game, user?.id || "", isPlainObject(body) ? body : {}, nowIso());
-    if (!result.ok) return sendJson(res, result.status, { error: result.error, currentVersion: game.version });
-    if(!result.duplicate&&["format-party","format-free-agent","format-keep-party"].includes(body.command)){result.game.version=game.version;declarationUpdateBases.set(result.game,{state:game.state,version:game.version,viewerId:user.id,controlled:JSON.stringify(roomAuthority.controlledTrainerIds(game,user.id))});return sendJson(res,200,writeAuthoritativeTimingMutation(result.game,body,"format-party-updated"));}
+    if (!result.ok) return sendJson(res, result.status, { error: result.error, sanctuaryQuote:result.sanctuaryQuote, currentVersion: game.version });
+    if(!result.duplicate && body.command==='bully') trainerControl.recordDecision(result.game,user?.id,body.playerId,"chose a Bully opponent",nowIso());
+    if(!result.duplicate&&!String(body.command).startsWith('undo')&&body.command!=='painter-copy'&&(body.command==='bully'?trainerControl.openingTrainerIds(game,user?.id):roomAuthority.controlledTrainerIds(game,user?.id)).includes(body.playerId)){
+      const latest=result.game.undoFoundation?.decisions?.at(-1);
+      recordPainterDecision(result.game,body,body.playerId,latest?.id!==game.undoFoundation?.decisions?.at(-1)?.id ? latest?.id : null);
+    }
+    if(!result.duplicate&&["format-party","format-free-agent","format-keep-party"].includes(body.command)){
+      if ((result.game.state.delayedEffects || []).some(row => row.status === 'pending' && row.parentEffect?.payload?.mysticForesightInstanceId))
+        require('./referee-teleport').settle(result.game,{log:[]},nowIso());
+      result.game.version=game.version;
+      declarationUpdateBases.set(result.game,{state:game.state,version:game.version,viewerId:user.id,controlled:JSON.stringify(roomAuthority.controlledTrainerIds(game,user.id))});
+      return sendJson(res,200,writeAuthoritativeTimingMutation(result.game,body,"format-party-updated"));
+    }
     if (!result.duplicate) {
-      writeGame(result.game);
+      writeGame(result.game,{bulletinSource:game});
       broadcast(gameId, { type: "state-updated", gameId, version: result.game.version, updatedAt: result.game.updatedAt, clientId: String(body.clientId || "") });
     }
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Vary", "Cookie");
+    if (!legacySubmission && require('./team-readiness').commands.includes(body.command)) return sendJson(res,200,{ok:true,version:result.game.version,blocked:result.blocked||[]});
     if (body.command === 'prepare-parting-shot') return sendJson(res,200,{ok:true,duplicate:result.duplicate,baseVersion:game.version,version:result.game.version});
     return sendJson(res, 200, { ok: true, duplicate: result.duplicate, view: playerDelivery.project(result.game, user.id) });
   }
@@ -2180,7 +2768,7 @@ async function handleApi(req, res, url) {
     const result = playerDraftCommands.save(game, user?.id || "", isPlainObject(body) ? body : {}, nowIso());
     if (!result.ok) return sendJson(res, result.status, { error: result.error, currentVersion: game.version });
     if (!result.duplicate) {
-      writeGame(result.game);
+      writeGame(result.game,{bulletinSource:game});
       broadcast(gameId, { type: "state-updated", gameId, version: result.game.version, updatedAt: result.game.updatedAt, clientId: String(body.clientId || "") });
     }
     res.setHeader("Cache-Control", "private, no-store");
@@ -2196,23 +2784,38 @@ async function handleApi(req, res, url) {
     const isAdmin = Boolean(user && userCanManageSite(user.id));
     if (req.method === "GET") return sendJson(res, 200, roomAuthority.view(game, user?.id, isAdmin));
     if (!user) return sendError(res, 401, "Sign in before managing this room.");
-    if (!isPlainObject(body) || !["assign-seat", "transfer-owner", "set-admission"].includes(body.command)
+    if (!isPlainObject(body) || !["assign-seat", "transfer-owner", "set-admission", "set-participation"].includes(body.command)
       || typeof body.userId !== "string" || typeof body.requestId !== "string" || !body.requestId.trim() || body.requestId.length > 160) {
       return sendError(res, 400, "A room command, account ID and unique request ID are required.");
     }
+    const changingParticipation = body.command === "set-participation";
+    if (changingParticipation && !["player", "spectator"].includes(body.participation)) {
+      return sendError(res, 400, "Choose Player or Spectator.");
+    }
     const fingerprint = JSON.stringify([body.command, body.playerId || "", body.userId, body.admission || "",
-      body.command === "set-admission" ? createHash("sha256").update(String(body.password || "")).digest("hex") : ""]);
+      body.command === "set-admission" ? createHash("sha256").update(String(body.password || "")).digest("hex") : "",
+      ...(changingParticipation ? [body.participation] : [])]);
     const receipt = (game.roomCommandReceipts || []).find(entry => entry.requestId === body.requestId && entry.actorUserId === user.id);
     if (receipt) {
       if (receipt.fingerprint !== fingerprint) return sendError(res, 409, "This request ID was already used for another room change.");
       return sendJson(res, 200, { ...roomAuthority.view(game, user.id, isAdmin), duplicate: true });
     }
-    if (!roomAuthority.view(game, user.id, isAdmin).canManageSeats) return sendError(res, 403, "Only the room owner or a site administrator can manage Trainer assignments and ownership.");
+    const canManageRoom = isAdmin || roomAuthority.ownerId(game) === user.id;
+    if (changingParticipation) {
+      if (body.userId !== user.id && !(canManageRoom && body.participation === "spectator")) {
+        return sendError(res, 403, "You can change your role. The host can also move players to Spectators.");
+      }
+    } else if (!canManageRoom) {
+      return sendError(res, 403, "Only the room owner or a site administrator can manage room settings.");
+    }
     if (!Number.isInteger(body.expectedVersion) || body.expectedVersion !== Number(game.version || 0)) {
       return sendJson(res, 409, { error: "The room changed. Refresh before applying this change.", currentVersion: game.version });
     }
+    require('./trainer-coin-account').captureSeats(game,nowIso());
     try {
-      if (body.command === "set-admission") {
+      if (changingParticipation) {
+        roomAuthority.setParticipation(game, body.userId, body.participation);
+      } else if (body.command === "set-admission") {
         if (!["open", "password"].includes(body.admission)) throw new Error("Choose Open or Password-protected admission.");
         const password = String(body.password || "");
         if (body.admission === "password" && (password || !game.roomAccessSecret) && (password.length < 8 || password.length > 128)) {
@@ -2227,7 +2830,8 @@ async function handleApi(req, res, url) {
     game.roomCommandReceipts ||= [];
     game.roomCommandReceipts.push({ requestId: body.requestId, actorUserId: user.id, fingerprint });
     game.roomHistory ||= [];
-    game.roomHistory.push({ id: randomUUID(), type: body.command, actorUserId: user.id, playerId: body.playerId || "", userId: body.userId, createdAt });
+    game.roomHistory.push({ id: randomUUID(), type: body.command, actorUserId: user.id, playerId: body.playerId || "", userId: body.userId, createdAt,
+      ...(changingParticipation ? { participation: body.participation } : {}) });
     game.version = Number(game.version || 0) + 1;
     game.updatedAt = createdAt;
     writeGame(game);
@@ -2250,14 +2854,14 @@ async function handleApi(req, res, url) {
     if (gameHasAdminMember(game) && !userCanAdminGame(userId, gameId)) {
       return sendError(res, 403, "This game already has an owner or host.");
     }
-    addGameMembership(gameId, userId, "owner");
+    addGameMembership(gameId, userId, "owner", body.readyHost === true ? "player" : "");
     const claimedGame = readGame(gameId);
     let sawClaimingUser = false;
     claimedGame.members = (claimedGame.members || []).map((member) => {
       const memberId = safeUserId(typeof member === "string" ? member : member.userId || member.id);
       if (memberId !== userId) return typeof member === "object" && ["owner", "host", "admin"].includes(member.role) ? { ...member, role: "player" } : member;
       sawClaimingUser = true;
-      return { userId, role: "owner" };
+      return { ...(typeof member === "object" ? member : {}), userId, role: "owner" };
     });
     if (!sawClaimingUser) claimedGame.members.push({ userId, role: "owner" });
     claimedGame.version = Number(claimedGame.version || 0) + 1;
@@ -2275,13 +2879,14 @@ async function handleApi(req, res, url) {
     const initialGame = readGame(gameId);
     const maxPlayers = Math.max(2, Math.min(12, Number(initialGame.maxPlayers || 5)));
     const requested = Math.max(1, Math.min(12, Number(body.count || maxPlayers)));
+    const available = roomAuthority.availablePlayerSlots(initialGame);
     const existingIds = new Set((initialGame.members || []).map((member) => safeUserId(typeof member === "string" ? member : member.userId || member.id)));
     const added = [];
-    for (let index = 1; index <= 50 && added.length < requested && existingIds.size < maxPlayers; index += 1) {
+    for (let index = 1; index <= 50 && added.length < Math.min(requested, available); index += 1) {
       const testUserId = safeUserId(`${gameId}-test-player-${index}`);
       if (existingIds.has(testUserId)) continue;
       const user = createOrUpdateTestUser(gameId, index);
-      addGameMembership(gameId, user.id, "player");
+      addGameMembership(gameId, user.id, "player", "player");
       existingIds.add(user.id);
       added.push(publicUser(user));
     }
@@ -2301,10 +2906,13 @@ async function handleApi(req, res, url) {
     if (!alreadyMember && game.roomAdmission === "password" && !verifyPassword(game.roomAccessSecret, body.password)) {
       return sendError(res, 403, "Enter the correct room password to join. Public viewing remains available.");
     }
-    // Room membership is separate from the fixed Trainer seats.
     const existingMembership = existingMembers.find((member) => safeUserId(typeof member === "string" ? member : member.userId || member.id) === userId);
-    addGameMembership(gameId, userId, existingMembership?.role || "player");
-    return sendJson(res, 200, { game: readGame(gameId) });
+    const joinedGame = addGameMembership(gameId, userId, existingMembership?.role || "player", body.participation === "spectator" ? "spectator" : "player");
+    const joinedMember = roomAuthority.view(joinedGame).members.find(member => member.userId === userId);
+    return sendJson(res, 200, {
+      participation: joinedMember?.participation,
+      ...(body.summaryOnly === true ? {} : { game: joinedGame })
+    });
   }
   const patchApplyMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/ruleset-patches\/([^/]+)\/apply$/);
   if (patchApplyMatch && req.method === "POST") {
@@ -2345,6 +2953,29 @@ async function handleApi(req, res, url) {
     });
     return sendJson(res, 200, { game, patch });
   }
+  const momentumWheelMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/momentum-wheel$/);
+  if (momentumWheelMatch && ['GET','POST'].includes(req.method)) {
+    const gameId=safeGameId(momentumWheelMatch[1]);
+    if (!fs.existsSync(gamePath(gameId))) return sendError(res,404,'Game not found.');
+    const userId=requestAuthenticatedUser(req)?.id, game=readGame(gameId);
+    if (!userId) return sendError(res,401,'Sign in to use your Momentum Wheel.');
+    if (!isPlainObject(game.state)) return sendError(res,409,'No initialized game state.');
+    res.setHeader('Cache-Control','private, no-store');
+    const wheel=require('./momentum-wheel');
+    if (req.method==='GET') {
+      const playerId=url.searchParams.get('playerId');
+      if (!roomAuthority.gameplayTrainerIds(game,userId).includes(playerId)) return sendError(res,403,'Only the controlling Trainer may view this Momentum Wheel.');
+      return sendJson(res,200,{wheel:wheel.view(game,userId,playerId)});
+    }
+    const body=await readBody(req);
+    const latest=readGame(gameId);
+    const result=wheel.execute(latest,userId,body,nowIso());
+    if (!result.ok) return sendJson(res,result.status,{error:result.error,currentVersion:latest.version});
+    if (result.duplicate) return sendJson(res,200,{ok:true,duplicate:true,version:latest.version});
+    declarationUpdateBases.set(result.game,{state:latest.state,version:latest.version,viewerId:userId,
+      controlled:JSON.stringify(roomAuthority.controlledTrainerIds(latest,userId))});
+    return sendJson(res,200,writeAuthoritativeTimingMutation(result.game,body,'momentum-wheel-updated'));
+  }
   const paymentMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/gym-payment$/);
   if(paymentMatch && req.method==='GET') {
     const gameId=safeGameId(paymentMatch[1]);
@@ -2353,7 +2984,9 @@ async function handleApi(req, res, url) {
     if(!userId||roomAuthority.ownerId(game)!==userId)return sendError(res,userId?403:401,'Only the host can advance Gym results.');
     if(!isPlainObject(game.state))return sendError(res,409,'No initialized game state.');
     const boundary=require('./post-payout-boundary');
-    return sendJson(res,200,{version:game.version,victoryRoadReason:boundary.entryReason(game),shop:boundary.shopReason(game)});
+    const owing=require('./class-youngster-reward').pendingRoleModel(game);
+    const endGym=owing?'Waiting for '+(game.state.players.find(p=>p.id===owing)?.name||'a Trainer')+' to choose moves in Shops before leaving this Gym.':'';
+    return sendJson(res,200,{version:game.version,victoryRoadReason:boundary.entryReason(game),shop:boundary.shopReason(game),endGym});
   }
   if(paymentMatch && req.method==='POST') {
     const gameId=safeGameId(paymentMatch[1]);
@@ -2364,7 +2997,26 @@ async function handleApi(req, res, url) {
     if(!result.ok)return sendJson(res,result.status,{error:result.reason,currentVersion:game.version});
     if(result.duplicate)return sendJson(res,200,{ok:true,duplicate:true,version:game.version});
     declarationUpdateBases.set(result.game,{state:game.state,version:game.version,viewerId,controlled:JSON.stringify(roomAuthority.controlledTrainerIds(game,viewerId))});
-    return sendJson(res,200,writeAuthoritativeTimingMutation(result.game,body,'gym-payment-updated'));
+    return sendJson(res,200,{...writeAuthoritativeTimingMutation(result.game,body,'gym-payment-updated'),
+      betSlipOptions:roomAuthority.controlledTrainerIds(result.game,viewerId).map(id=>require('./class-bet-slip').view(result.game,id)).filter(Boolean),
+      battleFinish:require('./perk-battle-finish').view(result.game,roomAuthority.controlledTrainerIds(result.game,viewerId)),
+      winnerRewards:require('./perk-winner').view(result.game,roomAuthority.controlledTrainerIds(result.game,viewerId)),
+      teamRocketOptions:require('./perk-team-rocket').ownerOptions(result.game,roomAuthority.controlledTrainerIds(result.game,viewerId))});
+  }
+  const seriesStarterMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/series-starter$/);
+  if (seriesStarterMatch && req.method === "POST") {
+    const gameId = safeGameId(seriesStarterMatch[1]);
+    if (!fs.existsSync(gamePath(gameId))) return sendError(res, 404, "Game not found.");
+    const body = await readBody(req);
+    if (!isPlainObject(body)) return sendError(res, 400, "Invalid Series starter command.");
+    const game = readGame(gameId);
+    const viewerId = requestAuthenticatedUser(req)?.id || "";
+    const result = require("./series-starter").execute(game, viewerId, body, nowIso());
+    if (!result.ok) return sendJson(res, result.status, { error: result.error, currentVersion: game.version });
+    if (result.duplicate) return sendJson(res, 200, { ok: true, duplicate: true, version: game.version });
+    declarationUpdateBases.set(result.game, { state: game.state, version: game.version, viewerId,
+      controlled: JSON.stringify(roomAuthority.controlledTrainerIds(game, viewerId)) });
+    return sendJson(res, 200, writeAuthoritativeTimingMutation(result.game, body, "series-starter-rolled"));
   }
   const classWindowMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/class-window$/);
   if(classWindowMatch&&req.method==='POST'){
@@ -2376,19 +3028,27 @@ async function handleApi(req, res, url) {
     if(!result.ok)return sendJson(res,result.status,{error:result.reason,currentVersion:game.version});
     if(result.duplicate)return sendJson(res,200,{ok:true,duplicate:true,version:game.version});
     declarationUpdateBases.set(result.game,{state:game.state,version:game.version,viewerId,controlled:JSON.stringify(roomAuthority.controlledTrainerIds(game,viewerId))});
-    return sendJson(res,200,writeAuthoritativeTimingMutation(result.game,body,'class-window-updated'));
+    return sendJson(res,200,{...writeAuthoritativeTimingMutation(result.game,body,'class-window-updated'),
+      temporaryCareer:require('./temporary-career-counselor').viewForUser(result.game,viewerId),
+      openEnrollment:require('./modifier-open-enrollment').viewForUser(result.game,viewerId)});
   }
-  const openingFlowMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/opening-flow$/);
+  const openingFlowMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(opening-flow|pokemon-auction)$/);
   if (openingFlowMatch && req.method === 'POST') {
     const gameId = safeGameId(openingFlowMatch[1]);
     if (!fs.existsSync(gamePath(gameId))) return sendError(res,404,'Game not found.');
     const body = await readBody(req), game = readGame(gameId), viewerId = requestAuthenticatedUser(req)?.id || '';
     if (!isPlainObject(game.state)) return sendError(res,409,'No initialized game state.');
-    const result = require('./opening-flow-commands').execute(game,viewerId,body,{now:nowIso(),random:require('./event-engine-commands').random});
+    const service=openingFlowMatch[2]==='pokemon-auction'?require('./event-auction-commands'):require('./opening-flow-commands');
+    const result = (service.progress || service.execute)(game,viewerId,body,{now:nowIso(),random:require('./event-engine-commands').random});
     if (!result.ok) return sendJson(res,result.status,{error:result.reason,currentVersion:game.version});
     if (result.duplicate) return sendJson(res,200,{ok:true,duplicate:true,version:game.version});
     declarationUpdateBases.set(result.game,{state:game.state,version:game.version,viewerId,controlled:JSON.stringify(roomAuthority.controlledTrainerIds(game,viewerId))});
-    return sendJson(res,200,writeAuthoritativeTimingMutation(result.game,body,'opening-flow-updated'));
+    return sendJson(res,200,{...writeAuthoritativeTimingMutation(result.game,body,'opening-flow-updated'),
+      luckyForecast:require('./class-open-forecast').luckyView(result.game,roomAuthority.controlledTrainerIds(result.game,viewerId)),
+      forecastTakeovers:require('./class-open-forecast').takeovers(result.game,roomAuthority.controlledTrainerIds(result.game,viewerId)),
+      temporaryCareer:require('./temporary-career-counselor').viewForUser(result.game,viewerId),
+      openEnrollment:require('./modifier-open-enrollment').viewForUser(result.game,viewerId),
+      restrictedList:require('./modifier-restricted-list').viewForUser(result.game,viewerId)});
   }
   const gymModifierMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/gym-modifiers$/);
   if (gymModifierMatch && req.method === 'POST') {
@@ -2405,7 +3065,12 @@ async function handleApi(req, res, url) {
     if (!result.ok) return sendJson(res,result.status,{error:result.reason,currentVersion:game.version});
     if (result.duplicate) return sendJson(res,200,{ok:true,duplicate:true,version:game.version});
     declarationUpdateBases.set(result.game,{state:game.state,version:game.version,viewerId,controlled:JSON.stringify(roomAuthority.controlledTrainerIds(game,viewerId))});
-    return sendJson(res,200,writeAuthoritativeTimingMutation(result.game,body,'gym-modifier-updated'));
+    return sendJson(res,200,{...writeAuthoritativeTimingMutation(result.game,body,'gym-modifier-updated'),
+      ...(['open-enrollment','classless-gym','double-major','identity-crisis'].includes(body.modifierId)?{temporaryCareer:require('./temporary-career-counselor').viewForUser(result.game,viewerId),
+      openEnrollment:require('./modifier-open-enrollment').viewForUser(result.game,viewerId)}:{}),
+      restrictedList:require('./modifier-restricted-list').viewForUser(result.game,viewerId),
+      ...(require('./modifier-battle-drafts').supported(body.modifierId)?{battleDrafts:require('./modifier-battle-drafts').project(result.game,viewerId),
+        routeScreech:roomAuthority.controlledTrainerIds(result.game,viewerId).flatMap(id=>require('./class-screech-route').view(result.game,id))}:{})});
   }
   const eventEngineMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/event-engine$/);
   if (eventEngineMatch && ['GET', 'POST'].includes(req.method)) {
@@ -2421,7 +3086,7 @@ async function handleApi(req, res, url) {
     const result = commands.execute(game, userId, body, { now: nowIso(), random: commands.random, policy: commands.policy() });
     if (!result.ok) return sendJson(res, result.status, { error: result.reason, currentVersion: game.version });
     if (!result.duplicate) {
-      writeGame(result.game);
+      writeGame(result.game,{bulletinSource:game});
       broadcast(gameId, { type: 'state-updated', gameId, version: result.game.version, clientId: body.clientId || '' });
     }
     return sendJson(res, 200, { ok: true, duplicate: Boolean(result.duplicate), ...commands.view(result.game) });
@@ -2440,6 +3105,20 @@ async function handleApi(req, res, url) {
     declarationUpdateBases.set(result.game, { state: game.state, version: game.version, viewerId,
       controlled: JSON.stringify(roomAuthority.controlledTrainerIds(game, viewerId)) });
     return sendJson(res, 200, writeAuthoritativeTimingMutation(result.game, body, 'gym-opening-updated'));
+  }
+  const blackMarketMatch=url.pathname.match(/^\/api\/games\/([^/]+)\/black-market$/);
+  if(blackMarketMatch&&['GET','POST'].includes(req.method)){
+    const gameId=safeGameId(blackMarketMatch[1]);if(!fs.existsSync(gamePath(gameId)))return sendError(res,404,'Game not found.');
+    const game=readGame(gameId),userId=requestAuthenticatedUser(req)?.id||'',api=require('./black-market-crash');
+    if(!userId)return sendError(res,401,'Sign in to view this ballot.');
+    if(!roomAuthority.members(game).some(m=>m.userId===userId)&&!roomAuthority.controlledTrainerIds(game,userId).length)return sendError(res,403,'Join this game to view its ballot.');
+    if(req.method==='GET')return sendJson(res,200,{version:game.version,exchange:api.view(game,userId,url.searchParams.get('sessionId'))});
+    const body=await readBody(req),result=api.execute(game,userId,body,nowIso());
+    if(!result.ok)return sendJson(res,result.status,{error:result.reason,currentVersion:game.version});
+    if(result.duplicate)return sendJson(res,200,{ok:true,duplicate:true,version:game.version,exchange:api.view(game,userId,result.sessionId||body.sessionId)});
+    result.game.version=game.version;
+    declarationUpdateBases.set(result.game,{state:game.state,version:game.version,viewerId:userId,controlled:JSON.stringify(roomAuthority.controlledTrainerIds(game,userId))});
+    return sendJson(res,200,{...writeAuthoritativeTimingMutation(result.game,body,'black-market-updated'),exchange:api.view(result.game,userId,result.sessionId||body.sessionId)});
   }
   const pandaemoniumMatch=url.pathname.match(/^\/api\/games\/([^/]+)\/pandaemonium$/);
   if(pandaemoniumMatch&&['GET','POST'].includes(req.method)){
@@ -2467,7 +3146,17 @@ async function handleApi(req, res, url) {
     if(result.duplicate||result.unchanged)return sendJson(res,200,{ok:true,duplicate:result.duplicate||false,unchanged:result.unchanged||false,version:game.version,replacements:api.view(game,userId)});
     result.game.version=game.version;
     declarationUpdateBases.set(result.game,{state:game.state,version:game.version,viewerId:userId,controlled:JSON.stringify(roomAuthority.controlledTrainerIds(game,userId))});
-    return sendJson(res,200,{...writeAuthoritativeTimingMutation(result.game,body,'format-replacement-updated'),replacements:api.view(result.game,userId)});
+    return sendJson(res,200,{...writeAuthoritativeTimingMutation(result.game,body,'format-replacement-updated'),replacements:api.view(result.game,userId),
+      routeScreech:roomAuthority.controlledTrainerIds(result.game,userId).flatMap(id=>require('./class-screech-route').view(result.game,id))});
+  }
+  const victoryRoadStageMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/victory-road-stage$/);
+  if (victoryRoadStageMatch && req.method === 'GET') {
+    const gameId = safeGameId(victoryRoadStageMatch[1]);
+    if (!fs.existsSync(gamePath(gameId))) return sendError(res, 404, 'Game not found.');
+    const game = readGame(gameId), userId = requestAuthenticatedUser(req)?.id || '';
+    if (!userId) return sendError(res, 401, 'Sign in to watch Victory Road.');
+    if (!roomAuthority.members(game).some(m => m.userId === userId) && !roomAuthority.controlledTrainerIds(game,userId).length) return sendError(res,403,'Join this game to watch Victory Road.');
+    return sendJson(res,200,require('./victory-road-stage').view(game));
   }
   const victoryRoadMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/victory-road$/);
   if (victoryRoadMatch && ["GET", "POST"].includes(req.method)) {
@@ -2478,10 +3167,11 @@ async function handleApi(req, res, url) {
     const game = readGame(gameId);
     if (!isPlainObject(game.state)) return sendError(res, 409, "The game has no authoritative state.");
     const rewardApi=require('./victory-road-rewards'),rewardUserId=requestAuthenticatedUser(req)?.id||'';
-    const spinCommand=['next-token-spin','undo-token-spin','prepare-token-wheel','load-token-wheel','undo-token-load','draw-reward','reroll-spin','accept-spin','select-reroll-option'].includes(body.command);
-    const rewardConfirmation=req.method==='POST'&&(spinCommand||['choose-mortgage','undo-mortgage','choose-risk','draw-token-draft','prepare-swarm','reveal-radar','draw-pokemon','reveal-route','draw-candies','claim','undo-reward','choose-shiny','undo-shiny','choose-redirect-perk','choose-chairs','choose-roulette','choose-waiver'].includes(body.command));
-    if(rewardConfirmation) {
-      const result=(spinCommand?require('./victory-road-roll-commands'):rewardApi).execute(game,rewardUserId,body,nowIso());
+    const spinCommand=require('./victory-road-roll-commands').isSpinCommand(body.command);
+    const rewardConfirmation=req.method==='POST'&&(spinCommand||['begin-migration','choose-migration-route','finish-migration','undo-migration','begin-all-in','confirm-all-in','undo-all-in','choose-mortgage','undo-mortgage','choose-risk','draw-token-draft','prepare-swarm','reveal-radar','draw-pokemon','reveal-route','draw-candies','claim','undo-reward','choose-shiny','undo-shiny','choose-redirect-perk','choose-perk-shuffle','choose-chairs','choose-roulette','choose-tax-retaliation','choose-waiver'].includes(body.command));
+    const gateChoiceCommand=req.method==='POST'&&['choose-event-gate','reopen-event-gate','restart-event-gates'].includes(body.command);
+    if(rewardConfirmation||gateChoiceCommand) {
+      const result=(gateChoiceCommand?require('./event-victory-road-choice'):spinCommand?require('./victory-road-roll-commands'):rewardApi).execute(game,rewardUserId,body,nowIso());
       if(!result.ok)return sendJson(res,result.status,{error:result.reason,currentVersion:game.version});
       if(result.duplicate)return sendJson(res,200,{ok:true,duplicate:true,version:game.version});
       declarationUpdateBases.set(result.game,{state:game.state,version:game.version,viewerId:rewardUserId,controlled:JSON.stringify(roomAuthority.controlledTrainerIds(game,rewardUserId))});
@@ -2496,38 +3186,43 @@ async function handleApi(req, res, url) {
       const earned=require('./victory-road-entitlements').available(game,playerId);
       const forfeited=earned.some(e=>require('./victory-road-entitlements').validForfeiture(game,e));
       return sendJson(res, 200, {
-        gameId, version: game.version, draftEnabled, rewardsAvailable: false,
+        gameId, version: game.version, draftEnabled,
+        publicStage: require('./victory-road-stage').view(game),
         qualification: {...qualification,baseRolls:forfeited?0:qualification.baseRolls,forfeitedBase:forfeited,...(payoutBlock?{ready:false,reason:payoutBlock}:{})},
-        entitlements:earned,
+        eventGateChoice:require('./event-victory-road-choice').currentView(game),entitlements:earned,
         shinyCandidates:rewardApi.shinyCandidates(game.state,playerId).map(p=>({id:p.id,name:p.name||p.species})),
+        canUseFlockBonus:roomAuthority.controlledTrainerIds(game,rewardUserId).includes(playerId)&&require('./class-flock-bonus').available(game,playerId),
         canUndoReward:roomAuthority.ownerId(game)===rewardUserId,
         routeChoiceRewards:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&require('./victory-road-route-choices').supported(r)&&(!r.gateAcceptedAt||r.sliceAcceptedAt)).map(r=>({...require('./victory-road-route-choices').view(game.state,r),canUndo:roomAuthority.ownerId(game)===rewardUserId})),
         missingPieceChoices:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&require('./victory-road-missing-piece').supported(r)&&(!r.gateAcceptedAt||r.sliceAcceptedAt)).map(r=>({rollId:r.id,completed:r.rewardStatus==='completed',canUndo:roomAuthority.ownerId(game)===rewardUserId,...require('./victory-road-missing-piece').pool(game.state,r)})),
-        discoveryChoices:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&require('./victory-road-discovery').supported(r)&&(!r.gateAcceptedAt||r.sliceAcceptedAt)&&roomAuthority.controlledTrainerIds(game,rewardUserId).includes(playerId)).map(r=>({rollId:r.id,sliceId:r.sliceId,completed:r.rewardStatus==='completed',active:r.discoveryActive,canUndo:roomAuthority.ownerId(game)===rewardUserId,routes:require('./victory-road-discovery').routes(game.state,playerId).filter(route=>r.sliceId!=='deep-expedition'||require('./victory-road-route-choices').routes(game.state,playerId).some(allowed=>allowed.routeId===route.routeId)),candidates:r.discoveryActive?require('./victory-road-discovery').candidates(game.state,r):[]})),
+        discoveryChoices:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&require('./victory-road-discovery').supported(r)&&(!r.gateAcceptedAt||r.sliceAcceptedAt)&&roomAuthority.controlledTrainerIds(game,rewardUserId).includes(playerId)).map(r=>({rollId:r.id,sliceId:r.sliceId,completed:r.rewardStatus==='completed',active:r.discoveryActive,canUndo:roomAuthority.ownerId(game)===rewardUserId,routes:require('./victory-road-discovery').routes(game.state,playerId).filter(route=>r.sliceId!=='deep-expedition'||require('./victory-road-route-choices').routes(game.state,playerId).some(allowed=>allowed.routeId===route.routeId)),candidates:r.discoveryActive?require('./victory-road-discovery').candidates(game.state,r).map(row=>({...row,canUseFlock:r.rewardStatus!=='completed'&&require('./class-flock-bonus').available(game,playerId)&&require('./class-typed-acquisition-pool').matchesType(row.name,'Flying')})):[]})),
         perkRewardOffers:(game.state.perkSystem?.pendingRolls||[]).filter(r=>r.playerId===playerId&&r.victoryRoadSourceId&&!r.claimed).map(r=>({rollId:r.rollId,sourceId:r.victoryRoadSourceId,choices:r.choices})),
-        trainingChoices:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&require('./victory-road-training').supported(r)&&(!r.gateAcceptedAt||r.sliceAcceptedAt)).map(r=>({rollId:r.id,gateId:r.gateId,sliceId:r.sliceId,riskMode:r.riskMode,mortgageCanUndo:r.sliceId==='mortgage-the-future'&&roomAuthority.ownerId(game)===rewardUserId&&Boolean(game.victoryRoad.mortgagePatches?.[r.id])&&!require('./victory-road-mortgage').reason(game,game.victoryRoad.mortgagePatches[r.id]),placement:r.placement,responsePending:Boolean(r.hostileResponse&&r.rewardStatus!=='completed'),pokemonBatch:r.pokemonBatch,pokemonAcceptedAt:r.pokemonAcceptedAt,completed:r.rewardStatus==='completed',canUndo:!r.hostileResponse&&roomAuthority.ownerId(game)===rewardUserId,...(['new-tricks','forced-trade','roster-roulette'].includes(r.sliceId)?(()=>{try{return {candidates:require(r.sliceId==='roster-roulette'?'./victory-road-roster-roulette':r.sliceId==='forced-trade'?'./victory-road-forced-trade':'./victory-road-new-tricks').candidates(game,r)}}catch(error){return {candidates:[],unavailableReason:error.message}}})():{candidates:r.sliceId==='mortgage-the-future'?require('./victory-road-mortgage').options(game,r):require('./victory-road-training').candidates(game.state,playerId,r.sliceId,r.gateId)})})),
+        trainingChoices:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&require('./victory-road-training').supported(r)&&(!r.gateAcceptedAt||r.sliceAcceptedAt)).map(r=>({rollId:r.id,gateId:r.gateId,sliceId:r.sliceId,riskMode:r.riskMode,migration:r.sliceId==="migration"?require("./victory-road-migration").view(game,r):null,allIn:r.sliceId==='all-in'?require('./victory-road-all-in-command').view(game,r,rewardUserId):null,mortgageCanUndo:r.sliceId==='mortgage-the-future'&&roomAuthority.ownerId(game)===rewardUserId&&Boolean(game.victoryRoad.mortgagePatches?.[r.id])&&!require('./victory-road-mortgage').reason(game,game.victoryRoad.mortgagePatches[r.id]),placement:r.placement,...(require('./victory-road-dirty-tricks').payment(game,r,rewardUserId)?{dirtyTricks:true}:{}),responsePending:Boolean(r.hostileResponse&&r.rewardStatus!=='completed'),pokemonBatch:r.pokemonBatch,pokemonAcceptedAt:r.pokemonAcceptedAt,completed:r.rewardStatus==='completed',canUndo:!r.hostileResponse&&roomAuthority.ownerId(game)===rewardUserId,...(['new-tricks','forced-trade','roster-roulette'].includes(r.sliceId)?(()=>{try{return {candidates:require(r.sliceId==='roster-roulette'?'./victory-road-roster-roulette':r.sliceId==='forced-trade'?'./victory-road-forced-trade':'./victory-road-new-tricks').candidates(game,r)}}catch(error){return {candidates:[],unavailableReason:error.message}}})():{candidates:r.sliceId==='mortgage-the-future'?require('./victory-road-mortgage').options(game,r):require('./victory-road-training').candidates(game.state,playerId,r.sliceId,r.gateId)})})),
         spinChoices:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&(!r.riskMode||r.riskMode==='draft')&&(r.stage==='gate-selected'||r.rewardStatus==='pending'&&(r.pokemonBatch||r.candyBatch||r.gateAcceptedAt))).map(r=>{
           const stage=r.tokenDraft?'token-draft':r.pokemonBatch?'pokemon':r.candyBatch?'candy':r.stage==='gate-selected'?'gate':'slice';
           const window=(game.postRollWindows||[]).find(w=>w.source?.kind==='victory-road'&&w.source.rollId===r.id&&w.source.stage===stage);
-          const owner=roomAuthority.controlledTrainerIds(game,rewardUserId).includes(playerId);
-          const token=(game.state.players.find(p=>p.id===playerId)?.inventory||[]).find(i=>require('./token-effect-contract').inventoryDefinitionFor(i)?.id==='reroll-token'&&!i.reserved&&!i.consumed&&require('./token-inventory-runtime').itemAvailability(i,{series:game.state.series,gym:game.state.gym,phase:'battle-results'}).ok);
+          const owner=roomAuthority.gameplayTrainerIds(game,rewardUserId).includes(playerId);
+          const token=(game.state.players.find(p=>p.id===playerId)?.inventory||[]).find(i=>require('./token-effect-contract').inventoryDefinitionFor(i)?.id==='reroll-token'&&!i.reserved&&!i.consumed&&require('./token-inventory-runtime').itemAvailability(i,{state:game.state,playerId,series:game.state.series,gym:game.state.gym,phase:'battle-results'}).ok);
           const pending=game.state.interactionEvents?.find(e=>e.id===window?.pendingEffectId);
-          return {mortgageToken:Boolean(r.mortgageParentId&&r.sliceId==="normal-token-combined"),tokenDraft:r.tokenDraft,tokenWheel:r.tokenWheel,canUndoLoad:roomAuthority.ownerId(game)===rewardUserId,needsTarget:owner&&stage==='pokemon'&&window?.status==='responding'&&pending?.payload?.optionIndex===undefined,rollId:r.id,gateId:r.gateId,sliceId:r.sliceId,canDraw:owner,stage,pokemonBatch:r.pokemonBatch,candyBatch:r.candyBatch,status:window?.status||'decision',tokenId:owner&&!require('./token-control-effects').playerHasEmbargo(game.state,playerId)?token?.id||'':''};
+          return {...require('./victory-road-lucky-spin').view(game,r,stage,owner,roomAuthority.ownerId(game)===rewardUserId),
+            ...require('./victory-road-lucky-batch').view(game,r,stage,owner,roomAuthority.ownerId(game)===rewardUserId),
+            ...require('./perk-road-scholar').view(game,r,owner,roomAuthority.ownerId(game)===rewardUserId),breachedGateId:stage==='gate'?r.breachedGateId:undefined,canReopenFestival:stage==='gate'&&Boolean(r.personalGateIds&&r.gateAcceptedAt&&!r.tokenWheel)&&roomAuthority.ownerId(game)===rewardUserId,personalGateIds:stage==='gate'&&!r.gateAcceptedAt?r.personalGateIds:undefined,festivalOwner:owner,canPayRoadToll:stage==='gate'&&owner&&require('./victory-road-toll').available(game,r),canUndoRoadToll:stage==='gate'&&roomAuthority.ownerId(game)===rewardUserId&&require('./victory-road-toll').reversible(game,r),mortgageToken:Boolean(r.mortgageParentId&&r.sliceId==="normal-token-combined"),tokenDraft:r.tokenDraft,tokenWheel:r.tokenWheel,canUndoLoad:roomAuthority.ownerId(game)===rewardUserId,needsTarget:owner&&stage==='pokemon'&&window?.status==='responding'&&pending?.payload?.optionIndex===undefined,rollId:r.id,gateId:r.gateId,sliceId:r.sliceId,canDraw:owner,stage,pokemonBatch:r.pokemonBatch,candyBatch:r.candyBatch,status:r.choiceEventId&&stage==='gate'?'accepted':window?.status||'decision',tokenId:owner&&!require('./token-control-effects').tokenActivationBlocked(game.state,playerId)?token?.id||'':''};
         }),
-        rolls: (game.victoryRoad?.rolls || []).filter(roll => roll.playerId === playerId).map(r=>({...r,tokenContractOffers:r.gateId==='token'&&r.sliceId==='token-contract'&&r.sliceAcceptedAt?require('./victory-road-token-contract').pool():undefined,tokenDraftOffers:r.tokenDraft?.map(id=>({id,name:require('./token-shop-data').find(t=>t.id===id)?.name||'Unavailable Token'}))}))
+        rolls: (game.victoryRoad?.rolls || []).filter(roll => roll.playerId === playerId).map(r=>({...require('./perk-road-scholar').publicRoll(r),tokenContractOffers:r.gateId==='token'&&r.sliceId==='token-contract'&&r.sliceAcceptedAt?require('./victory-road-token-contract').pool():undefined,tokenDraftOffers:r.tokenDraft?.map(id=>({id,name:require('./token-shop-data').find(t=>t.id===id)?.name||'Unavailable Token'}))}))
       });
     }
-    // QA-only until every weighted outcome has eligibility and a reward resolver.
-    if (!draftEnabled) return sendError(res, 409, "Victory Road reward automation is not available yet. No roll was spent.");
     if (body.command !== "start" || typeof body.requestId !== "string" || !body.requestId.trim() || body.requestId.length > 160) {
       return sendError(res, 400, "A start command and requestId (1–160 characters) are required.");
     }
-    const result = victoryRoadLedger.start(game, body, {
+    const result = victoryRoadLedger.startTurn(game, body, {
       random: () => randomBytes(6).readUIntBE(0, 6) / 281474976710656,
-      now: nowIso()
+      now: nowIso(),
+      requireLivePool: !draftEnabled
     });
     if (!result.ok) return sendJson(res, result.status, { error: result.reason, currentVersion: game.version });
     if (result.duplicate) return sendJson(res, 200, { ok: true, duplicate: true, roll: result.roll, version: game.version });
+    trainerControl.recordDecision(game, rewardUserId, result.roll.playerId, "started Victory Road", nowIso());
+    if(roomAuthority.controlledTrainerIds(game,rewardUserId).includes(result.roll.playerId))recordPainterDecision(game,body,result.roll.playerId);
     game.victoryRoad = result.ledger;
     game.version = Number(game.version || 0) + 1;
     game.updatedAt = nowIso();
@@ -2561,6 +3256,7 @@ async function handleApi(req, res, url) {
     const reserved = provisionalDeclarationRuntime.reserveDestination(game.state, body, nowIso(), {
       actionsPerPlayer: 3,
       isBlocking: interactionSituationLifecycle.isBlocking,
+      baseVisitCost: body.locationId === 'bulletin-board' && require('./bulletin-lifecycle').freeVisitSource(game.state,body.playerId) ? 0 : 1,
       allowAnyActionPlayer: Boolean(game.state.testingTools?.freeMode || game.state.testingTools?.ignoreTurnOrder)
     });
     if (!reserved.ok) {
@@ -2572,6 +3268,7 @@ async function handleApi(req, res, url) {
         state: game.state
       }));
     }
+    trainerControl.recordDecision(game, access.user?.id, body.playerId, "started an Action", nowIso());
     const payload = writeAuthoritativeTimingMutation(game, body, "action-destination-committed");
     payload.commit = reserved.commit;
     return sendJson(res, 201, payload);
@@ -2588,6 +3285,10 @@ async function handleApi(req, res, url) {
     if (!isPlainObject(game.state)) return sendError(res, 409, "The game has no authoritative state.");
     const conflict = gameStateVersionConflict(game, body.expectedVersion);
     if (conflict) return sendJson(res, conflict.status, conflict.payload);
+    if(game.state && provisionalDeclarationRuntime.actionGymState(game.state)?.destinationCommit?.locationId==='estate-office' &&
+      require('./temporary-action-shelter').locked(game,destinationReleaseMatch[2])){
+      return sendError(res,409,'Undo the Rescue Shelter declaration before cancelling this visit.');
+    }
     const released = provisionalDeclarationRuntime.releaseDestination(
       game.state,
       destinationReleaseMatch[2],
@@ -2604,6 +3305,7 @@ async function handleApi(req, res, url) {
         state: game.state
       });
     }
+    trainerControl.recordDecision(game, access.user?.id, released.commit?.playerId, "cancelled an Action reservation", nowIso());
     const payload = writeAuthoritativeTimingMutation(game, body, "action-destination-released");
     payload.commit = released.commit;
     payload.duplicate = Boolean(released.duplicate);
@@ -2616,17 +3318,25 @@ async function handleApi(req, res, url) {
     if (!fs.existsSync(gamePath(gameId))) return sendError(res, 404, "Game not found.");
     const body = await readBody(req);
     const game = readGame(gameId);
-    const access = authorizeActionPlayer(req, game, provisionalDeclarationRuntime.actionGymState(game.state)?.destinationCommit?.playerId);
-    if (!access.ok) return sendError(res, access.status, access.reason);
     if (!isPlainObject(game.state)) return sendError(res, 409, "The game has no authoritative state.");
     const gymState = provisionalDeclarationRuntime.actionGymState(game.state, { create: true });
-    const commit = gymState.destinationCommit || null;
-    if (!commit || commit.id !== destinationCompleteMatch[2]) {
+    const current = gymState.destinationCommit;
+    const commitId = destinationCompleteMatch[2];
+    // A normal post-visit save may clear the current destination. Its saved
+    // completion decision still proves retries for the same completed visit.
+    const completed = current?.id === commitId ? null : (game.undoFoundation?.decisions || []).findLast(row =>
+      row.type === "undoActionCompletion" && row.status === "available"
+      && row.series === game.state.series && Number(row.gym) === Number(game.state.gym)
+      && row.afterGym?.destinationCommit?.id === commitId);
+    const commit = completed?.afterGym.destinationCommit || current;
+    const access = authorizeActionPlayer(req, game, commit?.playerId);
+    if (!access.ok) return sendError(res, access.status, access.reason);
+    if (!commit || commit.id !== commitId) {
       return sendJson(res, 409, { error: "destination-missing", reason: "The Action destination is no longer active.", currentVersion: game.version, state: game.state });
     }
     const operation = (gymState.actionOperations || []).find((entry) => entry.id === commit.operationId);
     if ((operation?.linkedFeatureType === "department-store" || operation?.locationId === "battle-tent" || operation?.locationId === "pokemon-center" || operation?.locationId === "graveyard" || operation?.locationId === "gamecorner" || operation?.locationId === "ranger-base" || operation?.locationId === "legacy-access" || operation?.locationId === "bulletin-board")
-      && !roomAuthority.controlledTrainerIds(game, requestAuthenticatedUser(req)?.id || "").includes(operation.playerId)
+      && !roomAuthority.gameplayTrainerIds(game, requestAuthenticatedUser(req)?.id || "").includes(operation.playerId)
       && roomAuthority.linked(game)) {
       return sendError(res, 403, "Only the Trainer's account can finish this visit.");
     }
@@ -2636,6 +3346,7 @@ async function handleApi(req, res, url) {
     if (commit.status === provisionalDeclarationRuntime.DESTINATION_STATES.COMPLETED && operation.status === "completed") {
       return sendJson(res, 200, sanitizeSharedGamePayloadForDelivery({ ok: true, duplicate: true, commit, operation, version: game.version, state: game.state }));
     }
+    if (completed) return sendError(res, 409, "This Action completion is no longer current.");
     const conflict = gameStateVersionConflict(game, body.expectedVersion);
     if (conflict) return sendJson(res, conflict.status, conflict.payload);
     if (commit.status !== provisionalDeclarationRuntime.DESTINATION_STATES.RESOLVING || operation.status !== "resolving") {
@@ -2663,6 +3374,7 @@ async function handleApi(req, res, url) {
     const visit = (gymState.playerVisits?.[operation.playerId] || []).find((entry) => entry.id === operation.visitId);
     if (visit) visit.actionOperationStatus = "completed";
     if (beforeCompletion) require("./action-completion-undo.js").capture(beforeCompletion, game, operation, completedAt);
+    trainerControl.recordDecision(game, access.user?.id, operation.playerId, "finished an Action", nowIso());
     const payload = writeAuthoritativeTimingMutation(game, body, "action-destination-completed");
     // Completion also creates authoritative undo history. Deliver the state
     // with its version so the next client save cannot omit that history.
@@ -2695,6 +3407,8 @@ async function handleApi(req, res, url) {
       if (!userCanAdminGame(requestAuthenticatedUser(req)?.id, gameId)) return sendError(res, 403, 'Host access is required to inspect rollback history.');
       const activity = game.state?.interactionEvents?.find(entry => entry.id === declarationId);
       if (!activity?.payload?.tokenDeclarationUndo) return sendError(res, 404, 'Declaration rollback not found.');
+      if (privateForesightRollback(activity.payload))
+        return sendError(res, 403, 'Reverse Foresight through the Activity Log.');
       try {
         return sendJson(res, 200, sanitizeSharedGamePayloadForDelivery({ version: game.version,
           snapshot: require('./declaration-rollback.js').resolve(game, activity.payload.tokenDeclarationUndo) }));
@@ -2725,6 +3439,7 @@ async function handleApi(req, res, url) {
       }
       const conflict = gameStateVersionConflict(game, body.expectedVersion);
       if (conflict) return sendJson(res, conflict.status, conflict.payload);
+      if(game.martyrdomWindow)return sendError(res,409,'Finish the Martyrdom decision before declaring another effect.');
       const exact = serverExactTokenRecord(game.state, body.declaringPlayerId, body.inventoryRecordId, body.effectContractId);
       if (!exact.ok) return sendJson(res, 409, { error: "illegal-effect-claim", reason: exact.reason, currentVersion: game.version });
       if (!["purge-curse","parting-shot"].includes(exact.definition.id) && (!exact.definition.usesControlTiming || exact.definition.isResponse || !exact.definition.timingWindows.includes("actionOpen"))) {
@@ -2735,7 +3450,7 @@ async function handleApi(req, res, url) {
       if (!serverDeclarationHasConstructiblePath(game.state, exact.player.id, exact.definition)) {
         return sendJson(res, 409, { error: "illegal-effect-claim", reason: "This effect has no constructible legal declaration path right now.", currentVersion: game.version });
       }
-      const ordinaryTiming = serverB1OrdinaryTiming(game.state, exact.definition.id);
+      const ordinaryTiming = serverB1OrdinaryTiming(game.state, exact.definition.id, "", exact.player.id, game.serverLockedTeams, exact.item.id);
       const timing = ordinaryTiming || provisionalDeclarationRuntime.controlTimingStatus(game.state, {
         actionsPerPlayer: 3,
         isBlocking: interactionSituationLifecycle.isBlocking
@@ -2781,7 +3496,7 @@ async function handleApi(req, res, url) {
         draftSelections: body.draftSelections || {}
       }, nowIso());
       if (ordinaryTiming && !ordinaryTiming.provisionalDestinationRace) {
-        const label = { gymStartPreparationControl: "Gym preparation", actionOpenControl: "Action", teamBuilding: "Team Building", shop: "Shopping", postBattleControl: "Post-Battle", teamPreview: "Team Preview" }[ordinaryTiming.context];
+        const label = { gymStartPreparationControl: "Gym preparation", actionOpenControl: "Action", teamBuilding: "Team Building", shop: "Shopping", postBattleControl: "Post-Battle", teamPreview: "Team Preview", sabotageCurseWindow: "Sabotage" }[ordinaryTiming.context];
         activity.phase = ordinaryTiming.phase;
         activity.message = `${exact.player.name} is declaring ${exact.definition.name} during ${label}.`;
         activity.payload.interruptedActionPlayerId = "";
@@ -2789,6 +3504,22 @@ async function handleApi(req, res, url) {
         activity.payload.timingContext = { type: ordinaryTiming.context, phase: activity.phase, series: game.state.series, gym: Number(game.state.gym), authoritativeOrdinaryControl: true };
         activity.situation.blockingReason = `${label} is paused for this declaration.`;
         activity.situation.resumesAfter = `Return to ${label}.`;
+        const mysticChoice=body.mysticForesight===true&&exact.definition.id==='foresight-curse'&&!exact.perk&&
+          require('./class-mystic-foresight').source(game.state,exact.player.id);
+        if(!mysticChoice&&ordinaryTiming.context==='teamPreview'&&require('./perk-preview-curse').permission(game.state,exact.player.id,exact.definition,exact.item.id)){
+          activity.payload.previewCurse=true;
+          if(exact.perk==='toxic-haze'){
+            activity.payload.previewIds=require('./perk-preview-curse').targets(game);
+            if(!activity.payload.previewIds.length)return sendError(res,409,'No revealed Pokémon are available.');
+            activity.payload.toxicAssignmentId=exact.assignment.id;
+          }
+        }else if (exact.definition.id === 'foresight-curse' && ordinaryTiming.context === 'teamPreview')
+          activity.payload.mysticForesightInstanceId = require('./class-mystic-foresight').source(game.state,exact.player.id).instanceId;
+      }
+      if(exact.perk){
+        if((ordinaryTiming?.context==='teamPreview'&&!activity.payload.previewCurse)||(exact.perk==='the-move-deleter'&&ordinaryTiming?.context!=='teamBuilding'))
+          return sendError(res,409,'This Perk is unavailable in that window.');
+        activity.payload.fundingPerk=exact.perk;
       }
       activity.eventOrder = serverNextEventOrder(game.state);
       game.state.interactionEvents.unshift(activity);
@@ -2863,10 +3594,12 @@ async function handleApi(req, res, url) {
         completed.resolution = "resolved";
         completed.resolvedAt = nowIso();
         completed.situation = { ...completed.situation, status: "resolved", requiredAction: "", blockingReason: "" };
+        require('./taunt-runtime').advance(result.game,completed,completed.resolvedAt);
         return sendJson(res, 200, writeAuthoritativeTimingMutation(result.game, body, "taunt-ditto-confirmed", completed));
       }
       const confirmed = confirmServerProvisionalDeclaration(game, activity, body);
       if (!confirmed.ok) {
+        if(confirmed.sanctuaryQuote)return sendJson(res,409,{error:confirmed.error,sanctuaryQuote:confirmed.sanctuaryQuote});
         return sendJson(res, 409, sanitizeSharedGamePayloadForDelivery({
           error: confirmed.error, reason: confirmed.reason, currentVersion: game.version, activity
         }));
@@ -2877,6 +3610,7 @@ async function handleApi(req, res, url) {
         if(advanced.waiting)return sendError(res,409,advanced.error||'Purge could not finish its declaration.');
         Object.assign(game,advanced.game);game.version=declarationVersion;Object.assign(activity,game.state.interactionEvents.find(e=>e.id===activity.id));
       }
+      trainerControl.recordDecision(game, requestAuthenticatedUser(req)?.id, body.declaringPlayerId, "confirmed an effect", nowIso());
       const payload = writeAuthoritativeTimingMutation(game, body, "provisional-declaration-confirmed", activity);
       payload.consumption = confirmed.consumption;
       return sendJson(res, 200, payload);
@@ -2911,6 +3645,7 @@ async function handleApi(req, res, url) {
       );
       if (!withdrawn.ok) return sendJson(res, 409, { error: withdrawn.reason, reason: "Only an unconfirmed declaration may be withdrawn." });
       if (game.state.liveTable?.currentPendingEventId === activity.id) game.state.liveTable.currentPendingEventId = "";
+      require('./taunt-runtime').advance(game,activity,nowIso());
       return sendJson(res, 200, writeAuthoritativeTimingMutation(
         game,
         body,
@@ -2992,7 +3727,7 @@ async function handleApi(req, res, url) {
     if (body.expectedVersion !== game.version) return sendJson(res, 200, { version: game.version, steps: [], waiting: 'refresh' });
     const result = require('./referee-auto-resolution.js').advance(game, body.activityId);
     if (result.steps.length) {
-      writeGame(result.game);
+      writeGame(result.game,{bulletinSource:game});
       broadcast(gameId, { type: 'state-updated', gameId, version: result.game.version, clientId: body.clientId || '' });
     }
     return sendJson(res, 200, { version: result.game.version, steps: result.steps, waiting: result.waiting, error: result.error });
@@ -3005,24 +3740,30 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const game = readGame(gameId);
     if (!(game.state?.players || []).some(player => player.id === body.playerId)) return sendError(res, 400, "Trainer not found.");
-    if (roomAuthority.linked(game)) {
+    let hostActor = null;
+    if (roomAuthority.linked(game) || body.hostDecision === true) {
       const user = requestAuthenticatedUser(req);
       if (!user) return sendError(res, 401, "Log in to respond for your Trainer.");
-      if (!roomAuthority.controlledTrainerIds(game, user.id).includes(body.playerId)) return sendError(res, 403, "You cannot respond for this Trainer.");
+      if (body.hostDecision === true && refereePassMatch[2] === "pass" && roomAuthority.ownerId(game) === user.id) hostActor = user;
+      else if (body.hostDecision === true || !roomAuthority.gameplayTrainerIds(game, user.id).includes(body.playerId)) return sendError(res, 403, "You cannot respond for this Trainer.");
+      else if (roomAuthority.activeControl(game)?.playerId === body.playerId) hostActor = user;
     }
     if (!require("./referee-legacy-authority.js").hasAuthoritativeDeclaration(game, body.activityId)) {
       return sendError(res, 409, "This legacy Token chain has no verified server declaration. Preserve the save for recovery; it cannot be resumed from client-supplied records.");
     }
+    if(require('./class-sage-sabotage').pending(game))return sendError(res,409,'Resolve Intercession before responding to the Curse.');
     const result = refereePassMatch[2] === "respond"
       ? require("./referee-response-command.js").apply(game, body)
       : refereePassMatch[2] === "resolve-response"
       ? require("./referee-response-resolution.js").apply(game, body)
       : refereePassMatch[2] === "resolve"
       ? require("./referee-resolution-command.js").apply(game, body)
-      : require("./referee-pass-command.js").apply(game, body);
+      : require("./referee-pass-command.js").apply(game, body, nowIso(), hostActor);
     if (!result.ok) return sendError(res, result.status, result.error);
     if (!result.duplicate) {
-      writeGame(result.game);
+      if (hostActor && refereePassMatch[2] !== "pass") trainerControl.recordDecision(result.game, hostActor.id, body.playerId, "made a Referee decision", nowIso());
+      if(!hostActor && ['pass','respond'].includes(refereePassMatch[2]))recordPainterDecision(result.game,body,body.playerId,result.game.undoFoundation?.decisions?.at(-1)?.id);
+      writeGame(result.game,{bulletinSource:game});
       broadcast(gameId, { type: "state-updated", gameId, version: result.game.version, clientId: body.clientId || "" });
     }
     if (res.playerDraftContext) res.playerDraftContext.snapshot = result.game;
@@ -3100,6 +3841,8 @@ async function handleApi(req, res, url) {
       version: game.version,
       updatedAt: game.updatedAt,
       storageCompacted,
+      trainerPortraits: trainerPortraitProjection(game, users),
+      control: trainerControl.view(game, requestAuthenticatedUser(req)?.id),
       rulesetVersion: game.rulesetVersion,
       actionPhaseVersion: persistedActionPhaseVersion(game),
       sandboxCommits: Array.isArray(game.sandboxCommits) ? game.sandboxCommits : [],
@@ -3107,6 +3850,7 @@ async function handleApi(req, res, url) {
         userId,
         displayName: users.find((user) => user.id === userId)?.displayName || userId,
           testAccount: require("./test-account-identity.js").isGeneratedTestAccount(game, userId, users),
+        roomMode: (game.members || []).find((member) => roomAuthority.memberId(member) === userId)?.roomMode,
         role: (game.members || []).find((member) => safeUserId(typeof member === "string" ? member : member.userId || member.id) === userId)?.role || "player"
       })),
       privateGameplay: require("./private-gameplay-delivery.js").project(game, requestAuthenticatedUser(req)?.id || ""),
@@ -3122,27 +3866,76 @@ async function handleApi(req, res, url) {
     if (body.state.delivery === "player-view") {
       return sendError(res, 400, "Player views are read models. Use scoped player commands to save changes.");
     }
+    for (const player of Array.isArray(body.state.players) ? body.state.players : []) {
+      if (isPlainObject(player)) delete player.avatarUrl;
+    }
+    if (Object.hasOwn(body.state,'privateGameplayRecords') || Object.hasOwn(body.state,'privateGameplayReceipts'))
+      return sendError(res,409,'Private gameplay decisions require an authoritative command.');
+    if(Object.hasOwn(body.state,'ninjaHazardPayReports')||Object.hasOwn(body.state,'ninjaHazardPayReceipts'))return sendError(res,409,'Hazard Pay reports require their server command.');
+    if(Object.hasOwn(body.state,'soundKoReports'))return sendError(res,409,'Sound KO reports require the player-team command.');
+    if(Object.hasOwn(body.state,'aromaRewardUses')||Object.hasOwn(body.state,'aromaRewardReceipts'))return sendError(res,409,'Aroma Lady choices require their server command.');
+    if(Object.hasOwn(body.state,'toxicCultivationChoices')||Object.hasOwn(body.state,'toxicCultivationReceipts'))return sendError(res,409,'Toxic Cultivation choices require their server command.');
+    if(Object.hasOwn(body.state,'bitterFragranceReceipts')||Object.hasOwn(body.state,'bitterFragranceDeclarations'))return sendError(res,409,'Bitter Fragrance requires its server command.');
+    if(Object.hasOwn(body.state,'dirtyTrickDraws')||Object.hasOwn(body.state,'liberationTacticsTriggers'))return sendError(res,409,'Dirty Trick flips require the Referee.');
+    if(Object.hasOwn(body.state,'massLiberationReceipts')||Object.hasOwn(body.state,'massLiberationDeclarations'))return sendError(res,409,'Mass Liberation requires its server command.');
+    if(Object.hasOwn(body.state,'venomSealReceipts')||Object.hasOwn(body.state,'venomSealDeclarations'))return sendError(res,409,'Venom Seal requires its server command.');
     const game = readGame(gameId);
     if (roomAuthority.linked(game)) {
       if (!requestAuthenticatedUser(req)) return sendError(res, 401, "Log in before saving this game.");
       if (!Number.isInteger(body.expectedVersion)) return sendError(res, 400, "A current expectedVersion is required to save an account-linked game.");
       const conflict = gameStateVersionConflict(game, body.expectedVersion);
       if (conflict) return sendJson(res, conflict.status, conflict.payload);
+      if (!game.state?.players?.length && Array.isArray(body.state.moneyLedger) &&
+          body.state.moneyLedger.some(row => row && require('./trainer-coin-progress').isPurchase(row))) {
+        return sendError(res, 409, 'Purchase history requires settled game transactions.');
+      }
+      // The opponent being viewed is local navigation. Preserve old rooms'
+      // stored value and discard older clients' drawer edits before ownership checks.
+      if (Object.hasOwn(game.state || {}, 'opponentDrawer')) body.state.opponentDrawer = game.state.opponentDrawer;
+      else delete body.state.opponentDrawer;
     }
     const restored = privateDraftSnapshots.restore(game, body.state, requestAuthenticatedUser(req)?.id || "");
     if (!restored.ok) return sendError(res, 403, restored.error);
     body.state = restored.state;
+    // Round-trip omitted records without accepting altered rows. Explicit edits
+    // still go through each report's snapshotConflict check below.
+    for(const key of privateBattleResultKeys){
+      if(game.state?.[key]&&!Object.hasOwn(body.state,key))body.state[key]=game.state[key];
+    }
+    for (const previous of (game.state?.interactionEvents || []).filter(event =>
+      privateForesightRollback(event.payload) && event.payload.tokenDeclarationUndo)) {
+      // Shared delivery omits this private rollback. Keep the server snapshot on state saves.
+      const incoming = body.state.interactionEvents?.find(row => row.id === previous.id);
+      if (incoming?.payload) incoming.payload.tokenDeclarationUndo = previous.payload.tokenDeclarationUndo;
+    }
     const routeRestored = require("./route-private-runtime.js").restore(game, body.state, requestAuthenticatedUser(req)?.id || "");
     if (!routeRestored.ok) return sendError(res, 409, routeRestored.error);
     body.state = routeRestored.state;
+    const draftRestore=require('./modifier-battle-drafts').restore(game,body.state);
+    if(!draftRestore.ok)return sendError(res,draftRestore.status,draftRestore.reason);
+    const openingClassConflict=require('./opening-class-presence').snapshotConflict(game,body.state);if(openingClassConflict)return sendError(res,409,openingClassConflict);
+    const identityConflict=require('./modifier-identity-crisis').restore(game,body.state)||require('./modifier-double-major').restore(game,body.state);
+    if(identityConflict)return sendError(res,409,identityConflict);
     const access = authorizeGameStateSave(req, game, body.state);
     if (!access.ok) return sendError(res, access.status, access.error);
+    const finalPartyRewards = require('./class-final-party-rewards');
+    const finalPartyConflict = finalPartyRewards.snapshotConflict(game, body.state);
+    if (finalPartyConflict) return sendError(res, 409, finalPartyConflict);
+    const liberationConflict = require('./class-liberation-tactics').snapshotConflict(game, body.state);
+    if (liberationConflict) return sendError(res, 409, liberationConflict);
+    if(require('./class-copy-customization').snapshotConflict(game.state,body.state))return sendError(res,409,'Copied customizations require a server command.');
+    const trainingConflict=require('./class-sketch-training').snapshotConflict(game,body.state);if(trainingConflict)return sendError(res,409,trainingConflict);
+    const loanConflict=require('./class-shared-technique').snapshotConflict(game,body.state)||require('./class-old-friends').snapshotConflict(game,body.state)||require('./class-war-stories').snapshotConflict(game,body.state)||require('./class-loan-commands').snapshotConflict(game,body.state);if(loanConflict)return sendError(res,409,loanConflict);
+    const starterConflict = require("./series-starter").snapshotConflict(game, body.state);
+    if (starterConflict) return sendJson(res, 409, { error: starterConflict, currentVersion: game.version });
     const rebrandConflict = require("./rebrand-save-guard.js").snapshotConflict(game, body.state);
     if (rebrandConflict) return sendError(res, 409, rebrandConflict);
     const embargoTradeConflict = require('./embargo-transaction-guard.js').conflict(game, body.state);
     if (embargoTradeConflict) return sendError(res, 409, embargoTradeConflict);
     const transactionConflict = require('./transaction-commands.js').snapshotConflict(game, body.state);
     if (transactionConflict) return sendError(res, 409, transactionConflict);
+    const holidayConflict = require('./modifier-token-holiday').snapshotConflict(game.state, body.state);
+    if (holidayConflict) return sendError(res, 409, holidayConflict);
     const perkConflict = require('./perk-save-guard.js').snapshotConflict(game, body.state);
     if (perkConflict) return sendJson(res, 409, { error: perkConflict, currentVersion: game.version });
     const silencingConflict = require("./silencing-repair-commands.js").snapshotConflict(game, body.state);
@@ -3169,6 +3962,8 @@ async function handleApi(req, res, url) {
     if (rosterConflict) return sendError(res, 409, rosterConflict);
     const ceilingConflict = require('./evolutionary-ceiling-authority.js').snapshotConflict(game, body.state);
     if (ceilingConflict) return sendError(res, 409, ceilingConflict);
+    const replayConflict=require('./battle-replay-server').conflict(game.state,body.state,body.battleReplaySources);
+    if(replayConflict)return sendError(res,409,replayConflict);
     const bulletinConflict = require('./bulletin-commands.js').snapshotConflict(game, body.state);
     if(bulletinConflict)return sendError(res,409,bulletinConflict);
     const rangerConflict = require('./ranger-commands.js').snapshotConflict(game, body.state);
@@ -3183,10 +3978,90 @@ async function handleApi(req, res, url) {
     if (frontierConflict) return sendError(res, 409, frontierConflict);
     const undoConflict = require("./undo-authority.js").snapshotConflict(game, body.state, requestAuthenticatedUser(req)?.id || "");
     if (undoConflict) return sendError(res, 403, undoConflict);
+    const hostCorrectionConflict = require("./host-controls.js").snapshotConflict(game, body.state);
+    if (hostCorrectionConflict) return sendError(res, 409, hostCorrectionConflict);
+    if(!isDeepStrictEqual(game.state?.metamorphosisUses||[],body.state.metamorphosisUses||[]))return sendError(res,409,'Metamorphosis decisions require their server command.');
+    const forecastConflict=require('./class-castform-forecast').snapshotConflict(game,body.state)||
+      require('./class-forecast-pairing').snapshotConflict(game,body.state);
+    if(forecastConflict)return sendError(res,409,forecastConflict);
+    const burnConflict=require('./class-burn-payout').snapshotConflict(game,body.state);
+    const smokeConflict=require('./class-smoke-signal').snapshotConflict(game.state,body.state);
+    if(smokeConflict)return sendError(res,409,smokeConflict);
+    const feedConflict=require('./class-feed-flame').snapshotConflict(game,body.state);
+    if(feedConflict)return sendError(res,409,feedConflict);
+    const packageConflict=require('./type-package-training').snapshotConflict(game,body.state);
+    if(packageConflict)return sendError(res,409,packageConflict);
+    if(!isDeepStrictEqual(game.state?.youngsterGymRewards||{},body.state.youngsterGymRewards||{}))return sendError(res,409,'Youngster Gym rewards require server resolution.');
+    const youngsterConflict=require('./class-youngster-reward').snapshotConflict(game,body.state);
+    if(youngsterConflict)return sendError(res,409,youngsterConflict);
+    const gritConflict=require('./class-beginners-grit').snapshotConflict(game,body.state);
+    if(gritConflict)return sendError(res,409,gritConflict);
+    const wagerConflict=require('./class-bet-slip').snapshotConflict(game,body.state,requestAuthenticatedUser(req)?.id);
+    if(wagerConflict)return sendError(res,409,wagerConflict);
+    const rematchConflict=require('./class-family-business-command').snapshotConflict(game,body.state);
+    if(rematchConflict)return sendError(res,409,rematchConflict);
+    const trialRules=require('./class-starter-trial');
+    const trialConflict=trialRules.snapshotConflict(game.state,body.state) || trialRules.snapshotConflict(game.state,body.state,true) || trialRules.snapshotConflict(game.state,body.state,'dragon-trial');
+    if(trialConflict)return sendError(res,409,trialConflict);
+    if(burnConflict)return sendError(res,409,burnConflict);
+    const bountyConflict=require('./class-paralysis-bounty').snapshotConflict(game,body.state);
+    if(bountyConflict)return sendError(res,409,bountyConflict);
+    const transferConflict=require('./class-current-transfer').snapshotConflict(game,body.state);
+    if(transferConflict)return sendError(res,409,transferConflict);
+    const blackbeltConflict=require('./class-blackbelt-training').snapshotConflict(game,body.state);
+    if(blackbeltConflict)return sendError(res,409,blackbeltConflict);
+    if(game.state){
+      const encoreConflict=require('./class-encore-training').snapshotConflict(game,body.state);if(encoreConflict)return sendError(res,409,encoreConflict);
+      const shardConflict=require('./class-ruin-shards').snapshotConflict(game,body.state);if(shardConflict)return sendError(res,409,shardConflict);
+      const martyrConflict=require('./class-martyrdom-transaction').snapshotConflict(game,body.state);if(martyrConflict)return sendError(res,409,martyrConflict);
+      const blessingConflict=require('./class-sage-blessing').snapshotConflict(game,body.state);if(blessingConflict)return sendError(res,409,blessingConflict);
+      const ruinConflict=require('./class-ruin-research').snapshotConflict(game,body.state);if(ruinConflict)return sendError(res,409,ruinConflict);
+      const aromaConflict=require('./class-aroma-rewards').snapshotConflict(game,body.state);
+      if(aromaConflict)return sendError(res,409,aromaConflict);
+      const toxicConflict=require('./class-toxic-cultivation').snapshotConflict(game,body.state);
+      if(toxicConflict)return sendError(res,409,toxicConflict);
+      const bitterConflict=require('./class-bitter-fragrance').snapshotConflict(game,body.state);
+      if(bitterConflict)return sendError(res,409,bitterConflict);
+      const sageConflict=require('./class-sage').snapshotConflict(game,body.state);
+      if(sageConflict)return sendError(res,409,sageConflict);
+      const juggleConflict=require('./class-juggle').snapshotConflict(game,body.state);
+      if(juggleConflict)return sendError(res,409,juggleConflict);
+      const venomConflict=require('./class-venom-seal').snapshotConflict(game,body.state);
+      if(venomConflict)return sendError(res,409,venomConflict);
+      const dragonConflict=require('./class-dragons-presence').snapshotConflict(game,body.state);
+      if(dragonConflict)return sendError(res,409,dragonConflict);
+      const smokeBombConflict=require('./class-smoke-bomb').snapshotConflict(game,body.state);
+      if(smokeBombConflict)return sendError(res,409,smokeBombConflict);
+      const escapeConflict=require('./class-emergency-escape').snapshotConflict(game,body.state);
+      if(escapeConflict)return sendError(res,409,escapeConflict);
+      const hexproofConflict=require('./class-hexproof-breaker').snapshotConflict(game,body.state);
+      if(hexproofConflict)return sendError(res,409,hexproofConflict);
+    }
+    const leavingResults=game.state && provisionalDeclarationRuntime.phaseFor(game.state)==='battle-results' && (body.state.series!==game.state.series||Number(body.state.gym)!==Number(game.state.gym)||provisionalDeclarationRuntime.phaseFor(body.state)!=='battle-results');
+    if(leavingResults&&(game.state.players||[]).some(p=>require('./metamorphosis-authority').view(game,p.id)))return sendError(res,409,'Use or skip Metamorphosis before leaving Battle Results.');
+    if(leavingResults){
+      const trainer=(game.state.players||[]).find(p=>require('./class-blackbelt-training').view(game,p.id));
+      if(trainer)return sendError(res,409,(trainer.name||'The Blackbelt')+' must use or skip Blackbelt training in the Live Referee before Shopping.');
+    }
+    if(leavingResults&&(game.state.players||[]).some(p=>require('./class-feed-flame').view(game,p.id)))return sendError(res,409,'Receive Feed The Flame rewards before leaving Battle Results.');
+    if(leavingResults&&require('./class-castform-forecast').blocksExit(game))return sendError(res,409,'Finish Castform Forecast reports before leaving Battle Results.');
+    if(leavingResults&&((game.state.burnPayoutReports||[]).some(r=>r.series===game.state.series&&Number(r.gym)===Number(game.state.gym)&&r.status==='pending')||(game.state.players||[]).some(p=>require('./class-burn-payout').context(game,p.id)&&!(game.state.burnPayoutReports||[]).some(r=>r.playerId===p.id&&r.series===game.state.series&&Number(r.gym)===Number(game.state.gym)))))return sendError(res,409,'Submit and confirm Burn Payout reports before leaving Battle Results.');
+    if(leavingResults&&((game.state.paralysisBountyReports||[]).some(r=>r.series===game.state.series&&Number(r.gym)===Number(game.state.gym)&&r.status==='pending')||(game.state.players||[]).some(p=>require('./class-paralysis-bounty').context(game,p.id)&&!(game.state.paralysisBountyReports||[]).some(r=>r.playerId===p.id&&r.series===game.state.series&&Number(r.gym)===Number(game.state.gym)))))return sendError(res,409,'Submit and confirm Paralysis Bounty reports before leaving Battle Results.');
+    const spiderEndChoices = tokenControlEffects.pendingSpiderWebEndChoices(game.state);
+    if (spiderEndChoices.length && (body.state.series !== game.state.series || Number(body.state.gym) !== Number(game.state.gym)
+      || provisionalDeclarationRuntime.phaseFor(body.state) !== 'battle-results')) return sendError(res,409,'Finish the Spider Web Keep or Release choices before advancing.');
     const actionTransitionConflict = actionOperationReadiness.phaseTransitionBlockReason(game.state || {}, body.state, { enforceRemaining: roomAuthority.linked(game) });
     if (actionTransitionConflict) return sendJson(res, 409, { error: actionTransitionConflict, currentVersion: game.version });
+    const readinessConflict = require('./team-readiness').snapshotConflict(game,body.state);
+    if (readinessConflict) return sendError(res,409,readinessConflict);
     const teamConflict = playerTeamCommands.snapshotConflict(game, body.state);
     if (teamConflict) return sendJson(res,409,{error:teamConflict,currentVersion:game.version});
+    const preparationConflict=require('./open-preparation-authority').snapshotConflict(game,body.state);
+    if(preparationConflict)return sendJson(res,409,{error:preparationConflict,currentVersion:game.version});
+    const lineupConflict=require('./battle-preparation-commands').longMatchResultConflict(game,body.state);
+    if(lineupConflict)return sendJson(res,409,{error:lineupConflict,currentVersion:game.version});
+    const leadConflict=require('./open-leads').snapshotConflict(game,body.state);
+    if(leadConflict)return sendJson(res,409,{error:leadConflict,currentVersion:game.version});
     const reportConflict = require("./battle-report-commands.js").snapshotConflict(game, body.state);
     if (reportConflict) return sendJson(res,409,{error:reportConflict,currentVersion:game.version});
     const revealConflict = gameplayVisibility.snapshotRevealConflict(game, body.state);
@@ -3201,6 +4076,15 @@ async function handleApi(req, res, url) {
     if (openingConflict) return sendJson(res, 409, { error: openingConflict, currentVersion: game.version });
     const modifierConflict = require('./modifier-resource-grant-commands').snapshotConflict(game, body.state);
     if (modifierConflict) return sendJson(res,409,{error:modifierConflict,currentVersion:game.version});
+    const gymEndModifiers = require('./modifier-gym-end');
+    const gymEndConflict = gymEndModifiers.snapshotConflict(game,body.state) || require('./modifier-inventory-purge').snapshotConflict(game,body.state);
+    if (gymEndConflict) return sendJson(res,409,{error:gymEndConflict,currentVersion:game.version});
+    const statusModifierConflict = require('./modifier-status-commands').snapshotConflict(game, body.state);
+    if (statusModifierConflict) return sendJson(res,409,{error:statusModifierConflict,currentVersion:game.version});
+    const restrictedListConflict=require('./modifier-restricted-list').snapshotConflict(game,body.state);
+    if(restrictedListConflict)return sendJson(res,409,{error:restrictedListConflict,currentVersion:game.version});
+    const facilityConflict = require('./modifier-facilities').snapshotConflict(game, body.state);
+    if (facilityConflict) return sendJson(res,409,{error:facilityConflict,currentVersion:game.version});
     const victoryRoadConflict = victoryRoadLedger.snapshotConflict(game, body.state);
     if (victoryRoadConflict) return sendJson(res, 409, { error: "victory-road-conflict", reason: victoryRoadConflict, currentVersion: game.version });
     const payoutBoundaryConflict = require('./post-payout-boundary').snapshotConflict(game, body.state);
@@ -3253,6 +4137,20 @@ async function handleApi(req, res, url) {
     if (body.commitType === "token-scenario" && !sandboxSessionId) {
       return sendJson(res, 400, { error: "sandboxSessionId is required for a Token scenario commit" });
     }
+    const resourceConflict = require("./resource-save-guard").snapshotConflict(game, body.state, requestAuthenticatedUser(req)?.id);
+    if (resourceConflict) return sendError(res, 409, resourceConflict);
+    try{
+      if(require('./opening-class-presence').preflight(game,body.state,nowIso())){
+        game.version=Number(game.version||0)+1;game.updatedAt=nowIso();syncGameActivitiesFromState(game);writeGame(game);
+        broadcast(gameId,{type:'state-updated',gameId,version:game.version});
+        return sendJson(res,409,{error:'Opening Class effects need owner Presence choices in Live Referee before beginning the Gym.',currentVersion:game.version});
+      }
+      if(require('./gym-end-presence').preflight(game,body.state,nowIso())){
+        game.version=Number(game.version||0)+1;game.updatedAt=nowIso();syncGameActivitiesFromState(game);writeGame(game);
+        broadcast(gameId,{type:'state-updated',gameId,version:game.version});
+        return sendJson(res,409,{error:'Gym-end effects need owner protection choices before End Shopping. Resolve them in Live Referee, then finish End Shopping.',currentVersion:game.version});
+      }
+    }catch(error){return sendError(res,409,error.message);}
     const beforeUndoCapture = structuredClone(game);
     const historicalTargets = require("./completed-battle-targets.js").prepareSnapshot(game, body.state);
     if (!historicalTargets.ok) return sendError(res, 409, historicalTargets.reason);
@@ -3260,15 +4158,47 @@ async function handleApi(req, res, url) {
     try { routesInitialized = require("./route-action-commands.js").initializeSnapshot(game, body.state); }
     catch (error) { return sendError(res, 409, error.message); }
     let incomingState;
-    try{incomingState=require('./class-window-commands').gymEntry(game,body.state,nowIso());}
+    let classEntryUpdate;
+    let initializedSeriesStarter = false;
+    try {
+      require('./perk-team-building-entry').prepare(game.state,body.state);
+      require('./transaction-commands').retainHistory(game,body.state);
+      incomingState = require("./class-window-commands").gymEntry(game, body.state, nowIso());
+      const fields=state=>Object.fromEntries(['players','classStateByPlayerId','log','moneyLedger','phaseState','lingeringStatuses','tokenConsumptions',...(incomingState.interactionEvents!==body.state.interactionEvents?['interactionEvents','liveTable']:[])]
+        .filter(key=>Object.hasOwn(state,key)).map(key=>[key,state[key]]));
+      // The existing Class state delivery applies the server awards to the saved client baseline.
+      const baseline = fields(body.state);
+      if (finalPartyRewards.boundary(game, incomingState)) {
+        const finalPartyGame = {...game, state:structuredClone(incomingState)};
+        const actor = requestAuthenticatedUser(req);
+        const host = Boolean(actor && (roomAuthority.ownerId(game) === actor.id || userCanManageSite(actor.id)));
+        finalPartyRewards.settle(game, finalPartyGame, nowIso(), {host});
+        incomingState = finalPartyGame.state;
+        game.undoFoundation = finalPartyGame.undoFoundation;
+        game.finalPartyCurseRolls = finalPartyGame.finalPartyCurseRolls;
+        game.doubleGraveSpins = finalPartyGame.doubleGraveSpins;
+      }
+      if(incomingState!==body.state){
+        const project=state=>JSON.parse(JSON.stringify(sanitizeSharedGamePayloadForDelivery({state}),(key,value)=>omittedDeliveryKeys.has(key)?undefined:value)).state||{};
+        classEntryUpdate=require('./referee-state-update').create(baseline,fields(incomingState),project);
+      }
+      const previousStarter = incomingState.seriesStarter;
+      incomingState = require("./series-starter").initialize(game.state, incomingState);
+      initializedSeriesStarter = incomingState.seriesStarter !== previousStarter;
+    }
     catch(error){return sendError(res,409,error.message);}
     game.state = compactGameStateForStorage(game.id, incomingState, { compactUndoSnapshots: true }).state;
+    require('./trainer-coin-progress').captureBattleEvidence(game, beforeUndoCapture.state, nowIso());
+    const initializedRoomSeats = !beforeUndoCapture.state && roomAuthority.initializePlayerSeats(game);
+    require('./class-beginners-grit').capture(game,beforeUndoCapture.state);
     game.latestCompletedBattleTargets = historicalTargets.source;
     game.completedBattleTargetsUnavailableReason = historicalTargets.unavailableReason;
     const replacedClassStatuses = [];
     for (const player of game.state.players || []) {
       const previous = beforeUndoCapture.state?.players?.find(row => row.id === player.id);
-      if (previous && (previous.trainerClass || "") !== (player.trainerClass || "")) {
+      const original=game.state.identityCrisis?.originals[player.id];
+      const beganTemporary=original?.trainerClassInstanceId===previous?.trainerClassInstanceId&&Boolean(original);
+      if (previous && !beganTemporary && (previous.trainerClass || "") !== (player.trainerClass || "")) {
         const beforeStatuses = structuredClone(game.state.lingeringStatuses || []);
         for (const status of tokenControlEffects.expireColdWaveOnClassChange(game.state, player.id, nowIso())) {
           replacedClassStatuses.push({ id: status.id, before: beforeStatuses.find(row => row.id === status.id), after: structuredClone(status) });
@@ -3278,7 +4208,7 @@ async function handleApi(req, res, url) {
     const perkEngine = require('./perk-acquisition.js').createEngine();
     try {
       for (const player of game.state.players || []) {
-        if (Math.floor(Number(player.sagaPoints || 0) / 8) * 8 > Number(game.state.perkSystem?.highestThresholdAwardedByPlayerId?.[player.id] || 0)) {
+        if (require('./class-research-mentor').schedule(game.state,player.id).due) {
           game.state = perkEngine.transact(game.state, { command: 'award-earned', playerId: player.id }, nowIso()).state;
         }
       }
@@ -3294,11 +4224,48 @@ async function handleApi(req, res, url) {
     const purgePatch={arena:[],statuses:[],log:[]};let purgeEntries;
     try {purgeEntries=require('./referee-purge').settle(game,purgePatch,nowIso());}
     catch(error){return sendError(res,409,error.message);}
-    const tokenLifecycle = require("./referee-lifecycle.js").settle(game.state, nowIso());
+    const tokenLifecycle = require("./referee-lifecycle.js").settle(game.state, nowIso(), beforeUndoCapture.state);
+    try {
+      require('./insurance-fraud').activateScheduledEffects(beforeUndoCapture.state,game.state,tokenLifecycle,nowIso());
+      gymEndModifiers.settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+      require('./class-veteran-gym-end').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+      require('./class-youngster-gym-end').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+      require('./class-family-business').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+      require('./class-sketch-training').expire(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+      require('./class-starter-trial').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+      require('./class-starter-trial').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso(),true);
+      require('./class-dragon-trial').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+      require('./class-ace-presence').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+      gymEndModifiers.settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso(),{restoreClasses:true});
+      require('./victory-road-identity-crisis').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+      require('./copied-class-access').settle(game,beforeUndoCapture.state,tokenLifecycle);
+      require('./copied-perk-expiry').settle(game,beforeUndoCapture.state,tokenLifecycle);
+    }
+    catch(error){return sendError(res,409,error.message);}
     for(const key of ['arena','statuses','log'])tokenLifecycle[key]=[...purgePatch[key],...(tokenLifecycle[key]||[])];
+    if (purgePatch.releaseChoices) Object.assign(tokenLifecycle,{releaseChoices:purgePatch.releaseChoices,releaseFocus:purgePatch.releaseFocus});
     tokenLifecycle.statuses.push(...replacedClassStatuses);
     require("./referee-teleport.js").settle(game, tokenLifecycle, nowIso());
-    require("./undo-commands.js").capture(beforeUndoCapture, game, { tokenLifecycle });
+    require('./bulletin-settlement').endShopping(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
+    let resumedClassChoices;
+    try{resumedClassChoices=require('./modifier-classless').resume(game,tokenLifecycle,nowIso());}
+    catch(error){return sendError(res,409,error.message);}
+    require("./undo-commands.js").capture(beforeUndoCapture, game, { tokenLifecycle, resumedClassChoices });
+    const capturedChoice=game.undoFoundation?.decisions?.at(-1);
+    if(capturedChoice&&capturedChoice.type!=='undoRefereeBoundary'&&capturedChoice.id!==beforeUndoCapture.undoFoundation?.decisions?.at(-1)?.id&&
+       roomAuthority.controlledTrainerIds(game,requestAuthenticatedUser(req)?.id).includes(capturedChoice.playerId))
+      recordPainterDecision(game,body,capturedChoice.playerId,capturedChoice.id);
+    if (tokenLifecycle.log?.some(row=>['youngster-gym-end','partner-bond','starter-trial','dragon-trial','family-business-growth','sketch-training-expiry'].includes(row.type)) && roomAuthority.linked(game) &&
+        !game.undoFoundation?.decisions?.some(row=>row.type==='undoRefereeBoundary' && row.status==='available' && !require('./referee-boundary-undo').reason(game,row))) {
+      return sendError(res,409,'Save Gym End separately so its Class rewards can be undone with it.');
+    }
+    if (tokenLifecycle.modifiers?.length && !game.undoFoundation?.decisions?.some(row=>
+      tokenLifecycle.modifiers.every(change=>gymEndModifiers.expiries(row).some(saved=>saved.id===change.id && saved.after.expiredAt===change.after.expiredAt)))) {
+      return sendError(res,409,'End Shopping must be saved separately from other gameplay changes while Gym-end Modifiers are active.');
+    }
+    if ((tokenLifecycle.victoryRoadIdentityCrisis || tokenLifecycle.doubleMajor || tokenLifecycle.copiedPerkExpiries?.length) && !game.undoFoundation?.decisions?.some(row=>row.type==='undoRefereeBoundary' && row.status==='available' && row.expected && !require('./referee-boundary-undo').reason(game,row))) {
+      return sendError(res,409,'End Shopping must be saved separately from other gameplay changes while copied Class access changes.');
+    }
     for(const entry of purgeEntries)(game.undoFoundation||={decisions:[],requests:[],receipts:[]}).decisions.push(require('./referee-purge').capture(beforeUndoCapture,game,entry));
     syncGameActivitiesFromState(game);
     game.name = body.name || game.name;
@@ -3315,7 +4282,7 @@ async function handleApi(req, res, url) {
         committedAt: stateCommit.committedAt || game.updatedAt
       });
     }
-    writeGame(game);
+    const bulletinChanges = writeGame(game,{previousDelayedRewards:beforeUndoCapture.state?.temporaryDelayedRewards});
     broadcast(game.id, {
       type: "state-updated",
       gameId: game.id,
@@ -3331,7 +4298,26 @@ async function handleApi(req, res, url) {
       updatedAt: game.updatedAt,
       commitType: body.commitType || "",
       sandboxSessionId: body.sandboxSessionId || "",
+      effectStatus:require('./effect-delivery').project(game,requestAuthenticatedUser(req)?.id||''),
+      ...(bulletinChanges.length ? {bulletinChanges} : {}),
       ...(routesInitialized ? { initializedRoutes: game.state.v2.routeEncounterBySeriesId[game.state.series], initializedRouteSeries: game.state.series } : {}),
+      ...(initializedSeriesStarter ? { seriesStarter: game.state.seriesStarter } : {}),
+      ...(initializedRoomSeats ? { roomSeats: roomAuthority.view(game).seats } : {}),
+      ...(classEntryUpdate ? {classEntryUpdate} : {}),
+      ...(classEntryUpdate&&require('./class-double-grave-wheel').pending(game).length?(()=>{
+        const ids=roomAuthority.controlledTrainerIds(game,requestAuthenticatedUser(req)?.id||'');
+        return {doubleGrave:require('./class-double-grave-wheel').view(game,ids),
+          routeScreech:ids.flatMap(id=>require('./class-screech-route').view(game,id))};
+      })():{}),
+      ...((game.betSlips?.length||game.state.battleSchedules) ? {
+        betSlipOptions:roomAuthority.controlledTrainerIds(game,requestAuthenticatedUser(req)?.id||'').map(id=>require('./class-bet-slip').view(game,id)).filter(Boolean)
+      } : {}),
+      ...(game.gritLosses?.some(r=>r.gymId===game.state.series+':G'+Number(game.state.gym)) ? {
+        beginnersGritOptions:roomAuthority.controlledTrainerIds(game,requestAuthenticatedUser(req)?.id||'').flatMap(id=>require('./class-beginners-grit').view(game,id))
+      } : {}),
+      ...(Object.hasOwn(game.state,'doubleMajor') ? {
+        secondaryClassView:require('./modifier-double-major').view(game,roomAuthority.controlledTrainerIds(game,requestAuthenticatedUser(req)?.id||''))
+      } : {}),
       perkSystem: game.state.perkSystem || {},
       tokenLifecycle
     });
@@ -3523,9 +4509,9 @@ async function handleApi(req, res, url) {
   return sendError(res, 404, "Not found");
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+async function handleRequest(req, res) {
   try {
+    const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     if (url.pathname.startsWith("/api/")) return await handleApi(req, res, url);
     if (serveStatic(req, res, url.pathname)) return;
     if (req.method === "GET" && SITE_SHELL_ROUTES.has(url.pathname.replace(/\/+$/, "") || "/")) {
@@ -3536,7 +4522,9 @@ const server = http.createServer(async (req, res) => {
     console.error(error);
     sendError(res, 500, error.message || "Server error");
   }
-});
+}
+
+const server = http.createServer(handleRequest);
 
 if (require.main === module) {
   server.listen(PORT, () => {
@@ -3548,6 +4536,7 @@ if (require.main === module) {
 
 module.exports = {
   server,
+  handleRequest,
   validateGameStateStructure,
   stripPrivateForesightSetDataFromSharedPayload,
   sanitizeSharedGamePayloadForDelivery

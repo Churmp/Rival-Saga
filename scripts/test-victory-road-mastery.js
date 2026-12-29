@@ -7,6 +7,45 @@ function fixture(sliceId){
  const selected=L.select(g,{playerId:'a',rollId:start.roll.id,expectedVersion:1,requestId:'select'},{now:'now',eligibility:()=>true,random:()=>sliceId==='masterpiece'?.999:sliceId==='tera-crown'?.9:sliceId==='dna-splice'?.8:sliceId==='stab-technique'?.7:sliceId==='inheritance'?.12:sliceId==='move-injection'?.01:.07});assert.equal(selected.ok,true,selected.reason);g.victoryRoad=selected.ledger;assert.equal(selected.roll.sliceId,sliceId);return g;
 }
 function command(g,command='claim',choices){return {command,playerId:'a',rollId:g.victoryRoad.rolls[0].id,expectedVersion:g.version,requestId:command,...(choices?{choices}:{})};}
+test('A saved pending Mastery payment can be undone with the reward before Presence is spent',()=>{
+ const g=fixture('move-injection'),tax=require('../perk-tax-collector');g.activity=[];
+ Object.assign(require('./double-major-test-fixture')(g.state,'a','Ace Trainer'),{presence:1,presenceGymKey:'Kanto:G2',lifetimeGyms:9});
+ g.state.players.push({id:'collector',balance:0,perks:['Tax Collector']});tax.open(g.state);
+ tax.current(g.state).marks.push({id:'mark',playerId:'collector',targetId:'a',status:'active'});
+ const r=R.execute(g,'alice',command(g,'claim',[{pokemonId:'one',move:'Shell Smash'}]),'now');assert.ok(r.ok,r.reason);
+ const saved=JSON.parse(JSON.stringify(r.game)),event=tax.pending(saved.state);
+ assert.equal(event.payload.effectName,'Move Injection');assert.equal(saved.activity[0].id,event.id);
+ const undone=R.execute(saved,'host',command(saved,'undo-reward'),'later');assert.ok(undone.ok,undone.reason);
+ assert.deepEqual(undone.game.state.pokemonRecords,g.state.pokemonRecords);assert.deepEqual(tax.current(undone.game.state).charges,[]);
+ assert.equal(tax.pending(undone.game.state),undefined);assert.equal(undone.game.activity.some(e=>e.id===event.id),false);
+ assert.equal(saved.activity[0].status,'open');assert.equal(saved.state.doubleMajor.byPlayerId.a.presence,1);
+});
+test('Masterpiece applies two permanent buffs with one tax after the purchase and refunds both payments on correction',()=>{
+ const g=fixture('masterpiece'),tax=require('../perk-tax-collector');
+ g.state.players[0].balance=5000;g.state.players.push({id:'collector',balance:1000,perks:['Tax Collector']});
+ tax.open(g.state);tax.current(g.state).marks.push({id:'mark',playerId:'collector',targetId:'a',status:'active'});
+ const pick=command(g,'claim',[{pokemonId:'one',move:'Shell Smash',ability:'Huge Power'}]);
+ const result=R.execute(g,'alice',pick,'now');assert.ok(result.ok,result.reason);
+ const saved=JSON.parse(JSON.stringify(result.game));
+ assert.equal(saved.state.pokemonRecords[0].effectBuffs.length,2);assert.equal(R.execute(saved,'alice',pick,'later').duplicate,true);
+ assert.deepEqual(tax.current(saved.state).charges.map(c=>[c.applicationId,c.effectName]),[[pick.rollId,'Masterpiece']]);
+ assert.equal(saved.state.players[0].balance,-750);assert.equal(saved.state.players.at(-1).balance,1750);
+ const changed=structuredClone(saved);changed.state.players.at(-1).balance++;
+ assert.equal(R.execute(changed,'host',command(changed,'undo-reward'),'later').ok,false);
+ const undone=R.execute(saved,'host',command(saved,'undo-reward'),'later');assert.ok(undone.ok,undone.reason);
+ assert.deepEqual(undone.game.state.players,g.state.players);assert.deepEqual(undone.game.state.pokemonRecords,g.state.pokemonRecords);
+ assert.deepEqual(tax.current(undone.game.state).charges,[]);assert.deepEqual(undone.game.state.moneyLedger,g.state.moneyLedger);
+});
+for(const slice of ['inheritance','dna-splice'])test(slice+' keeps donor development when the released Pokémon is intercepted',()=>{
+ const g=fixture(slice),checks=require('./release-reward-test-helpers');checks.addClaimant(g);
+ g.state.pokemonRecords.push({id:'recipient',trainerId:'a',name:'Lucario',status:'Active',rosterType:'Active',effectBuffs:[]});
+ const donor=require('../victory-road-dna-splice').candidates(g.state,'a').find(p=>p.pokemonId==='one');
+ const choice={donorId:'one',pokemonId:'recipient',...(slice==='dna-splice'?{move:donor.moves[0],ability:donor.abilities[0]}:{})};
+ const source=command(g,'claim',[choice]),result=R.execute(g,'alice',source,'2026-12-12');assert.ok(result.ok,result.reason);
+ assert.ok(result.game.state.pokemonRecords.find(p=>p.id==='recipient').effectBuffs.length);
+ assert.ok(R.execute(result.game,'alice',source,'later').duplicate);
+ checks.checkClaim(result.game,'one',slice==='inheritance'?'professor':'claim',game=>R.execute(game,'host',command(game,'undo-reward'),'later'));
+});
 for(const slice of ['move-injection','almost-any-ability'])test(`Mastery ${slice} validates exact ownership/legality and persists one permanent grant with retry, guard and dependent undo`,()=>{
  const g=fixture(slice),name=slice==='move-injection'?'Shell Smash':'Huge Power',choices=[{pokemonId:'one',move:name}],c=command(g,'claim',choices),before=structuredClone(g);
  assert.ok(M.candidates(g.state,'a',slice)[0].moves.includes(name));
@@ -124,4 +163,63 @@ for(const mode of ['move','ability','both'])test('Masterpiece '+mode+' grants at
  const changed=structuredClone(saved);changed.state.pokemonRecords[0].name='Kadabra';assert.equal(R.execute(changed,'host',command(changed,'undo-reward'),'now').ok,false);
  if(cost){const later=structuredClone(saved);later.state.players[0].balance+=10;assert.equal(R.execute(later,'host',command(later,'undo-reward'),'now').ok,false);assert.ok(R.snapshotConflict(saved,later.state));}
  const undo=R.execute(saved,'host',command(saved,'undo-reward'),'now');assert.equal(undo.ok,true,undo.reason);assert.equal(undo.game.state.players[0].balance,6000);assert.deepEqual(undo.game.state.pokemonRecords,g.state.pokemonRecords);assert.equal(R.execute(undo.game,'host',command(saved,'undo-reward'),'now').duplicate,true);
+});
+
+for(const slice of ['inheritance','dna-splice'])for(const choice of ['claim','pass']){
+ test(slice+' Rescue Shelter '+choice+' locks both targets, persists, and supports ordered host undo',()=>{
+  let g=fixture(slice);
+  g.state.players.push({id:'b',siteUserId:'breeder',name:'Breeder',trainerClass:'Breeder',balance:0,inventory:[],perks:['Tax Collector']});
+  const tax=require('../perk-tax-collector');
+  tax.open(g.state);tax.current(g.state).marks.push({id:'mastery-mark',playerId:'b',targetId:'a',status:'active'});
+  g.members.push({userId:'breeder',role:'player'});
+  g.state.pokemonRecords.push({id:'recipient',name:'Lucario',trainerId:'a',rosterType:'Active',status:'Active',effectBuffs:[]});
+  const initial=structuredClone(g.state.pokemonRecords);
+  const donor=require('../victory-road-dna-splice').candidates(g.state,'a').find(p=>p.pokemonId==='one');
+  const selection={donorId:'one',pokemonId:'recipient',...(slice==='dna-splice'?{move:donor.moves[0],ability:donor.abilities[0]}:{})};
+  const req=command(g,'claim',[selection]),accept=r=>{assert.ok(r.ok,r.reason||r.error);g=JSON.parse(JSON.stringify(r.game));};
+  accept(R.execute(g,'alice',req,'2026-12-13'));
+  assert.ok(R.execute(g,'alice',req,'retry').duplicate);assert.deepEqual(g.state.pokemonRecords,initial);
+  assert.equal(g.victoryRoad.grants.length,0);
+  assert.deepEqual(tax.current(g.state).charges,[]);
+  const event=g.state.interactionEvents[0],reply={command:'shelter-response',choice,playerId:'b',activityId:event.id,requestId:'answer',expectedVersion:g.version};
+  const roster=require('../roster-commands');
+  assert.equal(roster.execute(g,'alice',reply,'later').ok,false);
+  accept(roster.execute(g,'breeder',reply,'2026-12-13'));
+  assert.ok(roster.execute(g,'breeder',reply,'retry').duplicate);
+  const rescued=choice==='claim';
+  assert.equal(g.state.pokemonRecords[0].rosterType,rescued?'Daycare':'Released');
+  assert.equal(g.state.pokemonRecords.at(-1).effectBuffs.length,rescued?0:slice==='dna-splice'?2:1);
+  assert.equal(tax.current(g.state).charges.length,rescued?0:1);
+  assert.deepEqual(g.state.players.map(p=>p.balance),rescued?[0,0]:[-750,750]);
+  assert.equal(g.victoryRoad.rolls[0].rewardStatus,'completed');
+  const decisions=g.undoFoundation.decisions;
+  const undo=d=>require('../undo-commands').execute(g,'host',{command:'undo',decisionId:d.id,requestId:'undo-'+d.id,expectedVersion:g.version},'later');
+  assert.equal(undo(decisions.at(-1)).ok,false);
+  accept(R.execute(g,'host',command(g,'undo-reward'),'later'));
+  assert.deepEqual(tax.current(g.state).charges,[]);
+  assert.deepEqual(g.state.players.map(p=>p.balance),[0,0]);
+  assert.equal(R.execute(g,'alice',{...req,requestId:'new',expectedVersion:g.version},'retry').ok,false);
+  accept(undo(decisions.at(-1)));
+  assert.deepEqual(g.state.interactionEvents[0],event);
+  accept(undo(decisions[0]));
+  assert.deepEqual(g.state.pokemonRecords,initial);
+  accept(R.execute(g,'alice',{...req,requestId:'replay',expectedVersion:g.version},'replay'));
+  assert.equal(g.state.interactionEvents[0].status,'open');
+ });
+}
+
+test('Painter sees each new permanent Masterpiece customization once and undo withdraws both opportunities',()=>{
+ const g=fixture('masterpiece'),copy=require('../class-copy-customization');
+ g.state.players[0].balance=5000;
+ g.state.players.push({id:'b',siteUserId:'bob',trainerClass:'Painter',trainerClassInstanceId:'paint'});
+ const c=command(g,'claim',[{pokemonId:'one',move:'Shell Smash',ability:'Huge Power'}]);
+ const result=R.execute(g,'alice',c,'now');assert.ok(result.ok,result.reason);
+ assert.equal(g.painterCopyOffers,undefined);
+ const saved=JSON.parse(JSON.stringify(result.game));
+ assert.deepEqual(saved.painterCopyOffers.map(o=>[o.playerId,o.kind,o.name]).sort(),[['b','ability','Huge Power'],['b','move','Shell Smash']]);
+ assert.ok(saved.painterCopyOffers.every(o=>copy.sourceEligible(saved,o)));
+ copy.capture(saved,[{pokemonId:'one',applicationId:g.victoryRoad.rolls[0].id}], 'later');
+ assert.equal(saved.painterCopyOffers.length,2);
+ const undone=R.execute(saved,'host',command(saved,'undo-reward'),'later');assert.ok(undone.ok,undone.reason);
+ assert.ok(saved.painterCopyOffers.every(o=>!copy.sourceEligible(undone.game,o)));
 });

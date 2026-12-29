@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rival Saga · Trainer art review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101625;color:#fff9ec;font:16px/1.42 system-ui,sans-serif}
+main{width:min(95%,1392px);margin:auto;padding:30px 0 60px}
+h1,h2{font-weight:900;letter-spacing:-.04em;line-height:1.1;margin:10px 0}
+h1{font-size:clamp(26px,4vw,46px)}
+h2{font-size:clamp(24px,3vw,36px)}
+p{color:#c0cbdf;max-width:78ch;margin:10px 0 20px}
+.kicker{font-size:13px;letter-spacing:.14em;font-weight:850;color:#ffda89;text-transform:uppercase}
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+button{padding:9px 16px;border:1px solid #46546e;border-radius:24px;background:#1b2437;color:inherit;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#ffdd95;color:#182033;border-color:#ffdd95}
+button:hover,button:focus-visible{outline:2px solid #fcecbe;outline-offset:1px}
+.board{max-width:1100px;margin:20px auto 42px;display:grid;grid-template-columns:repeat(4,1fr);border-radius:22px;overflow:hidden;background:radial-gradient(ellipse at 55% 40%,#394c68,#1b2439)}
+.cell{text-align:center;padding:14px 2px;border-bottom:1px solid #ffffff20}
+.cell b{font-size:clamp(14px,2vw,21px)}
+.cell small{display:block;color:#c5d3ec;font-size:13px}
+.chibi{width:min(100%,var(--size,200px));aspect-ratio:1;margin:6px auto;background-size:200% 200%;background-repeat:no-repeat;filter:drop-shadow(0 4px 5px #0005)}
+.cell:nth-child(4n+2) .chibi{background-position:100% 0}
+.cell:nth-child(4n+3) .chibi{background-position:0 100%}
+.cell:nth-child(4n+4) .chibi{background-position:100% 100%}
+.stage{container-type:inline-size;position:relative;overflow:hidden;aspect-ratio:1600/680;background:url(stage-wheel.png) center 81% / 100% auto no-repeat;border-radius:20px}
+.stage:after{content:"";position:absolute;inset:0 0 auto;height:1.2%;background:linear-gradient(#101625,transparent);pointer-events:none}
+.model{position:absolute;left:55%;bottom:7%;height:87%;transform:translateX(-50%);filter:drop-shadow(0 1cqw 1cqw #0009)}
+.stage:before{content:"";position:absolute;left:45%;bottom:9%;width:20%;height:5%;background:radial-gradient(ellipse,#050817cc,transparent 70%)}
+.stage.crop .model{height:135%;bottom:-41%;left:56%;mask-image:linear-gradient(black 50%,transparent 69%);clip-path:inset(0 0 0 max(0px,50% - 12cqw))}
+.stage.crop:before{display:none}
+.prompt{position:absolute;left:68%;width:30%;text-align:center;top:50%;transform:translateY(-50%);text-shadow:0 .2cqw .8cqw #080d1e;font-size:1.18cqw}
+.prompt strong{display:block;font-size:3.4cqw;line-height:1;font-style:italic;letter-spacing:-.04em;font-weight:950;margin:1cqw 0}
+.prompt span{display:inline-block;margin-top:1.4cqw;padding:.95cqw 2.2cqw;background:linear-gradient(#ffe6aa,#efca7b);color:#111829;text-shadow:none;font-weight:850;border-radius:4cqw}
+.prompt svg{display:block;width:3.2cqw;margin:0 auto 1cqw}
+footer{font-size:14px;color:#a9b9d4;margin:16px 0}
+@media(max-width:650px){.board{grid-template-columns:repeat(2,1fr)}button{font-size:14px;padding:7px 11px}.stage{border-radius:8px}.cell small{font-size:12px}}
+</style>
+<main>
+  <div class="kicker">Rival Saga &nbsp; / &nbsp; Art review</div>
+  <h1>Four reactions, two personalities</h1>
+  <p>Leaf and Cyrus respond to the same moments. Compare their expressions at the size of a small pop-up.</p>
+  <div class="controls" id="sizes" role="group" aria-label="Reaction size"></div>
+  <div class="board"></div>
+  <div class="kicker">Victory Road &nbsp; / &nbsp; Layout study</div>
+  <h2>Which pose fits the wheel?</h2>
+  <p>Red is the player in this example. Switch the equipped character and framing without changing the player or the result.</p>
+  <div class="controls" id="trainers" role="group" aria-label="Equipped character"></div>
+  <div class="controls" id="frames" role="group" aria-label="Character framing"></div>
+  <div class="stage">
+    <svg class="model" viewBox="0 0 486 1024" overflow="hidden" role="img" aria-label="Cynthia">
+      <image href="summit.png" width="1536" height="1024"/>
+    </svg>
+    <div class="prompt">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#ffe5a2" stroke-width="2" aria-hidden="true"><path d="M3 20h18M6 20V9l6-6 6 6v11M10 20v-8h4v8"/></svg>
+      <b>Red</b><strong>Spin for your Gate</strong>Placement #1 opens 8 Gates.<br><span>Spin Gate wheel</span>
+    </div>
+  </div>
+  <footer>Static wheel captured in a test game. The spin button is illustrative. No rewards or saves are affected.</footer>
+</main>
+<script>
+  const board = document.querySelector('.board');
+  for (const trainer of ['Leaf', 'Cyrus']) {
+    for (const reaction of ['Ready', 'Success', 'Surprise', 'Setback']) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.innerHTML = '<b>' + reaction + '</b><div class="chibi"></div><small>' + trainer + '</small>';
+      cell.querySelector('.chibi').style.backgroundImage = 'url(' + trainer.toLowerCase() + '-reactions.png)';
+      board.append(cell);
+    }
+  }
+  function choices(id, labels, change) {
+    const group = document.getElementById(id);
+    labels.forEach((label, index) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => {
+        for (const item of group.children) item.setAttribute('aria-pressed', String(item === button));
+        change(index, label);
+      };
+      group.append(button);
+    });
+    group.firstChild.click();
+  }
+  choices('sizes', ['Detail', '96 px', '64 px'], index => board.style.setProperty('--size', [200,96,64][index] + 'px'));
+  const stage = document.querySelector('.stage');
+  const model = document.querySelector('.model');
+  choices('trainers', ['Cynthia','Steven','N','Cyrus'], (index, label) => {
+    const [start, width] = [[0,486],[485,295],[781,416],[1198,338]][index];
+    model.setAttribute('viewBox', start + ' 0 ' + width + ' 1024');
+    model.setAttribute('aria-label', label);
+    model.style.width = 'auto';
+    model.style.aspectRatio = width + ' / 1024';
+  });
+  choices('frames', ['Full figure', 'Close crop'], index => stage.classList.toggle('crop', index === 1));
+</script>
+</html>

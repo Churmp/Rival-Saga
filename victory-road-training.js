@@ -14,20 +14,25 @@ const noEscape=require('./victory-road-no-escape');
 const downgrade=require('./victory-road-downgrade');
 const incinerate=require('./victory-road-incinerate');
 const seizure=require('./victory-road-asset-seizure');
-const supported=roll=>roll?.gateId==='risk'&&roll.riskMode!=='draft'||require('./victory-road-bluntmons').supported(roll)||require("./victory-road-format").supported(roll)||require('./pandaemonium-source').supported(roll)||require('./victory-road-waiver').supported(roll)||require('./victory-road-roster-roulette').supported(roll)||require('./victory-road-chairs').supported(roll)||require('./victory-road-loan-shark').supported(roll)||require('./victory-road-takeover').supported(roll)||require('./victory-road-end-road').supported(roll)||require('./victory-road-forced-trade').supported(roll)||require('./victory-road-promotion').supported(roll)||roll?.gateId==='identity'&&roll.sliceId==='perk-ascension'||loadout.supported(roll)||rebrand.supported(roll)||embargo.supported(roll)||noEscape.supported(roll)||newTricks.supported(roll)||seizure.supported(roll)||incinerate.supported(roll)||downgrade.supported(roll)||smog.supported(roll)||roll?.gateId==='control'&&roll.sliceId==='restriction-order'||roll?.gateId==='sanctuary'&&roll.sliceId==='ceasefire'||roll?.gateId==='sanctuary'&&roll.sliceId==='full-recovery'||roll?.gateId==='sanctuary'&&roll.sliceId==='jailbreak'||roll?.gateId==='sanctuary'&&['safe-haven','protective-custody'].includes(roll.sliceId)||mastery.supported(roll)||roll?.gateId==='training'&&['action-replay','lake-of-rage','battle-certification','ace-pass','intensive-training','power-level','rare-candy-xl'].includes(roll.sliceId);
+const supported=roll=>require('./victory-road-class-access').supported(roll)||require("./victory-road-great-reset").supported(roll)||require("./victory-road-migration").supported(roll)||require('./victory-road-perk-shuffle').supported(roll)||require('./black-market-crash').supported(roll)||require('./victory-road-class-shuffle').supported(roll)||require('./victory-road-new-world-order').supported(roll)||roll?.gateId==='risk'&&roll.riskMode!=='draft'||require('./victory-road-bluntmons').supported(roll)||require("./victory-road-format").supported(roll)||require('./pandaemonium-source').supported(roll)||require('./victory-road-waiver').supported(roll)||require('./victory-road-roster-roulette').supported(roll)||require('./victory-road-chairs').supported(roll)||require('./victory-road-loan-shark').supported(roll)||require('./victory-road-takeover').supported(roll)||require('./victory-road-end-road').supported(roll)||require('./victory-road-forced-trade').supported(roll)||require('./victory-road-promotion').supported(roll)||roll?.gateId==='identity'&&roll.sliceId==='perk-ascension'||loadout.supported(roll)||rebrand.supported(roll)||embargo.supported(roll)||noEscape.supported(roll)||newTricks.supported(roll)||seizure.supported(roll)||incinerate.supported(roll)||downgrade.supported(roll)||smog.supported(roll)||roll?.gateId==='control'&&roll.sliceId==='restriction-order'||roll?.gateId==='sanctuary'&&roll.sliceId==='ceasefire'||roll?.gateId==='sanctuary'&&roll.sliceId==='full-recovery'||roll?.gateId==='sanctuary'&&roll.sliceId==='jailbreak'||roll?.gateId==='sanctuary'&&['safe-haven','protective-custody'].includes(roll.sliceId)||mastery.supported(roll)||roll?.gateId==='training'&&['action-replay','lake-of-rage','battle-certification','ace-pass','intensive-training','power-level','rare-candy-xl'].includes(roll.sliceId);
 function candidates(state,playerId,sliceId,gateId) {
+ if(sliceId==="the-great-reset")return require("./victory-road-great-reset").candidates(state,playerId);
+ if(sliceId==="migration")return [];
+ if(gateId==='risk'&&sliceId==='tax-season')return require('./victory-road-tax-season').candidates(state,playerId);
+ if(gateId==='risk'&&sliceId==='all-in')return require('./victory-road-all-in').candidates(state,playerId);
  if(gateId==='risk'&&sliceId==='bounty-hunter')return require('./victory-road-risk-challenges').candidates(state,playerId);
  if(gateId==='risk'&&require('./victory-road-risk-contracts').types.includes(sliceId))return require('./victory-road-risk-contracts').candidates(state,sliceId);
  if(gateId==='risk')return sliceId==='blood-price'?require('./victory-road-dna-splice').candidates(state,playerId):[];
  if(gateId==='format'&&['almost-any-ability','inheritance'].includes(sliceId))return [];
  if(['bluntmons','monotype','type-clause'].includes(sliceId))return require('./victory-road-bluntmons').candidates(state,playerId);
  if(["stabmons","alphabet-cup"].includes(sliceId))return [];
- if(sliceId==='pandaemonium')return [];
+ if(['pandaemonium','black-market-crash'].includes(sliceId))return [];
  if(sliceId==='waiver-claim')return require('./victory-road-waiver').candidates(state,playerId);
  if(sliceId==='musical-chairs')return require('./victory-road-chairs').candidates(state);
  if(sliceId==='loan-shark')return require('./victory-road-loan-shark').candidates(state,playerId);
  if(sliceId==='hostile-takeover')return require('./victory-road-takeover').candidates(state,playerId);
  if(sliceId==='end-of-the-road')return require('./victory-road-end-road').candidates(state,playerId);
+ if(['classy','dual-citizenship'].includes(sliceId))return require('./victory-road-class-access').candidates(state,playerId,sliceId);
  if(sliceId==='promotion')return require('./victory-road-promotion').candidates(state,playerId);
  if(sliceId==='perk-ascension')return require('./perk-acquisition').createEngine().ascensionCandidates(state,playerId).map(r=>({key:r.key,name:r.name,tier:r.tier}));
  if(sliceId===loadout.sliceId||sliceId==='perk-rebrand')return loadout.candidates(state,sliceId==='perk-rebrand');
@@ -35,6 +40,9 @@ function candidates(state,playerId,sliceId,gateId) {
  if(sliceId===embargo.sliceId)return embargo.candidates(state,playerId);
  if(sliceId===noEscape.sliceId)return noEscape.candidates(state,playerId);
  if(sliceId===seizure.sliceId)return seizure.candidates(state,playerId);
+ if(sliceId==='perk-shuffle')return require('./victory-road-perk-shuffle').candidates(state);
+ if(['class-shuffle','identity-crisis'].includes(sliceId))return require('./victory-road-class-shuffle').candidates(state);
+ if(sliceId==='new-world-order')return require('./victory-road-new-world-order').candidates(state,playerId);
  if(sliceId===incinerate.sliceId)return incinerate.candidates(state,playerId);
  if(['wicked-blow','surging-strikes'].includes(sliceId))return downgrade.candidates(state,playerId,sliceId);
  if(sliceId===smog.sliceId)return smog.candidates(state,playerId);
@@ -48,6 +56,7 @@ function candidates(state,playerId,sliceId,gateId) {
  return (state.pokemonRecords||[]).filter(p=>p.trainerId===playerId&&p.rosterType==='Active'&&p.status==='Active'&&!p.rental&&!p.breederStatus?.status&&!p.dragonDenStatus?.status&&!p.silphCoStatus?.status).map(p=>({pokemonId:p.id,name:p.name,levels:gain(p),moves:['action-replay','intensive-training'].includes(sliceId)?require('./frontier-training-commands').options(state,p,{id:'day-care',reward:'tm'}).map(m=>m.name):[]})).filter(p=>sliceId!=='power-level'||p.levels>0).filter(p=>!['action-replay','intensive-training'].includes(sliceId)||p.moves.length>=(sliceId==='intensive-training'?2:1));
 }
 function apply(game,roll,choices,now) {
+ if(require('./victory-road-class-access').supported(roll))return require('./victory-road-class-access').apply(game,roll,choices,now);
  if(roll.gateId==='risk')return require('./victory-road-risk').apply(game,roll,choices,now);
  if(require("./victory-road-format").supported(roll))return require("./victory-road-format").apply(game,roll,choices,now);
  if(require('./victory-road-promotion').supported(roll))return require('./victory-road-promotion').apply(game,roll,choices,now);
@@ -96,6 +105,8 @@ function apply(game,roll,choices,now) {
  return {state,patch:{before,after:state.pokemonRecords.filter(p=>ids.has(p.id)).map(p=>structuredClone(p)),beforeStatuses,afterStatuses:structuredClone(state.lingeringStatuses.filter(s=>ids.has(s.targetPokemonId)))}};
 }
 function reason(state,patch){
+ if(patch.classAccess)return require('./victory-road-class-access').reason(state,patch);
+ if(patch.advancePayment){const why=require('./advance-payment').reason(state,patch);if(why)return why;}
  if(patch.riskChallenge){const why=require('./victory-road-risk-challenges').reason(state,patch);if(why)return why;}
  if(patch.riskContract){const why=require('./victory-road-risk-contracts').reason(state,patch);if(why)return why;}
  if(patch.riskCash)return require('./victory-road-risk').reason(state,patch);
@@ -110,6 +121,8 @@ function reason(state,patch){
  return patch.after.some(p=>!equal(state.pokemonRecords?.find(r=>r.id===p.id),p))||!equal((state.lingeringStatuses||[]).filter(s=>patch.after.some(p=>p.id===s.targetPokemonId)),patch.afterStatuses)?'Reverse later changes to the trained Pokémon or their effects first.':'';
 }
 function reverse(state,patch){
+ if(patch.classAccess)return require('./victory-road-class-access').reverse(state,patch);
+ if(patch.advancePayment)return require('./advance-payment').reverse(state,patch);
  if(patch.riskChallenge)return require('./victory-road-risk-challenges').reverse(state,patch);
  if(patch.riskContract){const c=patch.riskContract;state={...state,lingeringStatuses:(state.lingeringStatuses||[]).filter(s=>s.id!==c.status.id),players:state.players.map(p=>c.badge?.playerId===p.id?{...p,badgePoints:c.badge.before}:p)};}
  if(patch.riskCash)return require('./victory-road-risk').reverse(state,patch);
@@ -127,11 +140,14 @@ function snapshotConflict(game,next,options={}){
  const formatConflict=require("./victory-road-format").snapshotConflict(game,next,options);if(formatConflict)return formatConflict;
  const promoted=require('./victory-road-promotion').snapshotConflict(game,next,options);if(promoted)return promoted;
  const restricted=restriction.snapshotConflict(game,next,options);if(restricted)return restricted;
- const ceasefireConflict=ceasefire.snapshotConflict(game,next);if(ceasefireConflict)return ceasefireConflict;
+ const ceasefireConflict=ceasefire.snapshotConflict(game,next,options);if(ceasefireConflict)return ceasefireConflict;
  const recovered=recovery.snapshotConflict(game,next);if(recovered)return recovered;
  const conflict=jailbreak.snapshotConflict(game,next);if(conflict)return conflict;
  const grants=(game.victoryRoad?.grants||[]).filter(g=>g.trainingPatch&&!g.reversedAt);if(!grants.length)return '';
- for(const g of grants)if(g.trainingPatch.payment&&game.state.players.find(p=>p.id===g.playerId)?.balance!==next.players?.find(p=>p.id===g.playerId)?.balance)return 'Paid Victory Road rewards require authoritative balance commands.';
+ const paid=new Set(grants.filter(g=>g.trainingPatch.payment).map(g=>g.playerId));
+ for(const id of paid){
+   if(!require('./victory-road-ledger').paymentBalanceAllowed(game,next,id,options))return 'Paid Victory Road rewards require authoritative balance commands.';
+ }
  const pokemonIds=new Set(grants.flatMap(g=>g.trainingPatch.after.map(p=>p.id)));
  const statusIds=new Set(grants.flatMap(g=>g.trainingPatch.afterStatuses.map(s=>s.id)));
  const view=s=>({pokemon:(s.pokemonRecords||[]).filter(p=>pokemonIds.has(p.id)).map(p=>({id:p.id,effectBuffs:p.effectBuffs||[]})),statuses:(s.lingeringStatuses||[]).filter(s=>statusIds.has(s.id))});

@@ -39,7 +39,15 @@ function open(state, activity, now, options = {}) {
     });
   }
   phase.battlePhase.revisionWindows ||= [];
-  phase.battlePhase.revisionWindows.push(...windows);
+  for(const window of windows){
+    // Two different lost TMs can invalidate the same locked set in one Knock Off.
+    const existing=activity.payload.dirtyTricks && activity.payload.tokenId==='knock-off-curse' &&
+      phase.battlePhase.revisionWindows.find(row=>row.id===window.id&&row.status==='open');
+    if(!existing){phase.battlePhase.revisionWindows.push(window);continue;}
+    existing.restrictionsApplied=[...new Set([...existing.restrictionsApplied,...window.restrictionsApplied])];
+    existing.requiredChanges=[...new Set([...existing.requiredChanges,...window.requiredChanges])];
+    existing.revisionReason='Replace '+existing.restrictionsApplied.join(' and ')+'.';
+  }
 }
 
 module.exports = { open };

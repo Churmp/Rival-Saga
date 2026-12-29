@@ -8,10 +8,12 @@
       return Math.max(0, Math.floor(Number(maxValue || 0) / TEAM_BUILD_EV_STEP) * TEAM_BUILD_EV_STEP);
     }
     
-    function teambuilderEffectiveLevelForPokemon(pokemon) {
-      const bonus = teambuilderRuleContextForPokemon(pokemon).levelBonuses
+    function teambuilderEffectiveLevelForPokemon(pokemon,slotIndex) {
+      if(providers.levelEqualizerActive?.())return TEAM_BUILD_DEFAULT_LEVEL;
+      const rules = teambuilderRuleContextForPokemon(pokemon,slotIndex);
+      const bonus = rules.levelBonuses
         .reduce((total, entry) => total + (Number.isFinite(Number(entry.amount)) ? Math.trunc(Number(entry.amount)) : 0), 0);
-      return Math.max(1, TEAM_BUILD_DEFAULT_LEVEL + bonus);
+      return Math.max(1, Math.min(rules.levelCap ?? Infinity, TEAM_BUILD_DEFAULT_LEVEL + bonus));
     }
     
     function teambuilderEvCapsForSlot(slot = {}, pokemon = null, options = {}) {
@@ -20,13 +22,15 @@
         return {
           perStat: 0,
           total: 0,
-          sources: ["Imprison Curse"]
+          sources: rules.maroon ? ["Maroon"] : ["Imprison Curse"]
         };
       }
       const bonus = rules.evCapBonuses.reduce((total, entry) => total + Number(entry.amount || 0), 0);
+      const perStatBonus = rules.evCapBonuses.filter(entry => !entry.totalOnly).reduce((total, entry) => total + Number(entry.amount || 0), 0);
       return {
-        perStat: TEAM_BUILD_DEFAULT_EV_STAT_CAP + bonus,
-        total: TEAM_BUILD_DEFAULT_EV_TOTAL_CAP + bonus,
+        perStat: TEAM_BUILD_DEFAULT_EV_STAT_CAP + perStatBonus,
+        total: TEAM_BUILD_DEFAULT_EV_TOTAL_CAP + bonus + (rules.stonePool?.amount||0),
+        ...(rules.stonePool?{stoneCapacity:rules.stonePool.amount}:{}),
         sources: rules.evCapBonuses.map((entry) => entry.label)
       };
     }
@@ -59,6 +63,12 @@
       ]));
     }
     
+    function draftCaps(slot,pokemon){
+      const caps=teambuilderEvCapsForSlot(slot,pokemon,{ignoreCurseOverrides:true});
+      // Keep all six stats editable when a counter is spent. Party validation
+      // rejects excess allocations instead of trimming the last stat at lock.
+      return caps.stoneCapacity===undefined?caps:{...caps,total:6*caps.perStat};
+    }
     function normalizeTeamBuildSlot(slot = {}, playerId = "") {
       const databaseSpeciesName = String(
         slot.databaseSpeciesName
@@ -83,7 +93,7 @@
         selectedBattleSpecies,
         selectedBattleForm: String(slot.selectedBattleForm || selectedBattleSpecies || ""),
         level: pokemon && !pokemon.databaseCandidate
-          ? teambuilderEffectiveLevelForPokemon(pokemon)
+          ? teambuilderEffectiveLevelForPokemon(pokemon,slot.slotIndex)
           : TEAM_BUILD_DEFAULT_LEVEL,
         teraType: normalizeTeraType(slot.teraType || slot.tera || ""),
         ability: String(slot.ability || ""),
@@ -100,7 +110,7 @@
           };
         }),
         nature: String(slot.nature || ""),
-        evs: normalizeTeamBuildEvs(slot.evs, teambuilderEvCapsForSlot(slot, pokemon, { ignoreCurseOverrides: true })),
+        evs: normalizeTeamBuildEvs(slot.evs, draftCaps(slot,pokemon)),
         ivs: normalizeTeamBuildIvs(slot.ivs),
         notes: String(slot.notes || "")
       };

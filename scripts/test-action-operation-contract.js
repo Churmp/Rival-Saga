@@ -24,7 +24,7 @@ test("required completion hooks and bounded picker layout are wired", () => {
 
 
 test("backend mutation tracking acknowledges versions before full-state saves continue", () => {
-  assert.match(appSource, /const payload = await response\.clone\(\)\.json\(\)\.catch\(\(\) => null\);/);
+  assert.match(appSource, /const payload = await \(compactStateRead && response\.headers\.get\('X-Saga-Encoding'\) === 'lossless-v1'\s*\? response\.json\(\) : response\.clone\(\)\.json\(\)\)\.catch\(\(\) => null\);/);
   assert.match(appSource, /backendSync\.version = Math\.max\(Number\(backendSync\.version \|\| 0\), acknowledgedVersion\);/);
   assert.match(appSource, /while \(backendSync\.pendingGameplayWrites\.size\)/);
 });
@@ -38,10 +38,12 @@ test("manual location completion uses the compact authoritative command", () => 
 test("phase advancement is blocked while a current Action operation is unresolved", () => {
   assert.match(appSource, /function phaseAdvanceBlockedByActionOperation\(target = nextPhaseTarget\(\)\)/);
   assert.match(appSource, /const operation = currentActionOperation\(\)/);
-  assert.match(appSource, /Finish or undo that Action before advancing phases\./);
+  assert.match(appSource, /Finish the current visit before advancing phases\./);
   assert.match(appSource, /function openPhaseAdvanceConfirm\(\)[\s\S]*phaseAdvanceBlockedByActionOperation\(pendingPhaseAdvance\)/);
   assert.match(appSource, /async function confirmPhaseAdvance[\s\S]*phaseAdvanceBlockedByActionOperation\(target\)/);
-  assert.match(appSource, /if \(blockedReason\) \{[\s\S]*alert\(blockedReason\);[\s\S]*return;/);
+  assert.match(appSource, /if \(blockedReason\) return showPhaseRecovery\(target\)/);
+  assert.match(appSource, /async function confirmPhaseAdvance[\s\S]*if \(blockedReason \|\| [^\n]*\) return showPhaseRecovery\(target\)/);
+  assert.match(appSource, /function showPhaseRecovery\(target\) \{\s*pendingPhaseAdvance\s*=\s*null;/);
 });
 
 test("legacy Game Corner Tickets fall back to their name for tier detection", () => {
@@ -101,11 +103,10 @@ test("undoing an Action visit clears its linked operation and destination", () =
 });
 
 test("Action Phase Demo Mode controls and player switching are wired", () => {
-  assert.match(htmlSource, /id="actionDemoStatus"/);
-  assert.match(htmlSource, /id="actionToggleDemoMode"/);
-  assert.match(appSource, /function renderActionDemoControls\(\)/);
+  assert.match(htmlSource, /id="adminTestingOverrideStatus"/);
+  assert.match(htmlSource, /id="adminToggleFreeTesting"/);
+  assert.match(appSource, /adminToggleFreeTesting\?\.addEventListener\("click", toggleAdminFreeTestingMode\)/);
   assert.match(appSource, /data-action-player-id=/);
   assert.match(appSource, /setTestingToolsState\(\{ controlledPlayerId: playerId \}\)/);
-  assert.match(cssSource, /\.game-header-demo-popover\s*\{/);
   assert.match(cssSource, /\.action-turn-chip\.selectable/);
 });

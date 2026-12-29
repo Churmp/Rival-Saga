@@ -1,0 +1,213 @@
+'use strict';
+const assert=require('node:assert/strict'),test=require('node:test');
+const juggle=require('../class-juggle');
+const now='2026-12-19T14:00:00Z';
+const reload=g=>JSON.parse(JSON.stringify(g));
+function fixture(){
+  const g=require('./type-package-training-fixture')(true),s=g.state;
+  s.players[0].trainerClass=s.classStateByPlayerId.a.className='Juggler';
+  s.players.push({id:'c',name:'Third',inventory:[]});
+  s.players[1].inventory=[{type:'TOKEN',id:'immune',name:'Immunity',tokenDefinitionId:'immunity'}];
+  s.pokemonRecords[0].trainerId=s.pokemonRecords[2].trainerId='b';
+  s.pokemonRecords[1].trainerId='c';
+  s.pokemonRecords[1].level=107;
+  for(const p of s.players)require('../team-rule-context').syncOwnershipLists(s,p.id);
+  s.rosterAcquisitions=s.pokemonRecords.slice(0,2).map(p=>({playerId:p.trainerId,pokemonId:p.id,series:s.series,gym:s.gym,phase:'action',rewardKeys:[]}));
+  return g;
+}
+const send=(g,c,user='alice')=>require('../player-team-commands').execute(g,user,c,now);
+const cmd=(g,ability)=>({command:'juggle',ability,requestId:ability,playerId:'a',pokemonIds:['p0','p1'],expectedVersion:g.version});
+function undo(g,id){
+  const r=require('../undo-commands').execute(g,'host',{command:'undo',requestId:'undo:'+id,decisionId:id,expectedVersion:g.version},now);
+  assert.ok(r.ok,r.error);return reload(r.game);
+}
+function prompt(g,playerId,requestId){
+  const e=g.state.interactionEvents.at(-1);
+  return {activityId:e.id,promptId:require('../referee-priority').currentInteractionPromptStep(e).id,playerId,requestId,expectedVersion:g.version};
+}
+for(const ability of ['catch-juggle','roster-juggle'])test(ability+' · declare, exchange, award, reload, replay and refund',()=>{
+  const g=fixture(),c=cmd(g,ability);
+  require('./double-major-test-fixture')(g.state,'a','Rival');
+  assert.equal(send(g,c,'bob').status,403);
+  for(const ids of [['p0','p2'],['p0','p3'],['p1','p1']])assert.equal(send(g,{...c,pokemonIds:ids}).ok,false);
+  const r=send(g,c);
+  assert.ok(r.ok,r.error);
+  const opened=reload(r.game);
+  assert.ok(send(opened,c).duplicate);
+  assert.equal(opened.state.players[0].balance,ability==='catch-juggle'?30000:28000);
+  const ready=require('./referee-response-fixture').passAll(opened);
+  const resolve=require('../referee-resolution-command').apply,input=prompt(ready,'a','resolve');
+  const result=resolve(ready,input,now);
+  assert.ok(result.ok,result.error);
+  const settled=reload(result.game),s=settled.state;
+  assert.deepEqual([...s.doubleMajor.byPlayerId.a.infamy.credited].sort(),['b','c']);
+  assert.equal(s.pokemonRecords[0].trainerId,'c');
+  assert.equal(s.pokemonRecords[1].trainerId,'b');
+  assert.equal(s.pokemonRecords[1].level,107);
+  assert.equal(s.pokemonRecords.length,7);
+  assert.equal(s.pokemonRecords.at(-1).gameCornerMetadata.battleTierLabel,'Poke');
+  assert.equal(s.rosterAcquisitions.length,5);
+  assert.ok(resolve(settled,input,now).duplicate);
+  assert.ok(!juggle.options(settled,'a').some(o=>o.ability===ability));
+  const reversed=undo(settled,settled.undoFoundation.decisions.at(-1).id);
+  assert.equal(reversed.state.doubleMajor.byPlayerId.a.infamy,undefined);
+  assert.equal(reversed.state.pokemonRecords[0].trainerId,'b');
+  assert.equal(reversed.state.pokemonRecords.length,6);
+  assert.equal(reversed.state.rosterAcquisitions.length,2);
+  const replay=resolve(reversed,prompt(reversed,'a','again'),now);
+  assert.ok(replay.ok,replay.error);
+  assert.equal(replay.game.state.pokemonRecords.at(-1).name,s.pokemonRecords.at(-1).name);
+  let back=reversed;
+  for(const d of [...back.undoFoundation.decisions].reverse())if(d.status==='available')back=undo(back,d.id);
+  assert.equal(back.state.players[0].balance,30000);
+  assert.ok(juggle.options(back,'a').some(o=>o.ability===ability));
+});
+test('Immunity stops both transfers and the award while retaining the cost',()=>{
+  const g=fixture(),opened=send(g,cmd(g,'roster-juggle')).game;
+  const response=require('../referee-response-command').apply(opened,{...prompt(opened,'b','immune'),inventoryRecordId:'immune'},now);
+  assert.ok(response.ok,response.error);
+  const ready=require('./referee-response-fixture').passAll(response.game);
+  const result=require('../referee-response-resolution').apply(ready,prompt(ready,'b','settle'),now);
+  assert.ok(result.ok,result.error);
+  assert.deepEqual(result.game.state.pokemonRecords,g.state.pokemonRecords);
+  assert.equal(result.game.state.players[0].balance,28000);
+  undo(reload(result.game),result.game.undoFoundation.decisions.at(-1).id);
+});
+test('Presence protects one recipient, blocks the entire exchange and restores on undo',()=>{
+  const g=fixture(),s=g.state;
+  Object.assign(s.players[1],{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});
+  s.classStateByPlayerId.b={className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G3'};
+  const ready=require('./referee-response-fixture').passAll(send(g,cmd(g,'catch-juggle')).game);
+  const staged=require('../referee-resolution-command').apply(ready,prompt(ready,'a','resolve'),now);
+  assert.ok(staged.ok,staged.error);
+  assert.equal(staged.resolution.result,'presenceChoice');
+  const choice=require('../class-presence-choice'),input={activityId:ready.state.interactionEvents[0].id,playerId:'b',protect:true,pokemonIds:['p0'],requestId:'protect',expectedVersion:staged.game.version};
+  assert.equal(choice.execute(staged.game,'alice',input,now).ok,false);
+  const result=choice.execute(reload(staged.game),'bob',input,now);
+  assert.ok(result.ok,result.error);
+  assert.deepEqual(result.game.state.pokemonRecords,s.pokemonRecords);
+  assert.equal(result.game.state.classStateByPlayerId.b.presence,1);
+  const back=undo(reload(result.game),result.game.undoFoundation.decisions.at(-1).id);
+  assert.equal(back.state.classStateByPlayerId.b.presence,2);
+});
+test('Catch history, insufficient funds, tampered declaration and changed ownership',()=>{
+  const g=fixture();
+  g.state.rosterAcquisitions[0].gym--;
+  g.state.players[0].balance=1999;
+  assert.deepEqual(juggle.options(g,'a'),[]);
+  g.state.players[0].balance=2000;
+  const opened=send(g,cmd(g,'roster-juggle')).game;
+  const event=opened.state.interactionEvents[0];
+  const forged=reload(event);forged.payload.targetPokemonIds[0]='p2';
+  assert.throws(()=>juggle.verify(opened,forged));
+  opened.state.pokemonRecords[0].trainerId='a';
+  const ready=require('./referee-response-fixture').passAll(opened);
+  const result=require('../referee-resolution-command').apply(ready,prompt(ready,'a','resolve'),now);
+  assert.ok(result.ok,result.error);
+  assert.deepEqual(result.game.state.pokemonRecords,opened.state.pokemonRecords);
+});
+test('Keep One in the Air only rewards the first successful exchange in a Gym',()=>{
+  let g=fixture();
+  for(const ability of ['catch-juggle','roster-juggle']){
+    const r=send(g,cmd(g,ability));
+    assert.ok(r.ok,r.error);
+    const ready=require('./referee-response-fixture').passAll(r.game,r.game.state.interactionEvents.at(-1).id);
+    const done=require('../referee-resolution-command').apply(ready,prompt(ready,'a','resolve-'+ability),now);
+    assert.ok(done.ok,done.error);
+    g=reload(done.game);
+    assert.equal(g.state.pokemonRecords.length,7);
+  }
+  assert.equal(g.state.pokemonRecords[0].trainerId,'b');
+});
+test('Delayed Catch Juggle returns for the original pair and undo restores both',()=>{
+  const g=fixture();
+  g.state.players[1].inventory.push({id:'delay',name:'Teleport',tokenDefinitionId:'teleport',type:'TOKEN'});
+  const opened=send(g,cmd(g,'catch-juggle')).game;
+  const response=require('../referee-response-command').apply(opened,{...prompt(opened,'b','delay'),inventoryRecordId:'delay'},now);
+  assert.ok(response.ok,response.error);
+  const pass=require('./referee-response-fixture').passAll;
+  const ready=pass(response.game);
+  const delayed=require('../referee-response-resolution').apply(ready,prompt(ready,'b','delay-result'),now);
+  assert.ok(delayed.ok,delayed.error);
+  const next=reload(delayed.game),s=next.state;
+  s.gym=4;
+  s.phaseState['Kanto:G4']={currentPhase:'action',flowState:'action'};
+  require('../referee-teleport').settle(next,require('../referee-lifecycle').settle(s,'boundary'),'return');
+  const e=s.interactionEvents.find(e=>e.payload.teleportReturn);
+  assert.ok(e);
+  const returned=pass(next,e.id);
+  const result=require('../referee-resolution-command').apply(returned,{activityId:e.id,promptId:'event:'+e.id,requestId:'settle',expectedVersion:returned.version,playerId:'a'},now);
+  assert.ok(result.ok,result.error);
+  assert.equal(result.game.state.pokemonRecords[0].trainerId,'c');
+  assert.equal(undo(reload(result.game),result.game.undoFoundation.decisions.at(-1).id).state.pokemonRecords[0].trainerId,'b');
+});
+test('Correct Dirty Trick keeps the Roster Juggle fee through undo',t=>{
+  const g=fixture();
+  g.state.players[1].trainerClass=g.state.classStateByPlayerId.b.className='Plasma Grunt';
+  const opened=send(g,cmd(g,'roster-juggle')).game;
+  t.mock.method(require('node:crypto'),'randomInt',()=>0);
+  const response=require('../referee-response-command').apply(opened,{...prompt(opened,'b','trick'),classAbility:'dirty-trick',call:'heads'},now);
+  assert.ok(response.ok,response.error);
+  const ready=require('./referee-response-fixture').passAll(response.game);
+  const result=require('../referee-response-resolution').apply(ready,prompt(ready,'b','settle'),now);
+  assert.ok(result.ok,result.error);
+  assert.equal(result.game.state.players[0].balance,28000);
+  assert.deepEqual(result.game.state.pokemonRecords,g.state.pokemonRecords);
+  assert.equal(undo(reload(result.game),result.game.undoFoundation.decisions.at(-1).id).state.players[0].balance,28000);
+});
+test('Payday and Roster Juggle refund together without losing the undo decision',()=>{
+  const g=fixture();
+  g.state.players[1].balance=500;
+  g.state.lingeringStatuses.push({id:'payday-b',type:'payday',targetPlayerId:'b',status:'active',series:'Kanto',gym:3});
+  const r=send(g,cmd(g,'roster-juggle'));
+  assert.ok(r.ok,r.error);
+  assert.equal(r.game.state.players[0].balance,27000);
+  const id=r.game.undoFoundation.decisions.at(-1).id;
+  const back=undo(reload(r.game),id);
+  assert.equal(back.state.players[0].balance,30000);
+  assert.equal(back.state.players[1].balance,500);
+  assert.notEqual(back.undoFoundation.decisions.find(d=>d.id===id).status,'available');
+  assert.equal(back.state.moneyLedger.length,0);
+});
+test('Roster Juggle clears private draft slots, preserves development and restores draft on undo',()=>{
+  const g=fixture(),s=g.state;
+  const slot={pokemonRecordId:'p0',moves:['Tackle']};
+  s.teambuilder={buildsByPlayerId:{b:[{playerId:'b',series:'Kanto',gym:3,slots:[slot]}]}};
+  s.pokemonRecords[0].effectBuffs=[{id:'trained',permanent:true}];
+  const ready=require('./referee-response-fixture').passAll(send(g,cmd(g,'roster-juggle')).game);
+  const r=require('../referee-resolution-command').apply(ready,prompt(ready,'a','settle'),now);
+  assert.ok(r.ok,r.error);
+  assert.deepEqual(r.game.state.teambuilder.buildsByPlayerId.b[0].slots,[{pokemonRecordId:''}]);
+  assert.deepEqual(r.game.state.pokemonRecords[0].effectBuffs,s.pokemonRecords[0].effectBuffs);
+  const back=undo(reload(r.game),r.game.undoFoundation.decisions.at(-1).id);
+  assert.deepEqual(back.state.teambuilder,s.teambuilder);
+});
+
+for(const ability of ['catch-juggle','roster-juggle'])test(ability+' · Lucky Break keeps both exchange outcomes and the stronger tier',()=>{
+  const g=fixture(),picks=require('../class-bonus-choice');
+  g.state.players[0].perks=['Lucky Break'];
+  const checked=r=>{assert.ok(r.ok,r.error);return reload(r.game);};
+  const ready=require('./referee-response-fixture').passAll(checked(send(g,cmd(g,ability))));
+  const resolve=x=>checked(require('../referee-resolution-command').apply(x,prompt(x,'a','resolve'+x.version),now));
+  let game=resolve(ready);
+  const choose=choice=>game=checked(require('../roster-commands').execute(game,'alice',{command:picks.type,
+    stepId:picks.view(game,['a']).stepId,choice,playerId:'a',expectedVersion:game.version,requestId:choice+game.version},now));
+  assert.equal(picks.pending(game.state).title,'Keep One in the Air');
+  assert.equal(picks.view(game,['b']),undefined);
+  assert.equal(game.state.pokemonRecords.length,ready.state.pokemonRecords.length);
+  choose('compare');
+  const {name,reroll}=picks.view(game,['a']);
+  assert.notEqual(name,reroll);
+  const pool=juggle.keepPool(game.state,'a',require('../team-form-rules').tierIndex('Poke'));
+  for(const species of [name,reroll])assert.ok(pool.some(p=>p.name===species));
+  choose('reroll');
+  assert.equal(game.state.pokemonRecords.at(-1).name,reroll);
+  assert.equal(game.state.pokemonRecords.at(-1).acquisitionMetadata.ability,'keep-one-in-the-air');
+  assert.deepEqual(game.state.pokemonRecords.slice(0,2).map(p=>p.trainerId),['c','b']);
+  for(let i=0;i<3;i++)game=undo(game,game.undoFoundation.decisions.findLast(d=>d.status==='available').id);
+  assert.deepEqual(game.state.pokemonRecords,ready.state.pokemonRecords);
+  game=resolve(game);
+  choose('compare');
+  assert.equal(picks.view(game,['a']).name,name);
+  assert.equal(picks.view(game,['a']).reroll,reroll);
+});

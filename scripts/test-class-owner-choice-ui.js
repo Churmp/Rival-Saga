@@ -1,7 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const source=fs.readFileSync(require.resolve('../app.js'),'utf8');
-const render=source.slice(source.indexOf('function renderRebrandWheel('),source.indexOf('const rebrandFlights'));
+// These isolated render tests have no connected Birdkeeper or Pokémon catalog.
+const render='const canOfferFlockBonus=()=>false, getPokemonTypes=()=>[];\n'+source.slice(source.indexOf('function renderRebrandWheel('),source.indexOf('const rebrandFlights'));
 for(const kind of require('../class-acquisition-tm').kinds)test(`Owner TM picker renders ${kind} canonical cards and withholds controls from others`,()=>{
  const options=require('../class-acquisition-tm').options(kind);
  const session={id:'source',status:'awaiting-on-obtain',targetPlayerId:'owner',requiredEffects:[{kind,status:'pending',options}]};

@@ -82,3 +82,7 @@ test('Curse Insurance recognizes successful Curse recipients and awards each Tra
   assert.deepEqual(g.state.players.map(p=>p.balance),[12000,12000]);assert.equal(g.state.moneyLedger.length,2);
   assert.deepEqual(new Set(g.modifierEffectLedger.instances[0].awardedPlayerIds),new Set(['p1','p2']));
 });
+
+test('Advance Payment reduces Curse Bounty and Curse Insurance once at their award boundary',()=>{
+ for(const modifierId of ['curse-bounty','curse-insurance']){const g=game(),instance={id:'source',instanceId:'source',modifierId,gymKey:'Kanto:G2',status:'active',contributesToLoad:true,awardedPlayerIds:[],awards:[]};g.modifierEffectLedger={instances:[structuredClone(instance)],receipts:[],events:[]};g.state.modifierInstances=[structuredClone(instance)];require('./advance-payment-fixture')(g.state,'p1');if(modifierId==='curse-bounty')economy.awardCurseBounty(g,'p1','now');else economy.awardCurseInsurance(g,['p1'],'now');assert.equal(g.state.players[0].balance,modifierId==='curse-bounty'?10750:11000);assert.equal(g.state.moneyLedger[0].incomeReduction,modifierId==='curse-bounty'?750:1000);}
+});

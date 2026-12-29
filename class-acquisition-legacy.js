@@ -4,7 +4,7 @@ const series = ["Kanto", "Johto", "Hoenn", "Sinnoh", "Unova", "Kalos", "Alola", 
 function capacity(state) {
   const index = (state.seriesOrder || series).indexOf(state.series);
   if (index < 0) throw Error("Unknown Series Battle Box capacity.");
-  return 8 + 3 * index;
+  return require('./series-carryover-rules').battleBoxCapacity(index);
 }
 function committed(game, pokemon) {
   if (pokemon.reserved || pokemon.teamLocked || pokemon.breederStatus?.status || pokemon.dragonDenStatus?.status || pokemon.silphCoStatus?.status) return true;
@@ -12,9 +12,15 @@ function committed(game, pokemon) {
     if (typeof value === "string") return value === pokemon.id;
     if (!value || typeof value !== "object") return false;
     if (value.series && value.gym && (value.series !== game.state.series || Number(value.gym) !== Number(game.state.gym))) return false;
-    return value.pokemonRecordId === pokemon.id || value.rosterInstanceId === pokemon.id || Object.values(value).some(references);
+    return value.pokemonRecordId === pokemon.id || value.rosterInstanceId === pokemon.id ||
+      Object.entries(value).some(([key,entry])=>key!=='roster' && references(entry));
   }
-  return [game.state.teambuilder, game.state.battleTeams, game.serverLockedTeams].some(references);
+  const gymKey = game.state.series + ':G' + Number(game.state.gym);
+  function currentTeams(teams) {
+    return Object.entries(teams || {}).some(([key,value]) =>
+      (!/:G\d+$/.test(key) || key === gymKey) && references(value));
+  }
+  return references(game.state.teambuilder) || currentTeams(game.state.battleTeams) || currentTeams(game.serverLockedTeams);
 }
 function rebuild(game, playerId, ids) {
   if (!Array.isArray(ids) || ids.some(id => typeof id !== "string") || new Set(ids).size !== ids.length) throw Error("Choose unique exact Legacy Pokémon.");
@@ -58,7 +64,7 @@ function archiveIntoBox(game, playerId, incomingIds, outgoingIds) {
   require("./team-rule-context.js").syncOwnershipLists(game.state, playerId);
   return { incomingIds: [...incomingIds], outgoingIds: [...outgoingIds], unusedTransfers: 3 - count };
 }
-function archiveIntoRoster(game, playerId, ids) {
+function archiveIntoRoster(game, playerId, ids, now) {
   const eligible = archivePool(game, playerId, "battle-box");
   const selected = exactSelection(eligible, ids);
   if (selected.length !== Math.min(3, eligible.length)) throw Error("Choose three eligible Battle Box Pokémon, or all remaining eligible Pokémon when fewer than three remain.");
@@ -67,6 +73,7 @@ function archiveIntoRoster(game, playerId, ids) {
     delete pokemon.legacyPool;
   }
   require("./team-rule-context.js").syncOwnershipLists(game.state, playerId);
+  for(const pokemon of selected)require('./insurance-fraud').applyRosterEntry(game.state,pokemon,now);
   return { pokemonIds: [...ids], unusedTransfers: 3 - selected.length };
 }
 // Shared display metadata keeps all Legacy pickers in Player Sheet order without delivering sets.
@@ -87,4 +94,4 @@ function rebuildChoices(game,playerId){
  const eligible=all.filter(p=>!committed(game,p));
  return {stage:'rebuild',count:Math.min(capacity(game.state),eligible.length),outgoingCount:0,outgoing:[],incoming:eligible.map(display)};
 }
-module.exports = { capacity, rebuild, archiveIntoBox, archiveIntoRoster, archiveChoices, rebuildChoices };
+module.exports = { capacity, rebuild, archivePool, archiveIntoBox, archiveIntoRoster, archiveChoices, rebuildChoices };

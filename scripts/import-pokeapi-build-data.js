@@ -807,6 +807,13 @@ async function main() {
     if ((index + 1) % 100 === 0) console.log(`  Moves ${index + 1}/${moveEntries.length}`);
   });
 
+  const packages = require('../class-type-package');
+  for (const className of Object.keys(packages.packageTypes)) {
+    for (const {ability} of packages.abilityChoices(className, 'catalog', [], [])) {
+      const key = dataKey(ability);
+      if (!abilityRefs.has(key)) abilityRefs.set(key, `${apiRoot}/ability/${key}`);
+    }
+  }
   const abilityEntries = [...abilityRefs.entries()].sort(([a], [b]) => a.localeCompare(b));
   console.log(`Enriching ${abilityEntries.length} abilities from PokeAPI...`);
   await mapLimit(abilityEntries, requestConcurrency, async ([key, url], index) => {

@@ -163,8 +163,12 @@ function applyLegendaryHuntReward(session, id, pokemon, tokens = []) {
   session.results.push("Legendary Hunt: " + reward.label + (reward.target ? " — " + pokemon.name : ""));
 }
 
-function claimLegendaryHunt(index, pokemonId = "", tokenIndex = 0) {
-  if(connectedUndoRoom())return sendGameCornerCommand('hunt-claim',{offerIndex:index,pokemonId,tokenIndex});
+function canOfferFlockBonus(player,types){
+  return connectedUndoRoom()&&types?.some(type=>String(type).toLowerCase()==='flying')&&
+    currentPrivateGameplayView()?.flockBonusAvailableFor?.includes(player.id);
+}
+function claimLegendaryHunt(index, pokemonId = "", tokenIndex = 0,useFlockBonus=false) {
+  if(connectedUndoRoom())return sendGameCornerCommand('hunt-claim',{offerIndex:index,pokemonId,tokenIndex,...(useFlockBonus?{useFlockBonus:true}:{})});
   const session = modernActionSessionAccess("gamecorner");
   const hunt = session?.hunt;
   if (!hunt || hunt.status !== "playing" || hunt.stage !== "choice" || !Number.isInteger(index)) return;
@@ -194,7 +198,13 @@ function claimLegendaryHunt(index, pokemonId = "", tokenIndex = 0) {
     hunt.rewards.push({ pokemonId: pokemon.id, name });
     session.results.push("Legendary Hunt: acquired " + name);
   } else {
+    let commitTax;
+    if(reward.training||reward.certification){
+      const name=reward.training?'Training Prize':'Battle Certification';
+      try{commitTax=localTrainingTax(session,{id:offer.id,name},[{pokemon,type:reward.training?'levelBonus':'badgeReduction'}]);}catch(error){return alert(error.message);}
+    }
     applyLegendaryHuntReward(session, offer.id, pokemon, reward.draft ? [offer.tokens[tokenIndex]] : offer.tokens);
+    if(commitTax)commitTax();
   }
   hunt.claimed = structuredClone(offer);
   hunt.status = "completed";
@@ -205,16 +215,17 @@ function renderLegendaryHunt(session, player) {
   const hunt = session.hunt;
   const round = legendaryHuntRounds[(hunt?.round || 1) - 1];
   const roster = activeRosterForPlayer(player.id).map(pokemon => `<option value="${escapeHtml(pokemon.id)}">${escapeHtml(pokemon.name)}</option>`).join("");
-  return `<section class="action-visit-feature"><p class="eyebrow">Legendary Hunt · $3,000 · Once per Gym</p><h3>${hunt ? `Round ${hunt.round} · ${round.name}` : "Four rounds. One Legendary prize."}</h3>
+  return `<section class="action-visit-feature"><p class="eyebrow">Legendary Hunt · ${session.fullHouseJackpot?'Free':'$3,000'} · Once per Gym</p><h3>${hunt ? `Round ${hunt.round} · ${round.name}` : "Four rounds. One Legendary prize."}</h3>
     <p>80% → 75% → 66.7% → 50%. Cash out after a success, or surrender the offers and risk the next round.</p>
-    ${!hunt ? `<button class="buy-button" data-hunt-start ${legendaryHuntPlayed(player.id) || session.pending || session.roulette?.status === "playing" ? "disabled" : ""}>${legendaryHuntPlayed(player.id) ? "Already played this Gym" : `Start Hunt · ${formatMoney(Math.max(0, 3000 - session.houseCredit))} cash`}</button>`
+    ${!hunt ? `<button class="buy-button" data-hunt-start ${legendaryHuntPlayed(player.id) || RivalSagaGameCornerRules.busy(session) ? "disabled" : ""}>${legendaryHuntPlayed(player.id) ? "Already played this Gym" : `Start Hunt · ${formatMoney(session.fullHouseJackpot?0:Math.max(0, 3000 - session.houseCredit))} cash`}</button>`
       : hunt.status !== "playing" ? `<p role="status">${hunt.status === "failed" ? "Expedition failed. See the visit log for any loss credit awarded." : "Claimed: " + escapeHtml(hunt.claimed?.label || "Reward")}</p>`
       : hunt.stage === "ready" ? `<button class="buy-button" data-hunt-roll>Attempt Round ${hunt.round} · ${round.odds} success</button>`
       : `<div class="action-training-offers">${hunt.offers.map((offer, index) => `<article class="action-training-offer" data-hunt-offer="${index}"><h3>${escapeHtml(offer.label)}</h3>
         ${offer.pokemon ? `<p>${escapeHtml(pokemonBattleTierDefinition(offer.pokemon.tier)?.label || offer.pokemon.tier)} · ${offer.bonuses.length} bonuses</p><p>${offer.bonuses.map(id => escapeHtml(legendaryHuntRewards[id].label)).join("<br>") || "Legendary only"}</p>` : ""}
         ${legendaryHuntRewards[offer.id]?.target ? `<label>Owned Pokémon<select data-hunt-target>${roster}</select></label>` : ""}
         ${offer.tokens?.length ? `<label>Token prize<select data-hunt-token>${offer.tokens.map((token, i) => `<option value="${i}">${escapeHtml(pendingTokenRewardLabel(token))}</option>`).join("")}</select></label>` : ""}
-        <button class="buy-button" data-hunt-claim="${index}">${hunt.round === 4 ? "Claim Package" : "Cash Out"}</button></article>`).join("")}</div>${hunt.round < 4 ? '<button class="ghost-button" data-hunt-continue>Surrender offers & continue</button>' : ""}`}
+        <button class="buy-button" data-hunt-claim="${index}">${hunt.round === 4 ? "Claim Package" : "Cash Out"}</button>
+        ${offer.pokemon&&canOfferFlockBonus(player,getPokemonTypes(offer.pokemon.name))?`<button class="ghost-button" data-hunt-claim="${index}" data-flock-bonus>Claim with Flock Bonus</button>`:""}</article>`).join("")}</div>${hunt.round < 4 ? '<button class="ghost-button" data-hunt-continue>Surrender offers & continue</button>' : ""}`}
     </section>`;
 }
 
@@ -224,14 +235,14 @@ function handleLegendaryHuntClick(button) {
   if (Object.hasOwn(button.dataset, "huntContinue")) { continueLegendaryHunt(); return true; }
   if (Object.hasOwn(button.dataset, "huntClaim")) {
     const card = button.closest("[data-hunt-offer]");
-    claimLegendaryHunt(Number(button.dataset.huntClaim), card.querySelector("[data-hunt-target]")?.value || "", Number(card.querySelector("[data-hunt-token]")?.value || 0));
+    claimLegendaryHunt(Number(button.dataset.huntClaim), card.querySelector("[data-hunt-target]")?.value || "", Number(card.querySelector("[data-hunt-token]")?.value || 0),button.hasAttribute("data-flock-bonus"));
     return true;
   }
   return false;
 }
 
 function legendaryShopCredit(player) {
-  if (currentPhase() !== "shop") return 0;
+  if (!SagaShopOrders.isOpen(state)) return 0;
   return (player.inventory || []).filter(item => item.type === "SHOP_CREDIT" && item.series === state.series && Number(item.gym) === Number(state.gym))
     .reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0);
 }
@@ -240,6 +251,7 @@ function spendLegendaryShopCredit(player, cost) {
   let remaining = Math.min(cost, legendaryShopCredit(player));
   const used = remaining;
   for (const item of player.inventory || []) {
+    if (!remaining) break;
     if (item.type !== "SHOP_CREDIT" || item.series !== state.series || Number(item.gym) !== Number(state.gym)) continue;
     const amount = Math.min(remaining, Math.max(0, Number(item.amount || 0)));
     item.amount -= amount;

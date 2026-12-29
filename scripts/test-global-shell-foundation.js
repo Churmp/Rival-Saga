@@ -28,7 +28,7 @@ test("game header exposes identity, gameplay ribbon, League, trainer, and Menu",
   assert.doesNotMatch(header, /data-game-ribbon="referee"/);
   assert.match(header, /id="liveRefereeLauncher"[\s\S]+data-game-action="live-referee"/);
   assert.match(source, /function activeGameShellDestination\(/);
-  assert.match(source, /gameHeaderContext\.textContent = `\$\{state\.series\} · Gym \$\{state\.gym\}`/);
+  assert.match(source, /gameHeaderContext\.textContent = state\.seriesChoiceRequired\s*\? "Series not started" : `\$\{state\.series\} · Gym \$\{state\.gym\}`/);
 });
 
 test("utility drawer keeps website, Preferences, administration, and account controls only", () => {
@@ -86,7 +86,7 @@ test("game header owns agenda and phase advance controls", () => {
     assert.equal((html.match(new RegExp(`id="${id}"`, "g")) || []).length, 1);
   }
   assert.match(header, /onclick="advancePhase\(\)"/);
-  assert.match(source, /phaseReminderText\.textContent = `Agenda \$\{agenda\.items\.length\}`/);
+  assert.match(source, /update\(els\.phaseReminderText,\s*task\.label\)/);
   assert.match(source, /els\.advancePhase\.textContent = compactPhaseAdvanceLabel\(target\)/);
   assert.match(source, /"Start Battle Phase": "Battle Phase ->"/);
   assert.doesNotMatch(action, /id="globalThemeToggle"/);
@@ -94,11 +94,13 @@ test("game header owns agenda and phase advance controls", () => {
   assert.doesNotMatch(action, /action-phase-command/);
 });
 
-test("demo mode uses a conditional compact global badge and popover", () => {
-  assert.match(header, /id="actionDemoBadge" class="game-header-demo-badge"/);
-  assert.match(header, /id="actionDemoNotice" class="game-header-demo-popover hidden"/);
-  assert.doesNotMatch(action, /id="actionDemoBadge"|id="actionDemoNotice"|id="actionToggleDemoMode"/);
-  assert.match(source, /actionDemoBadge\?\.classList\.toggle\("active", freeTestingMode\)/);
+test("Demo Mode stays in Game Admin testing tools and save status stays in the header", () => {
+  assert.doesNotMatch(html + source + css, /actionDemoBadge|actionDemoNotice|actionToggleDemoMode|game-header-demo/);
+  assert.match(drawer, /id="gameMenuGameAdmin"/);
+  const setup = html.split("<summary>Testing Setup</summary>")[1]?.split("</details>")[0];
+  assert.match(setup, /id="adminToggleFreeTesting"[^>]*>Toggle Demo Mode/);
+  assert.match(header, /id="gameSaveStatus"[^>]+aria-live="polite"/);
+  assert.match(source, /control\.disabled = status !== "error"/);
   assert.doesNotMatch(html, /id="freeTestingBanner"/);
 });
 
@@ -128,7 +130,7 @@ test("backend saves are sequenced, versioned, visible, and guarded on unload", (
   assert.match(source, /stateSaveInFlight/);
   assert.match(source, /saveRequestedRevision/);
   assert.match(source, /const snapshot = createPersistableStateSnapshot\(state\)/);
-  assert.match(source, /expectedVersion,\s*\n\s*state: snapshot/);
+  assert.match(source, /expectedVersion,\s*battleReplaySources: battleReplayEditor\.sources\(snapshot\),\s*state: snapshot/);
   assert.match(source, /setBackendSaveStatus\("conflict"/);
   assert.match(source, /backendStateSaveIsDirty\(\)/);
   assert.match(source, /backendStateSaveHasUnresolvedConflict\(\)/);
@@ -137,12 +139,17 @@ test("backend saves are sequenced, versioned, visible, and guarded on unload", (
   assert.match(source, /loadBackendState\(\{ renderAfter: true, background: true \}\)/);
   assert.match(source, /event\.returnValue = ""/);
   assert.match(serverSource, /const maxBodyBytes = 96 \* 1024 \* 1024/);
-  assert.match(serverSource, /fs\.writeFileSync\(tmp, JSON\.stringify\(record\)\)/);
+  const store = fs.readFileSync(path.join(root, "game-record-store.js"), "utf8");
+  assert.match(serverSource, /gameRecordStore\.write\(file, record\)/);
+  assert.match(store, /fs\.writeFileSync\(fd, text\);\s*fs\.fsyncSync\(fd\)/);
+  assert.match(store, /durableFile\(tmp, text\);[\s\S]*?publishFile\(tmp, file\)/);
+  assert.match(store, /function publishFile\(tmp, target\)[\s\S]*?fs\.renameSync\(tmp, target\)/);
 });
 
 test("legacy save compaction is shared and persisted through the versioned save queue", () => {
   assert.match(html, /save-compaction\.js\?v=\d+/);
-  assert.ok(html.indexOf("save-compaction.js") < html.indexOf("app.js"));
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"?]+)/g)].map(match => match[1]);
+  assert.ok(scripts.includes("save-compaction.js") && scripts.indexOf("save-compaction.js") < scripts.indexOf("app.js"));
   assert.match(source, /const saveCompactionRuntime = globalThis\.rivalSagaSaveCompaction/);
   assert.match(source, /backendSync\.pendingStorageCompaction = Boolean\(payload\.storageCompacted\)/);
   assert.match(source, /if \(loaded && backendSync\.pendingStorageCompaction\)[\s\S]*await saveState\(\{ immediate: true, immediateBackend: true \}\)/);

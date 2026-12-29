@@ -16,10 +16,28 @@ function fixture(t) {
   ];
   return game;
 }
-function resolve(game) {
+function resolve(game, requestId="toxic") {
   game = passAll(game);
-  return root.apply(game, { requestId: "toxic", activityId: game.state.interactionEvents[0].id, promptId: `event:${game.state.interactionEvents[0].id}`, playerId: "a", expectedVersion: game.version });
+  return root.apply(game, { requestId, activityId: game.state.interactionEvents[0].id, promptId: `event:${game.state.interactionEvents[0].id}`, playerId: "a", expectedVersion: game.version });
 }
+test('Insurance Fraud pays for the applied Curse and includes the seventh registered Pokémon and excludes Battle Box', t => {
+  const game=fixture(t);
+  for(const player of game.state.players)Object.assign(player,{balance:1000,perks:['Insurance Fraud']});
+  Object.assign(game.state.pokemonRecords[2],{name:'Gible',rosterType:'Legacy',status:'Legacy',legacyPool:'battle-box'});
+  const six=Array.from({length:6},(_,i)=>({id:'team'+i,trainerId:'b',name:'Abra',status:'Active',rosterType:'Active'}));
+  game.state.pokemonRecords.push(...six);
+  const currentIds=six.map(p=>p.id);
+  game.state.battleTeams={'Kanto:G1':{b:{locked:true,lockedSlots:[...currentIds,'abra'].map(pokemonRecordId=>({pokemonRecordId})),rangerReserve:{currentIds,reserveId:'abra'}}}};
+  const result=resolve(game);
+  assert.ok(result.ok,result.error);
+  const saved=JSON.parse(JSON.stringify(result.game));
+  assert.deepEqual(saved.state.players.map(p=>p.balance),[1000,4000,1000]);
+  assert.deepEqual(saved.state.moneyLedger.filter(row=>row.sourceType==='insurance-fraud').map(row=>row.playerId),['b']);
+  const undo=require('../referee-resolution-undo'),decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');
+  undo.reverse(saved,decision);
+  assert.deepEqual(saved.state.players.map(p=>p.balance),[1000,1000,1000]);
+});
 test('declaration recognizes canonical and legacy Curse Tokens without held Items', t => {
   const game=fixture(t), actor=game.state.players[0], controller=require('../token-control-controller');
   actor.inventory=[{id:'curse-token',type:'TOKEN',name:'Custom display label',tokenDefinitionId:tokenId}];
@@ -48,15 +66,65 @@ test("B4.1 Toxic Orb enforces species-wide items without inventory mutation and 
   assert.equal(undo.reason(saved, decision), ""); undo.reverse(saved, decision);
   assert.equal(item(saved.state, "abra"), "Leftovers");
 });
-if(tokenId==='toxic-curse')test('M4.3 Curse Insurance pays every actually cursed Trainer once and reverses with the Curse',()=>{
+if(tokenId==='toxic-curse')for(const carried of [false,true])test((carried?'Rule Echo':'M4.3')+' Curse Insurance pays every actually cursed Trainer once and reverses with the Curse',()=>{
   const game=fixture();game.state.gym=2;game.state.interactionEvents[0].gym=2;game.activity[0].gym=2;game.state.players.forEach(player=>player.balance=1000);
-  const instance={id:'modifier:Kanto:G2:curse-insurance',instanceId:'modifier:Kanto:G2:curse-insurance',modifierId:'curse-insurance',gymKey:'Kanto:G2',status:'active',source:'controlled-qa',activationOrder:1,contributesToLoad:true,awardedPlayerIds:[],awards:[]};
+  let instance={id:'modifier:Kanto:G2:curse-insurance',instanceId:'modifier:Kanto:G2:curse-insurance',modifierId:'curse-insurance',gymKey:'Kanto:G2',status:'active',source:'controlled-qa',activationOrder:1,contributesToLoad:true,awardedPlayerIds:[],awards:[]};
+  if(carried){
+    const adapters=require('../opening-modifier-adapters');
+    const prior={...instance,instanceId:'previous-insurance',gymKey:'Kanto:G1',status:'resolved',parameters:{},awardedPlayerIds:['a','b'],awards:[{playerId:'a'}]};
+    instance=require('../modifier-rule-echo').carry(game.state,{gymKey:prior.gymKey,instances:[prior,
+      {modifierId:'rule-echo',status:'active',parameters:{targetInstanceId:prior.instanceId}}]},adapters.openingInputs(game.state),adapters.providers);
+    assert.equal(instance.source,'rule-echo');assert.deepEqual(instance.awardedPlayerIds,[]);assert.equal(instance.awards,undefined);
+  }
   game.modifierEffectLedger={schemaVersion:1,instances:[structuredClone(instance)],receipts:[],events:[]};game.state.modifierInstances=[structuredClone(instance)];
   const result=resolve(game);assert.equal(result.ok,true,result.error);const saved=JSON.parse(JSON.stringify(result.game));
   assert.equal(saved.state.players.find(p=>p.id==='a').balance,3000);assert.equal(saved.state.players.find(p=>p.id==='b').balance,3000);assert.equal(saved.state.players.find(p=>p.id==='c').balance,1000);
   assert.deepEqual(new Set(saved.modifierEffectLedger.instances[0].awardedPlayerIds),new Set(['a','b']));assert.equal(saved.state.moneyLedger.filter(row=>row.sourceLabel==='Curse Insurance').length,2);
   const decision=saved.undoFoundation.decisions.at(-1),undo=require('../referee-resolution-undo');assert.equal(undo.reason(saved,decision),'');undo.reverse(saved,decision);
   assert.ok(saved.state.players.every(player=>player.balance===1000));assert.deepEqual(saved.modifierEffectLedger.instances[0].awardedPlayerIds,[]);
+});
+if(tokenId==='toxic-curse')test('M15.2 Roulette Curse Insurance pays a new recipient after reactivation and restores the correct source on undo',()=>{
+  const effects=require('../modifier-roulette-effects'),undo=require('../referee-resolution-undo');
+  const now='2026-12-06T12:00:00Z';
+  let game=fixture();
+  game.state.gym=2;game.state.interactionEvents[0].gym=2;game.activity[0].gym=2;
+  game.state.players.forEach(player=>player.balance=1000);
+  game.state.pokemonRecords.push(
+    {id:'pikachu-copy',name:'Pikachu',trainerId:'b',status:'Active',rosterType:'Active'},
+    {id:'separate',name:'Charmander',trainerId:'c',status:'Active',rosterType:'Active'});
+  function addCurse(id,targetPokemonId,speciesName,targetPlayerId){
+    const fresh=fixture(),activity=fresh.state.interactionEvents[0],consumption=fresh.state.tokenConsumptions[0];
+    Object.assign(activity,{id,gym:2});
+    Object.assign(activity.payload,{targetPokemonId,speciesName,targetPlayerId,consumedTokenId:'item-'+id,consumptionRecordId:'spent-'+id});
+    activity.promptResolutions={['event:'+id]:{...activity.promptResolutions['event:root'],promptId:'event:'+id}};
+    Object.assign(consumption,{id:'spent-'+id,tokenId:'item-'+id,linkedEventId:id});
+    consumption.inventoryItem.id=consumption.tokenId;
+    game.state.interactionEvents.unshift(activity);game.activity.unshift(structuredClone(activity));
+    game.state.tokenConsumptions.unshift(consumption);game.state.liveTable.currentPendingEventId=id;
+  }
+  const applyCurse=requestId=>{
+    const result=resolve(game,requestId);assert.equal(result.ok,true,result.error);
+    game=JSON.parse(JSON.stringify(result.game));
+  };
+  const awards=()=>game.state.moneyLedger.filter(row=>row.sourceLabel==='Curse Insurance'&&!row.undone);
+  effects.apply(game,{addModifierId:'curse-insurance',instanceId:'insurance-first'},now);
+  applyCurse('first-curse');
+  assert.deepEqual(new Set(awards().map(row=>row.playerId)),new Set(['a','b']));
+  effects.apply(game,{removeId:'insurance-first'},now);
+  addCurse('curse-without-policy','separate','Charmander','c');
+  applyCurse('no-policy');
+  assert.equal(awards().length,2);
+  effects.apply(game,{addModifierId:'curse-insurance',instanceId:'insurance-second'},now);
+  addCurse('curse-with-policy','other','Pikachu','c');
+  applyCurse('second-curse');
+  assert.deepEqual(game.state.players.map(player=>player.balance),[3000,3000,3000]);
+  assert.deepEqual(awards().filter(row=>row.modifierInstanceId==='insurance-second').map(row=>row.playerId),['c']);
+  const decision=game.undoFoundation.decisions.at(-1);
+  assert.equal(decision.modifierInsurance.instanceId,'insurance-second');
+  assert.equal(undo.reason(game,decision),'');undo.reverse(game,decision);
+  assert.deepEqual(game.state.players.map(player=>player.balance),[3000,3000,1000]);
+  assert.deepEqual(new Set(game.modifierEffectLedger.instances[0].awardedPlayerIds),new Set(['a','b']));
+  assert.deepEqual(game.modifierEffectLedger.instances[1].awardedPlayerIds,[]);
 });
 test("B4.1 Toxic Orb consumes only the protected copy's Substitute", t => {
   const game = fixture(t);

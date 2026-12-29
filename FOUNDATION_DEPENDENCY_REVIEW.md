@@ -3,6 +3,8 @@
 
 # Gym Modifiers, Events and Victory Road — foundation dependency review
 
+**Victory Road update, December 11:** all twelve Gate certifications and V6.1/V6.2 are accepted. [Final certification](VICTORY_ROAD_CERTIFICATION.md) covers normal entry, earned extras, completion, correction and progression. Victory Road inventory and rollout limitations below are the retained pre-implementation review, not current runtime status.
+
 **Execution update:** [F1 accepted](FOUNDATION_F1_STATUS.md) for controlled League Stimulus QA. [F2 accepted](FOUNDATION_F2_STATUS.md) for the catalog/selection foundation, including the user's empty-pool stopping rule. [E1 accepted](FOUNDATION_E1_STATUS.md) with confirmed startup/drought rules. [F3 accepted](FOUNDATION_F3_STATUS.md) for controlled combined opening, named Event Modifiers, pending-procedure gates and ordered pre-Gym decisions. Natural rollout remains disabled. The review below records the pre-implementation inventory; later checkpoints remain unstarted.
 
 Reviewed **2026-11-20**. Scope: source/code inspection and planning. No gameplay code, runtime saves, feature flags or Notion pages changed; no test suites or browser QA run. Existing Token B1–B7 acceptance is retained. Checkpoint identifiers below are planning ownership, not completed work.

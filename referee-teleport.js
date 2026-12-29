@@ -30,11 +30,14 @@ function schedule(game, activity, step, consumption, now) {
   delete parentEffect.payload.tokenDeclarationUndo;
   const record = { id, type: "teleport", serverManaged: true, status: "pending", sourceResponseId: step.response.id,
     sourcePlayerId: step.actorPlayerId, parentEffect, consumptionEventId: sourceEvent,
-    teleportConsumptionRecordId: consumption.id, parentConsumptionRecordIds: [activity.payload.consumptionRecordId],
+    ...(consumption.status==='perk-funded'?{perkId:step.response.perkId}:{teleportConsumptionRecordId:consumption.id}),
+    parentConsumptionRecordIds: activity.payload.consumptionRecordId ? [activity.payload.consumptionRecordId] : [],
     declarationPhaseAnchor: { series: state.series, gym: Number(state.gym), phase: timing.phaseFor(state) },
     dueAt: { series: Number(state.gym) === 9 ? "" : state.series, gym: Number(state.gym) === 9 ? 1 : Number(state.gym) + 1, phase: timing.phaseFor(state) },
     nextSeriesAfter: Number(state.gym) === 9 ? state.series : "", persistsAcrossSeries: true, createdAt: now };
-  if (activity.payload.tokenId === "parting-shot") record.dueAt.substep = "teamPreview";
+  if (require('./class-prop-juggle').isProp(activity)||require('./class-maroon').isRoot(activity)||require('./ability-hex-command').isRoot(activity)) record.dueAt.substep='sabotage';
+  if (activity.payload.tokenId === "parting-shot" || activity.payload.mysticForesightInstanceId) record.dueAt.substep = "teamPreview";
+  if (require('./class-dragons-presence').isRoot(activity)||require('./class-venom-seal').isRoot(activity)) record.dueAt.substep = 'teamPreparation';
   (state.delayedEffects ||= []).push(record);
   finish(game, activity, "delayedAgain", now);
   return record;
@@ -58,8 +61,11 @@ function settleOne(game, patch, now) {
   if ((state.interactionEvents || []).some(a => a.status === "open" && a.payload?.declarationStage === "confirmed")) return;
   const phase = timing.phaseFor(state);
   const record = (state.delayedEffects || []).find(r => r.status === "pending" && r.dueAt?.series === state.series
-    && Number(r.dueAt.gym) === Number(state.gym) && r.dueAt.phase === phase && (!r.dueAt.substep || state.phaseState?.[state.series+":G"+Number(state.gym)]?.battlePhase?.substep === r.dueAt.substep) && verifiedRecord(game, r));
+    && Number(r.dueAt.gym) === Number(state.gym) && r.dueAt.phase === phase && (!r.dueAt.substep ||
+      (state.phaseState?.[state.series+":G"+Number(state.gym)]?.battlePhase?.substep ||
+        (['venom-seal','dragons-presence'].includes(r.parentEffect?.payload?.classAbility)?'teamPreparation':'')) === r.dueAt.substep) && verifiedRecord(game, r));
   if (!record) return;
+  if (record.parentEffect?.payload?.mysticForesightInstanceId && !require('./class-mystic-foresight').windowOpen(state)) return;
   if(record.rewardPortion){require('./victory-road-hostile-response').settleDelayed(game,record,patch,now);return;}
   const keys = ["interactionEvents", "delayedEffects", "liveTable", "effectAuditRecords"];
   const before = Object.fromEntries(keys.map(key => [key, structuredClone(state[key] ?? null)]));
@@ -77,18 +83,86 @@ function settleOne(game, patch, now) {
     try { require("./surging-strikes-runtime.js").context(game, original); return { ok: true }; }
     catch (error) { return { ok: false, reason: error.message }; }
   })() : null;
-  const arenaPreview = original.payload.tokenId === 'arena-trap' ? require('./arena-trap-authority.js').eligibility(state,require('./referee-arena-trap.js').input(original),now) : null;
+  const arenaPreview = original.payload.tokenId === 'arena-trap' ? (original.payload.choiceKind==='spider-web' ? require('./spider-web-authority').plan(state,{...require('./referee-arena-trap').input(original),targetPokemonIds:original.payload.targetPokemonIds},now) : require('./arena-trap-authority.js').eligibility(state,require('./referee-arena-trap.js').input(original),now)) : null;
   const foresightPreview = original.payload.tokenId === "foresight-curse" ? require("./token-declaration-legality").validate(state, {...original,payload:{...original.payload,declaringPlayerId:original.actorPlayerId}}, require("./token-effect-contract").definitionFor("foresight-curse"), original.payload, game, {existingActivation:true}) : null;
   const partingRecord = original.payload.tokenId === "parting-shot" ? (game.privateGameplayRecords||[]).find(r=>r.kind==="parting-shot-preparation"&&r.sourceEffectId===original.id) : null;
   const partingPreview = original.payload.tokenId === "parting-shot" ? (partingRecord ? require("./parting-shot-authority").prepare(game,partingRecord.input,partingRecord.incomingSet,now) : {ok:false,reason:"The delayed replacement set is unavailable."}) : null;
   const revengePreview = original.payload.tokenId === 'revenge' ? require('./revenge-authority').context(game,original) : null;
-  const rerollPreview = original.payload.tokenId === 'reroll-token' ? (() => {
+  const rerollPreview = (original.payload.tokenId === 'reroll-token' || require('./class-drag-under-command').isRoot(original)) ? (() => {
     try { require('./post-roll-window').windowFor(game, original.payload.postRollWindowId); return { ok: true }; }
     catch (error) { return { ok: false, reason: error.message }; }
   })() : null;
-  const validation = rerollPreview || revengePreview || partingPreview || foresightPreview || arenaPreview || surgingPreview || wickedPreview || (["rebrand", "class-change"].includes(original.payload.tokenId) ? { ok: !rebrandReason, reason: rebrandReason } : original.payload.tokenId === "taunt"
-    ? require("./taunt-runtime.js").selection(state, original.actorPlayerId, original.payload.targetPlayerId,
-      original.payload.inventoryRecordId, { excludeActivityId: original.id, game })
+  const bitter = require('./class-bitter-fragrance');
+  const berryTargets=bitter.isRoot(original)?(original.payload.dirtyTricks?original.payload.targetPokemonIds:[original.payload.targetPokemonId])
+    .map(id=>bitter.target(state,original.actorPlayerId,id)):[];
+  const exact=berryTargets.find(Boolean);
+  const bitterPreview = bitter.isRoot(original) ? { ok: Boolean(exact), reason: 'The original Bitter Fragrance target is no longer eligible.' } : null;
+  const venom = require('./class-venom-seal');
+  const venomPreview = require('./class-dragons-presence').isRoot(original) ? {ok:venom.windowOpen(state),reason:"Dragon's Presence needs Team Building."} : venom.isRoot(original) ? {ok:venom.windowOpen(state),reason:'Team Building ended before the delayed Venom Seal returned.'} : null;
+  const mass = require('./class-mass-liberation');
+  const releaseSource = mass.isRoot(original) ? mass.verify(game,original) : null;
+  const massPreview = releaseSource ? {ok:mass.currentTargets(state,original.actorPlayerId,releaseSource.targets,releaseSource).length>0,reason:'The original release targets are unavailable.'} : null;
+  const development=require('./perk-development');
+  const paralysisPreview=original.payload.classAbility==='fully-paralyzed'
+    ? require('./class-fully-paralyzed').prepareReturn(game,record,id) : null;
+  let developmentPreview;
+  if(require('./perk-winner').isTribute(original)){
+    const source=require('./perk-winner').verify(game,original);
+    developmentPreview={ok:require('./perk-tribute').valid(game,state,source),reason:'The original Tribute targets or Move are no longer eligible.'};
+  }
+  if(require('./perk-birthright').isRoot(original)){
+    try{
+      require('./perk-birthright').prepare(game,game.birthrightDeclarations[record.consumptionEventId],now);
+      developmentPreview={ok:phase==='action',reason:'Birthright requires the Action Phase.'};
+    }catch(error){developmentPreview={ok:false,reason:error.message};}
+  }
+  const classPerks=require('./perk-class-change');
+  if(classPerks.isRoot(original)){
+    const result=classPerks.preview(state,original);
+    const window=original.payload.perkId==='imposter'?phase==='start':
+      timing.ordinaryRootContext(state,{playerId:original.actorPlayerId,serverLockedTeams:game.serverLockedTeams});
+    developmentPreview={ok:Boolean(window)&&result.result==='resolved',reason:'The original Class change is no longer eligible.'};
+  }
+  const retirement=require('./perk-forced-retirement');
+  if(retirement.isRoot(original)){
+    retirement.verify(game,original);
+    developmentPreview={ok:phase==='action'&&retirement.legal(state,original).length>0,reason:'No legal retirement choice remains.'};
+  }
+  const inventoryControl=require('./perk-inventory-control');
+  if(inventoryControl.isRoot(original)){
+    const source=inventoryControl.verify(game,original);
+    const valid=source.perkId==='the-greater-reset'?require('./perk-greater-reset').targets(state,source.playerId).length>0:
+      inventoryControl.targets(state,source.playerId,source.perkId).some(t=>
+      t.inventoryRecordId===source.inventoryRecordId&&t.targetPlayerId===source.targetPlayerId);
+    developmentPreview={ok:valid&&Boolean(timing.ordinaryRootContext(state,{playerId:source.playerId,serverLockedTeams:game.serverLockedTeams})),
+      reason:'The original Perk targets or timing are no longer eligible.'};
+  }
+  const owned=require('./perk-owned-control');
+  if(owned.isRoot(original)){
+    const source=owned.verify(game,original);
+    const valid=owned.recipients(state,source.playerId).some(mon=>mon.id===original.payload.targetPokemonId);
+    developmentPreview={ok:valid&&Boolean(timing.ordinaryRootContext(state,{playerId:source.playerId,serverLockedTeams:game.serverLockedTeams})),
+      reason:'The original Perk recipient or timing is no longer eligible.'};
+  }
+  if(development.isRoot(original)){
+    const source=development.verify(game,original);
+    const target=development.recipient(state,source.targetPokemonId,source.perkId,source.trait);
+    const window=timing.ordinaryRootContext(state,{playerId:source.playerId,serverLockedTeams:game.serverLockedTeams});
+    developmentPreview={ok:target?.trainerId===source.targetPlayerId&&Boolean(window),reason:'The original development Perk recipient or injection is no longer eligible.'};
+  }
+  const expiredWheel=require('./class-screech').isRoot(original)?{ok:false,reason:original.payload.teamRoll?'The original Team Building roll has ended.':original.payload.graveSpinId?'The original Double Grave roll has ended.':original.payload.momentumSpinId?'The original Momentum Wheel spin has ended.':original.payload.spinStage==='slice'?'The original reward spin has ended.':original.payload.victoryRoadRollId?'The original Gate spin has ended.':original.payload.routeActionId?'The original Route encounter has ended.':'The original Class wheel has ended.'}:null;
+  const sharedReward=require('./class-shared-reward');
+  const rewardPreview=sharedReward.isRoot(original)?sharedReward.preview(state,original):null;
+  let fusionPreview;
+  if(require('./class-scientist-lab').isRoot(original)){
+    try{
+      const owner=state.players.find(p=>p.id===original.actorPlayerId);
+      require('./temporary-action-fusion').participants(game,owner,{pokemonId:original.payload.donorId,targetPokemonId:original.payload.hostId},{shopping:phase==='shop'});
+      fusionPreview={ok:true};
+    }catch(error){fusionPreview={ok:false,reason:error.message};}
+  }
+  const validation = (require('./class-maroon').isRoot(original)||require('./ability-hex-command').isRoot(original)?{ok:true}:null) || (require('./class-stick-up').isRoot(original)?require('./class-stick-up').returnPreview(game,original):null) || (require('./class-stance').isRoot(original)?{ok:require('./class-ability-source').forClass(state,original.actorPlayerId,'Snowboarder Skier')?.instanceId===require('./class-stance').verify(game,original).instanceId,reason:'The original stance Class is unavailable.'}:null) || (require("./class-seasonal").isRoot(original)?require("./class-seasonal").preview(game,original):null) || rewardPreview || fusionPreview || (require('./class-juggle').isRoot(original)?require('./class-juggle').returnPreview(game,record):null) || expiredWheel || paralysisPreview || developmentPreview || massPreview || venomPreview || bitterPreview || rerollPreview || revengePreview || partingPreview || foresightPreview || arenaPreview || surgingPreview || wickedPreview || (["rebrand", "class-change"].includes(original.payload.tokenId) ? { ok: !rebrandReason, reason: rebrandReason } : original.payload.tokenId === "taunt"
+    ? require("./taunt-runtime.js").returnEligibility(state,original,game)
     : controller.validateResolutionState(structuredClone(state), structuredClone(original), options));
   let reason = validation.ok ? "" : validation.reason;
   if (original.payload.tokenId === "extra-ban-token") {
@@ -101,6 +175,18 @@ function settleOne(game, patch, now) {
   if (reason) {
     Object.assign(record, { status: "resolvedNoEffect", resolvedAt: now, resolutionReason: reason });
   } else {
+    if(paralysisPreview)game.fullyParalyzedDeclarations[id]=paralysisPreview.source;
+    if (exact) {
+      if(original.payload.dirtyTricks){
+        const remaining=berryTargets.filter(Boolean);
+        activity.payload.targetPokemonIds=remaining.map(p=>p.id);
+        activity.payload.selectedRosterInstanceIds=[...activity.payload.targetPokemonIds];
+        activity.payload.targetPlayerIds=remaining.map(p=>p.trainerId);
+        activity.payload.targetPokemonId=exact.id;
+      }
+      activity.targetPlayerId = exact.trainerId;
+      Object.assign(activity.payload, {targetPlayerId:exact.trainerId,targetPokemonName:exact.currentSpecies||exact.name,speciesName:exact.currentSpecies||exact.name});
+    }
     if (partingRecord) (game.privateGameplayRecords||=[]).push({...structuredClone(partingRecord),sourceEffectId:id,gymId:state.series+":G"+Number(state.gym),baseTeam:structuredClone(state.battleTeams[state.series+":G"+Number(state.gym)][original.actorPlayerId])});
     if (original.payload.tokenId === "surging-strikes") {
       game.surgingStrikesSources[id] = structuredClone(require("./surging-strikes-runtime.js").context(game, original).bound);
@@ -114,7 +200,7 @@ function settleOne(game, patch, now) {
     Object.assign(activity, { id, status: "open", resolution: "", resolvedAt: "", updatedAt: now, createdAt: now,
       series: state.series, gym: state.gym, phase, responses: [], promptResolutions: {}, promptPriority: {}, situation: {} });
     for (const key of ["appliedTokenEffectId", "tokenEffectBlocked", "finalResultSummary", "resolutionResultText", "negatedByPromptId",
-      "negatedByResponseId", "delayedByPromptId", "delayedByResponseId", "delayedEffectId", "tokenDeclarationUndo", "resolutionResult", "persistentStateIds"])
+      "negatedByResponseId", "delayedByPromptId", "delayedByResponseId", "delayedEffectId", "tokenDeclarationUndo", "resolutionResult", "persistentStateIds", "overextension"])
       delete activity.payload[key];
     Object.assign(activity.payload, { teleportReturn: true, teleportDelayedEffectId: record.id,
       teleportOriginalEventId: record.consumptionEventId, mutationState: "notStarted", responsesAllowed: true });

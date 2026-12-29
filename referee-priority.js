@@ -164,6 +164,11 @@ function interactionPromptDirectlyAffectedPlayerIds(activity, promptStep = curre
   const add = (playerId) => {
     if (playerId && (targetState.players || []).some((player) => player.id === playerId)) ids.push(playerId);
   };
+  if(promptStep.kind==='event'){
+    const redirect=activity.responses?.findLast(r=>r.source==='perk'&&r.redirectedPlayerId&&r.resolutionStatus==='resolved'&&
+      ['magician','dark-magician'].includes(r.perkId)&&r.serverResolution?.kind===r.perkId);
+    if(redirect)add(redirect.redirectedPlayerId);
+  }
   add(promptStep.kind === "response" ? source.targetPlayerId : activity.targetPlayerId);
   const targetPokemonId = source.targetPokemonId || "";
   const targetPokemon = (targetState.pokemonRecords || []).find((pokemon) => pokemon.id === targetPokemonId);
@@ -258,16 +263,20 @@ function ensureInteractionPromptPriority(activity, promptStep = currentInteracti
     ...calculatedOrder,
     ...eligiblePlayerIds
   ])];
-  const answers = interactionResponsesInOrder(activity)
+  const ordered=interactionResponsesInOrder(activity);
+  // A successful Magician redirect starts a new response round. Its nested
+  // passes and previous root answers belong to the preceding round.
+  const boundary=ordered.findLastIndex(r=>r.source==='perk'&&r.redirectedPlayerId&&
+    ['magician','dark-magician'].includes(r.perkId)&&r.serverResolution?.kind===r.perkId&&r.resolutionStatus==='resolved');
+  const round=boundary<0?ordered:ordered.slice(boundary+1);
+  const answers = round
     .filter((response) => !interactionResponseCanceled(response))
     .filter((response) => interactionResponseAnswerPromptId(activity, response) === promptStep.id);
   const passedPlayerIds = [...new Set(answers.filter((response) => response.type === "pass").map((response) => response.playerId).filter(Boolean))];
   const respondedPlayerIds = [...new Set(answers.filter((response) => response.type !== "pass").map((response) => response.playerId).filter(Boolean))];
   const answeredPlayerIds = new Set([...passedPlayerIds, ...respondedPlayerIds]);
-  // Once a server-owned response resolves, unwind the already declared chain.
-  // Returning to an ancestor prompt (including a redirected root) is resolution,
-  // not another declaration and must not offer fresh responses.
-  const resolvingChain = (activity.responses || []).some(response => response.serverResolution
+  // Other resolved responses still close their entire round.
+  const resolvingChain = round.some(response => response.serverResolution
     && ["resolved", "negated"].includes(response.resolutionStatus));
   // Persist closure for suspended ancestor windows too. Otherwise browser
   // normalization of a negated ancestor changes an authoritative saved record.
@@ -317,6 +326,6 @@ function normalizeEffectTargetScope(value = "") {
   return "";
 }
 
-return Object.freeze({ currentInteractionPromptStep, ensureInteractionPromptPriority, interactionPromptChain });
+return Object.freeze({ interactionPriorityStandingsOrder, currentInteractionPromptStep, ensureInteractionPromptPriority, interactionPromptChain });
 });
 

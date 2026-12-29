@@ -10,8 +10,8 @@ function eligible(resource){
 function candidates(state,playerId){
   if(!state.players?.some(p=>p.id===playerId))throw Error('The reward recipient is unavailable.');
   const counts=new Map();for(const p of state.players)for(const r of p.inventory||[])counts.set(r.id,(counts.get(r.id)||0)+1);
-  return state.players.filter(p=>p.id!==playerId&&!effects.witnessProtectionReason(state,playerId,p.id))
-    .flatMap(p=>(p.inventory||[]).filter(r=>eligible(r)&&counts.get(r.id)===1)
+  return state.players.filter(p=>p.id!==playerId&&!effects.opposingPlayerEffectReason(state,playerId,p.id))
+    .flatMap(p=>(p.inventory||[]).filter(r=>eligible(r)&&counts.get(r.id)===1&&!require('./class-cold-storage-protection').blocks(state,r,'tokenDestroy'))
       .map(r=>({playerId:p.id,trainerName:p.name||'Trainer',resourceId:r.id,name:r.name,type:'TOKEN'})));
 }
 function choices(state,playerId,selected){
@@ -23,7 +23,7 @@ function choices(state,playerId,selected){
     throw Error('Choose two available Tokens from each rival, or all available if fewer remain.');
   return selected.map(({playerId,resourceId})=>({playerId,resourceId}));
 }
-function apply(game,roll,selected,now,{confirmed=false,excludedPlayerIds=[],sourceId=roll.id}={}){
+function apply(game,roll,selected,now,{confirmed=false,excludedPlayerIds=[],presenceChoices={},guardianChoices={},sourceId=roll.id}={}){
   if(!supported(roll)||!roll.sliceAcceptedAt)throw Error('Accept Asset Seizure first.');
   if(!confirmed)choices(game.state,roll.playerId,selected);
   const legal=candidates(game.state,roll.playerId);
@@ -31,10 +31,13 @@ function apply(game,roll,selected,now,{confirmed=false,excludedPlayerIds=[],sour
   const owners=new Set(targets.map(c=>c.playerId));
   const state={...game.state,players:game.state.players.map(p=>owners.has(p.id)?{...p,inventory:structuredClone(p.inventory)}:p),
     lingeringStatuses:structuredClone(game.state.lingeringStatuses||[]),effectOperations:[...(game.state.effectOperations||[])]};
+  if(state.classStateByPlayerId)state.classStateByPlayerId=structuredClone(state.classStateByPlayerId);
   const options={series:state.series,gym:state.gym,seriesOrder:state.seriesOrder||[state.series],now};
   const protectedOwners=new Set();
   for(const id of owners)if(effects.playerHasStickyHold(state,id)||effects.playerHasActiveSafeguard(state,id,'tokenDestroy',options)
-    ||require('./guardian-angel').preventPlayer(state,id,sourceId,now))protectedOwners.add(id);
+    ||require('./universal-defense').protectTrainer(state,id,sourceId,now,guardianChoices))protectedOwners.add(id);
+  try{for(const id of require('./effect-protection-runtime').protectReward(state,'asset-seizure',[...owners].filter(id=>!protectedOwners.has(id)),presenceChoices))protectedOwners.add(id);}
+  catch(error){if(error.presencePending)return {pending:error.presencePending,kind:'presence'};throw error;}
   const destroyedResourceIds=[],affectedPlayerIds=new Set();
   for(const target of targets){
     if(protectedOwners.has(target.playerId))continue;

@@ -189,7 +189,7 @@ test("actual Series finalizer preserves the delayed declaration and binds the se
   Object.assign(game, { members: series.members, victoryRoad: series.victoryRoad });
   Object.assign(game.state, { currentPhase: "shop", phaseState: series.state.phaseState,
     seriesOrder: ["Kanto"], seriesSettlements: series.state.seriesSettlements, gymResults: series.state.gymResults,
-    seriesCarryoverChoices: { Kanto: Object.fromEntries(game.state.players.map(p => [p.id, { pokemonIds: [] }])) } });
+    seriesCarryoverChoices: { Kanto: Object.fromEntries(game.state.players.map(p => [p.id, {pokemonIds:require('../series-carryover-rules').candidates(game.state,p.id).slice(0,6).map(mon=>mon.id)}])) } });
   for (const p of game.state.players.filter(p => p.id !== 'a')) game.victoryRoad.rolls.push({ ...game.victoryRoad.rolls[0], playerId: p.id });
   const result = require("../series-transition-commands.js").execute(game, "host", {
     command: "finalize-series", nextSeries: "Hoenn", requestId: "teleport-series", expectedVersion: game.version }, "transition");

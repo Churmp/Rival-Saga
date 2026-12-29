@@ -1,0 +1,87 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fixture=require('./hot-potato-fixture'),hot=require('../class-hot-potato');
+const declare=require('../referee-response-command').apply,resolve=require('../referee-response-resolution').apply;
+const {passAll}=require('./referee-response-fixture');
+const cmd=g=>({requestId:'redirect',activityId:'root',promptId:'event:root',playerId:'b',classAbility:'hot-potato',replacementId:'other-c',expectedVersion:g.version});
+const reload=g=>JSON.parse(JSON.stringify(g));
+function back(g){
+  const undo=require('../referee-resolution-undo'),d=g.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(g,d),'');undo.reverse(g,d,'later');
+}
+test('Hot Potato requires Sabotage, a personal target and a different legal replacement',()=>{
+  const g=fixture(),s=g.state,e=s.interactionEvents[0];
+  assert.ok(hot.offer(g,e,'b'));
+  assert.ok(!declare(g,{...cmd(g),replacementId:'abra'}).ok);
+  assert.ok(!declare(g,{...cmd(g),playerId:'c'}).ok);
+  e.payload.targetPokemonId='other-c';
+  assert.ok(!declare(g,cmd(g)).ok);
+  e.payload.targetPokemonId='abra';
+  s.phaseState['Kanto:G1'].battlePhase.substep='teamPreview';
+  assert.ok(!declare(g,cmd(g)).ok);
+});
+test('Hot Potato redirects a Curse after reload, the original actor resolves it and undo restores the target and use',()=>{
+  const g=fixture(),chosen=declare(g,cmd(g));
+  assert.ok(chosen.ok,chosen.error);
+  assert.ok(declare(chosen.game,cmd(g)).duplicate);
+  const restored=reload(chosen.game);
+  back(restored);
+  assert.ok(hot.offer(restored,restored.state.interactionEvents[0],'b'));
+  const ready=passAll(reload(chosen.game));
+  const input={requestId:'resolve',activityId:'root',promptId:chosen.response.promptStepId,playerId:'b',expectedVersion:ready.version};
+  const r=resolve(ready,input);
+  assert.ok(r.ok,r.error);
+  assert.ok(resolve(r.game,input).duplicate);
+  const e=r.game.state.interactionEvents[0];
+  assert.equal(e.payload.targetPokemonId,'other-c');
+  assert.equal(e.actorPlayerId,'a');
+  assert.equal(e.responses[0].hotPotatoRecipientId,'c');
+  assert.deepEqual(require('../class-street-performance').targets(r.game,'b'),['c']);
+  const reversed=reload(r.game);back(reversed);
+  assert.equal(reversed.state.interactionEvents[0].payload.targetPokemonId,'abra');
+  const pending=passAll(r.game),out=require('../referee-resolution-command').apply(pending,{requestId:'root-apply',activityId:'root',promptId:'event:root',playerId:'a',expectedVersion:pending.version});
+  assert.ok(out.ok,out.error);
+  assert.equal(out.resolution.result,'resolved');
+});
+for(const token of ['foresight-curse','haze-curse'])test(token+' replaces only the selected personal target and keeps all other choices',()=>{
+  const g=fixture(token),s=g.state,e=s.interactionEvents[0];
+  for(const name of ['Eevee','Snorlax','Togepi'])s.pokemonRecords.push({id:name,name,trainerId:'c',status:'Active',rosterType:'Active'});
+  const ids=token==='foresight-curse'?['other-a','abra','other-b','Eevee','Snorlax']:['other-a','abra'];
+  Object.assign(e.payload,{targetPokemonId:ids[0],targetPokemonIds:ids,selectedRosterInstanceIds:ids,targetPlayerId:'a'});
+  const offer=hot.offer(g,e,'b');
+  assert.ok(offer.originals.some(m=>m.id==='abra'));
+  assert.ok(!offer.originals.some(m=>m.id==='other-a'));
+  assert.ok(!offer.options.some(m=>m.id==='other-c'&&token==='haze-curse'));
+  const chosen=declare(g,{...cmd(g),originalId:'abra',replacementId:'Togepi'});
+  assert.ok(chosen.ok,chosen.error);
+  const ready=passAll(chosen.game),r=resolve(ready,{requestId:'settle',activityId:'root',promptId:chosen.response.promptStepId,playerId:'b',expectedVersion:ready.version});
+  assert.ok(r.ok,r.error);
+  const after=r.game.state.interactionEvents[0].payload;
+  assert.deepEqual(after.targetPokemonIds,ids.map(id=>id==='abra'?'Togepi':id));
+  assert.deepEqual(after.targetPokemonIds,after.selectedRosterInstanceIds);
+});
+test('Immunity negates Hot Potato, leaving the original target and no Street Performance credit',()=>{
+  const g=fixture(),chosen=declare(g,cmd(g)),s=chosen.game.state;
+  const priority=require('../referee-priority'),e=s.interactionEvents[0],step=priority.currentInteractionPromptStep(e);
+  const owner=priority.ensureInteractionPromptPriority(e,step,s).currentPriorityPlayerId;
+  s.players.find(p=>p.id===owner).inventory.push({id:'shield',name:'Immunity',type:'TOKEN',tokenDefinitionId:'immunity'});
+  const shield=declare(chosen.game,{requestId:'shield',activityId:e.id,promptId:step.id,playerId:owner,inventoryRecordId:'shield',expectedVersion:chosen.game.version});
+  assert.ok(shield.ok,shield.error);
+  const ready=passAll(shield.game);
+  const result=resolve(ready,{requestId:'negate',activityId:e.id,promptId:shield.response.promptStepId,playerId:owner,expectedVersion:ready.version});
+  assert.ok(result.ok,result.error);
+  assert.equal(result.game.state.interactionEvents[0].payload.targetPokemonId,'abra');
+  assert.deepEqual(require('../class-street-performance').targets(result.game,'b'),[]);
+});
+test('Knock Off keeps its blind guess, and Purge never offers a redirect',()=>{
+  const g=fixture('knock-off-curse'),e=g.state.interactionEvents[0];
+  Object.assign(e.payload,{choiceKind:'item',moveName:'Leftovers'});
+  const chosen=declare(g,cmd(g));assert.ok(chosen.ok,chosen.error);
+  const ready=passAll(chosen.game),r=resolve(ready,{requestId:'redirect-guess',activityId:'root',promptId:chosen.response.promptStepId,playerId:'b',expectedVersion:ready.version});
+  assert.ok(r.ok,r.error);
+  const p=r.game.state.interactionEvents[0].payload;
+  assert.equal(p.targetPokemonId,'other-c');
+  assert.equal(p.moveName,'Leftovers');
+  const purge=fixture('purge-curse');
+  assert.equal(hot.offer(purge,purge.state.interactionEvents[0],'b'),undefined);
+});

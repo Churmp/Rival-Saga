@@ -91,11 +91,36 @@ test("canonical phase records win over obsolete phase fields for Counterspell an
   assert.equal(patch.items.length, 1, "copy expires but cooldown does not complete early");
   assert.equal(state.players[1].inventory[0].tokenRuntimeState.status, "active");
 });
+test('Center Immunity expires on Gym change even on cooldown and boundary undo restores exact copies',()=>{
+  const boundary=require('../referee-boundary-undo');
+  const before=resolvedChain(),state=before.state;
+  state.currentPhase='shop';
+  state.phaseState={'Kanto:G1':{currentPhase:'shop',flowState:'endGym'}};
+  const item={id:'center',name:'Emergency Immunity Token',type:'TOKEN',tokenType:'immunity',
+    temporary:true,expiresAtSeries:'Kanto',expiresAtGym:1};
+  const ordinary={id:'ordinary',name:'Immunity',type:'TOKEN',tokenDefinitionId:'immunity'};
+  const cooldown=require('../token-inventory-runtime').cooldownRestoration({...item,id:'cooling'},
+    {series:'Kanto',gym:1,phase:'battle',ownerPlayerId:state.players[0].id});
+  state.players[0].inventory=[item,ordinary,cooldown];
+  assert.equal(lifecycle.settle(state).items.length,0);
+  const after=structuredClone(before);
+  Object.assign(after.state,{gym:2,currentPhase:'start'});
+  const patch=lifecycle.settle(after.state);
+  assert.deepEqual(after.state.players[0].inventory,[ordinary]);
+  assert.equal(lifecycle.hasChanges(lifecycle.settle(after.state)),false);
+  const decision=boundary.capture(before,after,{id:'next',type:'phase-advance'},patch);
+  assert.ok(decision);
+  boundary.reverse(after,decision,'undo');
+  assert.deepEqual(after.state.players[0].inventory,[item,ordinary,cooldown]);
+});
+
 test("phase-boundary undo uses real server snapshots, restores expiry atomically and refuses unrelated changes", () => {
   const boundary = require("../referee-boundary-undo.js");
   const before = resolvedChain(); before.state.gym = 2; before.state.currentPhase = "start";
   lifecycle.settle(before.state, "start");
   const after = structuredClone(before); after.state.currentPhase = "action";
+  // Enter through the same turn-order initialization as a connected room.
+  after.state = require("../class-window-commands").gymEntry(before, after.state, "action");
   const patch = lifecycle.settle(after.state, "action");
   const entry = { id: "advance", type: "phase-advance", undoData: { actionType: "undoPhaseAdvance", previousState: { players: "untrusted" } } };
   const decision = boundary.capture(before, after, entry, patch);
@@ -106,11 +131,61 @@ test("phase-boundary undo uses real server snapshots, restores expiry atomically
   assert.equal(boundary.capture(before, changed, entry, patch), null);
   boundary.reverse(after, decision, "undo");
   assert.equal(after.state.currentPhase, "start");
+  assert.deepEqual(after.state.actionPhaseState, before.state.actionPhaseState);
   assert.equal(after.state.players[1].inventory[0].tokenRuntimeState.status, "active");
   after.state.currentPhase = "action";
   const again = lifecycle.settle(after.state, "redo");
   assert.equal(again.log.length, 1);
   assert.notEqual(again.log[0].id, patch.log[0].id);
+});
+test("Gym change expires transferred Frontier trials once, merges on reload and reverses with the boundary", () => {
+  const boundary = require("../referee-boundary-undo");
+  const before = resolvedChain();
+  before.state.currentPhase = "shop";
+  before.state.phaseState["Kanto:G1"] = {currentPhase:"shop"};
+  const trial = {sourceType:"location",sourceName:"Battle Frontier",series:"Kanto",gym:1,duration:"gym",status:"active"};
+  before.state.pokemonRecords = [{id:"trained",trainerId:"b",buffs:[],effectBuffs:[
+    {...trial,type:"badgeReduction"}, {...trial,type:"moveGrant"}, {...trial,type:"abilityGrant",duration:"permanent"},
+    {...trial,type:"moveGrant",duration:"permanent"}, {...trial,type:"moveGrant",gym:2}
+  ]}];
+  const after = structuredClone(before);
+  assert.equal(lifecycle.settle(after.state,"shopping",before.state).pokemon?.length || 0,0);
+  Object.assign(after.state,{gym:2,currentPhase:"start"});
+  const browser = structuredClone(after.state);
+  const patch = lifecycle.settle(after.state,"next-gym",before.state);
+  assert.deepEqual(patch.pokemon.map(c=>c.id),["trained"]);
+  assert.deepEqual(after.state.pokemonRecords[0].effectBuffs.map(b=>b.status),["expired","expired","active","active","active"]);
+  assert.ok(lifecycle.merge(browser,patch));
+  assert.deepEqual(browser.pokemonRecords,after.state.pokemonRecords);
+  assert.equal(lifecycle.hasChanges(lifecycle.settle(after.state,"retry",before.state)),false);
+  const decision = boundary.capture(before,after,{id:"advance",type:"phase-advance"},patch);
+  assert.ok(decision);
+  boundary.reverse(after,decision,"undo");
+  assert.deepEqual(after.state.pokemonRecords,before.state.pokemonRecords);
+});
+
+test("Referee navigation leaves phase undo available, while a changed inventory still blocks it", () => {
+  const boundary = require("../referee-boundary-undo");
+  const before = resolvedChain();
+  Object.assign(before.state,{currentPhase:"shop",liveRefereeScreen:"play"});
+  before.state.phaseState["Kanto:G1"] = {currentPhase:"shop"};
+  const after = structuredClone(before);
+  Object.assign(after.state,{gym:2,currentPhase:"start",liveRefereeScreen:"host"});
+  const patch = lifecycle.settle(after.state,"next-gym");
+  const entry = {id:"next-gym",type:"phase-advance"};
+  const decision = boundary.capture(before,after,entry,patch);
+  assert.ok(decision);
+  after.state.liveRefereeScreen = "history";
+  assert.equal(boundary.reason(after,decision),"");
+  const legacy = {...decision,expected:{...decision.expected,liveRefereeScreen:"host"}};
+  assert.equal(boundary.reason(after,legacy),"");
+  const edited = structuredClone(after);
+  edited.state.players[0].inventory.push({id:"extra"});
+  assert.ok(boundary.reason(edited,legacy));
+  assert.equal(boundary.capture(before,edited,entry,patch),null);
+  boundary.reverse(after,decision,"undo");
+  assert.equal(after.state.liveRefereeScreen,"history");
+  assert.deepEqual(after.state.players,before.state.players);
 });
 test("Gym-boundary undo restores the exact temporary copy and rejects skipped or cross-Series boundaries", () => {
   const boundary = require("../referee-boundary-undo.js");

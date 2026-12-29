@@ -37,6 +37,19 @@ test("B4.1 Devolve enforces species-wide temporary direct-stage overlays without
   assert.equal(undo.reason(saved, decision), ""); undo.reverse(saved, decision);
   assert.equal(nature(saved.state, "abra"), "Adamant");
 });
+test("Dirty Tricks devolves both species one stage and reverses both after reload", t=>{
+  const game=fixture(t),s=game.state,e=s.interactionEvents[0];
+  Object.assign(e.payload,{dirtyTricks:true,targetPokemonIds:['abra','other'],selectedSpeciesNames:['Gabite','Garchomp']});
+  effects.resolveSubstitutePlacement(s,{targetPokemonId:'abra'},{series:'Kanto',gym:1,makeId:()=>'shield'});
+  const result=resolve(game);assert.ok(result.ok,result.error);
+  const saved=JSON.parse(JSON.stringify(result.game));
+  assert.deepEqual(saved.state.pokemonRecords.map(p=>p.temporarySpeciesOverlay?.speciesName),[undefined,'Gible','Gabite']);
+  assert.equal(saved.state.lingeringStatuses.filter(r=>r.type==='curse-devolve').length,2);
+  const undo=require('../referee-resolution-undo'),decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');undo.reverse(saved,decision);
+  assert.deepEqual(saved.state.pokemonRecords,s.pokemonRecords);
+  assert.deepEqual(saved.state.lingeringStatuses,s.lingeringStatuses);
+});
 test("B4.1 Devolve consumes only the protected copy's Substitute", t => {
   const game = fixture(t);
   effects.resolveSubstitutePlacement(game.state, { targetPokemonId: "abra", targetPokemonIds:["abra"] }, { series: "Kanto", gym: 1, makeId: () => "shield" });

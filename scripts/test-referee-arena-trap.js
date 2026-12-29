@@ -19,6 +19,47 @@ function response(game,token,targetPokemonId='') {
  const result=require('../referee-response-resolution.js').apply(ready,{requestId:'response-resolve',activityId:'root',promptId:declared.response.promptStepId,playerId:'b',targetPokemonId,expectedVersion:ready.version},now);
  assert.equal(result.ok,true,result.error);return result.game;
 }
+test('Dirty Tricks Spider Web keeps three distinct owners when Rookie redirects one target',()=>{
+ const game=fixture(),s=game.state,e=s.interactionEvents[0];
+ Object.assign(s.players[1],{trainerClass:'Youngster',trainerClassInstanceId:'young'});
+ Object.assign(s.players[0],{trainerClass:'Rival',trainerClassInstanceId:'rival'});
+ s.classStateByPlayerId={b:{className:'Youngster',instanceId:'young'},a:{className:'Rival',instanceId:'rival'}};
+ const source=require('./double-major-test-fixture')(s,'a','Bug Catcher');
+ for(const p of s.players)p.seriesPerformance=[{label:'Kanto',sagaPoints:p.id==='a'?4:1}];
+ for(const [id,trainerId] of [['self','a'],['second','c'],['replacement','b']])
+   s.pokemonRecords.push({id,name:'Gible',trainerId,status:'Active',rosterType:'Active'});
+ Object.assign(e.payload,{choiceKind:'spider-web',spiderWebClassInstanceId:source.instanceId,dirtyTricks:true,
+   targetPokemonIds:['abra','second','self'],targetPlayerIds:['b','c','a']});
+ const rookie=require('../class-rookie-response'),offer=rookie.offer(game,e,'b');
+ assert.deepEqual(offer?.originals.map(p=>p.id),['abra']);
+ rookie.redirect(game,e,{originalId:'abra',replacementId:'replacement'},{});
+ assert.deepEqual(e.payload.targetPokemonIds,['replacement','second','self']);
+ const result=resolve(game);assert.ok(result.ok,result.error);
+ assert.deepEqual(result.game.state.lingeringStatuses.map(r=>r.targetPokemonId).sort(),['replacement','second','self']);
+ const undo=require('../referee-resolution-undo'),decision=result.game.undoFoundation.decisions.at(-1);
+ assert.equal(undo.reason(result.game,decision),'');undo.reverse(result.game,decision);
+ assert.deepEqual(result.game.state.lingeringStatuses,s.lingeringStatuses);
+});
+test('Dirty Tricks redirects a legal Arena Trap slot and consumes only the other target’s Substitute',()=>{
+ const game=fixture(),s=game.state,e=s.interactionEvents[0];
+ Object.assign(s.players[1],{trainerClass:'Youngster',trainerClassInstanceId:'young'});
+ s.classStateByPlayerId={b:{className:'Youngster',instanceId:'young'}};
+ for(const p of s.players)p.seriesPerformance=[{label:'Kanto',sagaPoints:p.id==='a'?4:1}];
+ s.pokemonRecords.push({id:'second',name:'Gible',trainerId:'c',rosterType:'Active',status:'Active'},
+   {id:'replacement',name:'Abra',trainerId:'b',rosterType:'Active',status:'Active'});
+ Object.assign(e.payload,{dirtyTricks:true,targetPokemonIds:['abra','second'],targetPlayerIds:['b','c']});
+ effects.resolveSubstitutePlacement(s,{targetPokemonId:'second'},{series:'Kanto',gym:1,makeId:()=>'sub'});
+ const rookie=require('../class-rookie-response'),offer=rookie.offer(game,e,'b');
+ assert.deepEqual(offer?.originals.map(p=>p.id),['abra']);
+ rookie.redirect(game,e,{originalId:'abra',replacementId:'replacement'},{});
+ assert.deepEqual(e.payload.targetPokemonIds,['replacement','second']);
+ const result=resolve(game);assert.ok(result.ok,result.error);
+ assert.deepEqual(result.resolution.appliedPokemonIds,['replacement']);
+ assert.equal(result.game.state.lingeringStatuses.find(s=>s.id==='sub').status,'consumed');
+ const undo=require('../referee-resolution-undo'),decision=result.game.undoFoundation.decisions.at(-1);
+ assert.equal(undo.reason(result.game,decision),'');undo.reverse(result.game,decision);
+ assert.deepEqual(result.game.state.lingeringStatuses,s.lingeringStatuses);
+});
 test('Arena Immunity negates without forcing a team or refunding its spent Token',()=>{
  const game=response(fixture(),'immunity');assert.equal(game.state.interactionEvents[0].resolution,'negated');
  assert.equal(game.state.battleTeams,undefined);assert.equal(game.state.tokenConsumptions[0].status,'consumed');
@@ -45,6 +86,16 @@ test('Arena Taunt eligibility respects ordinary Control timing and real target l
  assert.equal(available().ok,true,available().reason);
  game.state.phaseState['Kanto:G1']={currentPhase:'battle',battlePhase:{substep:'teamLock'}};
  assert.equal(available().ok,false);
+});
+test('Arena Trap cannot change a completed Battle in Shop even without a saved team lock',()=>{
+ const game=fixture(),s=game.state;
+ s.phaseState['Kanto:G1']={currentPhase:'shop',flowState:'shopping'};
+ s.interactionEvents=[];
+ const before=structuredClone(s);
+ const result=require('../arena-trap-authority').eligibility(s,{actorPlayerId:'a',targetPokemonId:'abra'},now);
+ assert.equal(result.ok,false);
+ assert.match(result.reason,/Team Lock/);
+ assert.deepEqual(s,before);
 });
 test('Arena Counterspell restores the original Token on cooldown without applying the forced member',()=>{
  let game=fixture();game.state.players[0].inventory.push({id:'counter-a',name:'Counterspell',type:'TOKEN',tokenDefinitionId:'counterspell'});

@@ -2,6 +2,7 @@
 const { randomUUID } = require("node:crypto");
 const { isDeepStrictEqual: equal } = require("node:util");
 const authority = require("./room-authority.js");
+const checkout = require('./shop-checkout');
 const pricing = require("./action-phase-balance.js");
 const shop = require("./shop-data.js");
 const tokenCatalog = require("./token-shop-data.js");
@@ -13,11 +14,13 @@ const visitFields = ["normalSavingsUsed", "normalPurchases", "clearancePurchase"
 const selected = visit => Object.fromEntries(visitFields.filter(key => Object.hasOwn(visit || {}, key)).map(key => [key, visit[key]]));
 function execute(game, userId, command, now) {
   if (!userId) return fail(401, "Sign in to use Department Store.");
-  if (!authority.controlledTrainerIds(game, userId).includes(command.playerId)) return fail(403, "Only the Trainer's account can make this transaction.");
-  const allowed = ["command", "playerId", "visitId", "selection", "requestId", "expectedVersion", "clientId"];
+  if (!authority.gameplayTrainerIds(game, userId).includes(command.playerId)) return fail(403, "Only the Trainer's account can make this transaction.");
+  const allowed = ["command", "playerId", "visitId", "selection", "requestId", "expectedVersion", "clientId", "useShopRegular", "useBlackMarket"];
+  if (command.useBlackMarket!==undefined && (command.useBlackMarket!==true || !["buy","clearance","token"].includes(command.command))) return fail(400,"Select Black Market on a purchase.");
+  if (command.useShopRegular!==undefined && (command.useShopRegular!==true || !["buy","clearance","token"].includes(command.command))) return fail(400,"Select Shop Regular on a purchase.");
   if (Object.keys(command).some(key => !allowed.includes(key)) || !["start", "buy", "clearance", "sell", "token"].includes(command.command)
     || !(command.command === "start" ? [command.playerId, command.requestId] : [command.playerId, command.visitId, command.selection, command.requestId]).every(s => typeof s === "string" && s.length > 0 && s.length <= 160)) return fail(400, "Invalid Department Store command.");
-  const fingerprint = JSON.stringify([command.command, command.playerId, command.visitId, command.selection]);
+  const fingerprint = JSON.stringify([command.command, command.playerId, command.visitId, command.selection,...(command.useShopRegular?[true]:[]),...(command.useBlackMarket?["black-market"]:[])]);
   const receipt = game.departmentStoreReceipts?.find(r => r.userId === userId && r.id === command.requestId);
   if (receipt) return receipt.fingerprint === fingerprint ? { ok: true, duplicate: true, game } : fail(409, "Request ID already used.");
   if (!Number.isInteger(command.expectedVersion) || command.expectedVersion !== game.version) return fail(409, "Reload the current game before purchasing.");
@@ -37,19 +40,22 @@ function execute(game, userId, command, now) {
   }
   const next = structuredClone(game), state = next.state, player = state.players.find(p => p.id === command.playerId);
   const updated = state.departmentStoreVisits.find(v => v.id === visit.id);
+  if(command.useBlackMarket&&!checkout.blackMarketAvailable(state,player.id))return fail(409,'Black Market is unavailable.');
+  if(command.useShopRegular&&!checkout.regularAvailable(state,player.id))return fail(409,'Shop Regular is unavailable.');
   const beforePlayer = { balance: player.balance, inventory: structuredClone(player.inventory || []) };
   let product, amount, detail, inventoryId;
   if (command.command === "sell") {
     const item = (player.inventory || []).find(i => i.id === command.selection);
     const sales = updated.soldProducts || (updated.soldProduct ? [updated.soldProduct] : []);
-    if (!item || sales.length >= (updated.departmentVip ? 3 : 1) || item.finalSale || item.clearance || item.reserved || item.equipped || item.consumed || item.status === "unavailable") return fail(409, "This item cannot be sold during this visit.");
+    if (!pricing.resaleEligible(item) || sales.length >= (updated.departmentVip ? 3 : 1)) return fail(409, "This item cannot be sold during this visit.");
     const type = String(item.type || "").toUpperCase(), shopType = type.includes("TM") ? "tms" : "items";
     if (!type.includes("TM") && !type.includes("ITEM")) return fail(409, "Only items and TMs can be sold.");
     product = catalog.find(p => p.shopType === shopType && (p.id === item.catalogId || p.name === item.name));
     if (!product) return fail(409, "The item is not in the store catalog.");
-    amount = pricing.salePrice(product.price, updated.departmentVip); inventoryId = item.id;
+    const sellersMarket = require('./modifier-facilities').sellersMarketOwns(next, player.id, item);
+    amount = pricing.salePrice(product.price, updated.departmentVip || sellersMarket); inventoryId = item.id;
     player.inventory = player.inventory.filter(i => i.id !== item.id);
-    detail = { inventoryId, name: item.name, listedPrice: Number(product.price), salePrice: amount };
+    detail = { inventoryId, name: item.name, listedPrice: Number(product.price), salePrice: amount, ...(sellersMarket ? { sellersMarket: true } : {}) };
   } else if (command.command === "token") {
     product = tokenCatalog.find(p => p.id === command.selection && !p.cannotPurchase && p.price > 0);
     if (!product || !updated.tokenProducts?.some(p => p.catalogId === product.id)
@@ -57,9 +63,8 @@ function execute(game, userId, command, now) {
     const offer = updated.tokenProducts.find(p => p.catalogId === product.id);
     if (Number(offer.price) !== Number(product.price)) return fail(409, "This Token offer differs from the server catalog price. Refresh the offer before purchasing; custom catalog pricing is not supported yet.");
     let price = pricing.tokenCounterPrice(product.price);
-    { const modifierPrice = require('./modifier-economy').actionPrice(state, price.finalPrice); price = { ...price, finalPrice: modifierPrice.finalPrice,
-      modifierBasePrice: modifierPrice.listedPrice, modifierAdjustment: modifierPrice.modifierAdjustment, modifierIds: modifierPrice.modifierIds }; }
-    if (!Number.isFinite(player.balance) || player.balance < price.finalPrice) return fail(409, "Insufficient funds.");
+    price = checkout.departmentPrice(state,price,product.id,command.useShopRegular,command.useBlackMarket);
+    if (!Number.isFinite(player.balance) || Math.max(0,player.balance) < price.finalPrice) return fail(409, "Insufficient funds.");
     inventoryId = randomUUID(); amount = -price.finalPrice;
     (player.inventory ||= []).unshift({ ...structuredClone(product), id: inventoryId, catalogId: product.id, type: "TOKEN",
       originalPrice: price.listedPrice, purchasePrice: price.finalPrice, departmentStoreVisitId: visit.id,
@@ -71,23 +76,25 @@ function execute(game, userId, command, now) {
     if (command.command === "clearance" && (updated.clearancePurchase || !updated.clearanceProducts?.some(p => p.productKey === product.productKey))) return fail(409, "This Clearance offer is unavailable.");
     let price = command.command === "clearance" ? pricing.clearancePrice(product.price, updated.departmentVip) : pricing.normalDepartmentPrice(product.price, updated.normalSavingsUsed,
       {discountRate:updated.normalDiscountRate,savingsCap:updated.normalSavingsCap});
-    { const modifierPrice = require('./modifier-economy').actionPrice(state, price.finalPrice); price = { ...price, finalPrice: modifierPrice.finalPrice,
-      modifierBasePrice: modifierPrice.listedPrice, modifierAdjustment: modifierPrice.modifierAdjustment, modifierIds: modifierPrice.modifierIds }; }
-    if (!Number.isFinite(player.balance) || player.balance < price.finalPrice) return fail(409, "Insufficient funds.");
+    price = checkout.departmentPrice(state,price,product.id,command.useShopRegular,command.useBlackMarket);
+    if (!Number.isFinite(player.balance) || Math.max(0,player.balance) < price.finalPrice) return fail(409, "Insufficient funds.");
     inventoryId = randomUUID(); amount = -price.finalPrice;
     (player.inventory ||= []).unshift({ id: inventoryId, catalogId: product.id, name: product.name,
       type: product.shopType === "tms" ? "TM" : product.type && !["TOKEN", "TM"].includes(product.type) ? product.type : "ITEM",
       moveType: product.shopType === "tms" ? product.type || "" : undefined, tier: product.tier, price: price.finalPrice,
-      originalPrice: Number(product.price), discountPercent: command.command === "clearance" ? updated.departmentVip ? 100 : 50 : 25, description: product.description || "",
+      originalPrice: Number(product.price), discountPercent: price.listedPrice?Math.round(price.discount*100/price.listedPrice):0, description: product.description || "",
       departmentStoreVisitId: visit.id, clearance: command.command === "clearance", finalSale: command.command === "clearance", purchasedAt: now });
     detail = { productKey: product.productKey, inventoryId, name: product.name, shopType: product.shopType, ...price };
   }
   if (!Number.isFinite(player.balance) || !Number.isFinite(amount)) return fail(409, "Invalid balance or catalog price.");
+  const income=require('./cash-income').quote(state,player.id,amount);amount=income.amount;
   player.balance += amount;
-  const ledger = { id: randomUUID(), playerId: player.id, amount, direction: amount > 0 ? "gain" : "spend", sourceType: `department-store-${command.command}`,
+  const ledger = { ...income, id: randomUUID(), playerId: player.id, amount, direction: amount > 0 ? "gain" : "spend", sourceType: `department-store-${command.command}`,
     sourceLabel: product.name, departmentStoreVisitId: visit.id, actionVisitId: visit.actionVisitId, series: state.series, gym: state.gym,
     phase: "action", timestamp: now, balanceBefore: beforePlayer.balance, balanceAfter: player.balance,
     ...(detail.modifierIds ? { gymModifierIds: detail.modifierIds, gymModifierAdjustment: detail.modifierAdjustment } : {}) };
+  if(detail.blackMarket)ledger.breakdown={blackMarket:{...detail.blackMarket,shopType:product.shopType||'tokens'}};
+  if(detail.shopRegular)ledger.breakdown={shopRegular:detail.shopRegular};
   detail.ledgerEntryId = ledger.id;
   if (command.command === "sell") {
     updated.soldProducts ||= updated.soldProduct ? [updated.soldProduct] : [];
@@ -95,7 +102,7 @@ function execute(game, userId, command, now) {
   }
   else if (command.command === "clearance") updated.clearancePurchase = detail;
   else if (command.command === "token") (updated.tokenPurchases ||= []).push(detail);
-  else { (updated.normalPurchases ||= []).push(detail); updated.normalSavingsUsed = Number(updated.normalSavingsUsed || 0) + detail.discount; }
+  else { (updated.normalPurchases ||= []).push(detail); updated.normalSavingsUsed = Number(updated.normalSavingsUsed || 0) + (detail.shopRegular||detail.blackMarket?0:detail.discount); }
   (state.moneyLedger ||= []).unshift(ledger);
   const id = randomUUID();
   (state.log ||= []).unshift({ id, playerId: player.id, player: player.name, action: "purchase", type: "department-store-transaction", category: "purchases",

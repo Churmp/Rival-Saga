@@ -10,14 +10,25 @@ function choices(state,actorPlayerId,selected){
   if(!Array.isArray(selected)||selected.length)throw Error('Bluntmons targets every rival; no individual selection is required.');
   return candidates(state,actorPlayerId).map(({playerId})=>({playerId}));
 }
-function apply(game,roll,selected,now,{confirmed=false,excludedPlayerIds=[],sourceId=roll.id}={}){
+function apply(game,roll,selected,now,{confirmed=false,excludedPlayerIds=[],presenceChoices={},guardianChoices={},sourceId=roll.id}={}){
   if(!supported(roll)||!roll.sliceAcceptedAt||!confirmed)throw Error('Resolve Bluntmons through its response window.');
   const state={...game.state,lingeringStatuses:structuredClone(game.state.lingeringStatuses||[])};
-  const before=structuredClone(state.lingeringStatuses);
+  if(state.classStateByPlayerId)state.classStateByPlayerId=structuredClone(state.classStateByPlayerId);
+  const before=structuredClone(state.lingeringStatuses),threatened=[];
   for(const {playerId} of selected){
     if(excludedPlayerIds.includes(playerId)||!candidates(state,roll.playerId).some(p=>p.playerId===playerId))continue;
-    if(require('./witness-protection').reason(state,{actorPlayerId:roll.playerId,targetPlayerId:playerId,negative:true,targetScope:'singlePlayer'}))continue;
-    if(require('./guardian-angel').preventPlayer(state,playerId,sourceId,now))continue;
+    if(require('./token-control-effects').opposingPlayerEffectReason(state,roll.playerId,playerId))continue;
+    if(require('./universal-defense').protectTrainer(state,playerId,sourceId,now,guardianChoices))continue;
+    threatened.push(playerId);
+  }
+  let protectedIds;
+  try{protectedIds=require('./effect-protection-runtime').protectReward(state,roll.sliceId,threatened,presenceChoices);}
+  catch(error){if(error.presencePending)return {pending:error.presencePending,kind:'presence'};throw error;}
+  for(const playerId of threatened.filter(id=>!protectedIds.includes(id))){
+    if(roll.perkFormat){
+      state.lingeringStatuses.push(require('./perk-move-formats').status(state,'bluntmons',roll.playerId,playerId,sourceId,now));
+      continue;
+    }
     const id='vr-'+roll.sliceId+':'+sourceId+':'+playerId;
     if(state.lingeringStatuses.some(s=>s.id===id))throw Error('This Bluntmons portion already resolved.');
     state.lingeringStatuses.push({id,type:'victory-road-format',isCurse:false,phase:'action',format:roll.sliceId,status:'active',targetPlayerId:playerId,actorPlayerId:roll.playerId,sourceEffectId:sourceId,sourceType:'victory-road',applicationScope:'singlePlayer',series:state.series,gym:Number(state.gym),durationGyms:2,persistsAcrossSeries:true,payload:{startsAfterGyms:1,partySlots:[0,1]},createdAt:now});

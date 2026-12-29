@@ -95,7 +95,7 @@ Fetched native pages on 2026-11-29; full responses retained under `artifacts/rec
 
 | Recovered/reported slice | Rule review and required integration checks |
 | --- | --- |
-| Fixed on-obtain grants: Firebreather, Electrician, Ninja, Birdkeeper, Parasol Lady | Native pages support the reported grants and weather-TM duplicate compensation. Require exact inventory identity, final acquisition only, no copied-Class grants, suppression replacement handling and undo. |
+| Fixed on-obtain grants: Firebreather, Engineer, Ninja, Birdkeeper, Parasol Lady | Native pages support the reported grants and weather-TM duplicate compensation. Require exact inventory identity, final acquisition only, no copied-Class grants, suppression replacement handling and undo. |
 | Ace Trainer Momentum Mastery / Badge Case | Native page supports $750 per Momentum, +2 acquisition Badges and +1 Gym-win Badge. Check final Momentum, real Gym winner, payout correction and Series reset ordering. |
 | Aroma Lady Berry Market / Mystic Psychic Payday / Rich Kid Daddy's Money | Native pages support $300 per rival brought Berry, $500 per brought Psychic at post-preview/pre-battle, and $2,500 Gym-start income. Bind to authoritative participation/form snapshots and exactly-once hooks. |
 | Collector Wheel / Type Collector / Team Showcase | Native page supports independent 55% chains, a once-per-Gym natural-type reroll, and +1 level per 10 party Pokémon. Verify source-opportunity identity, full normal encounters, private RNG, reload/undo, and canonical definition of party. |

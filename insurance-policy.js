@@ -10,7 +10,7 @@ function available(state,playerId){
  })()).sort((a,b)=>-require('./token-control-effects').gymDistance(a.series,a.gym,b.series,b.gym,order)||a.id.localeCompare(b.id));
 }
 // Call only after legality and other protections; previews must use discarded state.
-function prevent(state,{actorPlayerId,pokemonIds,sourceId,choices={},now}){
+function prevent(state,{actorPlayerId,pokemonIds,sourceId,choices={},optional=true,now}){
  const groups=new Map();
  for(const id of new Set(pokemonIds)){
   const p=state.pokemonRecords.find(p=>p.id===id);
@@ -23,10 +23,10 @@ function prevent(state,{actorPlayerId,pokemonIds,sourceId,choices={},now}){
   const policies=available(state,playerId),count=Math.min(ids.length,policies.length);
   if(!count)continue;
   let selected=ids;
-  if(count<ids.length){
+  if(optional||count<ids.length){
    selected=choices[playerId];
-   if(!Array.isArray(selected)||selected.length!==count||new Set(selected).size!==count||selected.some(id=>!ids.includes(id)))
-    return {pending:{playerId,pokemonIds:ids,count},protectedIds:[],policyIds:[]};
+   if(!Array.isArray(selected)||(optional?selected.length>count:selected.length!==count)||new Set(selected).size!==count||selected.some(id=>!ids.includes(id)))
+    return {pending:{playerId,pokemonIds:ids,count,...(optional?{optional:true}:{})},protectedIds:[],policyIds:[]};
   }
   selected.slice(0,count).forEach((pokemonId,i)=>assignments.push({policy:policies[i],pokemonId}));
  }

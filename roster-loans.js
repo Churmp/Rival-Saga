@@ -33,12 +33,12 @@ function settle(original,now){
    if(p.trainerId!==loan.originalLenderId){
      effects.attachTransferredMoveGrants(state,p,old[0],{makeId:()=>require('node:crypto').randomUUID()});
      require('./temporary-action-transfers').clearDraftReferences(state,p);
-     p.trainerId=loan.originalLenderId;
+     effects.setRosterHolder(p,loan.originalLenderId);
      state.effectOperations.push({id:'loan-return:'+loan.id,sourceEffectId:loan.sourceEffectId,operationType:'transferPokemonOwnership',targetObjectId:p.id,fromPlayerId:old[0].id,toPlayerId:p.trainerId});
      for(const id of [old[0].id,p.trainerId])require('./team-rule-context').syncOwnershipLists(state,id);
    }
    loan.returnResult='returned';loan.finalHolderId=p.trainerId;
-   const entry={id:'loan-return:'+loan.id,pokemonId:p.id,pokemonName:p.name,trainerId:p.trainerId,action:'Loan Shark return',series:state.series,gym:Number(state.gym),timestamp:now,sourceEffectId:loan.sourceEffectId};
+   const entry={id:'loan-return:'+loan.id,pokemonId:p.id,pokemonName:p.name,trainerId:p.trainerId,action:(loan.sourceName||'Loan Shark')+' return',series:state.series,gym:Number(state.gym),timestamp:now,sourceEffectId:loan.sourceEffectId};
    (p.log||=[]).push(entry);state.pokemonLog.push(entry);
  }
  const paths=[];
@@ -52,5 +52,13 @@ function settle(original,now){
  return {state,patch:{changes}};
 }
 function reason(s,patch){return (patch?.changes||[]).some(c=>!equal(at(s,c.path),c.after))?'Reverse later changes to loaned Pokémon or loan returns before correcting these Battle Results.':'';}
-function reverse(s,patch){for(const c of [...(patch?.changes||[])].reverse())s=put(s,c.path,c.before);return s;}
+function reverse(s,patch){
+ for(const c of [...(patch?.changes||[])].reverse()){
+   // Older compact saves stored missing rows as null. Return history is
+   // append-only and these keyed collections never contain null records.
+   const addedHistory=c.path.length===2&&['effectOperations','pokemonLog'].includes(c.path[0])&&c.before===null;
+   s=put(s,c.path,addedHistory?undefined:c.before);
+ }
+ return s;
+}
 module.exports={active,settle,reason,reverse};

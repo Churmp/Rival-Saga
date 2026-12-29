@@ -134,6 +134,29 @@ test("[SCL-002] own and rival Active Roster Pokemon are legal while non-Active r
   assert.equal(inventoryCount(nonActiveController.getState(), "steevee", "Toxic Curse"), before);
 });
 
+test("M8.1 a newly resolved Iron Ball Curse stays active for the additional Gym", () => {
+  const state = controlStateFixture("lingering-curses");
+  state.modifierInstances=[{id:'lingering',gymKey:'Kanto:G1',modifierId:'lingering-curses',status:'active'}];
+  redBuild(state);
+  const controller=controllerFor(state);
+  declareAndResolve(controller,{tokenId:'iron-ball-curse',tokenInventoryId:'steevee-iron-1',actorPlayerId:'steevee',targetPokemonId:'red-garchomp'});
+  const status=activeCurse(controller.getState(),'curse-iron-ball');
+  assert.equal(status.durationGyms,3);assert.equal(status.expiresAtGym,4);
+  assert.deepEqual(controller.expireAtPhase({series:'Kanto',gym:3,phase:'action'}),[]);
+  assert.equal(controller.expireAtPhase({series:'Kanto',gym:4,phase:'action'})[0].id,status.id);
+});
+
+test("M8.1 Roster Amnesty blocks a Restrict declaration without spending its Token", () => {
+  const state = controlStateFixture("roster-amnesty");
+  state.modifierInstances=[{id:'amnesty',gymKey:'Kanto:G1',modifierId:'roster-amnesty',status:'active'}];
+  const controller=controllerFor(state);
+  const before=inventoryCount(controller.getState(),'steevee','Restrict');
+  const result=controller.declare({tokenId:'restrict-token',tokenInventoryId:'steevee-restrict-1',
+    actorPlayerId:'steevee',speciesName:'Garchomp'});
+  assert.equal(result.ok,false);assert.match(result.reason,/Roster Amnesty/);
+  assert.equal(inventoryCount(controller.getState(),'steevee','Restrict'),before);
+});
+
 test("[SCL-003] forced-item Curses affect every matching Active Roster record and preserve configured items", () => {
   [
     ["toxic-curse", "steevee-toxic-1", "curse-toxic-orb", "Toxic Orb"],

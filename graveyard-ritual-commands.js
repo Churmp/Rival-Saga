@@ -17,6 +17,7 @@ function execute(game,userId,command,now) {
   const session=(state.actionServiceSessions || []).find(s=>s.id===command.sessionId && s.playerId===command.playerId && s.locationId==='graveyard'
     && s.series===state.series && Number(s.gym)===Number(state.gym) && s.status==='active');
   const visits=state.actionPhaseState?.selections?.[`${state.series}-G${Number(state.gym)}`]?.playerVisits?.[command.playerId] || [];
+  if(session?.luckyRite?.stage==='comparing')return fail('Finish Lucky Break first.');
   const rite=session?.rites?.find(r=>r.id===command.riteId);
   const legacy=(state.interactionEvents || []).find(event=>event.id===session?.pendingEffectId && event.sourceType==='graveyard'
     && event.payload?.riteId===rite?.id && event.payload?.choice?.family==='curse-ritual' && !event.payload.graveyardApplied);

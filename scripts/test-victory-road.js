@@ -87,6 +87,28 @@ test("only explicit legal ineligibility renormalizes; missing integrations canno
   assert.equal(catalog.gates[0].slices.length, 11, "the immutable baseline is unchanged");
 });
 
+test("a fully classified live start keeps the Gate odds and persists a retryable draw", t => {
+  const ledger = require("../victory-road-ledger");
+  const eligibility = require("../victory-road-eligibility");
+  const checked = [];
+  t.mock.method(eligibility, "pool", (game, roll) => {
+    checked.push(roll.gateId);
+    return runtime.legalSlicePool(roll.gateId, roll.placement, () => true);
+  });
+  const game = { version: 1, state: fixture() };
+  const command = { playerId: "player-1", requestId: "live-base", expectedVersion: 1 };
+  const samples = [0.72, 0.1]; // Identity's original first-place interval and an independent Shiny.
+  const options = { requireLivePool: true, random: () => samples.shift(), now: "2026-12-01T12:00:00Z" };
+  const result = ledger.start(game, command, options);
+  assert.equal(result.ok, true, result.reason);
+  assert.deepEqual(checked, runtime.gatePool(1).filter(gate => gate.id !== "token").map(gate => gate.id));
+  assert.equal(result.roll.gateId, "identity");
+  assert.equal(result.roll.shiny, true);
+  const replay = ledger.start({ ...game, version: 2, victoryRoad: result.ledger }, command, options);
+  assert.equal(replay.duplicate, true);
+  assert.deepEqual(replay.roll, result.roll);
+});
+
 test("all five trainers qualify including Gym 9, but cannot roll before the post-payout window", () => {
   for (const gym of [1,9]) {
     const state = fixture(gym);

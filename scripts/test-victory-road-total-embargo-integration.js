@@ -59,3 +59,53 @@ test('resolution retry and unauthorized claim do not duplicate or mutate a rewar
  assert.equal(require('../referee-resolution-command').apply(done,{activityId:e.id,promptId:'event:'+e.id,playerId:'a',expectedVersion:pending.version,requestId:'resolve-'+e.id}).duplicate,true);
  const before=structuredClone(pending);assert.equal(require('../victory-road-rewards').execute(pending,'bob',{command:'claim',playerId:'a',rollId:pending.victoryRoad.rolls[0].id,choices:[{playerId:'b'}],expectedVersion:pending.version,requestId:'forged'},'now').ok,false);assert.deepEqual(pending,before);
 });
+for(const immune of [false,true])test('Total Embargo Insurance Fraud at Gym entry with Immunity '+immune,()=>{
+ const pending=production();
+ Object.assign(pending.state.players.find(p=>p.id==='b'),{perks:['Insurance Fraud'],balance:2000});
+ const before=resolve(immune?respond(pending,'Immunity'):pending);
+ assert.equal(before.state.players.find(p=>p.id==='b').balance,2000);
+ before.state.phaseState['Kanto:G2'].currentPhase='shop';
+ const after=structuredClone(before);
+ after.state.gym=3;
+ after.state.phaseState['Kanto:G3']={currentPhase:'start',flowState:'preGym'};
+ const insurance=require('../insurance-fraud'),patch={};
+ insurance.activateScheduledEffects(before.state,after.state,patch,'entry');
+ insurance.activateScheduledEffects(before.state,after.state,patch,'retry');
+ assert.equal(after.state.players.find(p=>p.id==='b').balance,immune?2000:5000);
+ assert.equal(patch.cash?.length||0,immune?0:1);
+ if(immune)return;
+ const boundary=require('../referee-boundary-undo'),saved=JSON.parse(JSON.stringify(after));
+ const decision=boundary.capture(before,saved,{id:'advance',type:'phase-advance'},patch);
+ assert.ok(decision);
+ assert.equal(boundary.reason(saved,decision),'');
+ boundary.reverse(saved,decision,'undo');
+ assert.equal(saved.state.players.find(p=>p.id==='b').balance,2000);
+ assert.ok(!saved.state.moneyLedger?.some(row=>row.sourceType==='insurance-fraud'));
+});
+
+for(const protect of [false,true])test('Delayed Total Embargo Presence uses return Gym and source undo '+protect,()=>{
+ let g=resolve(respond(production(),'Teleport'));g.state.gym=3;g.state.phaseState['Kanto:G3']={currentPhase:'battle-results',flowState:'victoryRoad'};require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'return');
+ Object.assign(g.state.players.find(p=>p.id==='b'),{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});g.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G3'}};
+ const staged=resolve(g,'return'),e=staged.state.interactionEvents.find(e=>e.status==='open');assert.equal(e.payload.responsesAllowed,false);const r=require('../class-presence-choice').execute(JSON.parse(JSON.stringify(staged)),'bob',{playerId:'b',activityId:e.id,protect,requestId:'presence-return',expectedVersion:staged.version});assert.equal(r.ok,true,r.error);assert.equal(r.game.state.classStateByPlayerId.b.presence,protect?1:2);assert.equal(r.game.state.lingeringStatuses.some(s=>s.payload?.totalEmbargo),!protect);const u=require('../referee-resolution-undo'),d=r.game.undoFoundation.decisions.at(-1);assert.equal(u.reason(r.game,d),'');u.reverse(r.game,d);assert.deepEqual(r.game.state.lingeringStatuses,staged.state.lingeringStatuses);assert.equal(r.game.state.classStateByPlayerId.b.presence,2);
+});
+
+test('Rookie redirects the next Gym embargo and host undo restores the replacement Trainer',()=>{
+  const ready=require('./rookie-trainer-reward-fixture')(production()),result=resolve(ready);
+  const statuses=result.state.lingeringStatuses.filter(s=>s.payload?.totalEmbargo);
+  assert.deepEqual(statuses.map(s=>s.targetPlayerId),['c']);
+  assert.equal(require('../token-control-effects').statusIsActive(statuses[0],{series:'Kanto',gym:3,seriesOrder:['Kanto']}),true);
+  const undo=require('../referee-resolution-undo'),decision=result.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(result,decision),'');undo.reverse(result,decision);
+  assert.deepEqual(result.state.lingeringStatuses,ready.state.lingeringStatuses);
+});
+
+test('Youngster Total Embargo skips the sole leader before consuming Guardian Angel',()=>{
+  const game=production(),state=game.state;
+  Object.assign(state.players[0],{trainerClass:'Youngster',trainerClassInstanceId:'young'});
+  state.classStateByPlayerId={a:{className:'Youngster',instanceId:'young'}};
+  for(const player of state.players)player.seriesPerformance=[{label:state.series,sagaPoints:player.id==='b'?8:1}];
+  state.lingeringStatuses.push({id:'angel',type:'victory-road-guardian-angel',status:'active',targetPlayerId:'b',series:'Kanto',gym:1,payload:{uses:{}}});
+  const result=resolve(game);
+  assert.deepEqual(result.state.lingeringStatuses,state.lingeringStatuses);
+  assert.equal(result.victoryRoad.rolls[0].rewardStatus,'completed');
+});

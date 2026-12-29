@@ -25,6 +25,6 @@ function prepare(game,rollId,options={}){
     cancelDelayedIds:(state.delayedEffects||[]).filter(d=>[rollId,...family.map(r=>r.id)].includes(d.rewardRollId)&&['pending','awaitingReturnResolution'].includes(d.status)).map(d=>d.id),
     // Preserve all original placement weights. Eligibility must be evaluated by
     // the future draw transaction; this is not a pool of implemented slices.
-    weightedCandidates:runtime.slicePool('format',roll.placement).map(({id,weight})=>({id,weight}))};
+    weightedCandidates:runtime.slicePool('format',roll.wheelPlacement ?? roll.placement).map(({id,weight})=>({id,weight}))};
 }
 module.exports={prepare};

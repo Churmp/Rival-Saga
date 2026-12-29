@@ -4,7 +4,7 @@
 const {randomInt}=require('node:crypto');
 const {syncOwnershipLists}=require('./team-rule-context.js');
 function pool(pokemon){
-  if(!pokemon||['Released','Removed'].includes(pokemon.status)||['Released','Removed'].includes(pokemon.rosterType)||pokemon.rental)return 'unavailable';
+  if(!pokemon||['Released','Removed'].includes(pokemon.status)||['Released','Removed'].includes(pokemon.rosterType)||pokemon.rental||pokemon.paintedCopy)return 'unavailable';
   if(pokemon.rosterType==='Legacy')return pokemon.legacyPool==='battle-box'?'battle-box':'inactive';
   return 'current';
 }
@@ -31,18 +31,33 @@ function transfer(state,playerId,incomingId,outgoingId){
   syncOwnershipLists(next,playerId);
   return next;
 }
-function randomOffer(state,playerId,draw=randomInt){
-  const candidates=records(state,playerId,'battle-box').filter(p=>{
+function eligibleBattleBox(state,playerId){
+  return records(state,playerId,'battle-box').filter(p=>{
     try{selected(state,playerId,p.id,'battle-box');return true;}catch{return false;}
   });
+}
+function randomOffer(state,playerId,draw=randomInt,previous=[]){
+  const candidates=eligibleBattleBox(state,playerId);
   if(!candidates.length)throw Error('Random Retrieval requires an eligible Battle Box Pokémon.');
-  const count=Math.min(3,candidates.length);
-  const ids=[];
-  for(let i=0;i<count;i++){
+  const limit=require('./perk-runtime').legacyOfferLimit(state,playerId);
+  return drawOffer(candidates,limit,draw,previous);
+}
+function drawOffer(pool,limit,draw=randomInt,previous=[]){
+  const candidates=[...pool];
+  // Keep a saved short draw. A full ordinary draw can gain two extra choices with Old Friends.
+  const extend=previous.length===0 || (previous.length===3 && limit===5);
+  const count=Math.min(limit,extend ? candidates.length : previous.length);
+  const ids=previous.slice(0,limit);
+  for(const id of ids){
+    const index=candidates.findIndex(p=>p.id===id);
+    if(index<0)throw Error('Restore the saved offer Pokémon before replaying this retrieval.');
+    candidates.splice(index,1);
+  }
+  while(ids.length<count){
     const index=draw(candidates.length);
     if(!Number.isInteger(index)||index<0||index>=candidates.length)throw Error('Invalid random selection.');
     ids.push(candidates.splice(index,1)[0].id);
   }
   return ids;
 }
-module.exports={pool,records,retrieve,transfer,randomOffer};
+module.exports={pool,records,eligibleBattleBox,retrieve,transfer,randomOffer,drawOffer};

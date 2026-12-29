@@ -53,6 +53,29 @@ test('Teleport applies only on return without opening responses',()=>{
  require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'return');assert.equal(g.state.interactionEvents.find(e=>e.status==='open').payload.responsesAllowed,false);assert.ok(resolve(g,'return').state.perkSystem);
 });
 
+test('Rookie Perk Rebrand redirects the Trainer and only the attacker chooses a replacement Perk',t=>{
+ t.mock.method(require('node:crypto'),'randomInt',()=>0);
+ const game=production();
+ game.state.players[0].perks=['Quest Log'];
+ game.state.players.push({id:'c',name:'Charlie',inventory:[],perks:['Quest Log']},{id:'d',name:'Dana',inventory:[],perks:[]});
+ const redirected=require('./rookie-reward-fixture')(game,'','c',['a','b','d']);
+ const pending=resolve(redirected),event=pending.state.interactionEvents[0];
+ assert.equal(event.payload.perkRedirectPending.targetPlayerId,'c');
+ const api=require('../victory-road-perk-choice'),command={command:'choose-redirect-perk',playerId:'a',
+   rollId:event.payload.rewardRollId,activityId:event.id,perkKey:event.payload.perkRedirectPending.perks[0].key,
+   requestId:'select',expectedVersion:pending.version};
+ assert.equal(api.execute(pending,'bob',command,'now').status,403);
+ assert.equal(api.execute(pending,'alice',{...command,perkKey:event.payload.rewardCommitment.choices[0].perkKey},'now').ok,false);
+ const result=api.execute(JSON.parse(JSON.stringify(pending)),'alice',command,'now');
+ assert.ok(result.ok,result.reason);
+ assert.ok(api.execute(result.game,'alice',command,'now').duplicate);
+ assert.deepEqual(result.game.state.players[1].perks,['Clearance Hunter']);
+ assert.equal(result.game.state.perkSystem.assignments.filter(a=>a.playerId==='c'&&a.status==='active').length,1);
+ const undo=require('../referee-resolution-undo'),decision=result.game.undoFoundation.decisions.at(-1);
+ assert.equal(undo.reason(result.game,decision),'');undo.reverse(result.game,decision);
+ assert.deepEqual(result.game.state.players,pending.state.players);
+});
+
 test('Smokescreen waits for attacker Perk choice without reopening responses; authorization, reload, retry and undo',t=>{
  t.mock.method(require('node:crypto'),'randomInt',()=>0);const pending=production();pending.state.players[0].perks=['Quest Log'];
  const redirected=respond(pending,'Smokescreen'),g=resolve(redirected),event=g.state.interactionEvents[0];assert.ok(event.payload.perkRedirectPending);assert.equal(g.state.perkSystem,undefined);const forged=structuredClone(g.state);forged.interactionEvents[0].payload.perkRedirectChoice={playerId:'a',perkKey:'forged'};assert.notEqual(require('../referee-save-guard').snapshotConflict(g,forged),'');
@@ -64,14 +87,38 @@ test('Smokescreen waits for attacker Perk choice without reopening responses; au
 });
 test('Guardian protects an opposing Trainer and resolution retries cannot repeat the draw',()=>{
  const pending=production();pending.state.lingeringStatuses.push({id:'angel',type:'victory-road-guardian-angel',status:'active',targetPlayerId:'b',series:'Kanto',gym:1,payload:{uses:{}}});
- const g=resolve(pending),event=pending.state.interactionEvents[0];assert.deepEqual(g.state.players[1].perks,['Clearance Hunter']);assert.equal(g.victoryRoadLoadoutResults&&Object.keys(g.victoryRoadLoadoutResults).length,0);
- assert.equal(require('../referee-resolution-command').apply(g,{activityId:event.id,promptId:'event:'+event.id,playerId:'a',expectedVersion:pending.version,requestId:'resolve-'+event.id}).duplicate,true);
+ const g=require('./choose-defensive-resource')(resolve(pending)),event=pending.state.interactionEvents[0];assert.deepEqual(g.state.players[1].perks,['Clearance Hunter']);assert.equal(g.victoryRoadLoadoutResults&&Object.keys(g.victoryRoadLoadoutResults).length,0);
+ assert.equal(require('../guardian-choice').execute(g,require('../room-authority').trainerOwnerId(g,'b'),{activityId:event.id,playerId:'b',pokemonIds:['b'],expectedVersion:pending.version,requestId:'use-'+event.id}).duplicate,true);
 });
 
-test('Identity availability stays bounded to implemented rewards',()=>{const E=require('../victory-road-eligibility');const g=fixture(),eligible=E.forRoll(g,{...roll});assert.equal(eligible('perk-rebrand'),true);assert.equal(eligible('classy'),undefined);assert.equal(reward.supported({...roll,gateId:'training'}),false);});
+test('Identity availability stays bounded to implemented rewards',()=>{const E=require('../victory-road-eligibility');const g=fixture(),eligible=E.forRoll(g,{...roll});assert.equal(eligible('perk-rebrand'),true);assert.equal(eligible('classy'),true);assert.equal(reward.supported({...roll,sliceId:'classy'}),false);assert.equal(reward.supported({...roll,gateId:'training'}),false);});
 
 test('only the chosen Perk changes and a removed delayed Perk cannot consume Guardian',()=>{
  const pending=production();pending.state.players[1].perks.push('Quest Log');const result=resolve(pending);assert.ok(result.state.players[1].perks.includes('Quest Log'));assert.equal(result.state.perkSystem.assignments.filter(a=>a.status==='active').length,1);
  let delayed=resolve(respond(production(),'Teleport'));delayed.state.players[1].perks=[];delayed.state.gym=3;delayed.state.phaseState['Kanto:G3']={currentPhase:'battle-results',flowState:'victoryRoad'};delayed.state.lingeringStatuses.push({id:'new-angel',type:'victory-road-guardian-angel',status:'active',targetPlayerId:'b',series:'Kanto',gym:2,payload:{uses:{}}});
  require('../victory-road-hostile-response').settleDelayed(delayed,delayed.state.delayedEffects[0],{log:[]},'return');const done=resolve(delayed,'missing');assert.deepEqual(done.state.lingeringStatuses.find(s=>s.id==='new-angel').payload.uses,{});assert.equal(done.state.perkSystem,undefined);
+});
+for(const protectedOwner of [false,true])test('Insurance Fraud settles a forced Perk replacement with Immunity '+protectedOwner,()=>{
+  const game=production(),owner=game.state.players.find(p=>p.id==='b');
+  owner.perks.push('Insurance Fraud');
+  owner.balance=2000;
+  const ready=protectedOwner?respond(game,'Immunity'):game;
+  const resolved=resolve(ready);
+
+  const saved=JSON.parse(JSON.stringify(resolved));
+  assert.equal(saved.state.players.find(p=>p.id==='b').balance,protectedOwner?2000:5000);
+  const undo=require('../referee-resolution-undo'),decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');
+  undo.reverse(saved,decision);
+  const restored=saved.state.players.find(p=>p.id==='b');
+  assert.equal(restored.balance,2000);
+  assert.deepEqual(restored.perks,owner.perks);
+});
+
+for(const delayed of [false,true])for(const protect of [false,true])test('Presence protects before Perk replacement draws with reload retry undo '+delayed+' '+protect,()=>{
+ let g=production();if(delayed){g=resolve(respond(g,'Teleport'));g.state.gym=3;g.state.phaseState['Kanto:G3']={currentPhase:'battle-results',flowState:'victoryRoad'};require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'return');}
+ Object.assign(g.state.players.find(p=>p.id==='b'),{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});g.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G'+g.state.gym}};
+ const before=structuredClone(g),staged=resolve(g,'presence-stage'),e=staged.state.interactionEvents.find(e=>e.status==='open');assert.deepEqual(g,before);assert.deepEqual(staged.state.players,g.state.players);assert.deepEqual(staged.victoryRoadLoadoutResults,g.victoryRoadLoadoutResults);assert.equal(staged.state.classStateByPlayerId.b.presence,2);
+ const api=require('../class-presence-choice'),body={playerId:'b',activityId:e.id,protect,requestId:'presence',expectedVersion:staged.version};assert.equal(api.execute(staged,'host',body).status,403);const r=api.execute(JSON.parse(JSON.stringify(staged)),'bob',body);assert.equal(r.ok,true,r.error);assert.equal(api.execute(r.game,'bob',body).duplicate,true);assert.equal(r.game.state.classStateByPlayerId.b.presence,protect?1:2);assert.equal(Object.keys(r.game.victoryRoadLoadoutResults||{}).length,protect?0:1);if(protect)assert.deepEqual(r.game.state.players,staged.state.players);
+ const saved=JSON.parse(JSON.stringify(r.game)),u=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(u.reason(saved,d),'');u.reverse(saved,d);assert.deepEqual(saved.state.players,staged.state.players);assert.equal(saved.state.classStateByPlayerId.b.presence,2);const replay=resolve(saved,'presence-replay');assert.deepEqual(replay.state.players,r.game.state.players);assert.deepEqual(replay.victoryRoadLoadoutResults,r.game.victoryRoadLoadoutResults);
 });

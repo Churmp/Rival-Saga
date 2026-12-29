@@ -17,14 +17,25 @@ function choice(game,offer) {
   if(offer.move || offer.stab || offer.donorMove)moveNames.push((offer.donorMove?donor.moves:offer.stab?a.stab:a.moves).find(m=>!moveNames.includes(m)));
   return {command:'resolve',playerId:'a',grantId:'grant',sessionId:session.id,offerId:offer.id,donorId:offer.donor?donor.id:'',moveNames,abilityName:offer.donorAbility?donor.abilities[0]:offer.ability?a.abilities[0]:'',requestId:'resolve',expectedVersion:game.version};
 }
+test('Dragon’s Den completes a donor Deal before Vulture can acquire its donor',()=>{
+  const g=fixture(),checks=require('./release-reward-test-helpers');checks.addClaimant(g);
+  const index=deals.findIndex(offer=>offer.donor),started=start(g,index);assert.ok(started.ok,started.error);
+  const input=choice(started.game,deals[index]),result=commands.execute(started.game,'actor',input,now,{random:()=>.9});
+  assert.ok(result.ok,result.error);assert.ok(commands.execute(result.game,'actor',input,now).duplicate);
+  assert.equal(result.game.state.actionServiceSessions[0].status,'completed');
+  checks.checkClaim(result.game,input.donorId,'claim',game=>checks.correctDecision(game,result.game.undoFoundation.decisions.at(-1).id));
+});
 for(const [index,offer] of deals.entries())test('Dragon Deal command: '+offer.name,()=>{
-  const began=start(fixture(),index);assert.equal(began.ok,true,began.error);
+  const g=fixture(),tax=require('../perk-tax-collector');g.state.players.push({id:'b',balance:0,perks:['Tax Collector']});
+  tax.open(g.state);tax.current(g.state).marks.push({id:'mark',playerId:'b',targetId:'a',status:'active'});
+  const began=start(g,index);assert.equal(began.ok,true,began.error);
   const game=began.game,session=game.state.actionServiceSessions[0];
   assert.ok(session.offers.includes(offer.id));assert.equal(session.pokemonId,'p');
   assert.match(require('../action-operation-readiness.js').completionBlockReason(game.state,timing.actionDecisionContext(game.state).operation),/pending/);
   const c=choice(game,offer),result=commands.execute(game,'actor',c,now,{random:()=>.9});assert.equal(result.ok,true,result.error);
   const s=result.game.state,p=s.pokemonRecords[0];
-  assert.equal(s.players[0].balance,10000-offer.cost);assert.equal(timing.actionUsed(timing.actionGymState(s),'a',s),1);
+  assert.equal(s.players[0].balance,10000-offer.cost-(offer.delayed?0:750));assert.equal(timing.actionUsed(timing.actionGymState(s),'a',s),1);
+  assert.deepEqual(tax.current(s).charges.map(c=>c.effectName),offer.delayed?[]:[offer.name]);
   assert.equal(s.actionServiceSessions[0].status,'completed');assert.equal(s.temporaryActionGrants[0].completedVisits.length,1);
   if(offer.delayed){assert.equal(p.effectBuffs.length,0);assert.equal(s.temporaryDelayedRewards[0].dueGym,5);}
   else {if(offer.levels)assert.equal(p.effectBuffs.find(b=>b.type==='levelBonus').amount,offer.levels);if(offer.badge)assert.equal(s.players[0].badgePoints,offer.badge);}
@@ -37,6 +48,7 @@ for(const [index,offer] of deals.entries())test('Dragon Deal command: '+offer.na
   const restored=JSON.parse(JSON.stringify(result.game)),d=restored.undoFoundation.decisions.at(-1);
   const u=undo.execute(restored,'host',{command:'undo',decisionId:d.id,requestId:'undo',expectedVersion:restored.version},now);assert.equal(u.ok,true,u.error);
   assert.equal(u.game.state.actionServiceSessions[0].status,'active');assert.equal(u.game.state.players[0].balance,10000);
+  assert.deepEqual(tax.current(u.game.state).charges,[]);assert.equal(u.game.state.players[1].balance,0);
   assert.equal(u.game.state.pokemonRecords[1].status,'Active');
   assert.equal(commands.execute(result.game,'actor',c,now).duplicate,true);
 });
@@ -59,6 +71,12 @@ test('Trial rewards arrive after early removal, survive reload, and reject forge
   const incoming=structuredClone(s);incoming.gym=5;delayed.applyDue(incoming);assert.equal(commands.snapshotConflict(game,incoming),'');
   assert.equal(incoming.players[0].badgePoints,1);assert.equal(incoming.pokemonRecords[0].effectBuffs.find(b=>b.type==='levelBonus').amount,10);
   const reload=JSON.parse(JSON.stringify(incoming));delayed.applyDue(reload);assert.equal(reload.players[0].badgePoints,1);
+  const coin=require('../trainer-coin-progress');
+  assert.equal(coin.readCustomizationProgress(game,'a').career.customizedPokemon,0);
+  const arrived={...game,state:reload};
+  const pending=new Set(s.temporaryDelayedRewards.map(reward=>reward.id));
+  coin.captureDelayedCustomizations(arrived,pending,now);
+  assert.equal(coin.readCustomizationProgress(arrived,reload.players[0].id).career.customizedPokemon,1);
   incoming.temporaryDelayedRewards[0].badges=99;assert.match(commands.snapshotConflict(game,incoming),/schedule/);
 });
 test('Trial follows shuffled Series history without blocking transition or losing its delayed reward',()=>{

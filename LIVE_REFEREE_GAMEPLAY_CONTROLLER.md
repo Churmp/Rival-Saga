@@ -48,13 +48,13 @@ Live Referee distinguishes a `phaseBoundaryProcedure` from a `controlWindow`.
 
 A phase-boundary procedure is scheduled Start- or End-of-phase work. The Referee automatically detects it, names the effect or trigger, identifies the player who must act, presents only legal decisions (including Skip for optional effects), and explains that ordinary Control Timing will reopen after the procedure completes. It then continues the game without asking the host to enter or pass a synthetic phase.
 
-A Control window exists only when no phase-boundary procedure, pending effect, response chain, Action/location operation, or other game operation is resolving and the current rules do not explicitly close Control Timing. Known open contexts include Gym Start Preparation Control, open Action Phase moments, Team Building, Shop Phase, and post-Battle Control after End-of-Battle procedures complete.
+A Control window exists only when no phase-boundary procedure, pending effect, response chain, Action/location operation, or other game operation is resolving and the current rules do not explicitly close Control Timing. Freely declared Roots are available during Actions, pre-lock Team Building and Shopping after Victory Road. Gym Start Preparation and post-Battle Control require timing granted by the source.
 
 ### Gym Start Preparation
 
 After expirations and mandatory/optional Start-of-Gym effects resolve, Live Referee opens `gymStartPreparationControl` using previous-Gym placement order. Gym 1 uses the established initial player order.
 
-1. First place may declare one legal Control effect or pass.
+1. First place may declare an effect with written pre-Gym timing or pass.
 2. A declaration resolves its complete pending event and response chain.
 3. Priority resumes with the next player and cycles after the final player.
 4. Any declaration resets the consecutive-pass chain.
@@ -297,6 +297,8 @@ Before opening Trade, preserve:
 - Current screen return path.
 
 Completing or canceling Trade returns to the exact same situation and priority. Trade does not add a pass, add a response, advance priority, or resolve an effect.
+
+Apply the [exact-target trade rule](RULEBOOK.md#pending-effects-and-voluntary-trades) to both sides. Recheck existing offers at acceptance. A spent or transferred resource stays visible in the original terms with an unavailable label. Keep decline and any legal counter offer accessible.
 
 Supported ownership transfer may include money, Pokemon, Items, TMs, Tokens, and recorded promises according to the Trade system's own validation.
 

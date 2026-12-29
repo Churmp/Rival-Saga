@@ -222,14 +222,15 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
 
 .v2-action-phase-screen .v2-action-destination-stage{
   color:var(--ink);
-  clip-path:polygon(0 0, 98.8% 0, 100% 3.5%, 100% 100%, 1.1% 100%, 0 96.5%);
+  border-radius:24px;
   min-height:0;
 }
 
 .v2-action-phase-screen .stage-edge{
   position:absolute;
   inset:0;
-  border-left:10px solid var(--v2-action-destination-edge,rgba(131,47,54,.8));
+  border-left:5px solid var(--v2-action-destination-edge,rgba(131,47,54,.8));
+  border-radius:inherit;
   pointer-events:none;
   z-index:3;
 }
@@ -254,11 +255,9 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
 
 .v2-action-phase-screen .v2-action-destination-stage h1{
   margin:0;
-  font-size:clamp(62px,5.1vw,92px);
-  line-height:.86;
-  letter-spacing:-.035em;
-  text-transform:uppercase;
-  font-weight:900;
+  font: bold clamp(37px,5vw,74px)/.98 Georgia,serif;
+  letter-spacing:-.025em;
+  overflow-wrap:anywhere;
 }
 
 .v2-action-phase-screen .v2-action-destination-stage p{
@@ -273,16 +272,18 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
 .v2-action-phase-screen .cta-row{
   display:flex;
   align-items:center;
+  flex-wrap:wrap;
   gap:14px;
 }
 
 .v2-action-phase-screen .cta{
   border:0;
-  background:#94aa9e;
-  color:#07130d;
+  background:#e6efdb;
+  color:#26382b;
   padding:14px 22px;
   font-weight:900;
-  clip-path:polygon(4% 0,100% 0,96% 100%,0 100%);
+  border-radius:999px;
+  clip-path:none;
 }
 
 .v2-action-phase-screen .preview{
@@ -348,6 +349,19 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
 
   .v2-action-phase-screen .hero-copy{
     width:42vw;
+  }
+}
+
+@media (max-width:650px){
+  .v2-action-phase-screen .hero-copy{
+    left:clamp(14px,5vw,28px);
+    width:calc(100% - clamp(28px,10vw,56px));
+  }
+  .v2-action-phase-screen .v2-action-destination-stage h1{
+    font-size:clamp(30px,8.8vw,52px);
+  }
+  .v2-action-phase-screen .v2-action-destination-stage{
+    border-radius:16px;
   }
 }
 .action-visit-feature {

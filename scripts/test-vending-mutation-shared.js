@@ -58,15 +58,21 @@ test('Co-Signed validates two exact owned recipients before awarding anything',(
   assert.equal(f.game.state.temporaryVendingFollowups[0].playerId,'b');assert.equal(f.game.state.pokemonRecords[2].effectBuffs,undefined);
 });
 test('Co-Signed rival claim is authorized, idempotent, persistent and host-undoable without spending an Action',()=>{
-  const f=awarded(),c=claim(f);assert.equal(commands.execute(f.game,'alice',c,now).status,403);
+  const f=awarded(),c=claim(f),tax=require('../perk-tax-collector');
+  f.game.state.players[0].perks=['Tax Collector'];f.game.state.players.forEach(p=>p.balance=1000);
+  tax.open(f.game.state);tax.current(f.game.state).marks.push({id:'mark',playerId:'a',targetId:'b',status:'active'});
+  assert.equal(commands.execute(f.game,'alice',c,now).status,403);
   const result=commands.execute(f.game,'bob',c,now);assert.equal(result.ok,true,result.error);
   assert.equal(result.game.state.pokemonRecords[2].effectBuffs[0].type,'badgeReduction');assert.equal(result.game.state.actionPhaseState,undefined);
   assert.equal(commands.execute(result.game,'bob',c,now).duplicate,true);
   assert.equal(commands.execute(result.game,'bob',{...c,requestId:'again',expectedVersion:result.game.version},now).ok,false);
   const reloaded=JSON.parse(JSON.stringify(result.game)),decision=reloaded.undoFoundation.decisions.at(-1);
+  assert.deepEqual(tax.current(reloaded.state).charges.map(c=>c.effectName),['Co-Signed Certification']);
+  assert.equal(reloaded.state.players.find(p=>p.id==='b').balance,250);
   const reversed=undo.execute(reloaded,'host',{command:'undo',decisionId:decision.id,requestId:'undo',expectedVersion:reloaded.version},now);
   assert.equal(reversed.ok,true,reversed.error);assert.equal(reversed.game.state.pokemonRecords[2].effectBuffs,undefined);
   assert.equal(reversed.game.state.temporaryVendingFollowups[0].status,'pending');
+  assert.deepEqual(tax.current(reversed.game.state).charges,[]);assert.equal(reversed.game.state.players[0].balance,1000);
   const forged=structuredClone(result.game.state);forged.temporaryVendingFollowups=[];assert.ok(commands.snapshotConflict(result.game,forged));
 });
 test('Co-Signed supports declining and rejects stale, locked, wrong-phase or unrelated claims atomically',()=>{

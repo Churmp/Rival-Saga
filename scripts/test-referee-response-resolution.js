@@ -10,6 +10,25 @@ const { fixture, passAll } = require("./referee-response-fixture.js");
 const input = (game, id = "counter", playerId = "b") => ({ requestId: `resolve-${id}`, activityId: "root",
   promptId: `response:${id}`, playerId, expectedVersion: game.version });
 
+test('Legacy Center Immunity uses the exact copy only while valid and rejects conflicting IDs',()=>{
+  const game=require('./referee-response-fixture').undeclaredFixture();
+  const token={id:'emergency',name:'Emergency Immunity Token',type:'TOKEN',tokenType:'immunity',
+    temporary:true,expiresAtSeries:game.state.series,expiresAtGym:game.state.gym};
+  game.state.players.find(p=>p.id==='b').inventory.push(token);
+  const respond=()=>require('../referee-response-command').apply(game,{requestId:'center',playerId:'b',
+    inventoryRecordId:token.id,promptId:'event:root',activityId:'root',expectedVersion:game.version});
+  token.canonicalId='counterspell';
+  assert.equal(respond().ok,false);
+  delete token.canonicalId;
+  token.expiresAtSeries='Johto';
+  assert.match(respond().error,/expired/);
+  token.expiresAtSeries=game.state.series;
+  const result=respond();
+  assert.ok(result.ok,result.error);
+  assert.equal(result.response.tokenName,'Immunity');
+  assert.equal(result.response.tokenId,token.id);
+});
+
 function compatibilityFixture(rootId = 'rare-candy') {
   const game = require('./referee-response-fixture.js').undeclaredFixture();
   const name = require('../token-notion-catalog.js').entries.find(e => e.id === rootId).name;
@@ -81,7 +100,12 @@ for (const id of ['immunity', 'brick-break', 'counterspell', 'teleport', 'smokes
   });
 }
 for (const interrupted of [false, true]) test(`B1.2 nested Snatch ${interrupted ? 'negated by Immunity restores previous recipient' : 'steals back to original actor'} without duplicate benefit`, () => {
-  let game = compatibilityDeclare(compatibilityFixture(), 'b', 'snatch', 'abra');
+  let game = compatibilityFixture();
+  const tax=require('../perk-tax-collector');
+  game.state.players.find(p=>p.id==='c').perks=['Tax Collector'];
+  game.state.players.forEach(p=>p.balance=1000);tax.open(game.state);
+  tax.current(game.state).marks.push({id:'candy-mark',playerId:'c',targetId:'a',status:'active'});
+  game = compatibilityDeclare(game, 'b', 'snatch', 'abra');
   game = compatibilityDeclare(game, 'a', 'snatch', 'own');
   if (interrupted) { game = compatibilityDeclare(game, 'c', 'immunity');game = compatibilityResolve(game); }
   game = compatibilityResolve(game);
@@ -91,10 +115,38 @@ for (const interrupted of [false, true]) test(`B1.2 nested Snatch ${interrupted 
   assert.equal(game.state.pokemonRecords.find(p => p.id === target).effectBuffs[0].sourcePlayerId, 'a');
   assert.equal(game.state.pokemonRecords.filter(p => p.effectBuffs?.length).length, 1);
   assert.equal(game.state.tokenConsumptions.length, interrupted ? 4 : 3);
+  assert.equal(tax.current(game.state).charges.length,interrupted?0:1);
+  assert.equal(game.state.players.find(p=>p.id==='a').balance,interrupted?1000:250);
   const decision = game.undoFoundation.decisions.at(-1);assert.equal(undo.reason(game, decision), '');undo.reverse(game, decision);
   assert.deepEqual(game.state.pokemonRecords, before.state.pokemonRecords);
+  assert.deepEqual(tax.current(game.state),tax.current(before.state));
 });
 
+test('Tax Collector charges the final Snatch recipient and keeps the original Candy source',()=>{
+  let game=compatibilityFixture(),tax=require('../perk-tax-collector');
+  game.state.players.forEach(p=>p.balance=200);
+  game.state.players.find(p=>p.id==='c').perks=['Tax Collector'];tax.open(game.state);
+  tax.current(game.state).marks.push({id:'mark',playerId:'c',targetId:'b',status:'active'});
+  game=compatibilityDeclare(game,'b','snatch','abra');game=compatibilityResolve(game);
+  assert.deepEqual(tax.current(game.state).charges,[]);
+  game=JSON.parse(JSON.stringify(compatibilityResolve(game)));
+  const buff=game.state.pokemonRecords.find(p=>p.id==='abra').effectBuffs[0];
+  assert.equal(buff.sourcePlayerId,'a');assert.equal(tax.current(game.state).charges[0].applicationId,buff.id);
+  assert.deepEqual(game.state.players.map(p=>p.balance),[200,-550,950]);
+  const decision=game.undoFoundation.decisions.at(-1);assert.equal(undo.reason(game,decision),'');undo.reverse(game,decision);
+  assert.deepEqual(tax.current(game.state).charges,[]);assert.deepEqual(game.state.players.map(p=>p.balance),[200,200,200]);
+});
+test('Immunity prevents a gifted Rare Candy before the designated rival receives the Level or owes tax',()=>{
+  let game=compatibilityFixture(),tax=require('../perk-tax-collector');
+  const activity=game.state.interactionEvents[0];activity.targetPlayerId='b';
+  Object.assign(activity.payload,{targetPlayerId:'b',targetPokemonId:'abra'});
+  game.state.players.find(p=>p.id==='a').perks=['Tax Collector'];game.state.players.forEach(p=>p.balance=200);
+  tax.open(game.state);tax.current(game.state).marks.push({id:'gift-mark',playerId:'a',targetId:'b',status:'active'});
+  game=compatibilityDeclare(game,'b','immunity');game=compatibilityResolve(game);
+  if(game.state.interactionEvents[0].status==='open')game=compatibilityResolve(game);
+  assert.equal(game.state.pokemonRecords.find(p=>p.id==='abra').effectBuffs?.length||0,0);
+  assert.deepEqual(tax.current(game.state).charges,[]);assert.deepEqual(game.state.players.map(p=>p.balance),[200,200,200]);
+});
 test('B1.2 newest of three Snatches wins without intermediate buffs or Counterspell trigger', () => {
   let game = compatibilityDeclare(compatibilityFixture(), 'b', 'snatch', 'abra');
   game = compatibilityDeclare(game, 'c', 'snatch', 'third');
@@ -266,6 +318,21 @@ test("six-response counter chain has no artificial depth limit and resolves newe
   assert.equal(result.ok, true, result.error);
 });
 
+test('Counterspell resolution and undo preserve the lifetime of a Painted Immunity',()=>{
+  const game=passAll(fixture()),s=game.state;
+  const source={id:'original-immunity',name:'Immunity',type:'TOKEN'};
+  s.players[0].inventory.push(source);
+  const spent=s.tokenConsumptions.find(row=>row.id==='spent-immunity');
+  spent.inventoryItem=require('../class-paint-token').snapshot(s,{playerId:'b',targetPlayerId:'a',inventoryId:source.id,
+    copyId:spent.tokenId,sourceId:'paint'},'now');
+  const result=command.apply(game,input(game));assert.ok(result.ok,result.error);
+  const loaded=JSON.parse(JSON.stringify(result.game)),item=loaded.state.players[1].inventory.find(row=>row.id===spent.tokenId);
+  assert.equal(item.tokenRuntimeState.copySource,'paint');assert.equal(runtime.itemAvailability(item,s).status,'cooldown');
+  const decision=loaded.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(loaded,decision),'');undo.reverse(loaded,decision);
+  assert.deepEqual(loaded.state.players,s.players);assert.deepEqual(loaded.state.tokenConsumptions,s.tokenConsumptions);
+});
+
 test("Counterspell then Brick Break resolves newest-first, restores exact identity, copies canonical definition, then resumes Restrict", () => {
   const before = passAll(fixture());
   const result = command.apply(before, input(before));
@@ -423,4 +490,18 @@ test("resolution cannot open a later counter window or resurrect a Counterspell-
     assert.equal(game.state.lingeringStatuses.some(s => s.type === "restrict"), !restoreRoot);
     assert.equal(game.state.interactionEvents[0].status, "resolved");
   }
+});
+
+test('Tax Collector charges for permanent Rare Candy, excludes temporary Rage Candy Bar and reverses with its source',()=>{
+ const tax=require('../perk-tax-collector'),reversal=require('../referee-resolution-undo');
+ for(const token of ['rare-candy','rage-candy-bar']){
+   let game=compatibilityFixture(token);game.state.players.find(p=>p.id==='b').perks=['Tax Collector'];
+   for(const p of game.state.players)p.balance=1000;
+   tax.open(game.state);tax.current(game.state).marks.push({id:'mark',playerId:'b',targetId:'a',status:'active'});
+   game=compatibilityResolve(game);const d=game.undoFoundation.decisions.at(-1);
+   assert.equal(tax.current(game.state).charges.length,token==='rare-candy'?1:0);
+   assert.equal(game.state.players.find(p=>p.id==='a').balance,token==='rare-candy'?250:1000);
+   assert.equal(reversal.reason(game,d),'');reversal.reverse(game,d);
+   assert.equal(tax.current(game.state).charges.length,0);assert.equal(game.state.players.find(p=>p.id==='a').balance,1000);
+ }
 });

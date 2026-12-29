@@ -6,6 +6,7 @@ const canonicalTokenName = name => String(name || "").trim().toLowerCase() === "
 function parentDescriptor(activity) {
   return { id: activity.id, status: activity.status === "open" ? "pending" : "resolved",
     definitionId: activity.payload.tokenId, actorPlayerId: activity.actorPlayerId,
+    ...(activity.sourceType==='perk-activation'&&activity.payload.perkId==='substitute-doll'?{substituteDoll:true}:{}),
     sourceTokenId: activity.payload.consumedTokenId, tokenName: activity.payload.tokenName,
     targetScope: activity.payload.tokenId === "safeguard" ? "singlePlayer" : "rosterInstance",
     targetPlayerId: activity.payload.targetPlayerId || activity.actorPlayerId,
@@ -27,7 +28,7 @@ function validatePokemonIdentities(state, input) {
 function plan(state, activity, response, context, visited = new Set()) {
   if (visited.has(response.id)) throw new Error("The Snatch chain is cyclic.");
   visited.add(response.id);
-  if (!["substitute", "rare-candy", "rage-candy-bar"].includes(activity.payload.tokenId)) throw new Error("This benefit does not have a supported server Snatch resolver.");
+  if (!require("./perk-development").isRoot(activity) && !["substitute", "rare-candy", "rage-candy-bar"].includes(activity.payload.tokenId)) throw new Error("This benefit does not have a supported server Snatch resolver.");
   if ((activity.responses || []).some(entry => entry.id !== response.id && entry.serverResolution?.kind === "snatch"
     && entry.snatchInput && activity.promptResolutions?.[entry.promptStepId]?.status === "resolved")) throw new Error("This declaration already has a Snatch redirect.");
   const input = { parent: parentDescriptor(activity), responderPlayerId: response.playerId, targetPokemonId: response.snatchTargetPokemonId || "" };
@@ -46,6 +47,9 @@ function plan(state, activity, response, context, visited = new Set()) {
     }
   }
   validatePokemonIdentities(state, input);
+  if(require('./perk-development').isRoot(activity)&&!require('./perk-development').recipient(state,input.targetPokemonId,activity.payload.perkId,activity.payload.trait)){
+    const error=new Error('The selected injection is not legal for this Snatch recipient.');error.code='SNATCH_INELIGIBLE';throw error;
+  }
   const result = effects.planSupportedSnatchResponse(state, { ...input, parent: input.validationParent || input.parent }, context);
   if (!result.ok) { const error = new Error(result.reason);error.code = 'SNATCH_INELIGIBLE';throw error; }
   return input;

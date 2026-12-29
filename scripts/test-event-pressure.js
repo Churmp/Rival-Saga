@@ -18,7 +18,7 @@ test('catalog pins all 15 Events, five families and exact source numeric ranges'
   }
   const windows = engine.catalog.entries.reduce((out, row) => (out[row.timing] = (out[row.timing] || 0) + 1, out), {});
   assert.deepEqual(windows, { 'gym-opening': 12, 'post-payout': 2, 'victory-road': 1 });
-  assert.equal(engine.catalog.entries.find(r => r.id === 'the-purge').responsePolicy, 'none');
+  for (const entry of engine.catalog.entries) assert.equal(entry.responsePolicy, 'none', entry.name);
 });
 test('initial reset draws, growth of ineligible Events, family recovery and caps are retained', () => {
   assert.equal(engine.catalog.initialFamilyMultiplier, 1);
@@ -105,4 +105,16 @@ test('undo retains historical draws and re-applies the identical result; depende
   const dependent = structuredClone(done); dependent.procedures[0].status = 'resolving';
   assert.throws(() => engine.undo(dependent, { gymKey: 'Kanto:G4', now }), /depends/);
   assert.equal(evaluate(done), done);
+});
+
+test('Great Reset saves each category and preserves the draw through reload and QA replay', () => {
+  const eligibility = Object.fromEntries(engine.catalog.entries.filter(e => e.id !== 'great-reset')
+    .map(e => [e.id, { status: 'ineligible', reason: 'isolated scenario' }]));
+  for (const [roll, category] of [[0, 'level'], [0.5, 'certification'], [0.99999, 'pokemon-buff']]) {
+    const draws = [0, 0, 0, roll];
+    const done = evaluate(begin(), { eligibility, random: () => draws.shift() });
+    assert.equal(done.procedures[0].resetCategory, category);
+    const undone = engine.undo(JSON.parse(JSON.stringify(done)), { gymKey: 'Kanto:G4', now });
+    assert.deepEqual(evaluate(undone, { random: () => assert.fail('unexpected redraw') }).procedures, done.procedures);
+  }
 });

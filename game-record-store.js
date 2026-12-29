@@ -4,8 +4,22 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { isDeepStrictEqual: equal } = require('node:util');
 const codec = require('./game-storage-codec');
+const trainerClasses = require('./trainer-class-migration');
 const zlib = require('node:zlib');
 const FORMAT = 'rival-saga-segmented-v1';
+
+function publishFile(tmp, target) {
+  // Windows readers can briefly deny replacement. Retry only the rename of
+  // the already flushed bytes, keeping the old save intact until publication.
+  for (let delay = 5; ; delay *= 2) {
+    try { return fs.renameSync(tmp, target); }
+    catch (error) {
+      if (process.platform !== 'win32' || delay > 80 ||
+          !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay);
+    }
+  }
+}
 
 function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
   // Bounded to the most recently accessed game; decoded cache values never
@@ -51,7 +65,7 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
   function parseChunk(file, hash) {
     const source = chunk(file, hash);
     source.document ||= JSON.parse(source.text);
-    return codec.decode(source.document, { decodeString: reference => {
+    const decoded = codec.decode(source.document, { decodeString: reference => {
       if (!reference || reference.kind !== 'string') throw Error('Invalid external string reference');
       const cached = chunk(file, reference.hash);
       if (!Object.hasOwn(cached, 'string')) {
@@ -61,11 +75,16 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
       }
       return cached.string;
     } });
+    source.containsLegacyClass ??= source.text.includes(trainerClasses.previousName);
+    return source.containsLegacyClass ? trainerClasses.migrate(decoded) : decoded;
   }
   function read(file, { lazy = false } = {}) {
     select(file);
     const text = fs.readFileSync(file, 'utf8'), manifest = JSON.parse(text);
-    if (manifest.storageFormat !== FORMAT) return codec.parse(text);
+    if (manifest.storageFormat !== FORMAT) {
+      const decoded = codec.decode(manifest);
+      return text.includes(trainerClasses.previousName) ? trainerClasses.migrate(decoded) : decoded;
+    }
     if (lazy && validatedText !== text) {
       // Check the complete referenced graph once, without rebuilding historical
       // objects. Deferred history must not hide missing or corrupt storage.
@@ -106,7 +125,7 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
     try {
       durableFile(tmp, text);
       fault('beforeManifestRename');
-      fs.renameSync(tmp, file);
+      publishFile(tmp, file);
       syncDirectory(path.dirname(file));
     } finally { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); }
   }
@@ -149,7 +168,7 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
       if (!fs.existsSync(target)) {
         const bytes = text.length > 16384 ? zlib.gzipSync(text, { level: 1 }) : Buffer.from(text);
         const tmp = target + '.' + randomUUID() + '.tmp';
-        try { durableFile(tmp, bytes); fs.renameSync(tmp, target); }
+        try { durableFile(tmp, bytes); publishFile(tmp, target); }
         finally { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); }
         stats.bytesWritten += bytes.length; stats.chunksWritten++;
       } else chunk(file, hash);

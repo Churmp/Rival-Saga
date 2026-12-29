@@ -4,7 +4,7 @@ const { randomUUID } = require("node:crypto");
 const shop = require("./shop-data.js");
 const key = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const rewards = Object.freeze({
-  Firebreather: ["Will-O-Wisp"], Electrician: ["Thunder Wave"], Ninja: ["Toxic"],
+  Firebreather: ["Will-O-Wisp"], Engineer: ["Thunder Wave"], Ninja: ["Toxic"],
   Birdkeeper: ["Heavy-Duty Boots"], "Parasol Lady": ["Rain Dance", "Sunny Day", "Sandstorm", "Snowscape"]
 });
 function apply(state, playerId, { className, classInstanceId, sourceEventId, now }) {
@@ -34,8 +34,9 @@ function apply(state, playerId, { className, classInstanceId, sourceEventId, now
         && (item.catalogId === product.id || key(item.moveName || item.name) === key(name)))) {
       const before = balance ?? 0;
       if (!Number.isSafeInteger(before) || !Number.isSafeInteger(before + 2000)) throw Error("The Trainer's balance is invalid.");
-      balance = before + 2000;
-      ledger.push({ id: randomUUID(), playerId, amount: 2000, direction: "gain", sourceType: "class-acquisition",
+      const income=require('./cash-income').quote(state,playerId,2000);
+      balance = before + income.amount;
+      ledger.push({ ...income, id: randomUUID(), playerId, direction: "gain", sourceType: "class-acquisition",
         sourceLabel: `Parasol Lady: ${name} already owned`, linkedEventId: sourceEventId,
         sourceClassInstanceId: classInstanceId, balanceBefore: before, balanceAfter: balance,
         series: state.series, gym: Number(state.gym), timestamp: now });

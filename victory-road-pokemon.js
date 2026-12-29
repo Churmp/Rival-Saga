@@ -1,7 +1,7 @@
 'use strict';
 const forms=require('./team-form-rules'),duplicates=require('./random-acquisition-pool'),equal=require('node:util').isDeepStrictEqual;
-const definitions={'draft-pick':{increase:1,count:5},'rare-sighting':{increase:2,count:3},'lottery-pick':{increase:3,count:1}};
-const supported=r=>r?.gateId==='mastery'&&['experimentation','move-draft','ability-draft'].includes(r.sliceId)||r?.gateId==='discovery'&&(r.sliceId==='swarm'||Boolean(definitions[r.sliceId]));
+const definitions={'draft-pick':{increase:1,count:5},'rare-sighting':{increase:2,count:3},'lottery-pick':{increase:3,count:1},'momentum-next-tier':{increase:1,count:1}};
+const supported=r=>r?.gateId==='mastery'&&['experimentation','move-draft','ability-draft'].includes(r.sliceId)||r?.gateId==='discovery'&&(r.sliceId==='swarm'||r.sliceId!=='momentum-next-tier'&&Boolean(definitions[r.sliceId]));
 let catalog;
 function pool(state,roll,{excludeOwned=true}={}){
  if(roll.sliceId==='swarm')return {count:1,options:require('./victory-road-route-choices').swarmPool(state,roll)};
@@ -29,10 +29,17 @@ function grant(state,roll,choices,now){
  const player=state.players.find(p=>p.id===roll.playerId),acquisitionId=`vr-pokemon:${roll.id}`;
  const result={resultId:acquisitionId,opportunityId:acquisitionId,currentRevision:1,revisions:[{revisionNumber:1,speciesId:selected.speciesId,displayName:selected.name,battleTier:{id:batch.tier.toLowerCase().replaceAll(' ','-'),label:batch.tier}}]};
  const pokemon=require('./versions/next-action-phase/implementation/route-pokemon-acquisition').createCanonicalRoutePokemonRecord({players:[player],pokemonRecords:[]},{playerId:roll.playerId,seriesId:roll.series,routeNumber:roll.gym,result,acquisitionId,now}).pokemon;
- delete pokemon.routeEncounterMetadata;pokemon.acquisitionMetadata={sourceType:'victory-road',rollId:roll.id,sliceId:roll.sliceId};pokemon.source='Victory Road';
+ const sourceType=roll.sliceId==='momentum-next-tier'?'momentum-wheel':'victory-road';
+ delete pokemon.routeEncounterMetadata;pokemon.acquisitionMetadata={sourceType,rollId:roll.id,sliceId:roll.sliceId};pokemon.source=sourceType==='momentum-wheel'?'Momentum Wheel':'Victory Road';
  if(state.pokemonRecords?.some(p=>p.id===pokemon.id))throw Error('This Pokemon has already been granted.');
  return {state:{...state,pokemonRecords:[...(state.pokemonRecords||[]),pokemon],players:state.players.map(p=>p.id===player.id?{...p,pokemonIds:[...(p.pokemonIds||[]),pokemon.id],pokemon:[...(p.pokemon||[]),pokemon.name]}:p)},patch:{pokemon:structuredClone(pokemon)}};
 }
-function reason(state,patch){if(!equal(state.pokemonRecords?.find(p=>p.id===patch.pokemon.id),patch.pokemon))return 'Reverse later changes to the awarded Pokemon first.';if([state.teambuilder,state.battleTeams].some(v=>JSON.stringify(v||{}).includes(JSON.stringify(patch.pokemon.id))))return 'Remove this Pokemon from team selections first.';return '';}
-function undo(state,patch){const records=state.pokemonRecords.filter(p=>p.id!==patch.pokemon.id);return {...state,pokemonRecords:records,players:state.players.map(p=>p.id===patch.pokemon.trainerId?{...p,pokemonIds:(p.pokemonIds||[]).filter(id=>id!==patch.pokemon.id),pokemon:records.filter(r=>r.trainerId===p.id&&r.status==='Active').map(r=>r.name)}:p)};}
+function reason(state,patch){const drawReason=require('./class-fighting-draw').reason({state},patch.fightingDraw,{payments:false});if(drawReason)return drawReason;const bountyReason=require('./modifier-acquisition-rewards').undoReason(state,patch.bounty);if(bountyReason)return bountyReason;if(!equal(state.pokemonRecords?.find(p=>p.id===patch.pokemon.id),patch.pokemon))return 'Reverse later changes to the awarded Pokemon first.';if([state.teambuilder,state.battleTeams].some(v=>JSON.stringify(v||{}).includes(JSON.stringify(patch.pokemon.id))))return 'Remove this Pokemon from team selections first.';return '';}
+function undo(state,patch){
+ const next={...state,players:state.players.map(p=>p.id===patch.pokemon.trainerId?{...p}:p)};
+ require('./class-fighting-draw').reverse({state:next},patch.fightingDraw,{payments:false});
+ require('./class-fighting-draw').reverse({state:next},patch.flockBonus,{payments:false});
+ const records=next.pokemonRecords.filter(p=>p.id!==patch.pokemon.id);
+ return {...next,pokemonRecords:records,players:next.players.map(p=>p.id===patch.pokemon.trainerId?{...p,pokemonIds:(p.pokemonIds||[]).filter(id=>id!==patch.pokemon.id),pokemon:records.filter(r=>r.trainerId===p.id&&r.status==='Active').map(r=>r.name)}:p)};
+}
 module.exports={supported,pool,draw,valid,grant,reason,undo};

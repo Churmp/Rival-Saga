@@ -19,17 +19,18 @@ function choices(state,playerId,selected,sliceId='wicked-blow'){
   ||new Set(selected.map(c=>legal.find(p=>p.pokemonId===c.pokemonId)?.trainerId)).size!==owners.length)throw Error('Choose one eligible Pokémon from each rival.');
  return selected.map(c=>({pokemonId:c.pokemonId}));
 }
-function apply(game,roll,selected,now,{confirmed=false,excludedPokemonIds=[],guardianChoices={},sourceId=roll.id}={}){
+function apply(game,roll,selected,now,{confirmed=false,excludedPokemonIds=[],guardianChoices={},presenceChoices={},sourceId=roll.id}={}){
  const tokenId=roll.sliceId,chosenPlanner=tokenId==='surging-strikes'?surgingPlanner:planner;
  if(!roll.sliceAcceptedAt)throw Error('Accept the reward first.');if(!confirmed)choices(game.state,roll.playerId,selected,tokenId);
  const allowed=new Set(candidates(game.state,roll.playerId,tokenId).map(p=>p.pokemonId));
  const ids=selected.map(c=>c.pokemonId).filter(id=>allowed.has(id)&&!excludedPokemonIds.includes(id));
- const state={...game.state};for(const key of ['pokemonRecords','lingeringStatuses','effectOperations','battleTeams','teambuilder','playerNotifications'])if(state[key]!==undefined)state[key]=structuredClone(state[key]);
- const options={series:state.series,gym:state.gym,now},threatened=[];
- for(const id of ids){const protection=effects.interceptEffectWithSubstitute(state,{effectType:tokenId,applicationScope:'rosterInstance',selectedRosterInstanceIds:[id],sourceEffectId:sourceId,sourcePlayerId:roll.playerId},options);if(!protection.excludedRosterInstanceIds.includes(id))threatened.push(id);}
- const guard=require('./guardian-angel').prevent(state,{actorPlayerId:roll.playerId,pokemonIds:threatened,sourceId,choices:guardianChoices,now});if(guard.pending)return {pending:guard.pending};
+ const state={...game.state};for(const key of ['pokemonRecords','lingeringStatuses','effectOperations','battleTeams','teambuilder','playerNotifications','classStateByPlayerId'])if(state[key]!==undefined)state[key]=structuredClone(state[key]);
+ const options={series:state.series,gym:state.gym,now};
+ const defense=require('./universal-defense').resolve(state,{threats:ids.map(pokemonId=>({pokemonId,trainerId:state.pokemonRecords.find(p=>p.id===pokemonId).trainerId})),
+   effect:{effectType:tokenId,sourcePlayerId:roll.playerId,sourceEffectId:sourceId},choices:{guardian:guardianChoices,presence:presenceChoices},offerRosterPresence:true,options});
+ if(defense.pending)return defense;
  const rolls={...game.victoryRoadDowngradeRolls},outcomes=[];
- for(const id of threatened.filter(id=>!guard.protectedIds.includes(id))){
+ for(const id of defense.remaining.map(t=>t.pokemonId)){
   const p=state.pokemonRecords.find(p=>p.id===id),key=JSON.stringify([sourceId,id]),prior=rolls[key];
   const preview=chosenPlanner({state},p,{preview:true});if(!preview.ok)throw Error(preview.reason);
   let plan;

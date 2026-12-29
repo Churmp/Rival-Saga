@@ -1,7 +1,21 @@
 'use strict';
-// Internal command service. Production spin routing stays disabled until every
-// weighted outcome has a finishable reward handoff.
 const authority=require('./room-authority'),source=require('./post-roll-format-replacement'),windows=require('./post-roll-window');
+// An extra landing is already fixed. Give it a separate collection and
+// response identity without granting another spin or copying the rollback patch.
+function acceptAdditional(game,original,result,now,userId){
+  const id='format-extra:'+require('node:crypto').randomUUID();
+  const {sourceRollId,playerId,placement,coveredSeries,coveredGym,weightedCandidates}=original;
+  const record={id,additionalOf:original.id,sourceRollId,playerId,placement,coveredSeries,coveredGym,
+    weightedCandidates,createdAt:now,status:'review',draws:[{result,at:now}]};
+  const pending=require('./format-replacement-commands').pendingEvent(record,now);
+  const next={...game,state:{...game.state,interactionEvents:[...game.state.interactionEvents,pending]},
+    activity:[...(game.activity||[]),structuredClone(pending)],
+    formatReplacementLedger:{...game.formatReplacementLedger,records:[...game.formatReplacementLedger.records,record]}};
+  const opened=windows.open(next,{kind:'format-replacement',replacementId:id});
+  const accepted=windows.accept(opened.game,opened.window.id,playerId).game;
+  Object.assign(record,{status:'accepted',acceptedSliceId:result,acceptedAt:now,acceptedBy:userId});
+  return accepted;
+}
 function execute(game,userId,c,now){
   const fail=(reason,status=409)=>({ok:false,status,reason});
   if(!userId)return fail('Sign in to resolve this replacement.',401);
@@ -28,6 +42,7 @@ function execute(game,userId,c,now){
       next=windows.accept(opened.game,opened.window.id,record.playerId).game;
       const accepted={...value.record,status:'accepted',acceptedSliceId:value.record.draws.at(-1).result,acceptedAt:now,acceptedBy:userId};
       next.formatReplacementLedger={...next.formatReplacementLedger,records:next.formatReplacementLedger.records.map(r=>r.id===record.id?accepted:r)};
+      for(const result of accepted.additionalFormats||[])next=acceptAdditional(next,accepted,result,now,userId);
     }
     const log={id:'format-spin:'+c.requestId,type:'format-replacement',playerId:record.playerId,replacementId:record.id,timestamp:now,title:c.command==='draw-format-spin'?'Replacement Format drawn':c.command==='accept-format-spin'?'Replacement Format confirmed':'Replacement Reroll declared',undoable:false};
     next={...next,state:{...next.state,log:[log,...(next.state.log||[])]},version:game.version+1,updatedAt:now,

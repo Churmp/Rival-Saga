@@ -44,6 +44,7 @@
     if (!Object.hasOwn(prices, gameId)) return { error: "Unknown Game Corner game." };
     if ((session.playedGames || []).includes(gameId)) return { error: "Already played this visit." };
     if (!Number.isFinite(session.houseCredit) || session.houseCredit < 0 || !Number.isFinite(balance)) return { error: "Invalid Game Corner balance." };
+    if(session.fullHouseJackpot)return {credit:0,paid:0};
     const credit = Math.min(prices[gameId], session.houseCredit);
     const paid = prices[gameId] - credit;
     return balance < paid ? { error: "You cannot afford this game." } : { credit, paid };

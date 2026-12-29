@@ -26,11 +26,11 @@ function fixture({ counterspell = true } = {}) {
   return { id: "response-fixture", version: 1, state, activity: [structuredClone(activity)] };
 }
 
-function passAll(game) {
+function passAll(game,activityId=game.state.interactionEvents[0].id) {
   const priority = require("../referee-priority.js");
   const pass = require("../referee-pass-command.js");
   for (let i = 0; i < 10; i++) {
-    const activity = game.state.interactionEvents[0];
+    const activity = game.state.interactionEvents.find(e=>e.id===activityId);
     const step = priority.currentInteractionPromptStep(activity);
     const current = priority.ensureInteractionPromptPriority(activity, step, game.state);
     if (current.complete) return game;

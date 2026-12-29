@@ -14,7 +14,7 @@ function recipients(s,id){return options.reassignmentPokemon(s,id).filter(p=>(p.
 function choices(s,p,now) {
   const list=reward=>training.options(s,p,{reward}).map(o=>o.name);
   const moves=list('move'),abilities=list('ability'),tms=list('tm'),stab=list('stab');
-  const donors=options.estatePokemon(s,p.trainerId).filter(d=>d.id!==p.id && !releases.referenced(s.teambuilder,d.id,s) && !releases.referenced(s.battleTeams?.[`${s.series}:G${s.gym}`],d.id,s)).map(d=>{
+  const donors=options.estatePokemon(s,p.trainerId).filter(d=>!require('./perk-runtime').linkedAssignment(s,d.id)&&d.id!==p.id && !releases.referenced(s.teambuilder,d.id,s) && !releases.referenced(s.battleTeams?.[`${s.series}:G${s.gym}`],d.id,s)).map(d=>{
     const species=data.pokemon[identity.normalizePokemonApiName(d.currentSpecies || d.name)] || data.pokemon[key(d.currentSpecies || d.name)];
     if(!species)return null;
     const capture=require('./inheritance-capture.js').capture(s,d,species,now);
@@ -60,7 +60,8 @@ function resolve(game,player,session,c,now) {
   const buff=(type,fields)=>buffs.push({id:randomUUID(),type,duration:'permanent',status:'active',sourceName:"Dragon's Den",sourceType:'location',sourceEffectId:session.id,createdAt:now,series:s.series,gym:Number(s.gym),clearable:true,...fields});
   if(offer.levels)buff('levelBonus',{amount:offer.levels,label:`+${offer.levels} Levels`});
   if(offer.certification)buff('badgeReduction',{amount:offer.certification,label:'Battle Certification'});
-  if(names.length)buff('moveGrant',{mode:'specific-moves',pokemonRecordId:p.id,moveNames:names,label:offer.name+': '+names.join(', ')});
+  if(names.length)buff('moveGrant',{mode:'specific-moves',pokemonRecordId:p.id,moveNames:names,
+    ...(offer.tms?{standardMoveNames:names.slice(0,offer.tms)}:{}),label:offer.name+': '+names.join(', ')});
   if(offer.ability || offer.donorAbility)buff('abilityGrant',{abilityName:c.abilityName,label:offer.name+': '+c.abilityName});
   const seriesOrder=s.seriesOrder?.includes(s.series)?s.seriesOrder:delayed.order;
   const opts={series:s.series,gym:Number(s.gym),phase:'action',seriesOrder,keyForSpecies:identity.pokemonRuleKey,now,makeId:()=>randomUUID()};
@@ -76,12 +77,12 @@ function resolve(game,player,session,c,now) {
   if(offer.rage)effects.resolveRageCandyBar(s,{targetPokemonId:p.id,requiredOwnerPlayerId:player.id,sourceEffectId:session.id,actorPlayerId:player.id},opts);
   if(donor) {
     const d=s.pokemonRecords.find(p=>p.id===donor.id);
-    Object.assign(d,{status:'Released',rosterType:'Released',rosterStatus:'released',releasedSeries:s.series,releasedGym:Number(s.gym),releasedAt:now,releaseReason:'Roster release'});
+    Object.assign(d,{status:'Released',rosterType:'Released',rosterStatus:'released',releasedSeries:s.series,releasedGym:Number(s.gym),releasedAt:now,releasedByEffectId:session.id,releaseReason:'Roster release'});
     (d.log ||= []).unshift({id:randomUUID(),action:'Released',notes:offer.name+' donor for '+p.name,series:s.series,gym:s.gym,timestamp:now});
     require('./team-rule-context.js').syncOwnershipLists(s,player.id);
   }
   const entry={id:randomUUID(),pokemonId:p.id,trainerId:player.id,action:offer.name,notes:offer.description,series:s.series,gym:s.gym,timestamp:now};
   (p.log ||= []).unshift(entry);(s.pokemonLog ||= []).unshift(entry);
-  return {cost:offer.cost,summary:p.name+': '+offer.name+'. '+offer.description};
+  return {cost:offer.cost,releasedPokemonId:donor?.id,...(!offer.delayed&&buffs.length?{buffedPokemonId:p.id,effectName:offer.name}:{}),summary:p.name+': '+offer.name+'. '+offer.description};
 }
 module.exports={prepare,resolve,choices,legal};

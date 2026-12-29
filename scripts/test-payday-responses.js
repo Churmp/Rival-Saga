@@ -54,7 +54,7 @@ test("whole-chain undo refunds root and response payments exactly once", () => {
   let game = fixture();
   game.state.lingeringStatuses.push({ id: "third-payday", type: "payday", status: "active", targetPlayerId: "c", series: "Kanto", gym: 1 });
   const costs = require("../payday-costs.js");
-  costs.commit(game, { paymentId: "root-payment", sourceEffectId: "root", payerId: "a" });
+  costs.commit(game, { paymentId: "root-payment", sourceEffectId: "root", payerId: "a", affectedPlayerId:"c" });
   game.state.interactionEvents[0].payload.paydayPaymentId = "root-payment";
   game = responses.apply(game, input).game;
   game = passAll(game);

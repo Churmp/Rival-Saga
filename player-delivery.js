@@ -12,7 +12,6 @@ function project(game, userId = "") {
   const controlled = userId ? authority.controlledTrainerIds(game, userId) : [];
   const key = `${text(state.series)}:G${Number(state.gym)}`;
   const phase = state.phaseState?.[key] || {};
-  const revealed = visibility.identitiesRevealed(state, key);
   const teams = state.battleTeams?.[key] || {};
   return {
     schemaVersion: 1,
@@ -21,19 +20,25 @@ function project(game, userId = "") {
     version: Number(game.version || 0),
     viewer: { userId: text(userId), controlledTrainerIds: controlled },
     public: {
+      gymLeads:require('./open-leads').publicLeads(game),
+      tokenInventories:require('./modifier-public-inventory').project(state),
       name: text(game.name), series: text(state.series), gym: Number(state.gym || 0),
       phase: text(phase.currentPhase || state.currentPhase || state.phase),
       battleSubstep: text(phase.battlePhase?.substep),
       trainers: (state.players || []).map(player => {
         const team = teams[player.id];
+        const revealed=visibility.identitiesRevealed(state,key,player.id);
         return {
           id: text(player.id), name: text(player.name), locked: Boolean(team?.locked),
           reserveLineup:revealed ? publicReserve(team,game,key,player.id) : null,
           // No slot count, record IDs, drafts or set fields before Team Preview.
           team: revealed && team?.locked ? visibility.publicSlots(game, key, player.id).map(slot => ({
-            position: Number(slot.slotIndex || 0) + 1,
+            position: Number(slot.slotIndex || 0) + 1, ...(slot.secretRental?{secretRental:true}:{}),
             species: text(slot.selectedBattleSpecies || slot.committedSpeciesAtLock || slot.pokemonName),
-            ...(slot.adaptiveLoadout ? { adaptiveLoadout: true } : {})
+            ...(Object.hasOwn(slot,'previewHeldItem')?{previewHeldItem:text(slot.previewHeldItem)}:{}),
+            ...(slot.previewSheet?{previewSheet:require('./team-preview-modifiers').publicSheet(slot.previewSheet)}:{}),
+            ...(slot.equipmentManager ? {equipmentManager:true} : {}),
+            ...(slot.adaptiveLoadout ? { adaptiveLoadout: true, ...(slot.flexSlot?{flexSlot:true}:{}) } : {})
           })) : null
         };
       })

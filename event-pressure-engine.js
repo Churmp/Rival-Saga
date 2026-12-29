@@ -59,7 +59,10 @@ function triggerChance(pressure, family, multiplier) {
   if (![pressure, family, multiplier].every(v => Number.isFinite(v) && v >= 0)) throw Error('Invalid trigger inputs.');
   return Math.max(0, Math.min(catalog.triggerCap, pressure * family * multiplier / 100));
 }
-function evaluate(previous, { gymKey, now, random, eligibility = {}, rules = {} }) {
+function resetCategory(record,random){
+  return ['level','certification','pokemon-buff'][Math.floor(draw(record,random,'great-reset:category')*3)];
+}
+function evaluate(previous, { gymKey, now, random, eligibility = {}, rules = {}, selectedEventId }) {
   validate(previous);
   const source = previous.evaluations.find(row => row.gymKey === gymKey);
   if (!source) throw Error('Begin this Gym evaluation first.');
@@ -89,32 +92,34 @@ function evaluate(previous, { gymKey, now, random, eligibility = {}, rules = {} 
     } else eligible.push(entry);
   }
   record.eligibility = { eligible: eligible.map(row => row.id), excluded, unsupported };
+  if(selectedEventId!==undefined&&!eligible.some(entry=>entry.id===selectedEventId))throw Error('Choose an eligible Game Master Event.');
   if (unsupported.length && !rules.prevented) {
     record.revisions.push({ type: 'blocked', reason: 'unsupported_eligibility', timestamp: now }); return ledger;
   }
   record.rules = copy(rules);
   const storm = pacing(catalog.stormMultipliers, ledger.streak.eventful);
   const drought = pacing(catalog.droughtMultipliers, ledger.streak.empty);
-  const order = [...eligible];
+  const order = selectedEventId===undefined?[...eligible]:eligible.filter(entry=>entry.id===selectedEventId);
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(draw(record, random, `order:${i}`) * (i + 1)); [order[i], order[j]] = [order[j], order[i]];
   }
   let boostedId = null;
-  if (drought > 1 && order.length) {
+  if (selectedEventId===undefined && drought > 1 && order.length) {
     const maximum = Math.max(...order.map(row => ledger.pressures[row.id] * ledger.families[row.family]));
     const ties = order.filter(row => ledger.pressures[row.id] * ledger.families[row.family] === maximum);
     boostedId = ties[ties.length === 1 ? 0 : Math.floor(draw(record, random, 'drought-tie') * ties.length)].id;
   }
   record.order = order.map(row => row.id); record.pacing = { storm, drought, boostedId };
+  if(selectedEventId!==undefined)record.selectedEventId=selectedEventId;
   const procedures = [];
   for (const entry of order) {
     const pressure = ledger.pressures[entry.id], familyMultiplier = ledger.families[entry.family];
     const multiplier = storm * (entry.id === boostedId ? drought : 1)
       * (rules.eventMultipliers?.[entry.id] || 1) * (rules.familyMultipliers?.[entry.family] || 1);
-    const chance = rules.prevented ? 0 : triggerChance(pressure, familyMultiplier, multiplier);
-    const roll = rules.prevented ? null : draw(record, random, `trigger:${entry.id}`);
-    const fired = !rules.prevented && roll < chance;
-    const check = { eventId: entry.id, pressure, familyMultiplier, multiplier, chance, roll, fired, prevented: Boolean(rules.prevented) };
+    const chance = selectedEventId!==undefined ? 1 : rules.prevented ? 0 : triggerChance(pressure, familyMultiplier, multiplier);
+    const roll = rules.prevented || selectedEventId!==undefined ? null : draw(record, random, `trigger:${entry.id}`);
+    const fired = selectedEventId!==undefined || (!rules.prevented && roll < chance);
+    const check = { eventId: entry.id, pressure, familyMultiplier, multiplier, chance, roll, fired, prevented: selectedEventId===undefined&&Boolean(rules.prevented) };
     if (fired) {
       ledger.pressures[entry.id] = range(record, random, `reset:${entry.id}`, entry.reset);
       ledger.families[entry.family] = range(record, random, `family-reset:${entry.id}`, catalog.families[entry.family].reset);
@@ -126,6 +131,10 @@ function evaluate(previous, { gymKey, now, random, eligibility = {}, rules = {} 
     record.checks.push(check);
   }
   ledger.streak = procedures.length ? { empty: 0, eventful: ledger.streak.eventful + 1 } : { empty: ledger.streak.empty + 1, eventful: 0 };
+  const reset = procedures.find(row => row.eventId === 'great-reset');
+  if (reset) {
+    reset.resetCategory = resetCategory(record,random);
+  }
   ledger.procedures = [...previous.procedures, ...procedures];
   record.status = 'complete'; record.completedAt = now; record.afterEvaluation = snapshot(ledger);
   record.revisions.push({ type: 'evaluated', timestamp: now, triggers: procedures.length });
@@ -139,4 +148,4 @@ function undo(previous, { gymKey, now }) {
     evaluations: previous.evaluations.map(row => row === record ? { ...row, status: 'undone', revisions: [...row.revisions, { type: 'undone', timestamp: now }] } : row),
     procedures: previous.procedures.map(row => row.evaluationId === record.id ? { ...row, status: 'cancelled-by-undo' } : row) };
 }
-module.exports = { catalog, begin, evaluate, undo, triggerChance, validate };
+module.exports = { catalog, begin, evaluate, undo, triggerChance, validate, resetCategory };

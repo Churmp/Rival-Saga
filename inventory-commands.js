@@ -5,20 +5,20 @@ function checkpoint(s){return {inventories:Object.fromEntries(s.players.map(p=>[
 function execute(game,userId,c,now){
  const fail=(status,error)=>({ok:false,status,error});
  if(!userId)return fail(401,'Sign in to use inventory.');
- if(!require('./room-authority.js').controlledTrainerIds(game,userId).includes(c.playerId))return fail(403,'Only the Trainer account can use this inventory.');
+ if(!require('./room-authority.js').gameplayTrainerIds(game,userId).includes(c.playerId))return fail(403,'Only the Trainer account can use this inventory.');
  if(c.command!=='ditto'||Object.keys(c).some(k=>!['command','playerId','inventoryId','definitionId','requestId','expectedVersion','clientId'].includes(k))||![c.playerId,c.inventoryId,c.definitionId,c.requestId].every(v=>typeof v==='string'&&v.length>0&&v.length<=160))return fail(400,'Invalid inventory command.');
  const fingerprint=JSON.stringify([c.command,c.playerId,c.inventoryId,c.definitionId]),receipt=game.inventoryReceipts?.find(r=>r.id===c.requestId&&r.userId===userId);
  if(receipt)return receipt.fingerprint===fingerprint?{ok:true,duplicate:true,game}:fail(409,'Request ID already used.');
  if(!Number.isInteger(c.expectedVersion)||c.expectedVersion!==game.version)return fail(409,'Reload before using inventory.');
- if(effects.playerHasEmbargo(game.state,c.playerId))return fail(409,'Embargo prevents all Token use until Gym End.');
- const window=timing.ordinaryControlTimingStatus(game.state,{battlePayoutComplete:(game.state.gymResults||[]).some(r=>!r.undone&&r.series===game.state.series&&Number(r.gym)===Number(game.state.gym))});if(!window.open)return fail(409,window.reason);
+ if(effects.tokenActivationBlocked(game.state,c.playerId))return fail(409,'Embargo prevents all Token use until Gym End.');
+ const window=timing.ordinaryControlTimingStatus(game.state,{playerId:c.playerId,serverLockedTeams:game.serverLockedTeams});if(!window.open)return fail(409,window.reason);
  const owners=game.state.players.filter(p=>p.id===c.playerId),matches=game.state.players.flatMap(p=>(p.inventory||[]).filter(i=>i.id===c.inventoryId).map(item=>({owner:p,item})));
  if(owners.length!==1||matches.length!==1||matches[0].owner.id!==c.playerId)return fail(409,'Choose one exact owned Ditto Token.');
  if(matches[0].item.quantity!==undefined&&Number(matches[0].item.quantity)!==1)return fail(409,'Choose one individual Ditto Token.');
  const next=structuredClone(game),s=next.state,p=s.players.find(p=>p.id===c.playerId),index=(p.inventory||[]).findIndex(i=>i.id===c.inventoryId),item=p.inventory?.[index],definition=contract.definitionFor(c.definitionId);
  if(!item||contract.inventoryDefinitionFor(item)?.id!=='ditto-token'||item.reserved||item.consumed||item.status==='unavailable')return fail(409,'Choose an available owned Ditto Token.');
  const options={series:s.series,gym:Number(s.gym),phase:timing.phaseFor(s),seriesOrder:s.seriesOrder||['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Paldea'],now,makeId:prefix=>prefix+'-'+randomUUID(),definitionFor:contract.definitionFor};
- const availability=require('./token-inventory-runtime.js').itemAvailability(item,options);if(!availability.ok)return fail(409,availability.reason);
+ const availability=require('./token-inventory-runtime.js').itemAvailability(item,{...options,state:s,playerId:p.id});if(!availability.ok)return fail(409,availability.reason);
  if(!definition||definition.id==='ditto-token'||!contract.activationUsabilityFor(definition).ok)return fail(409,'Choose a canonical activatable non-Ditto Token.');
  const before=checkpoint(s),id=randomUUID(),consumption={id:randomUUID(),playerId:p.id,tokenId:item.id,tokenDefinitionId:'ditto-token',tokenName:item.name,quantity:1,consumedAt:now,linkedEventId:'',status:'consumed',refundStatus:'not-refunded',source:'ditto-transform',inventoryItem:structuredClone(item)};
  p.inventory.splice(index,1);(s.tokenConsumptions||=[]).unshift(consumption);
@@ -26,6 +26,10 @@ function execute(game,userId,c,now){
  effects.copyConsumedTokenForRelationships(s,consumption,options);
  const result=effects.createCanonicalTokenInventoryCopy(s,{ownerPlayerId:p.id,definition,sourceEffectId:id,sourceInventoryRecordId:item.id,sourcePlayerId:p.id,copySourceType:'ditto'},options);
  if(result.result!=='resolved')return fail(409,result.reason);
+ if(require('./modifier-token-holiday').retainDirect(s,p.id,item.id,'ditto-token',id)){
+  p.inventory.splice(index,0,item);
+  consumption.status='holiday-retained';
+ }
  // Transformation changes the definition, not the source Token's lifetime.
  for(const key of ['tokenRuntimeState','temporary','expiresAtSeries','expiresAtGym','expiresAtPhase']){
   if(Object.hasOwn(item,key))result.record[key]=structuredClone(item[key]);

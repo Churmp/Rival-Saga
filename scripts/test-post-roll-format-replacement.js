@@ -40,12 +40,12 @@ test('real Reroll declaration, server resolution, private capture and undo prese
  assert.deepEqual(source.read(after,ref(id)).record,source.read(before,ref(id)).record);
 });
 
-test('whole-use correction restores the replacement, exact Token and Payday payment once',()=>{
+test('whole-use correction restores the replacement, exact Token and unchanged Payday balances',()=>{
  let {game,id}=rolled();game.state.players.forEach(p=>p.balance=p.id==='a'?5000:0);
  const token={id:'rr-paid',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'};game.state.players[0].inventory.push(token);
  require('../token-control-effects').resolvePayday(game.state,{actorPlayerId:'b',targetPlayerId:'b',sourceEffectId:'payday'});
  const original=structuredClone(source.read(game,ref(id)).record);
- game=require('../referee-route-reroll').declare(game,{playerId:'a',formatReplacementId:id},token,now);assert.deepEqual(game.state.players.map(p=>p.balance),[4000,1000,0]);
+ game=require('../referee-route-reroll').declare(game,{playerId:'a',formatReplacementId:id},token,now);assert.deepEqual(game.state.players.map(p=>p.balance),[5000,0,0]);
  game=require('./referee-response-fixture').passAll(game);game=require('../referee-auto-resolution').advance(game,game.state.interactionEvents[0].id).game;
  assert.equal(source.read(game,ref(id)).revision,2);
  const decision=game.undoFoundation.decisions.at(-1),c={command:'undo-referee-use',decisionId:decision.id,requestId:'whole-undo',expectedVersion:game.version};
@@ -76,3 +76,5 @@ test('replacement declaration rejects foreign Tokens, changed source and unrelat
  game.state.interactionEvents.push({id:'unrelated',status:'open'});const pending=structuredClone(game);
  assert.throws(()=>declare(game,{playerId:'a',formatReplacementId:id},owned,now),/pending interaction/);assert.deepEqual(game,pending);
 });
+
+test('House Odds format-replacement rolled().game undo and replay',()=>require('./house-odds-fixture')(rolled().game));

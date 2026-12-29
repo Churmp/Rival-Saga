@@ -8,13 +8,14 @@ function obtain(state, player, session, now) {
     classInstanceId:session.classInstanceId,ability:'class-smeargle',label:'Class Smeargle',now
   });
   pokemon.classLease={playerId:player.id,instanceId:session.classInstanceId,className:'Painter'};
-  const inventoryIds=toolkit.map(catalogId=>{
-    const item=require('./token-inventory-grant').grant(state,{playerId:player.id,catalogId,sourceId:session.id,sourceType:'class-acquisition'},now);
+  const inventoryIds=toolkit.map((catalogId,index)=>{
+    const item=require('./token-inventory-grant').classGrant(state,player.id,session,catalogId,index,now);
     item.sourceClassInstanceId=session.classInstanceId;return item.id;
   });
   state.pokemonRecords=[...(state.pokemonRecords||[]),pokemon];
   require('./team-rule-context').syncOwnershipLists(state,player.id);
   owned.classSmearglePokemonId=pokemon.id;owned.classLock=lock;
+  require('./insurance-fraud').applyRosterEntry(state,pokemon,now);
   for(const task of session.requiredEffects){
     task.status='completed';
     if(task.kind==='toolkit')task.inventoryIds=inventoryIds;

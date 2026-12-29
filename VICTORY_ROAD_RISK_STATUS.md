@@ -17,20 +17,39 @@ Implementation status only; [RULEBOOK.md](RULEBOOK.md) governs gameplay. [Canoni
 
 Each checkpoint requires focused changed-case tests, relevant source integration, and a real production browser scenario before acceptance. Preserve authorization, exact identity/resource integrity, reload, retries and source-specific correction. Escalate shared lifecycle/payment tests only when those boundaries change. Unimplemented rewards are not removed from the gameplay pool. Do not enable normal Risk generation while some possible outcomes remain unfinished.
 
-## V4-risk.5 — in progress December 1, 2026
+## V4-risk.6 — accepted December 1, 2026
 
-All rulings are approved in RULEBOOK.md: equal odds/no consequence Reroll, exact compatible Bad Contract Curse, four finalized Gyms (Sweetheart two), full Loan Shark Hostage contract with an independent two-Gym timer. No pending question.
+Tax Season now resolves through production Risk confirmation and Live Referee. Its server-owned original-roster identities and retaliation queue use existing turn order, rotated after the roller. Each rival commits one eligible original Pokémon and opens a separate response chain; previous chains remain in history. Initial acquisition requires every available rival plus two extras, with legal shortfalls. Newly acquired, already selected, unavailable and foreign-owned retaliation targets are rejected. No eligible original targets means no fabricated theft.
 
-Bounded sub-checkpoints:
+Substitute, Insurance and Guardian Angel retain their protection order and exact-target behavior, including sequential owner choices without partial transfers. Personal Immunity protects its recipient while other targets and the retaliation sequence continue. Smokescreen keeps the single-target rule and source eligibility. Teleport is unavailable throughout Tax Season and Waiver Claim, with server rejection before consumption or scheduling. Earlier historical Waiver delayed records are retained, not rewritten.
 
-1. **5a — committed customization and consequence:** owned approved injections, durable saved outcome, anti-redraw receipts/replay, player choice and fixed confirmation.
-2. **5b — consequences and production certification:** all six consequences, Hostage transfer/return, exact Curse, recovery, cash, independent timers, protections, production reload/retry/undo.
+Each resolved theft and committed retaliation has dependency-aware undo; later choices/responses must be reversed first. Requests are authenticated, versioned and idempotent. Reload preserves the current rival, original identities, selections and separate response roots. Transfers reuse canonical Steal authority and preserve permanent development. Mortgage can hand off to this same source. No production saves were edited.
 
-Implemented foundation: All In kernel validates owned approved traits, builds permanent development and a scheduled exact-instance status, and preserves known consequence on replay. Finalized-result settlement counts unique completed Gyms across Series, independently from loans; payment records a narrow correction patch. Ordinary Arena Trap cleanup no longer expires All In. Forced participation follows the current holder and respects an existing opposing slot. Series preview allows the surviving status but grants no roster preservation by itself.
+Verification: **70 distinct focused/integration cases and 2 Tax Season production browser scenarios pass**, combining retained results below rather than repeating all successful tests:
+- artifacts/v4-risk-6-integration.log: 66 passing cases across Tax targets/production, hostile response, Hostile Takeover, Waiver Claim, Risk and Mortgage. One stale Mortgage expectation still called accepted All In unfinished; replaced that sentinel with unfinished Advance Payment, without changing production behavior.
+- artifacts/v4-risk-6-final-focused.log: 21/21 Tax production and Mortgage cases, closes that stale expectation and adds Mortgage Tax handoff and single-target Smokescreen coverage.
+- artifacts/v4-risk-6-protection-handoff.log: 1/1 additional Insurance-to-Guardian handoff regression.
+- artifacts/v4-risk-6-browser.log: 2/2 real production flows, normal and Immunity-protected retaliation, actual visible confirmation clicks, separate response windows, original-roster exclusion, authoritative reload, completion and HTTP undo. No new browser errors. Screenshot: artifacts/v4-risk6-tax-retaliation.png.
+- Earlier artifacts/v4-risk-6-teleport-browser.log: 2/2 Waiver flows retained; all other accepted evidence remains intact. The combined source integration above rechecks affected Waiver server behavior.
 
-Evidence: artifacts/v4-risk-5-lifecycle.log **7/7** focused cases; artifacts/v4-risk-5-shared-lifecycle.log **77/77** affected Arena Trap, Series and actual HTTP Gym-payment checks. Payment case covers durable reload, retry and correction. Earlier accepted evidence preserved. These checks do not certify the reward's player flow.
+Changed JavaScript syntax and documentation audit pass. No unresolved rule or checkpoint failures. Normal Risk generation remains disabled until all outcomes are implemented. **Stop here; V4-risk.7 Advance Payment has not begun.**
 
-Remaining: consequence resolvers (especially exact Bad Contract and full Hostage loan), authenticated claim/confirmation and saved-result delivery, no-Cash-Out-after-reveal/undo replay enforcement at the command boundary, compact production UI, source-specific browser verification, then Mortgage eligibility. No production All In claim is enabled and neither sub-checkpoint is accepted yet. Continue here rather than repeating completed lifecycle checks unless related code changes invalidate them.
+## V4-risk.5 — accepted December 1, 2026
+
+All In is implemented through production customization, saved consequence confirmation and host undo. Owned Pokémon receive permanent +5 Levels and approved Move/Ability injections. Six consequences have equal odds and no Reroll. Cash Out closes after commitment. Retry/reload and source undo retain the exact original choices and consequence, including Bad Contract's saved Curse; restoration never redraws.
+
+Clean Getaway retains the benefit; Repo uses recoverable release and paid Center restoration; Bad Contract removes All In Curse immunity and applies one of all eight compatible ongoing Curses to the exact Pokémon, respecting applicable Substitute protection; Signing Bonus pays $10,000 once; Sweetheart reduces the completed-Gym timer to two. Hostage uses actual roster-loan provenance, grants cross-Series preservation and prohibits Graveyard sacrifice. Current identity/development returns from the current holder after two finalized Gyms; All In's four-Gym timer is independent. Existing Loan Shark transfer/release/unavailable-record semantics are reused, not snapshot copies.
+
+Production UI uses compact roster/trait choices, saved-result and recipient cards, and a persistent confirmation footer. The host can confirm the saved consequence. Pending results block progression. Mortgage can hand off to All In. Normal Risk wheel generation remains disabled pending other Risk outcomes; this is source acceptance, not combined Gate certification.
+
+Verification retained:
+
+- artifacts/v4-risk-5-lifecycle.log: original 7 lifecycle/kernel cases; artifacts/v4-risk-5-shared-lifecycle.log: earlier 77 affected Arena Trap, Series and HTTP payment/correction checks. Unchanged passing evidence preserved.
+- artifacts/v4-risk-5-integration.log: 59 passing focused/affected cases, including all six command paths, all eight Curse adapters, exact scope, both cross-Series boundaries, Graveyard and Center consumers, and existing Loan Shark/contracts regressions.
+- artifacts/v4-risk-5-curse-protection.log: 9 passing Curse/protection checks after routing standard Curses through existing interception. artifacts/v4-risk-5-final.log: 20 passing cases; its new Mortgage fixture omitted the source kind and failed. Corrected fixture passes in artifacts/v4-risk-5-mortgage.log. Together these establish 61 distinct focused/integration checks without rerunning unchanged neighbors.
+- artifacts/v4-risk-5-browser-final.log: 3 passing production browser scenarios—customization/consequence/reload/undo/same-result restoration; Hostage recipient confirmation; exact Bad Contract confirmation. Detail scenarios assert visible controls and use real mouse input. Screenshots reviewed: artifacts/v4-all-in-hostage-situation.png and artifacts/v4-all-in-bad-contract.png.
+
+Failures resolved rather than excluded: consequence undo reordered roster records; five standard Curse names required canonical Token IDs; browser fixture needed host fallback identity and an awaited authoritative reload before opening saved results; Center/Mortgage fixtures used an incorrect location/source key. No pending ruling or acceptance blocker. Stop here before Tax Season.
 
 ## V4-risk.4 — in progress December 1, 2026
 
@@ -44,7 +63,7 @@ Evidence: `artifacts/v4-risk-4-handoff.log` passes 12 handoff/entitlement checks
 
 Final evidence for this continuation: `artifacts/v4-risk-4-integration.log` 36/36 Mortgage, entitlement, Token cascade/draft, Pokémon and earlier Risk checks; `artifacts/v4-risk-4-browser.log` actual picker, handoff, reload and untouched host undo; `artifacts/v4-risk-4-normal-browser.log` Mortgage → Normal Token → paid Reroll/Live Referee responses → reload → accept/collect. The selector quoting error was a browser fixture error; a real missing HTTP command-dispatch entry was fixed. Neither failure was excluded. Final picker screenshot visually reviewed after styling its Gate tabs/search. Earlier evidence preserved.
 
-**Full V4-risk.4 acceptance remains pending dependencies**, not a rule question: Identity's Classy, Dual Citizenship, Class Shuffle and Identity Crisis; Risk's All In, Tax Season and Advance Payment; Chaos's New World Order, Game Master, Roster Roulette binding, Class Shuffle, Black Market Crash, Perk Shuffle, Migration and The Great Reset. Chaos Pandaemonium already has its own production resolver and is available through Mortgage despite placement exclusion. Other unimplemented outcomes are visibly “Not available yet”, not declared gameplay-ineligible. Revisit their named handoffs in their owning checkpoints. Do not migrate these unrelated families inside Mortgage. Normal Risk generation remains disabled. Next independent Risk work is V4-risk.5 All In; final Mortgage certification must retain these obligations.
+**Full V4-risk.4 acceptance remains pending dependencies**, not a rule question: Identity's Classy, Dual Citizenship, Class Shuffle and Identity Crisis; Risk's Tax Season and Advance Payment; Chaos's New World Order, Game Master, Roster Roulette binding, Class Shuffle, Black Market Crash, Perk Shuffle, Migration and The Great Reset. Chaos Pandaemonium already has its own production resolver and is available through Mortgage despite placement exclusion. Other unimplemented outcomes are visibly “Not available yet”, not declared gameplay-ineligible. Revisit their named handoffs in their owning checkpoints. Do not migrate these unrelated families inside Mortgage. Normal Risk generation remains disabled. Next independent Risk work is V4-risk.5 All In; final Mortgage certification must retain these obligations.
 
 ## V4-risk.3 — accepted December 1, 2026
 
@@ -108,3 +127,34 @@ Reuse review:
 Asked November 30: Cash Out Token pool/weighting; whether choosing its draft commits to a rerollable whole batch; Blood Price donor added/temporary traits. These are distinct gameplay decisions, not multi-target shortfalls. Other Risk-specific ambiguities remain deferred to their owning checkpoints rather than expanding this slice.
 
 No gameplay code or runtime saves changed during this source review. No completed tests rerun; documentation audit covers this plan only.
+
+## V4-risk.7 — accepted December 1, 2026
+
+Advance Payment has production claim/undo UI, an unreduced $40,000 source grant, and a source-owned penalty covering the next four Gyms across Series boundaries. Overlaps remain 50%, with independent expiry. Positive income is halved and rounded down to $5; outgoings, existing balances and exact refunds are unchanged. Shared cash-income quotes retain gross/net provenance where reduced. No runtime saves were edited.
+
+Consumer inventory: Gym payouts, League Stimulus, Bulletin rewards, Department Store sales, Legendary Hunt, Vending Sponsor, Modifier bounty/insurance, fixed Class compensation, Fisherman, Payday, trades, Infestation, Lingering Aroma, Risk Cash Out/Bounty settlement, Ceasefire, All In signing bonus, and the legacy client money helper. Future producers must use the same boundary; this does not implement new Class/Perk/Event rewards.
+
+Evidence retained:
+- `artifacts/v4-risk-7-rechecks.log`: 18/18 award/lifecycle/opening checks after fixing the missing source ledger handoff and correcting an obsolete forged-request error expectation (request remains rejected).
+- `artifacts/v4-risk-7-consumers.log`: initial 126/128 passed; both failures closed by the rechecks above.
+- `artifacts/v4-risk-7-active-consumers.log` and `artifacts/v4-risk-7-active-transfers.log`: nine distinct active-penalty producer cases pass after correcting the Payday test to respect its existing grouped recipient credit. Includes payment/trade undo and retries.
+- `artifacts/v4-risk-7-final-integration.log`: 85/86 pass, covering Hunt, All In, Ceasefire, Mortgage, transition, trades and source claims. The remaining obsolete Mortgage sentinel (Advance Payment was previously unfinished) was changed to still-unimplemented Classy; the Mortgage check passes in `artifacts/v4-risk-7-boundaries.log`.
+- A new actual transition case exposed the missing carryover allowlist entry. Fixed; `artifacts/v4-risk-7-transition-final.log`: 21/21 transition/trade cases, including source persistence and retry.
+- `artifacts/v4-risk-7-producers-final.log`: Fisherman and authoritative League Stimulus active-income checks, 2/2.
+- `artifacts/v4-risk-7-browser.log`: 2/2 actual claim, reload and undo scenarios, with and without an existing penalty. Screenshot `artifacts/v4-risk7-advance-true.png` visually reviewed; fixed confirmation remains visible.
+
+No unresolved observed test failures. Earlier evidence remains valid except superseded assertions explicitly recorded above. Next checkpoint is combined Risk Gate spin/Reroll certification; normal Risk generation stays disabled until that certification. Stop here.
+
+## Combined Risk Gate — accepted December 1, 2026
+
+Normal Risk reward generation is now enabled through the existing live eligibility authority. The six missing predicates connect Blood Price, Devil's Contract, No Insurance, Bounty Hunter, Ironman Contract and Mortgage the Future to their accepted source contracts. All In, Tax Season and Advance Payment retain their existing predicates. No catalog weights, reward rules, UI layout or shared response architecture changed.
+
+The complete eligible pool matches catalog weights at placements 2–5; Risk remains unavailable to first place and Tax Season remains unavailable to second place. Empty-roster and missing-opponent predicates return explicit legal/ineligible results rather than unresolved integration. Gate and reward spins retain distinct acceptance boundaries. Repeated paid reward Rerolls preserve Gate/Shiny, consume each Token once, wait for normal responses and grant nothing until acceptance. Immunity can negate a paid Reroll while preserving its prior result and paid cost. Whole-use correction restores the exact Token, payment and result. Cash Out commits its branch and cannot reopen earlier spins.
+
+Verification:
+- `artifacts/v4-risk-combined-integration.log`: 44/44 focused Risk combined, shared Victory Road post-roll, Cash Out/Blood Price and Mortgage checks. Covers response negation, repeated Rerolls, pending-choice blocking, retries, saved results, full-use undo, placement pools and fallback commitment.
+- `artifacts/v4-risk-combined-browser.log`: 1/1 actual production flow from Gate acceptance through normal reward draw, paid Reroll, Live Referee passes/resolution, browser reload, reward acceptance and Cash Out. Exactly one Token consumed and one $6,000 grant; no new browser console errors.
+- Six new combined cases use accepted source behavior; V4-risk.1–7 effect-specific production, lifecycle and correction evidence is retained rather than rerun wholesale.
+- Initial combined test failures were copied test expectations (Roster's Pandaemonium assertion/count and an incorrectly shaped choose-risk command); corrected to Risk catalog and production command schema. No production response failure or gameplay exception introduced.
+
+This acceptance supersedes the earlier normal-generation hold in this document. No unresolved observed failures or new gameplay rulings. Stop at combined Risk acceptance; do not automatically begin another Gate.

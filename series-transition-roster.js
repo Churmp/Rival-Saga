@@ -2,16 +2,15 @@
 const {randomInt}=require('node:crypto');
 const {syncOwnershipLists}=require('./team-rule-context.js');
 const regions=['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Paldea'];
-function candidates(state,playerId){
-  return (state.pokemonRecords||[]).filter(p=>p.trainerId===playerId&&(p.rosterType||'Active')==='Active'&&!['Released','Removed'].includes(p.status)&&!p.rental&&!require('./roster-loans').active(state,p.id));
-}
+const rules=require('./series-carryover-rules');
+const {candidates}=rules;
 function validateChoices(state,choices){
   const players=state.players||[],ids=players.map(p=>p.id);
   if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!id))throw Error('Unique Trainer identities are required.');
   if(!choices||typeof choices!=='object'||Array.isArray(choices)||Object.keys(choices).some(id=>!ids.includes(id)))throw Error('Invalid carryover choices.');
   for(const id of ids){
     const selected=choices[id];
-    if(!Array.isArray(selected)||selected.length>3||new Set(selected).size!==selected.length)throw Error('Every Trainer must confirm zero to three unique carryover choices.');
+    if(!rules.valid(candidates(state,id),selected))throw Error('Every Trainer must confirm up to three eligible Pokémon.');
     const available=new Set(candidates(state,id).map(p=>p.id));
     if(selected.some(p=>typeof p!=='string'||!available.has(p)))throw Error('Carryover must use the Trainer’s current roster.');
   }
@@ -28,7 +27,7 @@ function apply(state,{nextSeries,choices,now},draw=randomInt){
   if(!regions.includes(nextSeries)||order.includes(nextSeries))throw Error('Choose an unplayed Series.');
   if(state.seriesRosterTransitions?.[state.series])throw Error('This Series roster transition is already committed.');
   validateChoices(state,choices);
-  const next=structuredClone(state),capacity=8+3*order.length,selected=new Set(Object.values(choices).flat());
+  const next=structuredClone(state),capacity=rules.battleBoxCapacity(order.length),selected=new Set(Object.values(choices).flat());
   const current=new Set();
   for(const player of state.players)for(const p of candidates(state,player.id))current.add(p.id);
   const archivedIds=[],preservedIds=[];
@@ -36,10 +35,9 @@ function apply(state,{nextSeries,choices,now},draw=randomInt){
     if(!current.has(p.id))continue;
     if(p.reserved||p.teamLocked||p.breederStatus?.status||p.dragonDenStatus?.status||p.silphCoStatus?.status)throw Error('Resolve outstanding Pokémon commitments before transition.');
     if(selected.has(p.id)){
-      p.rosterType='Legacy';p.rosterStatus='legacy';p.status='Active';p.legacyPool='inactive';preservedIds.push(p.id);
+      p.rosterType='Active';p.rosterStatus='active';delete p.legacyPool;preservedIds.push(p.id);
     }else{
-      p.rosterType='Released';p.rosterStatus='released';p.status='Released';delete p.legacyPool;
-      p.releasedSeries=state.series;p.releasedGym=9;p.releasedAt=now;p.releaseReason='Not selected for Series carryover';archivedIds.push(p.id);
+      p.rosterType='Legacy';p.rosterStatus='legacy';p.status='Active';p.legacyPool='inactive';archivedIds.push(p.id);
     }
   }
   const boxes={};

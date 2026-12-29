@@ -14,7 +14,6 @@ const action = html.slice(html.indexOf('id="actionPhaseView"'), html.indexOf('id
 
 test("gameplay ribbon renders six canonical destinations with full accessible names", () => {
   const destinations = [
-    ["referee", "Live Referee"],
     ["actionPhase", "Action Phase"],
     ["teambuilder", "Team Builder"],
     ["sheet", "Player Sheet"],
@@ -25,7 +24,8 @@ test("gameplay ribbon renders six canonical destinations with full accessible na
   for (const [id, label] of destinations) {
     assert.match(header, new RegExp(`data-game-ribbon="${id}"[\\s\\S]+?aria-label="${label}"`));
   }
-  assert.match(header, /data-game-action="live-referee"/);
+  assert.match(header, /data-game-ribbon="victoryRoad"[^>]*>Victory Road<\/button>/);
+  assert.match(header, /data-game-action="live-referee"[^>]*aria-label="Live Referee"/);
   assert.match(header, /data-page="actionPhase"/);
   assert.match(header, /data-game-view="teambuilder"/);
   assert.match(header, /data-game-view="sheet"/);
@@ -91,8 +91,8 @@ test("theme controls live in Preferences and retain canonical persistence", () =
   assert.match(source, /function renderGlobalThemeMenu\(player\)[\s\S]+player\.theme = id;[\s\S]+saveState\(\);/);
 });
 
-test("global header retains agenda, phase advance, and DEMO behavior", () => {
-  for (const id of ["actionDemoBadge", "actionDemoNotice", "phaseAgendaToggle", "advancePhase"]) {
+test("global header retains agenda, phase advance, and live save status", () => {
+  for (const id of ["phaseAgendaToggle", "advancePhase", "gameSaveStatus"]) {
     assert.match(header, new RegExp(`id="${id}"`));
     assert.doesNotMatch(action, new RegExp(`id="${id}"`));
   }
@@ -104,7 +104,7 @@ test("global header retains agenda, phase advance, and DEMO behavior", () => {
 
 test("responsive shell keeps desktop one-row and mobile continuous two-row navigation", () => {
   assert.match(css, /--game-header-height:\s*68px/);
-  assert.match(css, /grid-template-columns:\s*minmax\(190px, \.8fr\) minmax\(460px, 1\.7fr\) minmax\(190px, \.8fr\)/);
+  assert.match(css, /body\.site-game-active \.game-client-header\s*\{[^}]*grid-template-columns:\s*minmax\([^)]*\) minmax\([^)]*\) auto/);
   assert.match(css, /@media \(max-width: 760px\)[\s\S]+grid-template-areas:[\s\S]+"identity actions"[\s\S]+"ribbon ribbon"/);
   assert.match(css, /\.gameplay-ribbon-scroll[\s\S]+overflow-x:\s*auto/);
   assert.match(css, /@media \(max-width: 760px\)[\s\S]+\.game-league-menu[\s\S]+position:\s*fixed[\s\S]+width:\s*100vw/);

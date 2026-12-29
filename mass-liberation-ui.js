@@ -1,0 +1,87 @@
+(function () {
+  'use strict';
+  let opened = false, key = '', picks = [], pair = false, trainer = '';
+  const model = () => currentPrivateGameplayView()?.massLiberation || {};
+  const launcher = () => model().declarations?.find(row => row.playerId === state.activePlayerId) || model().declarations?.[0];
+  const title = offer => offer.ability==='scrap-metal' ? (offer.overload?'Scrap Metal · Overload Loop':'Scrap Metal') : 'Mass Liberation';
+  const button = () => launcher() ? liveRefereeChoiceButtonMarkup({label:title(launcher()),attrs:'data-mass-open'}) : '';
+  function copyName(row,rows) {
+    const copies=rows.filter(r=>r.trainerId===row.trainerId && r.name===row.name);
+    return row.name+(copies.length>1?' · Copy '+(copies.indexOf(row)+1):'');
+  }
+
+  function render(event) {
+    const payment = event && model().payment;
+    const offer = event ? payment : launcher();
+    if (!offer) return liveRefereeGameScreenMarkup({situation:'Mass Liberation',detail:'Waiting for the threatened Trainer to choose payment.'});
+    const scrap = offer.ability==='scrap-metal';
+    const nextKey = JSON.stringify([currentBackendGameId(),state.series,state.gym,offer.ability,offer.overload,offer.playerId,offer.activityId,offer.candidates,offer.count,offer.dirtyTricks,offer.fees]);
+    const groups = [...new Set(offer.candidates.map(row => row.trainerId))];
+    if (key !== nextKey) { key = nextKey; picks = []; pair = false; trainer = groups[0]; }
+    const selected=picks.map(id=>offer.candidates.find(r=>r.pokemonId===id));
+    const tabs=groups.length<2?'':'<div class="token-choice-tabs" aria-label="Trainers">'+groups.map(id=>{
+      const count=selected.filter(row=>row.trainerId===id).length;
+      return '<button type="button" data-mass-trainer="'+escapeHtml(id)+'" aria-pressed="'+(trainer===id)+'">'+
+        escapeHtml(offer.candidates.find(row=>row.trainerId===id).trainerName)+(count?' · '+count+' selected':'')+'</button>';
+    }).join('')+'</div>';
+    const rows=offer.candidates.filter(row=>row.trainerId===trainer);
+    const count=selected.filter(row=>row.trainerId===trainer).length;
+    const cards='<div class="live-referee-choice-grid">'+rows.map(row=>{
+      const picked=picks.includes(row.pokemonId);
+      return liveRefereeChoiceButtonMarkup({label:copyName(row,rows),variant:picked?'primary':'',
+        disabled:!picked&&(scrap?pair&&picks.length===2:count>=(payment?offer.count:2)),
+        attrs:'data-mass-pick="'+escapeHtml(row.pokemonId)+'" aria-pressed="'+picked+'"'});
+    }).join('')+'</div>';
+    const buttons = [];
+    let summary='';
+    if(scrap && picks.length){
+      summary='<div class="token-choice-summary has-selection" aria-live="polite">'+(pair?'<span>'+picks.length+'/2</span>':'')+selected.map(row=>
+        '<strong>'+escapeHtml(row.trainerName+' · '+copyName(row,offer.candidates))+'</strong>').join('')+'</div>';
+      if(offer.dirtyTricks)buttons.push(liveRefereeChoiceButtonMarkup({label:pair?'Remove second target':'Dirty Tricks · Add a target for 2 Infamy',attrs:'data-mass-pair'}));
+    }
+    const fee=[...new Set(selected.map(row=>row.trainerId))].reduce((sum,id)=>sum+(offer.fees?.[id]||0),0);
+    const affordable=!fee||state.players.find(p=>p.id===offer.playerId).balance>=fee;
+    const confirm=(affordable?(pair?'Confirm':'Declare Scrap Metal'):'Insufficient cash')+(pair?' · 2 Infamy':'')+(fee?' · $'+fee.toLocaleString()+' Payday':'');
+    if (!payment) buttons.push(liveRefereeChoiceButtonMarkup({label:'Back',attrs:'data-mass-close'}));
+    buttons.push(liveRefereeChoiceButtonMarkup({label:payment?(picks.length?'Pay $'+(3000*picks.length).toLocaleString():'Pass payment'):scrap?confirm:'Declare Mass Liberation',
+      attrs:'data-mass-confirm',disabled:!payment&&(!picks.length||pair&&picks.length!==2||!affordable),variant:'primary'}));
+    return liveRefereeGameScreenMarkup({situation:title(offer),detail:scrap?(pair?'Choose two Steel types':'Choose one Steel type')+' brought to battle. If at least one is released, gain $3,000 and one Iron Ball Curse.':payment?'Choose which Pokémon to keep for $3,000 each. Unpaid Pokémon proceed to protection.':'Choose up to two active Pokémon per rival.',
+      body:liveRefereePickerScrollMarkup(tabs+cards,'Threatened Pokémon')+summary,choices:liveRefereeNavActionsMarkup(buttons)});
+  }
+  document.addEventListener('click',async event => {
+    const el = event.target.closest?.('[data-mass-open],[data-mass-close],[data-mass-pick],[data-mass-confirm],[data-mass-pair],[data-mass-trainer]');
+    if (!el || el.disabled) return;
+    if (el.hasAttribute('data-mass-open') || el.hasAttribute('data-mass-close')) {
+      opened = el.hasAttribute('data-mass-open'); key = ''; liveRefereeSetScreen('play'); renderLiveRefereePanel(); return;
+    }
+    if (el.dataset.massTrainer) {
+      if(trainer!==el.dataset.massTrainer&&!pair&&launcher()?.ability==='scrap-metal')picks=[];
+      trainer=el.dataset.massTrainer;
+      renderLiveRefereePanel(); return;
+    }
+    if (el.hasAttribute('data-mass-pair')) {
+      pair=!pair;
+      if(!pair){
+        picks=picks.slice(0,1);
+        trainer=launcher().candidates.find(row=>row.pokemonId===picks[0]).trainerId;
+      }
+      renderLiveRefereePanel(); return;
+    }
+    if (el.dataset.massPick) {
+      const id = el.dataset.massPick;
+      picks = picks.includes(id) ? picks.filter(value => value !== id) : !pair&&launcher()?.ability==='scrap-metal' ? [id] : [...picks,id];
+      if(!picks.length)pair=false;
+      renderLiveRefereePanel(); return;
+    }
+    const payment = model().payment, offer = payment || launcher();
+    if (!offer) return;
+    el.disabled = true;
+    try {
+      if (await requestServerTeamChange(payment?'mass-liberation-payment':offer.ability || 'mass-liberation',offer.playerId,'','',
+        {pokemonIds:picks,...(pair?{dirtyTricks:true}:{}),...(payment?{activityId:payment.activityId}:{})})) {
+        opened = false; key = ''; renderLiveRefereePanel();
+      }
+    } finally {el.disabled = false;}
+  });
+  globalThis.SagaMassLiberationUI = {button,render,copyName,isOpen:() => opened && !!launcher()};
+})();

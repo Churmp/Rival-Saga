@@ -24,6 +24,24 @@ for(const [format,move] of [['inheritance','Levitate']])test(`${format}: actual 
 
 
 function state(){return {series:'Kanto',gym:2,players:[{id:'a',inventory:[]},{id:'b',inventory:[]}],pokemonRecords:['Pikachu','Gastly','Charmander'].map((name,i)=>({id:'p'+i,name,trainerId:'a',status:'Active',rosterType:'Active'})),lingeringStatuses:[{id:'f',type:'victory-road-format',format:'inheritance',status:'active',series:'Kanto',gym:1,targetPlayerId:'a'}]};}
+test('M9.12 donor additions retain their lifetime and hard-forbidden Abilities cannot transfer',()=>{
+ const s=state(),[recipient,donor,third]=s.pokemonRecords;
+ s.gym=3;s.lingeringStatuses=[];
+ s.modifierInstances=[{modifierId:'inheritance-exhibition',gymKey:'Kanto:G3',status:'active'}];
+ donor.effectBuffs=[
+  {type:'abilityGrant',abilityName:'Intimidate',status:'active',duration:'gym',series:'Kanto',gym:3},
+  {type:'moveGrant',mode:'specific-moves',moveNames:['Nuzzle'],status:'active',duration:'gym',series:'Kanto',gym:3}
+ ];
+ const options={partySlotIndex:4,inheritanceDonorId:donor.id};
+ assert.ok(teams.createAccess(s).legalMoveOptionsForPokemon(recipient,s.players[0],options).some(move=>move.name==='Nuzzle'));
+ assert.ok(teams.createAccess(s).teambuilderAbilityOptionsForPokemon(recipient,options).includes('Intimidate'));
+ donor.effectBuffs.forEach(grant=>{grant.status='expired';});
+ assert.ok(!teams.createAccess(s).legalMoveOptionsForPokemon(recipient,s.players[0],options).some(move=>move.name==='Nuzzle'));
+ assert.ok(!teams.createAccess(s).teambuilderAbilityOptionsForPokemon(recipient,options).includes('Intimidate'));
+ third.name='Shedinja';
+ assert.ok(teams.createAccess(s).teambuilderAbilityOptionsForPokemon(third).includes('Wonder Guard'));
+ assert.ok(!teams.createAccess(s).teambuilderAbilityOptionsForPokemon(recipient,{...options,inheritanceDonorId:third.id}).includes('Wonder Guard'));
+});
 test('donor movepool replaces natural identity without changing either Pokémon',()=>{const s=state(),before=structuredClone(s),r=teams.createAccess(s),p=s.pokemonRecords[0],o={pokemonRecord:p,partySlotIndex:0,inheritanceDonorId:'p1'};const moves=r.legalMoveOptionsForPokemon(p,s.players[0],o).map(m=>m.name);assert.ok(moves.includes('Shadow Ball'));assert.ok(!moves.includes('Nuzzle'));assert.deepEqual(r.teambuilderAbilityOptionsForPokemon(p,o),['Levitate']);assert.deepEqual(s,before);assert.ok(r.teambuilderAbilityOptionsForPokemon(p,{partySlotIndex:0}).includes('Static'));});
 test('reject self, duplicate, unowned, stale, and out-of-slot donors',()=>{const s=state(),r=teams.createAccess(s);for(const slots of [[{pokemonRecordId:'p0',inheritanceDonorId:'p0'}],[{pokemonRecordId:'p0',inheritanceDonorId:'missing'}],[{pokemonRecordId:'p0',inheritanceDonorId:'p2'},{pokemonRecordId:'p1',inheritanceDonorId:'p2'}],[{},{},{pokemonRecordId:'p0',inheritanceDonorId:'p1',slotIndex:0}]])assert.ok(r.formatInheritanceErrors({slots},'a').length);s.pokemonRecords[1].trainerId='b';assert.ok(r.formatInheritanceErrors({slots:[{pokemonRecordId:'p0',inheritanceDonorId:'p1'}]},'a').length);s.pokemonRecords[1].trainerId='a';s.pokemonRecords[1].status='Released';assert.ok(r.formatInheritanceErrors({slots:[{pokemonRecordId:'p0',inheritanceDonorId:'p1'}]},'a').length);});
 

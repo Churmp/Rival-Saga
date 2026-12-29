@@ -29,7 +29,9 @@ test("[LRR-002] Sabotage legality belongs to Curse contracts, not Control catego
 });
 
 test("[LRR-003] blocked inventory effects fail while completed exact-inventory responses remain usable", () => {
-  assert.equal(contract.activationUsabilityFor("foresight-curse").ok, false);
+  assert.equal(contract.activationUsabilityFor("prop-juggle").ok, false);
+  assert.equal(contract.activationUsabilityFor("reroll-token").ok, false);
+  assert.equal(contract.activationUsabilityFor("foresight-curse").ok, true);
   assert.equal(contract.activationUsabilityFor("seven-tools").ok, true);
   assert.equal(contract.activationUsabilityFor("counterspell").ok, true);
   assert.equal(contract.activationUsabilityFor("toxic-curse").ok, true);

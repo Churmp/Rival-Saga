@@ -29,6 +29,19 @@ document.addEventListener('change',event=>{
 document.addEventListener('click',async event=>{
   const button=event.target.closest?.('[data-infestation-confirm]');if(!button)return;
   const activity=state.interactionEvents.find(row=>row.id===button.dataset.infestationConfirm&&row.status==='open');if(!activity)return;
+  if(!connectedUndoRoom()){
+    const owner=state.players.find(row=>row.id===activity.actorPlayerId);
+    if(!owner || !currentProfileCanControlPlayer(owner))return;
+    try{
+      const resourceId=button.closest('[data-infestation-choice]').querySelector('[name="infestation-resource"]:checked')?.value;
+      SagaInfestation.settle(state,{statusId:activity.payload.sourceStatusId,resultId:activity.payload.resultId,playerId:owner.id,resourceId},new Date().toISOString());
+      activity.status='resolved';
+      activity.situation={...activity.situation,status:'resolved',mutationState:'completed',actingPlayerId:''};
+      if(state.liveTable.currentPendingEventId===activity.id)state.liveTable.currentPendingEventId='';
+      v2PersistAndRender();
+    }catch(error){alert(error.message);}
+    return;
+  }
   const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
   const current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
   const key='rival-saga:infestation:'+JSON.stringify([gameId,userId,activity.id]);

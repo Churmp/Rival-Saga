@@ -4,7 +4,7 @@
 
 # Action Phase completion checklist
 
-Scope: the eight Action destinations and the shared systems necessary to use them. Battle-page redesign, competitive tiebreak UI, final Saga ending, and exhaustive Perk/Class/Token effect work are parked. Legacy Access is included under Routes.
+Scope: the eight Action destinations and the shared systems necessary to use them. Battle-page redesign, competitive tiebreak UI, final Saga ending, and exhaustive Perk/Class/Token effect work are parked. The Routes tile cycles to Legacy Access, which keeps its own visit and Action cost.
 
 Checked boxes mean the named implementation exists with recorded focused coverage; they do not certify every combination. Unchecked QA items are verification work, not necessarily missing code. Historical entries in IMPLEMENTATION_STATUS.md describe stages of migration; later entries supersede earlier "next" items.
 
@@ -26,7 +26,7 @@ Fresh runs on October 16:
 - [x] Host undo and non-host undo requests exist; destination adapters preserve revealed random results where implemented.
 - [x] Reject direct committed-species edits on existing Pokémon IDs in linked saves, including host saves; evolution/reveal/undo regression checks pass.
 - [x] Block linked shared-save creation/deletion/replacement of Pokémon IDs; provide an explicit owner-only manual correction command with reason and undo.
-- [ ] Close shared-save edits to money, ordinary inventory, and remaining roster fields such as development/status/ownership. Older generic roster grant/testing tools require migration; this is not complete roster authority.
+- [x] Close shared-save edits to balances, money history, inventories, shop levels, scoring, visit counts and the [audited roster fields](docs/ACTION_SHARED_STATE_WRITERS.md). Host testing and resource corrections use commands.
 - [x] Initial bounded [writer map](docs/ACTION_SHARED_STATE_WRITERS.md): separates linked commands/local fallbacks and identifies evolution, trades, corrections, effects and payout dependencies.
 - [x] Normal roster evolution migrated with catalog/branch validation, exact identity, reload and host undo.
 - [ ] Finish per-field caller checks and migrate necessary writers before locking fields; do not use a blanket write ban.
@@ -44,7 +44,7 @@ Evidence: [readiness checks](action-operation-readiness.js), [server](server.js)
 - [x] Legacy Access: random/direct retrieval, inactive transfer, older-save initialization and duplicate-Legacy acquisition, with Ticket accounting and undo.
 - [ ] Fix the order-dependent combined browser failure affecting Legacy direct/transfer and duplicate-Legacy selection (passes in isolation; reproduced without the latest guard).
 - [ ] Recheck the eight-token browser scenarios and multiplayer private encounter delivery at final QA.
-- [ ] Close shared money/inventory/species input gaps above; Routes still trusts those persisted inputs.
+- [x] Reject general save changes to Route balance, ordinary inventory and committed species inputs for players and hosts.
 
 Evidence: route-*-commands.js modules, [Route HTTP tests](scripts/test-route-action-server.js), [browser scenarios](scripts/test-v2-route-runtime-sequences.js).
 
@@ -65,7 +65,7 @@ Evidence: [commands](frontier-commands.js), [training](frontier-training-command
 - [x] Server prices, allowances, inventory/ledger/log writes and host reversal.
 - [x] Player-authorized completion and protected visit/Action records.
 - [ ] Final browser pass through purchase limits, sale eligibility, insufficient funds, reload and dependency-aware undo.
-- [ ] Shared inventory/currency protection remains open.
+- [x] Protect shared inventory and currency. Department Store purchase, reload, finish and History undo passed in Chromium.
 - [ ] Custom room Token catalog pricing is unsupported; keep separate from the standard-rules completion target unless requested.
 
 Evidence: [commands](department-store-commands.js), [visit](department-store-visit.js), [tests](scripts/test-department-store-commands.js).
@@ -126,7 +126,7 @@ Evidence: [commands](bulletin-commands.js), [drafts](bulletin-draft.js), [lifecy
 
 ## Work order
 
-1. Make a bounded list of remaining shared money/inventory/roster writers and close the Action-relevant save bypasses. Migrate necessary existing writers; do not expand the entire effect catalog.
+1. Extend the linked-save probes for new resource fields and audit remaining status and effect-specific writers as those paths change.
 2. Recheck Department Store, Frontier, Center and Graveyard end-to-end; fix concrete failures.
 3. Recheck Routes/Legacy and Ranger Action purchases; park Battle-dependent consumer QA explicitly.
 4. Recheck the two available Game Corner games. Decide when to build the specific prerequisites for Alter Ego and Modifier Roulette; neither should be reported as complete while disabled.

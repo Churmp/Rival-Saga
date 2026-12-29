@@ -41,10 +41,16 @@ test("one equally weighted result per hazard; deterministic selection includes e
 });
 for (const category of ["money", "item", "token"]) test(`Safeguard blocks ${category} theft, not loss or consumption`, () => {
   const state = fixture(), status = use(state);
+  const target=state.players.find(player=>player.id==="b");
+  target.perks=["Insurance Fraud"];
+  const initialBalance=target.balance||0;
+  state.gym=2;
   effects.resolveSafeguard(state, { targetPlayerId: "b", actorPlayerId: "b" },
-    { series: "Kanto", gym: 1, phase: "action", makeId: () => "shield" });
+    { series: "Kanto", gym: 2, phase: "action", makeId: () => "shield" });
   const result = runtime.trigger(state, { statusId: status.id, playerId: "b", resultId: "roll", category }, "now");
   assert.equal(result.status, "blocked"); assert.equal(result.encounterLost, true);
+  assert.equal(state.players.find(player=>player.id==="b").balance,initialBalance+3000);
+  assert.equal(state.moneyLedger.find(row=>row.id===result.insurancePaymentId).gym,2);
   assert.equal(runtime.active(state, "b").length, 0);
 });
 test("invalid identity, ownership and category reject without mutation", () => {
@@ -127,3 +133,5 @@ test('Infestation receipts pay down recipient debt without forgiving it',()=>{
  runtime.settle(state,input,'now');assert.equal(state.players[0].balance,-1000);assert.equal(state.players[1].balance,-4000);
  const saved=JSON.parse(JSON.stringify(state));runtime.settle(saved,input,'retry');assert.equal(saved.players[0].balance,-1000);assert.equal(saved.moneyLedger.length,2);
 });
+
+test('Advance Payment reduces the thief receipt but keeps the full victim debit',()=>{const {state,input}=triggered('money');state.players[0].balance=100;state.players[1].balance=400;require('./advance-payment-fixture')(state,'a');runtime.settle(state,input,'now');assert.equal(state.players[0].balance,1600);assert.equal(state.players[1].balance,-2600);assert.equal(state.moneyLedger.find(m=>m.playerId==='a').grossAmount,3000);});

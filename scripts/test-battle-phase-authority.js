@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
+const { select: selectDraftSave } = require("../player-draft-routing");
 
 const root = path.join(__dirname, "..");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
@@ -22,6 +24,34 @@ test("Battle Phase overview is read-only and hands editing to Teambuilder", () =
   assert.match(source, /Build in Teambuilder|View in Teambuilder/);
   assert.match(app, /data-teambuilder-lock-team/);
   assert.match(app, /submitAndLockTeambuilderTeam/);
+});
+
+test("connected team views leave shared state unchanged while an owned draft still routes privately", () => {
+  const gym = "Kanto:G1";
+  const state = {
+    players: [{ id: "host" }, { id: "guest" }, { id: "rival" }],
+    battleTeams: { [gym]: { host: { locked: true, selected: ["host-mon"] } } },
+    teambuilder: { buildsByPlayerId: { guest: [{ id: "draft", playerId: "guest", slots: [] }] },
+      activeBuildByPlayerId: { guest: "draft" } }
+  };
+  const before = structuredClone(state);
+  const context = {
+    state, currentPhaseKey: () => gym, privatePrepControlIsEnforced: () => true,
+    SagaBattlePerkChoices: require("../perk-battle-choices"),
+    existingTeamBuildDraftForPlayer: id => state.teambuilder.buildsByPlayerId[id]?.[0],
+    teambuilderSlotHasPokemon: slot => Boolean(slot.pokemonRecordId),
+    teambuilderSlotAssignedBadgePoints: () => 0, findPokemonRecord: () => null,
+    teambuilderSelectedBattleSpecies: slot => slot.selectedBattleSpecies,
+    currentRosterSnapshot: () => []
+  };
+  vm.runInNewContext(functionSource("currentPhaseTeams", "phaseTeamsLocked"), context);
+  state.teambuilder.buildsByPlayerId.guest[0].slots.push({ pokemonRecordId: "guest-mon", selectedBattleSpecies: "Bulbasaur" });
+  const preview = context.syncUnlockedBattleTeamFromBuild("guest");
+  assert.equal(preview.selected[0], "guest-mon");
+  assert.equal(context.syncUnlockedBattleTeamFromBuild("host").locked, true);
+  assert.equal(context.syncUnlockedBattleTeamFromBuild("rival").locked, false);
+  assert.deepEqual(state.battleTeams, before.battleTeams);
+  assert.equal(selectDraftSave(before, state, ["guest"]).draft.slots[0].pokemonRecordId, "guest-mon");
 });
 
 test("locked snapshots use exact roster identity, revisions, and frozen set data", () => {

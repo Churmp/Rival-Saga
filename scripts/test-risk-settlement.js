@@ -5,8 +5,9 @@ for(const wins of [0,1,2])test('Ironman final slots and smaller-league record '+
  state.pokemonRecords=['incoming','second','third','outgoing'].map(id=>({id,effectBuffs:[{id:'prior',type:'badgeReduction',amount:1}]}));
  state.battleTeams={'Johto:G1':{a:{locked:true,lockedSlots:['incoming','second','third','outgoing'].map(pokemonRecordId=>({pokemonRecordId}))}}};result.placements=[{playerId:'a',wins,losses:2-wins}];
  const before=structuredClone(state),r=R.settle(state,result,'now');assert.deepEqual(state,before);
+ assert.deepEqual(r.grants,wins>=1?['incoming','second','third'].map(pokemonId=>({buff:r.state.pokemonRecords.find(p=>p.id===pokemonId).effectBuffs.at(-1),pokemonId,effectName:'Ironman Contract',applicationId:'roll'})):[]);
  assert.deepEqual(r.state.pokemonRecords.map(p=>p.effectBuffs.length),wins>=1?[2,2,2,1]:[1,1,1,1]);assert.deepEqual(R.reverse(r.state,r.patch),before);
- assert.equal(R.settle(r.state,result,'later').patch.statuses.length,0);
+ const retry=R.settle(r.state,result,'later');assert.equal(retry.patch.statuses.length,0);assert.deepEqual(retry.grants,[]);
 });
 test('Ironman temporary certification stacks only in slots one to three of the next Gym',()=>{
  const F=require('../team-form-rules'),{state}=fixture();state.series='Johto';state.gym=1;state.lingeringStatuses[0].type='ironman-contract';

@@ -1,9 +1,10 @@
-function frontierOfferDescription(offer) { return offer.unavailable || (offer.researchChoices ? `Choose one of ${offer.researchChoices} random legal ${offer.reward === "move" ? "Moves in your selected category" : "Abilities; reroll the full selection once for free"}. ` : "") + (offer.levels ? "+3 Levels. " : "") + (offer.badge ? "+1 Badge. " : "") + (offer.effect === "badgeReduction" ? "−1 Badge requirement for this Pokémon. " : offer.effect === "teraCrown" ? "Access to all Tera Types. " : "") + (offer.reward && !offer.researchChoices ? "Choose " + (offer.reward === "tm" ? "a learnable TM" : offer.reward === "silph" ? "one of 2 Abilities and 4 Moves" : offer.reward === "stab" ? "a legal same-Type move" : "a legal " + offer.reward) + " per Pokémon. " : "") + (offer.temporary ? "Current Gym only." : "Permanent development."); }
+function frontierOfferDescription(offer, levels = offer.levels) { return offer.unavailable || (offer.researchChoices ? `Choose one of ${offer.researchChoices} random legal ${offer.reward === "move" ? "Moves in your selected category" : "Abilities; reroll the full selection once for free"}. ` : "") + (levels ? `+${levels} Levels. ` : "") + (offer.badge ? "+1 Badge. " : "") + (offer.effect === "badgeReduction" ? "−1 Badge requirement for this Pokémon. " : offer.effect === "teraCrown" ? "Access to all Tera Types. " : "") + (offer.reward && !offer.researchChoices ? "Choose " + (offer.reward === "tm" ? "a learnable TM" : offer.reward === "silph" ? "one of 2 Abilities and 4 Moves" : offer.reward === "stab" ? "a legal same-Type move" : "a legal " + offer.reward) + " per Pokémon. " : "") + (offer.temporary ? "Current Gym only." : "Permanent development."); }
 
 "use strict";
 
 // Current Notion Action rules. Sessions persist rolls and exact roster-instance rewards.
 function playerHasActionPerk(playerId, name) {
+  if (['dragonpass','grottopass'].includes(SagaPerkRuntime.identityKey(name))) return SagaPerkRuntime.has(state,playerId,name);
   if (controlTokenEffects.playerSystemSuppressed(state, playerId, "perks")) return false;
   const key = teambuilderDataKey(name);
   const firstPass=SagaPerkRuntime.firstPass.find(id=>teambuilderDataKey(id)===key);
@@ -38,11 +39,41 @@ function modernActionSessionAccess(locationId) {
   return session && operation?.visitId === session.actionVisitId && operation.playerId === player.id ? session : null;
 }
 
-function createModernActionSession(locationId, fields = {}) {
+function facilityStartControls(location,player) {
+  const cost=actionVisitCostLabel(location,player.id);
+  const passes=SagaModifierActionRules.visitCost(state,player.id,location).actionCost ? SagaPerkRuntime.facilityPasses(state,player.id,location) : [];
+  const selector=actionPassPicker(`data-facility-pass="${location}"`,passes,cost,'Facility Pass');
+  return selector+'<button class="buy-button" '+(location==='pokemon-center'?'data-pokemon-center-start':'data-modern-start="'+location+'"')+'>Start Visit · '+actionPaymentLabel(cost)+'</button>';
+}
+
+function createFacilityVisit(location,passId,fields,start=(details,cost)=>createModernActionSession(location,details,cost)){
+  if(!passId)return start(fields,1);
+  const player=activePlayer(),cost=SagaModifierActionRules.visitCost(state,player.id,location);
+  const pass=SagaPerkRuntime.selectFacilityPass(state,player.id,location,passId,cost.actionCost);
+  const charges=localPaydayCharges(player.id);
+  if(Number(player.balance || 0)<charges.reduce((sum,r)=>sum+r.amount,0))throw Error('Insufficient funds for the Payday fee.');
+  if(charges.length && !confirmPaydayCharges(charges))throw Error('Visit canceled.');
+  const session=start({...fields,passAssignmentId:passId},0);
+  if(!session)return null;
+  const original=state.perkSystem?.assignments?.find(a=>a.id===passId);
+  const before=original ? structuredClone(original) : null;
+  const spent=SagaPerkRuntime.spendVisitPass(state,player,pass);
+  state.log.find(e=>e.actionVisitId===session.actionVisitId && e.undoData).undoData.facilityPass={
+    id:passId,before,after:spent.after,otherOwners:state.players.filter(p=>p.id!==player.id && SagaPerkRuntime.sources(state,p.id,pass.perkId).length).map(p=>p.id)
+  };
+  for(const charge of charges){
+    const details={sourceType:'payday',sourceLabel:'Payday additional cost',linkedEventId:session.actionVisitId};
+    applyPlayerMoneyChange(player,-charge.amount,details);
+    applyPlayerMoneyChange(charge.player,charge.amount,details);
+  }
+  return session;
+}
+
+function createModernActionSession(locationId, fields = {}, actionCost = 1) {
   const player = activePlayer();
   const location = actionLocationById(locationId);
   const snapshot = actionSystemSnapshot(player.id);
-  const visit = createLocationActionVisit(player, location, locationId + "-visit", "Visit " + location.name);
+  const visit = createLocationActionVisit(player, location, locationId + "-visit", "Visit " + location.name, actionCost);
   if (!visit) return null;
   const session = { id: "location-" + visit.id, locationId, playerId: player.id, actionVisitId: visit.id,
     series: state.series, gym: Number(state.gym), status: "active", createdAt: new Date().toISOString(),
@@ -51,7 +82,7 @@ function createModernActionSession(locationId, fields = {}) {
   linkActionOperation(visit.id, { featureType: "action-service", featureSessionId: session.id });
   addLogEntry({ action: "phase", category: "action", player: player.name,
     item: player.name + " visited " + location.name, title: player.name + " visited " + location.name,
-    summary: "Spent 1 Action at " + location.name, type: "action-service", categories: ["action"],
+    summary: actionCost===0 ? "Free visit to " + location.name : "Spent 1 Action at " + location.name, type: "action-service", categories: ["action"],
     playerIds: [player.id], actionVisitId: visit.id, visitId: visit.id, actionServiceSessionId: session.id,
     undoable: true, undone: false,
     undoData: { actionType: "undoActionSystemSnapshot", playerId: player.id, visitId: visit.id,
@@ -62,9 +93,14 @@ function createModernActionSession(locationId, fields = {}) {
 function saveModernActionSession(session) {
   const log = (state.log || []).find((entry) => entry.actionServiceSessionId === session.id);
   if (log) {
-    log.summary = ["Spent 1 Action at " + actionLocationById(session.locationId).name, ...session.results].join("\n");
+    log.summary = [(session.passAssignmentId ? "Used a pass at " : session.frontierPassAssignmentId ? "Used Frontier Pass at " : "Spent 1 Action at ") + actionLocationById(session.locationId).name, ...session.results].join("\n");
     log.details = session.purchases.map((purchase) => purchase.name + ": " + formatMoney(purchase.paid));
-    log.ledgerEntryIds = session.purchases.map((purchase) => purchase.ledgerEntryId).filter(Boolean);
+    const purchaseIds=session.purchases.map(purchase=>purchase.ledgerEntryId).filter(Boolean);
+    if(session.locationId==='gamecorner'&&log.undoData?.frontierTaxSteps){
+      const recorded=new Set(log.ledgerEntryIds||[]);
+      for(const ledgerId of purchaseIds)if(!recorded.has(ledgerId))log.undoData.frontierTaxSteps.push({ledgerId});
+    }
+    log.ledgerEntryIds = purchaseIds;
   }
   saveState();
   render();
@@ -119,14 +155,38 @@ async function sendFrontierCommand(command, pokemonId = "", selection = {}) {
   } catch(error){if(current())alert(error.message||"Unable to update Battle Frontier. Retry the same choice.");}
 }
 
-function startFrontierVisit(pokemonId) {
-  if (connectedUndoRoom()) return sendFrontierCommand("enter", pokemonId);
+function startFrontierVisit(pokemonId, passId = '') {
+  if (connectedUndoRoom()) return sendFrontierCommand("enter", pokemonId, passId ? {passId} : {});
   const eligible = frontierEligiblePokemon(activePlayer().id);
-  if (!eligible.length) { alert("An available Pokémon is required for Battle Ready."); return null; }
-  const offers = randomUniqueSample(frontierTrainingOffers.filter((offer) => !offer.rare), 3);
-  if (Math.random() < 1 / 3) offers[Math.floor(Math.random() * offers.length)] = randomUniqueSample(frontierTrainingOffers.filter((offer) => offer.rare), 1)[0];
-  const trainingAccount = playerHasActionPerk(activePlayer().id, "Training Account");
-  const session = createModernActionSession("battle-tent", { trainingCredit: trainingAccount ? 3500 : 2500, trainingAccount, offers: offers.map((offer) => offer.id), battleReadyPokemonId: "" });
+  if (!eligible.some(p=>p.id===pokemonId)) { alert("An available Pokémon is required for Battle Ready."); return null; }
+  const playerId = activePlayer().id;
+  let pass, charges=[];
+  if (passId) {
+    pass=SagaPerkRuntime.frontierPasses(state,playerId).find(a=>a.id===passId);
+    if (!pass || (state.perkSystem?.assignments || []).filter(a=>a.id===passId).length>1
+        || !SagaModifierActionRules.visitCost(state,playerId,'battle-tent').actionCost)
+      throw Error('Choose an available Frontier Pass for a paid visit.');
+    charges=localPaydayCharges(playerId);
+    if (Number(activePlayer().balance || 0)<charges.reduce((sum,row)=>sum+row.amount,0)) throw Error('Insufficient funds for the Payday fee.');
+    if (charges.length && !confirmPaydayCharges(charges)) throw Error('Frontier visit canceled.');
+  }
+  const vip = SagaVendingRules.upgradeActive(state,playerId,'battle-tent',pass ? 0 : undefined);
+  const offers = randomUniqueSample(frontierTrainingOffers.filter((offer) => !offer.rare), vip ? 5 : 3);
+  if (vip || Math.random() < 1 / 3) offers[Math.floor(Math.random() * offers.length)] = randomUniqueSample(frontierTrainingOffers.filter((offer) => offer.rare), 1)[0];
+  const appliedPerks = vip ? [] : SagaPerkRuntime.effectiveSources(state,playerId,'training-account');
+  const trainingAccount = appliedPerks.length > 0;
+  const session = createModernActionSession("battle-tent", { trainingCredit: vip ? 5000 : trainingAccount ? 3500 : 2500, trainingAccount, appliedPerks, offers: offers.map((offer) => offer.id), battleReadyPokemonId: "" }, pass ? 0 : 1);
+  if (!session) return null;
+  if (pass) {
+    session.frontierPassAssignmentId=pass.id;
+    const undo=SagaPerkRuntime.spendVisitPass(state,activePlayer(),pass);
+    state.log.find(e=>e.actionServiceSessionId===session.id).undoData.frontierPassBefore=undo.before;
+    for (const charge of charges) {
+      const details={sourceType:"payday",sourceLabel:"Payday additional cost",linkedEventId:session.actionVisitId};
+      applyPlayerMoneyChange(activePlayer(),-charge.amount,details);
+      applyPlayerMoneyChange(charge.player,charge.amount,details);
+    }
+  }
   chooseFrontierBattleReady(pokemonId); return session;
 }
 
@@ -144,7 +204,7 @@ function chooseFrontierBattleReady(pokemonId) {
 function frontierCustomizationAllowed(pokemon, kind, name) {
   const naturalIndex = getTierIndex(pokemon.naturalTier || pokemonSagaTier(pokemon));
   return SagaEncounterCustomization.allowed(kind, name,
-    ["Safari", "Safari Elite", "Poké", "Poké Elite"].some(tier => getTierIndex(tier) === naturalIndex), controlTokenEffects.customizationLegality);
+    ["Safari", "Safari Elite", "Poké", "Poké Elite"].some(tier => getTierIndex(tier) === naturalIndex), controlTokenEffects.customizationLegality,state);
 }
 
 function frontierRewardOptions(pokemon, offer, category = "") {
@@ -168,8 +228,59 @@ function frontierRewardOptions(pokemon, offer, category = "") {
   return offer.reward === "move" ? moves : [];
 }
 
-async function purchaseFrontierOffer(offerId, pokemonIds = [], useCredit = false, category = "") {
-  if (connectedUndoRoom()) return sendFrontierCommand("purchase", "", { offerId, useCredit, category });
+function localTrainingTax(session,offer,awards,price=0){
+  const visit=state.log.find(entry=>entry.actionServiceSessionId===session.id&&entry.undoData?.actionType==='undoActionSystemSnapshot');
+  const grants=awards.map(({pokemon,type})=>({buff:{type,duration:offer.temporary?'gym':'permanent'},
+    playerId:session.playerId,pokemonId:pokemon.id,effectName:offer.name,
+    applicationId:JSON.stringify([session.locationId==='gamecorner'?'legendary-hunt':'frontier',session.id,offer.id])}));
+  const applies=SagaTaxCollector.current(state)?.marks.some(m=>m.status==='active'&&m.targetId===session.playerId)&&
+    grants.some(g=>rivalSagaControlTokenEffects.classifyBeneficialEffect(g.buff)==='Permanent Buff');
+  if(!applies&&!visit?.undoData.frontierTaxSteps)return null;
+  if(!visit)throw Error('Restore the training visit history before continuing.');
+  const game={state:{...state,players:state.players.map(p=>p.id===session.playerId?{...p,balance:p.balance-price}:p)}};
+  const patch=SagaTaxCollector.collect(game,grants,new Date().toISOString());
+  // Validate on the post-price balance first. Publish only the tax-owned changes after the training succeeds.
+  return money=>{
+    if(patch){
+      for(const r of patch.balances)state.players.find(p=>p.id===r.id).balance=r.after;
+      state.moneyLedger.unshift(...patch.ledger);
+      for(const field of ['taxCollectorGyms','interactionEvents','lingeringStatuses','liveTable'])
+        if(game.state[field]!==undefined)state[field]=game.state[field];
+    }
+    if(patch||visit.undoData.frontierTaxSteps){
+      const steps=(visit.undoData.frontierTaxSteps||=[]);
+      if(money)steps.push({ledgerId:money.id});
+      if(patch)steps.push({patch});
+    }
+  };
+}
+
+function reverseLocalTrainingTax(entry){
+  const steps=entry.undoData.frontierTaxSteps;
+  const answerIds=new Set(steps.map(step=>step.answerId).filter(Boolean));
+  if(state.log.slice(0,state.log.indexOf(entry)).some(e=>e.undoable&&!e.undone&&!answerIds.has(e.id)))
+    throw Error('Undo later decisions before correcting this training visit.');
+  const game={state:{...state,players:state.players.map(p=>({...p}))}};
+  const answers=[];
+  for(const step of [...steps].reverse()){
+    if(step.patch)SagaTaxCollector.reverse(game,step.patch);
+    else if(step.answerId){
+      const answer=state.log.find(e=>e.id===step.answerId);
+      if(!answer)throw Error('Restore the training payment decision history first.');
+      if(!answer.undone){SagaTaxCollector.reverse(game,answer.undoData.patch);answers.push(answer);}
+    }else{
+      const row=game.state.moneyLedger.find(r=>r.id===step.ledgerId);
+      const player=game.state.players.find(p=>p.id===row?.playerId);
+      if(!row||!player||player.balance!==row.balanceAfter)throw Error('Undo later spending before correcting training.');
+      player.balance=row.balanceBefore;
+    }
+  }
+  Object.assign(state,game.state);
+  for(const answer of answers)answer.undone=true;
+}
+
+async function purchaseFrontierOffer(offerId, pokemonIds = [], useCredit = false, category = "", breeding = {}) {
+  if (connectedUndoRoom()) return sendFrontierCommand("purchase", "", { offerId, useCredit, category, ...breeding });
   await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
   const session = modernActionSessionAccess("battle-tent");
   const offer = frontierTrainingOffers.find((entry) => entry.id === offerId);
@@ -189,6 +300,10 @@ async function purchaseFrontierOffer(offerId, pokemonIds = [], useCredit = false
   const credit = useCredit ? Math.min(offer.price, session.trainingCredit) : 0;
   const paid = offer.price - credit;
   if (Number(player.balance || 0) < paid) return alert("You cannot afford this training offer.");
+  if(SagaTaxCollector.pending(state))return alert('Resolve the pending Tax Collector payment first.');
+  let commitTax;
+  const awards=offer.levels||offer.effect?targets.map(pokemon=>({pokemon,type:offer.effect||'levelBonus'})):[];
+  try{commitTax=localTrainingTax(session,offer,awards,paid);}catch(error){return alert(error.message);}
   const money = applyPlayerMoneyChange(player, -paid, { direction: "spend", sourceType: "battle-frontier", sourceLabel: offer.name, actionVisitId: session.actionVisitId });
   if (credit) session.trainingCredit = session.trainingAccount ? session.trainingCredit - credit : 0;
   session.purchases.push({ offerId, name: offer.name, pokemonIds: ids, paid, credit, ledgerEntryId: money.ledgerEntry?.id || "" });
@@ -200,6 +315,7 @@ async function purchaseFrontierOffer(offerId, pokemonIds = [], useCredit = false
   });
   session.results.push(offer.name + (targets.length ? ": " + targets.map((entry) => entry.name).join(", ") : ": +1 Badge"));
   if (choices.length) session.pending = { offerId, choices, ...(offer.researchChoices ? { category, rerollUsed: false } : {}) };
+  commitTax?.(money.ledgerEntry);
   saveModernActionSession(session);
 }
 
@@ -221,7 +337,7 @@ function rerollFrontierAbilityResearch() {
 }
 
 function resolveFrontierChoices(selections) {
-  if (connectedUndoRoom()) return sendFrontierCommand("resolve", "", { choiceIndex: Number(selections[0]) });
+  if (connectedUndoRoom()) return sendFrontierCommand("resolve", "", selections.length>1?{choiceIndices:selections.map(Number)}:{ choiceIndex: Number(selections[0]) });
   const session = modernActionSessionAccess("battle-tent");
   if (!session?.pending) return;
   const offer = frontierTrainingOffers.find((entry) => entry.id === session.pending.offerId);
@@ -230,6 +346,10 @@ function resolveFrontierChoices(selections) {
     option: choice.options[Number(selections[index])]
   }));
   if (resolved.some((choice) => !choice.pokemon || !choice.option)) return;
+  if(SagaTaxCollector.pending(state))return alert('Resolve the pending Tax Collector payment first.');
+  let commitTax;
+  const awards=resolved.map(({pokemon,option})=>({pokemon,type:option.kind==='ability'?'abilityGrant':'moveGrant'}));
+  try{commitTax=localTrainingTax(session,offer,awards);}catch(error){return alert(error.message);}
   resolved.forEach(({ pokemon, option }) => {
     const effect = actionDevelopmentEffect(pokemon, session, option.kind === "ability" ? "abilityGrant" : "moveGrant", {
       duration: offer.temporary ? "gym" : "permanent", label: offer.name + ": " + option.name,
@@ -241,15 +361,51 @@ function resolveFrontierChoices(selections) {
     addPokemonLog(pokemon, offer.name, option.name);
   });
   session.pending = null;
+  commitTax?.();
   saveModernActionSession(session);
 }
 
-function renderFrontierVisit(location, player) {
+function renderBreederDaycareChoices(session,player,roster) {
+  if(!connectedUndoRoom())return '';
+  const pairing=SagaClassAbilitySource.forAbility(state,player.id,'breeder.daycare-pairing');
+  const selective=SagaClassAbilitySource.forAbility(state,player.id,'breeder.selective-breeding');
+  if(!pairing&&!selective)return '';
+  const used=(state.actionServiceSessions||[]).some(s=>s.playerId===player.id&&s.series===state.series&&Number(s.gym)===Number(state.gym)&&(s.purchases||[]).some(p=>p.breederEnhancement));
+  const partners=roster.filter(p=>p.id!==session.battleReadyPokemonId);
+  return (pairing?'<fieldset><legend>Daycare Pairing · optional second Pokémon</legend><div class="frontier-choice-grid">'+
+    '<label class="frontier-choice"><input type="radio" name="breederPartner" value="" checked> Only this visit’s Pokémon</label>'+
+    partners.map(p=>'<label class="frontier-choice"><input type="radio" name="breederPartner" value="'+escapeHtml(p.id)+'"> '+escapeHtml(p.name)+'</label>').join('')+'</div></fieldset>':'')+
+    (!selective?'':used?'<p>Selective Breeding used this Gym.</p>':
+      '<fieldset><legend>Selective Breeding · once per Gym</legend><div class="frontier-choice-grid">'+
+      '<label class="frontier-choice"><input type="radio" name="breederKind" value="" checked> Normal TM rewards</label>'+
+      '<label class="frontier-choice"><input type="radio" name="breederKind" value="move"> Replace one TM with a legal Move</label>'+
+      '<label class="frontier-choice"><input type="radio" name="breederKind" value="ability"> Replace one TM with an AAA-approved Ability</label></div></fieldset>'+
+      '<fieldset><legend>Enhanced reward recipient</legend><div class="frontier-choice-grid">'+
+      '<label class="frontier-choice"><input type="radio" name="breederRecipient" value="primary" checked> '+escapeHtml(findPokemonRecord(session.battleReadyPokemonId)?.name||'Visit Pokémon')+'</label>'+
+      (pairing?'<label class="frontier-choice"><input type="radio" name="breederRecipient" value="partner"> Selected second Pokémon</label>':'')+'</div></fieldset><p>Training keeps the normal Level gains. Choose the Move or Ability after purchasing.</p>');
+}
+
+function renderFrontierVisit(location, player, passId = '') {
   const session = modernActionSession("battle-tent", player.id);
   const roster = frontierEligiblePokemon(player.id);
-  if (!session || (!session.battleReadyPokemonId && !session.pending)) return `<section class="action-visit-feature"><p class="eyebrow">${session ? "Finish your existing visit" : "Free preview · Choose your Pokémon"}</p><h3>One Pokémon for this Frontier visit</h3><p>Confirming gives this Pokémon Battle Ready (−1 Badge this Gym) and reveals three offers. All training applies to this same Pokémon.</p><input type="hidden" id="frontierReadyPokemon" value=""><div class="frontier-choice-grid">${roster.map(p=>`<button type="button" class="ghost-button frontier-choice" data-frontier-pokemon="${escapeHtml(p.id)}" aria-pressed="false">${p.spriteUrl?`<img src="${escapeHtml(p.spriteUrl)}" alt="">`:""}<strong>${escapeHtml(p.name)}</strong></button>`).join('')}</div><button class="buy-button" ${session?'data-frontier-ready':'data-modern-start="battle-tent"'} data-frontier-confirm disabled>${session?'Apply Battle Ready & Reveal Offers':'Confirm Pokémon · Spend 1 Action'}</button></section>`;
+  const passes = !session && SagaModifierActionRules.visitCost(state,player.id,'battle-tent').actionCost ? SagaPerkRuntime.frontierPasses(state,player.id) : [];
+  const cost = actionVisitCostLabel('battle-tent',player.id);
+  const passSelector = actionPassPicker('data-frontier-pass',passes,cost,'Frontier Pass');
+  if (!session || (!session.battleReadyPokemonId && !session.pending)) {
+    const vip = session ? session.vip : SagaVendingRules.upgradeActive(state,player.id,'battle-tent',passId ? 0 : undefined);
+    const count = session?.offers?.length || (vip ? 5 : currentGymFacilityModifier('frontier-vip') ? 4 : 3);
+    const copies = state.pokemonRecords.filter(p=>p.trainerId===player.id);
+    return `<section class="action-visit-feature">
+      <h3>Choose one Pokémon</h3>
+      <p>Confirm to give it Battle Ready (−1 Badge this Gym) and reveal ${count} training offers.</p>
+      <input type="hidden" id="frontierReadyPokemon" value="">
+      <div class="frontier-choice-grid">${roster.map(p=>`<button type="button" class="ghost-button frontier-choice" data-frontier-pokemon="${escapeHtml(p.id)}" aria-pressed="false">${p.spriteUrl?`<img src="${escapeHtml(p.spriteUrl)}" alt="">`:""}<strong>${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,copies))}</strong></button>`).join('')}</div>
+      ${roster.length ? passSelector : '<p role="status">You need an eligible Pokémon on your Active Roster to train here.</p>'}
+      <button class="buy-button" ${session?'data-frontier-ready':'data-modern-start="battle-tent"'} data-frontier-confirm disabled>Confirm <span data-frontier-target>Pokémon</span> · ${session?'Apply Battle Ready & Reveal Offers':actionPaymentLabel(cost)}</button>
+    </section>`;
+  }
   return `<section class="action-visit-feature"><p class="eyebrow">Step 2 · Training offers</p>
-    <h3>${escapeHtml(findPokemonRecord(session.battleReadyPokemonId)?.name || "Chosen Pokémon")} · −1 Badge this Gym</h3><p>All Pokémon training applies to this selected Pokémon for the entire visit.</p>
+    <h3>${escapeHtml(findPokemonRecord(session.battleReadyPokemonId)?.name || "Chosen Pokémon")} · −1 Badge this Gym</h3><p>Training applies to this Pokémon${SagaClassAbilitySource.forAbility(state,player.id,'breeder.daycare-pairing')?'; Daycare Pairing can include a second Pokémon.':' for the entire visit.'}</p>
     <p>Training Credit <strong>${formatMoney(session.trainingCredit)}</strong> · ${session.trainingAccount ? "Training Account: split across revealed offers" : "Applies to one offer"}; expires when you leave.</p></section>
     ${session.pending ? renderFrontierRewardGrid(session) : ""}
     <div class="action-training-offers">${session.offers.map((offerId) => {
@@ -257,18 +413,109 @@ function renderFrontierVisit(location, player) {
       if (!offer) return "";
       const purchased = session.purchases.some((entry) => entry.offerId === offerId);
       return `<article class="action-training-offer${offer.rare ? " rare" : ""}" data-frontier-offer="${offer.id}"><p class="eyebrow">${offer.rare ? "Rare Training" : "Training Offer"}</p><h3>${offer.name}</h3><strong>${formatMoney(rangerFieldServicePrice(offer.price, player.id))}</strong>
-        <p>${escapeHtml(frontierOfferDescription(offer))}</p>
+        <p>${escapeHtml(frontierOfferDescription(offer, offer.id === "day-care" && session.intensiveTrainingId ? offer.levels + 1 : offer.levels))}</p>
+        ${offer.id==='day-care'&&!purchased&&!session.pending?renderBreederDaycareChoices(session,player,roster):''}
         ${!purchased && offer.id === "move-research" ? '<fieldset class="frontier-category"><legend>Move Category</legend><label><input type="radio" name="frontierCategory" value="Physical" checked> Physical</label><label><input type="radio" name="frontierCategory" value="Special"> Special</label><label><input type="radio" name="frontierCategory" value="Status"> Status</label></fieldset>' : ""}
         ${!purchased && !offer.unavailable && session.trainingCredit ? '<label><input type="checkbox" data-frontier-credit checked> Use Training Credit</label>' : ""}
         <button class="buy-button" data-frontier-buy="${offer.id}" ${purchased || session.pending || offer.unavailable ? "disabled" : ""}>${purchased ? "Purchased" : offer.unavailable ? "Unavailable" : "Purchase Offer"}</button></article>`;
     }).join("")}</div>`;
 }
 
+const SagaVisitFeedback = (() => {
+  "use strict";
+
+  const cash = value => "$" + Number(value).toLocaleString("en-US");
+  const count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
+
+  // Only use receipts still attached to this visit. A log entry can outlive undo.
+  function storeResult(session, ledger) {
+    const sales = session.soldProducts || (session.soldProduct ? [session.soldProduct] : []);
+    const transactions = [...sales, ...(session.normalPurchases || []), ...(session.tokenPurchases || []), session.clearancePurchase].filter(Boolean);
+    if (!transactions.length) return session.status==="completed" ? "No purchases or sales." : "Clearance and the Token Counter are open.";
+    const byId = new Map(transactions.filter(t=>t.ledgerEntryId).map(t=>[t.ledgerEntryId,t]));
+    const latest = ledger.find(row=>!row.undone && row.playerId===session.playerId && byId.has(row.id));
+    const item = byId.get(latest?.id) || (transactions.length===1 ? transactions[0] : null);
+    if (!item?.name) return count(transactions.length,"transaction") + " this visit";
+    if (sales.includes(item)) return "Sold " + item.name + (item.salePrice!=null ? " · +" + cash(item.salePrice) : "");
+    return "Bought " + item.name + (item.finalPrice!=null ? " · " + cash(item.finalPrice) : "");
+  }
+
+  function outcome(location, session, ledger = []) {
+    if (location === "department-store") return storeResult(session,ledger);
+    if (location === "pokemon-center") return session.services?.at(-1)?.detail || (session.status==="completed" ? "No treatments or purchases." : "Care services are open.");
+    if (location === "bulletin-board") {
+      if (session.confirmed) return count(session.quests.length,"quest") + " confirmed";
+      return count(session.quests.length,"quest") + (session.freeRerollUsed ? " · Free reroll used" : " · Free reroll available");
+    }
+    const last = session.results?.at(-1);
+    if (location === "gamecorner" && last?.startsWith("Token Roulette: ")) {
+      const tokens = session.roulette?.rewards?.filter(r=>!r.retired && r.name);
+      if (tokens?.length && last === "Token Roulette: " + tokens.at(-1).name) {
+        return "Received " + tokens.map(r=>r.name).join(", ");
+      }
+    }
+    if (last) return last;
+    if (session.status==="completed" && location==="gamecorner") return "No games played.";
+    if (session.status==="completed" && location==="ranger-base") return "No services purchased.";
+    if (location === "gamecorner") return session.fullHouseJackpot ? "Base entries are free." : "Game Corner is open.";
+    if (location === "graveyard") return "No sacrifices confirmed.";
+    if (location === "ranger-base") return "Field services are open.";
+    return "Visit started";
+  }
+
+  function requiredStep(location, session, blocker) {
+    if (!blocker) return "";
+    if (location === "bulletin-board") {
+      const extra=session.quests.length-3;
+      return extra>0 ? "Leave " + count(extra,"quest") + " behind to keep three." : "Confirm your quests to finish.";
+    }
+    if (session.pending?.type === "roulette-choice") return "Choose " + count(session.pending.count,"Token") + " to continue.";
+    if (location === "battle-tent" && session.pending) return "Choose your training reward and confirm it.";
+    if (location === "graveyard" && !session.pendingEffectId) {
+      const rites=session.rites || [];
+      const i=rites.findIndex(rite=>["choice","targets"].includes(rite.status));
+      if (i>=0) {
+        const rite=rites[i];
+        return "Rite " + (i+1) + " of " + rites.length + " · " + (rite.status==="choice" ? "Choose a Rite." :
+          rite.curseOptions ? "Choose a Curse." : "Choose targets for " + (rite.choice?.name || "this Rite") + ".");
+      }
+    }
+    if (session.roulette?.status === "playing" && session.roulette.remainingSpins) return count(session.roulette.remainingSpins,"spin") + " left · Spin again to continue.";
+    if (session.hunt?.status === "playing") {
+      if (session.hunt.stage!=="choice") return "Attempt round " + session.hunt.round + " of Legendary Hunt.";
+      return session.hunt.round===4 ? "Choose your Legendary Hunt package." : "Cash out or continue the hunt.";
+    }
+    return blocker;
+  }
+
+  function optionalStep(location, session) {
+    if (location === "battle-tent") return session.trainingCredit>0
+      ? cash(session.trainingCredit) + " Training Credit expires on exit." : "Training Credit used up. You can finish.";
+    if (location === "gamecorner") return session.houseCredit>0
+      ? cash(session.houseCredit) + " House Credit expires on exit." : "Play another available game or finish.";
+    if (location === "graveyard") {
+      if (!session.sacrificeLocked) return "Choose sacrifices or leave without releasing anyone.";
+      const left = Number(session.destroyValue || 0) - Number(session.spentValue || 0);
+      return left>0 ? cash(left) + " Destroy Value left for rival Tokens." : "All Rites resolved. You can finish.";
+    }
+    if (location === "department-store") {
+      const left = Math.max(0,(session.normalSavingsCap ?? 5000) - (session.normalSavingsUsed || 0));
+      return left ? cash(left) + " in regular savings left." : "Regular savings used up. You can still shop.";
+    }
+    if (location === "ranger-base") return "Buy more services or finish. Set up permits in Team Builder.";
+    if (location === "pokemon-center") return session.centerCredit>0 ? cash(session.centerCredit) + " Center Credit left." : "Choose another service or finish.";
+    return "";
+  }
+
+  return {outcome,requiredStep,optionalStep};
+})();
+
 function modernActionFinishBlockReason(session) {
   if (!session || session.status !== "active") return "";
   if (session.pending) return "Choose the pending rewards before finishing this visit.";
   if (session.locationId === "graveyard" && (session.pendingEffectId || currentGraveyardRite(session))) return "Resolve the Graveyard Rites and pending effect before leaving.";
   if (session.roulette?.status === "playing") return "Finish all Token Roulette spins before leaving.";
+  if (session.modifierRoulette?.status === "playing") return "Finish Gym Modifier Roulette before leaving.";
   if (session.hunt?.status === "playing") return "Finish Legendary Hunt before leaving.";
   if (session.locationId === "battle-tent" && !session.battleReadyPokemonId) return "Choose a Pokémon for Battle Ready before finishing this visit.";
   return "";
@@ -278,12 +525,15 @@ function handleModernActionClick(button) {
   if (handleLegendaryHuntClick(button)) return true;
   if (handleDraftActionClick(button)) return true;
   const data = button.dataset;
+  if(data.bulletinLucky){void chooseLuckyQuest(data.bulletinLucky,data.questId);return true;}
   if (data.bulletinDiscardQuest) {
     if(connectedUndoRoom()){void sendBulletinCommand('discard',activePlayer().id,{questId:data.bulletinDiscardQuest});return true;}
     const player = activePlayer();
     const session = currentBulletinSession(player.id);
     if (currentProfileCanControlPlayer(player) && session?.questLogSelectionPending && !session.confirmed
       && session.quests.length > 3 && session.quests.length <= (session.bulletinInsider ? 6 : 4) && session.quests.some((quest) => quest.id === data.bulletinDiscardQuest)) {
+      if(session.luckyBreak?.stage==='comparing')return true;
+      delete session.luckyQuestIds;
       session.discardedQuest = session.quests.find((quest) => quest.id === data.bulletinDiscardQuest);
       if (session.bulletinInsider) (session.discardedQuests ||= []).push(structuredClone(session.discardedQuest));
       session.quests = session.quests.filter((quest) => quest.id !== data.bulletinDiscardQuest);
@@ -299,6 +549,9 @@ function handleModernActionClick(button) {
   if (data.modernStart) { startCurrentRuleLocation(data.modernStart); return true; }
   if (Object.hasOwn(data, "cornerRoulettePlay")) { startTokenRoulette(); return true; }
   if (Object.hasOwn(data, "cornerRouletteSpin")) { spinTokenRoulette(); return true; }
+  if (data.cornerCasino) { sendGameCornerCommand(data.cornerCasino); return true; }
+  if (Object.hasOwn(data, "cornerModifierSpin")) { sendGameCornerCommand('modifier-roulette-start'); return true; }
+  if (data.cornerModifierChoice) { sendGameCornerCommand('modifier-roulette-choose',{choiceId:data.cornerModifierChoice}); return true; }
   if (Object.hasOwn(data, "cornerRouletteChoose")) {
     resolveTokenRouletteChoice([...button.closest(".action-visit-workspace").querySelectorAll("[data-corner-token-choice]:checked")].map((input) => Number(input.value)));
     return true;
@@ -306,7 +559,14 @@ function handleModernActionClick(button) {
   if (Object.hasOwn(data, "frontierReady")) { chooseFrontierBattleReady(currentActionServiceInput("#frontierReadyPokemon")?.value); return true; }
   if (data.frontierBuy) {
     const card = button.closest("[data-frontier-offer]");
-    purchaseFrontierOffer(data.frontierBuy, [], Boolean(card.querySelector("[data-frontier-credit]")?.checked), card.querySelector("[name=frontierCategory]:checked")?.value || "");
+    const breeding={},partner=card.querySelector('[name=breederPartner]:checked')?.value||'',kind=card.querySelector('[name=breederKind]:checked')?.value||'';
+    if(partner)breeding.partnerPokemonId=partner;
+    if(kind){
+      breeding.enhancementKind=kind;
+      breeding.enhancedPokemonId=card.querySelector('[name=breederRecipient]:checked')?.value==='partner'?partner:modernActionSession('battle-tent',activePlayer().id)?.battleReadyPokemonId;
+      if(!breeding.enhancedPokemonId){alert('Choose a second Pokémon before giving it the enhanced reward.');return true;}
+    }
+    purchaseFrontierOffer(data.frontierBuy, [], Boolean(card.querySelector("[data-frontier-credit]")?.checked), card.querySelector("[name=frontierCategory]:checked")?.value || "",breeding);
     return true;
   }
   if (Object.hasOwn(data, "frontierResolve")) { resolveFrontierChoices([...button.closest(".action-visit-workspace").querySelectorAll("[data-frontier-choice]")].map((select) => select.value)); return true; }
@@ -315,14 +575,18 @@ function handleModernActionClick(button) {
 }
 
 function expireActionLocationRewards() {
-  (state.pokemonRecords || []).forEach((pokemon) => {
+  // Connected rooms expire training as part of the server's undoable Gym change.
+  const serverExpiry = backendSync.enabled && backendSync.hydrated && !tokenScenarioSandboxActive();
+  if (!serverExpiry) (state.pokemonRecords || []).forEach((pokemon) => {
     (pokemon.effectBuffs || []).forEach((effect) => {
       if (effect.sourceType === "location" && effect.duration === "gym" && effect.status === "active"
         && (effect.series !== state.series || Number(effect.gym) !== Number(state.gym))) effect.status = "expired";
     });
   });
+  // In a connected room, the server expires these exact copies in the undoable Gym boundary.
   (state.players || []).forEach((player) => {
-    player.inventory = (player.inventory || []).filter((entry) => !entry.temporary || !entry.expiresAtSeries
+    player.inventory = (player.inventory || []).filter((entry) => (serverExpiry && tokenInventoryRuntime.hasGymExpiry(entry))
+      || !entry.temporary || !entry.expiresAtSeries
       || (entry.expiresAtSeries === state.series && Number(entry.expiresAtGym) >= Number(state.gym)));
   });
   (state.bulletinBoardSessions || []).forEach((session) => {
@@ -388,14 +652,17 @@ async function sendRangerCommand(command,selection={}) {
 
 
 
-async function startCurrentRangerVisit() {
-  if(connectedUndoRoom())return sendRangerCommand('start');
+async function startCurrentRangerVisit(passId='') {
+  if(connectedUndoRoom())return sendRangerCommand('start',passId?{passId}:{});
   if (SagaVendingRules.locationBlocked(state, activePlayer().id, 'ranger-base')) return;
-  return createModernActionSession("ranger-base", { permits: [], rangerContract: SagaVendingRules.upgradeActive(state, activePlayer().id, 'ranger-base'), battleReport: { status: "available-at-preview" } });
+  return createFacilityVisit("ranger-base", passId, { permits: [], rangerContract: SagaVendingRules.upgradeActive(state, activePlayer().id, 'ranger-base',passId ? 0 : undefined), battleReport: { status: "available-at-preview" } });
 }
 
 function rangerFieldServicePrice(listedPrice, playerId = activePlayer().id) {
-  return SagaVendingRules.rangerFieldPrice(state, playerId, listedPrice, modernActionSession('ranger-base', playerId));
+  const visit = modernActionSession('ranger-base', playerId);
+  if (visit?.rangerMobilization && !visit.freeFieldServiceUsed) return 0;
+  const base = SagaVendingRules.rangerFieldPrice(state, playerId, listedPrice, visit);
+  return visit && connectedUndoRoom() ? SagaModifierActionRules.visitPrice(state,visit,base).finalPrice : base;
 }
 
 function purchaseRangerPermit(mechanic) {
@@ -421,14 +688,15 @@ function rangerPermitItemValidation(player, build) {
   return teambuilderPermissionRuntime().rangerPermitItemValidation(...arguments);
 }
 
-function renderCurrentRangerVisit(location, player) {
+function renderCurrentRangerVisit(location, player, passId = '') {
   const session = modernActionSession("ranger-base", player.id);
-  if (!session) return renderActionServicePreparation('ranger-base', player) + '<p class="gc-rule-note">Spend one Action to access Ranger Field Services. Purchase any number of Field Permits during your visit.</p><button class="buy-button" data-modern-start="ranger-base">Start Visit — Spend 1 Action</button>';
-  return `<section class="action-visit-feature"><p class="eyebrow">Ranger Field Services</p><h2>Prepare for the next battle</h2><p>Each permit covers one Pokémon without requiring the normally owned resource. Choose the configuration in Teambuilder.</p></section>
-    <div class="action-training-offers">${rangerFieldPermits.map((offer) => `<article class="action-training-offer"><p class="eyebrow">${currentRangerPermits(player.id, offer.id).length} active permissions</p><h3>${offer.name}</h3><strong>${formatMoney(rangerFieldServicePrice(offer.price, player.id))}</strong><p>One separate permission. Expires after this Battle Phase.</p><button class="buy-button" data-ranger-permit="${offer.id}" ${Number(player.balance || 0) < rangerFieldServicePrice(offer.price, player.id) ? "disabled" : ""}>Purchase Permit</button></article>`).join("")}</div>
-    <section class="action-visit-feature"><p class="eyebrow">Reserve Registration · $${formatMoney(rangerFieldServicePrice(3000, player.id))}</p><h3>Bring seven. Battle with six.</h3><p>Reveal all seven Pokémon at Team Preview. Choose your starting six and manage your Reserve before each Rival Battle.</p><button class="buy-button" data-ranger-reserve-buy ${currentRangerReserveRegistration(player.id) || Number(player.balance || 0) < rangerFieldServicePrice(3000, player.id) ? "disabled" : ""}>${currentRangerReserveRegistration(player.id) ? "Registered this Gym" : "Register Reserve"}</button></section>
+  if (!session) return renderActionServicePreparation('ranger-base', player, passId) + facilityStartControls("ranger-base",player);
+  const free = session.rangerMobilization && !session.freeFieldServiceUsed;
+  return `<section class="action-visit-feature"><p class="eyebrow">Ranger Field Services</p><h2>${free ? "Choose one free Field Service" : "Prepare for the next battle"}</h2><p>${free ? "Ranger Mobilization covers your next permit, rental, Reserve Registration or Adaptive Loadout." : "Each permit covers one Pokémon. Configure it in Teambuilder."}</p></section>
+    <div class="action-training-offers">${rangerFieldPermits.map((offer) => `<article class="action-training-offer"><p class="eyebrow">${currentRangerPermits(player.id, offer.id).length} active permissions</p><h3>${offer.name}</h3><strong>${free ? "Free" : "$" + formatMoney(rangerFieldServicePrice(offer.price, player.id))}</strong><p>One separate permission. Expires after this Battle Phase.</p><button class="buy-button" data-ranger-permit="${offer.id}" ${Math.max(0,player.balance || 0) < rangerFieldServicePrice(offer.price, player.id) ? "disabled" : ""}>Purchase Permit</button></article>`).join("")}</div>
+    <section class="action-visit-feature"><p class="eyebrow">Reserve Registration · $${formatMoney(rangerFieldServicePrice(3000, player.id))}</p><h3>Bring seven. Battle with six.</h3><p>Reveal all seven Pokémon at Team Preview. Choose your starting six and manage your Reserve before each Rival Battle.</p><button class="buy-button" data-ranger-reserve-buy ${window.SagaTeamRuleContext.gymPartyModifier(state,'long-match') || window.SagaTeamRuleContext.gymPartyModifier(state,'late-registration') || currentRangerReserveRegistration(player.id) || Math.max(0,player.balance || 0) < rangerFieldServicePrice(3000, player.id) ? "disabled" : ""}>${window.SagaTeamRuleContext.gymPartyModifier(state,'late-registration') ? "Unavailable during Late Registration" : window.SagaTeamRuleContext.gymPartyModifier(state,'long-match') ? "All eight battle in Long Match" : currentRangerReserveRegistration(player.id) ? "Registered this Gym" : "Register Reserve"}</button></section>
     ${renderRangerRentals(player)}
-    <section class="action-visit-feature"><p class="eyebrow">Adaptive Loadout · $${formatMoney(rangerFieldServicePrice(1500, player.id))}</p><h3>Freeze two sets. Choose before battle.</h3><p>Configure one Pokémon on your Battle team card using a second saved draft. Both sets stay private unless selected for a Battle Report.</p><button class="buy-button" data-adaptive-buy ${currentAdaptiveRegistration(player.id) || !privatePrepControlIsEnforced() || Number(player.balance || 0) < rangerFieldServicePrice(1500, player.id) ? "disabled" : ""}>${currentAdaptiveRegistration(player.id) ? "Registered this Gym" : "Purchase Adaptive Loadout"}</button>${!privatePrepControlIsEnforced() ? '<p>Link your Trainer to an account to submit private frozen sets.</p>' : ""}</section>
+    <section class="action-visit-feature"><p class="eyebrow">Adaptive Loadout · $${formatMoney(rangerFieldServicePrice(1500, player.id))}</p><h3>Freeze two sets. Choose before battle.</h3><p>Configure one Pokémon on your Battle team card using a second saved draft. Both sets stay private unless selected for a Battle Report.</p><button class="buy-button" data-adaptive-buy ${currentAdaptiveRegistration(player.id) || !privatePrepControlIsEnforced() || Math.max(0,player.balance || 0) < rangerFieldServicePrice(1500, player.id) ? "disabled" : ""}>${currentAdaptiveRegistration(player.id) ? "Registered this Gym" : "Purchase Adaptive Loadout"}</button>${!privatePrepControlIsEnforced() ? '<p>Link your Trainer to an account to submit private frozen sets.</p>' : ""}</section>
     <p class="gc-rule-note">${session.rangerContract ? "Ranger Contract: inspect two Pokémon per opponent at Team Preview." : "Your free Battle Report is available on your team card in the Battle tab during Team Preview."}</p>`;
 }
 
@@ -522,25 +790,53 @@ function resolveTokenRouletteChoice(indices) {
 
 function renderCurrentGameCorner(location, player) {
   const session = modernActionSession("gamecorner", player.id);
-  if (!session) return renderActionServicePreparation("gamecorner", player) + `<p class="gc-rule-note">One Action opens the floor and grants ${SagaVendingRules.upgradeActive(state,player.id,'gamecorner') ? "$5,000" : playerHasActionPerk(player.id, "House Player") ? "$3,000" : "$2,000"} House Credit. Each game may be played once per visit.</p><button class="buy-button" data-modern-start="gamecorner">Start Visit — Spend 1 Action</button>`;
+  if (!session) {
+    const base = SagaVendingRules.upgradeActive(state,player.id,'gamecorner') ? 5000 : playerHasActionPerk(player.id, "House Player") ? 3000 : 2000;
+    const credit = base + (currentGymFacilityModifier('casino-night') ? 2000 : 0);
+    return `<p class="gc-rule-note">Start with $${formatMoney(credit)} House Credit. Unused credit expires when you leave.</p>${renderActionServicePreparation("gamecorner", player)}
+      <button class="buy-button" data-modern-start="gamecorner">Start Visit · ${actionVisitCostLabel("gamecorner",player.id)}</button>`;
+  }
   if (!pokemonBuildDataReady()) {
     ensurePokemonBuildDataLoaded();
     return '<p class="gc-rule-note" role="status">Loading Game Corner reward pools…</p>';
   }
+  if(session.casinoReview){
+    const eligible=SagaClassAbilitySource.forAbility(state,player.id,'gambler.casino-regular',undefined,session.casinoRoleDecisionId);
+    return `<section class="action-visit-feature"><p class="eyebrow">Casino Regular</p>
+      <h2 role="status">${escapeHtml(session.casinoReview.label)}</h2>
+      <p>Keep this result to save your reroll for later this visit. A reroll replaces this result immediately.</p>
+      <button class="buy-button" data-corner-casino="casino-keep">Keep Result</button>
+      ${eligible?'<button class="ghost-button" data-corner-casino="casino-reroll">Reroll</button>':''}</section>`;
+  }
   const roulette = session.roulette;
-  return `<section class="action-visit-feature"><p class="eyebrow">House Credit${session.appliedPerks?.some(p=>p.perkId==='house-player')?' · House Player':''}</p><h2>${formatMoney(session.houseCredit)}</h2><p>Use credit on an unplayed game. Unused credit expires when you leave.</p></section>
-    <section class="action-visit-feature"><p class="eyebrow">Token Roulette · $3,000</p><h3>Twelve spaces. Cascading draws.</h3>
+  return `<section class="action-visit-feature"><p class="eyebrow">House Credit${session.appliedPerks?.some(p=>p.perkId==='house-player')?' · House Player':''}</p><h2>${formatMoney(session.houseCredit)}</h2><p>${session.fullHouseJackpot?'Full House Jackpot · Base entries are free. Upgrades still cost normally.':'Use credit on an unplayed game. Unused credit expires when you leave.'}</p></section>
+    <section class="action-visit-feature"><p class="eyebrow">Token Roulette · ${session.fullHouseJackpot?'Free':'$3,000'}</p><h3>Twelve spaces. Cascading draws.</h3>
       ${roulette ? `<div class="action-roulette-spaces">${roulette.spaces.map((space, index) => `<span class="${roulette.spins.at(-1)?.index === index ? "selected" : ""}">${escapeHtml(space.label)}</span>`).join("")}</div>
         <p>${roulette.status === "completed" ? "Complete" : roulette.remainingSpins + " spins remaining"} · ${roulette.rewards.filter(r=>!r.retired).length} Tokens won</p>
         ${roulette.spins.length ? `<p role="status">Last spin: <strong>${escapeHtml(roulette.spins.at(-1).label)}</strong></p>` : ""}
         ${session.pending?.type === "roulette-choice" ? `<h3>Choose ${session.pending.count}</h3>${session.pending.options.map((token, index) => `<label class="action-token-choice"><input type="checkbox" data-corner-token-choice value="${index}"> ${escapeHtml(pendingTokenRewardLabel(token))}</label>`).join("")}<button class="buy-button" data-corner-roulette-choose>Claim Selected Tokens</button>` : roulette.status === "playing" ? '<button class="buy-button" data-corner-roulette-spin>Spin Roulette</button>' : ""}`
-        : `<button class="buy-button" data-corner-roulette-play>Play · ${formatMoney(Math.max(0, 3000 - session.houseCredit))} cash</button>`}
+        : `<button class="buy-button" data-corner-roulette-play ${RivalSagaGameCornerRules.busy(session)?'disabled':''}>Play · ${formatMoney(session.fullHouseJackpot?0:Math.max(0, 3000 - session.houseCredit))} cash</button>`}
     </section>
     ${renderLegendaryHunt(session, player)}
-    <div class="action-training-offers">${[
-      ["Alter Ego", "Replaces Trainer Cards and Perk Slots. Class overlays, Perk overlays and Identity Draft need their reward systems connected."],
-      ["Gym Modifier Roulette", "Unavailable while the global Gym Modifier system is connected."]
-    ].map(([name, reason]) => `<article class="action-training-offer"><h3>${name}</h3><p>${reason}</p><button class="ghost-button" disabled>Unavailable</button></article>`).join("")}</div>`;
+    ${renderModifierRoulette(session)}
+    <div class="action-training-offers"><article class="action-training-offer"><h3>Alter Ego</h3><p>Class overlays, Perk overlays and Identity Draft are unavailable.</p><button class="ghost-button" disabled>Unavailable</button></article></div>`;
+}
+
+function renderModifierRoulette(session){
+  const play=session.modifierRoulette;
+  const labels={add:'Add',change:'Change',remove:'Remove',rigged:'Rigged Wheel'};
+  const wheel=RivalSagaGameCornerRules.modifierWheel.map(({id,weight})=>
+    `<span class="${(play?.rolled||play?.wheel)===id?'selected':''}">${labels[id]} · ${weight}%</span>`).join("");
+  const choices=play?.options?.map(option=>
+    `<button class="ghost-button" data-corner-modifier-choice="${escapeHtml(option.id)}">${escapeHtml(option.label)}</button>`).join("")||"";
+  return `<section class="action-visit-feature"><p class="eyebrow">Game Corner · ${session.fullHouseJackpot?'Free':'$1,000'}</p><h3>Gym Modifier Roulette</h3>
+    <div class="action-roulette-spaces">${wheel}</div>
+    ${play?`<p role="status"><strong>${escapeHtml(labels[play.rolled]||play.label)}</strong>${play.converted?' · Converted to Add because the Gym had no active Modifiers.':''}</p>
+      ${play.message?`<p>${escapeHtml(play.message)}</p>`:play.step==='presence'?'<p>Waiting for the affected Trainer’s Presence choice in Live Referee.</p>':
+      `<p>${play.step==='modifier'?'Choose the new Gym Modifier.':play.wheel==='remove'?'Choose which Modifier to remove.':play.wheel==='rigged'?'Add a Modifier or choose one to replace.':'Choose which Modifier to replace.'}</p><div class="button-row">${choices}</div>`}`:
+      `<p>${connectedUndoRoom()?`${formatMoney(Math.min(session.houseCredit,1000))} of your House Credit goes toward this spin.`:'Open a connected game to play.'}</p>
+       <button class="buy-button" data-corner-modifier-spin ${!connectedUndoRoom()||RivalSagaGameCornerRules.busy(session)?'disabled':''}>Spin Gym Modifier Roulette</button>`}
+  </section>`;
 }
 
 let pendingShopCommand=null;
@@ -549,13 +845,13 @@ async function sendShopCommand(command,playerId,selection={}) {
     const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
     const current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
     try{
-      const player=state.players.find(p=>p.id===playerId);if(!requirePrivatePrepAccess(player,'Shop'))return;
+      const player=state.players.find(p=>p.id===playerId);if(command!=='settle-orders'&&!requirePrivatePrepAccess(player,'Shop'))return;
       const fingerprint=JSON.stringify([gameId,userId,epoch,player.id,command,selection]);
       if(pendingShopCommand?.fingerprint!==fingerprint){await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
         pendingShopCommand={fingerprint,body:{command,...selection,playerId:player.id,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};}
       const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/shop',{method:'POST',body:JSON.stringify(pendingShopCommand.body)});
       const result=await response.json();if(!current())return;
-      if(!response.ok){pendingShopCommand=null;throw Error(result.error||'Unable to start Shop.');}
+      if(!response.ok){pendingShopCommand=null;if(response.status===409)await loadBackendState();throw Error(result.error||'Unable to update Shopping.');}
       pendingShopCommand=null;await loadBackendState();render();return true;
     }catch(error){if(current())alert(error.message||'Unable to start Shop. Retry to recover the same request.');return null;}
   }
@@ -593,15 +889,16 @@ async function sendBulletinCommand(command,playerId,selection={}) {
     const gameId=currentBackendGameId(),userId=siteShellState.authenticatedUserId,epoch=backendSync.saveIdentityEpoch;
     const current=()=>gameId===currentBackendGameId()&&userId===siteShellState.authenticatedUserId&&epoch===backendSync.saveIdentityEpoch;
     try{
-      const player=state.players.find(p=>p.id===playerId);if(!requirePrivatePrepAccess(player,'Bulletin Board'))return;
+      const player=state.players.find(p=>p.id===playerId);
+      if(command==='review'?!bulletinReviews.isHost():!requirePrivatePrepAccess(player,'Bulletin Board'))return;
       const fingerprint=JSON.stringify([gameId,userId,epoch,player.id,command,selection]);
       if(pendingBulletinCommand?.fingerprint!==fingerprint){await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
         pendingBulletinCommand={fingerprint,body:{command,...selection,playerId:player.id,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};}
       const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/bulletin',{method:'POST',body:JSON.stringify(pendingBulletinCommand.body)});
       const result=await response.json();if(!current())return;
-      if(!response.ok){pendingBulletinCommand=null;throw Error(result.error||'Unable to start inventory.');}
+      if(!response.ok){pendingBulletinCommand=null;throw Error(result.error||'Unable to update the Bulletin Board.');}
       pendingBulletinCommand=null;await loadBackendState();render();return true;
-    }catch(error){if(current())alert(error.message||'Unable to start inventory. Retry to recover the same request.');return null;}
+    }catch(error){if(current())alert(error.message||'Unable to update the Bulletin Board. Retry to recover the same request.');return null;}
   }
   return null;
 }
@@ -644,13 +941,15 @@ function renderFrontierRewardGrid(session) {
   return '<div data-frontier-reward-group><input type="hidden" data-frontier-choice="'+index+'" value=""><p>'+escapeHtml(choice.pokemonName)+' · <span data-frontier-selected>Choose a reward</span></p>'+(large?'<details class="frontier-picker"><summary>Open reward grid · '+choice.options.length+' choices</summary><label>Search name, move type or category<input type="search" data-frontier-filter placeholder="Search rewards…"></label>'+grid+'</details>':grid)+'</div>';
  }).join('')+'<div class="cta-row">'+(pending.offerId==='ability-research'?'<button class="ghost-button" data-frontier-research-reroll '+(pending.rerollUsed?'disabled':'')+'>Reroll all 4 Abilities · '+(pending.rerollUsed?'Used':'Free, once')+'</button>':'')+'<button class="buy-button" data-frontier-resolve disabled>Confirm Reward</button></div></section>';
 }
-document.addEventListener('click',event=>{
- const pokemon=event.target.closest('[data-frontier-pokemon]');
- if(pokemon&&!pokemon.matches(':disabled')){
+function selectFrontierPokemon(pokemon) {
   const panel=pokemon.closest('.action-visit-feature');panel.querySelector('#frontierReadyPokemon').value=pokemon.dataset.frontierPokemon;
   panel.querySelectorAll('[data-frontier-pokemon]').forEach(b=>b.setAttribute('aria-pressed',String(b===pokemon)));
+  panel.querySelector('[data-frontier-target]').textContent=pokemon.querySelector('strong').textContent;
   panel.querySelector('[data-frontier-confirm]').disabled=false;
- }
+}
+document.addEventListener('click',event=>{
+ const pokemon=event.target.closest('[data-frontier-pokemon]');
+ if(pokemon&&!pokemon.matches(':disabled')) selectFrontierPokemon(pokemon);
  const option=event.target.closest('[data-frontier-option]');
  if(option&&!option.matches(':disabled')){
   const group=option.closest('[data-frontier-reward-group]');group.querySelector('[data-frontier-choice]').value=option.dataset.frontierOption;

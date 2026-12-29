@@ -11,13 +11,14 @@ function options(){
 function grant(state,playerId,session,speciesId,now){
  const p=state.players.find(p=>p.id===playerId),owned=state.classStateByPlayerId?.[playerId];
  if(!now||!p||p.trainerClass!=='Youngster'||p.trainerClassInstanceId!==session.classInstanceId||owned?.instanceId!==session.classInstanceId)throw Error('Partner choice requires the current Youngster instance.');
+ if(owned.partnerPokemonId||owned.departedPartnerPokemonId)throw Error('This Youngster already received its initial Partner.');
  const selected=options().find(p=>p.id===speciesId);if(!selected)throw Error('Choose an obtainable Pokémon species.');
- if(owned.partnerPokemonId)throw Error('This Youngster already has its initial Partner.');
  const pokemon=require('./class-acquisition-pokemon').award(state,p,{name:selected.name,acquisitionId:`class-partner:${session.classInstanceId}`,
   sourceEventId:session.id,classInstanceId:session.classInstanceId,ability:'partner-pokemon',label:'Partner Pokémon',now});
  state.pokemonRecords=[...(state.pokemonRecords||[]),pokemon];
  require('./team-rule-context').syncOwnershipLists(state,playerId);
  owned.partnerPokemonId=pokemon.id;
+  require('./insurance-fraud').applyRosterEntry(state,pokemon,now);
  return pokemon.id;
 }
 module.exports={options,grant};

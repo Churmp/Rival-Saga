@@ -8,7 +8,8 @@ const effects = require("./token-control-effects.js");
 // validate consumption/timing and finish responses. Return one transaction for
 // persistence; never expose a half-applied first target when the second fails.
 function resolve(game, event, options = {}) {
-  const next = structuredClone(game), source = runtime.context(next, event);
+  // Preview changes only protection statuses; avoid copying unrelated histories and private data.
+  const next = options.previewOnly?{...game,state:{...game.state,lingeringStatuses:structuredClone(game.state.lingeringStatuses||[])}}:structuredClone(game), source = runtime.context(next, event);
   if (!next.state.players.some(player => player.id === event.actorPlayerId)) {
     throw new Error("The Surging Strikes user is unavailable.");
   }
@@ -22,12 +23,15 @@ function resolve(game, event, options = {}) {
     const interception = effects.interceptEffectWithSubstitute(next.state, {
       effectType: "surging-strikes", applicationScope: "rosterInstance", selectedRosterInstanceIds: [pokemonId],
       sourceEffectId: event.id, sourcePlayerId: event.actorPlayerId
-    }, effectOptions);
+    }, {...effectOptions,deferSubstitute:true});
     protections.set(pokemonId,interception);
   }
-  const guarded=require('./guardian-angel').prevent(next.state,{actorPlayerId:event.actorPlayerId,pokemonIds:[...protections].filter(([id,p])=>!p.excludedRosterInstanceIds.includes(id)).map(([id])=>id),sourceId:event.id,choices:event.payload.guardianChoices,now});
+  const guarded=require('./guardian-angel').prevent(next.state,{actorPlayerId:event.actorPlayerId,pokemonIds:[...protections].filter(([id,p])=>!p.excludedRosterInstanceIds.includes(id)).map(([id])=>id),sourceId:event.id,choices:event.payload.guardianChoices,optional:true,now});
   if(guarded.pending)return {game,resolution:{result:'guardianChoice',guardianChoice:guarded.pending}};
   for(const id of guarded.protectedIds){protections.get(id).excludedRosterInstanceIds.push(id);protections.get(id).reason='Guardian Angel protected this Pokémon.';}
+  const threatened=[...protections].filter(([id,p])=>!p.excludedRosterInstanceIds.includes(id)).map(([id])=>id);
+  if(options.previewOnly)return {game,resolution:{result:threatened.length?'resolved':'noEffect',resultData:{affectedRosterInstanceIds:threatened}}};
+  for(const id of options.presenceExcludedIds||[])if(protections.has(id)){protections.get(id).excludedRosterInstanceIds.push(id);protections.get(id).reason='Untouchable protected this Pokémon.';}
   const outcomes = [];
   for (const pokemonId of event.payload.targetPokemonIds) {
     const pokemon = history.eligibleRecords(next.state, source.bound.source).find(record => record.id === pokemonId);
@@ -37,7 +41,13 @@ function resolve(game, event, options = {}) {
       outcomes.push({ pokemonId, result: "noEffect", reason: preview.reason });
       continue;
     }
-    const interception = protections.get(pokemonId);
+    let interception = protections.get(pokemonId);
+    if (!interception.excludedRosterInstanceIds.includes(pokemonId)) {
+      interception = effects.interceptEffectWithSubstitute(next.state, {
+        effectType:'surging-strikes', applicationScope:'rosterInstance', selectedRosterInstanceIds:[pokemonId],
+        sourceEffectId:event.id, sourcePlayerId:event.actorPlayerId
+      },effectOptions);
+    }
     if (interception.excludedRosterInstanceIds.includes(pokemonId)) {
       outcomes.push({ pokemonId, result: "negated", reason: interception.reason, statusIds: interception.consumedStatusIds });
       continue;

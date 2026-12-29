@@ -12,20 +12,28 @@ function choices(state,actorId,selected,one=false){
     ||!candidates(state).some(p=>p.playerId===selected[0].playerId))throw Error('Choose one Trainer with verified Perk ownership.');
   return [{playerId:selected[0].playerId}];
 }
-function apply(game,roll,selected,now,{confirmed=false,excludedPlayerIds=[],sourceId=roll.id}={}){
+function apply(game,roll,selected,now,{confirmed=false,excludedPlayerIds=[],presenceChoices={},guardianChoices={},sourceId=roll.id}={}){
   if(!supported(roll)||!roll.sliceAcceptedAt)throw Error('Accept the Perk replacement reward first.');
   if(!confirmed)selected=choices(game.state,roll.playerId,selected,single(roll));
   let state={...game.state,lingeringStatuses:structuredClone(game.state.lingeringStatuses||[])};
+  if(state.classStateByPlayerId)state.classStateByPlayerId=structuredClone(state.classStateByPlayerId);
+  const threatened=[];
   const privateLoadouts={...(game.victoryRoadLoadoutResults||{})},before=game.state.lingeringStatuses||[];
   for(const t of selected){
     if(excludedPlayerIds.includes(t.playerId))continue;
     if(!state.players.some(p=>p.id===t.playerId))continue;
     if(single(roll)&&!engine.loadout(state,t.playerId).some(r=>(r.assignmentId||'legacy:'+r.perkId)===t.perkKey))continue;
     if(t.playerId!==roll.playerId){
-      if(effects.witnessProtectionReason(state,roll.playerId,t.playerId))continue;
-      if(require('./guardian-angel').preventPlayer(state,t.playerId,sourceId,now))continue;
+      if(effects.opposingPlayerEffectReason(state,roll.playerId,t.playerId))continue;
+      if(require('./universal-defense').protectTrainer(state,t.playerId,sourceId,now,guardianChoices))continue;
     }
 
+    threatened.push(t);
+  }
+  let protectedIds;
+  try{protectedIds=require('./effect-protection-runtime').protectReward(state,roll.sliceId,threatened.filter(t=>t.playerId!==roll.playerId).map(t=>t.playerId),presenceChoices);}
+  catch(error){if(error.presencePending)return {pending:error.presencePending,kind:'presence'};throw error;}
+  for(const t of threatened.filter(t=>!protectedIds.includes(t.playerId))){
     const key=roll.id+':'+t.playerId+(single(roll)?':'+t.perkKey:''),result=engine.replaceLoadout(state,t.playerId,sourceId,now,privateLoadouts[key],single(roll)?t.perkKey:undefined);
     state=result.state;privateLoadouts[key]=result.replay;
   }

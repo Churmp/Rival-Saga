@@ -12,8 +12,9 @@ function boundGame(game, event) {
 }
 function bind(game, event) {
   const source = game.latestCompletedBattleTargets;
-  const pokemon = history.eligibleRecords(game.state, source).find(record => record.id === event.payload?.targetPokemonId);
-  if (!pokemon) throw new Error("Choose an exact Active Pokémon from the latest completed Battle Phase.");
+  const eligible = new Set(history.eligibleRecords(game.state, source).map(record => record.id));
+  const ids = event.payload?.dirtyTricks ? event.payload.targetPokemonIds : [event.payload?.targetPokemonId];
+  if (!ids?.length || ids.some(id => !eligible.has(id))) throw new Error("Choose an exact Active Pokémon from the latest completed Battle Phase.");
   if (game.wickedBlowSources?.[event.id]) throw new Error("Wicked Blow already has a bound Battle source.");
   (game.wickedBlowSources ||= {})[event.id] = structuredClone(source);
   event.payload.historicalBattleSourceId = history.sourceId(source);

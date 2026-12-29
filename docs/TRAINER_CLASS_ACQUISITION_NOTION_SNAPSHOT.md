@@ -222,7 +222,7 @@ Firebreather
 </page>
 
 <page url="https://app.notion.com/p/3d6ee8471dea8124afa5d5836a36dd4a">
-Electrician
+Engineer
 </page>
 
 <page url="https://app.notion.com/p/3d6ee8471dea81e4a63de0fc4487a1c9">
@@ -517,13 +517,13 @@ The Aug. 18 V2 compendium also contains the host/Codex timing and implementation
 </content>
 </page>
 
-## Electrician
+## Engineer
 
 Here is the result of "fetch" for the Page with URL https://app.notion.com/p/3d6ee8471dea8124afa5d5836a36dd4a as of 2026-09-09T16:56:40.244Z:
 <page url="https://app.notion.com/p/3d6ee8471dea8124afa5d5836a36dd4a">
 <ancestor-path></ancestor-path>
 <properties>
-{"title":"Electrician"}
+{"title":"Engineer"}
 </properties>
 <iconMetadata>null</iconMetadata>
 <content>

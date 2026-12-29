@@ -2,14 +2,14 @@
 const { randomUUID } = require("node:crypto");
 const { isDeepStrictEqual: equal } = require("node:util");
 const timing = require("./provisional-declaration-runtime.js");
-function start(game, playerId, now) {
+function start(game, playerId, now, passId) {
   const state = game.state, gym = timing.actionGymState(state), decision = timing.actionDecisionContext(state);
+  const cost = require('./modifier-action-rules').visitCost(state, playerId, 'pokemon-center');
   const vending = require('./temporary-vending-rules.js');
   if (vending.locationBlocked(state, playerId, 'pokemon-center')) throw Error('Pokémon Center is unavailable this Gym after Malfunctioning Upgrade.');
-  const centerPlatinum = vending.upgradeActive(state, playerId, 'pokemon-center');
   const subsidy = require('./modifier-facilities').centerRules(state);
   if (timing.phaseFor(state) !== "action" || !gym?.turnOrderPlayerIds?.length || decision.operation
-    || (!(state.testingTools?.freeMode || state.testingTools?.ignoreTurnOrder) && decision.currentPlayerId !== playerId) || timing.actionUsed(gym, playerId, state) >= timing.actionAllowance(state, playerId)) throw Error("Pokémon Center requires your available Action turn.");
+    || (!(state.testingTools?.freeMode || state.testingTools?.ignoreTurnOrder) && decision.currentPlayerId !== playerId) || timing.actionUsed(gym, playerId, state) + (passId ? 1 : Math.max(1, cost.actionCost)) > timing.actionAllowanceForLocation(state, playerId, 'pokemon-center')) throw Error("Pokémon Center requires your available Action turn.");
   if (state.pokemonCenterSessions?.some(v => v.playerId === playerId && v.series === state.series && Number(v.gym) === Number(state.gym) && v.status === "active")) throw Error("Finish the existing Pokémon Center visit first.");
   const accepted = timing.activeDestinationCommit(gym);
   if (!accepted || accepted.status !== timing.DESTINATION_STATES.ACCEPTED || accepted.playerId !== playerId
@@ -20,23 +20,25 @@ function start(game, playerId, now) {
   // Undo refunds the decision rather than leaving a stale reservation blocking play.
   beforeGym.destinationCommit = null;
   const player = state.players.find(p => p.id === playerId);
-  const beforePlayer = structuredClone(player);
+
   const tracker = state.actionPhaseState.seriesTrackers?.[state.series]?.[playerId];
   const beforeTracker = structuredClone(tracker || null);
   const visitId = randomUUID(), actionVisitId = randomUUID(), operationId = `action-operation-${actionVisitId}`;
+  const passChange=require('./facility-visit-pass').spend(game,player,'pokemon-center',passId,cost,visitId,now);
+  const centerPlatinum = vending.upgradeActive(state, playerId, 'pokemon-center',cost.actionCost);
+  const beforePlayer=structuredClone(player);
   const action = { id: actionVisitId, playerId, locationId: "pokemon-center", locationName: "Pokémon Center",
-    serviceId: "pokemon-center-visit", serviceLabel: "Visit Pokémon Center", actionCost: 1, series: state.series, gym: Number(state.gym),
+    serviceId: "pokemon-center-visit", serviceLabel: "Visit Pokémon Center", ...cost, series: state.series, gym: Number(state.gym),
     phase: "action", createdAt: now, placeholder: false, actionOperationId: operationId, actionOperationStatus: "resolving" };
   (gym.playerVisits[playerId] ||= []).push(action);
+  timing.recordActionGrant(state,playerId,action,'pokemon-center');
   gym.actionOperations.push({ id: operationId, visitId: actionVisitId, playerId, actionNumber: accepted.actionNumber,
     locationId: action.locationId, locationName: action.locationName, serviceId: action.serviceId, committed: true, committedAt: now, status: "resolving",
     linkedFeatureType: "pokemon-center", linkedFeatureSessionId: visitId, linkedPendingSituationId: "", completedAt: "", completionReason: "" });
   gym.activeActionOperationId = operationId;
   accepted.status = timing.DESTINATION_STATES.RESOLVING; accepted.operationId = operationId;
-  const perkKey = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const fullService = (player.perks || []).some(p => perkKey(typeof p === 'string' ? p : p.name) === 'fullservice' && (typeof p === 'string' || !p.status || p.status === 'active'))
-    || (state.perkSystem?.assignments || []).some(p => p.playerId === playerId && p.status === 'active' && perkKey(p.perkName || p.name || p.perkId) === 'fullservice');
-  const visit = { id: visitId, actionVisitId, playerId, series: state.series, gym: Number(state.gym), locationId:'pokemon-center', status:'active', serverOwned:true, createdAt:now,
+  const fullService = require('./perk-runtime').has(state,playerId,'full-service');
+  const visit = { id: visitId, actionVisitId, playerId, series: state.series, gym: Number(state.gym), locationId:'pokemon-center', status:'active', serverOwned:true,...(passId?{passAssignmentId:passId}:{}), createdAt:now,
     ...(vending.cityUpgrade(state,playerId,'pokemon-center')?{cityGrantId:vending.cityUpgrade(state,playerId,'pokemon-center').id}:{}),centerPlatinum, restorationCredit:centerPlatinum?4000:0, platinumImmunityUsed:false,
     fullService, centerSubsidy:subsidy.active,modifierInstanceId:subsidy.modifierId,freeTreatmentLimit:subsidy.freeTreatmentLimit,
     paidTreatmentPrice:subsidy.paidTreatmentPrice,freeTreatmentCount:0,freeTreatmentTypes:[], freeCurseCleanseUsed:false, centerCredit:Number(player.pokemonCenterCredit || 0), carePackageGranted:false,
@@ -50,7 +52,7 @@ function start(game, playerId, now) {
     const token = (name, tokenType, temporary=false) => ({id:randomUUID(),name,type:'TOKEN',tokenType,tier:'Reward',price:0,source:"Nurse Joy's Care Package",awardedAt:now,sourceActionVisitId:actionVisitId,
       ...(temporary ? {temporary:true,expiresAtSeries:state.series,expiresAtGym:Number(state.gym)} : {})});
     const rewards = Array.from({length:count},()=>token('Reroll Token','reroll'));
-    if(level>=2) rewards.push(token('Emergency Immunity Token','immunity',true));
+    if(level>=2) rewards.push({...token('Emergency Immunity Token','immunity',true),tokenDefinitionId:'immunity'});
     (player.inventory ||= []).unshift(...rewards);
     state.actionPhaseState.seriesTrackers ||= {};
     state.actionPhaseState.seriesTrackers[state.series] ||= {};
@@ -63,14 +65,16 @@ function start(game, playerId, now) {
   (state.pokemonCenterSessions ||= []).unshift(visit);
   const id = randomUUID();
   (state.log ||= []).unshift({ id, action: "phase", category: "purchases", playerId, player: player.name,
-    item: `${player.name} visited Pokémon Center`, summary: "Spent 1 Action at Pokémon Center", type: "pokemon-center-action",
+    item: `${player.name} visited Pokémon Center`, summary: `Spent ${cost.actionCost} Action at Pokémon Center`, type: "pokemon-center-action",
     pokemonCenterSessionId: visitId, actionVisitId, series: state.series, gym: state.gym, phase: "action", timestamp: now,
     undoable: true, undoData: { actionType: "undoCenterVisit", playerId } });
   (game.undoFoundation ||= { decisions: [], requests: [], receipts: [] }).decisions.push({ id, type: "undoCenterVisit", playerId,
     series: state.series, gym: state.gym, phaseState: structuredClone(state.phaseState), status: "available", visitId,
-    beforePlayer, afterPlayer:structuredClone(player), beforeTracker, afterTracker:structuredClone(state.actionPhaseState.seriesTrackers?.[state.series]?.[playerId] || null), beforeGym, afterGym: structuredClone(gym), afterVisit: structuredClone(visit) });
+    ...passChange,beforePlayer, afterPlayer:structuredClone(player), beforeTracker, afterTracker:structuredClone(state.actionPhaseState.seriesTrackers?.[state.series]?.[playerId] || null), beforeGym, afterGym: structuredClone(gym), afterVisit: structuredClone(visit) });
+  require('./perk-franchise-owner').settle(state,game.undoFoundation.decisions.at(-1),action,now);
 }
 function reason(game, d) {
+  const passReason=require('./facility-visit-pass').reason(game.state,d);if(passReason)return passReason;
   const gym = timing.actionGymState(game.state);
   return !equal(game.state.players.find(p=>p.id===d.playerId),d.afterPlayer)
     || !equal(game.state.actionPhaseState.seriesTrackers?.[d.series]?.[d.playerId] || null,d.afterTracker)
@@ -83,6 +87,7 @@ function reverse(game, d) {
   for (const key of Object.keys(gym)) delete gym[key];
   Object.assign(gym, structuredClone(d.beforeGym));
   game.state.players[game.state.players.findIndex(p=>p.id===d.playerId)] = structuredClone(d.beforePlayer);
+  require('./facility-visit-pass').reverse(game.state,d);
   const trackers=game.state.actionPhaseState.seriesTrackers?.[d.series];
   if(trackers){if(d.beforeTracker)trackers[d.playerId]=structuredClone(d.beforeTracker);else delete trackers[d.playerId];}
   game.state.pokemonCenterSessions = game.state.pokemonCenterSessions.filter(v => v.id !== d.visitId);

@@ -37,11 +37,11 @@ test('Exact identity, three-target cap, inactive rosters and unavailable Pokémo
   g.state.pokemonRecords.push({...g.state.pokemonRecords[0]});assert.throws(()=>smog.apply(g,roll,select('one'),'now'));
   assert.deepEqual(smog.apply(fixture(),roll,[],'now').patch.smog.changes,[]);
 });
-test('Substitute precedes Guardian Angel; pending owner choice commits no partial effects',()=>{
+test('Guardian Angel precedes Substitute; pending owner choice commits no partial effects',()=>{
   const g=fixture();effects.resolveSubstitutePlacement(g.state,{targetPokemonId:'one',actorPlayerId:'b'},{series:'Kanto',gym:2,makeId:()=> 'sub'});
   g.state.lingeringStatuses.push({id:'angel',type:'victory-road-guardian-angel',status:'active',targetPlayerId:'b',series:'Kanto',gym:1,payload:{uses:{}}});
   const before=structuredClone(g),pending=smog.apply(g,roll,select('one','two','three'),'now');
-  assert.deepEqual(pending.pending,{playerId:'b',pokemonIds:['two','three'],count:1});assert.deepEqual(g,before);
+  assert.deepEqual(pending.pending,{playerId:'b',pokemonIds:['one','two','three'],count:1,optional:true});assert.deepEqual(g,before);
   const r=smog.apply(g,roll,select('one','two','three'),'now',{guardianChoices:{b:['three']}});
   assert.equal(r.state.pokemonRecords[0].effectBuffs[0].status,'active');assert.equal(r.state.pokemonRecords[1].effectBuffs[0].status,'removed');assert.equal(r.state.pokemonRecords[2].effectBuffs[0].status,'active');
   assert.equal(r.state.lingeringStatuses.find(s=>s.id==='sub').status,'consumed');
@@ -91,6 +91,49 @@ function respond(game,name){
 }
 const passed=g=>require('./referee-response-fixture').passAll(g);
 const finish=g=>require('../referee-auto-resolution').advance(passed(g),g.state.interactionEvents[0].id,'later');
+
+for (const mode of ['primary', 'secondary', 'suppressed']) test('Unshaken Smog production protection, unaffected rival, reload and root undo ' + mode, () => {
+  const g = production(['one', 'two']);
+  require('./blackbelt-unshaken-fixture')(g.state, 'b', mode);
+  g.state.players.push({ id: 'c', name: 'C', inventory: [], balance: 5000 });
+  g.state.pokemonRecords.find(p => p.id === 'two').trainerId = 'c';
+  const before = structuredClone(g.state.pokemonRecords);
+  const result = finish(JSON.parse(JSON.stringify(g)));
+  assert.equal(result.waiting, '', result.error);
+  const saved = JSON.parse(JSON.stringify(result.game));
+  assert.equal(saved.state.pokemonRecords[0].effectBuffs[0].status, mode === 'suppressed' ? 'removed' : 'active');
+  assert.equal(saved.state.pokemonRecords[1].effectBuffs[0].status, 'removed');
+  assert.equal(saved.victoryRoad.rolls[0].rewardStatus, 'completed');
+  const undo = require('../referee-resolution-undo'), decision = saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved, decision), '');
+  undo.reverse(saved, decision);
+  assert.deepEqual(saved.state.pokemonRecords, before);
+});
+
+for (const mode of ['primary', 'secondary', 'suppressed']) test('Unshaken protects player-directed Event Clear Smog with source correction ' + mode, () => {
+  const g = fixture();
+  require('./blackbelt-unshaken-fixture')(g.state, 'b', mode);
+  const row = { id: 'unshaken-event', eventId: 'clear-smog', series: 'Kanto', gym: 2, timing: 'gym-opening', status: 'scheduled' };
+  g.gymEventEngine = { procedures: [row] };
+  const before = structuredClone(g.state), api = require('../event-clear-smog');
+  api.act(g, row, { command: 'smog-lock', playerId: 'a', targetId: 'one' }, 'now');
+  api.act(g, g.gymEventEngine.procedures[0], { command: 'smog-lock', playerId: 'b', targetId: null }, 'now');
+  const saved = JSON.parse(JSON.stringify(g));
+  assert.equal(saved.gymEventEngine.procedures[0].status, 'completed');
+  assert.equal(saved.state.pokemonRecords[0].effectBuffs[0].status, mode === 'suppressed' ? 'removed' : 'active');
+  api.correct(saved, saved.gymEventEngine.procedures[0]);
+  assert.deepEqual(saved.state, before);
+});
+
+test('Unshaken is not a self-directed or source-less buff-removal exemption', () => {
+  for (const actor of ['b', '']) {
+    const g = fixture(); require('./blackbelt-unshaken-fixture')(g.state, 'b');
+    const before = structuredClone(g.state);
+    const result = smog.resolveTargets(g, ['one'], 'non-rival', () => actor, actor, {}, 'now', {});
+    assert.equal(result.state.pokemonRecords[0].effectBuffs[0].status, 'removed');
+    assert.deepEqual(smog.reverse(result.state, result.patch), before);
+  }
+});
 test('Production reward commits targets without removal; personal Immunity, reload and root undo remain authoritative',()=>{
   const g=production(['one','two']);assert.equal(g.state.pokemonRecords[0].effectBuffs[0].status,'active');
   const r=respond(g,'Immunity');assert.equal(r.ok,true,r.error);
@@ -98,6 +141,19 @@ test('Production reward commits targets without removal; personal Immunity, relo
   assert.ok(done.game.state.pokemonRecords.every(p=>p.effectBuffs[0].status==='active'));
   const saved=JSON.parse(JSON.stringify(done.game)),undo=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);
   assert.equal(undo.reason(saved,d),'');undo.reverse(saved,d);assert.equal(saved.victoryRoad.rolls[0].rewardStatus,'pending');
+});
+for(const immunity of [false,true])test('Insurance Fraud on two Smog targets with Immunity '+immunity,()=>{
+  const g=production(['one','two']);
+  g.state.players[1].perks=['Insurance Fraud'];
+  const result=finish(immunity?respond(g,'Immunity').game:g);
+  assert.equal(result.waiting,'',result.error);
+  const saved=JSON.parse(JSON.stringify(result.game));
+  assert.equal(saved.state.players[1].balance,immunity?5000:8000);
+  const undo=require('../referee-resolution-undo'),decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');
+  undo.reverse(saved,decision);
+  assert.equal(saved.state.players[1].balance,5000);
+  assert.ok(!saved.state.moneyLedger?.some(row=>row.sourceType==='insurance-fraud'&&!row.undone));
 });
 test('Single-target Smokescreen redirects exactly once; multi-target Smog rejects it before spending',t=>{
   t.mock.method(require('node:crypto'),'randomInt',()=>0);
@@ -127,4 +183,57 @@ test('Teleport defers only its exact Smog targets and returns without another re
   require('../referee-teleport').settle(g,{log:[]},'return');const e=g.state.interactionEvents.find(e=>e.payload?.delayedSmogReturn);assert.ok(e);assert.equal(e.payload.responsesAllowed,false);
   const returned=require('../referee-auto-resolution').advance(g,e.id,'returned');assert.equal(returned.waiting,'',returned.error);
   assert.equal(returned.game.state.pokemonRecords[0].effectBuffs[0].status,'removed');assert.equal(returned.game.state.delayedEffects[0].status,'resolved');
+});
+
+test('Best Friend survives Event Clear Smog and preserves exact development through correction',()=>{
+ const g=fixture();Object.assign(g.state.players[1],{trainerClass:'Veteran',trainerClassInstanceId:'v'});Object.assign(g.state.classStateByPlayerId.b,{className:'Veteran',instanceId:'v',bestFriendPokemonId:'one'});
+ const row={id:'event-smog',eventId:'clear-smog',series:'Kanto',gym:2,timing:'gym-opening',status:'scheduled'};g.gymEventEngine={procedures:[row]};const before=structuredClone(g.state),api=require('../event-clear-smog');
+ api.act(g,row,{command:'smog-lock',playerId:'a',targetId:'one'},'now');api.act(g,g.gymEventEngine.procedures[0],{command:'smog-lock',playerId:'b',targetId:null},'now');
+ const saved=JSON.parse(JSON.stringify(g));assert.equal(saved.gymEventEngine.procedures[0].status,'completed');assert.deepEqual(saved.state.pokemonRecords,before.pokemonRecords);assert.deepEqual(saved.state.players,before.players);
+ api.correct(saved,saved.gymEventEngine.procedures[0]);assert.deepEqual(saved.state.pokemonRecords,before.pokemonRecords);
+});
+
+for(const delayed of [false,true])for(const protect of [false,true])for(const secondary of [false,true])test('Smog Presence preserves exact development and grants with reload, retry and undo '+delayed+' '+protect+' '+(secondary?'secondary':'primary'),()=>{
+ let g=production(['one','two']);if(delayed){g=finish(respond(g,'Teleport').game).game;g.state.gym=3;g.state.phaseState={'Kanto:G3':{currentPhase:'battle-results'}};require('../referee-teleport').settle(g,{log:[]},'return');}
+ const kind=secondary?'Sage':'Ace Trainer';
+ Object.assign(g.state.players[1],{trainerClass:kind,trainerClassInstanceId:'owned'});Object.assign(g.state.classStateByPlayerId.b,{className:kind,instanceId:'owned'});
+ const record=state=>secondary?state.doubleMajor.byPlayerId.b:state.classStateByPlayerId.b;
+ if(secondary)require('./double-major-test-fixture')(g.state,'b','Ace Trainer');
+ Object.assign(record(g.state),{presence:2,presenceGymKey:'Kanto:G'+g.state.gym});
+ const before=structuredClone(g),e=g.state.interactionEvents.find(e=>e.status==='open');const pending=require('../referee-auto-resolution').advance(passed(g),e.id,'pending');const staged=pending.game,event=staged.state.interactionEvents.find(row=>row.id===e.id&&row.status==='open');assert.ok(event.payload.presencePending);assert.deepEqual(g,before);assert.deepEqual(staged.state.pokemonRecords,g.state.pokemonRecords);assert.deepEqual(staged.state.players,g.state.players);
+ const api=require('../class-presence-choice'),body={playerId:'b',activityId:event.id,protect,pokemonIds:protect?['one']:[],requestId:'presence',expectedVersion:staged.version};assert.equal(api.execute(staged,'host',body).status,403);const r=api.execute(JSON.parse(JSON.stringify(staged)),'bob',body,'chosen');assert.equal(r.ok,true,r.error);assert.equal(api.execute(r.game,'bob',body).duplicate,true);assert.equal(record(r.game.state).presence,protect?1:2);assert.equal(r.game.state.pokemonRecords[0].effectBuffs[0].status,protect?'active':'removed');assert.equal(r.game.state.pokemonRecords[1].effectBuffs[0].status,'removed');
+ for(const grants of [r.game.state.players[1].moveAccessGrants,r.game.state.teambuilder.moveAccessGrantsByPlayerId.b,r.game.state.perkSystem.moveAccessGrantsByPlayerId.b,r.game.state.classStateByPlayerId.b.moveAccessGrants])assert.equal(grants.some(x=>x.active!==false&&x.pokemonRecordIds.includes('one')),protect);
+ const saved=JSON.parse(JSON.stringify(r.game)),u=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(u.reason(saved,d),'');u.reverse(saved,d);assert.deepEqual(saved.state.pokemonRecords,staged.state.pokemonRecords);assert.deepEqual(saved.state.classStateByPlayerId,staged.state.classStateByPlayerId);assert.deepEqual(saved.state.doubleMajor,staged.state.doubleMajor);assert.deepEqual(saved.state.players,staged.state.players);
+});
+
+for(const originalIds of [['one'],['one','two']])test('Rookie redirects one of '+originalIds.length+' Smog reward targets across owners and preserves the roll on undo',()=>{
+  const game=production(originalIds),state=game.state,event=state.interactionEvents[0];
+  Object.assign(state.players[1],{trainerClass:'Youngster',trainerClassInstanceId:'young'});
+  Object.assign(state.classStateByPlayerId.b,{className:'Youngster',instanceId:'young'});
+  state.players.push({id:'c',name:'C',inventory:[]});
+  for(const player of state.players)player.seriesPerformance=[{label:state.series,sagaPoints:player.id==='a'?9:1}];
+  state.pokemonRecords[2].trainerId='c';
+  state.pokemonRecords.push({...structuredClone(state.pokemonRecords[2]),id:'leader',trainerId:'a'});
+  const rookie=require('../class-rookie-response'),offer=rookie.offer(game,event,'b');
+  assert.ok(offer);
+  assert.deepEqual(offer.originals.map(slot=>slot.id),originalIds);
+  assert.ok(!offer.options.some(option=>option.id==='leader'));
+  const input={playerId:'b',activityId:event.id,promptId:offer.promptId,classAbility:'rookie-interference',originalId:'one',replacementId:'three',requestId:'rookie',expectedVersion:game.version};
+  const declared=require('../referee-response-command').apply(game,input);
+  assert.ok(declared.ok,declared.error);
+  const ready=passed(declared.game);
+  const redirected=require('../referee-response-resolution').apply(ready,{...input,promptId:declared.response.promptStepId,requestId:'redirect',expectedVersion:ready.version});
+  assert.ok(redirected.ok,redirected.error);
+  const reloaded=JSON.parse(JSON.stringify(redirected.game)),root=reloaded.state.interactionEvents[0];
+  const hostile=require('../victory-road-hostile-response');
+  assert.deepEqual(hostile.ownTargets(reloaded,root,'c'),['three']);
+  assert.deepEqual(hostile.ownTargets(reloaded,root,'b'),originalIds.slice(1));
+  assert.deepEqual(root.payload.rewardCommitment.choices,select(...originalIds));
+  const result=finish(reloaded);assert.equal(result.waiting,'',result.error);
+  const saved=result.game;
+  assert.deepEqual(saved.state.pokemonRecords.map(p=>p.effectBuffs[0].status),['active',originalIds.length===2?'removed':'active','removed','active']);
+  const undo=require('../referee-resolution-undo'),decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');undo.reverse(saved,decision);
+  assert.deepEqual(saved.state.pokemonRecords,reloaded.state.pokemonRecords);
+  assert.equal(saved.victoryRoad.rolls[0].rewardStatus,'pending');
 });

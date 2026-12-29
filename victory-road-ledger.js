@@ -6,7 +6,12 @@ const equal = require('node:util').isDeepStrictEqual;
 const entitlements=require('./victory-road-entitlements');
 
 // Server-owned metadata, deliberately outside the legacy client-writable state.
-function start(game, command, { random, now }) {
+// Network requests always enter through startTurn. The per-Trainer draw
+// primitive remains available to isolated Gate simulations.
+function startTurn(game,command,options) {
+  return start(game,command,options,true);
+}
+function start(game, command, { random, now, requireLivePool = false }, enforceTurn=false) {
   let ledger = game.victoryRoad || { schemaVersion: 1, rolls: [], events: [] };
   if (ledger.schemaVersion !== 1) return { ok: false, status: 409, reason: "Unsupported Victory Road ledger version." };
   const prior = ledger.rolls.find(roll => roll.requestId === command.requestId);
@@ -33,11 +38,34 @@ function start(game, command, { random, now }) {
       return { ok: false, status: 409, reason: "This base roll already exists. Resume its saved outcome." };
     }
     if(ledger.rolls.some(r=>r.playerId===command.playerId&&!entitlements.complete(r)))throw Error('Finish the saved Victory Road result before starting another roll.');
+    const queue=enforceTurn && entitlements.sequence({...game,victoryRoad:ledger});
+    if(queue && queue[0]!==command.playerId){
+      const active=game.state.players.find(p=>p.id===queue[0]);
+      return {ok:false,status:409,reason:active?'Waiting for '+active.name+' to finish Victory Road.':'Victory Road is complete.'};
+    }
     const blocking = (game.state.interactionEvents || []).some(event =>
       !["resolved", "cancelled", "undone", "completed"].includes(String(event.status || ""))
       && event.payload?.procedureId);
     if (blocking) return { ok: false, status: 409, reason: "Finish the pending post-payout procedure first." };
-    const roll = { ...runtime.startRoll(game.state, entitlement, random), requestId: command.requestId, startedAt: now };
+    const choice=entitlement.source==='base'&&require('./event-victory-road-choice').current(game);
+    const gate=choice?choice.gateChoices?.[entitlement.playerId]:undefined;
+    if(choice&&!gate)throw Error('Choose your Victory Road Gate first.');
+    if (requireLivePool) {
+      const qualification = runtime.qualification(game.state, command.playerId);
+      if (!qualification.ready) throw Error(qualification.reason);
+      for (const gate of runtime.gatePool(entitlement.placement,game.state)) {
+        if(choice&&gate.id!==choice.gateChoices[entitlement.playerId])continue;
+        // Token has its own persistent wheel and does not use the generic slice pool.
+        if (runtime.gateById(gate.id).selectionMode === "persistent-token-wheel") continue;
+        try {
+          require("./victory-road-eligibility").pool(game, { ...entitlement, wheelPlacement:runtime.wheelPlacement(entitlement.placement,game.state), gateId: gate.id });
+        } catch (error) {
+          throw Error(`${gate.name}: ${error.message} No roll was spent.`);
+        }
+      }
+    }
+    const scholar=choice?{}:require('./perk-road-scholar').entry(game.state,command.playerId);
+    const roll = { ...scholar,...runtime.startRoll(game.state, entitlement, random,gate), ...(choice?{choiceEventId:choice.id,gateAcceptedAt:now}:{}), requestId: command.requestId, startedAt: now };
     const event = {
       id: `${roll.id}:started`, type: "victory-road-started", rollId: roll.id,
       playerId: roll.playerId, series: roll.series, gym: roll.gym,
@@ -49,7 +77,33 @@ function start(game, command, { random, now }) {
   }
 }
 
+// Host undo has already checked the decision's dependencies. Permit only the
+// exact balance reversal accounted for by removed, non-Victory Road receipts.
+// Neither a client snapshot nor a lookalike request body supplies that decision.
+function paymentBalanceAllowed(game,next,id,{undoDecision}={}){
+  const before=game.state.players.find(p=>p.id===id)?.balance;
+  const after=next.players?.find(p=>p.id===id)?.balance;
+  if(before===after)return true;
+  if(undoDecision?.status!=='available'||!game.undoFoundation?.decisions?.includes(undoDecision))return false;
+  const rows=s=>(s.moneyLedger||[]).filter(row=>row.playerId===id);
+  const kept=new Map(rows(next).map(row=>[row.id,row]));
+  let expected=before;
+  for(const row of rows(game.state)){
+    if(kept.has(row.id)){
+      if(!equal(kept.get(row.id),row))return false;
+      kept.delete(row.id);
+    }else{
+      if(!row.id||row.sourceType==='victory-road'||!Number.isSafeInteger(row.amount))return false;
+      expected-=row.amount;
+    }
+  }
+  return !kept.size&&Number.isSafeInteger(expected)&&expected===after;
+}
+
 function snapshotConflict(game, nextState, options={}) {
+  if(!equal(game.state?.victoryRoadChoice,nextState.victoryRoadChoice))return 'Victory Road Gate choices require server commands.';
+  const tollEntries=state=>(state?.moneyLedger||[]).filter(entry=>entry.sourceType==='road-toll');
+  if(!equal(tollEntries(game.state),tollEntries(nextState)))return 'Road Toll payments require the Victory Road command.';
   const rewardConflict=require('./victory-road-rewards').snapshotConflict(game,nextState,options);
   if(rewardConflict)return rewardConflict;
   if (Object.hasOwn(nextState, "victoryRoad")) return "Victory Road records are owned by the server, not client snapshots.";
@@ -57,7 +111,7 @@ function snapshotConflict(game, nextState, options={}) {
     if(!equal(game.state.gymResults?.find(r=>r.id===entry.resultId),nextState.gymResults?.find(r=>r.id===entry.resultId)))return 'A Victory Road entitlement depends on this result. Use its payment correction command.';
   }
   for (const roll of game.victoryRoad?.rolls || []) {
-    if(roll.tokenWheel?.loads?.length&&game.state.players.find(p=>p.id===roll.playerId)?.balance!==nextState.players?.find(p=>p.id===roll.playerId)?.balance)return 'Token wheel payments require authoritative balance commands.';
+    if(roll.tokenWheel?.loads?.length&&!paymentBalanceAllowed(game,nextState,roll.playerId,options))return 'Token wheel payments require authoritative balance commands.';
     const result = (nextState.gymResults || []).find(entry => entry.id === roll.resultId && !entry.undone);
     const original = (game.state.gymResults || []).find(entry => entry.id === roll.resultId && !entry.undone);
     if (!equal(original, result)) return 'A saved Victory Road roll depends on this complete result. Correct its dependencies before changing results or payouts.';
@@ -84,6 +138,8 @@ function select(game,command,{eligibility,random,now}) {
   if(command.expectedVersion!==game.version)return fail('The game changed. Refresh before selecting a reward.');
   const roll=ledger?.rolls.find(r=>r.id===command.rollId&&r.playerId===command.playerId);
   if(!roll)return fail('Saved Victory Road result not found.');
+  if(require('./victory-road-lucky-spin').pending(roll))return fail('Finish Lucky Break before drawing a reward.');
+  if(roll.roadScholar || require('./perk-road-scholar').matches(game,roll))return fail('Use the saved Road Scholar options.');
   const gateWindow=(game.postRollWindows||[]).find(w=>w.source?.kind==='victory-road'&&w.source.rollId===roll.id&&w.source.stage==='gate');
   if(gateWindow&&gateWindow.status!=='accepted')return fail('Accept the Gate after its response chain before drawing its reward.');
   const q=runtime.qualification(game.state,command.playerId);
@@ -94,4 +150,4 @@ function select(game,command,{eligibility,random,now}) {
     return {ok:true,roll:next,ledger:{...ledger,rolls:ledger.rolls.map(r=>r.id===roll.id?next:r),events:[...ledger.events,{id:`${roll.id}:slice`,type:'victory-road-slice-selected',requestId:command.requestId,rollId:roll.id,playerId:roll.playerId,createdAt:now,sliceId:next.sliceId}]}};
   }catch(error){return fail(error.message);}
 }
-module.exports = { start,select,snapshotConflict };
+module.exports = { startTurn,start,select,snapshotConflict,paymentBalanceAllowed };

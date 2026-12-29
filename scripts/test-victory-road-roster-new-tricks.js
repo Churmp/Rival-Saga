@@ -112,3 +112,31 @@ function respond(g,name){
  }
  throw Error('No response turn');
 }
+test('Insurance Fraud follows exact New Tricks ownership at Gym entry',()=>{
+  const initial=production();
+  const scheduled=resolve(initial);
+  assert.ok(!scheduled.state.moneyLedger?.some(row=>row.sourceType==='insurance-fraud'));
+  const next=structuredClone(scheduled.state);
+  next.gym=3;
+  next.players.push({id:'c',perks:['Insurance Fraud'],balance:2000});
+  next.players.find(p=>p.id==='b').perks=['Insurance Fraud'];
+  const target=next.lingeringStatuses.find(s=>s.payload?.newTricks).targetPokemonId;
+  for(const p of next.pokemonRecords)if(p.id===target)p.trainerId='c';else if(p.trainerId==='b')p.status='Released';
+  const patch={},insurance=require('../insurance-fraud');
+  insurance.activateScheduledEffects(scheduled.state,next,patch,'start');
+  insurance.activateScheduledEffects(scheduled.state,next,patch,'retry');
+  assert.deepEqual(patch.cash.map(row=>[row.playerId,row.amount,row.gym]),[['c',3000,3]]);
+});
+test('Insurance Fraud pays and reverses New Tricks at its Teleport return',()=>{
+  let g=production();
+  Object.assign(g.state.players[1],{balance:2000,perks:['Insurance Fraud']});
+  g=resolve(respond(g,'Teleport'));
+  assert.equal(g.state.players[1].balance,2000);
+  g.state.gym=3;g.state.phaseState['Kanto:G3']={currentPhase:'battle-results',flowState:'victoryRoad'};
+  require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'return');
+  g=JSON.parse(JSON.stringify(resolve(g,'return')));
+  assert.equal(g.state.players[1].balance,5000);
+  const undo=require('../referee-resolution-undo'),decision=g.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(g,decision),'');undo.reverse(g,decision);
+  assert.equal(g.state.players[1].balance,2000);
+});

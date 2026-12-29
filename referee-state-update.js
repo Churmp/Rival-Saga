@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const arrayKeys=new Set(['interactionEvents','players','log','tokenConsumptions','transactions','tokenActivations','lingeringStatuses','effectAuditRecords','effectOperations','moneyLedger']);
+const arrayKeys=new Set(['classCompensationPayouts','interactionEvents','players','log','tokenConsumptions','transactions','tokenActivations','lingeringStatuses','effectAuditRecords','effectOperations','moneyLedger']);
 const safeKey=key=>!['__proto__','constructor','prototype'].includes(key);
 function ids(rows){if(!Array.isArray(rows)||rows.some(row=>!row||typeof row.id!=='string'||!row.id))return null;const keys=rows.map(row=>row.id);return new Set(keys).size===keys.length?keys:null;}
 function create(before,after,project,{unchanged=()=>false}={}){

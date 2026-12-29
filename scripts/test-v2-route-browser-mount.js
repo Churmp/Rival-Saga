@@ -82,8 +82,9 @@ test("browser V2 mount stores state in the real persisted buckets", () => {
   assert.match(appJs, /routeUiState: createDefaultRouteUiState\(\)/);
   assert.match(appJs, /delete snapshot\.routeUiState/);
   assert.match(appJs, /delete snapshot\.v2\.routeWorkspaceBySeriesId/);
-  assert.match(appJs, /state\.pokemonRecords\.unshift\(pokemon\)/);
-  assert.match(appJs, /player\.pokemonIds = \[\.\.\.new Set/);
+  const acquire = functionBody("v2FinalizeRouteActionAcquisition");
+  assert.match(acquire, /pokemonRecords:created \? \[pokemon,\.\.\.records\]/);
+  assert.match(acquire, /syncPlayerPokemonLists\(\)/);
   assert.doesNotMatch(appJs, /nextState\.v2\.routeWorkspaceBySeriesId \|\|= \{\}/);
 });
 
@@ -105,7 +106,7 @@ test("visible V2 route render path exposes public discoveries but not hidden pop
   assert.doesNotMatch(previewBody, /revealName:\s*true/);
   assert.match(commandsBody, /data-v2-route-confirm/);
   assert.match(revealBody, /data-v2-route-acquire/);
-  assert.doesNotMatch(revealBody, /v2-route-diagnostics|opportunityId|residentId/);
+  assert.doesNotMatch(revealBody, /v2-route-diagnostics|<small>\$\{(?:action|result)\.(?:opportunityId|residentId)\}/);
   assert.doesNotMatch(body, /residents/);
   assert.doesNotMatch(browserBody, /\.residents|residentId|privateKnowledgeByPlayerId|temporaryResidents|regionalIdentity|generationProvenance/);
   assert.doesNotMatch(previewBody, /\.residents|privateKnowledgeByPlayerId|temporaryResidents|regionalIdentity|generationProvenance/);
@@ -211,12 +212,12 @@ test("mounted V2 route runtime exposes selectors and encounter capabilities", ()
   assert.doesNotMatch(functionBody("getVisibleRouteEffectsForPlayer"), /temporaryResidentIds|residentIds|suppressedResidentIds/);
 });
 
-test("mounted V2 duplicate preferences are authoritative player-scoped controls", () => {
+test("mounted V2 exposes duplicate switches for the controlling trainer", () => {
   const eligibilityBody = functionBody("v2EligibleResidents");
   const setterBody = functionBody("v2SetRouteDuplicatePreference");
   const previewSlotsBody = functionBody("renderV2RoutePreviewSlots");
   assert.match(appJs, /duplicatePreferencesByPlayerId/);
-  assert.match(eligibilityBody, /v2ResidentDuplicatePreferenceFilters/);
+  assert.match(eligibilityBody, /v2OwnedSpeciesKeysForPlayer/);
   assert.match(eligibilityBody, /options\.playerId/);
   assert.match(setterBody, /v2PlayerOwnsRouteResident/);
   assert.match(setterBody, /privateKnowledgeByPlayerId/);
@@ -394,10 +395,10 @@ test("V2 Action destinations preview client-locally without spending Actions", (
   assert.match(navigatorBody, /class="topline"/);
   assert.match(navigatorBody, /class="v2-action-destination-grid grid"/);
   assert.match(navigatorBody, /class="v2-action-destination-card slot s\$\{slotNumber\}/);
-  assert.match(navigatorBody, /class="num"/);
+  assert.match(navigatorBody, /data-v2-action-destination-slot="\$\{escapeHtml\(destination\.id\)\}"/);
   assert.match(navigatorBody, /class="mark"/);
   assert.match(navigatorBody, /class="name"/);
-  assert.match(navigatorBody, /class="tiny"/);
+  assert.match(navigatorBody, /title="\$\{escapeHtml\(destination\.description \|\| destination\.label\)\}"/);
   assert.doesNotMatch(navigatorBody, /class="[^"]*v2-action-destination-(navigator|slot|button|header|symbol|number|copy)/);
   assert.doesNotMatch(navigatorBody, /data-v2-action-preview-bar/);
   assert.match(navigatorBody, /data-v2-action-destination-bonus-granted/);
@@ -452,7 +453,7 @@ test("V2 Action destination selector geometry is stable across previews", () => 
   assert.match(functionBody("v2ActionDestinationStageArt"), /routes:\s*\{\s*image:\s*"\/assets\/action-phase\/route-encounter-plate\.png", position:\s*"63% center"/);
   assert.match(functionBody("v2ActionDestinationStageArt"), /"battle-tent":\s*\{\s*image:\s*"\/assets\/action-phase\/battle-frontier-plate\.png", position:\s*"64% center"/);
   assert.doesNotMatch(cssSource, /\.v2-route-scenery\s*\{/);
-  assert.doesNotMatch(cssSource, /\.v2-action-location-landing::before\s*\{[\s\S]*repeating-linear-gradient/);
+  assert.doesNotMatch(cssSource, /\.v2-action-location-landing::before\s*\{[^}]*repeating-linear-gradient/);
   assert.doesNotMatch(cssSource, /\.v2-battle-tent-op\s*\{/);
   assert.doesNotMatch(shellStageRule, /overflow-y:\s*auto/);
   assert.doesNotMatch(shellStageRule, /(?:^|\n)\s*height:\s*var\(--v2-action-destination-workspace/);

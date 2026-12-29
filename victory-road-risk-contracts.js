@@ -1,6 +1,8 @@
 'use strict';
 const {randomUUID}=require('node:crypto'),equal=require('node:util').isDeepStrictEqual;
 const types=['devil-s-contract','no-insurance'];
+// Devil's Contract's built-in restriction cannot use Presence (December 10 ruling).
+// Do not suppress the recipient's Presence against independently applied effects.
 function candidates(state,sliceId){
  return state.players.flatMap(player=>{
   const M=require('./victory-road-mastery'),moves=M.candidates(state,player.id,'move-injection'),abilities=M.candidates(state,player.id,'almost-any-ability');

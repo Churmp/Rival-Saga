@@ -58,7 +58,23 @@ function createPlanner({ steps, effectName, tokenId, eligibleRecords = game => h
   const root = catalog.teambuilderEvolutionRoot(obtained) || obtained;
   const receivedSpecies = root.name;
   const family = String(rolled.balanceTier || "").replace(/-elite$/, "");
-  const pokemonPatch = { ...structuredClone(pokemon), name: receivedSpecies, baseSpecies: receivedSpecies, currentSpecies: receivedSpecies,
+  const pokemonPatch = permanentSpeciesPatch(pokemon,receivedSpecies,rolled,effectName);
+  const playerNotifications = [];
+  const assignedBadgePoints = forms.requiredBadges(tier(receivedSpecies), state.gym);
+  return { ...base, replacementSpecies: receivedSpecies, rolledSpecies: rolled.displayName, pokemonPatch, assignedBadgePoints, playerNotifications,
+    tierCalculation: { ...tierCalculation, rolledSpecies: rolled.displayName, receivedSpecies },
+    teambuilderSlotPatch: (_slot, index) => ({ pokemonRecordId: pokemon.id, slotIndex: index, selectedBattleSpecies: receivedSpecies,
+      selectedBattleForm: receivedSpecies, assignedBadgePoints, moves: ["", "", "", ""], ability: "", item: "", nature: "", evs: {}, ivs: {} }) };
+  };
+}
+
+// Shared record transformation only; callers own target legality and whether
+// current team drafts or completed historical snapshots may be changed.
+function permanentSpeciesPatch(pokemon, receivedSpecies, rolled, effectName) {
+  const root=catalog.teambuilderSpeciesByName(receivedSpecies);
+  if(!root)throw Error('The replacement species is unavailable.');
+  const family=String(rolled.balanceTier||'').replace(/-elite$/, '');
+  return { ...structuredClone(pokemon), name: receivedSpecies, baseSpecies: receivedSpecies, currentSpecies: receivedSpecies,
     currentEvolutionStage: catalog.teambuilderEvolutionStageIndex(receivedSpecies), evolutionLineId: catalog.teambuilderEvolutionLineId(receivedSpecies),
     acquiredSpeciesId: catalog.teambuilderEvolutionEntryKey(root), acquiredSpeciesName: receivedSpecies,
     rosterSpeciesId: catalog.teambuilderEvolutionEntryKey(root), rosterSpeciesName: receivedSpecies,
@@ -69,12 +85,5 @@ function createPlanner({ steps, effectName, tokenId, eligibleRecords = game => h
     sourceTier: family, acquisitionTier: family,
     gameCornerMetadata: { tier: family, acquisitionFamily: family, battleTier: rolled.balanceTier,
       battleTierLabel: rolled.balanceTierLabel, displayName: rolled.displayName } };
-  const playerNotifications = [];
-  const assignedBadgePoints = forms.requiredBadges(tier(receivedSpecies), state.gym);
-  return { ...base, replacementSpecies: receivedSpecies, rolledSpecies: rolled.displayName, pokemonPatch, assignedBadgePoints, playerNotifications,
-    tierCalculation: { ...tierCalculation, rolledSpecies: rolled.displayName, receivedSpecies },
-    teambuilderSlotPatch: (_slot, index) => ({ pokemonRecordId: pokemon.id, slotIndex: index, selectedBattleSpecies: receivedSpecies,
-      selectedBattleForm: receivedSpecies, assignedBadgePoints, moves: ["", "", "", ""], ability: "", item: "", nature: "", evs: {}, ivs: {} }) };
-  };
 }
-module.exports = { createPlanner };
+module.exports = { createPlanner, permanentSpeciesPatch };

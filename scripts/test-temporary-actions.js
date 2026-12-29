@@ -16,12 +16,33 @@ function fixture(type = 'black-market') {
 }
 const command = (g,speciesName='') => ({command:'visit',playerId:'a',grantId:'grant',speciesName,requestId:'request',expectedVersion:g.version});
 
+for(const [type,fee] of [['reassignment-office',0],['estate-office',2000],['fusion-lab',5000]]){
+  test(type+' applies one Tax Collector charge per visit and restores the price and tax together',()=>{
+    const g=fixture(type),tax=require('../perk-tax-collector');
+    g.state.players.push({id:'b',balance:0,perks:['Tax Collector']});tax.open(g.state);
+    tax.current(g.state).marks.push({id:'mark',playerId:'b',targetId:'a',status:'active'});
+    const buff={id:'prior',type:'levelBonus',amount:2,duration:'permanent',status:'active'};
+    g.state.pokemonRecords=[{id:'one',trainerId:'a',name:'Pikachu',status:'Active',rosterType:'Active',effectBuffs:[buff]},
+      {id:'two',trainerId:'a',name:'Lucario',status:'Active',rosterType:'Active',effectBuffs:[]}];
+    const c={...command(g),pokemonId:'one',...(type==='reassignment-office'?{moves:[{pokemonId:'one',targetPokemonId:'two',buffId:'prior'}]}:{targetPokemonId:'two'})};
+    const result=commands.execute(g,'actor',c,'now',{random:()=>0.9});assert.ok(result.ok,result.error);
+    const saved=JSON.parse(JSON.stringify(result.game)),decision=saved.undoFoundation.decisions.at(-1);
+    assert.equal(commands.execute(saved,'actor',c,'retry').duplicate,true);
+    assert.deepEqual(tax.current(saved.state).charges.map(c=>c.applicationId),[decision.visitId]);
+    assert.deepEqual(saved.state.players.map(p=>p.balance),[10000-fee-750,750]);
+    const undone=undo.execute(saved,'host',{command:'undo',decisionId:decision.id,requestId:'undo',expectedVersion:saved.version},'later');
+    assert.ok(undone.ok,undone.error);assert.deepEqual(undone.game.state.players,g.state.players);
+    assert.deepEqual(undone.game.state.pokemonRecords,g.state.pokemonRecords);assert.deepEqual(tax.current(undone.game.state).charges,[]);
+  });
+}
+
 test('Sanctions are species-wide, two-Gym restrictions preserve immunity and undo after reload',()=>{
-  const g=fixture('sanctions-office');g.state.players.push({id:'b',name:'B',balance:0,inventory:[]});
+  const g=fixture('sanctions-office');g.state.players.push({id:'b',name:'B',balance:0,inventory:[],perks:['Insurance Fraud']});
   g.state.pokemonRecords=[{id:'one',name:'Pikachu',trainerId:'a',rosterType:'Active'},{id:'copy',name:'Pikachu',trainerId:'b',rosterType:'Active'},{id:'two',name:'Lucario',trainerId:'b',rosterType:'Active'}];
   const c={...command(g),sanction:'restrain',targetIds:['one','two']};
   const r=commands.execute(g,'actor',c,'now',{random:()=>0.9});assert.equal(r.ok,true,r.error);
   const statuses=r.game.state.lingeringStatuses;assert.equal(statuses.length,2);
+  assert.equal(r.game.state.players[1].balance,0);
   assert.equal(statuses[0].applicationScope,'globalSpecies');assert.equal(statuses[0].expiresAtGym,5);
   assert.ok(statuses.find(s=>s.targetPokemonName==='Pikachu').affectedRosterInstanceIds.includes('copy'));
   assert.equal(effects.activeStatuses(r.game.state,{series:'Kanto',gym:5,phase:'start'}).length,0);
@@ -35,7 +56,7 @@ test('Sanctions are species-wide, two-Gym restrictions preserve immunity and und
 });
 
 test('Sanctions Ban observes Unban protection and Substitute; League requires each rival',()=>{
-  const g=fixture('sanctions-office');g.state.players.push({id:'b',name:'B',inventory:[]},{id:'c',name:'C',inventory:[]});
+  const g=fixture('sanctions-office');g.state.players.push({id:'b',name:'B',balance:0,perks:['Insurance Fraud'],inventory:[]},{id:'c',name:'C',inventory:[]});
   g.state.pokemonRecords=[{id:'p',name:'Pikachu',trainerId:'b',rosterType:'Active'},{id:'q',name:'Lucario',trainerId:'c',rosterType:'Active'}];
   const c={...command(g),sanction:'ban',targetIds:['p']};
   effects.createStatus(g.state,{type:'unban-protection',targetPokemonName:'Pikachu',duration:'permanent'},{series:'Kanto',gym:3});
@@ -43,6 +64,7 @@ test('Sanctions Ban observes Unban protection and Substitute; League requires ea
   g.state.lingeringStatuses=[];
   const r=commands.execute(g,'actor',c,'now',{random:()=>0.9});assert.equal(r.ok,true,r.error);assert.equal(r.game.state.players[0].balance,6000);
   assert.equal(r.game.state.lingeringStatuses[0].type,'ban');
+  assert.equal(r.game.state.players[1].balance,0);
   g.state.lingeringStatuses=[];
   effects.createStatus(g.state,{type:'substitute-attached',targetPokemonId:'p',targetPokemonName:'Pikachu',duration:'permanent',payload:{blocksNextAffectingEffect:true}},{series:'Kanto',gym:3});
   const blocked=commands.execute(g,'actor',c,'now',{random:()=>0.9});assert.equal(blocked.ok,true,blocked.error);
@@ -87,6 +109,51 @@ test('Fusion unions access, permits Apex, consumes donor, preserves history afte
   const forged=structuredClone(s);delete forged.pokemonRecords[1].fusionHistory;assert.ok(commands.snapshotConflict(r.game,forged));
 });
 
+test('a Flying Specimen Procurement offers its owner Flock Bonus and the source can be reversed after the choice',t=>{
+ const g=fixture('fusion-lab'),s=g.state;
+ Object.assign(s.players[0],{trainerClass:'Scientist',trainerClassInstanceId:'sci'});
+ s.classStateByPlayerId={a:{className:'Scientist',instanceId:'sci'}};
+ require('./double-major-test-fixture')(s,'a','Birdkeeper');
+ s.pokemonRecords=['Pikachu','Lucario'].map((name,i)=>({id:'m'+i,name,trainerId:'a',status:'Active',rosterType:'Active'}));
+ const typed=require('../class-typed-acquisition-award'),draw=typed.award;
+ t.mock.method(typed,'award',(game,pokemon,args)=>{
+   if(args.ability==='specimen-procurement'){
+     const i=args.pool.findIndex(p=>require('pokemon-showdown').Dex.species.get(p.name).types.includes('Flying'));
+     assert.ok(i>=0);args={...args,random:()=>(i+.5)/args.pool.length};
+   }
+   return draw(game,pokemon,args);
+ });
+ const result=commands.execute(g,'actor',{...command(g),pokemonId:'m0',targetPokemonId:'m1'},'now');
+ assert.ok(result.ok,result.error);let game=result.game;
+ const sourceId=game.undoFoundation.decisions.at(-1).id;
+ const [offer]=require('../acquisition-reward-choices').offers(game,'a',true);assert.ok(offer);
+ const r=require('../roster-commands').execute(game,'actor',{command:offer.command,sourceId:offer.sourceId,pokemonId:offer.pokemonId,playerId:'a',requestId:'flock',choice:'take',expectedVersion:game.version},'now');
+ assert.ok(r.ok,r.error);game=JSON.parse(JSON.stringify(r.game));
+ for(const id of [game.undoFoundation.decisions.at(-1).id,sourceId]){
+   const u=undo.execute(game,'host',{command:'undo',decisionId:id,requestId:'undo-'+id,expectedVersion:game.version},'later');
+   assert.ok(u.ok,u.error);game=u.game;
+ }
+ assert.deepEqual(game.state.pokemonRecords,s.pokemonRecords);
+});
+test('Scientist City Gate Fusion procures one specimen, survives reload and refunds through source undo',()=>{
+  const g=fixture('fusion-lab'),s=g.state;
+  Object.assign(s.players[0],{trainerClass:'Scientist',trainerClassInstanceId:'sci'});
+  s.classStateByPlayerId={a:{className:'Scientist',instanceId:'sci'}};
+  s.pokemonRecords=['Pikachu','Lucario'].map((name,i)=>({id:'m'+i,name,trainerId:'a',status:'Active',rosterType:'Active'}));
+  const c={...command(g),pokemonId:'m0',targetPokemonId:'m1'};
+  const r=commands.execute(g,'actor',c,'2026-12-15T12:00:00Z');
+  assert.ok(r.ok,r.error);
+  const saved=JSON.parse(JSON.stringify(r.game)),[donor,host,specimen]=saved.state.pokemonRecords;
+  assert.equal(saved.state.pokemonRecords.length,3);
+  assert.match(specimen.gameCornerMetadata.battleTier,/^safari(-elite)?$/);
+  assert.equal(specimen.acquisitionMetadata.ability,'specimen-procurement');
+  assert.equal(effects.resolveClearSmog(saved.state,{targetPokemonId:host.id}).result,'noEffect');
+  assert.equal(donor.unrecoverable,true);
+  const undone=undo.execute(saved,'host',{command:'undo',decisionId:saved.undoFoundation.decisions[0].id,requestId:'undo-sci',expectedVersion:saved.version},'later');
+  assert.ok(undone.ok,undone.error);
+  assert.deepEqual(undone.game.state.pokemonRecords,s.pokemonRecords);
+  assert.deepEqual(undone.game.scientistSpecimenReplay,saved.scientistSpecimenReplay);
+});
 test('Fusion rejects unavailable pairs, prior participants and insufficient money without mutation', () => {
   const g=fixture('fusion-lab');g.state.pokemonRecords=[{id:'donor',name:'Pikachu',trainerId:'a'},{id:'host',name:'Lucario',trainerId:'a'}];
   for(const mutate of [s=>s.players[0].balance=4999,s=>s.pokemonRecords[0].fusionHistory={role:'host'},s=>s.pokemonRecords[1].effectBuffs=[{type:'fusion',status:'removed'}],s=>s.pokemonRecords[0].trainerId='rival',s=>s.battleTeams={'Kanto:G3':{a:{selected:['donor']}}}]) {
@@ -179,10 +246,12 @@ test('Swap preserves development and species restrictions, cleans current drafts
   g.state.pokemonRecords=[{id:'one',name:'Mew',trainerId:'a',rosterType:'Active',level:80,buffs:{attack:3},customMoves:['V-create'],log:[]},{id:'two',name:'Pikachu',trainerId:'b',rosterType:'Active',level:72,customAbility:'Levitate',log:[]}];
   g.state.teambuilder={buildsByPlayerId:{a:[{series:'Kanto',gym:3,slots:[{pokemonRecordId:'one',moves:['private']}]}]}};
   g.state.battleTeams={'Kanto:G3':{a:{selected:['one'],badgeBoosts:[2]}}};
+  for(const p of g.state.pokemonRecords)p.ownerId=p.trainerId;
   const before=structuredClone(g.state),c={...command(g),pokemonId:'one',targetPokemonId:'two'};
   const r=commands.execute(g,'actor',c,'now',{random:()=>0.9});assert.equal(r.ok,true,r.error);
   assert.equal(r.game.state.players[0].balance,6000);assert.equal(r.game.state.pokemonRecords[0].trainerId,'b');
   assert.equal(r.game.state.pokemonRecords[1].trainerId,'a');assert.deepEqual(r.game.state.pokemonRecords[0].buffs,{attack:3});
+  assert.deepEqual(r.game.state.pokemonRecords.map(p=>p.ownerId),['b','a']);
   assert.deepEqual(r.game.state.pokemonRecords[0].customMoves,['V-create']);assert.equal(r.game.state.pokemonRecords[1].customAbility,'Levitate');
   assert.deepEqual(r.game.state.globalPokemonRules,before.globalPokemonRules);
   assert.deepEqual(r.game.state.teambuilder.buildsByPlayerId.a[0].slots,[{pokemonRecordId:''}]);
@@ -250,11 +319,13 @@ test('Unban removes only Ban, grants Ban-only protection and permits subsequent 
 
 test('Estate releases exact donor, replaces access, preserves identity and restores through reload/undo', () => {
   const g=fixture('estate-office');
+  const checks=require('./release-reward-test-helpers');checks.addClaimant(g);
   g.state.pokemonRecords=[{id:'donor',name:'Pikachu',trainerId:'a',rosterType:'Active',status:'Active',effectBuffs:[]},
     {id:'recipient',name:'Lucario',trainerId:'a',rosterType:'Active',status:'Active',level:62,types:['Fighting','Steel'],effectBuffs:[{id:'level',type:'levelBonus',amount:3,duration:'permanent',status:'active'}]}];
   const c={...command(g),pokemonId:'donor',targetPokemonId:'recipient'};
   const r=commands.execute(g,'actor',c,'now',{random:()=>0.9});assert.equal(r.ok,true,r.error);
   const s=r.game.state,donor=s.pokemonRecords[0],recipient=s.pokemonRecords[1];
+  checks.checkClaim(r.game,donor.id,'professor',game=>checks.correctDecision(game,r.game.undoFoundation.decisions.at(-1).id));
   assert.equal(donor.status,'Released');assert.equal(donor.releaseReason,'Roster release');assert.notEqual(donor.unrecoverable,true);
   assert.equal(s.players[0].balance,8000);assert.equal(s.moneyLedger[0].amount,-2000);assert.equal(timing.actionUsed(timing.actionGymState(s),'a',s),1);
   assert.equal(recipient.name,'Lucario');assert.equal(recipient.level,62);assert.deepEqual(recipient.types,['Fighting','Steel']);
@@ -322,4 +393,36 @@ test('Inheritance includes donor added access with original expiry, exact grants
   assert.ok(rules.createAccess(cs).teambuilderAbilityOptionsForPokemon(cp).includes('Intimidate'));
   s.gym=4;assert.ok(!abilities().includes('Levitate'));assert.ok(moves().includes('Spore'));
   effects.resolveClearSmog(s,{targetPokemonId:p.id},{series:s.series,gym:s.gym});assert.ok(!moves().includes('Spore'));assert.ok(abilities().includes('Inner Focus'));
+});
+
+for(const compare of [false,true])test('Fusion Lab · Lucky Break on '+(compare?'Specimen Procurement':'the subsequent Fighting Draw'),t=>{
+ const g=fixture('fusion-lab'),s=g.state,scientist=require('../class-scientist'),picks=require('../class-bonus-choice');
+ Object.assign(s.players[0],{trainerClass:'Scientist',trainerClassInstanceId:'sci',perks:['Lucky Break']});
+ s.classStateByPlayerId={a:{className:'Scientist',instanceId:'sci'}};
+ require('./double-major-test-fixture')(s,'a','Blackbelt');
+ s.pokemonRecords=['Pikachu','Lucario'].map((name,i)=>({id:'m'+i,name,trainerId:'a',status:'Active',rosterType:'Active'}));
+ require('../team-rule-context').syncOwnershipLists(s);
+ const pool=scientist.specimenPool(s,'a'),i=pool.findIndex(row=>require('../class-typed-acquisition-pool').matchesType(row.name,'Fighting'));
+ assert.ok(i>=0);
+ const key=JSON.stringify([s.series,s.gym,'a',JSON.stringify(['fusion-lab','grant',1])]);
+ g.scientistSpecimenReplay={[key]:{sample:(i+.5)/pool.length}};
+ const checked=r=>{assert.ok(r.ok,r.error);return JSON.parse(JSON.stringify(r.game));};
+ let next=checked(commands.execute(g,'actor',{...command(g),pokemonId:'m0',targetPokemonId:'m1'},'now'));
+ const choose=choice=>next=checked(require('../roster-commands').execute(next,'actor',{command:picks.type,playerId:'a',
+   choice,stepId:picks.view(next,['a']).stepId,requestId:'choose-'+next.version,expectedVersion:next.version},'now'));
+ assert.equal(picks.view(next,['a']).name,pool[i].name);
+ assert.ok(!next.fightingDrawReplay);
+ if(compare){choose('compare');choose('original');}
+ else{
+   choose('pass');assert.equal(picks.pending(next.state).title,'Fighting Draw');
+   choose('compare');choose('reroll');
+ }
+ assert.equal(picks.pending(next.state),undefined);
+ assert.deepEqual(next.state.pokemonRecords.slice(2).map(p=>p.acquisitionMetadata.ability),['specimen-procurement','fighting-draw']);
+ assert.equal(next.state.players[0].balance,5000);
+ assert.equal(next.state.luckyBreakWheelUses.length,1);
+ for(let i=0;i<(compare?3:4);i++)next=checked(undo.execute(next,'host',{command:'undo',decisionId:next.undoFoundation.decisions.findLast(d=>d.status==='available').id,
+   requestId:'reverse-'+i,expectedVersion:next.version},'later'));
+ assert.deepEqual(next.state.pokemonRecords,s.pokemonRecords);
+ assert.deepEqual(next.state.players,s.players);
 });

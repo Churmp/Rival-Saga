@@ -5,10 +5,11 @@ const planTarget = createPlanner({ steps: 1, effectName: "Surging Strikes", toke
 
 // Declaration preview only. Resolution must retain separate outcomes and apply
 // protection per target inside the authoritative transaction, not this helper.
-function preview(game, targetPokemonIds) {
-  if (!Array.isArray(targetPokemonIds) || targetPokemonIds.length !== 2
+function preview(game, targetPokemonIds, dirtyTricks=false) {
+  const count=dirtyTricks?3:2;
+  if (!Array.isArray(targetPokemonIds) || targetPokemonIds.length !== count
     || targetPokemonIds.some(id => typeof id !== "string" || !id)
-    || new Set(targetPokemonIds).size !== 2) {
+    || new Set(targetPokemonIds).size !== count) {
     return { ok: false, reason: "Choose two distinct Pokémon." };
   }
   const eligible = history.eligibleRecords(game.state, game.latestCompletedBattleTargets);

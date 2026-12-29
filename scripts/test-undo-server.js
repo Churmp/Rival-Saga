@@ -22,17 +22,29 @@ test("HTTP request/approval persists, restricts actors and never returns inverse
   const assigned = await request(base + "/room-authority", owner, { command: "assign-seat", playerId: seat, userId: "undo-player", requestId: "seat", expectedVersion: initialized.body.version });
   assert.equal(assigned.status, 200);
   const prior = (await request(base + "/state", player)).body;
-  const next = structuredClone(prior.state), actor = next.players.find(entry => entry.id === seat), balance = actor.balance;
+  const fs = require("node:fs");
+  const file = require("node:path").join(server.dataDir, "games", "undo-room.json");
+  const before = JSON.parse(fs.readFileSync(file, "utf8"));
+  const next = structuredClone(before.state), actor = next.players.find(entry => entry.id === seat), balance = actor.balance;
   actor.balance -= 1000; actor.inventory.push({ id: "undo-item", name: "Test purchase", type: "ITEM" });
   next.moneyLedger ||= []; next.moneyLedger.push({ id: "undo-money", playerId: seat, amount: -1000 });
   next.log.unshift({ id: "undo-purchase", playerId: seat, action: "purchase", undoable: true, undone: false,
     undoData: { actionType: "undoPurchase", playerId: seat, balanceBefore: 999999 } });
-  const saved = await request(base + "/state", player, { state: next, expectedVersion: prior.version }, "PUT");
-  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const proposed = structuredClone(prior.state);
+  proposed.players.find(entry => entry.id === seat).balance = actor.balance;
+  const forgedPurchase = await request(base + "/state", player, { state: proposed, expectedVersion: prior.version }, "PUT");
+  assert.equal(forgedPurchase.status, 409);
+  assert.match(forgedPurchase.body.error, /cannot change balance/i);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), before);
+
+  // Seed an existing purchase with the server's captured inverse in the temporary room.
+  const saved = { ...before, state: next, version: before.version + 1 };
+  require("../undo-commands").capture(before, saved);
+  fs.writeFileSync(file, JSON.stringify(saved));
   const view = await request(base + "/undo", player);
   assert.equal(view.body.decisions.length, 1);
   assert.equal(JSON.stringify(view.body).includes("balanceBefore"), false);
-  const command = { command: "request", decisionId: "undo-purchase", requestId: "ask", expectedVersion: saved.body.version };
+  const command = { command: "request", decisionId: "undo-purchase", requestId: "ask", expectedVersion: saved.version };
   assert.equal((await request(base + "/undo", "", command)).status, 401);
   assert.equal((await request(base + "/undo", player, { ...command, command: "undo" })).status, 403);
   const asked = await request(base + "/undo", player, command);

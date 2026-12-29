@@ -1,7 +1,7 @@
 'use strict';
 const authority=require('./room-authority');
 const visibility=require('./gameplay-visibility');
-const {submittedSet}=require('./private-gameplay-delivery');
+const {submittedSet,inspectedSets}=require('./private-gameplay-delivery');
 const kind='foresight-submitted-sets';
 // Internal boundary only: the caller must supply a server-resolved marker and
 // commit the returned record privately in the same authoritative transaction.
@@ -11,16 +11,19 @@ function capture(game,marker,now){
  const ids=marker?.selectedRosterInstanceIds;
  if(!marker?.sourceEffectId||marker.type!=='private-foresight-marker'||marker.status!=='active'
   ||marker.authorizedPlayerId!==marker.sourcePlayerId||!state.players?.some(p=>p.id===marker.sourcePlayerId)
-  ||!Array.isArray(ids)||ids.length!==5||ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==5
+  ||!Array.isArray(ids)||ids.length!==(marker.dirtyTricks?6:5)||ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length
   ||marker.series!==state.series||Number(marker.gym)!==Number(state.gym))return fail('Invalid current Foresight marker.');
- if(!visibility.identitiesRevealed(state,gymId))return fail('Foresight sets are unavailable before Team Preview.');
+ if(!visibility.previewWindowReached(state,gymId))return fail('Foresight sets are unavailable before Team Preview.');
  const excluded=marker.excludedRosterInstanceIds||[];
  if(!Array.isArray(excluded)||excluded.some(id=>!ids.includes(id)))return fail("Invalid Foresight protection exclusions.");
- const identity=JSON.stringify([marker.sourceEffectId,marker.sourcePlayerId,gymId,ids,...(excluded.length?[excluded]:[])]);
+ const additions=marker.markedRosterInstanceIds || [];
+ if(!Array.isArray(additions)||additions.some(id=>typeof id!=='string'||!id||ids.includes(id))||
+  new Set(additions).size!==additions.length)return fail('Invalid Cursed Mark Foresight identities.');
+ const identity=JSON.stringify([marker.sourceEffectId,marker.sourcePlayerId,gymId,ids,...(excluded.length?[excluded]:[]),...(additions.length?[{additions}]:[])]);
  const existing=(game.privateGameplayRecords||[]).find(r=>r.kind===kind&&r.sourceEffectId===marker.sourceEffectId);
  if(existing)return existing.identity===identity&&!existing.revokedAt?{ok:true,duplicate:true,record:structuredClone(existing)}:fail('Foresight source conflicts with its saved reveal.');
  const teams=state.battleTeams?.[gymId]||{},targets=[];
- for(const id of ids){
+ for(const id of [...ids,...additions]){
   if(excluded.includes(id))continue;
   const matches=Object.entries(teams).flatMap(([ownerPlayerId,team])=>(team.lockedSlots||[]).filter(s=>s.pokemonRecordId===id).map(slot=>({ownerPlayerId,team,slot})));
   if(matches.length>1)return fail('A Foresight target appears in multiple submitted slots.');
@@ -28,7 +31,7 @@ function capture(game,marker,now){
   const {ownerPlayerId,team,slot}=matches[0];
   if(!team.locked||!game.serverLockedTeams?.[gymId]?.includes(ownerPlayerId)||!slot.setSnapshot||typeof slot.setSnapshot!=='object'||Array.isArray(slot.setSnapshot))return fail('A targeted submitted set lacks an authoritative lock.');
   targets.push({ownerPlayerId,pokemonRecordId:id,species:slot.selectedBattleSpecies||slot.committedSpeciesAtLock||slot.pokemonName||'',revisionNumber:Number(team.revisionNumber)||0,
-   set:submittedSet(slot.setSnapshot),...(slot.adaptiveLoadout&&slot.adaptiveSets?.length===2?{sets:slot.adaptiveSets.map(submittedSet)}:{})});
+   ...inspectedSets(slot)});
  }
  return {ok:true,duplicate:false,record:{id:'foresight:'+marker.sourceEffectId,kind,identity,sourceEffectId:marker.sourceEffectId,recipientPlayerId:marker.sourcePlayerId,gymId,receivedAt:now,targets}};
 }
@@ -44,12 +47,13 @@ function verifiedMarker(game,marker){
 }
 function project(game,userId){
  const state=game.state||{},gymId=String(state.series)+':G'+Number(state.gym);
- if(!userId||state.phaseState?.[gymId]?.currentPhase!=='battle'||!visibility.identitiesRevealed(state,gymId))return [];
+ if(!userId||state.phaseState?.[gymId]?.currentPhase!=='battle'||!visibility.previewWindowReached(state,gymId))return [];
  const controlled=authority.controlledTrainerIds(game,userId);
- return (game.privateGameplayRecords||[]).filter(r=>r.kind===kind&&r.gymId===gymId&&!r.revokedAt&&controlled.includes(r.recipientPlayerId)
+ const ordinary = (game.privateGameplayRecords||[]).filter(r=>r.kind===kind&&r.gymId===gymId&&!r.revokedAt&&controlled.includes(r.recipientPlayerId)
   &&(game.privateGameplayRecords||[]).some(m=>m.kind==='foresight-marker'&&m.sourceEffectId===r.sourceEffectId&&m.sourcePlayerId===r.recipientPlayerId&&m.status==='active'&&!m.revokedAt&&verifiedMarker(game,m)))
   .map(r=>({id:r.id,playerId:r.recipientPlayerId,gymId,sourceEffectId:r.sourceEffectId,receivedAt:r.receivedAt,targets:r.targets.map(t=>({ownerPlayerId:t.ownerPlayerId,pokemonRecordId:t.pokemonRecordId,species:t.species,revisionNumber:t.revisionNumber,
    set:submittedSet(t.set),...(t.sets?.length===2?{sets:t.sets.map(submittedSet)}:{})}))}));
+ return [...ordinary,...require('./class-mystic-foresight').reports(game,controlled,gymId)];
 }
 // Runs inside the existing cloned Preview transaction. Markers are private
 // server records, never accepted from a client declaration body or shared save.

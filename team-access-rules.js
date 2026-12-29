@@ -5,6 +5,11 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function() {
   "use strict";
   const requiredProviders = Object.freeze(["teambuilderPokemonData","teambuilderMoveData","normalizeBuildMoveName","buildMoveKey","rivalSagaMoveIsNaturalizedRareTm","inventoryEntryIsTm","teambuilderCanonicalMoveKey","rivalSagaMoveIsExcluded","teambuilderRuleContextForPokemon","teambuilderKnownMoveName","teambuilderDataSource","teambuilderMoveAccessGrantsForPokemon","teambuilderMoveNamesFromGrant","teambuilderMoveSourceLabel","teambuilderDataKey","pokemonCommittedSpecies"]);
+  const standardTeachingSources=new Set(['day care','tm workshop','move tutor day','daycare tm']);
+  function isTypePackageMoveGrant(buff) {
+    return buff.type === "moveGrant" && (buff.sourceType === "type-package-training"
+      || (buff.sourceType === "paint" && buff.sourceDefinitionId === "type-package-training"));
+  }
   function create(providers) {
     if (!providers || requiredProviders.some(name => typeof providers[name] !== "function")
         || !Array.isArray(providers.teambuilderMoveAccessGrantSourceTypes)) throw new Error("Move and Ability rules require the complete trusted access context.");
@@ -55,6 +60,7 @@
     function tmMoveOptionsForPlayer(player) {
       return [...new Set((player?.inventory || [])
         .filter(inventoryEntryIsTm)
+        .filter(item=>providers.tmCopyAvailable?.(player,item)!==false)
         .map((item) => normalizeBuildMoveName(item.moveName || item.name))
         .filter(Boolean))]
         .map((name) => ({ ...teambuilderMoveData(name), name, source: "tm" }));
@@ -63,6 +69,7 @@
     function teambuilderOwnedTmMoveKeySet(player) {
       return new Set((player?.inventory || [])
         .filter(inventoryEntryIsTm)
+        .filter(item=>providers.tmCopyAvailable?.(player,item)!==false)
         .map((item) => teambuilderCanonicalMoveKey(item.moveName || item.name))
         .filter(Boolean));
     }
@@ -83,7 +90,7 @@
           seen.add(key);
           const owned = ownedTmKeys.has(key);
           const inventoryRecord = owned ? (player?.inventory || []).find((item) => (
-            String(item.type || "").toUpperCase() === "TM"
+            inventoryEntryIsTm(item) && providers.tmCopyAvailable?.(player,item)!==false
             && teambuilderCanonicalMoveKey(item.moveName || item.name) === key
           )) : null;
           if (!owned && !includeUnavailable) return null;
@@ -174,6 +181,9 @@
           const name = normalizeBuildMoveName(rawName);
           const key = teambuilderCanonicalMoveKey(name);
           if (!key || byKey.has(key) || !teambuilderKnownMoveName(name)) return;
+          if(options.standardOnly && !((standardTeachingSources.has(String(grant.sourceLabel || grant.sourceName).toLowerCase()) ||
+            grant.standardMoveNames?.some(move=>teambuilderCanonicalMoveKey(move)===key)) &&
+            legalCompatibleMoveNames.some(move=>teambuilderCanonicalMoveKey(move)===key))) return;
           const rawSourceType = String(grant.sourceType || "").toLowerCase();
           const sourceType = teambuilderMoveAccessGrantSourceTypes.includes(rawSourceType) ? rawSourceType : "manual";
           byKey.set(key, {
@@ -189,11 +199,11 @@
       return [...byKey.values()];
     }
     
-    function mergeTeambuilderMoveOptions(moveGroups) {
+    function mergeTeambuilderMoveOptions(moveGroups, packageMoveKeys) {
       const byKey = new Map();
       moveGroups.flat().forEach((move) => {
         const key = buildMoveKey(move.name);
-        if (!key || rivalSagaMoveIsExcluded(move.name)) return;
+        if (!key || (rivalSagaMoveIsExcluded(move.name) && !packageMoveKeys?.has(key))) return;
         const existing = byKey.get(key);
         if (!existing) {
           byKey.set(key, move);
@@ -206,21 +216,38 @@
     
     function moveOptionsForPokemon(pokemon, player, options = {}) {
       const restrict=moves=>providers.applyFormatMoveRestrictions?.(moves,pokemon,player,options)||moves;
-      const formatMoves=providers.formatMoveOptionsForPokemon?.(pokemon,player,options)||[];
-      const fusion=teambuilderRuleContextForPokemon(options.pokemonRecord || pokemon).effectBuffs.find(buff=>buff.type==='fusion');
+      if (providers.customizationEmbargo?.('move',options.pokemonRecord||pokemon)) return restrict(mergeTeambuilderMoveOptions([
+        levelUpMoveOptionsForPokemon(pokemon),
+        effectGrantedMoveOptionsForPokemon(pokemon,player,{...options,standardOnly:true}),
+        tmMoveOptionsForPokemon(pokemon,player,options)
+      ]));
+      const activeBuffs = teambuilderRuleContextForPokemon(options.pokemonRecord || pokemon).effectBuffs;
+      const packageMoves = activeBuffs.filter(isTypePackageMoveGrant)
+        .flatMap(buff => (buff.moveNames || []).filter(teambuilderKnownMoveName).map(name => ({...teambuilderMoveData(name),
+          name, source:"class", sourceLabel:buff.sourceName, assignable:true})));
+      const packageMoveKeys = new Set(packageMoves.map(move => buildMoveKey(move.name)));
+      const donorMoves=(providers.sharedMovepoolDonors?.(options.pokemonRecord||pokemon,player)||[]).flatMap(donor=>
+        [...levelUpMoveOptionsForPokemon(donor),...tmMoveOptionsForPokemon(donor,player,options)]
+          .map(move=>({...move,sourceLabel:(move.source.startsWith('tm-')?'Shared Movepool TM · ':'Shared Movepool · ')+(donor.currentSpecies||donor.name)})));
+      const techniqueMoves=(providers.sharedTechniqueDonors?.(options.pokemonRecord||pokemon,player)||[]).flatMap(donor=>
+        [...levelUpMoveOptionsForPokemon(donor),...providers.sharedTechniqueDevelopment(donor,options.pokemonRecord||pokemon),
+          ...tmMoveOptionsForPokemon(donor,player,options)]
+          .map(move=>({...move,sourceLabel:(move.source.startsWith('tm-')?'Shared Technique TM · ':'Shared Technique · ')+(donor.currentSpecies||donor.name)})));
+      const formatMoves=[...(providers.formatMoveOptionsForPokemon?.(pokemon,player,options)||[]),...donorMoves,...techniqueMoves];
+      const fusion=activeBuffs.find(buff=>buff.type==='fusion');
       const fusionMoves=(fusion?.moveNames || []).filter(teambuilderKnownMoveName).map(name=>({...teambuilderMoveData(name),name:normalizeBuildMoveName(name),source:'buff',sourceLabel:'Fusion',assignable:true}));
-      const inheritance=providers.formatInheritanceForPokemon?.(pokemon,options)||teambuilderRuleContextForPokemon(options.pokemonRecord || pokemon).effectBuffs.find(buff=>buff.type==='inheritance');
+      const inheritance=providers.formatInheritanceForPokemon?.(pokemon,options)||activeBuffs.find(buff=>buff.type==='inheritance');
       if(inheritance) return restrict(mergeTeambuilderMoveOptions([(inheritance.moveNames || []).filter(teambuilderKnownMoveName).map(name=>({
         ...teambuilderMoveData(name),name:normalizeBuildMoveName(name),source:'buff',sourceLabel:`Inheritance · ${inheritance.donorSpecies}`,assignable:true
-      })),formatMoves,fusionMoves,effectGrantedMoveOptionsForPokemon(pokemon,player,options),buffMoveOptionsForPokemon(options.pokemonRecord || pokemon)]));
+      })),packageMoves,fusionMoves,effectGrantedMoveOptionsForPokemon(pokemon,player,options),buffMoveOptionsForPokemon(options.pokemonRecord || pokemon),formatMoves], packageMoveKeys));
       return restrict(mergeTeambuilderMoveOptions([
-        formatMoves,
-        fusionMoves,
+        packageMoves, fusionMoves,
         levelUpMoveOptionsForPokemon(pokemon),
         effectGrantedMoveOptionsForPokemon(pokemon, player, options),
         buffMoveOptionsForPokemon(options.pokemonRecord || (typeof pokemon === "object" ? pokemon : null)),
-        tmMoveOptionsForPokemon(pokemon, player, options)
-      ]));
+        tmMoveOptionsForPokemon(pokemon, player, options),
+        formatMoves
+      ], packageMoveKeys));
     }
     
     function legalMoveOptionsForPokemon(pokemon, player, options = {}) {
@@ -229,21 +256,24 @@
     }
     
     function teambuilderGrantedAbilityOptionsForPokemon(pokemon) {
+      if (!pokemon) return [];
       const data = teambuilderDataSource();
       const seen = new Set();
-      const structuredAbilityGrants = pokemon
-        ? teambuilderRuleContextForPokemon(pokemon).effectBuffs
-          .filter((buff) => buff.type === "abilityGrant" && buff.abilityName)
-          .map((buff) => buff.abilityName)
-        : [];
-      return [...(pokemon ? teambuilderRuleContextForPokemon(pokemon).buffs : []), ...structuredAbilityGrants]
+      const context = teambuilderRuleContextForPokemon(pokemon);
+      const identity = typeof module === 'object' && module.exports ? require('./pokemon-identity') : globalThis.SagaPokemonIdentity;
+      const grantNames = buffs => buffs.filter(buff => buff.type === "abilityGrant" && buff.abilityName).map(buff => buff.abilityName);
+      const recorded = new Set(grantNames(pokemon.effectBuffs || []).map(name => teambuilderDataKey(name)));
+      // A matching display label follows the recorded grant's lifetime.
+      const legacy = context.buffs
         .map((buff) => String(buff || "")
           .replace(/^Dragon's Den\s+(?:Move|Ability):\s*/i, "")
           .replace(/^(?:Ability|Buff Ability|Learned Ability)\s*:\s*/i, "")
           .trim())
+        .filter(name => !recorded.has(teambuilderDataKey(name)));
+      return [...legacy, ...grantNames(context.effectBuffs)]
         .filter((ability) => {
           const key = teambuilderDataKey(ability);
-          if (!key || seen.has(key) || !data.abilities?.[key]) return false;
+          if (!key || seen.has(key) || !data.abilities?.[identity.abilityDataKey(ability)]) return false;
           seen.add(key);
           return true;
         });
@@ -252,12 +282,21 @@
     function teambuilderAbilityOptionsForPokemon(pokemon, options = {}) {
       const species = teambuilderPokemonData(pokemon);
       const rules=teambuilderRuleContextForPokemon(options.pokemonRecord || pokemon);
+      if (rules.forcedAbility) return [rules.forcedAbility];
+      if (providers.customizationEmbargo?.('ability',options.pokemonRecord||pokemon)) {
+        return [...new Set([...(species?.abilities || []),...(species?.hiddenAbilities || [])])].sort((a,b)=>a.localeCompare(b));
+      }
       const inheritance=providers.formatInheritanceForPokemon?.(pokemon,options)||rules.effectBuffs.find(buff=>buff.type==='inheritance');
       const formatAbilities=rules.naturalAbilitiesOnly?[]:(providers.formatAbilityOptionsForPokemon?.(pokemon,options)||[]);
+      const record=options.pokemonRecord || pokemon;
+      const licenses=options.excludeAbilityLicenses || rules.naturalAbilitiesOnly || !record?.id || record.databaseCandidate
+        ? [] : providers.abilityLicensesForPlayer?.(record.trainerId) || [];
+      const licensedAbilities=licenses.filter(license=>!license.pokemonId || license.pokemonId===record.id).map(license=>license.ability);
       const fusionAbilities=rules.naturalAbilitiesOnly ? [] : rules.effectBuffs.filter(buff=>buff.type==='fusion').flatMap(buff=>buff.abilityNames || []);
-      if(inheritance && !rules.naturalAbilitiesOnly) return [...new Set([...(inheritance.abilityNames || []),...formatAbilities,...fusionAbilities,...teambuilderGrantedAbilityOptionsForPokemon(options.pokemonRecord || pokemon)])].sort((a,b)=>a.localeCompare(b));
+      if(inheritance && !rules.naturalAbilitiesOnly) return [...new Set([...(inheritance.abilityNames || []),...formatAbilities,...licensedAbilities,...fusionAbilities,...teambuilderGrantedAbilityOptionsForPokemon(record)])].sort((a,b)=>a.localeCompare(b));
       return [...new Set([
         ...formatAbilities,
+        ...licensedAbilities,
         ...fusionAbilities,
         ...(species?.abilities || []),
         ...(species?.hiddenAbilities || []),
@@ -266,5 +305,5 @@
     }
     return {formatTeamErrors:providers.formatTeamErrors,formatInheritanceCandidates:providers.formatInheritanceCandidates,formatInheritanceErrors:providers.formatInheritanceErrors,formatInheritanceForPokemon:providers.formatInheritanceForPokemon,naturalMoveDetailsForSpecies, levelUpMoveOptionsForPokemon, tmMoveOptionsForPlayer, teambuilderOwnedTmMoveKeySet, tmMoveOptionsForPokemon, normalizeBuffMoveName, buffMoveOptionsForPokemon, teambuilderMoveGrantTargetsPokemon, effectGrantedMoveOptionsForPokemon, mergeTeambuilderMoveOptions, moveOptionsForPokemon, legalMoveOptionsForPokemon, teambuilderGrantedAbilityOptionsForPokemon, teambuilderAbilityOptionsForPokemon};
   }
-  return {create, requiredProviders};
+  return {create, requiredProviders, isTypePackageMoveGrant};
 });

@@ -1,6 +1,12 @@
 'use strict';
 const effects=require('./token-control-effects');
 const contract=require('./token-effect-contract');
+function hasResolvedReceipt(game,sourceId){
+  return Object.values(game.refereeResolutionReceipts||{}).some(receipt=>{
+    if(receipt?.resolution?.result!=='resolved')return false;
+    try{return JSON.parse(receipt.identity)[0]===sourceId;}catch{return false;}
+  });
+}
 // Capture exact Curse coverage at the authoritative reveal boundary. Later
 // Revenge eligibility must also intersect completed Battle participants.
 function capture(game,now){
@@ -21,7 +27,7 @@ function capture(game,now){
    for(const receipt of Object.values(game.refereeResolutionReceipts||{})){
     let sourceId;try{sourceId=JSON.parse(receipt.identity)[0];}catch{continue;}
     const source=state.interactionEvents?.find(e=>e.id===sourceId);
-    if(source?.payload?.tokenId==='knock-off-curse'&&receipt.resolution?.result==='resolved'&&receipt.resolution.resultData?.targetPokemonId===pokemon.id)
+    if(source?.payload?.tokenId==='knock-off-curse'&&receipt.resolution?.result==='resolved'&&(receipt.resolution.resultData?.targetPokemonId===pokemon.id||receipt.resolution.resultData?.affectedRosterInstanceIds?.includes(pokemon.id)))
       statuses.push({id:'instant:'+sourceId,status:'active',series:state.series,gym:state.gym,sourceEffectId:sourceId,targetPokemonId:pokemon.id,applicationScope:'rosterInstance'});
    }
    for(const status of statuses){
@@ -30,7 +36,7 @@ function capture(game,now){
     if(!source||source.series!==state.series||Number(source.gym)!==Number(state.gym)||source.actorPlayerId===playerId||source.resolution!=='resolved')continue;
     const definition=contract.definitionFor(source.payload?.tokenId);if(definition?.family!=='Curse'&&definition?.timingCategory!=='curse')continue;
     if(!require('./referee-legacy-authority').hasAuthoritativeDeclaration(game,sourceId))continue;
-    const verified=Object.values(game.refereeResolutionReceipts||{}).some(r=>{try{return JSON.parse(r.identity)[0]===sourceId&&r.resolution?.result==='resolved';}catch{return false;}});if(!verified)continue;
+    if(!hasResolvedReceipt(game,sourceId))continue;
     rows.push({kind:'revenge-curse-evidence',id:JSON.stringify([gymId,sourceId,status.id,playerId,pokemon.id]),gymId,sourceEffectId:sourceId,sourceStatusId:status.id,offenderPlayerId:source.actorPlayerId,victimPlayerId:playerId,pokemonId:pokemon.id,capturedAt:now});
    }
   }
@@ -39,4 +45,4 @@ function capture(game,now){
  if(additions.length)(game.privateGameplayRecords||=[]).push(...additions);
  return {ok:true,count:additions.length};
 }
-module.exports={capture};
+module.exports={capture,hasResolvedReceipt};

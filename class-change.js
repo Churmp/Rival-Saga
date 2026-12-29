@@ -13,6 +13,13 @@ function replace(state, playerId, className, { sourceEventId, phase, now }) {
   const expiredClassInventory=require('./class-bound-inventory').expire(state,playerId,previousInstanceId);
   target.trainerClass = className;
   target.trainerClassInstanceId = randomUUID();
+  for (const session of state.classAcquisitions || []) {
+    const deferred = session.deferredAcquisition;
+    if (deferred?.status !== 'pending' || deferred.playerId !== playerId || deferred.classInstanceId !== previousInstanceId) continue;
+    Object.assign(deferred, { status: 'cancelled', cancelledAt: now, replacedByClassInstanceId: target.trainerClassInstanceId });
+    const record = (state.classChangeRecords || []).find(row => row.id === previousInstanceId);
+    if (record) record.acquisition = 'cancelled';
+  }
   require("./token-control-effects.js").expireColdWaveOnClassChange(state, playerId, now);
   (state.classStateByPlayerId ||= {})[playerId] = {
     instanceId: target.trainerClassInstanceId, className, classAge: 0, lifetimeGyms: 9,
@@ -25,12 +32,12 @@ function replace(state, playerId, className, { sourceEventId, phase, now }) {
   });
   return target.trainerClassInstanceId;
 }
-const automaticAcquisitions = new Set(["Firebreather", "Electrician", "Ninja", "Birdkeeper", "Parasol Lady", "Gambler", "Professor", "Mystic", "Blackbelt", "Ruin Maniac", "Guitarist", "Winstrate Family", "Youngster", "Ace Trainer", "Rich Kid", "Rocket Grunt", "Veteran", "Painter"]);
+const automaticAcquisitions = new Set(["Snowboarder Skier", "Firebreather", "Engineer", "Ninja", "Birdkeeper", "Parasol Lady", "Gambler", "Professor", "Mystic", "Blackbelt", "Ruin Maniac", "Guitarist", "Winstrate Family", "Youngster", "Ace Trainer", "Rich Kid", "Rocket Grunt", "Veteran", "Painter"]);
 function obtain(next, target, session, className, now) {
   if (automaticAcquisitions.has(className) || require('./class-acquisition-obligations').noRewardClasses.includes(className)) {
     require("./class-acquisition-prototype.js").obtain(next, target, session, className, now);
     const record = next.state.classChangeRecords.find(row => row.id === target.trainerClassInstanceId);
-    record.acquisition = session.status;
+    record.acquisition = session.deferredAcquisition?.status==='pending'?'deferred':session.status;
     return;
   }
   // A placeholder is an implementation gap, not a queued reward or a gameplay choice.
@@ -41,7 +48,7 @@ function obtain(next, target, session, className, now) {
 function choose(next, target, session, command, now) {
   const tm=command.command === "choose-tm" && ["Mystic", "Blackbelt", "Ruin Maniac", "Guitarist"].includes(target.trainerClass);
   const archive=['archive-box','archive-roster'].includes(command.command)&&target.trainerClass==='Winstrate Family';
-  if (!(['choose-best-friend','battle-box'].includes(command.command)&&target.trainerClass==='Veteran')&&!(command.command==='choose-rental'&&target.trainerClass==='Rich Kid')&&!tm&&!archive&&!(command.command==='choose-partner'&&target.trainerClass==='Youngster')&&!(['ace-unban','ace-recruit'].includes(command.command)&&target.trainerClass==='Ace Trainer')) {
+  if (!(command.command==='choose-stance'&&target.trainerClass==='Snowboarder Skier')&&!(['choose-best-friend','battle-box'].includes(command.command)&&target.trainerClass==='Veteran')&&!(command.command==='choose-rental'&&target.trainerClass==='Rich Kid')&&!tm&&!archive&&!(command.command==='choose-partner'&&target.trainerClass==='Youngster')&&!(['ace-unban','ace-recruit'].includes(command.command)&&target.trainerClass==='Ace Trainer')) {
     throw Error("This Class acquisition choice is not enabled.");
   }
   require("./class-acquisition-prototype.js").choose(next, target, session, command, now);

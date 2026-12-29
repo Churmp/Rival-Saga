@@ -12,6 +12,42 @@ function fixture() {
       clearanceProducts:[{productKey:`items:${product.id}`}]}] } };
 }
 const command = (game, type="buy", selection=`items:${product.id}`) => ({command:type,selection,playerId:"a",visitId:"visit",requestId:`${type}-${game.version}`,expectedVersion:game.version});
+test('Department Store rejects resale of a Gym Modifier rental without changing inventory or cash',()=>{
+  const game=fixture();
+  game.state.players[0].inventory.push({id:'rental',catalogId:product.id,name:product.name,type:'ITEM',rental:true,sourceType:'gym-modifier'});
+  const before=structuredClone(game);
+  const result=commands.execute(game,'actor',command(game,'sell','rental'),'now');
+  assert.equal(result.status,409);
+  assert.deepEqual(game,before);
+});
+test("M5.4 Seller's Market pays full value only for eligible Gym Start inventory",()=>{
+  let game=fixture();
+  game.state.currentPhase='start';
+  game.state.testingTools={freeMode:true};
+  const inventory=game.state.players[0].inventory;
+  const startingItem={id:'old',type:'ITEM',name:product.name,catalogId:product.id};
+  inventory.push(startingItem,{...startingItem,id:'final',finalSale:true});
+  require('../modifier-facilities').captureGymStart(game);
+  inventory.push({...startingItem,id:'during-opening'});
+  const activated=require('../modifier-facility-commands').execute(game,'host',{command:'apply',modifierId:'sellers-market',gymKey:'Kanto:G3',requestId:'apply',expectedVersion:game.version});
+  assert.equal(activated.ok,true,activated.reason);
+  game=JSON.parse(JSON.stringify(activated.game));
+  game.state.currentPhase='action';
+  const buy=commands.execute(game,'actor',command(game),'now');
+  assert.equal(buy.ok,true,buy.error);
+  game=buy.game;
+  const bought=game.state.players[0].inventory.find(item=>!['old','final','during-opening'].includes(item.id));
+  assert.equal(commands.execute(game,'actor',command(game,'sell','final'),'now').ok,false);
+  for(const [id,amount] of [['old',product.price],['during-opening',Math.floor(product.price*.75)],[bought.id,Math.floor(product.price*.75)]]){
+    const sale=command(game,'sell',id), result=commands.execute(game,'actor',sale,'now');
+    assert.equal(result.ok,true,result.error);
+    assert.equal(result.game.state.players[0].balance-game.state.players[0].balance,amount);
+    assert.equal(commands.execute(result.game,'actor',sale,'later').duplicate,true);
+    const reversed=undo.execute(result.game,'host',{command:'undo',decisionId:result.game.undoFoundation.decisions.at(-1).id,requestId:'undo-seller',expectedVersion:result.game.version},'later');
+    assert.equal(reversed.ok,true,reversed.error);
+    assert.deepEqual(reversed.game.state.players,game.state.players);
+  }
+});
 
 test('VIP Store reveals five, grants one free final-sale item and pays three full-value sales with exact undo',()=>{
   const timing=require('../provisional-declaration-runtime.js');let game=fixture();game.state.departmentStoreVisits=[];
@@ -139,4 +175,34 @@ test('M5.2 Department Store VIP applies 40% normal savings with an $8,000 visit 
  assert.equal(visit.normalDiscountRate,.4);assert.equal(visit.normalSavingsCap,8000);assert.equal(visit.departmentVip,false);
  const before=next.state.players[0].balance;result=commands.execute(next,'actor',{command:'buy',playerId:'a',visitId:visit.id,selection:`items:${product.id}`,requestId:'buy-vip',expectedVersion:next.version},'now');assert.equal(result.ok,true,result.error);
  visit=result.game.state.departmentStoreVisits[0];assert.equal(visit.normalPurchases[0].discount,Math.round(product.price*.4));assert.equal(result.game.state.players[0].balance,before-(product.price-Math.round(product.price*.4)));
+});
+
+test('Advance Payment reduces sale proceeds while retaining the listed sale value',()=>{
+ const g=fixture();g.state.players[0].inventory=[{id:'sale',type:'ITEM',name:product.name,catalogId:product.id}];const normal=commands.execute(g,'actor',command(g,'sell','sale'),'now');assert.equal(normal.ok,true,normal.error);require('./advance-payment-fixture')(g.state,'a');const r=commands.execute(g,'actor',command(g,'sell','sale'),'now');assert.equal(r.ok,true,r.error);assert.equal(r.game.state.moneyLedger[0].amount,Math.floor(normal.game.state.moneyLedger[0].amount/10)*5);assert.equal(r.game.state.moneyLedger[0].grossAmount,normal.game.state.moneyLedger[0].amount);
+});
+test('Shop Regular can cover a free Department Store item in debt without funding a second purchase',()=>{
+  const game=fixture(),owner=game.state.players[0];
+  owner.balance=-3000;owner.perks=['Shop Regular'];
+  const result=commands.execute(game,'actor',{...command(game,'buy','items:item-berry-juice'),useShopRegular:true},'now');
+  assert.ok(result.ok,result.error);
+  assert.equal(result.game.state.players[0].balance,-3000);
+  assert.equal(result.game.state.moneyLedger[0].breakdown.shopRegular.savings,200);
+  assert.match(commands.execute(result.game,'actor',command(result.game,'buy','items:item-berry-juice'),'now').error,/Insufficient/);
+});
+test('Shop Regular shares one Gym use between Department Store and Shopping and preserves the store allowance',()=>{
+  const game=fixture(),checkout=require('../shop-checkout'),owner=game.state.players[0];
+  owner.perks=['Shop Regular'];
+  const cmd={...command(game,'buy','items:item-berry-juice'),useShopRegular:true};
+  const result=commands.execute(game,'actor',cmd,'now');assert.ok(result.ok,result.error);
+  const saved=JSON.parse(JSON.stringify(result.game)),row=saved.state.moneyLedger[0];
+  assert.equal(row.amount,0);assert.equal(row.breakdown.shopRegular.savings,200);
+  assert.equal(saved.state.departmentStoreVisits[0].normalSavingsUsed,0);
+  assert.ok(commands.execute(saved,'actor',cmd,'later').duplicate);
+  assert.equal(commands.execute(saved,'actor',{...cmd,requestId:'twice',expectedVersion:saved.version},'later').status,409);
+  const shopState={...saved.state,currentPhase:'shop'},line={id:'item-berry-juice',shopType:'items',quantity:1,regularUnit:1};
+  assert.equal(require('../shop-orders').quote(shopState,'a',[line]).total,200);
+  const d=saved.undoFoundation.decisions.at(-1),correction=undo.execute(saved,'host',{command:'undo',decisionId:d.id,requestId:'undo',expectedVersion:saved.version},'later');
+  assert.ok(correction.ok,correction.error);assert.ok(checkout.regularAvailable(correction.game.state,'a'));
+  const tied=checkout.departmentPrice(game.state,{listedPrice:2000,discount:1500,finalPrice:500},'test',true);
+  assert.equal(tied.shopRegular,undefined);
 });

@@ -1,0 +1,237 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {fixture,gymId,now}=require('./team-reveal-fixture');
+const perks=require('../perk-commands'),teams=require('../player-team-commands'),prep=require('../battle-preparation-commands');
+const preview=require('../team-preview-modifiers'),rules=require('../perk-team-reveals');
+const view=(g,id)=>require('../private-gameplay-delivery').project(g,id).teamReveals;
+const reload=g=>JSON.parse(JSON.stringify(g));
+const ask='minor-inconvenience',answer='answer-minor',threat='threat-assessment';
+const cmd=(g,command,playerId,extra={})=>({command,playerId,gymId,requestId:command+g.version,expectedVersion:g.version,...extra});
+const send=(g,c,user=c.playerId)=>perks.execute(g,user,c,now);
+function ok(result){assert.ok(result.ok,result.error);return reload(result.game);}
+const lock=(g,id)=>teams.execute(g,id,cmd(g,'submit-team',id,{buildId:'draft-'+id}),now);
+const reveal=g=>ok(prep.reveal(g,{userId:'host'},cmd(g,'reveal-preview','host'),now));
+const request=g=>ok(send(g,cmd(g,ask,'a',{targetPlayerId:'b'})));
+function respond(g,pokemonId='b1'){
+  const choice=view(g,'b').choices.find(c=>c.command===answer);
+  return ok(send(g,cmd(g,answer,'b',{request:choice.request,pokemonId,form:'Gible'})));
+}
+const modifier=(g,modifierId)=>g.state.modifierInstances=[{id:'m',modifierId,gymKey:gymId,status:'active'}];
+const payday=g=>g.state.lingeringStatuses.push({id:'pay',type:'payday',status:'active',targetPlayerId:'b',series:'Kanto',gym:1});
+for(const flex of [false,true])test('Threat Assessment reads the real Showboat lock with '+(flex?'Flex Slot':'Adaptive Loadout and Equipment Manager'),()=>{
+  let g=fixture();
+  const s=g.state,p=s.players[1],build=s.teambuilder.buildsByPlayerId.b[0],index=flex?4:3;
+  p.perks=['Showboat',flex?'Flex Slot':'Equipment Manager'];
+  const base=build.slots[0];
+  build.slots=[{},build.slots[1],{},{}];
+  build.slots[index]=base;
+  const alt={...base,moves:['Sand Attack'],nature:'Careful'};
+  s.teambuilder.buildsByPlayerId.b.push({id:'other',playerId:'b',series:'Kanto',gym:1,slots:[alt]});
+  build[flex?'flexSlot':'adaptiveLoadout']={pokemonRecordId:'b1',alternateBuildId:'other'};
+  if(!flex){
+    s.actionServiceSessions=[{id:'ranger',actionVisitId:'visit',playerId:'b',locationId:'ranger-base',series:'Kanto',gym:1,status:'completed',adaptiveLoadout:{}}];
+    s.actionPhaseState={selections:{'Kanto-G1':{playerVisits:{b:[{id:'visit',locationId:'ranger-base'}]}}}};
+    p.inventory=[{id:'private-left',name:'Leftovers',type:'ITEM',quantity:1},{id:'private-scarf',name:'Choice Scarf',type:'ITEM',quantity:1}];
+    Object.assign(base,{item:'Leftovers',itemInventoryItemId:'private-left'});
+    build.equipmentManager={pokemonRecordId:'b1',item:'Choice Scarf',itemInventoryItemId:'private-scarf'};
+  }
+  g=ok(send(g,cmd(g,'choose-battle-perk','b',{perkId:'showboat',pokemonIds:['b1'],slotIndex:index})));
+  g=reveal(ok(lock(ok(lock(g,'b')),'a')));
+  const option=view(g,'a').choices[0].options.find(p=>p.slotIndex===index);
+  g=ok(send(g,cmd(g,threat,'a',option)));
+  const report=view(g,'guest').disclosures[0].report;
+  assert.deepEqual(report.sets.map(r=>r.nature),['Jolly','Careful']);
+  if(!flex)assert.deepEqual(report.sets[1].items,['Leftovers','Choice Scarf']);
+  assert.doesNotMatch(JSON.stringify(report),/private-|alternateBuildId/);
+  g.state.gym=2;g.state.phaseState['Kanto:G2']=g.state.phaseState[gymId];g.state.battleTeams['Kanto:G2']=g.state.battleTeams[gymId];
+  assert.ok(rules.previewPending(g));
+  assert.equal(view(g,'guest').disclosures.length,0);
+});
+test('Minor Inconvenience requires the chosen seat, charges once and binds exact identity and form',()=>{
+  let g=fixture();payday(g);
+  const c=cmd(g,ask,'a',{targetPlayerId:'b'});
+  assert.equal(send(g,c,'b').status,403);
+  assert.equal(send(g,{...c,targetPlayerId:'a'}).ok,false);
+  g=ok(send(g,c));
+  assert.equal(send(g,c).duplicate,true);
+  assert.equal(send(g,{...c,requestId:'stale'}).ok,false);
+  assert.equal(send(g,{...c,expectedVersion:g.version,requestId:'again'}).ok,false);
+  assert.deepEqual(g.state.players.map(p=>p.balance),[4000,6000]);
+  assert.equal(view(g,'guest').choices.length,0);
+  assert.match(lock(g,'b').error,/Minor Inconvenience/);
+  const task=view(g,'b').choices[0];
+  const pick=cmd(g,answer,'b',{request:task.request,pokemonId:'b1',form:'Gible'});
+  assert.equal(send(g,pick,'a').status,403);
+  assert.equal(send(g,{...pick,form:'Gabite'}).ok,false);
+  g=ok(send(g,pick));
+  assert.equal(send(g,pick).duplicate,true);
+  assert.deepEqual(view(g,'guest').disclosures,[{perkId:ask,targetPlayerId:'b',base:'Gible',form:'Gible'}]);
+  const draft=g.state.teambuilder.buildsByPlayerId.b[0];
+  const first=draft.slots.shift();
+  assert.match(lock(g,'b').error,/Minor Inconvenience/);
+  draft.slots.push({...first,moves:['Sand Attack']});
+  g=ok(lock(g,'b'));
+  assert.equal(g.state.battleTeams[gymId].b.lockedSlots[1].pokemonRecordId,'b1');
+  assert.ok(g.state.log.filter(l=>l.type==='battle-perk-reveal').every(l=>!l.undoable));
+  assert.equal(g.state.players[0].balance,4000);
+});
+test('Threat Assessment discloses only submitted fields and both loadouts through Rival Battles',()=>{
+  let g=fixture();payday(g);
+  g=reveal(ok(lock(ok(lock(g,'a')),'b')));
+  const slot=g.state.battleTeams[gymId].b.lockedSlots[0];
+  slot.adaptiveLoadout=true;slot.flexSlot=true;slot.equipmentManager={item:'Berry',itemInventoryItemId:'hidden'};
+  slot.adaptiveSets=[slot.setSnapshot,{...slot.setSnapshot,moves:['Sand Attack'],teraType:'Water'}];
+  slot.setSnapshot.item='Leftovers';
+  g.state.battleTeams[gymId].b.adaptiveSelections={battle:{secret:'private-choice'}};
+  const pick=cmd(g,threat,'a',view(g,'a').choices[0].options[0]);
+  assert.equal(send(g,pick,'b').status,403);
+  assert.equal(send(g,{...pick,targetPlayerId:'a'}).ok,false);
+  const incoming=reload(g.state);incoming.phaseState[gymId].battlePhase.substep='rivalBattles';
+  assert.match(teams.snapshotConflict(g,incoming),/Threat Assessment/);
+  g=ok(send(g,pick));
+  assert.equal(send(g,pick).duplicate,true);
+  assert.equal(send(g,cmd(g,threat,'a',{pass:true})).ok,false);
+  assert.deepEqual(g.state.players.map(p=>p.balance),[4000,6000]);
+  assert.equal(rules.previewPending(g),false);
+  g.state.phaseState[gymId].battlePhase.substep='rivalBattles';
+  const rows=view(reload(g),'guest').disclosures;
+  assert.deepEqual(rows,view(g,'b').disclosures);
+  assert.doesNotMatch(JSON.stringify(rows),/private-choice|hidden|inventoryRecordId|moveProvenance/);
+  const [a,b]=rows[0].report.sets;
+  assert.deepEqual(a.items,['Leftovers','Berry']);
+  assert.deepEqual([a.ability,a.nature,a.evs.atk,a.ivs.spe,b.teraType],['Sand Veil','Jolly',8,0,'Water']);
+  assert.deepEqual(b.moves,['Sand Attack']);
+  g.state.phaseState[gymId].flowState='endGym';
+  assert.equal(view(g,'guest'),undefined);
+});
+test('locked rival must answer before final lock, Partial Preview cannot hide the commitment',()=>{
+  let g=fixture();modifier(g,'partial-preview');
+  g=request(ok(lock(g,'b')));
+  assert.match(lock(g,'a').error,/Minor Inconvenience/);
+  g=ok(lock(respond(g),'a'));
+  const choose=(id,ids)=>preview.choosePartial(g,id,cmd(g,'choose-partial-preview',id,{pokemonIds:ids}),now);
+  assert.equal(choose('b',['b1']).ok,false);
+  g=ok(choose('b',['b2']));g=ok(choose('a',[]));
+  g=reveal(g);
+  assert.equal(view(g,'a').choices[0].options.length,1);
+  assert.equal(send(g,cmd(g,threat,'a',{targetPlayerId:'b',slotIndex:1,form:'Gible'})).ok,false);
+  payday(g);
+  g=ok(send(g,cmd(g,threat,'a',{pass:true})));
+  assert.equal(rules.previewPending(g),false);
+  assert.equal(g.state.players[0].balance,5000);
+});
+test('Hidden Information retains the earlier identity and skips Threat Assessment',()=>{
+  let g=fixture();modifier(g,'hidden-information');
+  g=reveal(ok(lock(ok(lock(respond(request(g)),'a')),'b')));
+  assert.equal(view(g,'guest').disclosures[0].form,'Gible');
+  assert.equal(view(g,'a').choices.length,0);
+  assert.equal(send(g,cmd(g,threat,'a',{pass:true})).ok,false);
+});
+test('replacement after loss is public, retains the previous reveal and never pays a second time',()=>{
+  let g=fixture();payday(g);g=respond(request(g));
+  g.state.pokemonRecords.find(p=>p.id==='b1').status='Released';
+  assert.equal(view(g,'b').choices[0].options.some(p=>p.pokemonId==='b1'),false);
+  g=respond(g,'b2');
+  assert.equal(view(g,'guest').disclosures.length,2);
+  assert.equal(g.state.players[0].balance,4000);
+  assert.equal(g.paydayPaymentReceipts.length,1);
+  assert.equal(rules.lockError(g,'b',{lockedSlots:[{pokemonRecordId:'b2',selectedBattleSpecies:'Gabite'}]}).includes('form'),true);
+  const phase=g.state.phaseState[gymId];
+  g.state.gym=2;g.state.phaseState['Kanto:G2']=phase;
+  assert.equal(view(g,'a').choices[0].command,ask);
+  assert.equal(view(g,'guest'),undefined);
+});
+for(const short of [false,true])test('repeat targeting requires a different record when possible, short roster '+short,()=>{
+  let g=fixture();
+  g.state.players.push({id:'c',siteUserId:'c',perks:['Minor Inconvenience'],inventory:[],balance:5000});
+  if(short)g.state.pokemonRecords.pop();
+  g=respond(request(g));
+  g=ok(send(g,cmd(g,ask,'c',{targetPlayerId:'b'})));
+  const options=view(g,'b').choices[0].options;
+  assert.ok(options.every(p=>p.pokemonId===(short?'b1':'b2')));
+  g=respond(g,short?'b1':'b2');
+  assert.deepEqual(rules.waiting(g),[]);
+});
+test('insufficient funds, forged saves and absent targets cannot commit or spend',()=>{
+  const g=fixture();payday(g);g.state.players[0].balance=999;
+  const before=reload(g);
+  assert.match(send(g,cmd(g,ask,'a',{targetPlayerId:'b'})).error,/Payday/);
+  assert.deepEqual(g,before);
+  assert.match(teams.snapshotConflict(g,{...g.state,teamRevealLedger:{}}),/Perk command/);
+  g.state.pokemonRecords=g.state.pokemonRecords.filter(p=>p.trainerId==='a');
+  assert.match(send(g,cmd(g,ask,'a',{targetPlayerId:'b'})).error,/no eligible/);
+});
+test('a new request invalidates readiness and the target confirms again after answering',()=>{
+  const ready=(g,id)=>teams.execute(g,id,cmd(g,'ready-team',id,{buildId:'draft-'+id}),now);
+  let g=ok(ready(fixture(),'b'));
+  assert.deepEqual(g.state.teamReadiness.playerIds,['b']);
+  const pending=request(g);
+  assert.deepEqual(g.state.teamReadiness.playerIds,['b']);
+  assert.deepEqual(pending.state.teamReadiness.playerIds,[]);
+  assert.match(ready(pending,'b').error,/Minor Inconvenience/);
+  g=ok(ready(respond(pending),'b'));
+  g=ok(ready(g,'a'));
+  assert.equal(g.state.phaseState[gymId].battlePhase.substep,'sabotage');
+});
+test('Open Preparation respects commitments in both directions',()=>{
+  const open=require('../open-preparation-authority');
+  let g=fixture();modifier(g,'open-preparation');
+  for(let i=3;i<=7;i++)g.state.pokemonRecords.push({...g.state.pokemonRecords[2],id:'b'+i});
+  const ids=['b2','b3','b4','b5','b6','b7'];
+  const choose=g=>open.execute(g,'b',cmd(g,'lock-preparation-party','b',{pokemonIds:ids}),now);
+  assert.match(choose(respond(request(g))).error,/Minor Inconvenience/);
+  g=request(ok(choose(g)));
+  const options=view(g,'b').choices[0].options;
+  assert.ok(options.length&&options.every(p=>ids.includes(p.pokemonId)));
+});
+test('Late Registration binds the eighth slot only at initial lock, Open Roster submits later',()=>{
+  const format=require('./format-team-test-fixture'),k='Kanto:G2';
+  let g=format.fixture();
+  g.state.players[1].perks=['Minor Inconvenience'];
+  g=ok(send(g,cmd(g,ask,'b',{gymId:k,targetPlayerId:'a'})));
+  const task=view(g,'a').choices[0];
+  g=ok(send(g,cmd(g,answer,'a',{gymId:k,request:task.request,pokemonId:'a7',form:'Dratini'})));
+  const choose=(p,action,extra)=>ok(teams.execute(g,p,format.command(g,p,action,extra),now));
+  g=choose('a');
+  g=ok(prep.reveal(g,{userId:'host'},cmd(g,'reveal-preview','host',{gymId:k}),now));
+  g=choose('a','format-party',{pokemonIds:['a0','a1','a2','a3','a4','a5']});
+  for(const id of ['b','c'])g=choose(id,'format-party');
+  assert.equal(g.state.battleTeams[k].a.lockedSlots.some(p=>p.pokemonRecordId==='a7'),false);
+  assert.equal(view(g,'guest').disclosures[0].form,'Dratini');
+});
+test('both Perks permit a registered Reserve with Open Teamsheets and no rival targets auto-skip',()=>{
+  let g=fixture();modifier(g,'open-teamsheets');
+  g.state.actionServiceSessions=[{locationId:'ranger-base',playerId:'b',series:'Kanto',gym:1,reserveRegistration:{}}];
+  const slots=g.state.teambuilder.buildsByPlayerId.b[0].slots;
+  for(let i=3;i<=7;i++){
+    g.state.pokemonRecords.push({...g.state.pokemonRecords[2],id:'b'+i});
+    slots.push({...slots[0],pokemonRecordId:'b'+i});
+  }
+  g=reveal(ok(lock(respond(request(ok(lock(g,'b'))),'b7'),'a')));
+  const team=g.state.battleTeams[gymId].b;
+  assert.equal(team.lockedSlots[6].pokemonRecordId,'b7');
+  const option=view(g,'a').choices[0].options.find(p=>p.slotIndex===6);
+  const result=ok(send(g,cmd(g,threat,'a',option)));
+  assert.equal(view(result,'guest').disclosures[1].report.set.nature,'Jolly');
+  team.lockedSlots=[];
+  assert.equal(rules.previewPending(g),false);
+});
+test('both Perks recheck temporary ownership, suppression and replacement despite legacy names',()=>{
+  const g=fixture(),s=g.state;
+  const check=(game,enabled)=>{
+    assert.equal(rules.canAsk(game,'a'),enabled);
+    const locked=reveal(ok(lock(ok(lock(game,'a')),'b')));
+    assert.equal(rules.previewPending(locked),enabled);
+  };
+  s.perkSystem={assignments:[ask,threat].map(perkId=>({playerId:'a',perkId,id:perkId,status:'active',vendingTemporary:true,
+    mirroredPerkAdded:true,series:'Kanto',gym:1}))};
+  check(g,true);
+  s.lingeringStatuses.push({id:'cold',type:'cold-wave-suppression',status:'active',targetPlayerId:'a',series:'Kanto',gym:1,payload:{suppressedSystem:'perks'}});
+  check(g,false);
+  s.lingeringStatuses=[];
+  s.seriesOrder=['Johto','Kanto'];
+  for(const a of s.perkSystem.assignments)Object.assign(a,{series:'Johto',gym:8});
+  check(g,false);
+  for(const a of s.perkSystem.assignments)Object.assign(a,{series:'Kanto',gym:1,status:'replaced',vendingTemporary:false});
+  check(g,false);
+});

@@ -24,6 +24,20 @@ function nature(state, pokemonId) {
   const pokemon = state.pokemonRecords.find(record => record.id === pokemonId);
   return effects.activeStatuses(state, {series:state.series,gym:state.gym,phase:"action"}, s=>s.type==="curse-haze" && effects.statusAffectsPokemon(s,pokemon)).length ? "" : "Adamant";
 }
+test('Unshaken excludes only the opposing Blackbelt copy, preserving Substitute and exact undo',t=>{
+ const game=fixture(t),p=game.state.players.find(p=>p.id==='b');
+ Object.assign(p,{trainerClass:'Blackbelt',trainerClassInstanceId:'blackbelt'});
+ game.state.classStateByPlayerId={b:{className:'Blackbelt',instanceId:'blackbelt'}};
+ effects.resolveSubstitutePlacement(game.state,{targetPokemonId:'abra'},{series:'Kanto',gym:1,makeId:()=> 'sub'});
+ const result=resolve(game);assert.equal(result.ok,true,result.error);
+ const saved=JSON.parse(JSON.stringify(result.game));
+ assert.equal(nature(saved.state,'abra'),'Adamant');assert.equal(nature(saved.state,'copy'),'');
+ assert.equal(saved.state.lingeringStatuses.find(s=>s.id==='sub').status,'active');
+ const undo=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(undo.reason(saved,d),'');undo.reverse(saved,d);
+ assert.deepEqual(saved.state.pokemonRecords,game.state.pokemonRecords);
+ assert.equal(saved.state.lingeringStatuses.some(s=>s.type==='curse-haze'),false);
+});
+
 test("B4.1 Haze enforces species-wide buff suppression without inventory mutation and supports serialized undo", t => {
   const game = fixture(t), inventories = structuredClone(game.state.players.map(player => player.inventory));
   const result = resolve(game); assert.equal(result.ok, true, result.error);

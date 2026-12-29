@@ -29,8 +29,34 @@
     return pool.map(entry => ({ ...entry, probability: entry.weight / total }));
   }
 
-  function gatePool(placement) {
-    return weightedPool(catalog.gates, placement);
+  function gateTargets(modifierId,instances) {
+    const reserved=new Set(instances.filter(row=>!row.suppressed && (row.modifierId==='gate-closure' ||
+      modifierId==='gate-closure' && ['gate-spotlight','detour','gate-breach'].includes(row.modifierId))).map(row=>row.parameters?.gateId));
+    return catalog.gates.filter(gate=>!reserved.has(gate.id)&&(modifierId==='gate-breach'?gate.weights.every(weight=>weight>0):gate.weights.some(weight=>weight>0))).map(gate=>gate.id);
+  }
+
+  function currentModifiers(state){
+    return (state?.modifierInstances||[]).filter(row=>row.gymKey===state.series+':G'+state.gym&&row.status==='active'&&!row.suppressed);
+  }
+
+  function shinyChance(state){
+    return catalog.shinyChance*(currentModifiers(state).some(row=>row.modifierId==='golden-road')?2:1);
+  }
+
+  function wheelPlacement(placement,state) {
+    placementIndex(placement);
+    return currentModifiers(state).some(row=>row.modifierId==='equal-road') ? 4 : placement;
+  }
+
+  function gatePool(placement,state) {
+    // Gate Closure applies to every Trainer; Presence never exempts a recipient.
+    const rows=currentModifiers(state),pool=weightedPool(catalog.gates,wheelPlacement(placement,state));
+    if(!rows.length)return pool;
+    const target=id=>rows.find(row=>row.modifierId===id)?.parameters?.gateId;
+    const closed=target('gate-closure'),spotlight=target('gate-spotlight'),detour=target('detour');
+    const open=pool.filter(row=>row.id!==closed).map(row=>({...row,weight:row.weight*(row.id===spotlight?2:1)*(row.id===detour?0.5:1)}));
+    const total=open.reduce((sum,row)=>sum+row.weight,0);
+    return open.map(row=>({...row,probability:row.weight/total}));
   }
 
   function slicePool(gateId, placement) {
@@ -117,7 +143,7 @@
     };
   }
 
-  function startRoll(state, entitlement, random) {
+  function startRoll(state, entitlement, random, chosenGate) {
     const current = baseEntitlement(state, entitlement.playerId);
     const extra=entitlement.source==='extra'&&entitlement.sourceId&&entitlement.id===`victory-road:${current.resultId}:${current.playerId}:extra:${encodeURIComponent(entitlement.sourceId)}:${entitlement.ordinal}`;
     if ((!extra&&(entitlement.id!==current.id||entitlement.source!=='base'))||["resultId", "series", "gym", "playerId", "placement", "catalogRevision"]
@@ -126,15 +152,28 @@
     if (!status.ready) throw new Error(status.reason);
     if (entitlement.stage !== "earned") throw new Error("This entitlement has already started.");
     if(entitlement.status&&entitlement.status!=='earned')throw new Error('This entitlement is not available to start.');
-    const gateId = draw(gatePool(entitlement.placement), random);
-    const shiny = sample(random) < catalog.shinyChance;
-    return { ...entitlement, stage: "gate-selected", gateId, shiny, shinyPokemonId: "",shinyStatus:shiny?'pending':'not-earned',rewardStatus:'pending' };
+    const pool=gatePool(entitlement.placement,state);
+    if(chosenGate!==undefined&&!pool.some(g=>g.id===chosenGate))throw Error('This Gate is unavailable at your placement.');
+    const gateId = chosenGate===undefined?draw(pool,random):chosenGate;
+    const festival=chosenGate===undefined&&currentModifiers(state).some(row=>row.modifierId==='victory-road-festival');
+    const breach=chosenGate===undefined&&currentModifiers(state).find(row=>row.modifierId==='gate-breach');
+    const breachedGateId=breach?.parameters?.gateId;
+    if(breach&&!pool.some(row=>row.id===breachedGateId))throw Error('Restore the shared Breached Gate before rolling.');
+    const personalGateIds=festival?[gateId,draw(pool.filter(row=>row.id!==gateId),random)]:breach?[gateId]:null;
+    const shiny = sample(random) < shinyChance(state);
+    return { ...entitlement, wheelPlacement:wheelPlacement(entitlement.placement,state), gatePool:pool.map(row=>({id:row.id,weight:row.weight})), stage: "gate-selected", gateId, ...(personalGateIds?{personalGateIds}:{}), ...(breachedGateId?{breachedGateId}:{}), shiny, shinyPokemonId: "",shinyStatus:shiny?'pending':'not-earned',rewardStatus:'pending' };
+  }
+
+  function gateChoices(roll){
+    if(!roll.personalGateIds)return null;
+    return [...new Set([...roll.personalGateIds,...(roll.breachedGateId?[roll.breachedGateId]:[])])];
   }
 
   function selectSlice(roll, eligibility, random) {
     if (roll.catalogRevision !== catalog.revision) throw new Error("This roll needs its original catalog revision.");
     if (roll.stage !== "gate-selected") throw new Error("The Gate must be selected exactly once before its reward.");
-    const pool = legalSlicePool(roll.gateId, roll.placement, eligibility);
+    if(roll.personalGateIds&&!roll.gateAcceptedAt)throw Error("Choose a personal Gate before drawing a reward.");
+    const pool = legalSlicePool(roll.gateId, roll.wheelPlacement ?? roll.placement, eligibility);
     return {
       ...roll, stage: "reward-pending", sliceId: draw(pool, random),
       slicePool: pool.map(entry => ({ id: entry.id, weight: entry.weight }))
@@ -173,5 +212,5 @@
     return errors;
   }
 
-  return Object.freeze({ gateById, gatePool, slicePool, legalSlicePool, draw, qualification, baseEntitlement, startRoll, selectSlice, validateCatalog });
+  return Object.freeze({ wheelPlacement, gateById, gateChoices, gateTargets, shinyChance, gatePool, slicePool, legalSlicePool, draw, qualification, baseEntitlement, startRoll, selectSlice, validateCatalog });
 });

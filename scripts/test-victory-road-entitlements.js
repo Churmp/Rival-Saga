@@ -6,6 +6,44 @@ function fixture(gym=2,series='Kanto') {
 }
 const command=(extra={})=>({playerId:'a',expectedVersion:1,requestId:'start',...extra});
 const options={now:'now',random:()=>0};
+test('Victory Road follows standings, keeps ties stable and waits for Shiny and extras',()=>{
+ const g=fixture();
+ g.state.players.unshift({id:'b',name:'B'},{id:'c',name:'C'});
+ g.state.gymResults[0].placements.push({playerId:'c',rank:1},{playerId:'b',rank:3});
+ g.victoryRoad=E.prepare(g,'now');
+ g.victoryRoad=E.issueExtra(g,{sourceId:'bonus',playerId:'a'},'now');
+ const extra=g.victoryRoad.entitlements.at(-1);
+ assert.deepEqual(E.sequence(g),['a','c','b']);
+ const saved=structuredClone(g);
+ const blocked=L.startTurn(g,command({playerId:'b'}),{now:'now',random:()=>assert.fail('No early draw')});
+ assert.match(blocked.reason,/Waiting for A/);
+ assert.deepEqual(g,saved);
+ const start=L.startTurn(g,command(),options);
+ g.victoryRoad=start.ledger;
+ Object.assign(start.roll,{stage:'completed',rewardStatus:'completed',shinyStatus:'pending'});
+ assert.equal(E.sequence(g)[0],'a');
+ start.roll.shinyStatus='completed';
+ assert.equal(E.sequence(g)[0],'a');
+ const bonus=L.startTurn(g,command({requestId:'bonus',entitlementId:extra.id}),options);
+ g.victoryRoad=bonus.ledger;
+ Object.assign(bonus.roll,{stage:'completed',rewardStatus:'completed',shinyStatus:'not-earned'});
+ assert.deepEqual(E.sequence(structuredClone(g)),['c','b']);
+ assert.equal(L.startTurn(g,command(),options).duplicate,true);
+ start.roll.shinyStatus='pending';
+ assert.equal(E.sequence(g)[0],'a');
+});
+test('An existing lower placement spin resumes before new starts and forfeitures are skipped',()=>{
+ const g=fixture();
+ g.state.players.push({id:'b',name:'B'},{id:'c',name:'C'});
+ g.state.gymResults[0].placements.push({playerId:'b',rank:2},{playerId:'c',rank:3});
+ g.victoryRoad=E.scheduleForfeiture(g,{sourceId:'lost',playerId:'b',afterSeries:'Kanto',afterGym:1},'now');
+ g.victoryRoad=E.prepare(g,'now');
+ const c=g.victoryRoad.entitlements.find(e=>e.playerId==='c');
+ g.victoryRoad.rolls.push({...c,stage:'reward-pending'});
+ assert.deepEqual(E.sequence(g),['c','a']);
+ g.victoryRoad.rolls[0].stage='completed';
+ assert.deepEqual(E.sequence(g),['a']);
+});
 test('V1 base preparation is idempotent and extras retain distinct source/ordinal identities',()=>{
  const g=fixture();g.victoryRoad=E.prepare(g,'now');const first=structuredClone(g);
  assert.deepEqual(E.prepare(g,'later'),g.victoryRoad);assert.deepEqual(g,first);

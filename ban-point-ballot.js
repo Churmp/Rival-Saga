@@ -39,4 +39,13 @@ function resolveCutoff(totals, { count = 11, draw = require('node:crypto').rando
   } };
 }
 
-module.exports = { pointAllowance, resolveCutoff };
+function allocationsFor(allocations,participant,eligibleSpecies){
+  if (!Array.isArray(allocations) || allocations.length > participant.allowance
+    || allocations.some(row => !row || Object.keys(row).some(k => !['speciesKey', 'points'].includes(k))
+      || !Number.isSafeInteger(row.points) || row.points <= 0
+      || !eligibleSpecies.some(p => p.speciesKey === row.speciesKey))
+    || new Set(allocations.map(row => row.speciesKey)).size !== allocations.length
+    || allocations.reduce((sum,row)=>sum+row.points,0)>participant.allowance)throw Error('Assign whole positive points within your allowance to eligible species, or submit an empty ballot.');
+  return allocations.map(({speciesKey,points})=>({speciesKey,points})).sort((a,b)=>a.speciesKey.localeCompare(b.speciesKey));
+}
+module.exports = { pointAllowance, resolveCutoff, allocationsFor };

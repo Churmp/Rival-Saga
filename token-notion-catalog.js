@@ -33,7 +33,7 @@ const rows = [
   ['smokescreen','Smokescreen','protection',null,'smokescreen','Response to single target aimed at you/your Pokémon; spin player once, replace with legal corresponding target; original/no-legal result keeps target.'],
   ['revenge','Revenge','protection',null,'revenge','Post-Battle Root after qualifying Curse: release two Pokémon from curser’s Battle Phase team and destroy their held Items.'],
   ['brick-break','Brick Break','protection',null,'seven-tools','Counter-Response: negate legal pending Protection response and gain temporary canonical copy expiring next Gym boundary; supports Immunity; atomic negation/copy.'],
-  ['payday','Payday','protection',null,'payday','Steven 2026-11-10: Root through Gym End; every other Trainer pays its owner $1,000 per active Payday at player-effect confirmation. Each use stacks; Safeguard and automatic awards are exempt. Charge once, with no refund or recharge for later negation, redirection or delay.'],
+  ['payday','Payday','protection',null,'payday','Root through Gym End. Each other Trainer pays you $1,000 per active Payday to use an effect that negatively affects you. Safeguard exempts the payer. If a new redirect fee is declined or unaffordable, keep the previous target.'],
   ['toxic-orb','Toxic Orb','curses',3000,'toxic-curse','Force Toxic Orb held item for two Gyms.'],
   ['haze','Haze','curses',3000,'haze-curse','Suppress buffs on every copy of up to two selected species for two Gyms; never suppress Badge-requirement reductions. Species scope explicitly confirmed by Steven on 2026-11-16.'],
   ['foresight','Foresight','curses',4000,'foresight-curse','Select five Pokémon across any trainers; privately reveal complete submitted sets of selected Pokémon brought to battle.'],

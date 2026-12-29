@@ -46,8 +46,9 @@ for(const id of ['embargo','cold-wave']) test(id+' rejects wrong resolver, stale
  assert.equal(roots.apply(game,body).ok,false);assert.deepEqual(game,before);
 });
 
-for(const id of ['embargo','cold-wave']) for(const responseId of ['immunity','teleport']) test(id+' supports '+responseId+' without applying the status',()=>{
+for(const id of ['embargo','cold-wave']) for(const paired of [false,true]) for(const responseId of ['immunity','teleport']) test((paired?'Dirty Tricks ':'')+id+' supports '+responseId+' without applying the status',()=>{
  let game=fixture(id);
+ if(paired)Object.assign(game.state.interactionEvents[0].payload,{dirtyTricks:true,targetPlayerIds:['b','c']});
  if(responseId==='teleport') game.state.players[1].inventory.push({id:'item-teleport',name:'Teleport',type:'TOKEN',tokenDefinitionId:'teleport'});
  let result=require('../referee-response-command.js').apply(game,{requestId:'response',activityId:'root',promptId:'event:root',playerId:'b',inventoryRecordId:'item-'+responseId,expectedVersion:game.version});
  assert.equal(result.ok,true,result.error);game=passAll(result.game);
@@ -56,5 +57,23 @@ for(const id of ['embargo','cold-wave']) for(const responseId of ['immunity','te
  assert.equal(result.ok,true,result.error);game=result.game;
  if(responseId==='immunity') assert.equal(game.state.interactionEvents[0].resolution,'negated');
  assert.equal(game.state.lingeringStatuses.length,0);
- if(responseId==='teleport') assert.equal(game.state.delayedEffects.length,1);
+ if(responseId==='teleport'){
+   assert.equal(game.state.delayedEffects.length,1);
+   if(paired)assert.deepEqual(game.state.delayedEffects[0].parentEffect.payload.targetPlayerIds,['b','c']);
+ }
+});
+
+test('Dirty Tricks Embargo skips a safeguarded first Trainer and expires on the other',()=>{
+ const initial=fixture('embargo'),e=initial.state.interactionEvents[0];
+ Object.assign(e.payload,{dirtyTricks:true,targetPlayerIds:['b','c']});
+ require('../token-control-effects').resolveSafeguard(initial.state,{targetPlayerId:'b'},{series:'Kanto',gym:1,makeId:()=>'safe'});
+ const game=passAll(initial);
+ const result=roots.apply(game,{requestId:'paired',activityId:'root',promptId:'event:root',playerId:'a',expectedVersion:game.version});
+ assert.equal(result.ok,true,result.error);
+ const state=result.game.state;
+ const embargo=state.lingeringStatuses.filter(s=>s.type==='embargo');
+ assert.deepEqual(embargo.map(row=>row.targetPlayerId),['c']);
+ state.phaseState['Kanto:G1']={currentPhase:'shop',flowState:'endGym'};
+ require('../referee-lifecycle').settle(state);
+ assert.equal(embargo[0].status,'expired');
 });

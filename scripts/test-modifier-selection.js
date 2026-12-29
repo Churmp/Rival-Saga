@@ -143,7 +143,7 @@ test('a newly activated Campaign changes the very next successful selection lane
   p['monotype-cup'] = { ...eligible, activateRules: context => ({ status: 'supported', context,
     campaign: { active: true, remainingGyms: 4, focusTypes: [] }, changes: [{ campaign: 'started' }], setupPending: true }) };
   const first = engine.step(session(), { providers: p, random: rng([0, 0]), now });
-  assert.equal(first.instances[0].modifierId, 'monotype-cup');
+  assert.equal(first.instances[0].modifierId, 'monotype-campaign');
   const second = engine.step(first, { providers: p, random: rng([0, 0, 0]), now });
   assert.equal(second.attempts[1].lane, 'monotype-support');
   assert.equal(second.instances[1].modifierId, 'type-injection');
@@ -168,6 +168,22 @@ test('malformed providers fail closed without mutating committed instances, cont
   assert.equal(failed.status, 'blocked'); assert.equal(failed.instances.length, 0);
   assert.match(failed.attempts[0].failure, /duplicate/);
   assert.throws(() => engine.weightedChoice([{ weight: -1 }], 0));
+});
+test('weighted generation starts from current Gym carryovers and preserves duplicate exclusions across reload',()=>{
+  const gymKey='Kanto:G4',row={gymKey,modifierId:'item-clause',instanceId:'carried',contributesToLoad:true,status:'active'};
+  const game={id:'game',version:1,members:[{userId:'host',role:'owner'}],state:{series:'Kanto',gym:4,currentPhase:'start',
+    testingTools:{freeMode:true},players:[{id:'a'}],modifierInstances:[row,{...row,instanceId:'old',gymKey:'Kanto:G3'}]}};
+  const body={command:'start',gymKey,expectedVersion:1,requestId:'start',instances:[]};
+  const started=commands.execute(game,'host',body,{now});
+  assert.ok(started.ok,started.reason);
+  const saved=JSON.parse(JSON.stringify(started.game));
+  const session=saved.modifierGenerationLedger.sessions[0];
+  assert.equal(session.startingLoad,1);
+  assert.deepEqual(session.carryoverIds,['carried']);
+  const step=commands.execute(saved,'host',{...body,command:'step',requestId:'step',expectedVersion:2},{now,random:()=>0});
+  const attempt=step.game.modifierGenerationLedger.sessions[0].attempts[0];
+  assert.equal(attempt.probability,engine.saturationProbability(1));
+  assert.ok(attempt.evaluations[0].excluded.some(r=>r.modifierId==='item-clause'&&r.reason==='already_active_nonstackable'));
 });
 test('trusted command adapter authorizes, persists receipts/draws, rejects duplicate source and stale revisions', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'modifier-f2-'));

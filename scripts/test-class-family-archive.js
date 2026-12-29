@@ -1,6 +1,17 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),legacy=require('../class-acquisition-legacy');
 function fixture(count=4){return {state:{series:'Kanto',gym:1,players:[{id:'owner'},{id:'rival'}],pokemonRecords:Array.from({length:count},(_,i)=>({id:'p'+i,name:'Abra',trainerId:'owner',rosterType:'Legacy',status:'Active',legacyPool:'battle-box',customMoves:['Recover'],level:101}))}};}
+test('a display roster does not commit an archived Pokémon to a team slot',()=>{
+ const g=fixture(2);g.state.teambuilder={builds:[{roster:['p0','p1'],slots:[{pokemonRecordId:'p1'}]}]};
+ legacy.archiveIntoRoster(g,'owner',['p0']);
+ assert.deepEqual(g.state.pokemonRecords.map(p=>p.rosterType),['Active','Legacy']);
+});
+test('an earlier Gym lock does not reserve a Legacy Pokémon for the current Gym',()=>{
+ const game=fixture(2);game.state.gym=2;
+ game.state.battleTeams={'Kanto:G1':{owner:{lockedSlots:[{pokemonRecordId:'p0'}]}},
+   'Kanto:G2':{owner:{lockedSlots:[{pokemonRecordId:'p1'}]}}};
+ assert.deepEqual(legacy.archivePool(game,'owner','battle-box').map(p=>p.id),['p0']);
+});
 for(const count of [0,1,2,3,4])test(`Family Archive retrieval requires exact legal shortfall: ${count} available`,()=>{
  const g=fixture(count),before=structuredClone(g),ids=g.state.pokemonRecords.slice(0,3).map(p=>p.id);
  if(count){assert.throws(()=>legacy.archiveIntoRoster(g,'owner',ids.slice(1)),/Choose three/);assert.deepEqual(g,before);}

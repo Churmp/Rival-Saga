@@ -28,7 +28,9 @@ test('automatic Smokescreen stops for exact choice then completes redirected Ste
   Object.assign(spent, {tokenDefinitionId:'steal-token', tokenName:'Steal'});
   Object.assign(spent.inventoryItem, {tokenDefinitionId:'steal-token', name:'Steal'});
   game.state.players[1].inventory.push({id:'smoke',name:'Smokescreen',type:'TOKEN',tokenDefinitionId:'smokescreen'});
-  game.state.pokemonRecords.push({id:'third',name:'Mew',trainerId:'c',status:'Active',rosterType:'Active'});
+  game.state.pokemonRecords.push({id:'third',name:'Squirtle',trainerId:'c',status:'Active',rosterType:'Active'});
+  game.state.modifierInstances=[{id:'bounty',modifierId:'type-bounty',gymKey:'Kanto:G1',status:'active',parameters:{types:['Water','Ghost','Steel']}}];
+  game.state.players[0].balance=0;
   const declared = require('../referee-response-command').apply(game, {requestId:'smoke',activityId:'root',promptId:'event:root',playerId:'b',inventoryRecordId:'smoke',expectedVersion:game.version});
   assert.equal(declared.ok,true,declared.error);
   game = passAll(declared.game);
@@ -39,6 +41,8 @@ test('automatic Smokescreen stops for exact choice then completes redirected Ste
   const final = advance(JSON.parse(JSON.stringify(chosen.game)),'root');
   assert.equal(final.waiting,'',final.error);
   assert.equal(final.game.state.pokemonRecords.find(p=>p.id==='third').trainerId,'a');
+  const payments=final.game.state.moneyLedger.filter(row=>row.sourceType==='type-bounty');
+  assert.deepEqual(payments.map(row=>[row.playerId,row.pokemonId,row.amount]),[['a','third',1000]]);
   assert.equal(final.game.state.pokemonRecords.find(p=>p.id==='abra').trainerId,'b');
   assert.equal(final.game.state.interactionEvents[0].status,'resolved');
   assert.equal(advance(final.game,'root').steps.length,0);

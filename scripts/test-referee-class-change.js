@@ -17,7 +17,8 @@ test('host confirms persisted Class result without rolling, timeout, response by
  assert.equal(wheel.execute(game,'stranger',command('lock',game)).status,403);
  assert.equal(wheel.execute(game,'host',command('reroll',game)).status,403);
  const pending=structuredClone(game);pending.postRollWindows=[{source:{kind:'rebrand',sessionId},status:'responding'}];
- assert.match(wheel.execute(pending,'host',command('lock',pending)).error,/response chain/);
+ const before=structuredClone(pending),blocked=wheel.execute(pending,'host',command('lock',pending));
+ assert.equal(blocked.ok,false);assert.match(blocked.error,/response/);assert.deepEqual(pending,before);
  const input=command('lock',game);r=wheel.execute(game,'host',input,'2030-01-01');assert.equal(r.ok,true,r.error);
  assert.deepEqual(r.game.state.classAcquisitions[0].rolls,rolls);assert.deepEqual(r.game.state.players.map(p=>p.balance),balances);
  assert.equal(r.game.state.players[0].trainerClass,rolls[0].result);assert.equal(r.game.state.log[0].confirmedByUserId,'host');
@@ -61,7 +62,7 @@ test('Class Change Class roll supports source-owned Reroll and rejects forged ta
  const forged=structuredClone(r.game);forged.state.classAcquisitions[0].targetPlayerId='b';assert.throws(()=>adapter.read(forged,ref));
 });
 
-test('Class Change Reroll responds before replacement and refunds its exact Payday payment once',()=>{
+test('Class Change Reroll responds before replacement and does not charge unrelated Payday',()=>{
  const g=fixture();for(const p of g.state.players)p.balance=5000;
  g.state.players[0].inventory.push({id:'class-reroll',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'});
  require('../token-control-effects').resolvePayday(g.state,{actorPlayerId:'b',targetPlayerId:'b',sourceEffectId:'fee'});
@@ -69,11 +70,11 @@ test('Class Change Reroll responds before replacement and refunds its exact Payd
  const command=(command,extra={})=>({command,playerId:'a',sessionId,requestId:command,expectedVersion:game.version,...extra});
  let r=wheel.execute(game,'actor',command('roll'),'now');assert.equal(r.ok,true,r.error);game=r.game;const original=structuredClone(game.state.classAcquisitions[0].rolls);
  const reroll=command('reroll',{tokenId:'class-reroll'});r=wheel.execute(game,'actor',reroll,'now');assert.equal(r.ok,true,r.error);game=JSON.parse(JSON.stringify(r.game));
- assert.equal(game.state.players[0].balance,4000);assert.deepEqual(game.state.classAcquisitions[0].rolls,original);assert.equal(wheel.execute(game,'actor',reroll,'retry').duplicate,true);
+ assert.equal(game.state.players[0].balance,5000);assert.deepEqual(game.state.classAcquisitions[0].rolls,original);assert.equal(wheel.execute(game,'actor',reroll,'retry').duplicate,true);
  assert.equal(wheel.execute(game,'actor',command('lock'),'now').ok,false);
  const event=game.state.interactionEvents.find(e=>e.payload?.tokenId==='reroll-token');game=passAll(game);
  const input={requestId:'resolve-reroll',activityId:event.id,promptId:'event:'+event.id,playerId:'a',expectedVersion:game.version};r=roots.apply(game,input);assert.equal(r.ok,true,r.error);game=r.game;
- assert.equal(game.state.classAcquisitions[0].rolls.length,2);assert.equal(game.state.players[0].balance,4000);
+ assert.equal(game.state.classAcquisitions[0].rolls.length,2);assert.equal(game.state.players[0].balance,5000);
  const undo=require('../undo-commands'),u={command:'undo-referee-use',decisionId:game.undoFoundation.decisions.at(-1).id,requestId:'refund-reroll',expectedVersion:game.version};r=undo.execute(game,'actor',u,'later');assert.equal(r.ok,true,r.error);
  assert.equal(r.game.state.players[0].balance,5000);assert.equal(r.game.state.players[1].balance,5000);assert.deepEqual(r.game.state.classAcquisitions[0].rolls,original);assert.equal(r.game.state.players[0].inventory.filter(i=>i.id==='class-reroll').length,1);assert.equal(undo.execute(r.game,'actor',u,'retry').duplicate,true);
 });

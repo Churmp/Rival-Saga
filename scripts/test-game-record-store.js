@@ -3,6 +3,92 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {createStore,FORMAT}=require('../game-record-store'),codec=require('../game-storage-codec');
 function setup(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'saga-store-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return path.join(dir,'game.json');}
 function fixture(){const snapshot={players:[{id:'a',balance:100,art:'x'.repeat(3000)}],log:[{id:'log-old',text:'history'}]};return {id:'game',version:1,state:structuredClone(snapshot),undoFoundation:{decisions:[{id:'undo-old',before:structuredClone(snapshot),expected:structuredClone(snapshot)}],requests:[],receipts:[]}};}
+
+test('Windows sharing conflicts retry the same flushed chunk and manifest without replaying commands',
+  {skip:process.platform!=='win32'}, t => {
+    const file=setup(t), store=createStore({threshold:1}), record=fixture();
+    store.write(file,record);
+    const next=structuredClone(record);
+    next.version++;
+    next.state.players[0].balance=50;
+    const rename=fs.renameSync, pending=new Map(), retried=new Set();
+    t.mock.method(fs,'renameSync',(tmp,target)=>{
+      const kind=target===file?'manifest':'chunk';
+      if(!retried.has(kind)){
+        if(!pending.has(kind)){
+          pending.set(kind,tmp);
+          throw Object.assign(Error('busy'),{code:kind==='chunk'?'EBUSY':'EPERM'});
+        }
+        assert.equal(tmp,pending.get(kind));
+        assert.deepEqual(createStore().read(file),record);
+        retried.add(kind);
+      }
+      return rename(tmp,target);
+    });
+    store.write(file,next);
+    assert.deepEqual([...retried],['chunk','manifest']);
+    assert.deepEqual(createStore().read(file),next);
+  });
+
+test('failed Center save retains the reservation and retry spends exactly one Action', t => {
+  const file=setup(t), store=createStore();
+  const timing=require('../provisional-declaration-runtime'), center=require('../pokemon-center-commands');
+  const state={series:'Kanto',gym:1,currentPhase:'action',phaseState:{},log:[],moneyLedger:[],
+    players:[{id:'a',siteUserId:'actor',name:'A',balance:10000,inventory:[]}],pokemonRecords:[],pokemonCenterSessions:[]};
+  timing.actionGymState(state,{create:true}).turnOrderPlayerIds=['a'];
+  assert.ok(timing.reserveDestination(state,{playerId:'a',locationId:'pokemon-center',
+    serviceId:'pokemon-center-visit',actionNumber:1,requestId:'reserve'},'now').ok);
+  store.write(file,{version:1,members:[{userId:'actor',role:'player'}],state});
+  const before=createStore().read(file);
+  const start=()=>center.execute(createStore().read(file),'actor',{
+    command:'start',playerId:'a',requestId:'visit',expectedVersion:1
+  },'now');
+  const result=start();
+  assert.ok(result.ok,result.error);
+  const blocked=t.mock.method(fs,'renameSync',()=>{throw Object.assign(Error('denied'),{code:'EACCES'});});
+  assert.throws(()=>store.write(file,result.game),{code:'EACCES'});
+  assert.equal(blocked.mock.callCount(),process.platform==='win32'?6:1);
+  blocked.mock.restore();
+  assert.deepEqual(createStore().read(file),before);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)),['game.json']);
+  store.write(file,start().game);
+  const saved=createStore().read(file);
+  assert.equal(saved.state.pokemonCenterSessions.length,1);
+  assert.equal(timing.actionUsed(timing.actionGymState(saved.state),'a',saved.state),1);
+  assert.ok(start().duplicate);
+  assert.equal(saved.centerReceipts.length,1);
+  assert.equal(saved.undoFoundation.decisions.length,1);
+});
+
+test('non-sharing errors fail immediately without replacing the save', t => {
+  const file=setup(t), store=createStore(), before=fixture();
+  store.write(file,before);
+  const rename=t.mock.method(fs,'renameSync',()=>{throw Object.assign(Error('disk full'),{code:'ENOSPC'});});
+  assert.throws(()=>store.write(file,{...before,version:2}),{code:'ENOSPC'});
+  assert.equal(rename.mock.callCount(),1);
+  assert.deepEqual(createStore().read(file),before);
+});
+
+test('Engineer rename survives loading plain, dictionary and segmented games with copied classes and undo history', t => {
+ const legacy = require('../trainer-class-migration').previousName;
+ const state = {
+   players: [{id:'a', name:legacy, trainerClass:legacy, trainerClassInstanceId:'primary'}],
+   doubleMajor: {byPlayerId:{b:{className:legacy, instanceId:'copy'}}},
+   classAcquisitions: [{previousClass:legacy, rolls:[{result:legacy}]}]
+ };
+ for (const format of ['plain','dictionary','segmented']) {
+   const file = setup(t), store = createStore({threshold:1});
+   const record = {state, undoFoundation:{before:structuredClone(state)}};
+   if (format === 'segmented') store.write(file, record);
+   else fs.writeFileSync(file, format === 'dictionary' ? codec.stringify(record) : JSON.stringify(record));
+   const saved = store.read(file, {lazy:true});
+   for (const snapshot of [saved.state, saved.undoFoundation.before]) {
+     assert.deepEqual(snapshot.players[0], {...state.players[0], trainerClass:'Engineer'});
+     assert.deepEqual(snapshot.doubleMajor.byPlayerId.b, {className:'Engineer', instanceId:'copy'});
+     assert.deepEqual(snapshot.classAcquisitions[0], {previousClass:'Engineer', rolls:[{result:'Engineer'}]});
+   }
+ }
+});
 test('legacy migration, incremental writes, independent reads and restart preserve complete history',t=>{
  const file=setup(t),record=fixture(),old=codec.stringify(record);fs.writeFileSync(file,old);
  const store=createStore({threshold:1024});store.write(file,record);assert.equal(JSON.parse(fs.readFileSync(file)).storageFormat,FORMAT);

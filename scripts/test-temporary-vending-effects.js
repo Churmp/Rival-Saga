@@ -40,6 +40,10 @@ test('Badge Gambit requires a preexisting stake and never subtracts unrelated Ba
   const f=fixture('gambit');f.player.badgePoints=0;
   assert.throws(()=>effects.apply(f.game,f.player,f.session,{offerId:'gambit',gamble:true},now),/before/);
   assert.equal(f.player.badgePoints,0);assert.equal(f.session.selectedOfferId,undefined);
+  f.player.perks=["Secret Badge"];
+  effects.apply(f.game,f.player,f.session,{offerId:"gambit",gamble:true},now,()=>0.9);
+  assert.equal(f.player.badgePoints,0);
+  assert.equal(require("../perk-runtime").effectiveBadgePoints(f.game.state,f.player),1);
 });
 test('Smelter grants two Tokens, consumes the exact stake, and rejects reserved or spoofed assets',()=>{
   assert.equal(run('smelter').player.inventory.length,2);
@@ -82,4 +86,8 @@ test('Talent awards levels once and validates its staged distinct move choices',
     assert.equal(f.session.pending,null);assert.deepEqual(p.effectBuffs[1].moveNames,names);
     assert.throws(()=>effects.resolveBonus(f.game,f.player,f.session,{moveNames:names},now));
   }
+});
+
+test('Advance Payment reduces Vending Machine Sponsor cash, retaining noncash rewards',()=>{
+ const f=fixture('sponsor');require('./advance-payment-fixture')(f.game.state,'a');effects.apply(f.game,f.player,f.session,{offerId:'sponsor'},now,()=>0);assert.equal(f.player.balance,5000);assert.equal(f.game.state.moneyLedger[0].grossAmount,8000);
 });

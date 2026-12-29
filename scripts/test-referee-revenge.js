@@ -19,6 +19,24 @@ test('Revenge validates current ownership, complete history and exact equipment 
  }
  const g=fixture();g.state.pokemonRecords.find(p=>p.id==='b-revenge-0').trainerId='c';const result=resolve(g);assert.equal(result.ok,true,result.error);assert.equal(result.resolution.result,'noEffect');assert.equal(result.game.state.pokemonRecords.find(p=>p.id==='b-revenge-1').status,'Active');
 });
+test('Dirty Tricks Revenge binds a third participant, respects Substitute and reverses the other releases',()=>{
+ const g=fixture(),e=g.state.interactionEvents[0];
+ e.payload.targetPokemonIds.push('b-revenge-2');
+ assert.throws(()=>api.bind(g,e));
+ e.payload.dirtyTricks=true;
+ api.bind(g,e);
+ require('../token-control-effects').resolveSubstitutePlacement(g.state,{targetPokemonId:'b-revenge-2',targetPokemonIds:['b-revenge-2']},{series:'Kanto',gym:1,makeId:()=> 'third'});
+ const result=resolve(g);
+ assert.ok(result.ok,result.error);
+ const saved=JSON.parse(JSON.stringify(result.game));
+ assert.deepEqual(result.resolution.resultData.releasedPokemonIds,['b-revenge-0','b-revenge-1']);
+ assert.equal(saved.state.lingeringStatuses.find(s=>s.id==='third').status,'consumed');
+ const undo=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);
+ assert.equal(undo.reason(saved,d),'');
+ undo.reverse(saved,d,{wholeUse:true});
+ assert.equal(saved.state.lingeringStatuses.find(s=>s.id==='third').status,'active');
+ assert.deepEqual(saved.state.pokemonRecords,g.state.pokemonRecords);
+});
 test('Revenge Substitute protects only its exact target and Safeguard only inventory',()=>{
  const g=fixture();require('../token-control-effects').resolveSubstitutePlacement(g.state,{targetPokemonId:'b-revenge-0',targetPokemonIds:['b-revenge-0']},{series:'Kanto',gym:1,makeId:()=> 'sub'});
  let result=resolve(g);assert.equal(result.ok,true,result.error);assert.equal(result.game.state.pokemonRecords.find(p=>p.id==='b-revenge-0').status,'Active');assert.deepEqual(result.resolution.resultData.destroyedInventoryIds,['b-item-1']);assert.equal(result.game.state.lingeringStatuses.find(s=>s.id==='sub').status,'consumed');
@@ -77,4 +95,35 @@ test('missing historical Item identity cannot silently become a virtual Item',()
  const game=fixture(),record=game.privateGameplayRecords.find(r=>r.kind==='revenge-equipment'&&r.pokemonId==='b-revenge-0');record.inventoryItemId='';
  assert.throws(()=>api.bind(game,game.state.interactionEvents[0]),/exact inventory link/);
  record.virtualItem=true;assert.equal(api.bind(game,game.state.interactionEvents[0]).equipment[0].inventoryItemId,'');
+});
+
+test('Best Friend survives Revenge and keeps its held Item while the other target is released; reload and undo',()=>{
+ const g=fixture(),p=g.state.players.find(p=>p.id==='b');Object.assign(p,{trainerClass:'Veteran',trainerClassInstanceId:'v'});g.state.classStateByPlayerId={b:{className:'Veteran',instanceId:'v',bestFriendPokemonId:'b-revenge-0'}};
+ const r=resolve(g);assert.equal(r.ok,true,r.error);const saved=JSON.parse(JSON.stringify(r.game));assert.equal(saved.state.pokemonRecords.find(p=>p.id==='b-revenge-0').status,'Active');assert.equal(saved.state.pokemonRecords.find(p=>p.id==='b-revenge-1').status,'Released');assert.deepEqual(r.resolution.resultData.destroyedInventoryIds,['b-item-1']);assert.ok(saved.state.players.find(p=>p.id==='b').inventory.some(i=>i.id==='b-item-0'));
+ const undo=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(undo.reason(saved,d),'');undo.reverse(saved,d);assert.deepEqual(saved.state.pokemonRecords,g.state.pokemonRecords);
+});
+
+for(const secondary of [false,true])for(const protect of [false,true])test('Presence protects exact target before loss, reload retry undo '+secondary+' '+protect,()=>{
+ const g=fixture(),owner=g.state.players.find(p=>p.id==='b'),target='b-revenge-0';g.members=[{userId:'host',role:'owner'},{userId:'bob',role:'player'}];Object.assign(owner,{balance:700,perks:['Insurance Fraud'],siteUserId:'bob',trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});g.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G1'}};
+ if(secondary){Object.assign(owner,{trainerClass:'Sage',trainerClassInstanceId:'sage'});g.state.classStateByPlayerId.b={className:'Sage',instanceId:'sage'};Object.assign(require('../scripts/double-major-test-fixture')(g.state,'b','Ace Trainer'),{presence:2,presenceGymKey:'Kanto:G1'});}
+ const staged=resolve(g);assert.equal(staged.ok,true,staged.error);assert.equal(staged.resolution.result,'presenceChoice');assert.deepEqual(staged.game.state.pokemonRecords,g.state.pokemonRecords);assert.deepEqual(staged.game.state.players,g.state.players);assert.equal(Object.keys(staged.game.surgingStrikesRolls||{}).length,0);
+ const choice=require('../class-presence-choice'),body={activityId:'root',playerId:'b',protect,pokemonIds:protect?[target]:[],requestId:'presence',expectedVersion:staged.game.version};assert.equal(choice.execute(staged.game,'host',body).status,403);const result=choice.execute(JSON.parse(JSON.stringify(staged.game)),'bob',body);assert.equal(result.ok,true,result.error);assert.equal(choice.execute(result.game,'bob',body).duplicate,true);
+ assert.equal(result.game.state.players.find(p=>p.id==='b').balance,3700);
+ assert.equal(result.game.state.moneyLedger.filter(r=>r.sourceType==='insurance-fraud').length,1);
+ const record=s=>secondary?s.doubleMajor.byPlayerId.b:s.classStateByPlayerId.b;assert.equal(record(result.game.state).presence,protect?1:2);
+ assert.equal(result.game.state.pokemonRecords.find(p=>p.id===target).status,protect?'Active':'Released');assert.equal(result.game.state.players.find(p=>p.id==='b').inventory.some(i=>i.id==='b-item-0'),protect);assert.equal(result.game.state.pokemonRecords.find(p=>p.id==='b-revenge-1').status,'Released');
+ const undo=require('../referee-resolution-undo'),d=result.game.undoFoundation.decisions.at(-1);assert.equal(undo.reason(result.game,d),'');undo.reverse(result.game,d);assert.equal(result.game.state.players.find(p=>p.id==='b').balance,700);assert.deepEqual(result.game.state.pokemonRecords,g.state.pokemonRecords);assert.equal(record(result.game.state).presence,2);
+});
+test('Revenge earns Cold Storage for the released Pokemon owner and whole-use undo removes the choice',()=>{
+ const g=fixture(),owner=g.state.players.find(p=>p.id==='b');
+ Object.assign(owner,{trainerClass:'Fisherman',trainerClassInstanceId:'fish'});
+ g.state.classStateByPlayerId={b:{className:'Fisherman',instanceId:'fish'}};
+ owner.inventory.push({id:'honey',canonicalId:'honey-token',type:'TOKEN'});
+ g.state.pokemonRecords.find(p=>p.id==='b-revenge-0').currentSpecies='Seel';
+ const result=resolve(g);assert.ok(result.ok,result.error);
+ const saved=JSON.parse(JSON.stringify(result.game)),cold=require('../class-cold-storage');
+ assert.equal(cold.pending(saved).length,1);assert.equal(cold.view(saved,'b').pokemonName,'Seel');assert.equal(cold.view(saved,'a'),null);
+ const d=saved.undoFoundation.decisions.at(-1),undo=require('../referee-resolution-undo');
+ assert.equal(undo.reason(saved,d),'');undo.reverse(saved,d,{wholeUse:true});
+ assert.equal(cold.pending(saved).length,0);assert.equal(saved.state.pokemonRecords.find(p=>p.id==='b-revenge-0').status,'Active');
 });

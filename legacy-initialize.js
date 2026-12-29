@@ -10,7 +10,7 @@ function apply(game,playerId,now){
  const own=(s.pokemonRecords||[]).filter(p=>p.trainerId===playerId);
  if(own.some(p=>p.legacyPool)||(s.actionServiceSessions||[]).some(v=>v.playerId===playerId&&v.series===s.series&&v.locationId==='legacy-access'))throw Error('Existing Legacy activity must be preserved; this is not a reshuffle.');
  const order=s.seriesOrder||seriesOrder,index=order.indexOf(s.series);if(index<0)throw Error('Unknown Series capacity.');
- const capacity=8+3*index;
+ const capacity=require('./series-carryover-rules').battleBoxCapacity(index);
  const eligible=own.filter(p=>p.rosterType==='Legacy'&&!['Released','Removed'].includes(p.status)&&!p.rental&&!p.reserved&&!p.teamLocked&&!p.breederStatus?.status&&!p.dragonDenStatus?.status&&!p.silphCoStatus?.status);
  if(!eligible.length)throw Error('No eligible inactive Legacy Pokémon are available.');
  if(eligible.some(p=>!p.id||(s.pokemonRecords||[]).filter(q=>q.id===p.id).length!==1))throw Error('Legacy identities must be unique.');

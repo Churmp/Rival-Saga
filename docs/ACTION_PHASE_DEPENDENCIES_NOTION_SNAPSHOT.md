@@ -3,6 +3,8 @@
 
 # Action Phase dependency rules
 
+> Historical snapshot. The [current split](../RULEBOOK.md#max-guard-and-quick-guard) assigns permanent Safeguard to Crystal Max Guard and the Immunity response to Crystal Quick Guard. The [current catalog](../PERK_BACKLOG_AUDIT.md) has 152 active Perks across 167 identities. The original totals below predate the later expansions and split.
+
 Source: [✨ 8. Perks](https://app.notion.com/p/3e1ee8471dea8103893ee8eaeeef1f45?pvs=204)
 
 <callout icon="✨" color="gray_bg">
@@ -64,7 +66,7 @@ The following old entries are retired because their mechanic is removed, undefin
 - Remove the **duplicate second copy of Counter Team**.
 ## Reworked for Current Systems
 ### Route / Encounter
-- **Lucky Break** — Once per Gym, immediately after a random result is generated for you, reroll that result once and choose either the original result or the reroll. Lucky Break cannot affect a source that explicitly prohibits outside rerolls or result manipulation.
+- **Lucky Break** ([current Chapter 8 wording](../RULEBOOK.md#lucky-break)) — Once per Gym, immediately after a random result is generated for you, you may reroll that result once and choose either result. Lucky Break cannot affect a source that explicitly prohibits outside rerolls or result manipulation.
 - **Beast In A Dream** — Once per Gym, before rolling a pending Route encounter, choose **Beast Ball or Dream Ball** and resolve that Encounter Token's effect without owning or spending the Token. Declare the Move or Ability before the encounter roll as normal. If an Apex declaration fails because the rolled Pokémon is not Apex-eligible, you may pay **\$1,000**; if you do, this Perk's once-per-Gym use is not spent.
 - **Mr. Beast** — At the start of each Gym, if you have fewer than **3 Beast Balls** in your inventory, gain 1 Beast Ball.
 - **Dreamer** — At the start of each Gym, if you have fewer than **3 Dream Balls** in your inventory, gain 1 Dream Ball.

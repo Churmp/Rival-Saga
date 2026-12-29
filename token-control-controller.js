@@ -108,6 +108,9 @@
       preEvolutionFor: overrides.preEvolutionFor || null,
       teamBuildSlotForPokemon: overrides.teamBuildSlotForPokemon || null,
       lockedTeamSlotsForPlayer: overrides.lockedTeamSlotsForPlayer || null,
+      pairedCandy: overrides.pairedCandy === true,
+      confirmedIncinerate: overrides.confirmedIncinerate === true,
+      deferSubstitute: overrides.deferSubstitute === true,
       guardianExcludedIds: overrides.guardianExcludedIds || [],
       guardianExcludedPlayerIds: overrides.guardianExcludedPlayerIds || [],
       definitionFor: overrides.definitionFor || definitionFor
@@ -145,7 +148,11 @@
     ].map(slug).filter(Boolean));
     return (player?.inventory || []).findIndex((item) => {
       if (tokenInventoryId && item.id !== tokenInventoryId) return false;
-      if (item.type && String(item.type).toUpperCase() !== 'TOKEN' && !item.tokenType) return false;
+      const type=String(item.type || '').toUpperCase();
+      if(type && type!=='TOKEN' && !item.tokenType){
+        // Earlier level Candy rewards were saved as ITEM with their Candy name.
+        if(type!=='ITEM'||!['rare-candy','common-candy'].includes(definition.id)||slug(item.name)!==definition.id)return false;
+      }
       const canonical = contract.inventoryDefinitionFor(item);
       return canonical ? canonical.id === definition.id : aliases.has(slug(item.name || item.id));
     });
@@ -178,14 +185,22 @@
     const definition = definitionFor(input.tokenId || input.tokenName);
     if (!definition || !CONTROL_TOKEN_IDS.includes(definition.id)) return { ok: false, reason: "This controller does not handle that Token." };
     const ceasefireReason=effects.ceasefireTokenReason(state,definition);if(ceasefireReason)return {ok:false,reason:ceasefireReason};
+    const amnesty = definition.id === "restrict-token" && effects.rosterAmnestyReason(state);
+    if (amnesty) return { ok:false, reason:amnesty };
     const pokemonCeasefireReason=effects.ceasefirePokemonReason(state,definition.id,input.actorPlayerId,[input.targetPokemonId,...(input.targetPokemonIds||[])]);
     if(pokemonCeasefireReason)return {ok:false,reason:pokemonCeasefireReason};
     const runtime = contract.activationUsabilityFor(definition);
     if (!runtime.ok) return { ok: false, reason: runtime.reason };
     const actor = playerFor(state, input.actorPlayerId);
     if (!actor) return { ok: false, reason: "Choose an acting player." };
+    const rookie=typeof module==='object'&&module.exports?require('./class-rookie-interference'):globalThis.SagaRookieInterference;
+    const rookieReason=rookie?.declarationReason(state,{...input,tokenId:definition.id});
+    if(rookieReason)return {ok:false,reason:rookieReason};
+    const smokeSignal=typeof module==='object'&&module.exports?require('./class-smoke-signal-runtime'):globalThis.SagaSmokeSignal;
+    const smokeReason=smokeSignal?.declarationReason(state,actor.id,definition);
+    if(smokeReason)return {ok:false,reason:smokeReason};
     const insuranceReason=effects.protectionTokenUseReason(state,actor.id,definition);if(insuranceReason)return {ok:false,reason:insuranceReason};
-    if (effects.playerHasEmbargo(state, actor.id)) return { ok: false, reason: "Embargo prevents all Token use until Gym End." };
+    if (effects.tokenActivationBlocked(state, actor.id)) return { ok: false, reason: "Embargo prevents all Token use until Gym End." };
     if (!input.isVirtualActivation && inventoryTokenIndex(actor, definition, input.tokenInventoryId) < 0) {
       return { ok: false, reason: `${actor.name || "The acting player"} needs the ${definition.name} Token to activate this effect.${["toxic-curse", "iron-ball-curse", "flame-curse"].includes(definition.id) ? " No held Item is required." : ""}` };
     }
@@ -273,10 +288,14 @@
       }
     }
     if (["rare-candy", "common-candy"].includes(definition.id) && (!pokemon || ["Released", "Removed"].includes(pokemon.status))) return { ok: false, reason: "Choose an available roster Pokémon for Candy." };
-    if (["rare-candy", "rage-candy-bar", "substitute"].includes(definition.id) && pokemon.trainerId !== actor.id) {
+    if (definition.id === 'rare-candy' && (!playerFor(state,pokemon.trainerId) || (input.targetPlayerId && input.targetPlayerId !== pokemon.trainerId))) {
+      return {ok:false,reason:"Choose the Trainer who owns the Rare Candy recipient."};
+    }
+    if (["rage-candy-bar", "substitute"].includes(definition.id) && pokemon.trainerId !== actor.id) {
       return { ok: false, reason: `${definition.name} can only target a Pokemon owned by its user.` };
     }
     if (definition.id === "steal-token") {
+      if (pokemon.paintedCopy) return { ok: false, reason: "A Painted Pokémon cannot be stolen." };
       if (pokemon.trainerId === actor.id) return { ok: false, reason: "Steal must target another player's Pokemon." };
       if (effects.playerHasStickyHold(state, pokemon.trainerId)) {
         const owner = playerFor(state, pokemon.trainerId);
@@ -304,7 +323,7 @@
     }
     if (definition.id === "haze-curse") {
       const ids = unique(input.targetPokemonIds || input.selectedRosterInstanceIds || []);
-      const preview = effects.resolveHazeCurse(clone(state), { sourceEffectId: "validation", targetPokemonIds: ids }, effectOptions);
+      const preview = effects.resolveHazeCurse(clone(state), { sourceEffectId: "validation", toxicHaze:input.toxicHaze, dirtyTricks:input.dirtyTricks, targetPokemonIds: ids }, effectOptions);
       if (preview.result === "systemFailure") return { ok: false, reason: preview.reason };
     }
     if (definition.id === "devolve-token") {
@@ -349,9 +368,8 @@
       }
     }
     if (["rare-candy", "common-candy", "rage-candy-bar"].includes(definition.id)) {
-      const declaredOwner = definition.id === "common-candy"
-        ? activity.payload?.targetPlayerId || activity.targetPlayerId
-        : actor.id;
+      const declaredOwner = definition.id === "rage-candy-bar" ? actor.id
+        : activity.payload?.targetPlayerId || activity.targetPlayerId || (definition.id === "rare-candy" ? actor.id : "");
       if (!pokemon || ["Released", "Removed"].includes(pokemon.status) || (declaredOwner && pokemon.trainerId !== declaredOwner)) {
         return { ok: false, reason: "The Candy's original Pokemon is no longer available to its declared Trainer.", refund: false };
       }
@@ -372,6 +390,7 @@
     }
     if (definition.id === "steal-token") {
       if (!pokemon) return { ok: false, reason: "The selected Steal target is no longer available.", refund: true };
+      if (pokemon.paintedCopy) return { ok: false, reason: "A Painted Pokémon cannot be stolen.", refund: true };
       if (pokemon.trainerId === actor.id) return { ok: false, reason: "The selected Pokemon is no longer owned by another player.", refund: true };
       if (effects.playerHasStickyHold(state, pokemon.trainerId)) {
         const owner = playerFor(state, pokemon.trainerId);
@@ -388,7 +407,7 @@
       if (!activeTarget.ok) return { ok: false, reason: activeTarget.reason, refund: true };
     }
     if (definition.id === "haze-curse") {
-      const preview = effects.resolveHazeCurse(clone(state), { sourceEffectId: `${activity.id}:validation`, targetPokemonIds: activity.payload?.selectedRosterInstanceIds || [] }, effectOptions);
+      const preview = effects.resolveHazeCurse(clone(state), { sourceEffectId: `${activity.id}:validation`, toxicHaze:activity.payload?.fundingPerk==='toxic-haze',dirtyTricks:activity.payload?.dirtyTricks, targetPokemonIds: activity.payload?.selectedRosterInstanceIds || [] }, effectOptions);
       if (preview.result === "systemFailure") return { ok: false, reason: preview.reason, refund: true };
     }
     if (definition.id === "devolve-token") {
@@ -475,7 +494,8 @@
       durationGyms: source.durationGyms || null,
       expiresAtSeries: source.expiresAtSeries || "",
       expiresAtGym: source.expiresAtGym || null,
-      sourceType: "token",
+      sourceType: source.sourceType || "token",
+      ...(source.sourceEffectId ? {sourceEffectId:source.sourceEffectId} : {}),
       sourceTokenId: source.sourceTokenId || "",
       sourceTokenName: source.sourceTokenName || "",
       sourceStatusId: source.sourceStatusId || ""
@@ -488,7 +508,8 @@
       series: effectOptions.series,
       gym: effectOptions.gym,
       timestamp: effectOptions.now,
-      sourceType: "token",
+      sourceType: source.sourceType || "token",
+      ...(source.sourceEffectId ? {sourceEffectId:source.sourceEffectId} : {}),
       sourceTokenId: source.sourceTokenId || "",
       sourceTokenName: source.sourceTokenName || "",
       sourceStatusId: source.sourceStatusId || ""
@@ -601,7 +622,8 @@
     } else if (definition.id === "clear-smog") {
       resolution = effects.resolveClearSmog(state, { ...source, targetPokemonId: pokemon?.id || "" }, effectOptions);
     } else if (["rare-candy", "common-candy"].includes(definition.id)) {
-      resolution = effects.resolveLevelCandy(state, { ...source, sourceDefinitionId: definition.id, targetPokemonId: pokemon?.id || "" }, effectOptions);
+      resolution = effects.resolveLevelCandy(state, { ...source, sourceDefinitionId: definition.id, targetPokemonId: pokemon?.id || "",
+        benefitRecipientPlayerId: activity.payload?.targetPlayerId || activity.targetPlayerId }, effectOptions);
     } else if (definition.id === "rage-candy-bar") {
       const expires = expiration(2);
       resolution = effects.resolveRageCandyBar(state, {
@@ -634,24 +656,32 @@
     } else if (definition.id === "haze-curse") {
       resolution = effects.resolveHazeCurse(state, {
         ...source,
+        toxicHaze:activity.payload?.fundingPerk==='toxic-haze',dirtyTricks:activity.payload?.dirtyTricks,
         targetPokemonIds: activity.payload?.selectedRosterInstanceIds || [],
         consumptionRecordId: activity.payload?.consumptionRecordId || ""
       }, effectOptions);
     } else if (definition.id === "devolve-token") {
       resolution = effects.resolveDevolveCurse(state, {
         ...source,
+        additionalSpeciesId:activity.payload?.dirtyTricks?activity.payload.targetPokemonIds?.[1]:undefined,
         targetPokemonId: pokemon?.id || "",
         consumptionRecordId: activity.payload?.consumptionRecordId || ""
       }, effectOptions);
     } else if (definition.id === "knock-off-curse") {
       const ownerId = pokemon?.trainerId || activity.targetPlayerId || "";
-      resolution = effects.resolveKnockOffCurse(state, {
+      const team=state.battleTeams?.[state.series+':G'+state.gym]?.[ownerId];
+      const locked=team?.lockedSlots?.find(slot=>slot.pokemonRecordId===pokemon?.id);
+      const buildSlot=team?.locked?(locked?.setSnapshot||locked):effectOptions.teamBuildSlotForPokemon?.(ownerId,pokemon?.id);
+      const kind=activity.payload.choiceKind;
+      const resource=effects.knockOffGuessedResource(state.players.find(p=>p.id===ownerId),buildSlot,kind,activity.payload.moveName);
+      const protectedResource=resource&&(effects.isMasterBallResource(resource)||effects.playerHasActiveSafeguard(state,ownerId,kind==='item'?'itemDestroy':'tmDestroy',effectOptions));
+      resolution = !resource||protectedResource?{result:'noEffect',reason:'Knock Off did not remove a resource.',statusIds:[]}:effects.resolveKnockOffCurse(state, {
         ...source,
         targetPokemonId: pokemon?.id || "",
         choiceKind: activity.payload?.choiceKind,
-        inventoryRecordId: activity.payload?.inventoryRecordId,
+        inventoryRecordId: resource.id,
         moveName: activity.payload?.moveName,
-        buildSlot: effectOptions.teamBuildSlotForPokemon?.(ownerId, pokemon?.id) || activity.payload?.buildSlot || null,
+        buildSlot,
         lockedTeamSlots: effectOptions.lockedTeamSlotsForPlayer?.(ownerId) || [],
         consumptionRecordId: activity.payload?.consumptionRecordId || ""
       }, effectOptions);
@@ -660,6 +690,9 @@
       resolution = effects.resolveStandardCurse(state, {
         ...source,
         tokenId: definition.id,
+        exactAppraisal:activity.sourceType==='class-activation'&&['appraise-collection','vow-of-silence','silencing-aura','curtain-call'].includes(activity.payload?.classAbility),
+        trashTalk:activity.payload?.trashTalk,
+        additionalSpeciesId:activity.payload?.dirtyTricks?activity.payload.targetPokemonIds[1]:undefined,
         targetPokemonId: pokemon?.id || "",
         durationGyms: 2,
         expiresAtSeries: expires.expiresAtSeries,

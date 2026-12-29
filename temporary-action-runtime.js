@@ -52,9 +52,18 @@
 
   function available(state, playerId) {
     return (state.temporaryActionGrants || []).filter(g => catalogue[g.type] && g.playerId === playerId
-      && (!g.demo || state.testingTools?.freeMode) && g.seriesId === state.series && g.status === 'active' && Number.isInteger(g.startsAtGym) && Number.isInteger(g.expiresAfterGym)
-      && Number(state.gym) >= g.startsAtGym && Number(state.gym) <= g.expiresAfterGym
+      && (!g.demo || state.testingTools?.freeMode) && g.status === 'active' && withinDuration(state,g)
       && Array.isArray(g.completedVisits) && g.completedVisits.length < catalogue[g.type].maxVisits);
+  }
+  function withinDuration(state,grant){
+    if(grant.gameMasterSourceId){
+      const source=(state.lingeringStatuses||[]).find(s=>s.id===grant.gameMasterSourceId&&s.type==='victory-road-game-master'&&s.targetPlayerId===grant.playerId&&s.status==='active');
+      if(!source)return false;
+      const rules=typeof module==='object'&&module.exports?require('./temporary-vending-rules'):globalThis.SagaVendingRules;
+      const age=rules.elapsed(state,source);return age>=1&&age<=3;
+    }
+    return grant.seriesId===state.series&&Number.isInteger(grant.startsAtGym)&&Number.isInteger(grant.expiresAfterGym)
+      &&Number(state.gym)>=grant.startsAtGym&&Number(state.gym)<=grant.expiresAfterGym;
   }
 
   function finish(state, grantId, visitId, random, now) {

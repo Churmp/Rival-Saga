@@ -109,3 +109,39 @@ for (const tokenId of ["common-candy", "clear-smog"]) for (const landed of [0, 1
   }
   assert.equal(result.game.state.tokenConsumptions.length, 2);
 });
+for(const scenario of ['direct','redirect-to-source','redirect-to-third-trainer'])test('Insurance Fraud attribution for Clear Smog: '+scenario,t=>{
+  const game=fixture('clear-smog');
+  for(const player of game.state.players)Object.assign(player,{perks:['Insurance Fraud'],balance:500});
+  let pending=game;
+  const self=scenario==='redirect-to-source',redirect=scenario!=='direct';
+  const owner=self?'a':redirect?'c':'b';
+  if(redirect){
+    game.state.pokemonRecords.find(p=>p.id==='other').trainerId=owner;
+    t.mock.method(crypto,'randomInt',()=>self?0:2);
+    const declared=declare.apply(game,body(game));
+    assert.ok(declared.ok,declared.error);
+    pending=passAll(declared.game);
+    const input={requestId:'redirect',activityId:'root',promptId:declared.response.promptStepId,playerId:'b',targetPokemonId:'other',expectedVersion:pending.version};
+    const redirected=resolve.apply(pending,input);
+    assert.ok(redirected.ok,redirected.error);
+    assert.equal(resolve.apply(redirected.game,input).duplicate,true);
+    pending=redirected.game;
+  }
+  pending=passAll(pending);
+  const input={requestId:'settle',activityId:'root',promptId:'event:root',playerId:'a',expectedVersion:pending.version};
+  const applied=root.apply(pending,input);
+  assert.ok(applied.ok,applied.error);
+  const saved=JSON.parse(JSON.stringify(applied.game));
+  assert.equal(root.apply(saved,input).duplicate,true);
+  assert.equal(saved.state.interactionEvents.find(e=>e.id==='root').actorPlayerId,'a');
+  assert.equal(saved.state.pokemonRecords.find(p=>p.id===(redirect?'other':'abra')).effectBuffs[0].status,'removed');
+  const payments=(saved.state.moneyLedger||[]).filter(r=>r.sourceType==='insurance-fraud');
+  assert.deepEqual(payments.map(r=>[r.sourceEffectId,r.playerId]),self?[]:[['root',owner]]);
+  for(const p of saved.state.players)assert.equal(p.balance,p.id===owner&&!self?3500:500);
+  assert.equal(saved.state.tokenConsumptions.filter(r=>r.status==='consumed').length,redirect?2:1);
+  const decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');undo.reverse(saved,decision);
+  assert.deepEqual(saved.state.pokemonRecords,pending.state.pokemonRecords);
+  assert.ok(saved.state.players.every(p=>p.balance===500));
+  assert.ok(!(saved.state.moneyLedger||[]).some(r=>r.sourceType==='insurance-fraud'));
+});

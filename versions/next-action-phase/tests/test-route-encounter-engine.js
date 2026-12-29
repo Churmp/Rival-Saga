@@ -464,7 +464,7 @@ test("personal duplicate free reroll checks only the acting player's own collect
   assert.equal(rerolled.currentRevision, 2);
 });
 
-test("mandatory duplicate exclusion filters only the provided player ownership pool", () => {
+test("duplicate OFF filters only the controlling trainer until switched ON", () => {
   const initial = createState("duplicate-filter");
   const route = initial.routes.find((entry) => entry.routeNumber === 1);
   const disabledResident = route.residents.find((resident) => !resident.premium);
@@ -545,7 +545,7 @@ test("mandatory duplicate exclusion filters only the provided player ownership p
     ownedPokemon: owned
   });
   assert.equal(playerOneEligible.some((resident) => resident.residentId === disabledResident.residentId), false);
-  assert.equal(playerTwoEligible.some((resident) => resident.residentId === disabledResident.residentId), false);
+  assert.equal(playerTwoEligible.some((resident) => resident.residentId === disabledResident.residentId), true);
 
   const withOpportunity = routeEngine.createRouteEncounterOpportunity(disabled, {
     playerId: "player-1",
@@ -577,7 +577,7 @@ test("mandatory duplicate exclusion filters only the provided player ownership p
     playerId: "player-1",
     routeNumber: 1,
     ownedPokemon: owned
-  }).some((resident) => resident.residentId === disabledResident.residentId), false);
+  }).some((resident) => resident.residentId === disabledResident.residentId), true);
   const reloaded = routeLifecycle.serializeAndReloadV2RouteState(disabled);
   assert.deepEqual(reloaded.duplicatePreferencesByPlayerId, disabled.duplicatePreferencesByPlayerId);
 });

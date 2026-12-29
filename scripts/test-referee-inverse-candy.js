@@ -100,6 +100,15 @@ function level(state, pokemonId) {
  return require('../team-set-rules.js').create(context).teambuilderEffectiveLevelForPokemon(state.pokemonRecords.find(p=>p.id===pokemonId));
 }
 
+test('Unshaken preserves the opposing Blackbelt copy’s level buffs without spending Substitute',t=>{
+ const game=fixture(t),p=game.state.players.find(p=>p.id==='b');Object.assign(p,{trainerClass:'Blackbelt',trainerClassInstanceId:'belt'});
+ game.state.classStateByPlayerId={b:{className:'Blackbelt',instanceId:'belt'}};
+ effects.resolveSubstitutePlacement(game.state,{targetPokemonId:'abra'},{series:'Kanto',gym:1,makeId:()=> 'sub'});
+ const result=resolve(game);assert.equal(result.ok,true,result.error);const saved=JSON.parse(JSON.stringify(result.game));
+ assert.equal(level(saved.state,'abra'),103);assert.equal(level(saved.state,'copy'),97);assert.equal(saved.state.lingeringStatuses.find(s=>s.id==='sub').status,'active');
+ const u=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(u.reason(saved,d),'');u.reverse(saved,d);assert.equal(level(saved.state,'copy'),103);
+});
+
 test("B4.1 Inverse Candy enforces species-wide inverted levels without inventory mutation and supports serialized undo", t => {
   const game = fixture(t), inventories = structuredClone(game.state.players.map(player => player.inventory));
   const result = resolve(game); assert.equal(result.ok, true, result.error);

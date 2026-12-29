@@ -90,9 +90,16 @@ test("HTTP player view uses session identity, rejects query impersonation and di
     const playerId=command.playerId;
     Object.assign(state,(await request('/api/games/delivery-test/state',undefined,account.cookie)).body.state);
     const key=`${state.series}:G${Number(state.gym)}`;
-    const revisionDraft={id:"revision-draft",playerId,series:state.series,gym:state.gym,slots:[{pokemonRecordId:"revision-target",moves:["Tackle"]}]};
+    const revisionDraft={id:"revision-draft",playerId,series:state.series,gym:state.gym,slots:[{pokemonRecordId:"revision-target",ability:"Sand Veil",moves:["Tackle"]}]};
     state.pokemonRecords=[{id:"revision-target",trainerId:playerId,name:"Gible"}];
     state.teambuilder={buildsByPlayerId:{[playerId]:[revisionDraft]},activeBuildByPlayerId:{[playerId]:revisionDraft.id}};
+    for (const rival of state.players.slice(1)) {
+      const pokemonRecordId=rival.id+'-partner',id=rival.id+'-draft';
+      state.pokemonRecords.push({id:pokemonRecordId,trainerId:rival.id,name:"Bulbasaur",status:"Active",rosterType:"Active"});
+      state.teambuilder.buildsByPlayerId[rival.id]=[{id,playerId:rival.id,series:state.series,gym:state.gym,
+        slots:[{pokemonRecordId,ability:"Overgrow",moves:["Tackle"]}]}];
+      state.teambuilder.activeBuildByPlayerId[rival.id]=id;
+    }
     state.battleTeams={};
     state.phaseState={[key]:{currentPhase:"battle",battlePhase:{substep:"teamPreparation"}}};
     // Install the private-team scenario in this isolated server fixture. Browser
@@ -103,13 +110,20 @@ test("HTTP player view uses session identity, rejects query impersonation and di
     store.write(savePath,prepared);
     const locked=await request("/api/games/delivery-test/player-teams",{command:"submit-team",playerId,buildId:revisionDraft.id,gymId:key,requestId:"delivery-lock",expectedVersion:(await request(path,undefined,account.cookie)).body.version},account.cookie);
     assert.equal(locked.response.status,200,JSON.stringify(locked.body));
-    const lockedState=(await request("/api/games/delivery-test/state",undefined,account.cookie)).body.state;
+    const waiting=store.read(savePath);
+    assert.deepEqual(waiting.state.teamReadiness.playerIds,[playerId]);
+    assert.ok(!waiting.state.battleTeams[key]?.[playerId]?.locked);
+    const confirmed=await request("/api/games/delivery-test/player-teams",{command:"ready-all",playerId,gymId:key,requestId:"delivery-confirm",expectedVersion:waiting.version},account.cookie);
+    assert.equal(confirmed.response.status,200,JSON.stringify(confirmed.body));
+    const seeded=store.read(savePath);
+    const lockedState=seeded.state;
+    assert.ok(lockedState.players.every(p=>lockedState.battleTeams[key][p.id].locked));
+    const ownView=(await request("/api/games/delivery-test/state",undefined,account.cookie)).body;
+    assert.doesNotMatch(JSON.stringify(ownView),/Overgrow/);
     lockedState.phaseState[key]={currentPhase:"battle",battlePhase:{substep:"sabotage",revisionWindows:[{
       id:"http-revision",status:"open",revisionType:"sabotageSetRevision",affectedPlayerId:playerId,affectedPokemonRecordId:"revision-target",
       scopeBaseline:{teamPokemonRecordIds:["revision-target"],badgeAssignments:[0],unrelatedSlots:[]}
     }]}};
-    const seeded=store.read(savePath);
-    seeded.state=lockedState;
     store.write(savePath,seeded);
     const revisionVersion=(await request(path,undefined,account.cookie)).body.version;
     const revised=structuredClone(revisionDraft); revised.slots[0].moves=["REVISION_PRIVATE"];

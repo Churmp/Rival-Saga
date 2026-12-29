@@ -557,6 +557,77 @@ function createV2RouteSeriesState(options = {}) {
   };
 }
 
+function rollModifierRouteAdditions(state, pokemonCatalog, {seed,sourceId,visitors=false}) {
+  const rng=createRng(seed);
+  const catalog=normalizePokemonCatalog(pokemonCatalog);
+  const counts=new Map();
+  for(const route of state.routes)for(const resident of route.residents){
+    counts.set(resident.speciesId,(counts.get(resident.speciesId)||0)+1);
+  }
+  return Object.fromEntries(state.routes.map(route=>{
+    const region=route.generation?.seriesRegion||regionalVariance.normalizeSeriesRegion(state.seriesId);
+    const buckets=groupCatalogByTier(visitors?catalog.filter(entry=>regionalVariance.regionalVarianceClass(region,entry.regionalIdentity)==='other-region'):catalog);
+    const used=new Set(route.residents.map(row=>row.speciesId));
+    const additions=Array.from({length:visitors?2:1},(_,i)=>{
+      const sourceRoute=generationRules.residentCurve(route.routeNumber,route.generation?.distributionRoute||route.routeNumber,rng);
+      const legal=normalizeTierDistribution(DEFAULT_ROUTE_TIER_PLAN[sourceRoute],sourceRoute).filter(row=>
+        row.weight>0&&buckets.get(row.tierId)?.some(entry=>!used.has(entry.speciesId)));
+      assert(legal.length,`No eligible ${visitors?'non-native visitor':'new arrival'} for Route ${route.routeNumber}.`);
+      const tier=weightedChoice(legal,rng);
+      const entry=sampleCatalogEntryForTier({tierBuckets:buckets,tierId:tier.tierId,rng,usedSpeciesIds:used,
+        crossRouteSpeciesCounts:counts,seriesRegion:region,applyRegionalVariance:!visitors});
+      entry.__routeSelectionProvenance.sourceRoute=sourceRoute;
+      return createResident(route.routeId,route.residents.length+i,entry,{
+        residentId:`${route.routeId}:${sourceId}:${i+1}`,permanent:!visitors,
+        source:{kind:visitors?'cross-regional-migration':'new-arrivals',sourceEffectId:sourceId,sourceId:entry.speciesId}
+      });
+    });
+    return [route.routeId,additions];
+  }));
+}
+
+function migrateUnrevealedResidents(state, pokemonCatalog, revealedByRoute, seed, seasonId = "", seriesId = state.seriesId) {
+  const buckets = groupCatalogByTier(normalizePokemonCatalog(pokemonCatalog));
+  const rng = createRng(seed);
+  const prepared = state.routes.map(route => {
+    const hidden = route.residents.filter(row => row.permanent !== false && !revealedByRoute.get(route.routeId)?.has(row.residentId));
+    const picked = new Set();
+    const count = Math.round(hidden.length * (seasonId ? 0.5 : 0.7));
+    while (picked.size < count) picked.add(hidden.splice(Math.floor(rng() * hidden.length), 1)[0].residentId);
+    return {route,picked};
+  });
+  const counts = new Map();
+  for (const {route,picked} of prepared) for (const row of route.residents) {
+    if (!picked.has(row.residentId)) counts.set(row.speciesId,(counts.get(row.speciesId)||0)+1);
+  }
+  const replaced = [];
+  for (const {route,picked} of prepared) {
+    const used = new Set(route.residents.filter(row=>!picked.has(row.residentId)).map(row=>row.speciesId));
+    route.residents = route.residents.map((prior,index) => {
+      if (!picked.has(prior.residentId)) return prior;
+      const premium = prior.premium || prior.slotKind === 'premium' || route.premiumResidentIds?.includes(prior.residentId);
+      const sourceRoute = premium ? route.routeNumber : generationRules.residentCurve(route.routeNumber, route.generation?.distributionRoute || route.routeNumber, rng);
+      const distribution = premium
+        ? route.generation?.premiumTierDistribution || DEFAULT_ROUTE_PREMIUM_TIER_PLAN[route.routeNumber]
+        : DEFAULT_ROUTE_TIER_PLAN[sourceRoute];
+      const blocked = new Set([...used,prior.speciesId]);
+      const legal = normalizeTierDistribution(distribution,sourceRoute).filter(row =>
+        buckets.get(row.tierId)?.some(entry=>!blocked.has(entry.speciesId)));
+      assert(legal.length, `No legal Migration Shift replacement for Route ${route.routeNumber}.`);
+      const tier = weightedChoice(legal,rng);
+      const entry = sampleCatalogEntryForTier({tierBuckets:buckets,tierId:tier.tierId,rng,usedSpeciesIds:blocked,
+        crossRouteSpeciesCounts:counts,...(seasonId ? {regionalVarianceRules:{...regionalVariance.REGIONAL_VARIANCE_RULES,id:"native-season",featuredPoolShare:0.85,universalPoolShare:0.15}} : {}),seriesRegion:route.generation?.seriesRegion || regionalVariance.normalizeSeriesRegion(seriesId)});
+      entry.__routeSelectionProvenance.sourceRoute = sourceRoute;
+      used.add(entry.speciesId);
+      replaced.push({routeId:route.routeId,index,prior});
+      return createResident(route.routeId,index,entry,{residentId:seasonId ? seasonId+":"+prior.residentId : prior.residentId,slotKind:premium?'premium':'normal',
+        premium,encounterWeight:prior.encounterWeight});
+    });
+  }
+  if (replaced.length) state.revision = Number(state.revision || 0)+1;
+  return replaced;
+}
+
 function nextCounterId(state, key, prefix) {
   state.counters ||= {};
   state.counters[key] = Number(state.counters[key] || 0) + 1;
@@ -649,7 +720,7 @@ function setRouteDuplicatePreference(state, options = {}) {
   assert(resident.permanent !== false, "Duplicate preference can only target permanent Route residents.");
   const enabled = options.enabled !== false;
   if (!enabled) {
-    assert(playerKnowsPermanentResident(route, resident, playerId), "Duplicate OFF requires that player to know the Route resident.");
+    assert(playerKnowsPermanentResident(route, resident, playerId)||(options.knownResidentIds||[]).includes(resident.residentId), "Duplicate OFF requires that player to know the Route resident.");
     assert(playerOwnsSpecies(options.ownedPokemon || [], [resident.speciesId, resident.displayName]), "Duplicate OFF requires that player to own the Route resident species.");
   }
   next.duplicatePreferencesByPlayerId[playerId] ||= {};
@@ -673,15 +744,6 @@ function setRouteDuplicatePreference(state, options = {}) {
     state: next,
     preference: routeDuplicatePreference(next, { playerId, routeId: route.routeId, residentId: resident.residentId })
   };
-}
-
-function duplicatePreferenceFiltersResident(state, resident, options = {}) {
-  if (!resident || resident.permanent === false) return false;
-  const playerId = text(options.playerId);
-  if (!playerId) return false;
-  const record = duplicatePreferenceRecord(state, playerId, resident.routeId, resident.residentId);
-  // Active-roster exclusion is mandatory even when an old preference is ON.
-  return playerOwnsSpecies(options.ownedPokemon || [], [resident.speciesId, resident.displayName]);
 }
 
 function getRouteDuplicatePreferenceControls(state, options = {}) {
@@ -740,6 +802,7 @@ function revealResidentToPlayer(state, routeIdOrNumber, residentId, playerId) {
 function createRouteEncounterOpportunity(state, options = {}) {
   const next = cloneJson(state);
   const route = findRoute(next, options.routeId ?? options.routeNumber);
+  assert(route.routeNumber!==state.encounterContext?.closedRoute,"Trail Closure closes this Route for the Gym.");
   const kind = text(options.kind || options.source?.kind, "normal-route-action");
   if (kind === "extra-encounter-token") {
     const currentProgressionRoute = Number(options.currentProgressionRoute || options.currentGym || 0);
@@ -754,7 +817,9 @@ function createRouteEncounterOpportunity(state, options = {}) {
     kind,
     source: cloneJson(options.source || {}),
     encounterCount: 1,
-    temporaryResidents: [],
+    temporaryResidents: [...cloneJson(options.regionalVisitors||[]),...(options.injectedResidents||[]).map((entry,index)=>createResident(route.routeId,index,entry,{
+      permanent:false,residentId:`injection:${entry.source.sourceEffectId}:${index+1}`,source:entry.source
+    }))],
     createdRevision: Number(next.revision || 0),
     consumedByResultId: ""
   };
@@ -791,19 +856,32 @@ function activeSuppressedResidentIds(route, options = {}) {
 
 function getEligibleRouteResidents(state, options = {}) {
   const route = findRoute(state, options.routeId ?? options.routeNumber);
+  if(route.routeNumber===state.encounterContext?.closedRoute)return [];
   const suppressed = activeSuppressedResidentIds(route,{...options,context:state.encounterContext});
   const exclude = new Set(options.excludeResidentIds || []);
   const permanent = (route.residents || []).filter((resident) => (
     !suppressed.has(resident.residentId)
     && !exclude.has(resident.residentId)
-    && !duplicatePreferenceFiltersResident(state, resident, options)
   ));
   const opportunity = options.opportunityId
     ? (route.pendingEncounterOpportunities || []).find((entry) => entry.opportunityId === options.opportunityId)
     : null;
-  const temporary = (opportunity?.temporaryResidents || []).filter((resident) => !exclude.has(resident.residentId) && !duplicatePreferenceFiltersResident(state,resident,options));
-  return [...permanent, ...temporary].filter(resident => !require("../../../pokemon-acquisition-rules.js").isBattleOnly(resident.displayName)
+  const temporary = (opportunity?.temporaryResidents || []).filter((resident) => !exclude.has(resident.residentId));
+  const residents = [...permanent, ...temporary].filter(resident => !require("../../../pokemon-acquisition-rules.js").isBattleOnly(resident.displayName)
     && !require("../../../pokemon-acquisition-rules.js").isBattleOnly(resident.speciesId));
+  const legal=require('../../../perk-family-reunion').replacements(residents,opportunity);
+  const owned=normalizeOwnedSpeciesIds(options.ownedPokemon);
+  if (options.legacyDuplicatePool) {
+    const unowned = legal.filter(row => ![row.speciesId, row.displayName].some(name => owned.has(slugify(name))));
+    return unowned.some(row => Number(row.encounterWeight ?? 1) > 0) ? unowned : legal;
+  }
+  const enabled=legal.filter(row=>row.permanent===false || ![row.speciesId,row.displayName].some(name=>owned.has(slugify(name)))
+    || duplicatePreferenceRecord(state,options.playerId,route.routeId,row.residentId)?.enabled!==false);
+  if(enabled.some(row=>Number(row.encounterWeight ?? 1)>0))return enabled;
+  if(options.requireDuplicate && exclude.size && !legal.some(row=>Number(row.encounterWeight ?? 1)>0)){
+    return getEligibleRouteResidents(state,{...options,excludeResidentIds:[]});
+  }
+  return legal;
 }
 
 function findOpportunity(state, opportunityId) {
@@ -839,6 +917,8 @@ function chooseEligibleResident(state, route, options = {}) {
     routeId: route.routeId,
     opportunityId: options.opportunityId,
     excludeResidentIds: options.excludeResidentIds || [],
+    requireDuplicate: options.requireDuplicate,
+    legacyDuplicatePool: options.legacyDuplicatePool,
     playerId: options.playerId,
     ownedPokemon: options.ownedPokemon || []
   });
@@ -861,6 +941,27 @@ function discoverPermanentResident(next, route, resident) {
   return changed;
 }
 
+function revealExplorerCandidates(state, options, firstResidentId) {
+  const next = cloneJson(state);
+  const { route, opportunity } = findOpportunity(next, options.opportunityId);
+  const eligible = getEligibleRouteResidents(next, { ...options, routeId: route.routeId, playerId: opportunity.playerId });
+  const remaining = eligible.filter(row => row.residentId !== firstResidentId && Number(row.encounterWeight ?? 1) > 0);
+  if (!remaining.length) return null;
+  const first = eligible.find(row => row.residentId === firstResidentId);
+  const second = options.secondResidentId
+    ? remaining.find(row => row.residentId === options.secondResidentId)
+    : weightedChoice(remaining, createRng(options.seed + ':explorers-luck'), row => row.encounterWeight ?? 1);
+  assert(second, 'The second Route result is no longer eligible.');
+  if(options.explorerModifierId)opportunity.explorerModifierId=options.explorerModifierId;
+  opportunity.explorerCandidates = [first, second].map(resident => {
+    discoverPermanentResident(next, route, resident);
+    const { residentId, displayName, battleTier } = resident;
+    return { residentId, displayName, battleTier };
+  });
+  bumpRevision(next);
+  return next;
+}
+
 function drawRouteEncounter(state, options = {}) {
   const next = cloneJson(state);
   const { route, opportunity } = findOpportunity(next, options.opportunityId);
@@ -869,6 +970,7 @@ function drawRouteEncounter(state, options = {}) {
     opportunityId: opportunity.opportunityId,
     playerId: opportunity.playerId,
     ownedPokemon: options.ownedPokemon || [],
+    legacyDuplicatePool: options.legacyDuplicatePool,
     residentId: options.residentId,
     seed: options.seed
   });
@@ -886,6 +988,21 @@ function drawRouteEncounter(state, options = {}) {
     publicDiscoveryEvents: publiclyDiscovered ? [{ revisionNumber: 1, residentId: resident.residentId }] : [],
     finalizedAcquisitionId: ""
   };
+  opportunity.status = "consumed";
+  opportunity.consumedByResultId = resultId;
+  route.encounterResults.push(result);
+  bumpRevision(next);
+  return { state: next, result };
+}
+
+function settleEmptyFestivalEncounter(state, opportunityId) {
+  const next = cloneJson(state);
+  const { route, opportunity } = findOpportunity(next, opportunityId);
+  assert(opportunity.status === "pending" && (opportunity.source?.festivalModifierId || ['collector-wheel','family-reunion'].includes(opportunity.kind)), "Choose a pending bonus encounter.");
+  const resultId = nextCounterId(next, "result", "route-result");
+  const result = { resultId, status: "lost", playerId: opportunity.playerId, routeId: route.routeId, routeNumber: route.routeNumber,
+    opportunityId, currentRevision: 1, revisions: [{ revisionNumber: 1, reason: opportunity.kind==="family-reunion"?"family-reunion-empty":opportunity.kind==="collector-wheel"?"collector-empty":"festival-empty", displayName: "No eligible encounter" }],
+    publicDiscoveryEvents: [], finalizedAcquisitionId: "" };
   opportunity.status = "consumed";
   opportunity.consumedByResultId = resultId;
   route.encounterResults.push(result);
@@ -951,6 +1068,8 @@ function rerollRouteEncounterResult(state, options = {}) {
   const next = cloneJson(state);
   const { route, result } = findRouteResult(next, options.resultId);
   assert(result.status === "unresolved", "Only unresolved Route encounter results can be rerolled.");
+  assert(!result.bugNet?.forced, 'The Bug Net replacement must be acquired.');
+  assert(!result.premiumSelection, 'The Premium Selection replacement must be acquired.');
   const current = currentResultRevision(result);
   assert(current, "Route encounter result has no current revision.");
   if (options.requireDuplicate) {
@@ -960,6 +1079,7 @@ function rerollRouteEncounterResult(state, options = {}) {
   const resident = chooseEligibleResident(next, route, {
     opportunityId: result.opportunityId,
     excludeResidentIds: [current.residentId],
+    requireDuplicate: options.requireDuplicate,
     playerId: result.playerId,
     ownedPokemon: options.ownedPokemon || [],
     residentId: options.residentId,
@@ -1085,10 +1205,11 @@ function injectionTierRollForRoute(route, rng) {
   };
 }
 
-function selectTypeInjectionCandidate({ catalog, route, primaryType, usedSpeciesIds, rng, rollOverride = null }) {
+function selectTypeInjectionCandidate({ catalog, route, primaryType, usedSpeciesIds, rng, allowShortfall = false, rollOverride = null }) {
   const roll = rollOverride || injectionTierRollForRoute(route, rng);
   if (roll.baseOrLower) {
     const candidates = typeInjectionCandidates({ catalog, primaryType, tierIds: roll.candidateTierIds, usedSpeciesIds });
+    if(!candidates.length && allowShortfall)return null;
     assert(candidates.length, `No ${primaryType} Primary Type candidates are available at ${roll.requestedTierId} or lower.`);
     const entry = chooseOne(candidates, rng);
     return { entry, roll: { ...roll, resolvedTierId: entry.battleTier.id, fallbackTierIds: [] } };
@@ -1113,6 +1234,7 @@ function selectTypeInjectionCandidate({ catalog, route, primaryType, usedSpecies
       }
     };
   }
+  if(allowShortfall)return null;
   throw new Error(`No ${primaryType} Primary Type candidates are available at ${roll.requestedTierId} or lower.`);
 }
 
@@ -1130,15 +1252,17 @@ function selectTemporaryInjectionResidents(options = {}) {
   ]);
   const selected = [];
   const tierRolls = [];
-  while (selected.length < count) {
+  for(let slot=0;slot<count;slot++){
     const selectedCandidate = selectTypeInjectionCandidate({
       catalog,
       route,
       primaryType,
       usedSpeciesIds,
       rng,
-      rollOverride: Array.isArray(options.tierRollOverrides) ? options.tierRollOverrides[selected.length] : null
+      allowShortfall:options.allowShortfall,
+      rollOverride: Array.isArray(options.tierRollOverrides) ? options.tierRollOverrides[slot] : null
     });
+    if(!selectedCandidate)continue;
     selected.push(selectedCandidate.entry);
     tierRolls.push(selectedCandidate.roll);
     usedSpeciesIds.add(selectedCandidate.entry.speciesId);
@@ -1179,7 +1303,7 @@ function getMasterBallEligibleResidents(state, options = {}) {
   const route = findRoute(state, options.routeId ?? options.routeNumber);
   const known = new Set([
     ...publicDiscoverySet(route),
-    ...privateKnowledgeSet(route, playerId)
+    ...privateKnowledgeSet(route, playerId), ...(options.knownResidentIds || [])
   ]);
   return (route.residents || []).filter((resident) => known.has(resident.residentId));
 }
@@ -1193,7 +1317,7 @@ function createMasterBallRouteResult(state, options = {}) {
   assert(opportunity, `Route encounter opportunity not found: ${opportunityId}.`);
   assert(opportunity.status === "pending", "Master Ball opportunity is not pending.");
   assert(opportunity.playerId === text(options.playerId), "Master Ball can only resolve the acting player's own pending opportunity.");
-  const eligible = getMasterBallEligibleResidents(next, { routeId: route.routeId, playerId: options.playerId });
+  const eligible = getMasterBallEligibleResidents(next, { routeId: route.routeId, playerId: options.playerId, knownResidentIds:options.knownResidentIds });
   const resident = eligible.find((entry) => entry.residentId === options.residentId);
   assert(resident, "Master Ball can only select a resident revealed to that player on that Route.");
   const resultId = nextCounterId(next, "result", "route-result");
@@ -1216,7 +1340,7 @@ function createMasterBallRouteResult(state, options = {}) {
     selectionVisibility: {
       selectedFromKnownRouteResident: true,
       selectedFromPublicDiscovery: publicDiscoverySet(route).has(resident.residentId),
-      selectedFromPrivateKnowledge: privateKnowledgeSet(route, options.playerId).has(resident.residentId)
+      selectedFromPrivateKnowledge: privateKnowledgeSet(route, options.playerId).has(resident.residentId)||(options.knownResidentIds||[]).includes(resident.residentId)&&!publicDiscoverySet(route).has(resident.residentId)
     }
   };
   opportunity.status = "consumed";
@@ -1282,9 +1406,13 @@ module.exports = {
   effectiveDistributionForRoute,
   normalizePokemonCatalog,
   createV2RouteSeriesState,
+  migrateUnrevealedResidents,
+  rollModifierRouteAdditions,
   createRouteEncounterOpportunity,
   grantExtraEncounterOpportunity,
   drawRouteEncounter,
+  settleEmptyFestivalEncounter,
+  revealExplorerCandidates,
   rerollRouteEncounterResult,
   isPersonalDuplicateEncounterResult,
   playerOwnsSpecies,

@@ -33,7 +33,7 @@ test('Class loss retires exact Smeargle wherever owned, retains development and 
 test('Late Toolkit failure never commits a partial grant or Smeargle',t=>{
  const {game}=fixture();game.state.gym=5;change.replace(game.state,'a','Painter',{sourceEventId:'next',phase:'shop',now:'later'});
  const session={id:'failed',classInstanceId:game.state.players[0].trainerClassInstanceId},before=structuredClone(game);
- const grant=require('../token-inventory-grant'),original=grant.grant;let count=0;
- t.mock.method(grant,'grant',(...args)=>{if(++count===5)throw Error('catalog failure');return original(...args);});
+ const grant=require('../token-inventory-grant'),original=grant.classGrant;let count=0;
+ t.mock.method(grant,'classGrant',(...args)=>{if(++count===5)throw Error('catalog failure');return original(...args);});
  assert.throws(()=>require('../class-acquisition-prototype').obtain(game,game.state.players[0],session,'Painter','later'),/catalog failure/);assert.deepEqual(game,before);
 });

@@ -15,6 +15,23 @@ function fixture(protection = "") {
   if (protection === "sticky") game.state.players[1].perks = ["Sticky Hold"];
   return game;
 }
+test('Dirty Tricks Steal protects the second Partner and reverses the theft and Promise together',()=>{
+  const g=fixture(),s=g.state;
+  Object.assign(s.players[1],{trainerClass:'Youngster',trainerClassInstanceId:'young'});
+  s.classStateByPlayerId={b:{className:'Youngster',instanceId:'young',partnerPokemonId:'partner'}};
+  s.pokemonRecords.push({...s.pokemonRecords[0],id:'partner',name:'Eevee'});
+  Object.assign(s.interactionEvents[0].payload,{dirtyTricks:true,targetPokemonIds:['abra','partner'],targetPlayerIds:['b','b']});
+  const ready=passAll(g),result=root.apply(ready,body(ready));
+  assert.ok(result.ok,result.error);
+  assert.deepEqual(result.resolution.transferredPokemonIds,['abra']);
+  const saved=JSON.parse(JSON.stringify(result.game)),decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(require('../class-partner-promise').uses(saved.state).length,1);
+  assert.equal(undo.reason(saved,decision),'');
+  undo.reverse(saved,decision);
+  assert.deepEqual(saved.state.pokemonRecords,s.pokemonRecords);
+  assert.deepEqual(saved.state.teambuilder,s.teambuilder);
+  assert.equal(require('../class-partner-promise').uses(saved.state).length,0);
+});
 const body = game => ({ requestId: "steal", activityId: "root", promptId: "event:root", playerId: "a", expectedVersion: game.version });
 for (const token of ["immunity", "smokescreen"]) test(`[B3.2] Steal ${token} response uses server routing`, t => {
   let game = fixture();
@@ -68,6 +85,24 @@ for (const protection of ["", "substitute", "sticky"]) test(`[B3.2] Steal ${prot
   assert.deepEqual(saved.state.pokemonRecords, before.state.pokemonRecords);
   assert.deepEqual(saved.state.teambuilder, before.state.teambuilder);
   assert.deepEqual(saved.state.players, before.state.players);
+});
+
+for (const protection of ['', 'substitute', 'sticky']) test('M7.6 Type Bounty with '+(protection || 'successful Steal'), () => {
+  const game = passAll(fixture(protection));
+  game.state.modifierInstances=[{id:'bounty',modifierId:'type-bounty',gymKey:'Kanto:G1',status:'active',parameters:{types:['Psychic','Ghost','Steel']}}];
+  game.state.players[0].balance=500;
+  const input=body(game),result=root.apply(game,input);
+  assert.equal(result.ok,true,result.error);
+  const saved=JSON.parse(JSON.stringify(result.game));
+  assert.equal(root.apply(saved,input).duplicate,true);
+  assert.equal(saved.state.players[0].balance,protection?500:1500);
+  const payments=(saved.state.moneyLedger||[]).filter(row=>row.sourceType==='type-bounty');
+  assert.equal(payments.length,protection?0:1);
+  if(!protection)assert.deepEqual([payments[0].playerId,payments[0].pokemonId,payments[0].acquisitionId],['a','abra','root']);
+  const decision=saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved,decision),'');undo.reverse(saved,decision);
+  assert.deepEqual(saved.state.players,game.state.players);
+  assert.deepEqual(saved.state.moneyLedger,game.state.moneyLedger);
 });
 
 test("[B3.2] wrong resolver, duplicate identity and moved target reject atomically", () => {

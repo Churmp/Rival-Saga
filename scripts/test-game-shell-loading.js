@@ -186,7 +186,7 @@ test("shell source preserves stale identities narrowly and never labels request 
   assert.match(source, /localStorage\.removeItem\(BACKEND_GAME_ID_KEY\)/);
   assert.match(source, /siteShellState\.activeSection = "games";/);
   assert.match(source, /setActiveSiteProfileId\(""\)/);
-  assert.match(source, /Games could not be loaded; use Retry above\./);
+  assert.match(source, /Games could not be loaded\./);
   assert.match(source, /data-site-retry-games/);
   assert.match(source, /backendSync\.staleTrainerId/);
 });

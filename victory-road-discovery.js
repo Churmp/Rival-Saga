@@ -41,13 +41,28 @@ function acquire(state,roll,choices,patch,now){
  if((state.pokemonRecords||[]).some(p=>p.id===pokemon.id))throw Error('This encounter has already been acquired.');
  const finished=engine.finalizeRouteEncounterAcquisition(drawn.state,{resultId:drawn.result.resultId,acquisitionId,rosterPokemonId:pokemon.id});
  const next=replace(state,finished.state);next.pokemonRecords=[...(state.pokemonRecords||[]),pokemon];next.players=state.players.map(p=>p.id===player.id?{...p,pokemonIds:[...(p.pokemonIds||[]),pokemon.id],pokemon:[...(p.pokemon||[]),pokemon.name]}:p);
- return {state:next,patch:{...patch,before,after:structuredClone(finished.state.routes.find(r=>r.routeId===patch.routeId)),pokemon:structuredClone(pokemon)}};
+ if(require('./modifier-action-rules').active(next).some(row=>['type-bounty','discovery-bonus'].includes(row.modifierId)))next.moneyLedger=[...(next.moneyLedger||[])];
+ const bounty=require('./modifier-acquisition-rewards').awardRosterEntry(next,next.players.find(p=>p.id===player.id),pokemon,acquisitionId,now);
+ return {state:next,patch:{...patch,...(bounty.length?{bounty}:{}),before,after:structuredClone(finished.state.routes.find(r=>r.routeId===patch.routeId)),pokemon:structuredClone(pokemon)}};
 }
 function reason(state,patch){
+ const childReason=require('./class-fighting-draw').reason({state},patch.fightingDraw,{payments:false});if(childReason)return childReason;
+ const bountyReason=require('./modifier-acquisition-rewards').undoReason(state,patch.bounty);if(bountyReason)return bountyReason;
  if(state.series!==patch.series||!equal(series(state)?.routes.find(r=>r.routeId===patch.routeId),patch.after))return 'Reverse later changes to this Route before reversing its discovery reward.';
  if(patch.pokemon&&!equal(state.pokemonRecords?.find(p=>p.id===patch.pokemon.id),patch.pokemon))return 'Reverse later changes to the acquired Pokémon first.';
  if(patch.pokemon&&[state.teambuilder,state.battleTeams].some(v=>JSON.stringify(v||{}).includes(JSON.stringify(patch.pokemon.id))))return 'Remove the acquired Pokémon from team selections first.';
  return '';
 }
-function undo(state,patch){const source=series(state),next=replace(state,{...source,revision:Number(source.revision||0)+1,routes:source.routes.map(r=>r.routeId===patch.routeId?structuredClone(patch.before):r)});if(patch.pokemon){next.pokemonRecords=state.pokemonRecords.filter(p=>p.id!==patch.pokemon.id);next.players=state.players.map(p=>p.id===patch.pokemon.trainerId?{...p,pokemonIds:next.pokemonRecords.filter(r=>r.trainerId===p.id&&!['Released','Removed'].includes(r.status)).map(r=>r.id),pokemon:next.pokemonRecords.filter(r=>r.trainerId===p.id&&!['Released','Removed'].includes(r.status)).map(r=>r.name)}:p);}return next;}
+function undo(state,patch){
+ const source=series(state),next=replace(state,{...source,revision:Number(source.revision||0)+1,routes:source.routes.map(r=>r.routeId===patch.routeId?structuredClone(patch.before):r)});
+ if(patch.pokemon){
+  next.players=state.players.map(p=>p.id===patch.pokemon.trainerId?{...p}:p);
+  require('./class-fighting-draw').reverse({state:next},patch.fightingDraw,{payments:false});
+  require('./class-fighting-draw').reverse({state:next},patch.flockBonus,{payments:false});
+  next.pokemonRecords=next.pokemonRecords.filter(p=>p.id!==patch.pokemon.id);
+  next.players=next.players.map(p=>p.id===patch.pokemon.trainerId?{...p,pokemonIds:next.pokemonRecords.filter(r=>r.trainerId===p.id&&!['Released','Removed'].includes(r.status)).map(r=>r.id),pokemon:next.pokemonRecords.filter(r=>r.trainerId===p.id&&!['Released','Removed'].includes(r.status)).map(r=>r.name)}:p);
+  require('./modifier-acquisition-rewards').reverse(next,patch.bounty);
+ }
+ return next;
+}
 module.exports={supported,routes,reveal,candidates,acquire,reason,undo};

@@ -2,6 +2,11 @@
 const effects=require('./token-control-effects.js'),authority=require('./room-authority.js');
 const equal=require('node:util').isDeepStrictEqual;
 const clone=structuredClone;
+function lockedOutsideRevision(state,playerId){
+ const key=state.series+':G'+Number(state.gym),phase=state.phaseState?.[key];
+ return state.battleTeams?.[key]?.[playerId]?.locked &&
+   !(phase?.currentPhase==='battle' && ['sabotage','teamPreview'].includes(phase.battlePhase?.substep));
+}
 function active(state,id){return effects.activeStatuses(state,{series:state.series,gym:state.gym,phase:require('./provisional-declaration-runtime.js').phaseFor(state)},s=>s.id===id && s.type==='curse-silencing')[0];}
 function open(state,statusIds,now,onlyPlayer=''){
  const builder=state.teambuilder ||= {};builder.setRepairByStatusId ||= {};builder.buildsByPlayerId ||= {};builder.activeBuildByPlayerId ||= {};
@@ -12,6 +17,7 @@ function open(state,statusIds,now,onlyPlayer=''){
   delete status.payload.chosenMoveNamesByBuildId;
   for(const player of state.players || []){
    if(onlyPlayer && player.id!==onlyPlayer)continue;
+   if(lockedOutsideRevision(state,player.id))continue;
    const team=state.battleTeams?.[`${state.series}:G${state.gym}`]?.[player.id];
    const affectedPokemon=(state.pokemonRecords || []).filter(p=>p.trainerId===player.id && effects.standardCurseTarget(state,p).ok && effects.statusAffectsPokemon(status,p));
    const ids=new Set(affectedPokemon.map(p=>p.id));
@@ -41,6 +47,7 @@ function execute(game,userId,input,now){
  if(receipt)return receipt.fingerprint===fingerprint?{ok:true,duplicate:true,game}:fail(409,'This request already belongs to a different move choice.');
  if(input.expectedVersion!==game.version)return fail(409,'The game changed. Reload before confirming.');
  const status=active(game.state,input.sourceStatusId);if(!status)return fail(409,'This Silencing effect is no longer active.');
+ if(lockedOutsideRevision(game.state,input.playerId))return fail(409,'Locked sets can be revised only during Sabotage or Team Reveal.');
  const next=clone(game),state=next.state,key=`${status.id}:${input.playerId}`;
  if(input.command==='silencing-recover')open(state,[status.id],now,input.playerId);
  else {
@@ -67,7 +74,9 @@ function execute(game,userId,input,now){
  (state.log ||= []).unshift(entry);
  // Only original server-owned roots support causal choice undo. Legacy recovery
  // remains possible without fabricating a declaration or a Token refund.
- if(state.interactionEvents?.some(e=>e.id===status.sourceEffectId)) (next.undoFoundation ||= {decisions:[],requests:[],receipts:[]}).decisions.push(require('./referee-resolution-undo.js').capture(game,next,entry));
+ if(status.martyrdomOriginId)(next.undoFoundation ||= {decisions:[],requests:[],receipts:[]}).decisions.push(require('./class-martyrdom-transaction').captureRepair(game,next,entry,status));
+ else if(status.currentTransferId)(next.undoFoundation ||= {decisions:[],requests:[],receipts:[]}).decisions.push(require('./class-current-transfer-curse').captureChoice(game,next,entry,status));
+ else if(state.interactionEvents?.some(e=>e.id===status.sourceEffectId)) (next.undoFoundation ||= {decisions:[],requests:[],receipts:[]}).decisions.push(require('./referee-resolution-undo.js').capture(game,next,entry));
  (next.silencingRepairReceipts ||= []).push({userId,requestId:input.requestId,fingerprint});next.version=game.version+1;next.updatedAt=now;
  return {ok:true,game:next};
 }

@@ -2,7 +2,7 @@
 const crypto=require('node:crypto'),equal=require('node:util').isDeepStrictEqual;
 const outcomes=['clean-getaway','repo','bad-contract','hostage-situation','signing-bonus','sweetheart-deal'];
 const order=['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Paldea'];
-function candidates(s,playerId){return require('./victory-road-risk-contracts').candidates(s,'devil-s-contract').filter(p=>p.trainerId===playerId&&s.pokemonRecords.filter(r=>r.id===p.pokemonId).length===1&&!s.lingeringStatuses?.some(e=>e.status==='active'&&e.targetPokemonId===p.pokemonId&&e.type==='arena-trap'));}
+function candidates(s,playerId){return require('./victory-road-risk-contracts').candidates(s,'devil-s-contract').filter(p=>!require("./perk-runtime").linkedAssignment(s,p.pokemonId)&&p.trainerId===playerId&&s.pokemonRecords.filter(r=>r.id===p.pokemonId).length===1&&!s.pokemonRecords.some(r=>r.id===p.pokemonId&&r.paintedCopy)&&!s.lingeringStatuses?.some(e=>e.status==='active'&&e.targetPokemonId===p.pokemonId&&e.type==='arena-trap'));}
 function prepare(game,roll,choices,now,{random=()=>crypto.randomInt(0x100000000)/0x100000000,replay}={}){
  const c=choices?.[0],row=candidates(game.state,roll.playerId).find(p=>p.pokemonId===c?.pokemonId);
  if(roll.gateId!=='risk'||roll.sliceId!=='all-in'||!roll.sliceAcceptedAt||roll.riskMode!=='reward'||!Array.isArray(choices)||choices.length!==1||!row||Object.keys(c).sort().join()!=='ability,move,pokemonId'||!row.moves.includes(c.move)||!row.abilities.includes(c.ability))throw Error('Choose an owned eligible Pokémon and approved Move and Ability.');

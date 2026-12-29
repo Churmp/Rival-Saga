@@ -13,6 +13,18 @@ function locate(state, decision) {
     || state.v2?.routeEffectOperationsBySeriesId?.[decision.series]?.find(row => row.operationId === decision.actionId);
   return { series, route, action, result: route?.encounterResults?.find(row => row.resultId === decision.resultId) };
 }
+function captureKnowledge(previous,current,playerId){
+  const before=previous.route?.privateKnowledgeByPlayerId?.[playerId],after=current.route?.privateKnowledgeByPlayerId?.[playerId];
+  return equal(before,after)?{}:{routeKnowledge:{before:before?clone(before):null,after:clone(after)}};
+}
+function knowledgeChanged(route,d){
+  return d.routeKnowledge && !equal(route?.privateKnowledgeByPlayerId?.[d.playerId],d.routeKnowledge.after);
+}
+function restoreKnowledge(route,d){
+  if(!d.routeKnowledge)return;
+  if(d.routeKnowledge.before)route.privateKnowledgeByPlayerId[d.playerId]=clone(d.routeKnowledge.before);
+  else delete route.privateKnowledgeByPlayerId[d.playerId];
+}
 function capture(before, after, entry) {
   const data = entry.undoData;
   const decision = { id: entry.id, type: "undoRouteAcquisition", playerId: data.playerId, series: after.state.series,
@@ -34,21 +46,32 @@ function capture(before, after, entry) {
   const expectedInventory = clone(oldInventory);
   const opportunity = previous.route?.pendingEncounterOpportunities?.find(o => o.opportunityId === previous.result.opportunityId);
   for (const outcome of pokemon.routeEncounterMetadata?.ballOutcomes || []) {
-    if (outcome.status !== "refunded") continue;
+    if(outcome.perkId==='beast-in-a-dream')continue;
+    if (outcome.status !== "refunded" && !after.state.tokenHolidayUses?.some(row => row.decisionId === entry.id && row.tokenId === outcome.tokenInventoryId)) continue;
     const token = opportunity?.encounterBalls?.find(d => d.tokenInventoryId === outcome.tokenInventoryId)?.consumedToken;
     if (!token) return null;
     if (!expectedInventory.some(t => t.id === token.id)) expectedInventory.push(clone(token));
   }
+  if(acquisition.voyage?.matched){
+    const plate=newInventory.find(i=>i.id===acquisition.voyage.itemId&&i.sourceType==='sailor-voyage'&&i.sourceId===acquisition.acquisitionId);
+    if(!plate)return null;
+    expectedInventory.push(clone(plate));
+  }
   if (!equal(expectedInventory, newInventory)) return null;
   const linked = state => [...(state.v2?.actionPhaseBySeriesId?.[decision.series]?.actions || []), ...(state.v2?.routeEffectOperationsBySeriesId?.[decision.series] || [])]
     .filter(row => row.resultId === decision.resultId && (row.actionId || row.operationId) !== decision.actionId
-      && ["route-exploration", "extra-encounter-token", "master-ball-token"].includes(row.type));
+      && ["route-exploration", "extra-encounter-token", "master-ball-token","steel-spark","migration-encounter","collector-wheel"].includes(row.type));
   const relatedBefore = linked(before.state), relatedAfter = linked(after.state);
-  const recoveryEntries=(after.state.moneyLedger||[]).filter(e=>e.sourceType==='encounter-ball-recovery'&&e.acquisitionId===decision.acquisitionId);
+  const reunionOp=legacy && current.route.pendingEncounterOpportunities.find(o=>o.kind==='family-reunion' &&
+    o.source?.familyReunion?.path.at(-1)===decision.pokemonId && !previous.route.pendingEncounterOpportunities.some(old=>old.opportunityId===o.opportunityId));
+  const familyReunion=reunionOp && {opportunity:clone(reunionOp),action:clone(after.state.v2.actionPhaseBySeriesId[decision.series].actions.find(a=>a.opportunityId===reunionOp.opportunityId))};
+  const recoveryEntries=(after.state.moneyLedger||[]).filter(e=>(data.flockBonus?.payments.some(p=>p.id===e.id)||data.fightingDraw?.payments.some(p=>p.id===e.id)||['type-bounty','discovery-bonus','encounter-ball-recovery','insurance-fraud'].includes(e.sourceType)&&e.acquisitionId===decision.acquisitionId||e.sourceType==='fisherman-catch-release'&&e.resultId===decision.resultId)&&!(before.state.moneyLedger||[]).some(old=>old.id===e.id));
   const recovery=recoveryEntries.length?{before:Number(before.state.players.find(p=>p.id===decision.playerId).balance||0),after:Number(after.state.players.find(p=>p.id===decision.playerId).balance||0),entries:clone(recoveryEntries)}:null;
-  if(recovery&&(recovery.entries.length!==1||recovery.after!==recovery.before+recovery.entries[0].amount))return null;
-  return { ...decision, relatedBefore: clone(relatedBefore), relatedAfter: clone(relatedAfter), actionIdsAtCapture: (after.state.v2?.actionPhaseBySeriesId?.[decision.series]?.actions || []).map(row => row.actionId),
-    ballRecovery:recovery,
+  if(recovery&&recovery.after!==recovery.before+recovery.entries.reduce((sum,e)=>sum+e.amount,0))return null;
+  return { ...decision, ...(familyReunion?{familyReunion}:{}), ...captureKnowledge(previous,current,decision.playerId), relatedBefore: clone(relatedBefore), relatedAfter: clone(relatedAfter), actionIdsAtCapture: (after.state.v2?.actionPhaseBySeriesId?.[decision.series]?.actions || []).map(row => row.actionId),
+    acquisitionWindowsBefore: clone((before.postRollWindows||[]).filter(w=>w.identity?.resultId===decision.resultId)),
+    acquisitionWindowsAfter: clone((after.postRollWindows||[]).filter(w=>w.identity?.resultId===decision.resultId)),
+    ballRecovery:recovery,flockBonus:data.flockBonus?clone(data.flockBonus):null,fightingDraw:data.fightingDraw?clone(data.fightingDraw):null,
     refundedInventory: !equal(before.state.players.find(p => p.id === decision.playerId)?.inventory, after.state.players.find(p => p.id === decision.playerId)?.inventory)
       ? { before: clone(before.state.players.find(p => p.id === decision.playerId).inventory || []), after: clone(after.state.players.find(p => p.id === decision.playerId).inventory || []) } : null,
     previousPokemon: legacy?clone(previousPokemon):null, addedPokemonLogIds:(after.state.pokemonLog||[]).filter(row=>row.pokemonId===decision.pokemonId&&!(before.state.pokemonLog||[]).some(old=>old.id===row.id)).map(row=>row.id),
@@ -77,9 +100,11 @@ function captureReroll(before, after, entry) {
     expectedInventory.splice(index, 1);
   }
   if (!equal(expectedInventory, newPlayer.inventory || [])) return null;
-  return { ...decision, beforeResult: clone(previous.result), afterResult: clone(current.result),
+  return { ...decision, ...captureKnowledge(previous,current,decision.playerId), beforeResult: clone(previous.result), afterResult: clone(current.result),
+    fishermanReward:require('./fisherman-route').capture(before,after,data.playerId,data.resultId),
     postRollBefore: clone((before.postRollWindows || []).filter(row=>row.identity?.resultId===decision.resultId)),
     postRollAfter: clone((after.postRollWindows || []).filter(row=>row.identity?.resultId===decision.resultId)),
+    infestationGains: infestationUndo.infestationInfamy(before.state,after.state,decision.playerId),
     infestationBefore: infestationUndo.infestationSnapshot(before,decision.playerId),
     infestationAfter: infestationUndo.infestationSnapshot(after,decision.playerId),
     linkedBefore: clone(linkedRerollRecords(before.state,decision)), linkedAfter: clone(linkedRerollRecords(after.state,decision)),
@@ -87,18 +112,24 @@ function captureReroll(before, after, entry) {
     addedOperations: clone(addedOperations) };
 }
 function rerollReason(game, decision) {
+  const blocked=require('./class-rival-infamy').reason(game.state,decision.infestationGains);
+  if(blocked)return blocked;
+  const fishermanReason=require('./fisherman-route').reason(game,decision);if(fishermanReason)return fishermanReason;
   if (decision.postRollAfter && !equal((game.postRollWindows || []).filter(row=>row.identity?.resultId===decision.resultId),decision.postRollAfter)) return "The post-roll decision changed after this reroll.";
   if (!equal(infestationUndo.infestationSnapshot(game,decision.playerId),decision.infestationAfter)) return "Undo later Infestation choices or resource changes first.";
   if (decision.linkedAfter && !equal(linkedRerollRecords(game.state,decision),decision.linkedAfter)) return "The Route settlement changed after this reroll.";
   const found = locate(game.state, decision);
-  if (!equal(found.result, decision.afterResult)) return "The encounter changed after this reroll. Undo its later decisions first.";
+  if(knowledgeChanged(found.route,decision))return "Undo later private Route discoveries first.";
+  if (!equal(infestationUndo.comparableResult(found.result), infestationUndo.comparableResult(decision.afterResult))) return "The encounter changed after this reroll. Undo its later decisions first.";
   if (!equal(game.state.players.find(p => p.id === decision.playerId)?.inventory || [], decision.afterInventory)) return "Inventory changed after this reroll.";
   const operations = game.state.v2?.routeEffectOperationsBySeriesId?.[decision.series] || [];
   if (decision.addedOperations.some(op => !equal(op, operations.find(row => row.operationId === op.operationId)))) return "The reroll Token operation changed.";
   return "";
 }
 function reverseReroll(game, decision) {
+  require('./fisherman-route').reverse(game,decision);
   if(decision.postRollBefore)game.postRollWindows=(game.postRollWindows||[]).filter(row=>row.identity?.resultId!==decision.resultId).concat(clone(decision.postRollBefore));
+  require('./class-rival-infamy').restore(game.state,decision.infestationGains);
   infestationUndo.restoreInfestation(game,decision.infestationBefore);
   for (const row of linkedRerollRecords(game.state,decision)) {
     const prior=decision.linkedBefore?.find(old=>(old.actionId||old.operationId)===(row.actionId||row.operationId));
@@ -106,9 +137,11 @@ function reverseReroll(game, decision) {
   }
   const found = locate(game.state, decision), replacement = decision.afterResult.revisions.find(row => row.revisionNumber === decision.afterResult.currentRevision)
     || decision.afterResult.revisions.at(-1);
+  restoreKnowledge(found.route,decision);
   Object.keys(found.result).forEach(key => delete found.result[key]);
   Object.assign(found.result, clone(decision.beforeResult));
-  found.result.undoRerollReplay = [{ fromRevision: decision.beforeResult.currentRevision, replacement: clone(replacement) },
+  // Lucky Break retains its own private roll. It must never replace a later ordinary reroll.
+  if(decision.afterResult.lastRerollSource?.kind!=='lucky-break')found.result.undoRerollReplay = [{ fromRevision: decision.beforeResult.currentRevision, replacement: clone(replacement), ...(['free-duplicate-reroll','encounter-expert','type-collector'].includes(decision.afterResult.lastRerollSource?.kind)?{duplicateReroll:true}:{}) },
     ...(decision.afterResult.undoRerollReplay || []).filter(row => row.fromRevision !== decision.beforeResult.currentRevision)];
   game.state.players.find(p => p.id === decision.playerId).inventory = clone(decision.beforeInventory);
   const ids = new Set(decision.addedOperations.map(op => op.operationId));
@@ -123,14 +156,40 @@ function contains(value, id) {
   return Object.values(value).some(entry => contains(entry, id));
 }
 function reason(game, decision) {
+  const recovered=decision.acquisition?.recoveredDreamUse;
+  if(recovered&&require('./perk-runtime').dreamDeclarations(game.state,decision.playerId).some(d=>d.afterRecovery===recovered))
+    return 'Undo the later Beast In A Dream declaration before reversing this recovery.';
+  if(decision.familyReunion){
+    const {action,opportunity}=decision.familyReunion;
+    if(!equal(action,game.state.v2.actionPhaseBySeriesId[decision.series].actions.find(a=>a.actionId===action.actionId)) ||
+       !equal(opportunity,locate(game.state,decision).route?.pendingEncounterOpportunities.find(o=>o.opportunityId===opportunity.opportunityId)))
+      return 'Undo the Family Reunion replacement first.';
+  }
+  if(decision.wheel){
+    const {operation,opportunity}=decision.wheel;
+    if(!equal(operation,game.state.v2.routeEffectOperationsBySeriesId?.[decision.series]?.find(o=>o.operationId===operation.operationId))||
+       !equal(opportunity,locate(game.state,decision).route?.pendingEncounterOpportunities.find(o=>o.opportunityId===opportunity.opportunityId)))
+      return 'Undo the Collector Wheel encounter first.';
+  }
+  const flockReason=require('./class-flock-bonus').reason(game,decision.flockBonus);if(flockReason)return flockReason;
+  const drawReason=require('./class-fighting-draw').reason(game,decision.fightingDraw,{payments:false});if(drawReason)return drawReason;
+  if(decision.acquisitionWindowsAfter&&!equal((game.postRollWindows||[]).filter(w=>w.identity?.resultId===decision.resultId),decision.acquisitionWindowsAfter))return 'Undo later changes to this encounter window first.';
   if(decision.ballRecovery&&(Number(game.state.players.find(p=>p.id===decision.playerId)?.balance)!==decision.ballRecovery.after||decision.ballRecovery.entries.some(e=>!equal(e,(game.state.moneyLedger||[]).find(row=>row.id===e.id)))))return 'Undo later balance or recovery ledger changes first.';
   const related = [...(game.state.v2?.actionPhaseBySeriesId?.[decision.series]?.actions || []), ...(game.state.v2?.routeEffectOperationsBySeriesId?.[decision.series] || [])];
   if ((decision.relatedAfter || []).some(record => !equal(record, related.find(row => (row.actionId || row.operationId) === (record.actionId || record.operationId))))) return "A linked Route Action changed after this acquisition.";
   const found = locate(game.state, decision);
+  if(knowledgeChanged(found.route,decision))return "Undo later private Route discoveries first.";
   if (decision.refundedInventory && !equal(game.state.players.find(p => p.id === decision.playerId)?.inventory, decision.refundedInventory.after)) return "Inventory changed after the encounter's Ball refund.";
   if (!equal(found.action, decision.afterAction) || !equal(found.result, decision.afterResult)
     || !equal(found.route?.finalizedAcquisitions?.find(row => row.acquisitionId === decision.acquisitionId), decision.acquisition)) return "This encounter changed after acquisition.";
-  if (!equal(game.state.pokemonRecords?.find(row => row.id === decision.pokemonId), decision.pokemon)) return "This Pokémon was modified, moved or removed after acquisition.";
+  // A browser reload fills artwork URLs and normalizes absent overlays to null.
+  const comparablePokemon = pokemon => {
+    if (!pokemon) return null;
+    const {spriteUrl, temporarySpeciesOverlay = null, ...record} = pokemon;
+    return {...record, temporarySpeciesOverlay};
+  };
+  const currentPokemon = game.state.pokemonRecords?.find(row => row.id === decision.pokemonId);
+  if (!equal(comparablePokemon(currentPokemon), comparablePokemon(decision.pokemon))) return "This Pokémon was modified, moved or removed after acquisition.";
   function currentContains(value){if(!value||typeof value!=='object')return false;if(value.series&&value.gym&&(value.series!==game.state.series||Number(value.gym)!==Number(game.state.gym)))return false;return value.pokemonRecordId===decision.pokemonId||value.rosterInstanceId===decision.pokemonId||Object.values(value).some(currentContains);}
   const gymKey=require('./private-gameplay-delivery.js').gymKey(game.state);
   if(decision.previousPokemon&&[game.state.teambuilder,game.state.battleTeams?.[gymKey],game.serverLockedTeams?.[gymKey]].some(currentContains))return 'Remove this Pokémon from current team builds before undoing its acquisition.';
@@ -143,7 +202,21 @@ function reason(game, decision) {
   return "";
 }
 function reverse(game, decision) {
+  require('./class-flock-bonus').reverse(game,decision.flockBonus);
+  require('./class-fighting-draw').reverse(game,decision.fightingDraw,{payments:false});
+  if(decision.acquisitionWindowsBefore)game.postRollWindows=(game.postRollWindows||[]).filter(w=>w.identity?.resultId!==decision.resultId).concat(clone(decision.acquisitionWindowsBefore));
   const state = game.state, found = locate(state, decision);
+  if(decision.familyReunion){
+    const {action,opportunity}=decision.familyReunion,phase=state.v2.actionPhaseBySeriesId[decision.series];
+    phase.actions=phase.actions.filter(a=>a.actionId!==action.actionId);
+    found.route.pendingEncounterOpportunities=found.route.pendingEncounterOpportunities.filter(o=>o.opportunityId!==opportunity.opportunityId);
+  }
+  if(decision.wheel){
+    const effects=state.v2.routeEffectOperationsBySeriesId;
+    effects[decision.series]=effects[decision.series].filter(o=>o.operationId!==decision.wheel.operation.operationId);
+    found.route.pendingEncounterOpportunities=found.route.pendingEncounterOpportunities.filter(o=>o.opportunityId!==decision.wheel.opportunity.opportunityId);
+  }
+  restoreKnowledge(found.route,decision);
   const linked = [...(state.v2?.actionPhaseBySeriesId?.[decision.series]?.actions || []), ...(state.v2?.routeEffectOperationsBySeriesId?.[decision.series] || [])];
   for (const before of decision.relatedBefore || []) {
     const record = linked.find(row => (row.actionId || row.operationId) === (before.actionId || before.operationId));
@@ -158,11 +231,11 @@ function reverse(game, decision) {
   else state.pokemonRecords = state.pokemonRecords.filter(row => row.id !== decision.pokemonId);
   const player = state.players.find(row => row.id === decision.playerId);
   if (decision.refundedInventory) player.inventory = clone(decision.refundedInventory.before);
-  if(decision.ballRecovery){player.balance=decision.ballRecovery.before;for(const entry of decision.ballRecovery.entries){const ledger=state.moneyLedger.find(row=>row.id===entry.id);ledger.undone=true;}}
+  if(decision.ballRecovery){player.balance=decision.ballRecovery.before;for(const entry of decision.ballRecovery.entries){const ledger=state.moneyLedger.find(row=>row.id===entry.id);if(entry.sourceType==='insurance-fraud')state.moneyLedger=state.moneyLedger.filter(row=>row.id!==entry.id);else ledger.undone=true;}}
   player.pokemonIds = state.pokemonRecords.filter(row=>row.trainerId===player.id&&!['Released','Removed'].includes(row.status)).map(row=>row.id);
   player.pokemon = state.pokemonRecords.filter(row => row.trainerId === player.id && !["Released", "Removed"].includes(row.status)).map(row => row.name);
   (state.pokemonLog || []).filter(row => row.pokemonId === decision.pokemonId && (!decision.previousPokemon || decision.addedPokemonLogIds?.includes(row.id))).forEach(row => { row.undone = true; });
   found.series.revision = Number(found.series.revision || 0) + 1;
   // Never rewind counters, residents, discovery, the Action spend, or RNG state.
 }
-module.exports = { capture, reason, reverse, captureReroll, rerollReason, reverseReroll };
+module.exports = { captureKnowledge, knowledgeChanged, restoreKnowledge, capture, reason, reverse, captureReroll, rerollReason, reverseReroll };

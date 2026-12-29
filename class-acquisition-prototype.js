@@ -8,8 +8,21 @@ function obtain(next, target, session, result, now) {
   if (!session.id || !now || target.trainerClass !== result || !target.trainerClassInstanceId
       || owned?.instanceId !== target.trainerClassInstanceId || owned.className !== result
       || next.state.players.find(p => p.id === target.id) !== target) throw Error("Acquisition requires the finalized owned Class.");
+  if (owned.temporaryModifierId) throw Error("Temporary Classes do not grant on-obtain rewards.");
   if (owned.acquisitionInitialized) {
     if (owned.acquisitionInitialized.sessionId !== session.id) throw Error("This Class has a different acquisition session.");
+    return;
+  }
+  const deferred = session.deferredAcquisition;
+  if (deferred && (deferred.classInstanceId !== owned.instanceId || deferred.className !== result
+      || deferred.playerId !== target.id)) throw Error("Deferred acquisition belongs to a different Class instance.");
+  const classless = require('./modifier-classless').active(next.state);
+  if (classless && !next.state.openingClassPresenceExemptions?.[classless.id]?.includes(target.id) && !require('./class-acquisition-obligations').noRewardClasses.includes(result)) {
+    session.deferredAcquisition ||= { playerId: target.id, classInstanceId: owned.instanceId, className: result,
+      modifierInstanceId: classless.id, deferredAt: now, status: 'pending' };
+    // The Class change is complete; only its on-obtain bundle waits. Do not block the Gym on a suppressed choice.
+    session.requiredEffects = [];
+    session.status = 'completed';
     return;
   }
   // Stage only acquisition-owned fields; failed grants leave the caller's state and session intact.
@@ -20,7 +33,11 @@ function obtain(next, target, session, result, now) {
   initialize({ state }, preparedTarget, preparedSession, result, now,
     next.rebrandOrigins?.[session.id]?.starterResearchSelection || session.retainedStarterSelection);
   state.classStateByPlayerId[target.id].acquisitionInitialized = { sessionId: session.id, initializedAt: now };
-  Object.assign(target, preparedTarget);
+  if (preparedSession.deferredAcquisition) {
+    preparedSession.deferredAcquisition.status = 'resumed';
+    preparedSession.deferredAcquisition.resumedAt = now;
+  }
+  Object.assign(target, state.players.find(player=>player.id===target.id));
   Object.assign(session, preparedSession);
   next.state.classStateByPlayerId = state.classStateByPlayerId;
   if (state.moneyLedger.length || next.state.moneyLedger) next.state.moneyLedger = state.moneyLedger;
@@ -59,11 +76,8 @@ function initialize(next, target, session, result, now, savedStarterSelection) {
       }
       if (result === "Gambler") {
         const task = session.requiredEffects.find(e => e.kind === "house-odds");
-        task.inventoryIds = Array.from({ length: 5 }, () => {
-          const item = require("./token-inventory-grant.js").grant(state, {
-            playerId: target.id, catalogId: "reroll-token", sourceId: session.id
-          }, now);
-          item.sourceType = "class-acquisition";
+        task.inventoryIds = Array.from({ length: 5 }, (_,index) => {
+          const item = require("./token-inventory-grant.js").classGrant(state,target.id,session,"reroll-token",index,now);
           item.sourceClassInstanceId = target.trainerClassInstanceId;
           return item.id;
         });
@@ -71,15 +85,18 @@ function initialize(next, target, session, result, now, savedStarterSelection) {
       }
       if(result==='Rocket Grunt'){
         const task=session.requiredEffects.find(e=>e.kind==='temporary-steal-tokens');
-        task.inventoryIds=Array.from({length:2},()=>{
-          const item=require('./token-inventory-grant').grant(state,{playerId:target.id,catalogId:'steal-token',sourceId:session.id,sourceType:'class-acquisition'},now);
+        task.inventoryIds=Array.from({length:2},(_,index)=>{
+          const item=require('./token-inventory-grant').classGrant(state,target.id,session,'steal-token',index,now);
           item.classLease={playerId:target.id,instanceId:session.classInstanceId,className:'Rocket Grunt'};
           return item.id;
         });task.status='completed';
       }
       if (result === "Professor") {
+        const releaseDraw=session.deferredAcquisition&&session.phase==='action'?
+          require('./modifier-class-draw')(JSON.stringify([session.id,session.classInstanceId,'starter-research'])):null;
         const receipt = require("./class-acquisition-pokemon.js").starterResearch(state, target.id, {
-          classInstanceId: target.trainerClassInstanceId, sourceEventId: session.id, now, savedSelection: savedStarterSelection
+          classInstanceId: target.trainerClassInstanceId, sourceEventId: session.id, now, savedSelection: savedStarterSelection,
+          ...(releaseDraw?{random:()=>releaseDraw(0x100000000)/0x100000000}:{})
         });
         Object.assign(session.requiredEffects.find(e => e.kind === "starter-research"), { status: "completed", pokemonIds: receipt.pokemonIds });
       }
@@ -92,7 +109,15 @@ function initialize(next, target, session, result, now, savedStarterSelection) {
 }
 function choose(next, target, session, command, now) {
  const state = next.state;
-    if(command.command==='choose-best-friend'){
+    if(command.command==='choose-stance'){
+      const task=session.requiredEffects.find(e=>e.kind==='initial-stance'&&e.status==='pending');
+      const owned=state.classStateByPlayerId?.[target.id];
+      if(!task || !owned || owned.instanceId!==session.classInstanceId || owned.className!=='Snowboarder Skier' ||
+          owned.stance || !['Snowboarder','Skier'].includes(command.stance))throw Error('Choose one starting stance for the new Class.');
+      owned.stance=command.stance;
+      task.status='completed';
+      session.status=session.requiredEffects.some(e=>e.status==='pending')?'awaiting-on-obtain':'completed';
+    } else if(command.command==='choose-best-friend'){
       require('./class-veteran-acquisition').choose(state,target,session,command.speciesId,now);
     } else if(command.command==='choose-rental'){
       require('./class-rental-acquisition').choose(state,target,session,command,now);
@@ -112,7 +137,7 @@ function choose(next, target, session, command, now) {
         task.stage = "box-to-roster";
       } else {
         if (task.stage !== "box-to-roster") throw Error("Complete Legacy-to-Box transfers first.");
-        task.rosterTransfer = require("./class-acquisition-legacy.js").archiveIntoRoster(next, target.id, command.pokemonIds);
+        task.rosterTransfer = require("./class-acquisition-legacy.js").archiveIntoRoster(next, target.id, command.pokemonIds, now);
         task.status = "completed"; task.stage = "completed";
       }
       session.status = session.requiredEffects.some(e => e.status === "pending") ? "awaiting-on-obtain" : "completed";
@@ -135,7 +160,7 @@ function choose(next, target, session, command, now) {
       if (!task || !product || !legal || !require("./class-acquisition-tm.js").options(task.kind).some(option => option.id === product.id)) throw Error("Choose a legal TM of the required type.");
       (target.inventory ||= []).push({ ...structuredClone(product), id: randomUUID(), catalogId: product.id, type: "TM", sourceType: "class-acquisition", sourceClassInstanceId: session.classInstanceId });
       task.status = "completed"; task.productId = product.id;
-      if (task.kind === "sound-normal-electric-tm") {
+      if (task.kind === "sound-normal-electric-tm" && ["normal", "electric"].includes(moveType)) {
         state.classStateByPlayerId[target.id].guitaristSoundMove = { name: product.name,
           classInstanceId: session.classInstanceId, classOnlySoundClassification: true };
       }

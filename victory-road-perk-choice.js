@@ -3,7 +3,7 @@
 function execute(game,userId,c,now=new Date().toISOString()){
   const fail=(reason,status=409)=>({ok:false,status,reason});
   if(!userId)return fail('Sign in to choose a Perk.',401);
-  if(!require('./room-authority').controlledTrainerIds(game,userId).includes(c.playerId))return fail('Only the attacking Trainer may choose this Perk.',403);
+  if(!require('./room-authority').gameplayTrainerIds(game,userId).includes(c.playerId))return fail('Only the attacking Trainer may choose this Perk.',403);
   if(Object.keys(c).some(k=>!['command','playerId','rollId','activityId','perkKey','requestId','expectedVersion','clientId'].includes(k))||![c.playerId,c.rollId,c.activityId,c.perkKey,c.requestId].every(s=>typeof s==='string'&&s.length>0&&s.length<=300))return fail('Invalid Perk choice.',400);
   const identity=JSON.stringify([userId,c.playerId,c.rollId,c.activityId,c.perkKey]);
   const receipt=game.victoryRoad?.rewardReceipts?.find(r=>r.requestId===c.requestId);

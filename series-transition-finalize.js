@@ -19,18 +19,29 @@ function apply(game,nextSeries,now){
   for(const item of p.inventory){const r=item.tokenRuntimeState;if(r?.kind==='cooldown'&&r.status==='active'&&!r.persistsAcrossSeries){r.status='expired';r.completedAt=now;}}
  }
  const next=require('./series-transition-roster.js').apply(s,{nextSeries,choices,now});
+ const archived=new Set(next.seriesRosterTransitions[series].archivedIds);
+ for(const player of next.players){
+   const owned=next.classStateByPlayerId?.[player.id];
+   if(player.trainerClass!=='Youngster'||owned?.className!=='Youngster'||!player.trainerClassInstanceId||
+      owned.instanceId!==player.trainerClassInstanceId||!archived.has(owned.partnerPokemonId))continue;
+   owned.departedPartnerPokemonId=owned.partnerPokemonId;
+   delete owned.partnerPokemonId;
+ }
  (game.seriesDraftArchives||={})[series]={teambuilder:structuredClone(s.teambuilder||{}),archivedAt:now};
  next.teambuilder={};
  for(const entry of next.phaseState?.[key]?.phaseHistory||[])if(!entry.completedAt)entry.completedAt=now;
  next.seriesOrder=next.seriesOrder?.length?[...next.seriesOrder,nextSeries]:[series,nextSeries];
  next.series=nextSeries;next.gym=1;next.currentPhase='start';next.phase='start';next.battleLogView={series:nextSeries,gym:1};
  (next.phaseState||={})[nextSeries+':G1']={series:nextSeries,gym:1,currentPhase:'start',flowState:'preGym',phaseHistory:[{series:nextSeries,gym:1,phase:'start',enteredAt:now,completedAt:null}]};
+ require('./series-starter').stage(next);
  next.seriesRosterTransitions[series].expiredEffects=plan.temporaryEffectIds;
  next.seriesRosterTransitions[series].cleanup=cleanup;
  (next.log||=[]).unshift({id:randomUUID(),action:'phase',category:'series',type:'series-transition',series:nextSeries,gym:1,timestamp:now,item:'Completed '+series+' carryover and began '+nextSeries,undoable:false});
  require('./victory-road-city').bindNextSeries(next,series,nextSeries);
  require('./victory-road-ceasefire').bindNextSeries(next,series,nextSeries);
  game.state=next;
+ require('./victory-road-identity-crisis').activate(game,now);
+ require('./insurance-fraud').activateScheduledEffects(s,next,{},now);
  require('./referee-teleport.js').bindNextSeries(game,series,nextSeries);
  require('./referee-teleport.js').settle(game,{log:[]},now);
 }

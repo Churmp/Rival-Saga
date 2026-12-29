@@ -33,3 +33,5 @@ test('Rebrand adapter rejects wrong owner, changed source, stale timing, locked 
   assert.throws(()=>api.finish(pending,opened.window.id,'roll','resolved',{result:'Fisherman'}),/eligible/);
   assert.deepEqual(pending,before);
 });
+
+test('House Odds rebrand fixture() undo and replay',()=>require('./house-odds-fixture')(fixture()));

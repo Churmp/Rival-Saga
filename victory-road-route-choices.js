@@ -33,9 +33,9 @@ function accept(game,rollId){const roll=game.victoryRoad.rolls.find(r=>r.id===ro
  const result=reveal(game.state,roll.playerId,roll.pokemonBatch.options);
  return {...game,state:result.state,victoryRoad:{...game.victoryRoad,rolls:game.victoryRoad.rolls.map(r=>r.id===rollId?{...r,routeChoicePatches:result.patches}:r)}};
 }
-function claim(s,roll,choices,now){
+function claim(s,roll,choices,now,{onAcquire}={}){
  const swarm=roll.sliceId==='swarm',options=swarm?roll.pokemonBatch?.options:roll.radar?.options;let patches=roll.routeChoicePatches;
- if(roll.routeChoicesUndone&&options){const restored=reveal(s,roll.playerId,options);s=restored.state;patches=restored.patches;}
+ if((roll.routeChoicesUndone||roll.screechGuaranteed)&&options){const restored=reveal(s,roll.playerId,options);s=restored.state;patches=restored.patches;}
  if(!patches||!options||swarm&&!roll.pokemonAcceptedAt)throw Error('Resolve the saved discovery choices first.');
  if(!Array.isArray(choices)||choices.length>(swarm?2:1)||(!swarm&&choices.length!==1)||new Set(choices.map(c=>JSON.stringify([c.routeId,c.residentId]))).size!==choices.length||choices.some(c=>Object.keys(c).some(k=>!['routeId','residentId'].includes(k))||!options.some(p=>p.routeId===c.routeId&&p.residentId===c.residentId)))throw Error('Choose different offered residents only.');
  if(roll.routeChoiceSelection&&!equal(roll.routeChoiceSelection,choices))throw Error('Restore the previously confirmed choices.');
@@ -44,11 +44,12 @@ function claim(s,roll,choices,now){
  for(let i=0;i<choices.length;i++){
   const c=choices[i],route=routeSeries(state).routes.find(r=>r.routeId===c.routeId),patch=remaining.get(c.routeId)||{series:s.series,routeId:c.routeId,before:structuredClone(route),after:structuredClone(route)};
   const acquired=D.acquire(state,{...roll,id:roll.id+':'+i,discovery:{routeId:c.routeId,residentIds:options.filter(o=>o.routeId===c.routeId).map(o=>o.residentId)}},[{residentId:c.residentId}],patch,now);
+  if(onAcquire)onAcquire(acquired.state,acquired.patch,i);
   state=acquired.state;acquisitions.push(acquired.patch);remaining.delete(c.routeId);
  }
  return {state,patches:[...remaining.values(),...acquisitions]};
 }
 function reason(s,patches){let state=s;for(const p of [...patches].reverse()){const blocked=D.reason(state,p);if(blocked)return blocked;state=D.undo(state,p);}return '';}
 function undo(s,patches){let state=s;for(const p of [...patches].reverse())state=D.undo(state,p);return state;}
-function view(s,roll){return {rollId:roll.id,sliceId:roll.sliceId,completed:roll.rewardStatus==='completed',ready:roll.sliceId==='swarm'?Boolean(roll.pokemonAcceptedAt):Boolean(roll.radar),started:Boolean(roll.pokemonBatch||roll.radar),options:roll.sliceId==='swarm'?(roll.pokemonAcceptedAt?roll.pokemonBatch.options:[]):roll.radar?.options||[],routes:routes(s,roll.playerId).filter(r=>swarmPool(s,roll,r.routeId).length).map(r=>({routeId:r.routeId,routeNumber:r.routeNumber})),types:require('pokemon-showdown').Dex.types.all().filter(t=>t.exists).map(t=>t.name)};}
+function view(s,roll){return {rollId:roll.id,sliceId:roll.sliceId,completed:roll.rewardStatus==='completed',guaranteed:roll.screechGuaranteed===true,ready:roll.sliceId==='swarm'?Boolean(roll.pokemonAcceptedAt):Boolean(roll.radar),started:Boolean(roll.pokemonBatch||roll.radar),options:roll.sliceId==='swarm'?(roll.pokemonAcceptedAt?roll.pokemonBatch.options:[]):roll.radar?.options||[],routes:routes(s,roll.playerId).filter(r=>swarmPool(s,roll,r.routeId).length).map(r=>({routeId:r.routeId,routeNumber:r.routeNumber})),types:require('pokemon-showdown').Dex.types.all().filter(t=>t.exists).map(t=>t.name)};}
 module.exports={supported,routes,swarmPool,draw,valid,radar,accept,claim,reason,undo,view};

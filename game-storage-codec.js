@@ -12,9 +12,10 @@ function stringify(record, { encodeString, omitKeys } = {}) {
   if(typeof v==='string'&&v.length>=1024){if(!stringIds.has(v)){stringIds.set(v,strings.length);strings.push(encodeString ? encodeString(v) : v);}return ['$s',stringIds.get(v)];}
   if(!v||typeof v!=='object')return v;
   // Every container is typed, so user values cannot collide with references.
-  const row=Array.isArray(v)?['a',v.map((x,i)=>pack(x,String(i)))]:['o',omitKeys
-   ? Object.entries(v).filter(([k])=>!omitKeys.has(k)).map(([k,x])=>[k,pack(x,k)]).filter(([,x])=>x!==undefined)
-   : Object.entries(v).map(([k,x])=>[k,pack(x,k)])];
+  // Object entries become pairs. Omit missing fields before the pair is
+  // encoded as an array, where JSON would turn undefined into explicit null.
+  const row=Array.isArray(v)?['a',v.map((x,i)=>pack(x,String(i)))]:['o',Object.entries(v)
+   .filter(([k,x])=>x!==undefined&&!omitKeys?.has(k)).map(([k,x])=>[k,pack(x,k)]).filter(([,x])=>x!==undefined)];
   const key=JSON.stringify(row);
   if(!nodeIds.has(key)){nodeIds.set(key,nodes.length);nodes.push(row);}
   return ['$n',nodeIds.get(key)];
@@ -70,5 +71,5 @@ function storageEncoding(record,threshold=8*1024*1024){
  return raw.length>threshold?{text:stringify(record),compact:true}:{text:raw,compact:false};
 }
 if(typeof module==='object'&&module.exports)module.exports={stringify,parse,decode,storageEncoding};
-else globalThis.SagaGameCodec={stringify,parse};
+else globalThis.SagaGameCodec={stringify,parse,decode};
 })();

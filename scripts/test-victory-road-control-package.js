@@ -20,6 +20,6 @@ test('Control Package banks ordinary Tokens once, preserves resources and reclai
  const undo=R.execute(saved,'host',command(saved,'undo-reward'),'later');assert.equal(undo.ok,true,undo.reason);assert.equal(undo.game.state.players[0].inventory.length,0);
  const reclaim=R.execute(undo.game,'alice',command(undo.game,'claim','reclaim'),'later');assert.equal(reclaim.ok,true,reclaim.reason);assert.deepEqual(reclaim.game.state.players[0].inventory.map(i=>i.id),p.inventory.map(i=>i.id));
 });
-test('Control Package host confirmation is allowed but unfinished Control outcomes cannot be pruned',()=>{
- const g=accept(fixture()),E=require('../victory-road-eligibility');assert.equal(R.execute(g,'host',command(g),'now').ok,true);assert.equal(E.forRoll(g,g.victoryRoad.rolls[0])('control-package'),true);assert.throws(()=>E.pool(g,g.victoryRoad.rolls[0]));assert.equal(require('../victory-road-runtime').slicePool('control',1).length,0);
+test('Control Package host confirmation and complete Control eligibility preserve the full pool',()=>{
+ const g=accept(fixture()),E=require('../victory-road-eligibility');assert.equal(R.execute(g,'host',command(g),'now').ok,true);assert.equal(E.forRoll(g,g.victoryRoad.rolls[0])('control-package'),true);assert.deepEqual(E.pool(g,g.victoryRoad.rolls[0]).map(r=>r.id),require('../victory-road-runtime').slicePool('control',2).map(r=>r.id));assert.equal(require('../victory-road-runtime').slicePool('control',1).length,0);
 });

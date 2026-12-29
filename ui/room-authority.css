@@ -1,14 +1,9 @@
 .room-authority-panel { margin-top: 18px; padding: 22px; border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 10%, var(--surface)), var(--surface)); box-shadow: var(--shadow-soft); }
-.room-authority-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.room-authority-heading h3 { margin: 4px 0; font-size: 23px; }
 .room-authority-panel > p, .room-authority-owner details p { color: var(--muted); font-size: 13px; }
-.room-authority-seat { display: flex; align-items: center; gap: 12px; padding: 15px 0; border-bottom: 1px solid var(--line); }
-.room-authority-number { color: var(--brand); font-size: 24px; font-weight: 800; min-width: 24px; }
-.room-authority-seat > div { flex: 1; min-width: 120px; }
-.room-authority-seat small { display: block; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
-.room-authority-seat select { width: auto; max-width: 260px; min-width: 140px; }
 .room-authority-owner { margin-top: 20px; padding-top: 4px; }
 .room-authority-owner summary { cursor: pointer; color: var(--brand); }
 .room-authority-owner form { display: flex; align-items: end; gap: 12px; }
 .room-authority-status { min-height: 20px; }
-@media (max-width: 650px) { .room-authority-seat { flex-wrap: wrap; } .room-authority-seat > div { flex-basis: calc(100% - 40px); } .room-authority-seat select { flex: 1; max-width: none; } .room-authority-owner form { align-items: stretch; flex-direction: column; } }
+@media (max-width: 650px) {
+  .room-authority-owner form { align-items: stretch; flex-direction: column; }
+}

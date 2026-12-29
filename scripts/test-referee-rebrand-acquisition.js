@@ -15,8 +15,29 @@ function fixture() {
 }
 const command = (game, verb, extra = {}) => ({ command: verb, playerId: "a", sessionId: "rebrand:rebrand", requestId: `${verb}:${game.version}`, expectedVersion: game.version, ...extra });
 
+test('Professor Starter Research offers Flock Bonus to the recipient of Rowlet; both choices can be undone',()=>{
+ const f=fixture();require('./double-major-test-fixture')(f.game.state,'b','Birdkeeper');
+ let game=rebrand.open(f.game,f.event).game;
+ game=rebrand.execute(game,'actor',command(game,'roll')).game;
+ game.state.classAcquisitions[0].rolls.at(-1).result='Professor';
+ game.rebrandOrigins['rebrand:rebrand'].starterResearchSelection=['Rowlet','Charmander','Squirtle'];
+ const lock=rebrand.execute(game,'actor',command(game,'lock'),'now');assert.ok(lock.ok,lock.error);
+ game=lock.game;
+ const parent=game.undoFoundation.decisions.at(-1).id;
+ const [offer]=require('../acquisition-reward-choices').offers(game,'b',true);assert.equal(offer?.name,'Rowlet');
+ const choice=require('../roster-commands').execute(game,'target',{command:offer.command,sourceId:offer.sourceId,pokemonId:offer.pokemonId,playerId:'b',choice:'take',requestId:'flock',expectedVersion:game.version},'now');
+ assert.ok(choice.ok,choice.error);
+ const undo=require('../undo-commands');
+ game=JSON.parse(JSON.stringify(choice.game));
+ for(const id of [game.undoFoundation.decisions.at(-1).id,parent]){
+   const result=undo.execute(game,'actor',{command:'undo',requestId:'undo-'+id,decisionId:id,expectedVersion:game.version},'later');
+   assert.ok(result.ok,result.error);game=result.game;
+ }
+ assert.equal(game.state.pokemonRecords?.length||0,0);
+});
+
 for(const name of require('../class-acquisition-obligations').noRewardClasses)test(`Production acquisition explicitly completes without rewards: ${name}`,()=>{
- const f=fixture();f.game.state.players[0].trainerClass='Firebreather';f.game.state.players[1].trainerClass='Electrician';
+ const f=fixture();f.game.state.players[0].trainerClass='Firebreather';f.game.state.players[1].trainerClass='Engineer';
  let game=rebrand.open(f.game,f.event).game;game=rebrand.execute(game,'actor',command(game,'roll')).game;
  game.state.classAcquisitions[0].rolls.at(-1).result=name;const before=structuredClone(game),input=command(game,'lock');
  const result=rebrand.execute(game,'actor',input,'now');assert.equal(result.ok,true,result.error);
@@ -29,13 +50,31 @@ for(const name of require('../class-acquisition-obligations').noRewardClasses)te
  assert.deepEqual(rebrand.reverse(saved,saved.rebrandUndo.at(-1).id).state,before.state);
 });
 
-for(const name of ['Firebreather','Electrician','Ninja','Birdkeeper','Parasol Lady','Gambler','Professor','Rocket Grunt'])test(`Production Rebrand enables ${name} automatic acquisition`,()=>{
+for(const name of ['Firebreather','Engineer','Ninja','Birdkeeper','Parasol Lady','Gambler','Professor','Rocket Grunt'])test(`Production Rebrand enables ${name} automatic acquisition`,()=>{
  const f=fixture();let game=rebrand.open(f.game,f.event).game;game=rebrand.execute(game,'actor',command(game,'roll')).game;
  game.state.classAcquisitions[0].rolls.at(-1).result=name;
+ if(name==='Professor'){
+  const tax=require('../perk-tax-collector');
+  game.state.players[0].perks=['Tax Collector'];tax.open(game.state);
+  tax.current(game.state).marks.push({id:'starter-mark',playerId:'a',targetId:'b',status:'active'});
+ }
+ if(name==='Parasol Lady'){
+  game.state.players[1].inventory.push({id:'existing-rain',type:'TM',name:'Rain Dance'});
+  Object.assign(game.state.players[1],{perks:['Insurance Fraud'],balance:5000});
+  game.state.lingeringStatuses.push({id:'orb',sourceEffectId:'original',actorPlayerId:'a',isCurse:true,type:'curse-toxic-orb',status:'active',series:game.state.series,gym:game.state.gym,durationGyms:2,targetPokemonName:'Castform',applicationScope:'globalSpecies',affectedRosterInstanceIds:['earlier']});
+ }
  const before=structuredClone(game),input=command(game,'lock'),result=rebrand.execute(game,'actor',input,'now');
  assert.equal(result.ok,true,result.error);assert.equal(result.outcome.status,'completed');
  assert.equal(result.game.state.classChangeRecords.at(-1).acquisition,'completed');
  const saved=JSON.parse(JSON.stringify(result.game));assert.equal(rebrand.execute(saved,'actor',input).duplicate,true);
+ if(name==='Professor'){
+  assert.equal(saved.state.pokemonRecords.length,3);
+  assert.ok(saved.state.pokemonRecords.every(p=>p.trainerId==='b'&&p.effectBuffs.length===1&&p.effectBuffs[0].amount===1));
+  assert.deepEqual(saved.state.taxCollectorGyms,before.state.taxCollectorGyms);
+  assert.deepEqual(saved.state.players.map(p=>p.balance),before.state.players.map(p=>p.balance));
+  assert.equal((saved.state.moneyLedger||[]).some(e=>e.sourceType==='tax-collector'),false);
+ }
+ if(name==='Parasol Lady'){assert.equal(saved.state.players[1].balance,10000);assert.equal(saved.state.moneyLedger.find(r=>r.sourceType==='insurance-fraud').sourceEffectId,'original');}
  assert.ok(saved.state.players[1].inventory.length||saved.state.pokemonRecords?.length);
  assert.deepEqual(rebrand.reverse(saved,saved.rebrandUndo.at(-1).id).state,before.state);
 });
@@ -218,9 +257,12 @@ for(const rebuildFirst of [false,true])test(`Production Veteran acquisition, own
  f.game.state.pokemonRecords=[{id:'starter',name:'Bulbasaur',trainerId:'b',rosterType:'Active',status:'Active'}];
  let game=rebrand.open(f.game,f.event).game;game=rebrand.execute(game,'actor',command(game,'roll')).game;
  game.state.classAcquisitions[0].rolls.at(-1).result='Veteran';game=rebrand.execute(game,'actor',command(game,'lock'),'now').game;
- const before=structuredClone(game),view=require('../class-owner-choice-view');
+ const view=require('../class-owner-choice-view');
  assert.equal(view.view(game,'actor').choices.length,0);
  const options=view.view(game,'target').choices[0].options;assert.ok(options.length);
+ game.state.players[1].perks=['Insurance Fraud'];
+ game.state.lingeringStatuses.push({id:'veteran-orb',sourceEffectId:'opponent-orb',actorPlayerId:'a',isCurse:true,type:'curse-toxic-orb',status:'active',series:game.state.series,gym:game.state.gym,durationGyms:2,targetPokemonName:options[0].name,applicationScope:'globalSpecies',affectedRosterInstanceIds:['earlier']});
+ const before=structuredClone(game);
  assert.ok(options.every(p=>require('../team-form-rules').atOrBelow(p.tier,'Great')));
  const invalid=command(game,'choose-best-friend',{playerId:'b',speciesId:'mewtwo'});
  assert.equal(rebrand.execute(game,'target',invalid,'now').ok,false);assert.deepEqual(game,before);
@@ -234,6 +276,8 @@ for(const rebuildFirst of [false,true])test(`Production Veteran acquisition, own
  assert.equal(game.state.classAcquisitions[0].status,'completed');assert.equal(game.state.pokemonRecords.length,2);
  assert.equal(game.state.players[1].starterPokemonId,'starter');
  assert.equal(game.state.classStateByPlayerId.b.bestFriendPokemonId,game.state.pokemonRecords[1].id);
+ assert.ok(!game.state.pokemonRecords[1].appliedRosterCurseIds?.includes('veteran-orb'));
+ assert.ok(!game.state.moneyLedger?.some(row=>row.sourceType==='insurance-fraud'));
  const replaced=structuredClone(game);require('../class-change').replace(replaced.state,'b','Sage',{sourceEventId:'replacement',phase:'shop',now:'later'});
  assert.deepEqual(replaced.state.pokemonRecords,game.state.pokemonRecords,'Best Friend remains owned after Class loss');
  for(let n=0;n<2;n++)game=rebrand.reverse(game,game.rebrandUndo.filter(d=>d.status==='available').at(-1).id);
@@ -260,6 +304,22 @@ test('Veteran rebuild read model preserves ordering metadata, excludes sets and 
  const result=rebrand.execute(game,'target',command(game,'battle-box',{playerId:'b',skip:true}),'now');assert.equal(result.ok,true,result.error);assert.equal(result.outcome.status,'completed');
 });
 
+test('Family Archive offers Flock Bonus on Battle Box retrieval and keeps the choice private to the recipient',()=>{
+ const f=fixture();f.game.state.pokemonRecords=[{id:'bird',name:'Pidgey',trainerId:'b',rosterType:'Legacy',status:'Active',legacyPool:'battle-box'}];
+ require('./double-major-test-fixture')(f.game.state,'b','Birdkeeper');
+ let g=rebrand.open(f.game,f.event).game;g=rebrand.execute(g,'actor',command(g,'roll')).game;
+ g.state.classAcquisitions[0].rolls.at(-1).result='Winstrate Family';g=rebrand.execute(g,'actor',command(g,'lock')).game;
+ g=rebrand.execute(g,'target',command(g,'archive-box',{playerId:'b',pokemonIds:[],outgoingIds:[]})).game;
+ const offers=g=>require('../acquisition-reward-choices').offers(g,'b',true);assert.equal(offers(g).length,0);
+ g=rebrand.execute(g,'target',command(g,'archive-roster',{playerId:'b',pokemonIds:['bird']})).game;
+ const parent=g.undoFoundation.decisions.at(-1).id,[offer]=offers(g);assert.equal(offer?.pokemonId,'bird');
+ const result=require('../roster-commands').execute(g,'target',{command:offer.command,sourceId:offer.sourceId,pokemonId:offer.pokemonId,playerId:'b',choice:'take',requestId:'take',expectedVersion:g.version},'now');
+ assert.ok(result.ok,result.error);g=JSON.parse(JSON.stringify(result.game));
+ for(const id of [g.undoFoundation.decisions.at(-1).id,parent]){
+   const r=require('../undo-commands').execute(g,'actor',{command:'undo',decisionId:id,requestId:'undo-'+id,expectedVersion:g.version},'later');assert.ok(r.ok,r.error);g=r.game;
+ }
+ assert.deepEqual(g.state.pokemonRecords,f.game.state.pokemonRecords);
+});
 for(const [boxCount,inactiveCount] of [[8,4],[7,2],[0,1],[0,0]])test(`Family Archive ${boxCount} boxed / ${inactiveCount} inactive: ordered swaps, shortfalls, reload and undo`,()=>{
  const f=fixture();f.game.state.pokemonRecords=[...Array.from({length:boxCount},(_,i)=>({id:'box-'+i,name:'Abra',trainerId:'b',rosterType:'Legacy',status:'Active',legacyPool:'battle-box',customMoves:['Recover']})),...Array.from({length:inactiveCount},(_,i)=>({id:'in-'+i,name:'Mew',trainerId:'b',rosterType:'Legacy',status:'Active',legacyPool:'inactive',level:7}))];
  let game=rebrand.open(f.game,f.event).game;game=rebrand.execute(game,'actor',command(game,'roll')).game;game.state.classAcquisitions[0].rolls.at(-1).result='Winstrate Family';game=rebrand.execute(game,'actor',command(game,'lock')).game;
@@ -454,6 +514,45 @@ for (const name of ['Mystic','Blackbelt','Ruin Maniac','Guitarist']) test(`Produ
  assert.deepEqual(undone.state,pending.state);
 });
 
+for(const stance of ['Snowboarder','Skier'])test('Owner chooses '+stance+' without a swap, response or reward and host undo reopens the choice',()=>{
+ const f=fixture();
+ let game=rebrand.open(f.game,f.event).game;
+ game=rebrand.execute(game,'actor',command(game,'roll')).game;
+ game.state.classAcquisitions[0].rolls.at(-1).result='Snowboarder Skier';
+ const locked=rebrand.execute(game,'actor',command(game,'lock'),'now');
+ assert.ok(locked.ok,locked.error);
+ game=locked.game;
+ assert.equal(game.state.classAcquisitions[0].status,'awaiting-on-obtain');
+ const input=command(game,'choose-stance',{playerId:'b',stance});
+ assert.equal(rebrand.execute(game,'actor',input,'now').ok,false);
+ assert.equal(rebrand.execute(game,'target',{...input,stance:'other'},'now').ok,false);
+ const chosen=rebrand.execute(game,'target',input,'now');
+ assert.ok(chosen.ok,chosen.error);
+ const saved=JSON.parse(JSON.stringify(chosen.game));
+ assert.deepEqual(saved.state.classStateByPlayerId.b,{...game.state.classStateByPlayerId.b,stance});
+ assert.deepEqual(saved.state.players,game.state.players);
+ assert.deepEqual(saved.state.interactionEvents.map(e=>e.id),game.state.interactionEvents.map(e=>e.id));
+ assert.ok(!saved.state.interactionEvents.some(e=>e.status==='open'));
+ assert.equal(saved.state.classAcquisitions[0].status,'completed');
+ assert.equal(rebrand.execute(saved,'target',input,'later').duplicate,true);
+ assert.equal(rebrand.execute(saved,'target',command(saved,'choose-stance',{playerId:'b',stance})).ok,false);
+ assert.deepEqual(rebrand.reverse(saved,saved.rebrandUndo.at(-1).id).state,game.state);
+ const forged=structuredClone(saved.state);
+ forged.classStateByPlayerId.b.stance=stance==='Skier'?'Snowboarder':'Skier';
+ assert.match(require('../rebrand-save-guard').snapshotConflict(saved,forged),/Stance/);
+ const later=structuredClone(saved.state);
+ later.players=later.players.filter(p=>p.id==='b');
+ later.gym++;
+ later.currentPhase='start';
+ later.phaseState['Kanto:G4']={currentPhase:'start'};
+ const next=require('../class-lifecycle').beginGym(later,'next');
+ assert.equal(next.classStateByPlayerId.b.stance,stance);
+ next.classStateByPlayerId.b.frostCounters={a:2};
+ require('../class-change').replace(next,'b','Mechanic',{sourceEventId:'replace',phase:'shop',now:'later'});
+ assert.equal(next.classStateByPlayerId.b.stance,undefined);
+ assert.equal(next.classStateByPlayerId.b.frostCounters,undefined);
+});
+
 test('Youngster initial Partner ignores fielding limits, preserves exact provenance and reverses through Rebrand',()=>{
  const f=fixture();f.game.state.gym=1;f.game.state.phaseState={'Kanto:G1':{currentPhase:'shop',flowState:'shopping'}};
  f.game.state.players[1].badgePoints=0;f.game.state.players[1].trainerClass='Ranger';
@@ -463,11 +562,14 @@ test('Youngster initial Partner ignores fielding limits, preserves exact provena
  const chosen=require('../class-partner-acquisition').options().find(p=>p.tier==='Master Elite');assert.ok(chosen);
  game.state.pokemonRecords=[{id:'existing',name:chosen.name,trainerId:'b',rosterType:'Active',status:'Active'}];
  game.state.lingeringStatuses.push({id:'ban',type:'ban',speciesName:chosen.name,status:'active'},{id:'restrict',type:'restrict',speciesName:chosen.name,status:'active'});
+ Object.assign(game.state.players[1],{balance:500,perks:['Insurance Fraud']});
+ game.state.lingeringStatuses.push({id:'orb',sourceEffectId:'original',actorPlayerId:'a',isCurse:true,type:'curse-toxic-orb',status:'active',series:game.state.series,gym:game.state.gym,durationGyms:2,targetPokemonName:chosen.name,applicationScope:'globalSpecies',affectedRosterInstanceIds:['existing']});
  const before=structuredClone(game),input=command(game,'choose-partner',{playerId:'b',speciesId:chosen.id});
  assert.equal(rebrand.execute(game,'actor',input,'now').ok,false);
  assert.equal(rebrand.execute(game,'target',{...input,speciesId:'not-a-species'},'now').ok,false);
  const result=rebrand.execute(game,'target',input,'now');assert.equal(result.ok,true,result.error);
  const saved=JSON.parse(JSON.stringify(result.game)),id=saved.state.classStateByPlayerId.b.partnerPokemonId;
+ assert.equal(saved.state.players[1].balance,3500);assert.equal(saved.state.moneyLedger[0].sourceEffectId,'original');
  assert.notEqual(id,'existing');assert.equal(saved.state.pokemonRecords.length,2);
  assert.equal(saved.state.pokemonRecords.find(p=>p.id===id).name,chosen.name);
  assert.equal(saved.state.players[1].badgePoints,0);assert.deepEqual(saved.state.lingeringStatuses,before.state.lingeringStatuses);
@@ -515,4 +617,26 @@ test('Rich Kid acquisition fills a separate tiered stable and source undo restor
  const replaced=structuredClone(game.state);require('../class-change').replace(replaced,'b','Sage',{sourceEventId:'loss',phase:'shop',now:'later'});assert.equal(replaced.classStateByPlayerId.b.rentalStable,undefined);assert.deepEqual(replaced.pokemonRecords,game.state.pokemonRecords);
  for(let n=0;n<tiers.length;n++)game=rebrand.reverse(game,game.rebrandUndo.filter(d=>d.status==='available').at(-1).id);
  assert.deepEqual(game.state,before.state);
+});
+
+for(const source of ['token','victory-road'])test('Insurance Fraud pays on the forced Class lock for '+source,()=>{
+ const {game,event}=fixture();
+ for(const p of game.state.players)p.perks=['Insurance Fraud'];
+ let opened;
+ if(source==='victory-road'){
+   Object.assign(event,{sourceType:'victory-road-hostile',payload:{rewardRollId:'wheel'}});
+   game.victoryRoad={rolls:[{id:'wheel',sliceId:'rebrand',rewardStatus:'completed'}]};
+   rebrand.openVictoryRoad(game,event,[{playerId:'b'}],'now');opened=game;
+ }else opened=rebrand.open(game,event).game;
+ const sessionId=opened.state.classAcquisitions[0].id;
+ const rolled=rebrand.execute(opened,'actor',command(opened,'roll',{sessionId})).game;
+ assert.ok(!(rolled.state.moneyLedger||[]).some(r=>r.sourceType==='insurance-fraud'));
+ rolled.state.classAcquisitions[0].rolls.at(-1).result='Fisherman';
+ const input=command(rolled,'lock',{sessionId}),locked=rebrand.execute(rolled,'actor',input,'now');
+ assert.ok(locked.ok,locked.error);const saved=JSON.parse(JSON.stringify(locked.game));
+ assert.deepEqual(saved.state.players.map(p=>p.balance),[5000,8000]);
+ assert.deepEqual(saved.state.moneyLedger.filter(r=>r.sourceType==='insurance-fraud').map(r=>[r.playerId,r.amount,r.sourceEffectId]),[['b',3000,event.id]]);
+ assert.equal(rebrand.execute(saved,'actor',input).duplicate,true);
+ const restored=rebrand.reverse(saved,saved.rebrandUndo.at(-1).id);
+ assert.deepEqual(restored.state,rolled.state);
 });

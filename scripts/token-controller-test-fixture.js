@@ -180,11 +180,10 @@ async function waitForServer(baseUrl, timeoutMs = 5000) {
   throw new Error("Timed out waiting for the temporary Rival Saga server.");
 }
 
-async function startTemporaryServer(label = "controller") {
+async function startTemporaryServer(label = "controller", { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `rival-saga-${label}-`)), preload } = {}) {
   const port = await availablePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `rival-saga-${label}-`));
-  const processHandle = spawn(process.execPath, [path.join(__dirname, "..", "server.js")], {
+  const processHandle = spawn(process.execPath, [...(preload ? ["--require", preload] : []), path.join(__dirname, "..", "server.js")], {
     cwd: path.join(__dirname, ".."),
     env: { ...process.env, PORT: String(port), RIVAL_SAGA_DATA_DIR: dataDir },
     stdio: ["ignore", "pipe", "pipe"]

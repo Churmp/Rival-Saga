@@ -35,6 +35,35 @@ function resolve(game) {
   assert.deepEqual(reversed.state.lingeringStatuses, before.state.lingeringStatuses);
   return saved;
 }
+for(const id of ['restrict-token','toxic-curse'])test('Old Reliable excludes one copy from '+id+' and restores its charge on undo',()=>{
+  const game=fixture(id),s=game.state;
+  s.players[1].perks=['Old Reliable'];
+  s.battleTeams=Object.fromEntries([1,2,3].map(n=>['Kanto:G'+n,{b:{locked:true,lockedSlots:[{pokemonRecordId:'abra'}]}}]));
+  s.gym=3;
+  require('../perk-party-history').award(s,null,'payment','2026-10-27T12:00:00Z');
+  s.gym=4;
+  s.interactionEvents[0].gym=4;
+  game.activity[0].gym=4;
+  s.phaseState={'Kanto:G4':{currentPhase:'action'}};
+  const result=resolve(game).state;
+  assert.equal(result.lingeringStatuses.find(r=>r.type==='old-reliable').status,'consumed');
+  const applied=result.lingeringStatuses.find(r=>r.type!=='old-reliable');
+  assert.ok(applied.excludedRosterInstanceIds.includes('abra'));
+  assert.ok(!applied.excludedRosterInstanceIds.includes('other-abra'));
+  if(id==='toxic-curse'){
+    assert.deepEqual(applied.appliedRoster,[{id:'other-abra',playerId:'c'}]);
+    assert.equal(applied.actorPlayerId,'a');
+    const win={series:'Kanto',gym:4,player1Id:'b',player2Id:'c',createdAt:new Date(Date.parse(applied.createdAt)+1000).toISOString()};
+    result.battleTeams['Kanto:G4']={};
+    for(const player of result.players.slice(1)){
+      player.perks=['Cursed Blessing'];
+      const pokemonRecordId=result.pokemonRecords.find(p=>p.trainerId===player.id).id;
+      result.battleTeams['Kanto:G4'][player.id]={locked:true,lockedSlots:[{pokemonRecordId}]};
+      const awards=require('../perk-runtime').gymResultPerks(result,player.id,[{...win,winnerId:player.id}]).awards;
+      assert.equal(awards.length,player.id==='b'?0:1);
+    }
+  }
+});
 test("species-only Extra Ban needs no roster anchor and does not consume another copy's Substitute", () => {
   const game = fixture("extra-ban-token");
   Object.assign(game.state.interactionEvents[0].payload, { targetPokemonId: "", selectedRosterInstanceId: "", selectedRosterInstanceIds: [] });

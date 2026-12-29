@@ -18,14 +18,17 @@ function apply(state, routes, player, command, now) {
   const resolved = engine.applyRouteRepel(routes, { routeNumber: command.routeNumber, battleTierId: tier, count: 5, seed: randomUUID(), source,context:{playerId:player.id,gym:Number(state.gym),phase:'action'} });
   if (replay) resolved.suppression.residentIds = [...replay];
   state.v2.routeEncounterBySeriesId[state.series] = resolved.state;
-  player.inventory = player.inventory.filter(row => row.id !== token.id);
+  const decisionId = randomUUID();
+  if (!require('./modifier-token-holiday').retainDirect(state,player.id,token.id,'repel-token',decisionId)) {
+    player.inventory = player.inventory.filter(row => row.id !== token.id);
+  }
   const operationId = `v2-repel-${randomUUID()}`, suppression = resolved.suppression;
   state.v2.routeEffectOperationsBySeriesId ||= {};
   (state.v2.routeEffectOperationsBySeriesId[state.series] ||= []).push({ operationId, type: "repel-token", status: "resolved", playerId: player.id, seriesId: state.series,
     routeNumber: route.routeNumber, tokenInventoryId: token.id, consumedToken: structuredClone(token), suppressionId: suppression.suppressionId, battleTierId: tier,
     residentIds: [...suppression.residentIds], count: 5, source, createdAt: now, createdRevision: suppression.createdRevision,
     causalChain: { operationId, tokenInventoryId: token.id, suppressionId: suppression.suppressionId } });
-  (state.log ||= []).unshift({ id: randomUUID(), action: "pokemon", category: "pokemon", type: "route-repel", playerId: player.id, player: player.name,
+  (state.log ||= []).unshift({ id: decisionId, action: "pokemon", category: "pokemon", type: "route-repel", playerId: player.id, player: player.name,
     item: `Applied Repel to Route ${route.routeNumber}`, series: state.series, gym: state.gym, phase: "action", timestamp: now, undoable: true, undone: false,
     undoData: { actionType: "undoRouteRepel", playerId: player.id, routeId: route.routeId, operationId } });
   return { routeNumber: route.routeNumber, suppressionId: suppression.suppressionId };

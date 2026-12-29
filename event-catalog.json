@@ -82,7 +82,7 @@
       "id": "ban-list",
       "name": "Ban List",
       "description": "Players complete the normal Ban Point ballot. The result permanently updates the Universal Ban List.\n\nBan List is Rival Saga's primary long-term competitive power-control Event. It is unavailable during Gyms 1–2.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "meta",
       "growth": [
         2.752291,
@@ -100,8 +100,8 @@
     {
       "id": "clear-smog",
       "name": "Clear Smog",
-      "description": "Every player receives 1 Clear Smog and secretly targets 1 Pokémon owned by another player. Targets are revealed simultaneously.\n\nA targeted Pokémon loses all eligible permanent development removed by Clear Smog, including applicable Levels/development, Battle Certification or Badge reductions, custom or injected Moves, custom or injected Abilities, and other eligible permanent Pokémon buffs.\n\nDuplicate targets overlap; additional Clear Smogs on the same Pokémon do not create additional removals after the first resolution.",
-      "responsePolicy": "resolver-defined",
+      "description": "Each Trainer may secretly choose one Pokémon owned by another Trainer or skip their Clear Smog. Targets are revealed simultaneously.\n\nA targeted Pokémon loses all eligible permanent development removed by Clear Smog, including applicable Levels/development, Battle Certification or Badge reductions, custom or injected Moves, custom or injected Abilities, and other eligible permanent Pokémon buffs.\n\nDuplicate targets overlap; additional Clear Smogs on the same Pokémon do not create additional removals after the first resolution.",
+      "responsePolicy": "none",
       "family": "meta",
       "growth": [
         0.145663,
@@ -119,8 +119,8 @@
     {
       "id": "pandaemonium",
       "name": "Pandaemonium",
-      "description": "A league-wide mass Ban ballot using the normal Ban Point system is followed by direct Unbans. Pandaemonium functions as a chaotic alternative form of meta correction rather than a normal Ban List.\n\nIt is unavailable during Gyms 1–2.",
-      "responsePolicy": "resolver-defined",
+      "description": "Ban up to 11 eligible species that received votes in the league-wide Ban Point ballot. Then each Trainer directly Unbans 2 distinct currently Banned species, or all available species if fewer than 2 remain.\n\nAvailable from Gym 3.",
+      "responsePolicy": "none",
       "family": "meta",
       "growth": [
         0.145916,
@@ -157,8 +157,8 @@
     {
       "id": "great-reset",
       "name": "Great Reset",
-      "description": "Randomly select 1 of the following reset groups and apply that reset league-wide according to the Event procedure:\n\n- Level Reset\n- Certification / Badge Reduction Reset\n- Pokémon Buff Reset\n\nThe reset category is random; no player chooses which category occurs.",
-      "responsePolicy": "resolver-defined",
+      "description": "Randomly select 1 of the following reset groups and apply that reset league-wide according to the Event procedure:\n\n- Level Reset\n- Certification / Badge Reduction Reset\n- Pokémon Buff Reset (also removes active Curses)\n\nThe reset category is random; no player chooses which category occurs.",
+      "responsePolicy": "none",
       "family": "meta",
       "growth": [
         0.14095,
@@ -177,7 +177,7 @@
       "id": "rival-contest",
       "name": "Rival Contest",
       "description": "Rival Contest is a five-round secret Pokémon contest.\n\nEach round:\n\n1. Reveal one Contest category.\n2. Every player privately submits 1 eligible Pokémon.\n3. Reveal all five submitted Pokémon simultaneously.\n4. Every player privately votes for one Pokémon they do not own.\n5. Keep all votes hidden until the entire Contest ends.\n\nAll 25 votes across the five rounds count toward final standings. Ties use dense ranking: for example, 1 / 1 / 2. Every tied player receives the full reward for that placement.\n\n### Rival Contest Rewards\n\n\n\n\nPlacement\n\n\nReward\n\n\n\n\n1st\n\n\n$10,000 + 1 Move / Ability Injection + 1 random Pokémon 2 tiers above the current Battle Tier\n\n\n\n\n2nd\n\n\n$7,500 + 1 Move / Ability Injection\n\n\n\n\n3rd\n\n\n$5,000 + STAB Injection\n\n\n\n\n4th\n\n\n$3,000\n\n\n\n\n5th\n\n\n$3,000\n\n\n\n\nContest categories may mix competitive statistics, long-term history, flavor, and comedy. Examples include The Real MVP, Most Wins, Most Deaths, and lowest-tier Pokémon still seeing meaningful use.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "opportunity",
       "growth": [
         0.232957,
@@ -196,7 +196,7 @@
       "id": "city-development",
       "name": "City Development",
       "description": "The table votes or chooses which temporary Action Phase facility, facility upgrade, or city privilege becomes available.\n\nThe Event is the league-wide decision procedure. The resulting facility or privilege is then treated as a Gym Modifier for its written duration.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "opportunity",
       "growth": [
         0.168914,
@@ -215,7 +215,7 @@
       "id": "victory-road-choice",
       "name": "Victory Road Choice",
       "description": "Victory Road Choice modifies each player's normal base Victory Road reward for that Gym while still producing only 1 final reward.\n\nDuring the post-Battle Victory Road window, after Gym Placement is known:\n\n1. Each player chooses 1 Victory Road Gate that is normally eligible for their current Gym Placement instead of making the normal first Gate spin.\n2. Resolve that Gate's single normal placement-specific sub-spin.\n3. The resulting slice is that player's Victory Road reward.\n\nPlayers do not generate several complete Victory Road outcomes and choose between them. Victory Road Choice moves the choice to the Gate while preserving the normal one-result reward structure.\n\nAny additional Victory Road rolls granted by another effect are separate from the modified base reward and resolve normally unless that effect explicitly says otherwise.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "opportunity",
       "growth": [
         0.14466,
@@ -234,7 +234,7 @@
       "id": "draft-night",
       "name": "Draft Night",
       "description": "Resolve an immediate shared Pokémon draft. Draft Night does not require players to have cash available and therefore normally resolves immediately when triggered.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "acquisition",
       "growth": [
         0.265904,
@@ -253,7 +253,7 @@
       "id": "pokemon-auction",
       "name": "Pokémon Auction",
       "description": "Special Pokémon are offered in a league-wide auction. Auction lots may include Pokémon with upgrades, buffs, or unusual customization according to the Event's generated lot rules.\n\nThe Auction resolves after Battle Payout so current cash is available. Pokémon Auction is unavailable during Gym 9.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "acquisition",
       "growth": [
         0.252157,
@@ -272,7 +272,7 @@
       "id": "promotion",
       "name": "Promotion",
       "description": "Players receive unusual agency to choose their new eligible Trainer Classes instead of randomly rerolling them. The chosen Class permanently replaces the previous Class according to normal Class eligibility rules.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "identity",
       "growth": [
         0.156992,
@@ -291,7 +291,7 @@
       "id": "perk-shuffle",
       "name": "Perk Shuffle",
       "description": "Every player rerolls all active non-consumable Perks into random eligible Perks of the same tier, preserving their current tier counts.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "identity",
       "growth": [
         0.127387,
@@ -310,7 +310,7 @@
       "id": "class-shuffle",
       "name": "Class Shuffle",
       "description": "Every player randomly rolls a new eligible Trainer Class. Resolve all participating Class changes as one simultaneous shuffle under Chapter 9.\n\nThe participating players' old Classes are temporarily released from the occupied pool, so one player may roll a Class that another player just had. However, each player must receive a Class different from their own pre-shuffle Class, and the final set of Classes must contain no duplicates.\n\nEach finalized Class permanently replaces that player's previous Class and begins a fresh normal Class lifetime.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "identity",
       "growth": [
         0.055324,
@@ -329,7 +329,7 @@
       "id": "final-cut",
       "name": "Final Cut",
       "description": "Random Pokémon from player Parties are placed at risk; players do not choose which Pokémon enter the endangered pool.\n\nPlayers then draft which endangered Pokémon are saved or acquired. Pokémon left unresolved at the end face the Event's removal or release consequence.\n\nFinal pool-size and draft-order implementation values may be stored with the Event resolver rather than inferred from this summary.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "roster",
       "growth": [
         0.242787,
@@ -348,7 +348,7 @@
       "id": "roster-roulette",
       "name": "Roster Roulette",
       "description": "Take the 30 Pokémon brought to the relevant Battle Phase — 6 per player — and randomly shuffle them into 5 new groups of 6. Redistribute those groups using the neutral Event distribution procedure.\n\nThe Event version does not use the Victory Road roller-first advantage.",
-      "responsePolicy": "resolver-defined",
+      "responsePolicy": "none",
       "family": "roster",
       "growth": [
         0.067914,

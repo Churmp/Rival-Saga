@@ -3,6 +3,25 @@ const test=require('node:test'),assert=require('node:assert/strict'),api=require
 function fixture(){const gym='Kanto:G1';return {id:'f',members:[{userId:'host',role:'owner'},{userId:'alice',role:'player'},{userId:'bob',role:'player'}],serverLockedTeams:{[gym]:['b']},state:{series:'Kanto',gym:1,players:[{id:'a',siteUserId:'alice'},{id:'b',siteUserId:'bob'}],phaseState:{[gym]:{currentPhase:'battle',battlePhase:{substep:'teamPreview'}}},battleTeams:{[gym]:{b:{locked:true,revisionNumber:2,lockedSlots:[{pokemonRecordId:'p0',selectedBattleSpecies:'Abra',setSnapshot:{level:50,ability:'Synchronize',item:'Leftovers',nature:'Timid',teraType:'Psychic',moves:['Protect'],evs:{hp:4,spe:252},ivs:{atk:0},internalSecret:'never deliver'}},{pokemonRecordId:'other-copy',selectedBattleSpecies:'Abra',setSnapshot:{ability:'NOT SELECTED'}}]}}}}};}
 function marker(){return {type:'private-foresight-marker',status:'active',sourceEffectId:'effect',sourcePlayerId:'a',authorizedPlayerId:'a',series:'Kanto',gym:1,selectedRosterInstanceIds:['p0','p1','p2','p3','p4']};}
 function authorize(game){const m=marker();game.privateGameplayRecords.push({...m,kind:'foresight-marker'});game.state.interactionEvents=[{id:'effect',actorPlayerId:'a',series:'Kanto',gym:1,resolution:'resolved',payload:{tokenId:'foresight-curse',consumptionRecordId:'spent',targetPokemonIds:m.selectedRosterInstanceIds}}];game.refereeDeclarationReceipts={effect:{identity:JSON.stringify(['effect','spent','a'])}};game.refereeResolutionReceipts={r:{identity:JSON.stringify(['effect','event:effect','a']),resolution:{result:'resolved'}}};}
+test('Dirty Tricks delivers the sixth selected set privately after reload and honors exact protection',()=>{
+ for(const protectedTarget of [true,false]){
+  const game=fixture();
+  game.privateGameplayRecords=[];
+  authorize(game);
+  const m=game.privateGameplayRecords[0];
+  m.selectedRosterInstanceIds.push('other-copy');
+  assert.equal(api.capture(game,m,'now').ok,false);
+  m.dirtyTricks=true;
+  game.state.interactionEvents[0].payload.dirtyTricks=true;
+  if(protectedTarget)m.excludedRosterInstanceIds=['other-copy'];
+  const result=api.settlePreview(game,'now');
+  assert.ok(result.ok,result.error);
+  const saved=JSON.parse(JSON.stringify(game));
+  assert.equal(api.project(saved,'alice')[0].targets.length,protectedTarget?1:2);
+  assert.deepEqual(api.project(saved,'host'),[]);
+  assert.deepEqual(api.project(saved,'bob'),[]);
+ }
+});
 test('captures only exact brought targets and complete submitted data without mutating its source',()=>{
  const game=fixture(),before=structuredClone(game),result=api.capture(game,marker(),'now');assert.equal(result.ok,true,result.error);assert.deepEqual(game,before);
  assert.equal(result.record.targets.length,1);const set=result.record.targets[0].set;assert.equal(set.nature,'Timid');assert.equal(set.teraType,'Psychic');assert.equal(set.ivs.atk,0);assert.deepEqual(set.moves,['Protect']);assert.equal(set.internalSecret,undefined);

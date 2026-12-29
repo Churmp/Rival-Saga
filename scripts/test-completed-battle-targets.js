@@ -22,6 +22,56 @@ test('completed history uses the latest verified Parting Shot Party and rejects 
  assert.equal(history.completionCandidate(game,'Kanto',1).ok,true);assert.deepEqual(game.battlePreparationReceipts[0],historyBefore);
  delete game.refereeResolutionReceipts.r;assert.equal(history.completionCandidate(game,'Kanto',1).ok,false);
 });
+for(const oldSave of [false,true])test('Parting Shot preview includes earlier Volt Switch once; older save '+oldSave,()=>{
+ const game=fixture(),gymId='Kanto:G1',record=game.state.battleRecords[0];
+ record.scheduledBattleId='match';
+ game.voltSwitchReceipts=[{id:'volt',gymId,status:'confirmed',playerId:'a',outgoingId:'a0',incomingId:'electric',priorBattleRecordIds:[],battleId:'match'}];
+ const event={id:'shot',resolution:'resolved',payload:{tokenId:'parting-shot',consumptionRecordId:'spent'},actorPlayerId:'b'};
+ game.state.interactionEvents=[event];
+ game.refereeDeclarationReceipts={shot:{identity:JSON.stringify(['shot','spent','b'])}};
+ game.refereeResolutionReceipts={r:{identity:JSON.stringify(['shot','event:shot','b']),resolution:{result:'resolved'}}};
+ const revised=structuredClone(game.battlePreparationReceipts[0]);
+ Object.assign(revised,{sourceEffectId:'shot',requestId:'parting-shot:shot'});
+ revised.broughtPokemonByPlayer[0].pokemonIds[0]='electric';revised.broughtPokemonByPlayer[1].pokemonIds[0]='replacement';
+ if(oldSave)game.undoFoundation={decisions:[{id:'confirm-volt',series:'Kanto',gym:1,type:'undoVoltSwitch',confirm:true,receiptId:'volt',status:'available'},
+   {activityId:'shot',type:'undoRefereeResolution',status:'available',partingShotPrivate:[{key:'battlePreparationReceipts'}]}]};
+ else revised.capturedSwaps=['volt'];
+ game.battlePreparationReceipts.push(revised);
+ record.player1Pokemon[0].pokemonId='electric';record.player2Pokemon[0].pokemonId='replacement';
+ const run=()=>history.completionCandidate(game,'Kanto',1);
+ const result=run();assert.ok(result.ok,result.reason);
+ assert.ok(result.source.pokemonIds.includes('a0'));assert.ok(result.partyByPlayer[0].pokemonIds.includes('a0'));
+ record.player1Pokemon[0].pokemonId='a0';assert.equal(run().ok,false);
+});
+for(const receipts of ["legacySubstituteReceipts","voltSwitchReceipts"])test(receipts+" preserve prior matchup lineups and outgoing brought credit", () => {
+  const game = fixture(), first = game.state.battleRecords[0];
+  const preview = game.battlePreparationReceipts[0].broughtPokemonByPlayer;
+  preview.push({playerId:'c', pokemonIds:['c0']});
+  first.scheduledBattleId = 'first-match';
+  const later = {...structuredClone(first), id:'after', scheduledBattleId:'second-match', player2Id:'c', player2Pokemon:[{pokemonId:'c0'}]};
+  later.player1Pokemon[0].pokemonId = 'legacy';
+  game.state.battleRecords.push(later, {...structuredClone(later), id:'other', player1Id:'b',
+    scheduledBattleId:'third-match', winnerId:'b', player1Pokemon:structuredClone(first.player2Pokemon)});
+  const receipt = {gymId:'Kanto:G1', status:'confirmed', playerId:'a', incomingId:'legacy',
+    outgoingId:'a0', battleId:'second-match', priorBattleRecordIds:[first.id]};
+  game[receipts] = [receipt];
+  const run = () => history.completionCandidate(game,'Kanto',1);
+  const result = run();
+  assert.equal(result.ok,true,result.reason);
+  assert.deepEqual(result.partyByPlayer[0].pokemonIds,[...preview[0].pokemonIds,'legacy']);
+  first.player1Pokemon[0].pokemonId = 'legacy';
+  assert.equal(run().ok,false);
+  receipt.priorBattleRecordIds = [];
+  receipt.battleId = 'first-match';
+  assert.ok(run().source.pokemonIds.includes('a0'));
+  assert.equal(game.state.battleRecords.some(r=>r.player1Pokemon.some(p=>p.pokemonId==='a0')),false);
+  receipt.status = 'undone';
+  assert.equal(run().ok,false);
+  game.state[receipts] = [{...receipt,status:'confirmed'}];
+  assert.equal(run().ok,false);
+  first.player1Pokemon[0].pokemonId = later.player1Pokemon[0].pokemonId = 'a0';
+  assert.equal(run().ok,true);
+});
 test("historical targets require captured Preview and complete exact matchups", () => {
   for (const mutate of [g => { g.battlePreparationReceipts = []; }, g => { g.state.battleRecords = []; },
     g => { g.state.phaseState["Kanto:G1"].currentPhase = "battle"; },
@@ -30,6 +80,51 @@ test("historical targets require captured Preview and complete exact matchups", 
     const game = fixture(); mutate(game); const before = structuredClone(game);
     assert.equal(history.recordCompletion(game, "Kanto", 1).ok, false); assert.deepEqual(game, before);
   }
+});
+test("results require the full short Preview team or six distinct members of a larger pool", () => {
+  const game = fixture();
+  const participants = game.battlePreparationReceipts[0].broughtPokemonByPlayer;
+  participants[0].pokemonIds = ["a0", "a1"];
+  participants[1].pokemonIds.push("b6");
+  const record = game.state.battleRecords[0];
+  record.player1Pokemon = [{ pokemonId: "a1" }, { pokemonId: "a0" }];
+  record.player2Pokemon[0].pokemonId = "b6";
+  const complete = history.completionCandidate(game, "Kanto", 1);
+  assert.equal(complete.ok, true);
+  assert.deepEqual(complete.source.pokemonIds, ["a0", "a1", "b0", "b1", "b2", "b3", "b4", "b5", "b6"]);
+  const legacy=structuredClone(game);
+  legacy.latestCompletedBattleTargets={...complete.source,pokemonIds:complete.source.pokemonIds.filter(id=>id!=="b0")};
+  assert.deepEqual(history.prepareSnapshot(legacy,legacy.state).source,legacy.latestCompletedBattleTargets);
+
+  for (const [side, pokemonIds] of [
+    [1, []], [1, ["a0"]], [1, ["a0", "a0"]], [1, ["a0", "a2"]], [1, ["a0", "a1", "a2"]],
+    [2, ["b1", "b2", "b3", "b4", "b5"]], [2, participants[1].pokemonIds]
+  ]) {
+    const edited = structuredClone(game);
+    edited.state.battleRecords[0][`player${side}Pokemon`] = pokemonIds.map(pokemonId => ({ pokemonId }));
+    const result = history.completionCandidate(edited, "Kanto", 1);
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /server-revealed team/);
+  }
+});
+test("Short Match credits the entire finalized Party and Reserve without adding combatants",()=>{
+  const game=fixture(), gymId='Kanto:G1', record=game.state.battleRecords[0];
+  game.state.modifierInstances=[{modifierId:'short-match',gymKey:gymId,status:'active',id:'four'}];
+  record.scheduledBattleId='match';
+  const lineups={};
+  game.battlePreparationReceipts[0].broughtPokemonByPlayer[1].pokemonIds.push('b6');
+  for(const [index,id] of ['a','b'].entries()){
+    const side=record['player'+(index+1)+'Pokemon'];
+    side.length=4;
+    lineups[id]=side.map(row=>row.pokemonId);
+  }
+  game.battlePreparationReceipts.push({gymId,battleId:'match',lineups});
+  const result=history.recordCompletion(game,'Kanto',1);
+  assert.ok(result.ok,result.reason);
+  assert.equal(result.source.pokemonIds.length,13);
+  assert.equal(history.recordCompletion(game,'Kanto',1).duplicate,true);
+  record.player1Pokemon[0].pokemonId='a4';
+  assert.equal(history.completionCandidate(game,'Kanto',1).ok,false);
 });
 test("completed pool persists across incomplete phases and retries; newer completion replaces it", () => {
   const game = fixture(); assert.equal(history.recordCompletion(game, "Kanto", 1).ok, true);
@@ -93,7 +188,8 @@ test("HTTP completion persists server-derived targets and rejects forgery, stale
     const file = path.join(server.dataDir, "games", "history-source.json");
     const stored = JSON.parse(fs.readFileSync(file, "utf8")), setup = fixture();
     Object.assign(setup.state, { series: "Kanto", gym: 1, currentPhase: "battle", interactionEvents: [], transactions: [], log: [], lingeringStatuses: [] });
-    setup.state.phaseState["Kanto:G1"].currentPhase = "battle";
+    // This room already has a captured Preview and a completed Rival Battle.
+    Object.assign(setup.state.phaseState["Kanto:G1"],{currentPhase:"battle",flowState:"rivalBattles",battlePhase:{substep:"rivalBattles"}});
     stored.state = setup.state; stored.battlePreparationReceipts = setup.battlePreparationReceipts;
     fs.writeFileSync(file, JSON.stringify(stored));
     const incoming = structuredClone(stored.state);
@@ -112,4 +208,28 @@ test("HTTP completion persists server-derived targets and rejects forgery, stale
     assert.equal((await request(url, { state: forged, expectedVersion: completed.version }, user.cookie, "PUT")).status, 409);
     assert.deepEqual(read(), completed);
   } finally { await stopTemporaryServer(server); }
+});
+
+for(const size of [4,8])test('ordered Volt Switch and Legacy Substitute preserve locked '+size+'-member lineups across two matches',()=>{
+  const game=fixture(),gymId='Kanto:G1',preview=game.battlePreparationReceipts[0].broughtPokemonByPlayer;
+  const ids=owner=>Array.from({length:size===4?6:8},(_,i)=>owner+i);
+  preview[0].pokemonIds=ids('a');preview[1].pokemonIds=ids('b');preview.push({playerId:'c',pokemonIds:ids('c')});
+  game.state.modifierInstances=[{id:'format',gymKey:gymId,modifierId:size===4?'short-match':'long-match',status:'active'}];
+  const first=game.state.battleRecords[0],key=first.id;
+  game.voltSwitchReceipts=[{id:'volt',gymId,status:'confirmed',playerId:'a',incomingId:'electric',outgoingId:'a0',
+    confirmedVersion:2,battleId:'ab',priorBattleRecordIds:[]}];
+  game.legacySubstituteReceipts=[{id:'legacy',gymId,status:'confirmed',playerId:'a',incomingId:'archive',outgoingId:'electric',
+    confirmedVersion:3,battleId:'ac',priorBattleRecordIds:[key]}];
+  game.state.battleRecords=[['ab','a','b','electric'],['ac','a','c','archive'],['bc','b','c','b0']].map(([match,left,right,lead],i)=>{
+    const leftIds=[lead,...ids(left).slice(1,size)],rightIds=ids(right).slice(0,size);
+    game.battlePreparationReceipts.push({gymId,battleId:match,lineups:{[left]:leftIds,[right]:rightIds}});
+    return {...first,id:i?match:key,scheduledBattleId:match,player1Id:left,player2Id:right,winnerId:left,
+      player1Pokemon:leftIds.map(pokemonId=>({pokemonId})),player2Pokemon:rightIds.map(pokemonId=>({pokemonId}))};
+  });
+  const run=()=>history.completionCandidate(game,'Kanto',1);
+  assert.ok(run().ok,run().reason);
+  game.state.battleRecords[0].player1Pokemon[0].pokemonId='archive';
+  assert.equal(run().ok,false);
+  game.battlePreparationReceipts.find(r=>r.battleId==='ab').lineups.a[0]='archive';
+  assert.equal(run().ok,false);
 });

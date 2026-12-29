@@ -4,7 +4,8 @@ const format='referee-recovery-cache-v1';
 const updates=typeof module==='object'&&module.exports?require('./referee-state-update'):globalThis.SagaRefereeStateUpdate;
 function read(storage,key,codec){
  const text=storage.getItem(key);if(!text)return null;
- const head=JSON.parse(text);if(head.cacheFormat!==format)return codec?codec.parse(text):head;
+ const head=JSON.parse(text);
+ if(head.cacheFormat!==format)return codec?.decode?codec.decode(head):codec?codec.parse(text):head;
  if(typeof head.baseKey!=='string'||!head.baseKey.startsWith(key+':referee-base:')||!Array.isArray(head.updates)||head.updates.length>32)throw Error('Invalid recovery journal');
  const base=storage.getItem(head.baseKey);if(!base)throw Error('Missing recovery base');
  let state=codec?codec.parse(base):JSON.parse(base),version=head.baseVersion;

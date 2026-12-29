@@ -68,4 +68,28 @@ function revokeExtra(game,id,now) {
   if(entry.status==='cancelled')return old;
   return {...old,entitlements:old.entitlements.map(r=>r.id===id?{...r,status:'cancelled',cancelledAt:now}:r)};
 }
-module.exports={prepare,issueExtra,scheduleForfeiture,cancelPayment,available,validForfeiture,complete,revokeExtra};
+// Derive the queue from saved results so corrections, extra grants and reloads
+// never need to synchronize a second turn counter.
+function sequence(game) {
+  const {state}=game;
+  const key=state.series+':G'+Number(state.gym);
+  const result=state.gymResults?.find(row=>row.key===key&&!row.undone);
+  if(!result?.finalizedAt || !result.placements?.length)return null;
+  const records=ledger(game);
+  const rolls=records.rolls.filter(r=>r.resultId===result.id);
+  const pending=rolls.filter(r=>!complete(r));
+  const order=[];
+  for(const {playerId} of [...result.placements].sort((a,b)=>a.rank-b.rank)){
+    const q=runtime.qualification(state,playerId);
+    if(!q.ready) return null;
+    const entries=available(game,playerId);
+    const base=entries.find(e=>e.source==='base');
+    const mine=rolls.filter(r=>r.playerId===playerId);
+    const baseDue=!validForfeiture(game,base)&&!mine.some(r=>r.source==='base'||r.id===base?.id);
+    const extra=entries.some(e=>e.source==='extra'&&e.status==='earned'&&!mine.some(r=>r.id===e.id));
+    if(baseDue||extra||pending.some(r=>r.playerId===playerId))order.push(playerId);
+  }
+  // Honor in-flight rewards from rooms that previously allowed parallel spins.
+  return [...new Set([...pending.map(r=>r.playerId),...order])];
+}
+module.exports={prepare,issueExtra,scheduleForfeiture,cancelPayment,available,validForfeiture,complete,revokeExtra,sequence};

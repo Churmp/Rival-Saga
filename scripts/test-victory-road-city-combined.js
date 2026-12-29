@@ -1,13 +1,13 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),L=require('../victory-road-ledger');
 function fixture(_slice,_gate,rank=1){const g={version:1,state:{series:'Kanto',gym:1,players:[{id:'a'}],phaseState:{'Kanto:G1':{currentPhase:'battle-results',flowState:'victoryRoad'}},gymResults:[{id:'r',key:'Kanto:G1',finalizedAt:'now',placements:[{playerId:'a',rank}]}]}};const runtime=require('../victory-road-runtime'),pool=runtime.gatePool(rank);let sum=0;for(const p of pool){if(p.id==='city')break;sum+=p.weight;}const draws=[(sum+.01)/100,.99];const start=L.start(g,{playerId:'a',expectedVersion:1,requestId:'start'},{now:'now',random:()=>draws.shift()});assert.equal(start.ok,true,start.reason);g.victoryRoad=start.ledger;assert.equal(start.roll.gateId,'city');if(!_slice)return {g,ref:{kind:'victory-road',rollId:start.roll.id,stage:'gate'}};const selected=L.select(g,{playerId:'a',rollId:start.roll.id,expectedVersion:1,requestId:'slice'},{now:'now',eligibility:require('../victory-road-eligibility').forRoll(g,start.roll),random:()=>.5});assert.equal(selected.ok,true,selected.reason);g.victoryRoad=selected.ledger;return {g,ref:{kind:'victory-road',rollId:start.roll.id,stage:'slice'}};}
-test('City V3 actual Immunity negates a charged reward Reroll without changing its saved result',()=>{
+test('City V3 actual Immunity negates a self reward Reroll without changing its saved result',()=>{
  const {g,ref}=fixture(true,'city'),F=require('../referee-route-reroll'),P=require('../referee-priority'),pass=require('../referee-pass-command'),responses=require('../referee-response-command'),resolve=require('../referee-response-resolution');
  const token={id:'rr',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'};
  Object.assign(g.state.players[0],{name:'A',balance:5000,inventory:[token]});g.state.players.push({id:'b',name:'B',balance:0,inventory:[{id:'imm',name:'Immunity',type:'TOKEN',tokenDefinitionId:'immunity'}]});
  require('../token-control-effects').resolvePayday(g.state,{actorPlayerId:'b',targetPlayerId:'b',sourceEffectId:'payday'});
  let next=F.declare(g,{playerId:'a',victoryRoadRollId:ref.rollId,spinStage:'slice'},token,'now');
- assert.deepEqual(next.state.players.map(p=>p.balance),[4000,1000]);const activityId=next.state.interactionEvents[0].id;
+ assert.deepEqual(next.state.players.map(p=>p.balance),[5000,0]);const activityId=next.state.interactionEvents[0].id;
  let event=next.state.interactionEvents[0],step=P.currentInteractionPromptStep(event),priority=P.ensureInteractionPromptPriority(event,step,next.state);
  if(priority.currentPriorityPlayerId==='a'){const r=pass.apply(next,{requestId:'a-pass',activityId,promptId:step.id,playerId:'a',expectedVersion:next.version});assert.equal(r.ok,true,r.error);next=r.game;}
  const responded=responses.apply(next,{requestId:'immunity',activityId,promptId:step.id,playerId:'b',inventoryRecordId:'imm',expectedVersion:next.version});assert.equal(responded.ok,true,responded.error);
@@ -16,10 +16,10 @@ test('City V3 actual Immunity negates a charged reward Reroll without changing i
  next=resolved.game;
  const advance=require('../referee-auto-resolution').advance(next,activityId);next=advance.game;
  assert.equal(next.victoryRoad.rolls[0].sliceId,g.victoryRoad.rolls[0].sliceId);assert.equal(next.victoryRoad.rolls[0].sliceRevision,undefined);
- assert.deepEqual(next.state.players.map(p=>p.balance),[4000,1000]);assert.equal(next.postRollWindows[0].status,'decision');
+ assert.deepEqual(next.state.players.map(p=>p.balance),[5000,0]);assert.equal(next.postRollWindows[0].status,'decision');
  assert.equal(next.state.tokenConsumptions.filter(c=>c.tokenDefinitionId==='reroll-token').length,1);
 });
-test('City V3 whole-use undo restores private reward result, exact Token and Payday payment once',()=>{
+test('City V3 whole-use undo restores private reward result, exact Token and unchanged Payday balances',()=>{
  const {g,ref}=fixture(true,'city'),C=require('../victory-road-roll-commands'),U=require('../undo-commands');g.members=[{userId:'host',role:'owner'}];
  Object.assign(g.state.players[0],{siteUserId:'alice',name:'A',balance:5000,inventory:[{id:'rr',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'}]});g.state.players.push({id:'b',name:'B',balance:0,inventory:[]});
  require('../token-control-effects').resolvePayday(g.state,{actorPlayerId:'b',targetPlayerId:'b',sourceEffectId:'payday'});
@@ -61,7 +61,7 @@ test('Every City landing completes through accepted spin, canonical grant, reloa
  }
 });
 
-test('Normal City draw and repeated paid Rerolls keep separate windows and finalize only the accepted reward',()=>{
+test('Normal City draw and repeated self Rerolls keep separate windows and finalize only the accepted reward',()=>{
  let {g,ref}=fixture(false,'city',2);g.members=[{userId:'host',role:'owner'}];Object.assign(g.state.players[0],{siteUserId:'alice',name:'A',balance:5000,inventory:[0,1].map(i=>({id:'rr'+i,name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'}))});
  const C=require('../victory-road-roll-commands'),R=require('../victory-road-rewards');let tick=0;function run(command,spinStage,extra={}){const c={command,playerId:'a',rollId:ref.rollId,spinStage,requestId:'step'+(++tick),expectedVersion:g.version,...extra};const r=C.execute(g,'alice',c,'now');assert.equal(r.ok,true,r.reason);g=JSON.parse(JSON.stringify(r.game));assert.equal(C.execute(g,'alice',c,'later').duplicate,true);}
  run('accept-spin','gate');run('draw-reward','gate');const shiny=g.victoryRoad.rolls[0].shiny;assert.equal(C.execute(g,'alice',{command:'reroll-spin',playerId:'a',rollId:ref.rollId,spinStage:'gate',tokenId:'rr0',requestId:'late-gate',expectedVersion:g.version},'now').ok,false);

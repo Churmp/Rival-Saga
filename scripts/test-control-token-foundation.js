@@ -1025,7 +1025,7 @@ test("[TCF-030] production revalidates before Substitute and snapshots structure
   assert.match(appSource, /"steal-token",\s*"wicked-blow"/);
   assert.match(appSource, /function liveRefereeWickedBlowTargetScreenMarkup/);
   assert.match(appSource, /function liveRefereeWickedBlowActiveRosterTargets/);
-  assert.match(appSource, /Use Wicked Blow on which brought Pokemon/);
+  assert.match(appSource, /Choose a Pokémon from the last Battle Phase/);
   const wickedResolutionBranch = appSource.slice(
     appSource.indexOf('metadata.id === "wicked-blow" && resolution.result === "resolved"'),
     appSource.indexOf("syncPlayerPokemonLists();", appSource.indexOf('metadata.id === "wicked-blow" && resolution.result === "resolved"'))

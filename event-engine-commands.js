@@ -10,7 +10,12 @@ function view(game) {
   return { gameId: game.id, version: game.version, naturalEvaluationEnabled: false,
     evaluations: (ledger?.evaluations || []).map(row => ({ id: row.id, gymKey: row.gymKey, status: row.status,
       unsupported: row.eligibility?.unsupported || [], triggers: row.checks.filter(check => check.fired).length })),
-    procedures: ledger?.procedures || [] };
+    procedures: (ledger?.procedures || []).map(row => ({
+      id: row.id, evaluationId: row.evaluationId, eventId: row.eventId, family: row.family,
+      series: row.series, gym: row.gym, timing: row.timing, status: row.status,
+      resolverBatch: row.resolverBatch, announcedAt: row.announcedAt, rulesVersion: row.rulesVersion,
+      completedAt: row.completedAt
+    })) };
 }
 function execute(game, userId, body, { now, random: rng = random, policy: startup = policy(), eligibility = {}, rules = {} } = {}) {
   if (!userId || authority.ownerId(game) !== userId) return fail('Only the room host can manage Event evaluation.', userId ? 403 : 401);
@@ -27,7 +32,7 @@ function execute(game, userId, body, { now, random: rng = random, policy: startu
   try {
     const ledger = body.command === 'begin'
       ? engine.begin(game.gymEventEngine, { gameId: game.id, series: game.state.series, gym: game.state.gym, now, random: rng, policy: startup })
-      : body.command === 'evaluate' ? engine.evaluate(game.gymEventEngine, { gymKey: key, now, random: rng, eligibility, rules })
+      : body.command === 'evaluate' ? engine.evaluate(game.gymEventEngine, { gymKey: key, now, random: rng, eligibility:{...eligibility,...require('./event-roster').eligibility(game)}, rules })
         : engine.undo(game.gymEventEngine, { gymKey: key, now });
     return { ok: true, game: { ...game, gymEventEngine: ledger, version: game.version + 1, updatedAt: now,
       eventEngineReceipts: [...(game.eventEngineReceipts || []), { requestId: body.requestId, command: body.command, gymKey: key }] } };

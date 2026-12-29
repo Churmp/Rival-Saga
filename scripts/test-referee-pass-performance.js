@@ -43,3 +43,29 @@ test('Taunt child exception and non-JSON dependency states retain legacy capture
  assert.equal(undo.capturePass(game,next,next.state.log[0]).dependencyFormat,undefined);
  const other=fixture(),result=nextPass(other,'two').game;result.state.nonJson=undefined;assert.equal(undo.capturePass(other,result,result.state.log[0]).dependencyFormat,undefined);
 });
+
+test('UI drawer changes do not block new compact undo; existing v1 fingerprints retain their contract',()=>{
+ const g=fixture();g.state.activityLogCollapsed=true;g.state.opponentDrawer={open:false};const next=nextPass(g,'ui').game,d=next.undoFoundation.decisions.at(-1);assert.equal(d.dependencyViewVersion,4);
+ // The ordinary pass fixture has the same dependency projection under v2 and v3.
+ const previous={...d,dependencyViewVersion:2};
+ const old={...d,dependencyViewVersion:1,expectedFingerprint:fingerprint(Object.fromEntries(Object.entries(next.state).filter(([k])=>!['liveRefereeCollapsed','log','activePlayerId','activeTab','activeShop','activityLogFilters','activityToasts','chronologyCounter'].includes(k))),{persisted:true})};assert.equal(undo.reason(next,old),'');
+ next.state.activityLogCollapsed=false;next.state.opponentDrawer={open:true,playerId:'b'};assert.equal(undo.reason(next,d),'');assert.notEqual(undo.reason(next,old),'');assert.equal(undo.reason(next,previous),'');
+ next.state.players[0].balance=123;for(const saved of [old,previous,d])assert.notEqual(undo.reason(next,saved),'');
+});
+test('opening another Trainer sheet preserves undo without ignoring ownership, development or inventory edits',()=>{
+ const game=fixture();
+ Object.assign(game.state,{activePage:'actionPhase',activeView:'sheet'});
+ const next=nextPass(game,'view').game,compact=next.undoFoundation.decisions.at(-1);
+ const full=undo.capture(game,next,next.state.log[0]);
+ const v3={...compact,dependencyViewVersion:3,expectedFingerprint:fingerprint({...full.expected,activePage:'actionPhase',activeView:'sheet'},{persisted:true})};
+ assert.equal(undo.reason(next,v3),'');
+ Object.assign(next.state,{activePlayerId:'b',activePage:'playerHub',activeView:'shop'});
+ assert.notEqual(undo.reason(next,v3),'');
+ for(const decision of [compact,full]){
+   assert.equal(undo.reason(next,decision),'');
+   for(const edit of [s=>s.pokemonRecords[0].trainerId='c',s=>s.pokemonRecords[0].effectBuffs=[{type:'abilityGrant'}],s=>s.players[0].inventory=[{id:'new'}]]){
+     const changed=structuredClone(next);edit(changed.state);
+     assert.notEqual(undo.reason(changed,decision),'');
+   }
+ }
+});

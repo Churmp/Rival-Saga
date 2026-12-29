@@ -26,7 +26,7 @@ function execute(game,userId,c,now){
  }
  const before=structuredClone(p),id=randomUUID(),phase=require('./provisional-declaration-runtime.js').phaseFor(s);
  p.name=target.name;p.currentSpecies=target.name;p.currentEvolutionStage=catalog.teambuilderEvolutionStageIndex(target.name);p.evolutionLineId=catalog.teambuilderEvolutionLineId(target.name);
- p.spriteUrl='';
+ p.spriteUrl='';p.chosenSpriteKey='';
  p.evolutionHistory=[{fromSpecies:current.name,toSpecies:target.name,series:s.series,gym:Number(s.gym),source:'manualEvolution',timestamp:now},...(p.evolutionHistory||[])];
  const entry={id:randomUUID(),pokemonId:p.id,pokemonName:p.name,trainerId:p.trainerId,action:'Evolved',series:s.series,gym:Number(s.gym),notes:current.name+' evolved into '+target.name,timestamp:now};
  (p.log||=[]).unshift(entry);(s.pokemonLog||=[]).unshift(entry);require('./team-rule-context.js').syncOwnershipLists(s,c.playerId);

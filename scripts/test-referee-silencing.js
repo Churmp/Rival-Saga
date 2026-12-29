@@ -35,6 +35,28 @@ test("B4.1 Silencing enforces species-wide two-move limit without inventory muta
   assert.equal(undo.reason(saved, decision), ""); undo.reverse(saved, decision);
   assert.equal(moveCount(saved.state, "abra"), 4);
 });
+test("Dirty Tricks and Trash Talk respect Substitute on the second species and undo both species together", t => {
+  const game = fixture(t);
+  game.state.pokemonRecords.push({ id: "other-copy", name: "Pikachu", trainerId: "b", status: "Active", rosterType: "Active" });
+  Object.assign(game.state.interactionEvents[0].payload, {
+    dirtyTricks: true, trashTalk: true, targetPokemonIds: ["abra", "other"],
+    selectedRosterInstanceIds: ["abra", "other"], selectedSpeciesNames: ["Gible", "Pikachu"]
+  });
+  effects.resolveSubstitutePlacement(game.state, { targetPokemonId: "other" }, { series: "Kanto", gym: 1, makeId: () => "shield" });
+  const result = resolve(game);
+  assert.equal(result.ok, true, result.error);
+  const saved = JSON.parse(JSON.stringify(result.game));
+  const shield = () => saved.state.lingeringStatuses.find(row => row.id === "shield");
+  assert.equal(shield().status, "consumed");
+  assert.equal(saved.state.lingeringStatuses.filter(row => row.type === statusType && row.duration === "Until Removed").length, 2);
+  for (const id of ["abra", "copy", "other-copy"]) assert.equal(moveCount(saved.state, id), 2);
+  assert.equal(moveCount(saved.state, "other"), 4);
+  const decision = saved.undoFoundation.decisions.at(-1), undo = require("../referee-resolution-undo.js");
+  assert.equal(undo.reason(saved, decision), "");
+  undo.reverse(saved, decision);
+  assert.equal(shield().status, "active");
+  for (const pokemon of saved.state.pokemonRecords) assert.equal(moveCount(saved.state, pokemon.id), 4);
+});
 test("B4.1 Silencing consumes only the protected copy's Substitute", t => {
   const game = fixture(t);
   effects.resolveSubstitutePlacement(game.state, { targetPokemonId: "abra" }, { series: "Kanto", gym: 1, makeId: () => "shield" });
@@ -145,10 +167,10 @@ test("Silencing is available to Taunt in Control timing and unavailable after Te
 
 
 
-function repairFixture(){
+function repairFixture(tokenId='silencing-curse',tokenName='Silencing'){
  let game=undeclaredFixture();game.members=[{userId:'host',role:'owner'}];game.state.players.forEach(p=>p.siteUserId=p.id+'-user');
- Object.assign(game.state.interactionEvents[0].payload,{tokenId:'silencing-curse',tokenName:'Silencing',targetPokemonId:'one',targetPlayerId:'b',speciesName:'Gible'});
- Object.assign(game.state.tokenConsumptions[0],{tokenDefinitionId:'silencing-curse',tokenName:'Silencing'});Object.assign(game.state.tokenConsumptions[0].inventoryItem,{tokenDefinitionId:'silencing-curse',name:'Silencing'});
+ Object.assign(game.state.interactionEvents[0].payload,{tokenId,tokenName,targetPokemonId:'one',targetPlayerId:'b',speciesName:'Gible'});
+ Object.assign(game.state.tokenConsumptions[0],{tokenDefinitionId:tokenId,tokenName});Object.assign(game.state.tokenConsumptions[0].inventoryItem,{tokenDefinitionId:tokenId,name:tokenName});
  game.state.pokemonRecords=['a','b'].map(p=>({id:p==='b'?'one':'copy',name:'Gible',trainerId:p,status:'Active',rosterType:'Active'}));
  game.state.teambuilder={buildsByPlayerId:{},activeBuildByPlayerId:{}};game.state.battleTeams={'Kanto:G1':{}};
  for(const p of ['a','b']){const id=p==='b'?'one':'copy',moves=['Tackle','Sand Attack',p==='a'?'SECRET_A':'SECRET_B','Protect'];
@@ -160,6 +182,19 @@ function repairFixture(){
  return result.game;
 }
 const choice=game=>({command:'silencing-choice',requestId:'choose',playerId:'b',sourceStatusId:game.state.lingeringStatuses.find(s=>s.type==='curse-silencing').id,buildId:'build-b',slotIndex:0,rosterInstanceId:'one',moveNames:['Tackle','Sand Attack'],expectedVersion:game.version});
+for(const [id,name] of [['silencing-curse','Silencing'],['imprison-curse','Imprison'],['iron-ball-curse','Iron Ball'],['flame-curse','Flame Orb'],['toxic-curse','Toxic Orb']]){
+ nodeTest(name+' opens private set revisions immediately during Sabotage',()=>{
+  const game=repairFixture(id,name),windows=game.state.phaseState['Kanto:G1'].battlePhase.revisionWindows;
+  assert.deepEqual(windows.map(w=>w.affectedPokemonRecordId).sort(),['copy','one']);
+  assert.ok(windows.every(w=>w.status==='open'&&w.sourceActivityId==='root'&&!w.allowedScope.teamMembership));
+  const advanced=structuredClone(game.state);
+  advanced.phaseState['Kanto:G1'].battlePhase.substep='rivalBattles';
+  assert.match(require('../player-team-commands').snapshotConflict(game,advanced),/Confirm each affected set/);
+  const undo=require('../referee-resolution-undo'),decision=game.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(game,decision),'');undo.reverse(game,decision);
+  assert.ok(!game.state.phaseState['Kanto:G1'].battlePhase.revisionWindows?.length);
+ });
+}
 nodeTest('Silencing private owner choices persist, authorize retries, protect locked sets and support dependent undo',()=>{
  const commands=require('../silencing-repair-commands.js'),undo=require('../referee-resolution-undo.js');let game=repairFixture();const body=choice(game),before=structuredClone(game),parent=game.undoFoundation.decisions.at(-1);
  const projection=require('../private-draft-snapshots.js');for(const user of ['host','c-user',''])assert.doesNotMatch(JSON.stringify(projection.project(game.state,game,user)),/SECRET_/);

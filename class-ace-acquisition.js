@@ -17,6 +17,7 @@ function choose(state,player,session,command,now){
  if(selected&&kind==='higher-tier-pokemon'){
   const pokemon=require('./class-acquisition-pokemon').award(state,player,{name:selected.name,acquisitionId:`class-elite-recruit:${session.classInstanceId}`,sourceEventId:session.id,classInstanceId:session.classInstanceId,ability:'elite-recruit',label:'Elite Recruit',now});
   state.pokemonRecords=[...(state.pokemonRecords||[]),pokemon];require('./team-rule-context').syncOwnershipLists(state,player.id);task.pokemonId=pokemon.id;
+  require('./insurance-fraud').applyRosterEntry(state,pokemon,now);
  }
  task.status='completed';task.speciesId=selected?.id||null;task.shortfall=!selected;
  session.status=session.requiredEffects.some(t=>t.status==='pending')?'awaiting-on-obtain':'completed';

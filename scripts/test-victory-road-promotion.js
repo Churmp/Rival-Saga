@@ -25,6 +25,21 @@ function production(sliceId){
 
 
 const api=require('../victory-road-rewards');
+test('Professor Promotion opens Flock Bonus for a copied Birdkeeper and host correction restores both',t=>{
+ const original=production('promotion');
+ require('./double-major-test-fixture')(original.state,'a','Birdkeeper');
+ t.mock.method(require('node:crypto'),'randomInt',()=>Math.floor(0x100000000*6.5/9));
+ const result=api.execute(original,'alice',{...command(original),choices:[{className:'Professor'}]},'now');
+ assert.ok(result.ok,result.reason);let game=result.game;
+ const [offer]=require('../acquisition-reward-choices').offers(game,'a',true);assert.equal(offer?.name,'Rowlet');
+ const taken=require('../roster-commands').execute(game,'alice',{command:offer.command,playerId:'a',sourceId:offer.sourceId,pokemonId:offer.pokemonId,choice:'take',requestId:'flock',expectedVersion:game.version},'now');
+ assert.ok(taken.ok,taken.error);game=JSON.parse(JSON.stringify(taken.game));
+ assert.ok(!api.execute(game,'host',command(game,'undo-reward'),'later').ok);
+ const reverted=require('../undo-commands').execute(game,'host',{command:'undo',decisionId:game.undoFoundation.decisions.at(-1).id,requestId:'undo-flock',expectedVersion:game.version},'later');
+ assert.ok(reverted.ok,reverted.error);game=reverted.game;
+ const corrected=api.execute(game,'host',command(game,'undo-reward'),'later');assert.ok(corrected.ok,corrected.reason);
+ assert.deepEqual(corrected.game.state.pokemonRecords,original.state.pokemonRecords);
+});
 const command=(g,kind='claim',id=kind)=>({command:kind,playerId:'a',rollId:g.victoryRoad.rolls[0].id,requestId:id,expectedVersion:g.version,...(kind==='claim'?{choices:[{className:'Ranger'}]}:{})});
 test('Promotion authority, exact Class lifetime, Cold Wave, serialization, retry and undo',()=>{
  const g=production('promotion');g.state.players[0].trainerClass='Breeder';g.state.players[1].trainerClass='Fisherman';g.state.lingeringStatuses=[{id:'cold',type:'cold-wave-suppression',status:'active',targetPlayerId:'a',payload:{suppressedSystem:'class'}}];
@@ -35,10 +50,37 @@ test('Promotion authority, exact Class lifetime, Cold Wave, serialization, retry
 });
 test('Promotion respects Class locks and current ownership',()=>{const g=production('promotion');g.state.classStateByPlayerId={a:{classLock:{status:'active'}}};assert.equal(api.execute(g,'alice',command(g),'now').ok,false);});
 
-for(const name of ['Firebreather','Electrician','Ninja','Birdkeeper','Parasol Lady','Gambler','Professor'])test(`Production Promotion ${name}: awards, private authority, retry, reload and exact undo`,()=>{
+test('Classless Gym preserves a Promotion continuation for source undo and releases its choice at Gym end',()=>{
+ const game=production('promotion'),modifier={id:'classless',modifierId:'classless-gym',gymKey:'Kanto:G2',status:'active'};
+ game.state.modifierInstances=[modifier];
+ const result=api.execute(game,'alice',{...command(game),choices:[{className:'Guitarist'}]},'now');
+ assert.equal(result.ok,true,result.reason);
+ const next=JSON.parse(JSON.stringify(result.game)),[session]=next.state.classAcquisitions;
+ assert.equal(session.deferredAcquisition.status,'pending');
+ assert.ok(!next.state.interactionEvents?.some(row=>row.id===session.id));
+ const reversed=api.execute(next,'host',command(next,'undo-reward'),'later');
+ assert.equal(reversed.ok,true,reversed.reason);assert.deepEqual(reversed.game.state.classAcquisitions,[]);
+ next.state.currentPhase='shop';next.state.phaseState['Kanto:G2']={currentPhase:'shop',flowState:'endGym'};
+ const expired={...modifier,status:'expired'};
+ next.state.modifierInstances=[expired];
+ require('../modifier-classless').resume(next,{modifiers:[{id:modifier.id,before:modifier,after:expired}]},'at-end');
+ assert.equal(session.status,'awaiting-on-obtain');
+ assert.equal(session.phase,'shop');
+ const resolve={command:'choose-tm',playerId:'a',sessionId:session.id,productId:session.requiredEffects[0].options[0].id,requestId:'tm',expectedVersion:next.version};
+ const owner=require('../rebrand-acquisition').execute(next,'alice',resolve,'later');
+ assert.equal(owner.ok,true,owner.error);assert.equal(owner.game.state.players[0].inventory.length,1);
+});
+
+for(const name of ['Firebreather','Engineer','Ninja','Birdkeeper','Parasol Lady','Gambler','Professor'])test(`Production Promotion ${name}: awards, private authority, retry, reload and exact undo`,()=>{
  const game=production('promotion');
  game.state.players[0].balance=5000;
+ if(name==='Professor'){
+  const tax=require('../perk-tax-collector');
+  game.state.players[1].perks.push('Tax Collector');game.state.players[1].balance=1500;
+  tax.open(game.state);tax.current(game.state).marks.push({id:'promotion-mark',playerId:'b',targetId:'a',status:'active'});
+ }
  if(name==='Parasol Lady')game.state.players[0].inventory.push({id:'rain-existing',type:'TM',name:'Rain Dance'});
+ if(name==='Birdkeeper')game.state.players[0].inventory.push({id:'prior-boots',type:'ITEM',name:'Heavy-Duty Boots'});
  const before=structuredClone(game),input={...command(game),choices:[{className:name}]};
  assert.equal(api.execute(game,'bob',input,'now').status,403);
  const result=api.execute(game,'alice',input,'now');assert.equal(result.ok,true,result.reason);
@@ -46,7 +88,19 @@ for(const name of ['Firebreather','Electrician','Ninja','Birdkeeper','Parasol La
  const next=JSON.parse(JSON.stringify(result.game)),p=next.state.players[0],grant=next.victoryRoad.grants.at(-1);
  assert.equal(next.state.classChangeRecords.at(-1).acquisition,'completed');
  assert.equal(api.execute(next,'alice',input,'later').duplicate,true);
- if(name==='Professor')assert.equal(grant.trainingPatch.promotion.resources.pokemon.length,3);
+ if(name==='Birdkeeper'){
+  const boots=p.inventory.filter(item=>item.name.toLowerCase()==='heavy-duty boots');
+  assert.equal(boots.length,2);
+  assert.notEqual(boots[0].id,boots[1].id);
+ }
+ if(name==='Professor'){
+  const starters=next.state.pokemonRecords.filter(p=>p.acquisitionMetadata?.ability==='starter-research');
+  assert.equal(starters.length,3);assert.equal(grant.trainingPatch.promotion.resources.pokemon.length,3);
+  assert.ok(starters.every(p=>p.trainerId==='a'&&p.effectBuffs[0].type==='levelBonus'&&p.effectBuffs[0].amount===1));
+  assert.deepEqual(next.state.taxCollectorGyms,before.state.taxCollectorGyms);
+  assert.deepEqual(next.state.players.map(p=>p.balance),[5000,1500]);
+  assert.equal((next.state.moneyLedger||[]).some(e=>e.sourceType==='tax-collector'),false);
+ }
  else if(name==='Parasol Lady'){
   assert.equal(p.balance,before.state.players[0].balance+2000);
   assert.equal(grant.trainingPatch.promotion.resources.pokemon[0].name,'Castform');
@@ -59,6 +113,8 @@ for(const name of ['Firebreather','Electrician','Ninja','Birdkeeper','Parasol La
  if(name==='Professor'){
   const replay=api.execute(undone.game,'alice',{...command(undone.game),requestId:'reclaim',choices:[{className:name}]},'later');
   assert.equal(replay.ok,true,replay.reason);
+  assert.deepEqual(replay.game.state.taxCollectorGyms,before.state.taxCollectorGyms);
+  assert.deepEqual(replay.game.state.players.map(p=>p.balance),[5000,1500]);
   assert.deepEqual(replay.game.victoryRoad.grants.at(-1).trainingPatch.promotion.resources.pokemon.map(p=>p.name),grant.trainingPatch.promotion.resources.pokemon.map(p=>p.name));
  }
 });

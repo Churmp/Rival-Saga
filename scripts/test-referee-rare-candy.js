@@ -13,6 +13,40 @@ function fixture(tokenId = "rare-candy") {
 }
 const input = game => ({ requestId: "candy-root", activityId: "root", promptId: "event:root", playerId: "a", expectedVersion: game.version });
 
+for(const choice of ['pass','release'])test('Contingency Protocol '+choice+' goes through the referee, reload, and ordered host undo',()=>{
+  const g=fixture('common-candy'),s=g.state,owner=s.players.find(p=>p.id==='b');
+  g.members=[{userId:'host',role:'owner'},{userId:'bob',role:'player'}];
+  Object.assign(owner,{siteUserId:'bob',trainerClass:'Scientist',trainerClassInstanceId:'sci'});
+  s.classStateByPlayerId={b:{instanceId:'sci',className:'Scientist'}};
+  Object.assign(s.pokemonRecords[0],{trainerId:'b',paintedCopy:{fusion:true}});
+  s.interactionEvents[0].payload.targetPlayerId='b';
+  s.pokemonRecords.push({id:'donor',name:'Ditto',trainerId:'b',status:'Active',rosterType:'Active'});
+  const offered=root.apply(g,input(g));
+  assert.equal(offered.resolution?.result,'protocolChoice',offered.error);
+  const game=JSON.parse(JSON.stringify(offered.game)),event=game.state.interactionEvents[0];
+  assert.deepEqual(event.payload.protocolPending.pokemonIds,['donor']);
+  const delivery=require('../private-draft-snapshots');
+  const other=delivery.project({state:game.state},game,'host').state.interactionEvents[0].payload.protocolPending;
+  assert.equal(other.waiting,true);
+  assert.deepEqual(other.pokemonIds,[]);
+  assert.equal(other.fusionId,undefined);
+  const roster=require('../roster-commands'),c={command:'contingency-protocol',choice,activityId:'root',playerId:'b',fusionId:'abra',
+    pokemonId:'donor',requestId:'declaration',expectedVersion:game.version};
+  assert.equal(roster.execute(game,'host',c,'now').status,403);
+  const declared=roster.execute(game,'bob',c,'now');assert.ok(declared.ok,declared.error);
+  assert.ok(roster.execute(declared.game,'bob',c,'now').duplicate);
+  const resolved=root.apply(declared.game,input(declared.game));
+  assert.equal(resolved.resolution?.result,choice==='pass'?'resolved':'negated',resolved.error);
+  let saved=JSON.parse(JSON.stringify(resolved.game));
+  for(const type of ['undoRefereeResolution','undoContingency']){
+    const d=saved.undoFoundation.decisions.findLast(d=>d.type===type);
+    const corrected=require('../undo-commands').execute(saved,'host',{command:'undo',decisionId:d.id,requestId:type,expectedVersion:saved.version},'later');
+    assert.ok(corrected.ok,corrected.error);saved=corrected.game;
+  }
+  assert.equal(saved.state.interactionEvents[0].payload.protocolPending.fusionId,'abra');
+  assert.deepEqual(saved.state.pokemonRecords,g.state.pokemonRecords);
+});
+
 test("ambiguous legacy Rage statuses reject atomically without adopting or deleting either record", () => {
   const game = fixture("rage-candy-bar"), effects = require("../token-control-effects.js");
   effects.resolveRageCandyBar(game.state, { targetPokemonId: "abra" }, { series: "Kanto", gym: 1, makeId: prefix => `old-${prefix}` });

@@ -12,6 +12,7 @@ function nextGym(status,state){
 function settle(original,result,now){
   if(!result?.finalizedAt||result.undone)throw Error('Finalize Battle Results before settling Risk contracts.');
   let state=original;const patch={statuses:[],players:[],money:[],pokemon:[]};
+  const grants=[];
   const pending=(original.lingeringStatuses||[]).filter(s=>['bounty-hunter','ironman-contract'].includes(s.type)&&s.sourceType==='victory-road'&&s.status==='active'&&!s.settledResultId);
   for(const status of pending){
     const due=nextGym(status,original);if(!due||due.series!==result.series||due.gym!==Number(result.gym))continue;
@@ -27,6 +28,7 @@ function settle(original,result,now){
         const before=state.pokemonRecords.find(p=>p.id===id);if(!before)throw Error('An Ironman participant record is missing.');
         const after={...before,effectBuffs:[...(before.effectBuffs||[]),{id:'ironman:'+status.id+':'+id,type:'badgeReduction',amount:1,status:'active',duration:'permanent',clearable:true,sourceType:'victory-road',sourceEffectId:status.sourceEffectId,sourceName:'Ironman Contract',label:'Battle Certification: −1 Badge requirement',series:due.series,gym:due.gym,createdAt:now}]};
         state.pokemonRecords=state.pokemonRecords.map(p=>p.id===id?after:p);patch.pokemon.push({id,before,after});
+        grants.push({buff:after.effectBuffs.at(-1),pokemonId:id,effectName:'Ironman Contract',applicationId:status.sourceEffectId||status.id});
       }
       const after={...status,status:'completed',settledResultId:result.id,settledAt:now,earned,finalPokemonIds:ids};
       state.lingeringStatuses=state.lingeringStatuses.map(s=>s.id===status.id?after:s);patch.statuses.push({before:status,after});continue;
@@ -37,17 +39,17 @@ function settle(original,result,now){
     if(battles.length!==1||![actor,rival].includes(battles[0].winnerId)||!result.battleRecordIds?.includes(battles[0].id))throw Error('Bounty Hunter needs its finalized Rival Battle result.');
     if(state===original)state={...original,players:original.players.map(p=>({...p})),lingeringStatuses:[...original.lingeringStatuses],moneyLedger:[...(original.moneyLedger||[])]};
     const winner=state.players.find(p=>p.id===battles[0].winnerId),before={balance:winner.balance,badgePoints:winner.badgePoints};
-    const after={balance:before.balance+5000,badgePoints:before.badgePoints};
+    const income=require('./cash-income').quote(state,winner.id,5000),after={balance:before.balance+income.amount,badgePoints:before.badgePoints};
     if(winner.id===actor)after.badgePoints=Number(before.badgePoints||0)+1;
     if(!Number.isSafeInteger(before.balance)||!Number.isSafeInteger(after.balance)||winner.id===actor&&!Number.isSafeInteger(after.badgePoints))throw Error('Invalid Bounty Hunter award balance.');
-    const money={id:'bounty-settlement:'+status.id+':'+result.id,playerId:winner.id,amount:5000,direction:'gain',sourceType:'victory-road',sourceLabel:'Bounty Hunter',sourceEffectId:status.sourceEffectId,series:due.series,gym:due.gym,timestamp:now,balanceBefore:before.balance,balanceAfter:after.balance};
+    const money={...income,id:'bounty-settlement:'+status.id+':'+result.id,playerId:winner.id,direction:'gain',sourceType:'victory-road',sourceLabel:'Bounty Hunter',sourceEffectId:status.sourceEffectId,series:due.series,gym:due.gym,timestamp:now,balanceBefore:before.balance,balanceAfter:after.balance};
     if(state.moneyLedger.some(r=>r.id===money.id))throw Error('Bounty settlement evidence already exists.');
     Object.assign(winner,after);state.moneyLedger.unshift(money);
     const settled={...status,status:'completed',settledResultId:result.id,settledAt:now,winnerId:winner.id};
     state.lingeringStatuses=state.lingeringStatuses.map(s=>s.id===status.id?settled:s);
     patch.statuses.push({before:status,after:settled});patch.players.push({id:winner.id,before,after});patch.money.push(money);
   }
-  return {state,patch};
+  return {state,patch,grants};
 }
 function reason(state,patch){
   if(!patch)return '';

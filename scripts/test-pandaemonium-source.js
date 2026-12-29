@@ -1,6 +1,21 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),api=require('../pandaemonium-source');
 const {fixture,start}=require('./pandaemonium-test-fixture');
+test('temporary roller control allows test ballots without exposing private votes or unlocking human seats',()=>{
+  const g=fixture();
+  g.members.find(m=>m.userId==='b').testAccount=true;
+  const taken=require('../trainer-control').change(g,{id:'host',displayName:'Host'},{command:'take',playerId:'a',requestId:'take',expectedVersion:g.version},'now');
+  assert.ok(taken.changed,taken.error);
+  assert.equal(api.execute(g,'a',start(g),'now').status,403);
+  const r=api.execute(g,'host',start(g),'now');
+  assert.ok(r.ok,r.reason);
+  const lock=(game,playerId,userId='host')=>api.execute(game,userId,{command:'lock',sessionId:r.sessionId,playerId,allocations:[],expectedVersion:game.version,requestId:'lock-'+playerId},'now');
+  assert.equal(lock(r.game,'c').status,403);
+  assert.equal(lock(r.game,'b','c').status,403);
+  const b=lock(r.game,'b');
+  assert.ok(b.ok,b.reason);
+  assert.deepEqual(api.view(b.game,'host',r.sessionId).ownBallots,{});
+});
 test('source binds only an accepted reward and freezes shared current Series ranks and unowned species',()=>{const g=fixture(),r=api.execute(g,'a',start(g),'now');assert.equal(r.ok,true,r.reason);const session=r.game.pandaemoniumBallots[r.sessionId];assert.deepEqual(session.participants.map(p=>p.allowance),[5,7,7]);assert.ok(session.eligibleSpecies.some(p=>p.name==='Pikachu'));assert.ok(!session.eligibleSpecies.some(p=>require('../pokemon-acquisition-rules').isBattleOnly(p.name)));assert.equal(api.execute(r.game,'a',start(g)).duplicate,true);assert.ok(require('../provisional-declaration-runtime').blockingActivity(r.game.state));assert.equal(require('../referee-auto-resolution').advance(r.game,r.sessionId).steps.length,0);const forged=structuredClone(r.game.state);forged.interactionEvents[0].status='resolved';assert.ok(require('../referee-save-guard').snapshotConflict(r.game,forged));});
 test('forged source, budget fields, wrong actor and unfinalized results reject',()=>{const g=fixture();assert.equal(api.execute(g,'b',start(g)).status,403);assert.equal(api.execute(g,'a',{...start(g),participants:[]}).ok,false);for(const mutate of [g=>g.victoryRoad.events=[],g=>g.victoryRoad.rolls[0].sliceAcceptedAt=null,g=>g.state.gymResults[0].finalizedAt=null]){const copy=structuredClone(g);mutate(copy);assert.equal(api.execute(copy,'a',start(copy)).ok,false);}});
 test('source changes block further voting and serializer preserves private session',()=>{let g=fixture(),r=api.execute(g,'a',start(g));assert.equal(r.ok,true,r.reason);g=JSON.parse(JSON.stringify(r.game));g.state.players[1].seriesPerformance[0].sagaPoints=20;assert.equal(api.execute(g,'b',{command:'lock',sessionId:r.sessionId,playerId:'b',allocations:[],requestId:'vote',expectedVersion:g.version}).ok,false);});

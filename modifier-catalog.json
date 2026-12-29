@@ -3239,7 +3239,7 @@
       "expireHandler": "double-major",
       "implementationBatch": "M12.3",
       "eligibilityText": "Gym 3+",
-      "displayEffect": "Each player receives 1 random eligible secondary Trainer Class in addition to their current primary Trainer Class after any Class-replacement effects resolve. The secondary Class is drawn from eligible Classes other than that current primary Class. The temporary secondary Class disappears at Gym end.",
+      "displayEffect": "After Class replacements resolve, each Trainer draws a distinct eligible secondary Class. The draw excludes all Trainers’ owned and current primary Classes. Secondary Classes expire at End Shopping.",
       "source": "https://app.notion.com/p/3dcee8471dea8199a86efedb47f06a53"
     },
     {

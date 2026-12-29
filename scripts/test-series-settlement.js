@@ -2,6 +2,24 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),settlement=require('../series-settlement.js'),commands=require('../series-transition-commands.js');
 function fixture(){const s={series:'Kanto',gym:9,currentPhase:'shop',players:['a','b','c'].map((id,i)=>({id,sagaPoints:30-i,seriesPerformance:[{label:'Kanto',sagaPoints:20-i}]})),gymResults:[],battleRecords:[]};for(let gym=1;gym<=9;gym++){s.gymResults.push({id:'result'+gym,series:'Kanto',gym,finalizedAt:'then'});for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)s.battleRecords.push({id:'b'+gym+i+j,series:'Kanto',gym,player1Id:s.players[i].id,player2Id:s.players[j].id,winnerId:s.players[i].id,player1Differential:2,player2Differential:-2});}return {version:1,members:[{userId:'host',role:'owner'}],state:s};}
 const command={command:'settle-series',requestId:'settle',expectedVersion:1};
+test('a sparse score history settles once and still protects the current Series score',()=>{
+ const game=fixture();
+ for(const p of game.state.players)p.seriesPerformance.unshift(null);
+ const result=commands.execute(game,'host',command,'now');
+ assert.ok(result.ok,result.error);
+ assert.ok(commands.execute(result.game,'host',command,'later').duplicate);
+ const state=JSON.parse(JSON.stringify(result.game.state));
+ assert.equal(commands.snapshotConflict(result.game,state),'');
+ assert.equal(state.players[0].seriesPerformance[0],null);
+ assert.equal(state.players[0].seriesPerformance[1].placement,1);
+ state.players[0].seriesPerformance[1].placement=3;
+ assert.match(commands.snapshotConflict(result.game,state),/standings/);
+ for(const entries of [[null],[null,{label:'Kanto',sagaPoints:20},{label:'Kanto',sagaPoints:1}]]){
+  const invalid=fixture();
+  invalid.state.players[0].seriesPerformance=entries;
+  assert.throws(()=>settlement.standings(invalid.state),/valid saved Series score/);
+ }
+});
 test('Series settlement pays cumulative totals once, preserves Series score and freezes inputs',()=>{const g=fixture(),r=commands.execute(g,'host',command,'now');assert.equal(r.ok,true,r.error);assert.deepEqual(r.game.state.players.map(p=>p.sagaPoints),[38,35,32]);assert.deepEqual(r.game.state.players.map(p=>p.seriesPerformance[0].sagaPoints),[20,19,18]);assert.equal(commands.execute(JSON.parse(JSON.stringify(r.game)),'host',command,'later').duplicate,true);assert.equal(commands.execute(r.game,'host',{...command,requestId:'again',expectedVersion:2},'later').status,409);assert.equal(g.state.players[0].sagaPoints,30);
  assert.equal(commands.snapshotConflict(r.game,structuredClone(r.game.state)),'');for(const change of [s=>s.gymResults[0].undone=true,s=>s.battleRecords[0].winnerId='b',s=>s.players[0].seriesPerformance[0].sagaPoints++,s=>s.seriesSettlements={}]){const s=structuredClone(r.game.state);change(s);assert.ok(commands.snapshotConflict(r.game,s));}});
 test('equal points use Rival wins and then direct head-to-head',()=>{const g=fixture();g.state.players.forEach(p=>p.seriesPerformance[0].sagaPoints=10);assert.deepEqual(settlement.standings(g.state).rows.map(r=>r.playerId),['a','b','c']);});

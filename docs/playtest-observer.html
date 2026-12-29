@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Rival Saga · Gym observation</title>
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    main { width:min(680px,94%); margin:clamp(12px,5vh,60px) auto; line-height:1.45; }
+    h1,h2,p { margin:0 0 8px; }
+    h1 { font-size:clamp(1.45rem,5vw,2rem); }
+    h2 { font-size:1.1rem; }
+    section { padding:clamp(12px,3vw,22px); border-radius:18px; margin-block:14px; background:var(--surface); box-shadow:var(--shadow-soft); }
+    header { color:var(--brand-dark); text-transform:uppercase; letter-spacing:.12em; font-size:.78rem; font-weight:800; }
+    .time { background:linear-gradient(115deg,var(--result-bg),var(--brand-dark)); color:var(--result-ink); }
+    .time p { font-weight:650; }
+    .clocks, .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .clocks { margin:12px 0; font-size:.85rem; align-items:end; }
+    .clocks div,.row button { flex:1; }
+    .clocks strong { display:block; font-size:clamp(1.3rem,5vw,2rem); font-variant-numeric:tabular-nums; }
+    button { font:inherit; font-size:.9rem; font-weight:700; min-height:44px; padding:6px 10px; border-radius:10px; border:1px solid var(--line); background:var(--surface-2); color:var(--ink); }
+    button:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+    button:disabled { opacity:.5; cursor:default; }
+    button[aria-pressed=true],#export { background:var(--brand); color:var(--on-brand); }
+    .time button { background:transparent; color:inherit; border-color:var(--result-border); }
+    #result { margin-top:14px; }
+    #discard { background:transparent; color:var(--danger); border:0; margin-top:6px; }
+    #done { background:var(--brand); color:var(--on-brand); }
+    .time #mark { flex:2; background:var(--result-ink); color:var(--result-bg); }
+    .pick { display:grid; grid-template-columns:repeat(auto-fit,minmax(80px,1fr)); gap:6px; margin:6px 0 14px; }
+    .pick button { padding-inline:4px; }
+    #seats { grid-template-columns:repeat(5,1fr); }
+    #history { padding-inline-start:22px; font-size:.9rem; }
+    small { display:block; margin-top:10px; }
+    [hidden] { display:none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>Rival Saga · Observer only</header>
+    <h1>First Gym playtest</h1>
+    <p>Watch one handoff at a time. Start when the prompt appears. Mark the first correct click, then the final choice. Use the seat letter only.</p>
+    <section class="time">
+      <p id="stage" role="status">Ready for a prompt</p>
+      <div class="clocks">
+        <div>Finding<strong id="find">–</strong></div>
+        <div>Choosing<strong id="choose">–</strong></div>
+        <div>Elapsed<strong id="total">–</strong></div>
+      </div>
+      <div class="row">
+        <button id="mark">Prompt appeared</button>
+        <button id="finish" hidden>Stop timer</button>
+      </div>
+      <small id="hint">If you miss the first click, use Stop timer directly. Only elapsed time will be counted.</small>
+    </section>
+    <section id="record" hidden>
+      <h2>Which seat and step?</h2>
+      <div class="pick" role="group" aria-label="Trainer seat" id="seats"></div>
+      <div class="pick" role="group" aria-label="Step" id="steps"></div>
+      <div class="row">
+        <button id="hints">Host reminders · 0</button>
+        <button id="blocks">Blocked clicks · 0</button>
+      </div>
+      <div id="result" hidden>
+        <p>Save this observation</p>
+        <div class="row">
+          <button id="done">Completed</button>
+          <button id="passed">Passed</button>
+          <button id="missed">Stalled</button>
+        </div>
+      </div>
+      <button id="discard">Discard observation</button>
+    </section>
+    <section>
+      <h2>Session notes</h2>
+      <p id="stats" role="status">No handoffs recorded.</p>
+      <ol id="history" reversed></ol>
+      <div class="row">
+        <button id="export" disabled>Download CSV</button>
+        <button id="undo" disabled>Remove last row</button>
+      </div>
+      <small>Manual observations only. Nothing connects to your game. Download before reloading or closing this page.</small>
+    </section>
+  </main>
+  <script>
+    "use strict";
+    const byId=id=>document.getElementById(id);
+    const rows=[];
+    let sample=null,timer;
+    function choices(group,labels,key) {
+      for (const label of labels) {
+        const button=document.createElement('button');
+        button.textContent=label;
+        button.addEventListener('click',()=>{sample[key]=label;render()});
+        byId(group).append(button);
+      }
+    }
+    choices('seats',['A','B','C','D','E'],'seat');
+    choices('steps',['Opening','Action','Response','Defense','Team','Battle','Reward','Shopping','Gym end','Other'],'step');
+    function seconds(value) {return value==null?'–':(value/1000).toFixed(1)+' s'}
+    function paint() {
+      const end=sample?.end??performance.now();
+      const split=sample?.found;
+      byId('find').textContent=seconds(split!=null?split-sample.start:sample && sample.end==null?end-sample.start:null);
+      byId('choose').textContent=seconds(split!=null?end-split:null);
+      byId('total').textContent=seconds(sample?end-sample.start:null);
+    }
+    function render() {
+      const ended=sample?.end!=null,found=sample?.found!=null;
+      byId('stage').textContent=!sample?'Ready for a prompt':ended?'Check the observation':found?'Choosing':'Finding the control';
+      byId('mark').textContent=!sample?'Prompt appeared':found?'Stop timer':'First correct click';
+      byId('mark').hidden=ended;
+      byId('finish').hidden=!sample||found||ended;
+      byId('record').hidden=!sample;
+      byId('result').hidden=!ended;
+      byId('hint').hidden=found||ended;
+      byId('undo').disabled=!!sample||!rows.length;
+      byId('export').disabled=!rows.length;
+      if(sample){
+        for(const [group,value] of [['seats',sample.seat],['steps',sample.step]])
+          for(const button of byId(group).children) button.setAttribute('aria-pressed',String(button.textContent===value));
+        byId('hints').textContent='Host reminders · '+sample.reminders;
+        byId('blocks').textContent='Blocked clicks · '+sample.blocked;
+        for(const button of byId('result').querySelectorAll('button'))button.disabled=!sample.seat||!sample.step;
+      }
+      paint();
+    }
+    function finish(){
+      sample.end=performance.now();
+      clearInterval(timer);
+      render();
+    }
+    byId('mark').onclick=()=>{
+      if(!sample){
+        sample={start:performance.now(),reminders:0,blocked:0};
+        timer=setInterval(paint,100);
+      }else if(sample.found==null) sample.found=performance.now();
+      else return finish();
+      render();
+    };
+    byId('finish').onclick=finish;
+    byId('hints').onclick=()=>{sample.reminders++;render()};
+    byId('blocks').onclick=()=>{sample.blocked++;render()};
+    function summarize(){
+      const responses=rows.filter(r=>r.step==='Response' && r.outcome!=='Stalled');
+      const passes=responses.filter(r=>r.outcome==='Passed').length;
+      const split=rows.filter(r=>r.find_ms!=null && r.outcome!=='Stalled');
+      const average=key=>seconds(split.reduce((sum,r)=>sum+r[key],0)/split.length);
+      byId('stats').textContent=rows.length?[
+        rows.length+' recorded',responses.length?'Passed on '+passes+' of '+responses.length+' resolved response turns':'',
+        rows.filter(r=>r.outcome==='Stalled').length+' stalled',
+        split.length?'Average time to find '+average('find_ms')+' and choose '+average('choice_ms')+' ('+split.length+' timed)':''
+      ].filter(Boolean).join(' · '):'No handoffs recorded.';
+      byId('history').replaceChildren(...rows.slice().reverse().map(row=>{
+        const li=document.createElement('li');
+        li.textContent=[row.seat,row.step,row.outcome,seconds(row.elapsed_ms),row.reminders===1?'1 reminder':row.reminders+' reminders',row.blocked+' blocked'].join(' · ');
+        return li;
+      }));
+      render();
+    }
+    function clearSample(){
+      clearInterval(timer);
+      sample=null;
+      render();
+    }
+    byId('discard').onclick=clearSample;
+    for(const id of ['done','passed','missed'])byId(id).onclick=()=>{
+      const {start,found,end,seat,step,reminders,blocked}=sample;
+      const elapsed=Math.round(end-start),find=found==null?null:Math.round(found-start);
+      rows.push({seat,step,outcome:byId(id).textContent,find_ms:find,choice_ms:find==null?null:elapsed-find,
+        elapsed_ms:elapsed,reminders,blocked});
+      clearSample();
+      summarize();
+    };
+    byId('undo').onclick=()=>{rows.pop();summarize()};
+    byId('export').onclick=()=>{
+      const csv=[Object.keys(rows[0]),...rows.map(row=>Object.values(row))].map(row=>row.join(',')).join('\r\n');
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+      link.download='rival-saga-gym-observations.csv';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    };
+  </script>
+</body>
+</html>

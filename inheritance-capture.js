@@ -6,14 +6,24 @@ const accessRules=require('./server-team-rules.js');
 const key=identity.teambuilderDataKey;
 const unique=names=>[...new Set(names.filter(name=>typeof name==='string' && name))];
 
+function legacyCustomAbility(donor) {
+  if(typeof donor.customAbility!=='string')return '';
+  const abilityKey=key(donor.customAbility);
+  const ability=data.abilities[identity.abilityDataKey(donor.customAbility)]?.name;
+  if(!ability)return '';
+  // Structured grants own their lifetime even when an old save also has a display value.
+  const grants=[...(donor.effectBuffs || []),...(donor.moveAccessGrants || [])];
+  return grants.some(g=>g.abilityName && key(g.abilityName)===abilityKey)?'':ability;
+}
+
 function capture(state,donor,species,now) {
   const instant=Number.isFinite(Date.parse(now))?Date.parse(now):Date.now();
   const active=(donor.effectBuffs || []).filter(b=>roster.grantIsActive(state,b,instant));
   const inherited=active.find(b=>b.type==='inheritance');
   const runtime=accessRules.createAccess(state,instant);
-  const identityState=structuredClone(state);
-  const rawDonor=identityState.pokemonRecords.find(p=>p.id===donor.id);
-  rawDonor.effectBuffs=[];
+  // Read-only projection. Winner choice previews can inspect several donors.
+  const rawDonor={...donor,effectBuffs:[]};
+  const identityState={...state,pokemonRecords:state.pokemonRecords.map(p=>p.id===donor.id?rawDonor:p)};
   // Read legacy labels independently of structured grants so temporary access
   // never gets flattened into the permanent species catalogue.
   identityState.lingeringStatuses=[];
@@ -31,7 +41,7 @@ function capture(state,donor,species,now) {
   const abilityNames=unique(inherited ? inherited.abilityNames || [] : [
     ...(species.abilities || []),...(species.hiddenAbilities || []),
     ...rawRuntime.teambuilderGrantedAbilityOptionsForPokemon(rawDonor).filter(name=>!structuredAbilities.has(key(name))),
-    ...(donor.customAbility && data.abilities[key(donor.customAbility)] && !structuredAbilities.has(key(donor.customAbility)) ? [donor.customAbility] : [])
+    legacyCustomAbility(donor)
   ]);
   const addedAccess=structuredClone(inherited?.addedAccess || []);
   for(const fusion of active.filter(b=>b.type==='fusion')) {
@@ -51,7 +61,7 @@ function capture(state,donor,species,now) {
     if(['all-moves','any-move'].includes(mode))moves=Object.values(data.moves).map(m=>m.name);
     const abilities=grant.abilityName?[grant.abilityName]:[];
     moves=moves.filter(name=>data.moves[key(name)]);
-    const knownAbilities=abilities.filter(name=>data.abilities[key(name)]);
+    const knownAbilities=abilities.filter(name=>data.abilities[identity.abilityDataKey(name)]);
     if(!moves.length && !knownAbilities.length)continue;
     const lifetime=Object.fromEntries(['id','duration','series','gym','expiresAt','usesRemaining','active','status','durationGyms','sourceStatusId','sourceEffectId','sourceName'].filter(k=>grant[k]!==undefined).map(k=>[k,structuredClone(grant[k])]));
     const sourceStatus=grant.sourceStatusId && (state.lingeringStatuses || []).find(s=>s.id===grant.sourceStatusId);
@@ -59,4 +69,11 @@ function capture(state,donor,species,now) {
   }
   return {moveNames,abilityNames,addedAccess};
 }
-module.exports={capture};
+function currentGrants(pokemon) {
+  return (pokemon.effectBuffs || []).filter(b=>b.type==='inheritance' && !['removed','expired','replaced'].includes(b.status));
+}
+function replaceCurrent(pokemon, effectId, now) {
+  const previous=currentGrants(pokemon);
+  for(const buff of previous) Object.assign(buff,{status:'replaced',replacedAt:now,replacedByEffectId:effectId});
+}
+module.exports={capture,currentGrants,replaceCurrent,legacyCustomAbility};

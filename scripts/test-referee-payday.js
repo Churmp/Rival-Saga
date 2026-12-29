@@ -19,7 +19,7 @@ test("Payday root persists an exact-owner status, retries once, guards saves and
   assert.equal(roots.apply(next, body).duplicate, true); assert.equal(next.state.lingeringStatuses.length, 1);
   const forged = structuredClone(next.state); forged.lingeringStatuses = [];
   assert.ok(require("../referee-legacy-authority.js").snapshotConflict(next, forged));
-  assert.deepEqual(require("../payday-costs.js").quote(next.state, { payerId: "b" }).map(row => row.amount), [1000]);
+  assert.deepEqual(require("../payday-costs.js").quote(next.state, { payerId: "b", affectedPlayerId: "a" }).map(row => row.amount), [1000]);
   const undo = require("../referee-resolution-undo.js"), decision = next.undoFoundation.decisions.at(-1);
   assert.equal(undo.reason(next, decision), ""); undo.reverse(next, decision); assert.equal(next.state.lingeringStatuses.length, 0);
 });
@@ -28,11 +28,11 @@ test("distinct Payday activations stack; the same source cannot create another f
   assert.equal(effects.resolvePayday(game.state, input).result, "resolved");
   assert.equal(effects.resolvePayday(game.state, input).result, "noEffect");
   assert.equal(effects.resolvePayday(game.state, { ...input, sourceEffectId: "two" }).result, "resolved");
-  assert.equal(require("../payday-costs.js").quote(game.state, { payerId: "b" })[0].amount, 2000);
+  assert.equal(require("../payday-costs.js").quote(game.state, { payerId: "b", affectedPlayerId: "a" })[0].amount, 2000);
   game.state.phaseState["Kanto:G1"] = { currentPhase: "shop", flowState: "endGym" };
   game.state.interactionEvents = [];
   assert.equal(require("../referee-lifecycle.js").settle(game.state).statuses.length, 2);
-  assert.deepEqual(require("../payday-costs.js").quote(game.state, { payerId: "b" }), []);
+  assert.deepEqual(require("../payday-costs.js").quote(game.state, { payerId: "b", affectedPlayerId: "a" }), []);
 });
 test("Payday rejects ambiguous or mismatched owner and wrong resolver without state changes", () => {
   for (const mutate of [g => { g.state.players.push(structuredClone(g.state.players[0])); }, g => { g.state.interactionEvents[0].targetPlayerId = "b"; }]) {

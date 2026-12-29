@@ -81,3 +81,11 @@ test('Move Deleter opens private moves-only repairs for locked teams, persists a
   assert.ok(final.game.state.phaseState['Kanto:G1'].battlePhase.revisionWindows.every(window => window.status === 'confirmed'));
   assert.ok(final.game.state.battleTeams['Kanto:G1'].a.lockedSlots.filter(slot => slot.pokemonRecordId).every(slot => slot.setSnapshot.moves.includes('Sand Attack')));
 });
+
+test('Move Deleter does not offer or spend Presence',()=>{
+ const game=fixture();game.state.classStateByPlayerId||={};
+ for(const player of game.state.players){player.trainerClass='Ace Trainer';player.trainerClassInstanceId='ace-'+player.id;game.state.classStateByPlayerId[player.id]={className:'Ace Trainer',instanceId:player.trainerClassInstanceId,presence:2,presenceGymKey:'Kanto:G1'};}
+ const result=roots.apply(game,{requestId:'presence-legality',activityId:'root',promptId:'event:root',playerId:'a',expectedVersion:game.version});assert.equal(result.ok,true,result.error);assert.equal(result.resolution.result,'resolved');
+ assert.ok(effects.moveRestrictionForName(result.game.state,'Recover',{series:'Kanto',gym:1}));
+ for(const value of Object.values(result.game.state.classStateByPlayerId))assert.equal(value.presence,2);
+});

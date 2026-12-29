@@ -1,3 +1,53 @@
+[data-vr-spin-feedback]:not([hidden]) {
+  padding: 10px 16px;
+  background: var(--surface);
+  color: var(--text);
+  border-inline-start: 4px solid var(--gold);
+  border-radius: 10px;
+  font-weight: 700;
+}
+.victory-road-panel.vr-live { padding:clamp(12px,1.5vw,20px); }
+.vr-live .victory-road-intro,.vr-live .victory-road-timing { display:none; }
+.vr-live .victory-road-hero h2 { font-size:clamp(22px,2vw,30px); }
+.vr-live .victory-road-hero p { margin:3px 0; }
+.vr-live .vr-theater { padding:14px; gap:12px; }
+.vr-live .vr-spotlight button {
+  padding:10px 14px; border:1px solid color-mix(in srgb,var(--gold) 40%,transparent);
+  border-radius:12px; background:var(--surface); color:var(--gold); font:inherit; cursor:pointer;
+}
+.vr-live .vr-spotlight button:hover { box-shadow:0 0 14px color-mix(in srgb,var(--gold) 25%,transparent); }
+@media(min-width:980px) {
+  .vr-live .victory-road-hero > div:first-child { display:flex; align-items:baseline; gap:16px; }
+  .vr-live .victory-road-qualification { display:flex; align-items:center; gap:8px; }
+  .vr-live .vr-theater:has(.vr-wheel-scene) { display:grid; grid-template-columns:minmax(280px,1.4fr) minmax(152px,1fr); grid-template-rows:1fr auto 1fr; }
+  .vr-live .vr-wheel-scene { grid-row:1/4; grid-column:1; justify-self:center; width:min(100%,356px); }
+  .vr-live .vr-spin-caption { align-self:end; }
+  .vr-live .vr-spin-tools { align-self:start; }
+}
+.vr-order {
+  margin:12px 0 22px;
+  padding:16px;
+  border-radius:18px;
+  background:radial-gradient(ellipse at 5% 0%,color-mix(in srgb,var(--gold) 18%,transparent),transparent 65%),var(--surface-2);
+  box-shadow:inset 0 1px color-mix(in srgb,var(--gold) 35%,transparent);
+}
+.vr-spotlight { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; margin-bottom:14px; }
+.vr-spotlight > div { flex:1; min-width:150px; }
+.vr-spotlight h3 { margin:3px 0; font-size:clamp(20px,2vw,30px); }
+.vr-spotlight > strong { font-size:14px; color:var(--muted); }
+.vr-order ol { margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)); gap:6px; }
+.vr-order li { display:flex; align-items:center; gap:10px; padding:10px; border-radius:12px; background:var(--surface); font-size:13px; overflow-wrap:anywhere; }
+.vr-order li b { font-size:18px; color:var(--gold); }
+.vr-order li small { display:block; margin-top:3px; color:var(--muted); }
+.vr-order [aria-current] { background:linear-gradient(110deg,color-mix(in srgb,var(--brand) 30%,var(--surface)),var(--surface)); box-shadow:inset 0 0 0 1px var(--brand),0 4px 20px color-mix(in srgb,var(--brand) 15%,transparent); }
+.vr-order [aria-current] small { color:var(--brand); font-weight:800; }
+.vr-workspace [hidden],.vr-order[hidden] { display:none!important; }
+.victory-road-explorer { scroll-margin-top:90px; }
+@media(prefers-reduced-motion:no-preference) {
+  .vr-order [aria-current],.vr-theater:not(.is-spinning) .vr-spin-result { animation:vr-arrival .48s ease-out both; }
+  @keyframes vr-arrival { from { opacity:.35; transform:translateY(7px); } to { opacity:1; transform:none; } }
+}
+
 .victory-road-panel {
   min-width: 0;
   scroll-margin-top: 84px;
@@ -8,6 +58,69 @@
   border: 1px solid var(--line);
   padding: clamp(18px, 3vw, 30px);
 }
+
+/* Dedicated Victory Road stage; all existing reward handlers stay inside vr-own-decisions. */
+#victoryRoadView { min-width:0; }
+#victoryRoadView .victory-road-panel { border:0; background:radial-gradient(ellipse at 20% 0,color-mix(in srgb,var(--gold) 7%,transparent),transparent 65%),var(--bg); box-shadow:none; }
+.vr-workspace { display:grid; grid-template-columns:minmax(0,1fr) 230px; gap:24px; align-items:start; }
+.vr-main { min-width:0; border-radius:20px; background:var(--surface); box-shadow:var(--shadow-soft); overflow:clip; }
+.vr-workspace .victory-road-path { border:0; border-bottom:1px solid var(--line); padding:15px 22px; margin:0; gap:24px; font-size:12px; color:var(--gold); }
+.vr-workspace .victory-road-path li { flex:0 1 auto; }
+#victoryRoadView .victory-road-hero { margin-bottom:14px; }
+#victoryRoadView .victory-road-hero h2 { font-size:32px; }
+#victoryRoadView .victory-road-hero .eyebrow { display:none; }
+#victoryRoadView .victory-road-hero p { margin:4px 0; font-size:13px; color:var(--muted); }
+#victoryRoadView .victory-road-qualification strong { font-size:24px; }
+#victoryRoadView .victory-road-qualification span { font-size:12px; }
+#victoryRoadView .victory-road-timing { font-size:12px; }
+.vr-own-decisions { padding:0 20px 20px; }
+.vr-own-decisions:empty { display:none; }
+.vr-own-decisions > .victory-road-toolbar { flex-wrap:wrap; justify-content:flex-end; gap:10px; padding:14px 0; }
+.vr-own-decisions [data-vr-saved-status] { font-size:12px; color:var(--muted); flex-basis:100%; }
+.vr-own-decisions .vr-claim { margin:12px 0; }
+.vr-own-decisions [data-vr-spins] > .vr-claim { background:transparent; box-shadow:none; padding:0; }
+.vr-own-decisions .vr-claim h3 { font-size:24px; }
+.vr-own-decisions .vr-claim p { font-size:13px; color:var(--muted); }
+.vr-own-decisions .vr-completed { opacity:.75; }
+.vr-own-decisions .vr-claim-actions { z-index:2; }
+.vr-sidebar h3 { font-size:14px; margin:4px 0 14px; }
+.vr-sidebar section { padding:10px 0 20px; }
+.vr-sidebar section + section,.vr-sidebar details { border-top:1px solid var(--line); padding-top:18px; }
+.vr-sidebar details { font-size:12px; color:var(--muted); margin-bottom:18px; }
+.vr-queue-row { display:grid; gap:3px; padding:10px 0; }
+.vr-queue-row strong { font-size:13px; }.vr-queue-row small { color:var(--muted); font-size:12px; }
+.vr-sidebar ul { list-style:none; margin:0; padding:0; }.vr-sidebar li { display:flex; align-items:center; gap:8px; padding:9px 0; }
+.vr-sidebar li div { min-width:0; flex:1; }.vr-sidebar li strong { font-size:12px; overflow-wrap:anywhere; }.vr-sidebar li small { display:block; font-size:11px; color:var(--muted); }
+.vr-avatar { flex-shrink:0; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:color-mix(in srgb,var(--brand) 18%,var(--surface)); color:var(--ink); font-size:12px; font-weight:800; }
+.vr-sidebar button { padding:9px 11px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2); color:var(--gold); font:inherit; font-size:12px; cursor:pointer; }
+.vr-stage-error { color:var(--muted); font-size:12px; }
+.vr-theater { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; min-height:240px; padding:24px; text-align:center; background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--gold) 12%,transparent),transparent 65%); }
+.vr-theater[hidden],.vr-own-decisions[hidden] { display:none; }
+.vr-theater h3 { font-size:28px; letter-spacing:-.03em; margin:0; }.vr-theater p { margin:0; color:var(--muted); }
+.vr-spin-caption { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; font-size:13px; }
+.vr-spin-caption .eyebrow,.vr-spin-result .eyebrow { font-size:10px; color:var(--gold); }
+.vr-wheel-scene { width:min(100%,304px); aspect-ratio:1; position:relative; isolation:isolate; margin:8px 0; }
+.vr-wheel-rim { position:absolute; inset:0; border-radius:50%; padding:7px; background:linear-gradient(140deg,var(--gold),var(--surface-2) 45%,var(--gold)); box-shadow:0 14px 32px color-mix(in srgb,var(--bg) 70%,transparent),0 0 0 6px color-mix(in srgb,var(--gold) 10%,transparent); }
+.vr-wheel-disc { --vr-wedge-0:color-mix(in srgb,var(--gold) 23%,var(--surface)); --vr-wedge-1:color-mix(in srgb,var(--brand) 22%,var(--surface)); --vr-wedge-2:var(--surface-2); position:relative; width:100%; height:100%; border-radius:50%; overflow:hidden; will-change:transform; }
+.vr-wheel-label { position:absolute; inset:0; transform:rotate(var(--angle)); }
+.vr-wheel-label > span { position:absolute; left:50%; top:19%; width:94px; transform:translate(-50%,-50%) rotate(-90deg); font-size:11px; font-weight:700; line-height:1.15; color:var(--ink); overflow-wrap:anywhere; }
+.vr-wheel-hub { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:78px; height:78px; display:flex; flex-direction:column; align-items:center; justify-content:center; border-radius:50%; background:radial-gradient(circle at 30% 20%,var(--surface-2),var(--bg)); color:var(--gold); box-shadow:0 3px 13px color-mix(in srgb,var(--bg) 70%,transparent),0 0 0 3px color-mix(in srgb,var(--gold) 65%,var(--surface-2)); }
+.vr-wheel-hub small { font-size:8px; letter-spacing:1.5px; font-weight:800; }.vr-wheel-hub b { font-size:26px; line-height:1.1; }
+.vr-wheel-pointer { position:absolute; top:-8px; left:50%; transform:translateX(-50%); width:24px; height:30px; background:var(--gold); clip-path:polygon(0 0,100% 0,50% 100%); z-index:2; }
+.vr-spin-result { min-height:84px; display:grid; gap:6px; align-content:center; }.vr-spin-result small { color:var(--muted); font-size:12px; }
+.vr-spin-tools button,.vr-spin-caption button { border:1px solid var(--line); border-radius:9px; padding:9px 13px; background:var(--surface-2); color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
+.vr-main:has(.is-spinning) .vr-own-decisions { visibility:hidden; }
+.vr-wheel-controls > h3,.vr-wheel-controls > p:not([role="status"]) { display:none; }
+.vr-wheel-controls .vr-claim-actions { margin:0; }
+.vr-demo { display:flex; align-items:center; gap:10px; padding:7px 10px; margin:0 0 16px; border-radius:8px; background:var(--surface); font-size:12px; }
+.vr-demo > span { color:var(--gold); font-size:10px; font-weight:800; }.vr-demo label { display:flex; align-items:center; gap:8px; }
+.vr-demo select { padding:4px 8px; border:0; background:var(--surface); color:var(--ink); font:inherit; max-width:190px; }
+.vr-choice-sprite { display:grid; place-items:center; width:40px; height:40px; flex-shrink:0; }
+.vr-choice-sprite img { width:40px; height:40px; object-fit:contain; }
+.vr-shiny-grid [data-training-pokemon] { display:flex; align-items:center; gap:8px; text-align:left; }
+@media(max-width:850px){.vr-workspace{grid-template-columns:minmax(0,1fr) 185px;gap:16px}.vr-theater{padding:20px 14px}.vr-own-decisions{padding:0 14px 14px}}
+@media(max-width:650px){.vr-workspace{grid-template-columns:minmax(0,1fr)}.vr-sidebar{display:grid;grid-template-columns:1fr 1fr;gap:14px}.vr-sidebar section+section{border:0;padding-top:10px}.vr-sidebar details{grid-column:1/-1}.vr-workspace .victory-road-path{flex-direction:row;gap:18px}.vr-theater h3{font-size:24px}.vr-wheel-label>span{width:80px}.vr-wheel-hub{width:65px;height:65px}}
+@media(max-width:380px){.vr-sidebar{display:block}.vr-wheel-label>span{width:62px;font-size:10px;top:17%}.vr-wheel-hub{width:52px;height:52px}.vr-wheel-hub small{font-size:6px}.vr-wheel-hub b{font-size:21px}}
 .victory-road-hero { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .victory-road-hero h2 { margin: 4px 0; font-size: clamp(28px, 3vw, 42px); letter-spacing: -.035em; }
 .victory-road-hero p { margin: 8px 0; }
@@ -69,6 +182,15 @@
 .vr-claim-actions button, [data-vr-saved] { border:0; border-radius:10px; padding:10px 16px; font:inherit; font-weight:700; color:var(--ink); background:var(--brand); cursor:pointer; }
 .vr-claim-actions button.secondary-button, [data-vr-saved] { background:var(--surface-2); box-shadow:inset 0 0 0 1px var(--line); }
 .vr-claim-actions button:disabled { opacity:.45; cursor:default; }
+[data-vr-training] .vr-claim-actions:has([data-vr-dirty]) { align-items:center; }
+[data-vr-training] .vr-claim-actions [data-vr-dirty] { margin-right:auto; }
+[data-vr-training] .vr-claim-actions [data-vr-dirty] + button { color:var(--on-brand); }
+[data-vr-training] .button-row:has([aria-pressed]) { display:flex; flex-wrap:wrap; gap:6px; }
+[data-vr-training] .button-row button[aria-pressed=true] {
+  color:var(--ink);
+  background:color-mix(in srgb,var(--brand) 18%,var(--surface));
+  box-shadow:inset 0 -3px var(--brand);
+}
 .vr-shiny-grid label { display:flex; align-items:center; gap:10px; min-height:54px; }
 .vr-shiny-grid input { width:auto; margin:0; accent-color:var(--brand); }
 .vr-claim h3 { margin:0 0 8px; font-size:22px; }
@@ -76,6 +198,8 @@
 
 .vr-shiny-grid button { padding:12px; min-height:48px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; cursor:pointer; }
 .vr-shiny-grid button:hover, .vr-shiny-grid button[aria-pressed=true] { border-color:var(--brand); background:color-mix(in srgb,var(--brand) 16%,var(--surface)); }
+.vr-dual-perks button { display:flex; flex-direction:column; align-items:flex-start; gap:8px; text-align:left; }
+.vr-dual-perks small { font-size:.8rem; line-height:1.4; color:var(--muted); }
 .vr-claim [data-burn-search] { width:100%; margin:10px 0; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; }
 .vr-claim [data-burn-resource] { display:flex; flex-direction:column; align-items:flex-start; gap:5px; text-align:left; }
 .vr-claim [data-burn-resource] small { opacity:.75; }
@@ -89,6 +213,10 @@
 
 .vr-roster-choice { display:flex; align-items:center; gap:8px; text-align:left; min-width:0; }
 .vr-roster-choice .live-referee-wicked-sprite { flex-shrink:0; }
+.vr-roster-choice .trade-loan-notice { display:block; color:var(--gold); font-weight:700; font-size:.75rem; line-height:1.35; white-space:normal; overflow-wrap:anywhere; margin-top:4px; }
+.vr-shiny-grid:has(> :is([data-waiver-pokemon],[data-tax-pokemon])) {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));
+}
 
 .vr-roulette-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:var(--space-3,12px); }
 .vr-roulette-group { display:flex; flex-direction:column; gap:12px; text-align:left; padding:14px; }
@@ -106,3 +234,384 @@
 [data-mortgage-gate][aria-pressed=true], [data-mortgage-gate]:hover { border-color:var(--brand); background:color-mix(in srgb,var(--brand) 18%,var(--surface)); }
 [data-mortgage-search] { box-sizing:border-box; width:100%; min-height:42px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; }
 [data-mortgage-search]:focus-visible, [data-mortgage-gate]:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+
+/* Keep the decision compact while its confirmation stays outside the roster scroll. */
+.vr-choice-heading p { margin:0 0 14px; color:var(--muted); font-size:13px; }
+.vr-choice-body { max-height:min(420px,52vh); overflow:auto; scrollbar-width:none; padding:3px; }
+.vr-choice-body::-webkit-scrollbar { display:none; }
+.vr-choice-body .vr-shiny-grid { max-height:none; overflow:visible; }
+.vr-choice-body .vr-shiny-grid button { padding:9px; font-size:13px; overflow-wrap:anywhere; }
+.vr-choice-search { display:block; color:var(--muted); font-size:12px; }
+.vr-choice-search input { box-sizing:border-box; width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; }
+.vr-choice-body:focus-visible,.vr-choice-search input:focus-visible,.vr-completed-details summary:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+.vr-selection-summary { flex:1 1 220px; align-self:center; min-width:0; font-size:13px; overflow-wrap:anywhere; }
+.vr-selection-summary > span { display:block; margin-top:4px; color:var(--muted); }
+.vr-completed.vr-claim { padding:0; box-shadow:none; background:color-mix(in srgb,var(--gold) 5%,var(--surface)); }
+.vr-completed-details > summary { padding:14px 18px; cursor:pointer; color:var(--muted); font-size:13px; font-weight:700; }
+.vr-completed-details[open] > summary { color:var(--gold); }
+.vr-completed-body { padding:0 18px 16px; }
+@media(max-width:650px){.vr-choice-body{max-height:45vh}.vr-selection-summary{flex-basis:100%}.vr-choice-body .vr-choice-sprite,.vr-choice-body .vr-choice-sprite img{width:32px;height:32px}}
+@media(max-width:420px){.vr-choice-body [data-training-pokemon]{flex-direction:column;gap:4px;text-align:center}}
+
+/* Review-ready shared choice surfaces; source inputs and actions stay in place. */
+.vr-next-step { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:16px 20px 4px; padding:12px 16px; border-radius:12px; background:linear-gradient(110deg,color-mix(in srgb,var(--gold) 12%,var(--surface)),var(--surface)); box-shadow:inset 3px 0 var(--gold); }
+.vr-next-step[hidden] { display:none; }
+.vr-next-step strong { font-size:14px; }
+.vr-next-step p { margin:5px 0 0; color:var(--muted); font-size:12px; line-height:1.5; }
+.vr-next-step button { flex-shrink:0; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2); color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
+.vr-workspace .victory-road-path li { color:var(--muted); }
+.vr-workspace .victory-road-path li[aria-current],.vr-workspace .victory-road-path li.is-complete { color:var(--gold); }
+.vr-workspace .victory-road-path li[aria-current] { font-weight:800; }
+.vr-shiny-grid:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+.vr-shiny-grid::-webkit-scrollbar { display:none; }
+.vr-shiny-grid label[hidden] { display:none; }
+.vr-shiny-grid label { min-width:0; gap:7px; font-size:13px; overflow-wrap:anywhere; transition:background .15s; }
+.vr-shiny-grid label:has(:checked) { background:color-mix(in srgb,var(--brand) 16%,var(--surface)); outline-offset:-2px; }
+.vr-shiny-grid label:has(:disabled:not(:checked)) { opacity:.5; cursor:default; }
+.vr-shiny-grid label input[type=radio],.vr-shiny-grid label input[type=checkbox] { flex:0 0 auto; }
+.vr-shiny-grid .vr-option-name { min-width:0; }
+.vr-own-decisions input[type=search],.vr-own-decisions [data-vr-contract-search] { box-sizing:border-box; width:100%; min-height:40px; margin:8px 0 12px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; }
+.vr-shiny-grid [data-vr-contract-row] { display:grid; grid-template-columns:1fr auto; }
+.vr-shiny-grid [data-vr-contract-row] strong { grid-column:1/-1; }
+.vr-shiny-grid input[data-vr-contract-quantity] { width:64px; max-width:100%; min-height:36px; padding:6px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); color:var(--ink); font:inherit; }
+.vr-own-decisions fieldset { border:1px solid var(--line); border-radius:12px; padding:12px; }
+.vr-own-decisions fieldset label { display:inline-flex; align-items:center; gap:6px; margin:8px; }
+.vr-own-decisions fieldset input { width:auto; accent-color:var(--brand); }
+@media(max-width:650px){.vr-next-step{margin:14px;align-items:flex-start;flex-direction:column;gap:10px}.vr-shiny-grid label:has(.vr-choice-sprite){display:grid;grid-template-columns:auto 1fr}.vr-shiny-grid label .vr-choice-sprite{justify-self:center}.vr-shiny-grid label .vr-option-name{grid-column:1/-1;text-align:center}.vr-shiny-grid label .vr-choice-sprite img{width:32px;height:32px}}
+
+.vr-batch-options, .vr-own-decisions .vr-batch-actions {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+.vr-batch-options > div {
+  padding:14px;
+  border-radius:14px;
+  overflow-wrap:anywhere;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--brand) 12%,var(--surface)),var(--surface-2));
+}
+.vr-batch-options > div:last-child {
+  background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 15%,var(--surface)),var(--surface-2));
+}
+.vr-batch-options strong { color:var(--brand); }
+.vr-batch-options > div:last-child strong { color:var(--gold); }
+.vr-batch-options ul { padding:0; margin:8px 0 0; list-style:none; line-height:1.6; }
+.vr-batch-actions [data-vr-command^="undo-"] { grid-column:1/-1; }
+.vr-batch-actions button { white-space:normal; overflow-wrap:anywhere; }
+
+.victory-road-panel {
+  --vr-training:var(--success);
+  --vr-discovery:var(--info);
+  --vr-mastery:var(--gold);
+  --vr-token:color-mix(in srgb,var(--gold) 70%,var(--danger));
+  --vr-city:color-mix(in srgb,var(--info) 70%,var(--brand));
+  --vr-identity:color-mix(in srgb,var(--brand),var(--gold));
+  --vr-sanctuary:color-mix(in srgb,var(--info),var(--success));
+  --vr-control:var(--brand);
+  --vr-roster:color-mix(in srgb,var(--success) 55%,var(--gold));
+  --vr-format:color-mix(in srgb,var(--info),var(--danger));
+  --vr-risk:var(--danger);
+  --vr-chaos:color-mix(in srgb,var(--danger) 55%,var(--brand));
+  --vr-light:var(--gold);
+}
+.victory-road-panel [data-gate="training"] { --vr-light:var(--vr-training); }
+.victory-road-panel [data-gate="discovery"] { --vr-light:var(--vr-discovery); }
+.victory-road-panel [data-gate="mastery"] { --vr-light:var(--vr-mastery); }
+.victory-road-panel [data-gate="token"] { --vr-light:var(--vr-token); }
+.victory-road-panel [data-gate="city"] { --vr-light:var(--vr-city); }
+.victory-road-panel [data-gate="identity"] { --vr-light:var(--vr-identity); }
+.victory-road-panel [data-gate="sanctuary"] { --vr-light:var(--vr-sanctuary); }
+.victory-road-panel [data-gate="control"] { --vr-light:var(--vr-control); }
+.victory-road-panel [data-gate="roster"] { --vr-light:var(--vr-roster); }
+.victory-road-panel [data-gate="format"] { --vr-light:var(--vr-format); }
+.victory-road-panel [data-gate="risk"] { --vr-light:var(--vr-risk); }
+.victory-road-panel [data-gate="chaos"] { --vr-light:var(--vr-chaos); }
+.vr-host-turn { margin-top:12px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; font-size:13px; }
+.vr-host-turn > b { color:var(--gold); font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
+.vr-host-turn > span { color:var(--muted); }
+.vr-host-turn > button { margin-inline-start:auto; }
+.vr-host-turn .trainer-control-strip { flex:1 1 220px; flex-wrap:wrap; min-width:0; }
+.vr-emblem { width:1.35em; height:1.35em; display:block; margin:auto; flex-shrink:0; }
+.victory-road-panel .victory-road-gate > span { color:var(--vr-light); }
+.victory-road-panel .victory-road-gate.is-selected { border-color:var(--vr-light); background:color-mix(in srgb,var(--vr-light) 14%,var(--surface)); }
+.victory-road-panel .vr-wheel-hub { color:var(--vr-light); box-shadow:0 0 0 3px var(--vr-light),0 0 25px var(--bg); }
+.vr-wheel-hub .vr-emblem { width:52%; height:52%; }
+.vr-wheel-label .vr-emblem { width:14px; height:14px; margin:0; }
+.vr-wheel-label > span:has(svg) { display:flex; align-items:center; justify-content:center; gap:4px; }
+.vr-live .vr-theater {
+  isolation:isolate;
+  position:relative;
+  background:radial-gradient(ellipse at 30% 50%,color-mix(in srgb,var(--vr-light) 18%,transparent),transparent 68%),
+    repeating-linear-gradient(125deg,transparent 0 17px,color-mix(in srgb,var(--vr-light) 4%,transparent) 18px,transparent 19px);
+}
+.vr-live .vr-wheel-rim {
+  background:linear-gradient(155deg,var(--vr-light),var(--surface-2) 40%,var(--vr-light) 85%);
+  box-shadow:0 0 0 6px color-mix(in srgb,var(--vr-light) 10%,transparent),0 0 38px color-mix(in srgb,var(--vr-light) 22%,transparent);
+}
+.vr-live .vr-wheel-scene::before {
+  content:""; position:absolute; inset:-9px; border-radius:50%; z-index:-1;
+  background:repeating-conic-gradient(var(--vr-light) 0deg 0.55deg,transparent .55deg 5deg);
+  mask:radial-gradient(closest-side,transparent 97%,black 98%);
+}
+.vr-live .vr-wheel-disc { --vr-wedge-0:color-mix(in srgb,var(--vr-light) 30%,var(--surface)); }
+.vr-live .vr-spin-result .eyebrow { color:var(--vr-light); letter-spacing:.18em; }
+.vr-live .vr-spin-result h3 { font-size:clamp(24px,2.4vw,38px); text-wrap:balance; overflow-wrap:anywhere; }
+.vr-live .vr-spin-result p { font-size:14px; line-height:1.45; margin:7px auto; max-width:42ch; color:var(--ink); }
+.vr-live .vr-spin-tools [data-vr-start] { font-size:16px; padding:12px 22px; }
+.vr-live .vr-wheel-pointer { filter:drop-shadow(0 2px 3px var(--bg)); }
+@media (prefers-reduced-motion:no-preference) {
+  .vr-live .is-spinning .vr-wheel-scene::before { animation:vr-orbit 6s linear infinite; }
+  @keyframes vr-orbit { to { transform:rotate(-90deg); } }
+}
+@media(max-width:600px){
+  .vr-host-turn { gap:8px; }
+  .vr-host-turn > button { width:100%; }
+  .vr-live .vr-wheel-label > span { font-size:9px; width:72px; }
+  .vr-wheel-label .vr-emblem { display:none; }
+  .vr-live .vr-wheel-hub { width:22%; height:22%; }
+}
+
+.vr-live .vr-spin-tools { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; align-items:center; }
+.vr-live .vr-spin-tools .buy-button { padding:12px 22px; background:var(--brand); color:var(--on-brand); border-radius:12px; font-weight:800; }
+.vr-live .vr-spin-tools .buy-button:hover { box-shadow:0 0 20px color-mix(in srgb,var(--brand) 38%,transparent); }
+.vr-live .vr-spin-tools .secondary-button { cursor:pointer; }
+.vr-live .vr-order { margin-block:8px 14px; }
+.vr-live .vr-spotlight { margin-bottom:9px; }
+.vr-live .vr-host-turn { margin-top:8px; }
+.vr-live .vr-spin-result { min-width:0; }
+.vr-live .vr-wheel-disc { transition:none; }
+
+/* The live league uses a single landscape. The reward forms keep the sheet theme. */
+.vr-vista,.vr-menus,.vr-league:not(:popover-open) { display:none; }
+#victoryRoadView #victoryRoadPanel.vr-live, #victoryRoadView #vrPandaemonium {
+  --vr-night:color-mix(in srgb,var(--info) 14%,black);
+  --vr-paper:color-mix(in srgb,var(--gold) 6%,white);
+  --vr-metal:color-mix(in srgb,var(--gold) 58%,white);
+  position:relative; isolation:isolate; padding:clamp(16px,2vw,34px) clamp(16px,3vw,56px) 18px;
+  background:var(--vr-night); border-radius:14px;
+}
+.vr-live .vr-vista { display:block; position:absolute; z-index:-1; inset:0; pointer-events:none; overflow:hidden; }
+.vr-horizon,.vr-horizon img,.vr-vista::after,.vr-motes { position:absolute; inset:0; width:100%; height:100%; }
+.vr-horizon { max-height:max(100vh,860px); mask-image:linear-gradient(black 78%,transparent); }
+.vr-horizon img { object-fit:cover; object-position:50% 45%; }
+.vr-vista::after {
+  content:""; background:linear-gradient(to bottom,color-mix(in srgb,var(--vr-night) 84%,transparent),transparent 26%,transparent 76%,color-mix(in srgb,var(--vr-night) 94%,transparent)),
+    radial-gradient(ellipse 39% 53% at 76% 49%,color-mix(in srgb,var(--vr-night) 88%,transparent) 10%,transparent),
+    linear-gradient(90deg,transparent 40%,color-mix(in srgb,var(--vr-night) 40%,transparent));
+}
+.vr-motes {
+  background-image:radial-gradient(circle,var(--vr-metal) 1px,transparent 2px),radial-gradient(circle,white .7px,transparent 1.5px);
+  background-position:0 0,32px 43px; background-size:163px 139px,109px 179px;
+  opacity:.62; mask-image:linear-gradient(124deg,transparent,black 45%,transparent 88%);
+}
+.vr-live :is(.victory-road-hero,.vr-order,.vr-theater,.victory-road-path) { color:var(--vr-paper); text-shadow:0 2px 9px var(--vr-night); }
+#victoryRoadView .vr-live .victory-road-hero { display:flex; align-items:center; flex-wrap:wrap; margin:0; gap:8px 20px; }
+#victoryRoadView .vr-live .victory-road-hero h2 { color:inherit; font-size:clamp(26px,2.65vw,50px); font-style:italic; font-weight:950; line-height:1; }
+#victoryRoadView .vr-live .victory-road-hero p { color:inherit; }
+.vr-live .victory-road-hero .victory-road-qualification { display:none; }
+.vr-live .vr-menus { display:flex; gap:10px; margin-inline-start:auto; }
+.vr-live :is(.vr-menus button,.vr-spin-tools .secondary-button,.vr-spin-caption button,.vr-host-turn .ghost-button) {
+  background:color-mix(in srgb,var(--vr-night) 55%,transparent); color:var(--vr-paper); font:inherit; font-weight:700;
+  border:1px solid color-mix(in srgb,var(--vr-paper) 32%,transparent); border-radius:99px; padding:9px 15px; cursor:pointer; font-size:13px;
+}
+.vr-live :is(.vr-menus button,.vr-spin-tools .secondary-button,.vr-spin-caption button,.vr-host-turn .ghost-button):hover { color:var(--vr-metal); border-color:currentColor; }
+.vr-live .vr-order { background:none; box-shadow:none; border-radius:0; display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:12px 0; margin:0; }
+.vr-live .vr-spotlight,.vr-live .vr-spotlight > div { display:flex; min-width:0; flex:0 1 auto; flex-wrap:wrap; align-items:center; gap:8px; margin:0; }
+.vr-live .vr-spotlight .eyebrow,.vr-live .vr-host-turn > b { margin:0; font-size:11px; color:var(--vr-metal); }
+.vr-live .vr-spotlight h3 { font-size:17px; margin:0; color:inherit; overflow-wrap:anywhere; }
+.vr-live .vr-spotlight > strong { color:inherit; font-size:13px; font-weight:500; margin-left:10px; }
+.vr-live .vr-host-turn { margin:0 0 0 auto; gap:10px; }
+.vr-live .vr-host-turn > span,.vr-live .vr-host-turn .trainer-control-strip strong { display:none; }
+.vr-live .vr-host-turn .trainer-control-strip { padding:0; background:none; box-shadow:none; border:0; flex:none; }
+.vr-live .vr-host-turn button { border-radius:99px; }
+.vr-live .vr-workspace { display:block; }
+.vr-live .vr-main { background:none; box-shadow:none; border-radius:0; overflow:visible; }
+.vr-live .vr-theater { background:none; padding:16px 0; }
+.vr-live .vr-workspace .victory-road-path { justify-content:center; background:none; border:none; padding:6px 0; margin:0; gap:16px; }
+.vr-live .vr-workspace .victory-road-path li { color:var(--vr-paper); letter-spacing:.09em; font-size:11px; text-transform:uppercase; }
+.vr-live .vr-workspace .victory-road-path li[aria-current] { color:var(--vr-metal); }
+.vr-live .victory-road-path li+li::before { content:""; width:24px; height:1px; background:currentColor; opacity:.65; }
+.vr-live .vr-theater .vr-wheel-scene {
+  width:min(90%,clamp(390px,61vh,760px)); margin:14px 0; container-type:inline-size;
+  filter:drop-shadow(0 16px 17px color-mix(in srgb,var(--vr-night) 68%,transparent));
+}
+.vr-live .vr-wheel-scene::after { content:"";position:absolute; inset:-3.25%; border:1px solid var(--vr-metal); border-radius:50%; opacity:.68; pointer-events:none; }
+.vr-live .vr-wheel-scene::before { inset:-2.8%; background:repeating-conic-gradient(var(--vr-metal) 0deg .48deg,transparent .48deg 3deg); }
+.vr-live .vr-wheel-rim { padding:1.6%; background:linear-gradient(125deg,var(--vr-metal),var(--vr-night) 29%,var(--vr-metal) 50%,var(--vr-light) 80%,var(--vr-metal)); }
+.vr-live .vr-wheel-disc {
+  --surface:var(--vr-night); --surface-2:color-mix(in srgb,var(--info) 24%,var(--vr-night));
+  box-shadow:inset 0 0 0 2px var(--vr-night),inset 0 0 28px var(--vr-night);
+}
+.vr-live .vr-wheel-disc::after { content:""; position:absolute; inset:0; border-radius:50%; background:radial-gradient(transparent 44%,color-mix(in srgb,white 8%,transparent) 62%,transparent 70%); }
+.vr-live .vr-wheel-label > span { color:var(--vr-paper); font-size:clamp(9px,3cqw,20px); width:32cqw; line-height:1.05; text-shadow:0 1px 3px black; }
+.vr-live .vr-wheel-label .vr-emblem { width:4.3cqw; height:4.3cqw; }
+.vr-live .vr-wheel-hub { width:22%; height:22%; background:radial-gradient(circle at top,var(--vr-light) -110%,var(--vr-night) 80%); color:var(--vr-metal); box-shadow:0 0 0 2px var(--vr-metal),0 0 0 7px var(--vr-night),0 0 24px var(--vr-night); }
+.vr-live .vr-wheel-pointer { background:linear-gradient(90deg,var(--vr-metal) 50%,var(--gold) 50%); top:-5%; width:7%; height:10%; }
+.vr-live .vr-spin-caption { color:var(--vr-paper); letter-spacing:.06em; }
+.vr-live .vr-spin-caption .eyebrow,.vr-live .vr-spin-result .eyebrow,.vr-live .vr-spin-result small { display:none; }
+.vr-live .vr-spin-caption strong { font-size:15px; }
+.vr-live .vr-sigil { flex-basis:100%; color:var(--vr-metal); font-size:46px; filter:drop-shadow(0 2px 12px var(--vr-night)); }
+.vr-live .vr-spin-result h3 { color:inherit; font-size:clamp(34px,4vw,78px); line-height:1; font-style:italic; font-weight:950; letter-spacing:-.045em; }
+.vr-live .vr-spin-result p,.vr-live .is-preview .vr-spin-result small { display:block; color:var(--vr-paper); font-size:clamp(14px,1.2vw,18px); max-width:37ch; text-wrap:balance; }
+.vr-live .vr-spin-tools .buy-button { border-radius:99px; padding:15px 32px; font-size:17px; background:linear-gradient(var(--vr-metal),color-mix(in srgb,var(--gold) 84%,white)); color:var(--vr-night); box-shadow:0 5px 22px color-mix(in srgb,var(--gold) 28%,transparent); }
+.vr-live .vr-spin-tools .buy-button:hover { transform:translateY(-2px); }
+.vr-live .vr-main:has(.vr-wheel-scene) .vr-next-step:not(:has(button)),.vr-live .vr-inline-action .vr-claim-actions { display:none; }
+.vr-live .vr-own-decisions:not([hidden]) { margin:12px auto 0; max-width:1080px; padding:0; }
+.vr-live .vr-own-decisions > .victory-road-toolbar { padding:6px 0; }
+.vr-live .vr-own-decisions .vr-claim:not(.vr-wheel-controls) { background:var(--surface); }
+.vr-live .victory-road-explorer { color:var(--vr-paper); }
+.vr-live .victory-road-explorer[open] { padding:16px; background:var(--surface); color:var(--ink); border-radius:16px; }
+.vr-live .vr-stage-error { color:var(--danger); }
+.vr-league:popover-open { margin:auto; background:var(--surface); color:var(--ink); width:min(600px,92vw); max-height:80dvh; border:1px solid var(--line); padding:22px; border-radius:20px; box-shadow:var(--shadow-soft); }
+.vr-league::backdrop { background:color-mix(in srgb,black 55%,transparent); backdrop-filter:blur(6px); }
+.vr-league header { display:flex; align-items:center; gap:12px; }
+.vr-league header { font-size:20px; justify-content:space-between; }
+.vr-league header button { border:0; background:var(--surface-2); color:inherit; padding:9px 16px; border-radius:99px; cursor:pointer; }
+.vr-league li[aria-current] strong { color:var(--gold); }
+.vr-league .vr-sidebar section:first-child { display:flex; flex-wrap:wrap; gap:8px 26px; }
+.vr-league .vr-sidebar h3 { flex-basis:100%; margin:4px 0; }
+.vr-league .vr-sidebar li strong,.vr-league .vr-sidebar li small { font-size:14px; }
+.vr-league .vr-sidebar li { gap:14px; }
+.vr-league .vr-sidebar li small { font-size:12px; margin-top:2px; }
+.vr-league .vr-sidebar { display:block; }
+.vr-league .vr-sidebar ul { display:grid; grid-template-columns:1fr; }
+.workbench:has(> #victoryRoadView:not(.hidden) .vr-live) { padding:0; border:none; background:none; box-shadow:none; }
+.layout:has(#victoryRoadView:not(.hidden) .vr-live) { padding:0; }
+#victoryRoadView #victoryRoadPanel.vr-live { border-radius:0; min-height:calc(100dvh - 68px); }
+body:has(#victoryRoadView:not(.hidden) .vr-host-turn [data-end-control]) #trainerControlDock { display:none; }
+.vr-live .vr-host-turn:has([data-end-control]) > b { display:none; }
+.vr-live .vr-host-turn .trainer-control-strip strong { display:block; color:var(--vr-paper); }
+.vr-live .vr-wheel-label.vr-flip > span { transform:translate(-50%,-50%) rotate(90deg); }
+.vr-live .vr-wheel-label.vr-flip > span:has(svg) { flex-direction:row-reverse; }
+.vr-live .vr-spin-result { justify-items:center; }
+.vr-live .vr-spin-result p { width:100%; }
+.vr-live .vr-spotlight .eyebrow { display:none; }
+.vr-live .vr-spotlight h3::before { content:''; display:inline-block; width:8px; height:8px; margin:0 9px 2px 0; border-radius:50%; background:var(--vr-metal); box-shadow:0 0 9px var(--vr-metal); }
+.vr-live .vr-host-turn .trainer-control-strip { color:inherit; }
+.vr-live .vr-theater:not(:has(.vr-wheel-scene)) { padding-block:34px; }
+.vr-live .vr-order:has(.vr-host-turn) { row-gap:8px; }
+.vr-live .vr-wheel-controls .vr-claim-actions { background:var(--surface); }
+.vr-live .vr-inline-action .vr-claim-actions { display:none; }
+@media(min-width:880px){
+  .vr-live .vr-theater:has(.vr-wheel-scene) { display:grid; grid-template-columns:54% 46%; grid-template-rows:1fr auto 1fr; gap:18px 0; }
+  .vr-live .vr-wheel-scene { grid-row:1/4; grid-column:1; justify-self:center; }
+  .vr-live .vr-spin-caption { align-self:end; }
+  .vr-live .vr-spin-tools { align-self:start; }
+}
+@media(max-width:879px){
+  .vr-live .vr-theater { flex-direction:column; }
+  .vr-live .vr-wheel-scene { order:-1; }
+  .vr-live .vr-vista::after { background:linear-gradient(color-mix(in srgb,var(--vr-night) 85%,transparent),transparent 36%,var(--vr-night) 78%); }
+  .vr-live .vr-sigil { display:none; }
+  .vr-live .vr-host-turn,.vr-live .vr-menus { margin:0; }
+  .vr-live .vr-spotlight h3 { font-size:14px; }
+  .vr-live .vr-spotlight > strong { margin:0; font-size:12px; }
+  .vr-live .vr-host-turn .trainer-control-strip { gap:10px; }
+  .vr-live .vr-spotlight { justify-content:space-between; width:100%; }
+  .vr-live .vr-spin-caption strong { display:none; }
+  .vr-live .vr-spin-caption:not(:has(button)) { display:none; }
+  .vr-live .vr-menus button,.vr-live .vr-host-turn .ghost-button { font-size:12px; padding:7px 12px; }
+  .vr-live .vr-host-turn button { width:auto; }
+  .vr-live .vr-order { padding:6px 0; }
+  #victoryRoadView .vr-live .victory-road-hero > div:first-child { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; }
+  #victoryRoadView .vr-live .victory-road-hero { margin:0 0 6px; }
+  .vr-live .vr-spin-tools .buy-button { padding:12px 18px; font-size:15px; }
+  .vr-live .vr-theater { padding:6px 0; gap:8px; }
+  .vr-live .vr-theater .vr-wheel-scene { width:min(91%,42vh); }
+  .vr-live .vr-workspace .victory-road-path { gap:6px; flex-direction:row; }
+  .vr-live .victory-road-path li+li::before { width:10px; }
+}
+@media(prefers-reduced-motion:no-preference){
+  .vr-horizon img { animation:vr-dawn 1.15s ease-out both; }
+  .vr-motes { animation:vr-drift 28s linear infinite; }
+  .vr-live .vr-sigil { animation:vr-arrival .6s ease-out both; }
+  .vr-live .vr-wheel-scene::before { animation:vr-orbit 120s linear infinite; }
+  .vr-live .is-spinning .vr-wheel-scene::before { animation-duration:6s; }
+  @keyframes vr-dawn { from {opacity:0;transform:scale(1.05)} to {opacity:1;transform:scale(1)} }
+  @keyframes vr-drift { to { background-position:163px -139px,141px -136px; } }
+}
+
+.vr-live .victory-road-explorer:not([open]) { display:none; }
+.vr-live .vr-own-decisions [data-vr-saved-status] { color:var(--vr-paper); text-shadow:0 1px 4px black; }
+.vr-live .vr-league > [data-vr-saved] { margin-top:16px; }
+.vr-live .vr-own-decisions .vr-claim:not(.vr-wheel-controls,.vr-completed) {
+  background:color-mix(in srgb,var(--surface) 84%,transparent);
+  backdrop-filter:blur(14px); padding:clamp(16px,3vw,36px);
+}
+.vr-live .vr-claim:not(.vr-completed) > button[data-vr-command] {
+  border:0; border-radius:99px; padding:12px 20px; font-size:15px; font-weight:800;
+  background:var(--vr-metal); color:var(--vr-night); cursor:pointer;
+}
+.vr-live .vr-claim > button:disabled { opacity:.6; cursor:default; }
+.vr-live .vr-claim:not(.vr-completed) > button[data-vr-command]:enabled:hover { filter:brightness(1.1); }
+.vr-collect-sigil { display:none; }
+.vr-live .vr-collecting .vr-collect-sigil { display:block; text-align:center; color:var(--vr-metal); font-size:44px; margin:5vh auto 12px; filter:drop-shadow(0 2px 5px var(--vr-night)); }
+.vr-live .vr-collecting .vr-collect-sigil small { display:block; margin-top:10px; font-size:13px; letter-spacing:.18em; font-weight:800; text-transform:uppercase; text-shadow:0 1px 6px black; }
+.vr-live .vr-collecting .vr-claim:not(.vr-completed):has(button[data-vr-command]):not(:has(input,select,textarea,label,.vr-shiny-grid)) {
+  max-width:760px; margin:0 auto; text-align:center; border-radius:0; color:var(--vr-paper);
+  background:radial-gradient(ellipse at center,color-mix(in srgb,var(--vr-night) 80%,transparent),transparent 72%); box-shadow:none; backdrop-filter:none; text-shadow:0 1px 6px var(--vr-night);
+}
+.vr-live .vr-collecting .vr-claim:not(.vr-completed) > h3 { font-size:clamp(25px,3.4vw,54px); line-height:1.06; margin:0 0 14px; letter-spacing:-.035em; }
+.vr-live .vr-collecting .vr-claim:not(.vr-completed) > p { font-size:16px; color:inherit; }
+.vr-live .vr-collecting .vr-claim-actions { border-radius:14px; }
+.vr-live .vr-collecting .vr-claim:not(:has(input,select,textarea,label,.vr-shiny-grid)) .vr-claim-actions { background:transparent; justify-content:center; }
+.vr-live .vr-collecting .vr-claim-actions button:not(.secondary-button) { background:var(--vr-metal); color:var(--vr-night); border-radius:99px; padding:14px 24px; }
+.vr-live .vr-collecting .vr-claim p { text-wrap:pretty; }
+.vr-live .vr-collecting .vr-claim p[role=status]:empty { display:none; }
+.vr-live .vr-collecting .vr-claim:not(.vr-completed):not(:has(input,select,textarea,label,.vr-shiny-grid)) { text-shadow:0 2px 4px black; }
+.vr-live .vr-claim [role=status]:not(:empty) { padding:8px; background:var(--surface); color:var(--ink); text-shadow:none; border-radius:8px; }
+@media(max-width:879px){
+  .vr-live .vr-spotlight { padding-right:24px; }
+  .vr-live .vr-spotlight > strong { font-size:11px; }
+  .vr-live .vr-collecting .vr-collect-sigil { margin-top:16px; }
+}
+
+#victoryRoadView:has(#vrPandaemonium:not([hidden])) > :is(#victoryRoadPanel,#momentumWheelPanel) {display:none;}
+#vrPandaemonium {
+  min-height:calc(100dvh - 68px);
+  padding:clamp(18px,4vw,64px) clamp(14px,5vw,92px) 90px;
+  color:var(--vr-paper);
+}
+#vrPandaemonium .vr-vista {opacity:.53;}
+.panda-content {max-width:1220px;margin:auto;}
+.panda-content header,.panda-rivals,.panda-step,.panda-content .button-row {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+}
+.panda-content header {justify-content:space-between;margin-bottom:24px;}
+.panda-content header span,.panda-content h4 {color:var(--vr-metal);text-transform:uppercase;letter-spacing:.1em;font-size:.8rem;font-weight:800;}
+.panda-content h2 {font-size:clamp(2rem,4.5vw,4.5rem);letter-spacing:-.045em;font-style:italic;line-height:1;margin:6px 0;color:inherit;}
+.panda-content h3 {font-size:1.35rem;color:inherit;margin:0 0 14px;}
+.panda-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,31%);gap:clamp(18px,4vw,54px);align-items:start;}
+.panda-layout > section,.panda-layout > aside {
+  min-width:0;padding:clamp(15px,2vw,28px);border-radius:26px;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--vr-night) 90%,transparent),color-mix(in srgb,var(--vr-night) 66%,transparent));
+  backdrop-filter:blur(14px);
+}
+.panda-layout > aside {position:sticky;top:80px;border-top:2px solid var(--vr-metal);}
+.panda-layout p,.panda-layout details {line-height:1.5;margin:12px 0;}
+.panda-layout summary {cursor:pointer;}
+.panda-layout [data-ballot-search] {width:100%;margin-top:18px;padding:12px 16px;border-radius:16px;background:var(--surface);color:var(--text);}
+.panda-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(152px,100%),1fr));gap:10px;max-height:49dvh;overflow:auto;}
+.panda-layout button:not(.buy-button),.panda-layout .panda-mon {
+  color:inherit;border:1px solid transparent;background:color-mix(in srgb,var(--vr-paper) 9%,transparent);
+  padding:9px 14px;border-radius:18px;font:inherit;
+}
+.panda-layout button {cursor:pointer;}
+.panda-layout button:disabled {opacity:.5;cursor:default;}
+.panda-layout button:not(:disabled):hover,.panda-layout button[aria-pressed=true] {
+  border-color:var(--vr-metal);background:color-mix(in srgb,var(--vr-metal) 22%,transparent);color:var(--vr-paper);
+}
+.panda-layout .panda-mon {display:grid;justify-items:center;align-content:center;text-align:center;gap:8px;padding:12px 4px;}
+.panda-art {width:100%;height:72px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 70%,color-mix(in srgb,var(--vr-metal) 19%,transparent),transparent 66%);}
+.panda-art img {max-height:72px;max-width:100%;object-fit:contain;}
+.panda-step input {width:42px;padding:6px 2px;text-align:center;appearance:textfield;color:var(--text);background:var(--surface);}
+.panda-step input::-webkit-inner-spin-button {appearance:none;}
+.panda-step button:not(.buy-button) {font-weight:900;padding:7px 11px;}
+.panda-layout .panda-remove {margin:2px;}
+.panda-layout aside > .buy-button {display:block;width:100%;margin:16px 0;}
+@media(max-width:780px){
+  .panda-layout {grid-template-columns:1fr;}
+  .panda-layout > aside {position:static;}
+  .panda-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .panda-step {gap:3px;}
+}

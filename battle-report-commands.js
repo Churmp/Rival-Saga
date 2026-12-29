@@ -20,15 +20,18 @@ function execute(game, userId, command, now) {
   if (!Number.isInteger(command.expectedVersion) || command.expectedVersion !== game.version) return fail(409, "The game changed. Refresh before receiving the report.");
   const state = game.state || {}, gymId = delivery.gymKey(state), phase = state.phaseState?.[gymId];
   if (command.gymId !== gymId || phase?.currentPhase !== "battle" || phase.battlePhase?.substep !== "teamPreview") return fail(409, "Receive Battle Reports during Team Preview.");
+  if(visibility.hiddenInformation(state,gymId))return fail(409,"Battle Reports require publicly revealed Team Preview targets.");
   const grant=delivery.reportGrants(state,command.playerId).find(session=>session.id===command.sessionId);
   if (!grant) return fail(409, "This report is unavailable for the current Gym.");
   if ((game.privateGameplayRecords || []).some(record => record.kind === "ranger-battle-report" && record.gymId === gymId
       && record.recipientPlayerId === command.playerId && record.sourceSessionId === command.sessionId)) return fail(409, "This visit's Battle Report has already been received.");
   const teams = state.battleTeams?.[gymId] || {}, players = state.players || [];
-  if (players.some(player => !teams[player.id]?.locked || !visibility.publicSlots(game, gymId, player.id).length)
+  const partial=Boolean(require('./team-preview-modifiers').partialSource(state,gymId));
+  if (players.some(player => !teams[player.id]?.locked || !partial&&!visibility.publicSlots(game, gymId, player.id).length)
       || (phase.battlePhase.revisionWindows || []).some(window => window.status === "open")) return fail(409, "Finish revealing all teams and resolving revisions before receiving reports.");
   const opponents = players.filter(player => player.id !== command.playerId && (!grant.reportOpponentIds || grant.reportOpponentIds.includes(player.id))), limit = grant.reportLimit;
   if (!opponents.length || selections.some(selection => !opponents.some(player => player.id === selection.ownerPlayerId))) return fail(400, "Choose Pokemon only from the other players' revealed teams.");
+  if(partial&&!opponents.some(player=>visibility.publicSlots(game,gymId,player.id).length))return fail(409,"No eligible opponent Pokémon were revealed for this report.");
   const targets = [];
   for (const opponent of opponents) {
     const slots = visibility.publicSlots(game, gymId, opponent.id).filter(slot => slot.pokemonRecordId);
@@ -39,8 +42,7 @@ function execute(game, userId, command, now) {
       if (!slot || !slot.setSnapshot || typeof slot.setSnapshot !== "object" || Array.isArray(slot.setSnapshot)) return fail(409, "A selected submitted set is unavailable. Refresh the revealed teams.");
       targets.push({ownerPlayerId:opponent.id, pokemonRecordId:slot.pokemonRecordId,
         species:slot.selectedBattleSpecies || slot.committedSpeciesAtLock || slot.pokemonName || "",
-        revisionNumber:Number(teams[opponent.id].revisionNumber) || 0, set:delivery.submittedSet(slot.setSnapshot),
-        ...(slot.adaptiveLoadout && slot.adaptiveSets?.length === 2 ? { sets: slot.adaptiveSets.map(delivery.submittedSet) } : {})});
+        revisionNumber:Number(teams[opponent.id].revisionNumber) || 0, ...delivery.inspectedSets(slot)});
     }
   }
   const next = structuredClone(game);

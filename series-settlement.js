@@ -17,7 +17,10 @@ function standings(state){
  }
  if(battles.some(b=>!ids.includes(b.player1Id)||!ids.includes(b.player2Id)||b.player1Id===b.player2Id||!Number.isInteger(Number(b.gym))||Number(b.gym)<1||Number(b.gym)>9||![b.player1Id,b.player2Id].includes(b.winnerId)||![b.player1Differential,b.player2Differential].every(Number.isFinite)))throw Error('Invalid Rival Battle records.');
  if([...results,...battles].some(r=>typeof r.id!=='string'||!r.id)||new Set(results.map(r=>r.id)).size!==results.length||new Set(battles.map(r=>r.id)).size!==battles.length)throw Error('Unique result and battle identities are required.');
- const rows=players.map(p=>{const entries=(p.seriesPerformance||[]).filter(e=>e.label===series);const points=entries[0]?.sagaPoints;if(entries.length!==1||!Number.isFinite(points)||points<0)throw Error('A valid saved Series score is required for every Trainer.');return {playerId:p.id,points,wins:battles.filter(b=>b.winnerId===p.id).length,differential:battles.reduce((n,b)=>n+(b.player1Id===p.id?b.player1Differential:b.player2Id===p.id?b.player2Differential:0),0)};});
+ const rows=players.map(p=>{const entries=(p.seriesPerformance||[]).filter(e=>e?.label===series);const points=entries[0]?.sagaPoints;if(entries.length!==1||!Number.isFinite(points)||points<0)throw Error('A valid saved Series score is required for every Trainer.');return {playerId:p.id,points,wins:battles.filter(b=>b.winnerId===p.id).length,differential:battles.reduce((n,b)=>n+(b.player1Id===p.id?b.player1Differential:b.player2Id===p.id?b.player2Differential:0),0)};});
+ return {rows:rankPlacement(rows,battles,resolveCompetitive).map((r,i)=>({...r,placement:i+1,award:[8,6,4,2,1][i]})),resultIds:results.map(r=>r.id),battles};
+}
+function rankPlacement(rows,battles,resolveCompetitive){
  function split(group,score){const sorted=[...group].sort((a,b)=>score(b)-score(a)),out=[];for(const row of sorted){const last=out.at(-1);if(last&&score(last[0])===score(row))last.push(row);else out.push([row]);}return out;}
  function resolve(group,step=0){
   if(group.length<2)return group;
@@ -26,7 +29,7 @@ function standings(state){
   if(step>4)return resolveCompetitive(group);
   return split(group,score).flatMap(part=>resolve(part,step+1));
  }
- return {rows:resolve(rows).map((r,i)=>({...r,placement:i+1,award:[8,6,4,2,1][i]})),resultIds:results.map(r=>r.id),battles};
+ return resolve(rows);
 }
 function apply(game,now){
  const s=game.state;
@@ -35,10 +38,11 @@ function apply(game,now){
  if(require('./provisional-declaration-runtime.js').blockingActivity(s))throw Error('Finish the pending gameplay operation first.');
  const ranking=standings(s);
  for(const row of ranking.rows){const p=s.players.find(p=>p.id===row.playerId);if(!Number.isFinite(p.sagaPoints)||p.sagaPoints<0)throw Error('Invalid cumulative Saga Points.');}
- for(const row of ranking.rows){const p=s.players.find(p=>p.id===row.playerId);p.sagaPoints+=row.award;p.seriesPerformance.find(e=>e.label===s.series).placement=row.placement;}
+ for(const row of ranking.rows){const p=s.players.find(p=>p.id===row.playerId);p.sagaPoints+=row.award;p.seriesPerformance.find(e=>e?.label===s.series).placement=row.placement;}
  const record={id:randomUUID(),series:s.series,settledAt:now,placements:ranking.rows,resultIds:ranking.resultIds,battleIds:ranking.battles.map(b=>b.id)};
+ record.coinClasses=require('./trainer-coin-progress').captureClasses(s.players,ranking.rows);
  (s.seriesSettlements||={})[s.series]=record;
  (s.log||=[]).unshift({id:record.id,action:'phase',category:'series',type:'series-payout',item:'Series Saga Points awarded: '+ranking.rows.map(r=>r.playerId+' +'+r.award).join(', '),series:s.series,gym:9,timestamp:now,undoable:false});
  return record;
 }
-module.exports={standings,apply};
+module.exports={standings,rankPlacement,apply};

@@ -25,10 +25,16 @@ test('authoritative root resolves private marker and serialized undo restores Su
  Object.assign(e.payload,{tokenId:'foresight-curse',tokenName:'Foresight',targetPokemonIds:event.payload.targetPokemonIds,targetPokemonId:'p0'});
  Object.assign(spent,{tokenDefinitionId:'foresight-curse',tokenName:'Foresight'});Object.assign(spent.inventoryItem,{tokenDefinitionId:'foresight-curse',name:'Foresight'});
  game.state.pokemonRecords=fixture().state.pokemonRecords;game.state.lingeringStatuses=fixture().state.lingeringStatuses;
+ game.state.pokemonRecords.forEach((p,i)=>p.trainerId=i?'b':'c');
+ for(const p of game.state.players)p.perks=['Insurance Fraud'];
+ const balance=(state,id)=>Number(state.players.find(p=>p.id===id).balance||0);
  game=passAll(game);const input={requestId:'foresight-root',activityId:e.id,promptId:'event:'+e.id,playerId:'a',expectedVersion:game.version};
  const root=require('../referee-resolution-command'),result=root.apply(game,input);assert.equal(result.ok,true,result.error);
  const saved=JSON.parse(JSON.stringify(result.game));assert.equal(saved.privateGameplayRecords.length,1);assert.equal(saved.state.privateEffectRecords,undefined);assert.equal(root.apply(saved,input).duplicate,true);
+ assert.equal(balance(saved.state,'b'),balance(game.state,'b')+3000);
+ assert.equal(balance(saved.state,'c'),balance(game.state,'c'));
  const undo=require('../referee-resolution-undo'),decision=saved.undoFoundation.decisions.at(-1);assert.equal(undo.reason(saved,decision),'');undo.reverse(saved,decision);assert.equal(saved.privateGameplayRecords.length,0);assert.equal(saved.state.lingeringStatuses[0].status,'active');
+ assert.equal(balance(saved.state,'b'),balance(game.state,'b'));
 });
 
 test('confirmation validates all five exact Active identities without trusting deduplication',()=>{
@@ -50,4 +56,12 @@ for(const tokenId of ['immunity','teleport'])test('Foresight response '+tokenId+
 test('Taunt finds a legal five-target Foresight use in Control timing',()=>{
  const game=fixture();game.state.phaseState={'Kanto:G1':{currentPhase:'action'}};game.state.players[0].inventory=[{id:'f-item',type:'TOKEN',name:'Foresight Curse',tokenDefinitionId:'foresight-curse'}];
  const result=require('../taunt-runtime').available(game.state,'a','f-item',{game});assert.equal(result.ok,true,result.reason);
+});
+
+test('Best Friend blocks private Foresight disclosure without consuming Substitute, with root reload and undo',()=>{
+ const {undeclaredFixture,passAll}=require('./referee-response-fixture');let g=undeclaredFixture();const e=g.state.interactionEvents[0],spent=g.state.tokenConsumptions[0];
+ Object.assign(e.payload,{tokenId:'foresight-curse',tokenName:'Foresight',targetPokemonIds:event.payload.targetPokemonIds,targetPokemonId:'p0'});Object.assign(spent,{tokenDefinitionId:'foresight-curse',tokenName:'Foresight'});Object.assign(spent.inventoryItem,{tokenDefinitionId:'foresight-curse',name:'Foresight'});
+ g.state.pokemonRecords=fixture().state.pokemonRecords;g.state.lingeringStatuses=fixture().state.lingeringStatuses;Object.assign(g.state.players[0],{trainerClass:'Veteran',trainerClassInstanceId:'v'});g.state.classStateByPlayerId={a:{className:'Veteran',instanceId:'v',bestFriendPokemonId:'p0'}};
+ g=passAll(g);const input={requestId:'best-friend',activityId:e.id,promptId:'event:'+e.id,playerId:'a',expectedVersion:g.version},root=require('../referee-resolution-command'),r=root.apply(g,input);assert.equal(r.ok,true,r.error);const saved=JSON.parse(JSON.stringify(r.game));assert.equal(root.apply(saved,input).duplicate,true);assert.ok(saved.privateGameplayRecords[0].excludedRosterInstanceIds.includes('p0'));assert.equal(saved.privateGameplayRecords[0].excludedRosterInstanceIds.includes('p1'),false);assert.equal(saved.state.lingeringStatuses[0].status,'active');
+ const undo=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(undo.reason(saved,d),'');undo.reverse(saved,d);assert.equal(saved.privateGameplayRecords.length,0);
 });

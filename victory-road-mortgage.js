@@ -31,9 +31,9 @@ function handoff(game,parentId,choice,now){
  const option=options(game,parent).find(r=>r.gateId===choice.gateId&&r.sliceId===choice.sliceId);
  if(!option||option.status!=='available')throw Error(option?.status==='pending-integration'?'This reward still needs its production handoff; it is not gameplay-ineligible.':'Choose a currently legal non-recursive reward.');
  const id=parent.id+':mortgage-reward';if(old.rolls.some(r=>r.id===id))throw Error('The replacement reward already exists.');
- let child={id,playerId:parent.playerId,resultId:parent.resultId,series:parent.series,gym:parent.gym,placement:parent.placement,catalogRevision:parent.catalogRevision,source:'mortgage',sourceId:parent.id,mortgageParentId:parent.id,gateId:choice.gateId,sliceId:choice.sliceId,stage:'reward-pending',rewardStatus:'pending',gateAcceptedAt:now,sliceAcceptedAt:now,startedAt:now,shiny:false,shinyStatus:'not-earned'};
+ let child={id,playerId:parent.playerId,resultId:parent.resultId,series:parent.series,gym:parent.gym,placement:parent.placement,wheelPlacement:parent.wheelPlacement ?? parent.placement,catalogRevision:parent.catalogRevision,source:'mortgage',sourceId:parent.id,mortgageParentId:parent.id,gateId:choice.gateId,sliceId:choice.sliceId,stage:'reward-pending',rewardStatus:'pending',gateAcceptedAt:now,sliceAcceptedAt:now,startedAt:now,shiny:false,shinyStatus:'not-earned'};
  if(choice.gateId==='token'){
-  const W=require('./victory-road-token-wheel'),wheel=W.create(parent.placement),prize=catalog.gates.find(g=>g.id==='token').roulette.wildcards.find(s=>s.id===choice.sliceId);
+  const W=require('./victory-road-token-wheel'),wheel=W.create(child.wheelPlacement),prize=catalog.gates.find(g=>g.id==='token').roulette.wildcards.find(s=>s.id===choice.sliceId);
   if(choice.sliceId==='normal-token-combined'){child=W.landing({...child,tokenWheel:wheel},wheel.slots[0].id);delete child.sliceAcceptedAt;}
   else{if(!prize)throw Error('This named Token result still needs its draw adapter.');wheel.slots[6]={id:wheel.slots[6].id,kind:'wildcard',rewardId:prize.id,name:prize.name};child=W.accept(W.landing({...child,tokenWheel:wheel},wheel.slots[6].id),now);}
  }
@@ -59,7 +59,7 @@ function execute(game,userId,c,now){
  const fail=(reason,status=409)=>({ok:false,status,reason}),authority=require('./room-authority');
  if(!userId)return fail('Sign in to choose a replacement.',401);
  if(!['choose-mortgage','undo-mortgage'].includes(c.command)||Object.keys(c).some(k=>!['command','playerId','rollId','requestId','expectedVersion','clientId','choices'].includes(k))||![c.playerId,c.rollId,c.requestId].every(x=>typeof x==='string'&&x.length>0&&x.length<=300))return fail('Invalid Mortgage command.',400);
- if(c.command==='undo-mortgage'?authority.ownerId(game)!==userId:!authority.controlledTrainerIds(game,userId).includes(c.playerId))return fail('Only the receiving Trainer chooses; only the host reverses a choice.',403);
+ if(c.command==='undo-mortgage'?authority.ownerId(game)!==userId:!authority.gameplayTrainerIds(game,userId).includes(c.playerId))return fail('Only the receiving Trainer chooses; only the host reverses a choice.',403);
  const identity=JSON.stringify([c.command,c.playerId,c.rollId,c.choices]),old=game.victoryRoad,receipt=old?.mortgageReceipts?.find(r=>r.requestId===c.requestId);
  if(receipt)return receipt.identity===identity&&receipt.userId===userId?{ok:true,duplicate:true,game}:fail('Mortgage request identity changed.');
  if(c.expectedVersion!==game.version)return fail('Refresh before choosing this reward.');

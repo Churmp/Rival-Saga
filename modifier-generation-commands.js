@@ -4,7 +4,7 @@ const authority = require('./room-authority');
 const fail = (reason, status = 409) => ({ ok: false, reason, status });
 // Internal server adapter for the future F3 opening orchestrator. No HTTP route
 // or natural rollout is installed by F2. Bodies never supply RNG/pools/providers.
-function execute(game, userId, body, { now, random, providers = {}, context = {}, instances = [], campaign = null } = {}) {
+function execute(game, userId, body, { now, random, providers, context, instances, campaign } = {}) {
   if (!userId || authority.ownerId(game) !== userId) return fail('Only the host can run controlled generation.', userId ? 403 : 401);
   if (!game.state?.testingTools?.freeMode) return fail('Controlled generation requires Demo Mode. Natural generation remains disabled.');
   if (!['start', 'step'].includes(body.command) || typeof body.requestId !== 'string' || !body.requestId.trim() || body.requestId.length > 160) return fail('Invalid generation command.', 400);
@@ -22,12 +22,14 @@ function execute(game, userId, body, { now, random, providers = {}, context = {}
     let session;
     if (body.command === 'start') {
       if (current) return fail('This Gym already has a saved generation. Resume it.');
+      const saved=require('./opening-modifier-adapters').openingInputs(game.state);
       session = engine.create({ id: `generation:${game.id}:${gymKey}`, gameId: game.id, series: game.state.series,
-        gym: game.state.gym, instances, context, campaign, now });
+        gym: game.state.gym, instances:instances??saved.instances, context:context??saved.context,
+        campaign:campaign===undefined?saved.campaign:campaign, now });
     } else {
       if (!current) return fail('Start the generation first.');
       if (current.status === 'complete') return fail('Generation already completed.');
-      session = engine.step(current, { providers, random, now });
+      session = engine.step(current, { providers:providers??require('./opening-modifier-adapters').providersFor(game.state,now,game), random, now });
     }
     return { ok: true, game: { ...game, version: game.version + 1, updatedAt: now,
       modifierGenerationLedger: { ...ledger, sessions: [...ledger.sessions.filter(row => row.gymKey !== gymKey), session],

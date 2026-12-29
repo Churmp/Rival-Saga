@@ -18,6 +18,10 @@ function capture(before, after, entry) {
   if (!equal(restored, prior)) return null;
   const oldInventory = before.state.players.find(p => p.id === d.playerId)?.inventory;
   const newInventory = after.state.players.find(p => p.id === d.playerId)?.inventory;
+  if(declaration.perkId==='beast-in-a-dream'){
+    if(!equal(oldInventory,newInventory)||declaration.tokenInventoryId||declaration.consumedToken)return null;
+    return {...d,perkId:declaration.perkId,beforeOpportunity:structuredClone(prior),afterOpportunity:structuredClone(next)};
+  }
   if (!oldInventory || !newInventory) return null;
   const expected = structuredClone(oldInventory), index = expected.findIndex(t => t.id === declaration.tokenInventoryId && equal(t, declaration.consumedToken));
   if (index < 0) return null;
@@ -29,14 +33,14 @@ function capture(before, after, entry) {
 function reason(game, d) {
   const opportunity = locate(game, d);
   if (opportunity?.status !== "pending" || !equal(opportunity, d.afterOpportunity)) return "The encounter changed or was revealed. Its Ball choice cannot be changed after seeing the Pokémon.";
-  if (!equal(game.state.players.find(p => p.id === d.playerId)?.inventory, d.afterInventory)) return "Inventory changed after the Ball declaration.";
+  if (!d.perkId && !equal(game.state.players.find(p => p.id === d.playerId)?.inventory, d.afterInventory)) return "Inventory changed after the Ball declaration.";
   return "";
 }
 function reverse(game, d) {
   const opportunity = locate(game, d);
   Object.keys(opportunity).forEach(key => delete opportunity[key]);
   Object.assign(opportunity, structuredClone(d.beforeOpportunity));
-  game.state.players.find(p => p.id === d.playerId).inventory = structuredClone(d.beforeInventory);
+  if(!d.perkId)game.state.players.find(p => p.id === d.playerId).inventory = structuredClone(d.beforeInventory);
   game.state.v2.routeEncounterBySeriesId[d.series].revision++;
 }
 module.exports = { capture, reason, reverse };

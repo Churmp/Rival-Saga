@@ -13,13 +13,13 @@ const copyList = value => {
 
 // Staged command: records a pass, but deliberately does not resolve effects.
 // The caller authenticates the seat before applying or replaying this command.
-function apply(game, input, now = new Date().toISOString()) {
+function apply(game, input, now = new Date().toISOString(), hostActor = null) {
   const fail = (status, error) => ({ ok: false, status, error });
   if (!input.requestId || !input.activityId || !input.promptId || !input.playerId) {
     return fail(400, "A request, interaction, prompt and Trainer are required.");
   }
   const receipt = game.refereePassReceipts?.[input.requestId];
-  const identity = JSON.stringify([input.activityId, input.promptId, input.playerId]);
+  const identity = JSON.stringify([input.activityId, input.promptId, input.playerId, ...(hostActor ? [hostActor.id] : [])]);
   if (receipt) return receipt.identity === identity
     ? { ok: true, duplicate: true, game, response: receipt.response }
     : fail(409, "This request was already used for another response.");
@@ -64,7 +64,7 @@ function apply(game, input, now = new Date().toISOString()) {
     status: "", tokenName: "", targetText: "",
     respondingToPromptId: step.id, promptId: step.id, createsPrompt: false,
     promptStepId: "", eventOrder: Math.max(...orders) + 1, createdAt: now,
-    note: `${player.name} chose no response.`
+    note: hostActor ? `Host recorded no response for ${player.name}.` : `${player.name} chose no response.`
   };
   activity.responses ||= [];
   activity.responses.push(response);
@@ -88,6 +88,8 @@ function apply(game, input, now = new Date().toISOString()) {
     category: "system", type: "interaction-pass", title: "No response recorded",
     player: player.name, playerIds: [player.id], item: response.note, summary: response.note,
     linkedEventId: activity.id, responseId: response.id, eventOrder: response.eventOrder,
+    ...(hostActor ? { actorUserId: hostActor.id, hostDecision: true, timestamp: now,
+      series: activity.series, gym: activity.gym, phase: activity.phase } : {}),
     createdAt: now, undoable: true });
   next.refereePassReceipts ||= {};
   next.refereePassReceipts[input.requestId] = { identity, response: structuredClone(response) };

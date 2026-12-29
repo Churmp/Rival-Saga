@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rival Saga · Reaction study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at top left,#28385a,#0c1120 70%);color:#fff8f0;font:16px/1.45 system-ui,sans-serif}
+main{width:min(940px,94%);padding:36px 0}
+header,.tag,legend{font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase;color:#ffcc71}
+h1{font-size:clamp(28px,5vw,48px);letter-spacing:-.045em;margin:10px 0 0}
+p{color:#c0cbe2;margin:6px 0 24px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{margin-bottom:12px}
+fieldset+fieldset{margin-top:26px}
+.faces{display:flex;gap:8px}
+label{cursor:pointer;display:block;position:relative}
+input{position:absolute;opacity:0;width:1px;height:1px}
+label span{border:2px solid transparent;border-radius:16px;background:#ffffff0c;display:block;padding:12px;font-weight:650}
+.faces label{flex:1;text-align:center}
+img{width:100%;display:block;margin:0 auto 8px}
+input:checked+span{background:#ffce6d18;border-color:#ffca69;color:#ffdf96}
+input:focus-visible+span{outline:3px solid #91ddff;outline-offset:2px}
+small{display:block;font-size:12px;color:#b0bcd3}
+.choices label+label{margin-top:8px}
+article{border-radius:28px;overflow:hidden;background:#222d46;box-shadow:0 16px 40px #0004}
+.stage{background:#fff6ed;display:grid;place-items:center}
+.figure{width:49%;aspect-ratio:0.55;background:url(success.png) no-repeat;background-size:315% auto;background-position:49% 50%}
+main:has(#leaf:checked) .figure{background-size:300% auto}
+main:has(#blue:checked) .figure{background-size:282% auto}
+main:has(#leaf:checked) .figure{background-position:0% 50%}
+main:has(#blue:checked) .figure{background-position:100% 50%}
+.result{padding:20px 24px}
+h2{margin:5px 0;font-size:24px}
+.result p{margin:0}
+.result>div{display:none}
+main:has(#appraise:checked) .appraise,main:has(#flock:checked) .flock,main:has(#catch:checked) .catch{display:block}
+footer{color:#b0bcd3;font-size:14px;margin-top:24px}
+@media(max-width:660px){section{grid-template-columns:1fr;gap:16px}.faces img{width:46px}.faces span,.choices span{padding:6px;font-size:14px}.choices{display:flex;gap:4px}.choices label{flex:1}.choices label+label{margin:0}.choices small{display:none}fieldset+fieldset{margin-top:14px}.figure{width:125px}main{padding:18px 0}.result{padding:12px 18px}h2{font-size:20px}}
+</style>
+<main>
+  <header>Rival Saga &nbsp; / &nbsp; Reaction study</header>
+  <h1>Who gets to celebrate?</h1>
+  <p>Pick a portrait, then change the ability. Try the same result with another Trainer.</p>
+  <section>
+    <div>
+      <fieldset>
+        <legend>Equipped portrait</legend>
+        <div class="faces">
+          <label><input type="radio" id="leaf" name="trainer"><span><img alt="" src="../../assets/trainer-identities/famous-leaf/portrait.png">Leaf</span></label>
+          <label><input type="radio" id="red" name="trainer" checked><span><img alt="" src="../../assets/trainer-identities/famous-red/portrait.png">Red</span></label>
+          <label><input type="radio" id="blue" name="trainer"><span><img alt="" src="../../assets/trainer-identities/famous-blue/portrait.png">Blue</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Ability</legend>
+        <div class="choices">
+          <label><input type="radio" id="appraise" name="effect" checked><span><small>Collector</small>Appraise Collection</span></label>
+          <label><input type="radio" id="flock" name="effect"><span><small>Birdkeeper</small>Flock Bonus</span></label>
+          <label><input type="radio" id="catch" name="effect"><span><small>Fisherman</small>Catch And Release</span></label>
+        </div>
+      </fieldset>
+    </div>
+    <article aria-live="polite">
+      <div class="stage"><div class="figure" role="img" aria-label="Selected Trainer celebrating"></div></div>
+      <div class="result">
+        <div class="appraise"><div class="tag">Collector</div><h2>Appraise Collection</h2><p>You received your appraisal payout.</p></div>
+        <div class="flock"><div class="tag">Birdkeeper</div><h2>Flock Bonus</h2><p>A Flying type joined your roster.</p></div>
+        <div class="catch"><div class="tag">Fisherman</div><h2>Catch And Release</h2><p>You earned $500 for a duplicate encounter.</p></div>
+      </div>
+    </article>
+  </section>
+  <footer>Preview only · Three celebration drawings cover nine combinations. No game or account changes.</footer>
+</main>
+</html>

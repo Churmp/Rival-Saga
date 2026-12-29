@@ -30,7 +30,7 @@ function candidates(game,roll){
       trainerName:game.state.players.find(t=>t.id===(p?.trainerId||target.broughtPlayerId))?.name||'Trainer'};
   });
 }
-function apply(game,roll,selected,now,{confirmed=false,excludedPokemonIds=[],sourceId=roll.id,delayed=false}={}){
+function apply(game,roll,selected,now,{confirmed=false,excludedPokemonIds=[],sourceId=roll.id,delayed=false,presenceChoices={},guardianChoices={}}={}){
   if(!roll.sliceAcceptedAt)throw Error('Accept New Tricks first.');
   if(!confirmed){
     if(selected?.length)throw Error('New Tricks derives its targets from the completed Battle.');
@@ -39,18 +39,28 @@ function apply(game,roll,selected,now,{confirmed=false,excludedPokemonIds=[],sou
   const effects=require('./token-control-effects'),equal=require('node:util').isDeepStrictEqual;
   const before=structuredClone(game.state.lingeringStatuses||[]);
   const state={...game.state,lingeringStatuses:structuredClone(before)};
+  if(game.state.classStateByPlayerId)state.classStateByPlayerId=structuredClone(game.state.classStateByPlayerId);
   const options={series:state.series,gym:Number(state.gym),seriesOrder:state.seriesOrder||[state.series],now,
     phase:require('./provisional-declaration-runtime').phaseFor(state)};
+  const threatened=[];
   for(const {pokemonId} of selected){
     const rows=(state.pokemonRecords||[]).filter(p=>p.id===pokemonId);
     const p=rows[0];
     if(rows.length!==1||['Released','Removed'].includes(p.status)||excludedPokemonIds.includes(pokemonId)
       ||(p.trainerId!==roll.playerId&&effects.ceasefireReason(state,'restrict')))continue;
-    const protection=effects.interceptEffectWithSubstitute(state,{effectType:'restrict',sourceEffectId:sourceId,
-      actorPlayerId:roll.playerId,sourcePlayerId:roll.playerId,selectedTargetType:'pokemon',applicationScope:'rosterInstance',
-      targetPokemonId:pokemonId,selectedRosterInstanceIds:[pokemonId],targetPlayerId:p.trainerId,
-      speciesName:p.currentSpecies||p.name},options);
-    if(protection.excludedRosterInstanceIds?.includes(pokemonId))continue;
+    if(effects.rosterAmnestyReason(state))break;
+    threatened.push(p);
+  }
+  const plan=require('./universal-defense').resolve(state,{
+    effect:{effectType:'restrict',sourceEffectId:sourceId,sourcePlayerId:roll.playerId},
+    threats:threatened.map(p=>({pokemonId:p.id,trainerId:p.trainerId})),offerRosterPresence:true,
+    choices:{guardian:guardianChoices,presence:presenceChoices},options
+  });
+  if(plan.pending)return plan;
+  const protectedIds=plan.excludedRosterInstanceIds;
+  for(const p of threatened){
+    const pokemonId=p.id;
+    if(protectedIds.includes(pokemonId))continue;
     const result=effects.createInstanceRestriction(state,{id:'vr-new-tricks:'+sourceId+':'+pokemonId,
       sourceType:'victory-road',sourceEffectId:sourceId,actorPlayerId:roll.playerId,
       targetPokemonId:pokemonId,targetPokemonName:p.currentSpecies||p.name,selectedRosterInstanceIds:[pokemonId],

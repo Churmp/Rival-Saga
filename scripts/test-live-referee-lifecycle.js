@@ -164,7 +164,7 @@ test("[LRL-009] response POSTs stay nested under their parent activity", async (
   fs.mkdirSync(gamesDir, { recursive: true });
   fs.writeFileSync(path.join(tempRoot, "users.json"), JSON.stringify({ users: [] }));
   fs.writeFileSync(path.join(tempRoot, "ruleset-patches.json"), JSON.stringify({ patches: [] }));
-  const parent = activeEvent();
+  const parent = activeEvent({type:"manual",title:"Table decision",payload:{}});
   fs.writeFileSync(path.join(gamesDir, "lifecycle.json"), JSON.stringify({
     id: "lifecycle",
     name: "Lifecycle",
@@ -192,6 +192,10 @@ test("[LRL-009] response POSTs stay nested under their parent activity", async (
     promptId: "event:arena",
     createsPrompt: false
   };
+  const legacy = await fetch(`${origin}/api/games/lifecycle/activity/arena/responses`, {
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...responseRecord,activity:activeEvent()})
+  });
+  assert.equal(legacy.status,409);
   const response = await fetch(`${origin}/api/games/lifecycle/activity/arena/responses`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

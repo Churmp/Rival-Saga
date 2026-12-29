@@ -15,21 +15,21 @@ test('Revenge pauses without mutations, owner selects one, retry/reload and undo
  assert.equal(choice.execute(JSON.parse(JSON.stringify(result.game)),'bob',c).duplicate,true);
  const undo=require('../referee-resolution-undo'),d=result.game.undoFoundation.decisions.at(-1);assert.equal(undo.reason(result.game,d),'');undo.reverse(result.game,d,{wholeUse:true});assert.equal(I.available(result.game.state,'b').length,1);assert.equal(result.game.state.pokemonRecords.filter(p=>p.status==='Released').length,0);
 });
-test('Two policies prevent both Revenge losses without choice; a single loss consumes only one',()=>{
- const r=resolve(revenge(2));assert.equal(r.ok,true,r.error);assert.equal(r.resolution.result,'negated');assert.equal(I.available(r.game.state,'b').length,0);assert.equal(r.game.state.pokemonRecords.filter(p=>p.status==='Released').length,0);
- const g=revenge(2);I.prevent(g.state,{actorPlayerId:'a',pokemonIds:['b-revenge-0'],sourceId:'loss',now:'now'});assert.equal(I.available(g.state,'b').length,1);
+test('Owner allocates two policies to both Revenge losses; a single loss consumes only one',()=>{
+ const offered=resolve(revenge(2));const r=choice.execute(offered.game,'bob',cmd(offered.game,['b-revenge-0','b-revenge-1']));assert.equal(r.ok,true,r.error);assert.equal(r.resolution.result,'negated');assert.equal(I.available(r.game.state,'b').length,0);assert.equal(r.game.state.pokemonRecords.filter(p=>p.status==='Released').length,0);
+ const g=revenge(2);I.prevent(g.state,{actorPlayerId:'a',pokemonIds:['b-revenge-0'],choices:{b:['b-revenge-0']},sourceId:'loss',now:'now'});assert.equal(I.available(g.state,'b').length,1);
 });
-test('Substitute and persistent protection precede Insurance, without consuming redundant policies',()=>{
+test('Insurance on the second recipient leaves Substitute to protect the first',()=>{
  const g=revenge();require('../token-control-effects').resolveSubstitutePlacement(g.state,{targetPokemonId:'b-revenge-0',targetPokemonIds:['b-revenge-0']},{series:'Kanto',gym:1,makeId:()=> 'sub'});
- const r=resolve(g);assert.equal(r.ok,true,r.error);assert.equal(r.resolution.result,'negated');assert.equal(I.available(r.game.state,'b').length,0);assert.equal(r.game.state.lingeringStatuses.find(s=>s.id==='sub').status,'consumed');
+ const offered=resolve(g),r=choice.execute(offered.game,'bob',cmd(offered.game));assert.equal(r.ok,true,r.error);assert.equal(r.resolution.result,'negated');assert.equal(I.available(r.game.state,'b').length,0);assert.equal(r.game.state.lingeringStatuses.find(s=>s.id==='sub').status,'consumed');
 });
 test('Steal consumes exactly one prevention, preserves ownership, retries and undoes',()=>{
  const g=insure(F.undeclaredFixture()),e=g.state.interactionEvents[0],token='steal-token';Object.assign(e.payload,{tokenId:token,targetPokemonId:'abra',targetPlayerId:'b',speciesName:'Abra'});g.state.tokenConsumptions[0].tokenDefinitionId=token;g.state.tokenConsumptions[0].inventoryItem.tokenDefinitionId=token;
- const r=resolve(g);assert.equal(r.ok,true,r.error);assert.equal(r.resolution.result,'negated');assert.equal(r.game.state.pokemonRecords[0].trainerId,'b');assert.equal(I.available(r.game.state,'b').length,0);assert.equal(root.apply(r.game,{requestId:'resolve',activityId:'root',promptId:'event:root',playerId:'a',expectedVersion:0}).duplicate,true);
+ g.state.players[1].siteUserId='bob';const offered=resolve(g),c=cmd(offered.game,['abra']),r=choice.execute(offered.game,'bob',c);assert.equal(r.ok,true,r.error);assert.equal(r.resolution.result,'negated');assert.equal(r.game.state.pokemonRecords[0].trainerId,'b');assert.equal(I.available(r.game.state,'b').length,0);assert.equal(choice.execute(r.game,'bob',c).duplicate,true);
  const undo=require('../referee-resolution-undo'),d=r.game.undoFoundation.decisions.at(-1);assert.equal(undo.reason(r.game,d),'');undo.reverse(r.game,d,{wholeUse:true});assert.equal(I.available(r.game.state,'b').length,1);
 });
 test('Independent Gym counters, next-three-Gym duration, voluntary losses and snapshot authority',()=>{
- const g=revenge(2);const loss={actorPlayerId:'a',pokemonIds:['b-revenge-0'],sourceId:'one',now:'now'};
+ const g=revenge(2);const loss={actorPlayerId:'a',pokemonIds:['b-revenge-0'],choices:{b:['b-revenge-0']},sourceId:'one',now:'now'};
  assert.deepEqual(I.prevent(g.state,{...loss,actorPlayerId:'b'}).protectedIds,[]);
  for(let gym=1;gym<=3;gym++){g.state.gym=gym;assert.equal(I.available(g.state,'b').length,2);I.prevent(g.state,loss);I.prevent(g.state,{...loss,sourceId:'two'});assert.equal(I.available(g.state,'b').length,0);assert.deepEqual(I.prevent(g.state,loss).protectedIds,[]);}
  g.state.gym=4;assert.equal(I.available(g.state,'b').length,0);const forged=structuredClone(g.state);forged.lingeringStatuses.pop();assert.ok(I.snapshotConflict(g,forged));
@@ -57,7 +57,7 @@ test('Distinct policies retain individual expiry and the earliest-expiring polic
  const g=revenge();g.state.seriesOrder=['Kanto','Johto'];g.state.series='Kanto';g.state.gym=5;
  const old=I.apply({...g.state,gym:2},{id:'older',playerId:'b'},'old').effect;
  const recent=I.apply({...g.state,gym:4},{id:'recent',playerId:'b'},'recent').effect;g.state.lingeringStatuses=[recent,old];
- const r=I.prevent(g.state,{actorPlayerId:'a',pokemonIds:['b-revenge-0'],sourceId:'loss',now:'now'});assert.deepEqual(r.policyIds,[old.id]);
+ const r=I.prevent(g.state,{actorPlayerId:'a',pokemonIds:['b-revenge-0'],choices:{b:['b-revenge-0']},sourceId:'loss',now:'now'});assert.deepEqual(r.policyIds,[old.id]);
  assert.deepEqual(recent.payload.uses,{});g.state.gym=6;assert.deepEqual(I.available(g.state,'b').map(s=>s.id),[recent.id]);g.state.gym=8;assert.equal(I.available(g.state,'b').length,0);
 });
 
@@ -74,9 +74,9 @@ const command = (g,speciesName='') => ({command:'visit',playerId:'a',grantId:'gr
 
 
 test('Swap Meet prevention is atomic, retains costs, persists and undoes once',()=>{
- const g=swapFixture('swap-meet');g.state.players.push({id:'b',name:'B',inventory:[]});g.state.pokemonRecords=[{id:'own',name:'Pikachu',trainerId:'a',status:'Active',rosterType:'Active'},{id:'rival',name:'Abra',trainerId:'b',status:'Active',rosterType:'Active'}];
+ const g=swapFixture('swap-meet');g.state.players.push({id:'b',name:'B',siteUserId:'bob',inventory:[]});g.state.pokemonRecords=[{id:'own',name:'Pikachu',trainerId:'a',status:'Active',rosterType:'Active'},{id:'rival',name:'Abra',trainerId:'b',status:'Active',rosterType:'Active'}];
  g.state.lingeringStatuses=[I.apply({...g.state,gym:2},{id:'swap-policy',playerId:'b'},'award').effect];
- const c={...command(g),pokemonId:'own',targetPokemonId:'rival'},commands=require('../temporary-action-commands');const r=commands.execute(g,'actor',c,'now',{random:()=>.9});assert.equal(r.ok,true,r.error);assert.deepEqual(r.game.state.pokemonRecords,g.state.pokemonRecords);assert.equal(r.game.state.players[0].balance,6000);assert.equal(I.available(r.game.state,'b').length,0);assert.equal(commands.execute(r.game,'actor',c,'retry').duplicate,true);
+ const c={...command(g),pokemonId:'own',targetPokemonId:'rival'},commands=require('../temporary-action-commands');const r=commands.execute(g,'actor',c,'now',{random:()=>.9});assert.equal(r.ok,true,r.error);r.game=require('./choose-defensive-resource')(r.game);assert.deepEqual(r.game.state.pokemonRecords,g.state.pokemonRecords);assert.equal(r.game.state.players[0].balance,6000);assert.equal(I.available(r.game.state,'b').length,0);assert.equal(commands.execute(r.game,'actor',c,'retry').duplicate,true);
  const saved=JSON.parse(JSON.stringify(r.game)),d=saved.undoFoundation.decisions.at(-1);const u=require('../undo-commands').execute(saved,'host',{command:'undo',decisionId:d.id,requestId:'undo-swap',expectedVersion:saved.version},'undo');assert.equal(u.ok,true,u.error);assert.equal(I.available(u.game.state,'b').length,1);assert.equal(u.game.state.players[0].balance,10000);
 });
 test('Insurance survives actual Series finalization and expires after the next three Gyms',()=>{

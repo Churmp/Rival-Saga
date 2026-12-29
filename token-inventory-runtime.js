@@ -63,7 +63,40 @@
     return value && typeof value === "object" && !Array.isArray(value) ? value : null;
   }
 
+  function copyExpired(runtimeState, context) {
+    const current=contextRecord(context);
+    if(runtimeState.createdSeries!==current.series || Number(runtimeState.createdGym)!==current.gym)return true;
+    const phases=context.state?.phaseState;
+    const phase=phases?.[`${current.series}:G${current.gym}`] || phases?.[`${current.series}-G${current.gym}`];
+    return runtimeState.copySource==='paint' && (context.flowState||phase?.flowState)==='endGym';
+  }
+
+  // Older Center purchases and Care Packages predate canonical Token IDs.
+  function isEmergencyImmunity(item) {
+    return item?.name === "Emergency Immunity Token" && item.tokenType === "immunity" && item.temporary === true;
+  }
+  function hasGymExpiry(item) {
+    return item?.type === "TOKEN" && item.temporary === true && Boolean(item.expiresAtSeries) && Number(item.expiresAtGym) > 0;
+  }
+  function pastExpiryGym(item, context) {
+    return hasGymExpiry(item) && context.series && context.gym &&
+      (item.expiresAtSeries !== context.series || Number(item.expiresAtGym) < Number(context.gym));
+  }
+  function frozen(state,item) {
+    return Boolean(item?.id && state?.phaseState?.[state.series+':G'+state.gym]?.flowState!=='endGym'
+      && state?.lingeringStatuses?.some(row=>row.type==='token-freeze'&&row.status==='active'
+        && row.series===state.series&&Number(row.gym)===Number(state.gym)&&row.payload?.resourceId===item.id));
+  }
+
   function itemAvailability(item, context = {}) {
+    if(!context.checkExpiry && frozen(context.state,item))
+      return {ok:false,status:'blocked',reason:'Token Freeze prevents use of this copy until Gym End.'};
+    if (pastExpiryGym(item, context)) {
+      return { ok: false, status: "expired", reason: "This temporary Token expired at Gym End." };
+    }
+    const availability=typeof module==='object'&&module.exports?require('./fully-paralyzed-access'):globalThis.SagaFullyParalyzedAccess;
+    if(item?.id&&context.state&&Number(item.quantity??1)>0&&availability.availableQuantity(context.state,context.playerId,item)===0)
+      return {ok:false,status:'blocked',reason:'Fully Paralyzed prevents use of this Token copy this Gym.'};
     if(item?.classLease){
       const lease=item.classLease,owner=context.state?.players?.find(p=>p.id===lease.playerId);
       if(lease.className!=='Rocket Grunt'||owner?.trainerClass!=='Rocket Grunt'||owner?.trainerClassInstanceId!==lease.instanceId||context.playerId!==lease.playerId)return {ok:false,status:'expired',reason:'This temporary Steal Token requires its original Rocket Grunt Class.'};
@@ -79,9 +112,10 @@
         : { ok: false, status: "expired", reason: "This temporary copied Token has expired.", runtimeState };
     }
     if (runtimeState.kind === RUNTIME_KINDS.TEMPORARY_COPY) {
-      const current = contextRecord(context);
-      const sameGym = runtimeState.createdSeries === current.series
-        && Number(runtimeState.createdGym) === Number(current.gym);
+      const sameGym = !copyExpired(runtimeState,context);
+      if (sameGym && runtimeState.cooldown && !phaseAnchorReached(runtimeState.cooldown, context)) {
+        return { ok: false, status: "cooldown", reason: "Counterspell put this temporary Token on cooldown.", runtimeState };
+      }
       return sameGym
         ? { ok: true, status: "temporary", reason: "Temporary copy available for this Gym.", runtimeState }
         : { ok: false, status: "expired", reason: "This temporary copied Token expired at the end of its creation Gym.", runtimeState };
@@ -141,6 +175,9 @@
       cooldownGyms: Math.max(0, Number(input.cooldownGyms || 1)),
       createdAt: input.createdAt || new Date().toISOString()
     };
+    if (itemRuntimeState(sourceItem)?.kind === RUNTIME_KINDS.TEMPORARY_COPY) {
+      restored.tokenRuntimeState = { ...clone(sourceItem.tokenRuntimeState), cooldown: restored.tokenRuntimeState };
+    }
     return restored;
   }
 
@@ -152,6 +189,7 @@
       throw new Error("Counterspell needs an exact consumption record and original owner.");
     }
     const consumption = records[0];
+    if(consumption.isVirtualActivation)throw new Error('A Perk activation has no inventory Token to restore.');
     const owner = owners[0];
     if (consumption.status !== "consumed" || consumption.playerId !== owner.id) {
       throw new Error("Only the original owner's consumed Token can be restored.");
@@ -188,8 +226,8 @@
           retained.push(item);
           return;
         }
-        const availability = itemAvailability(item, context);
-        if (runtimeState.kind === RUNTIME_KINDS.TEMPORARY_COPY && !availability.ok) {
+        const availability = itemAvailability(item, {...context,checkExpiry:true});
+        if (runtimeState.kind === RUNTIME_KINDS.TEMPORARY_COPY && copyExpired(runtimeState,context)) {
           removedTemporaryCopies.push({ playerId: player.id, item: clone(item) });
           return;
         }
@@ -212,6 +250,10 @@
     gymDistance,
     phaseAnchorReached,
     itemRuntimeState,
+    isEmergencyImmunity,
+    hasGymExpiry,
+    pastExpiryGym,
+    frozen,
     itemAvailability,
     temporaryCopy,
     cooldownRestoration,

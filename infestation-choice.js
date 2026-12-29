@@ -17,7 +17,7 @@ function snapshot(game, id) {
 function execute(game, userId, input, now = new Date().toISOString()) {
   const fail = (status,error) => ({ok:false,status,error});
   if (!userId) return fail(401,"Sign in to choose the stolen resource.");
-  if (!authority.controlledTrainerIds(game,userId).includes(input.playerId)) return fail(403,"Only the assigned Trainer can choose.");
+  if (!authority.gameplayTrainerIds(game,userId).includes(input.playerId)) return fail(403,"Only the assigned Trainer can choose.");
   const keys = ["playerId","sourceStatusId","resultId","resourceId","requestId","expectedVersion","clientId"];
   if (Object.keys(input).some(key => !keys.includes(key)) || ![input.playerId,input.sourceStatusId,input.resultId,input.requestId]
     .every(value => typeof value === "string" && value.length > 0 && value.length <= 200)
@@ -58,11 +58,22 @@ function execute(game, userId, input, now = new Date().toISOString()) {
   } catch(error) {return fail(409,error.message);}
 }
 function reason(game,decision) {
+  const paymentId=decision.after.status.trigger?.insurancePaymentId;
+  if(paymentId && paymentId!==decision.before.status.trigger?.insurancePaymentId){
+    const row=game.state.moneyLedger?.find(r=>r.id===paymentId);
+    if(!row||game.state.players.find(p=>p.id===row.playerId)?.balance!==row.balanceAfter)return "Undo later Insurance Fraud balance changes first.";
+  }
   try {return equal(snapshot(game,decision.sourceStatusId),decision.after) ? "" : "Undo later Infestation or inventory changes first.";}
   catch(error){return error.message;}
 }
 function reverse(game,decision) {
   const saved=decision.before;
+  const paymentId=decision.after.status.trigger?.insurancePaymentId;
+  if(paymentId && paymentId!==decision.before.status.trigger?.insurancePaymentId){
+    const payment=game.state.moneyLedger.find(row=>row.id===paymentId);
+    game.state.players.find(p=>p.id===payment.playerId).balance=payment.balanceBefore;
+    game.state.moneyLedger=game.state.moneyLedger.filter(row=>row.id!==paymentId);
+  }
   game.state.lingeringStatuses=game.state.lingeringStatuses.map(row=>row.id===decision.sourceStatusId?structuredClone(saved.status):row);
   game.state.interactionEvents=game.state.interactionEvents.map(row=>row.id===saved.event.id?structuredClone(saved.event):row);
   for(const owner of saved.resources)game.state.players.find(row=>row.id===owner.id).inventory=structuredClone(owner.inventory);

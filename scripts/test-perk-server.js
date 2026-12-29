@@ -20,7 +20,22 @@ test('Perk HTTP award/claim survives disk reload and retry without duplicate own
     assert.equal((await request(route, award)).status, 401);
     const earned = await request(route, award, user.cookie); assert.equal(earned.status, 200, JSON.stringify(earned.body));
     let saved = JSON.parse(fs.readFileSync(file));
-    const roll = saved.state.perkSystem.pendingRolls[0]; assert.equal(roll.choices.length, 3);
+    const pending = saved.state.perkSystem.pendingRolls[0]; assert.equal(pending.choices.length, 3);
+    const legalChoices = pending.choices.slice(1);
+    pending.choices[0] = { perkId: 'shop-plug', perkName: 'Shop Plug', tier: 'C' };
+    fs.writeFileSync(file, JSON.stringify(saved));
+    const refresh = { command: 'claim', playerId: 'a', rollId: pending.rollId, perkId: 'shop-plug',
+      expectedVersion: saved.version, requestId: 'retired-claim' };
+    const refreshed = await request(route, refresh, user.cookie);
+    assert.equal(refreshed.status, 200, JSON.stringify(refreshed.body));
+    assert.equal(refreshed.body.outcome, 'refreshed');
+    saved = JSON.parse(fs.readFileSync(file));
+    assert.deepEqual(saved.state.perkSystem.assignments, []);
+    const roll = saved.state.perkSystem.pendingRolls[0];
+    assert.notEqual(roll.choices[0].perkId, 'shop-plug');
+    assert.deepEqual(roll.choices.slice(1), legalChoices);
+    assert.equal((await request(route, refresh, user.cookie)).body.duplicate, true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)), saved);
     const command = { command: 'claim', playerId: 'a', rollId: roll.rollId, perkId: roll.choices[0].perkId, expectedVersion: saved.version, requestId: 'claim' };
     const claimed = await request(route, command, user.cookie); assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
     saved = JSON.parse(fs.readFileSync(file)); assert.equal(saved.state.perkSystem.assignments.length, 1);

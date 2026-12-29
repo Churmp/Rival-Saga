@@ -1,22 +1,25 @@
 > **Authority: IMPLEMENTATION AUDIT**
 > Observed code paths and migration dependencies, not gameplay rules.
 
-# Action shared-save writer map — October 16, 2026
+# Action shared-save writer map — December 22, 2026
 
 This bounded audit distinguishes real remaining browser writers from local/demo fallbacks. It does not authorize a blanket ban on fields or claim all dynamic call paths were traced.
 
 ## Reproduced boundaries
 
-The updated scripts/audit-route-shared-state.js resets its disposable game before each probe and checks both the seated player and room owner. The target for the first three probes is the assigned player's Trainer, even when the request is made by the host.
+[The executable audit](../scripts/audit-route-shared-state.js) resets its disposable game before each probe and checks both the seated player and room owner. Both can round-trip unchanged state. The 40 changes per account below must leave stored data and version unchanged.
 
 | Change through shared snapshot | Seated player | Host |
 | --- | --- | --- |
-| Increase assigned Trainer balance | Accepted | Accepted |
-| Add unprovenanced ordinary Master Ball | Accepted | Accepted |
-| Replace assigned Trainer species with Mewtwo | Accepted | Accepted |
-| Increase another Trainer balance | Rejected | Accepted |
+| Balance changes, removal, type changes and forged payments | Rejected | Rejected |
+| Inventory additions, changes and removal, including TMs and Tokens | Rejected | Rejected |
+| Badges, purchase counts, Momentum, Series results, bounty and Saga Points | Rejected | Rejected |
+| Perks, move grants, shop levels and Series credits | Rejected | Rejected |
+| Ownership, species, record IDs, Legacy pool, levels, buffs, restrictions and KOs | Rejected | Rejected |
+| Another Trainer's balance and duplicate Trainer IDs | Rejected | Rejected |
+| Paid visits, cost, count corrections, bonus Actions and turn order | Rejected | Rejected |
 
-Host authority intentionally permits administration, but these arbitrary snapshots are not a validated/audited correction command. A future field guard must apply to hosts too, with explicit correction tools preserved. All probes use temporary server storage; no user saves are changed. Exit 1 means gaps remain.
+The [resource guard](../resource-save-guard.js) runs on established, account-linked rooms before opening and cleanup preflights. Existing destination, roster, phase, Referee and undo guards remain in force. Host corrections use versioned preview and apply. The first Action order and natural Shopping increase must match server calculations. Initial room creation and standalone local play have separate boundaries.
 
 ## Already routed through commands
 
@@ -31,7 +34,9 @@ Host authority intentionally permits administration, but these arbitrary snapsho
 
 Do not re-migrate these merely because a search finds their local mutation fallback. Preserve local/demo behavior unless intentionally retired.
 
-## Remaining writer families and required boundary
+## Historical writer inventory from October 16
+
+The rows and original migration order below describe the earlier audit. Use the December probes above for current linked-save behavior. Retained local mutation helpers do not authorize writes to linked resources.
 
 | Fields | Concrete client entry points | Why a blanket guard is premature | Bounded next implementation |
 | --- | --- | --- | --- |

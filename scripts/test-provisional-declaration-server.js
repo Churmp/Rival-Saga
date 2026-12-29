@@ -59,6 +59,248 @@ function baseState({ tokenName = "Incinerate", tokenId = "incinerate" } = {}) {
   };
 }
 
+for(const [perk,token,draft] of [['voodoo','iron-ball-curse',{targetPokemonId:'austin-abra-1'}],
+  ['the-move-deleter','move-deleter',{targetText:'Recover'}]])test('[C5-PERK] '+perk+' validates a free declaration, resolution and whole-use undo',async()=>{
+  const id='free-'+perk,state=baseState(),owner=state.players.find(p=>p.id==='steevee');
+  owner.perks=[perk];owner.inventory=[];
+  state.modifierInstances=[{modifierId:'token-holiday',gymKey:'Kanto:G1',status:'active'}];
+  for(const player of state.players)player.balance=5000;
+  require('../token-control-effects').resolvePayday(state,{actorPlayerId:'austin',targetPlayerId:'austin',sourceEffectId:'fee'});
+  if(perk==='the-move-deleter'){
+    const slot={pokemonRecordId:'austin-abra-1',moves:['Recover'],slotIndex:0};
+    state.battleTeams={'Kanto:G1':{austin:{locked:true,selected:[slot.pokemonRecordId],lockedSlots:[{...slot,setSnapshot:slot}]}}};
+    state.teambuilder={activeBuildByPlayerId:{austin:'draft'},buildsByPlayerId:{austin:[{id:'draft',slots:[slot]}]}};
+  }
+  const key='perk-declaration:'+perk,params={inventoryRecordId:key,effectContractId:token};
+  const file=path.join(gamesDir,id+'.json'),read=()=>JSON.parse(fs.readFileSync(file,'utf8'));
+  seedGame(id,state);
+  for(const invalid of ['purge-curse','rare-candy',perk==='voodoo'?'move-deleter':'iron-ball-curse'])
+    assert.equal((await claim(id,1,{...params,effectContractId:invalid})).response.status,409);
+  if(perk==='the-move-deleter'){
+    assert.equal((await claim(id,1,params)).response.status,409);
+    state.currentPhase='battle';
+    state.phaseState={'Kanto:G1':{currentPhase:'battle',flowState:'teamBuild',battlePhase:{substep:'teamPreparation'}}};
+    seedGame(id,state);
+  }
+  const claimed=await claim(id,1,params);
+  assert.equal(claimed.response.status,201,JSON.stringify(claimed.payload).slice(0,220));
+  const activityId=claimed.payload.activity.id;
+  const confirm=draftSelections=>request('/api/games/'+id+'/provisional-declarations/'+activityId+'/confirm',
+    {method:'POST',body:{expectedVersion:2,expectedDeclarationRevision:1,declaringPlayerId:'steevee',draftSelections}});
+  assert.equal((await confirm({})).response.status,409);
+  assert.equal(read().state.tokenConsumptions.length,0);
+  if(perk==='the-move-deleter')assert.equal((await confirm({targetText:'After You'})).response.status,409);
+  const original=read(),changed=read();
+  changed.state.players[1].perks=[];
+  fs.writeFileSync(file,JSON.stringify(changed));
+  assert.equal((await confirm(draft)).response.status,409);
+  assert.deepEqual(read(),changed);
+  changed.state.players[1].perks=[perk];changed.state.players[1].balance=0;
+  fs.writeFileSync(file,JSON.stringify(changed));
+  assert.equal((await confirm(draft)).response.status,409);
+  assert.deepEqual(read(),changed);
+  fs.writeFileSync(file,JSON.stringify(original));
+  const result=await confirm(draft);
+  assert.equal(result.response.status,200,JSON.stringify(result.payload).slice(0,220));
+  const saved=read(),use=saved.state.tokenConsumptions[0];
+  assert.equal(saved.state.players[1].balance,4000);
+  assert.equal(use.fundingPerk,perk);
+  assert.equal(use.isVirtualActivation,true);
+  assert.deepEqual(saved.state.players[1].inventory,[]);
+  const access=require('../perk-token-access'),allowed=s=>access.claim(s,'steevee',key,token).ok;
+  assert.equal(allowed(saved.state),false);
+  const countered=structuredClone(saved);
+  countered.state.players[0].inventory.push({id:'block',type:'TOKEN',tokenDefinitionId:'immunity',name:'Immunity'});
+  const priority=require('../referee-priority');
+  let current=countered;
+  for(let i=0;i<4;i++){
+    const event=current.state.interactionEvents[0],step=priority.currentInteractionPromptStep(event);
+    const playerId=priority.ensureInteractionPromptPriority(event,step,current.state).currentPriorityPlayerId;
+    const act={requestId:'react-'+i,promptId:step.id,activityId,playerId,expectedVersion:current.version};
+    if(playerId==='austin'){
+      const response=require('../referee-response-command').apply(current,{...act,inventoryRecordId:'block'});
+      assert.ok(response.ok,response.error);current=response.game;break;
+    }
+    current=require('../referee-pass-command').apply(current,act).game;
+  }
+  const passed=require('./referee-response-fixture').passAll(current);
+  const blocked=require('../referee-response-resolution').apply(passed,{activityId,playerId:'austin',requestId:'negate',
+    promptId:priority.currentInteractionPromptStep(passed.state.interactionEvents[0]).id,expectedVersion:passed.version});
+  assert.ok(blocked.ok,blocked.error);
+  assert.equal(blocked.game.state.interactionEvents[0].resolution,'negated');
+  assert.equal(allowed(blocked.game.state),false);
+  assert.equal(blocked.game.state.players[1].balance,4000);
+  assert.deepEqual(blocked.game.state.players[1].inventory,[]);
+  const ready=require('./referee-response-fixture').passAll(saved);
+  const input={requestId:'resolve',expectedVersion:ready.version,activityId,promptId:'event:'+activityId,playerId:'steevee'};
+  const resolver=require('../referee-resolution-command'),done=resolver.apply(ready,input);
+  assert.ok(done.ok,done.error);
+  assert.ok(resolver.apply(done.game,input).duplicate);
+  const s=done.game.state;
+  assert.ok(s.lingeringStatuses.some(r=>r.sourceEffectId===activityId));
+  assert.equal(allowed(s),false);
+  if(perk==='the-move-deleter'){
+    const repair=s.phaseState['Kanto:G1'].battlePhase.revisionWindows[0];
+    assert.deepEqual(repair.requiredChange,{movesOnly:true,removeMoveName:'Recover'});
+    assert.equal(repair.affectedPlayerId,'austin');
+    const duplicate=require('../token-declaration-legality').validate(s,s.interactionEvents[0],
+      require('../token-effect-contract').definitionFor(token),draft);
+    assert.match(duplicate.reason,/already restricted/);
+  }
+  assert.deepEqual(s.players[1].inventory,[]);
+  if(perk==='voodoo'){
+    const next=structuredClone(s);next.gym++;
+    next.players[1].perks=[];assert.equal(access.choices(next,'steevee').length,0);
+    next.players[1].perks=['Voodoo'];assert.equal(allowed(next),false);
+    assert.equal(access.claim(next,'steevee',key,'haze-curse').ok,true);
+    next.series='Johto';assert.equal(allowed(next),true);
+  }
+  const undo=require('../referee-resolution-undo'),decision=done.game.undoFoundation.decisions.at(-1);
+  assert.equal(undo.wholeUseReason(done.game,decision),'');
+  undo.reverse(done.game,decision,{wholeUse:true});
+  assert.equal(allowed(done.game.state),true);
+  assert.equal(done.game.state.players[1].balance,5000);
+  assert.deepEqual(done.game.state.players[1].inventory,[]);
+});
+
+test('[C5-PERK] Voodoo uses the Curse catalog in Sabotage, keeps inventory separate and limits Haze to two species',async()=>{
+  const state=baseState({tokenName:'Haze',tokenId:'haze-curse'});
+  state.players[1].perks=['Voodoo'];
+  state.pokemonRecords.push({id:'pika',trainerId:'gold',name:'Pikachu',status:'Active',rosterType:'Active'},
+    {id:'eevee',trainerId:'austin',name:'Eevee',status:'Active',rosterType:'Active'});
+  state.currentPhase='battle';
+  state.phaseState={'Kanto:G1':{currentPhase:'battle',flowState:'sabotage',battlePhase:{substep:'sabotage'}}};
+  const access=require('../perk-token-access'),choices=access.choices(state,'steevee');
+  assert.deepEqual(choices.map(r=>r.definition.id).sort(),['devolve-token','flame-curse','foresight-curse','haze-curse',
+    'imprison-curse','inverse-candy','iron-ball-curse','knock-off-curse','silencing-curse','toxic-curse']);
+  for(const {definition,claimId} of choices){
+    const id='voodoo-'+definition.id;
+    seedGame(id,state);
+    const started=await claim(id,1,{inventoryRecordId:claimId,effectContractId:definition.id});
+    assert.equal(started.response.status,201,definition.id+JSON.stringify(started.payload).slice(0,160));
+    if(definition.id!=='haze-curse')continue;
+    const pick=targetPokemonIds=>request('/api/games/'+id+'/provisional-declarations/'+started.payload.activity.id+'/confirm',
+      {method:'POST',body:{expectedVersion:2,expectedDeclarationRevision:1,declaringPlayerId:'steevee',draftSelections:{targetPokemonId:targetPokemonIds[0],targetPokemonIds}}});
+    assert.equal((await pick(['pika','eevee','austin-abra-1'])).response.status,409);
+    const picked=await pick(['pika','eevee']);
+    assert.equal(picked.response.status,200,JSON.stringify(picked.payload).slice(0,210));
+    const saved=JSON.parse(fs.readFileSync(path.join(gamesDir,id+'.json'),'utf8'));
+    assert.deepEqual(saved.state.players[1].inventory,state.players[1].inventory);
+    assert.equal(access.choices(saved.state,'steevee').filter(r=>!r.reason).length,0);
+  }
+});
+
+function previewCurseFixture(){
+  const s=baseState({tokenName:'Iron Ball',tokenId:'iron-ball-curse'}),k='Kanto:G1';
+  s.currentPhase='battle';s.phaseState={[k]:{currentPhase:'battle',flowState:'teamPreview',battlePhase:{substep:'teamPreview',teamPreviewRevealedAt:'now'}}};
+  s.pokemonRecords=['Abra','Gible','Pikachu','Magnemite','Eevee','Geodude','Abra','Machop','Psyduck'].map((name,i)=>({
+    id:'mon'+i,name,trainerId:i===6?'gold':i<3?'austin':'steevee',status:'Active',rosterType:'Active'}));
+  s.battleTeams={[k]:{}};s.teambuilder={buildsByPlayerId:{},activeBuildByPlayerId:{}};
+  for(const p of s.players){
+    const slots=s.pokemonRecords.filter(m=>m.trainerId===p.id).map((m,i)=>({slotIndex:i,pokemonRecordId:m.id,selectedBattleSpecies:m.name,moves:[],assignedBadgePoints:0}));
+    s.battleTeams[k][p.id]={locked:true,selected:slots.map(r=>r.pokemonRecordId),lockedSlots:slots.map(r=>({...r,setSnapshot:structuredClone(r)}))};
+    s.teambuilder.buildsByPlayerId[p.id]=[{id:'draft',playerId:p.id,series:s.series,gym:s.gym,slots}];
+    s.teambuilder.activeBuildByPlayerId[p.id]='draft';
+  }
+  return s;
+}
+for(const mode of ['owned','voodoo','toxic-haze'])test('[C5-PREVIEW] '+mode+' declaration, protection, repair and correction',async()=>{
+  const s=previewCurseFixture(),id='preview-'+mode,k='Kanto:G1',toxic=mode==='toxic-haze';
+  const player=s.players[1];
+  player.perks=toxic?['Toxic Haze']:['Sneak Peek','Voodoo'];
+  if(toxic)for(const p of [s.players[0],s.players[2]])p.perks=['Overextension','Iron Barbs'];
+  if(toxic)s.perkSystem={assignments:[{id:'toxic',perkId:'toxic-haze',playerId:player.id,status:'active',usesRemaining:1}]};
+  const params={effectContractId:toxic?'haze-curse':'iron-ball-curse',inventoryRecordId:mode==='owned'?'exact-token-1':'perk-declaration:'+mode};
+  const file=path.join(gamesDir,id+'.json'),read=()=>JSON.parse(fs.readFileSync(file,'utf8'));
+  s.modifierInstances=[{id:'blind',modifierId:'hidden-information',gymKey:k,status:'active'}];
+  seedGame(id,s);assert.equal((await claim(id,1,params)).response.status,409);
+  s.modifierInstances=[{id:'partial',modifierId:'partial-preview',gymKey:k,status:'active'}];
+  const game=seedGame(id,s);
+  game.partialPreviewLedger={[k]:{sourceId:'partial',choices:{steevee:['mon7']}}};
+  fs.writeFileSync(file,JSON.stringify(game));
+  const c=await claim(id,1,params);
+  assert.equal(c.response.status,201,JSON.stringify(c.payload).slice(0,200));
+  const activityId=c.payload.activity.id;
+  const confirm=ids=>request('/api/games/'+id+'/provisional-declarations/'+activityId+'/confirm',{method:'POST',body:{
+    expectedVersion:2,expectedDeclarationRevision:1,declaringPlayerId:'steevee',draftSelections:{targetPokemonId:ids[0],targetPokemonIds:ids}}});
+  if(toxic){
+    assert.ok(!c.payload.activity.payload.previewIds.includes('mon7'));
+    for(const ids of [['mon7'],['mon0','mon6'],['mon0','mon0'],Array.from({length:7},(_,i)=>'mon'+i)])
+      assert.equal((await confirm(ids)).response.status,409);
+    assert.equal(read().state.perkSystem.assignments[0].status,'active');
+  }
+  const result=await confirm(toxic?['mon0','mon1','mon2','mon3','mon4','mon5']:['mon0']);
+  assert.equal(result.response.status,200,JSON.stringify(result.payload).slice(0,180));
+  const saved=read();
+  assert.equal(saved.state.players[1].inventory.length,mode==='owned'?0:1);
+  if(toxic){
+    assert.equal(saved.state.perkSystem.assignments[0].status,'consumed');
+    const priority=require('../referee-priority'),respond=require('../referee-response-command').apply;
+    const passAll=require('./referee-response-fixture').passAll;
+    const command=g=>{
+      const event=g.state.interactionEvents[0],step=priority.currentInteractionPromptStep(event);
+      return {activityId,expectedVersion:g.version,promptId:step.id,requestId:'response-'+g.version,
+        playerId:priority.ensureInteractionPromptPriority(event,step,g.state).currentPriorityPlayerId||step.actorPlayerId};
+    };
+    const settle=g=>{
+      const ready=passAll(g),result=require('../referee-response-resolution').apply(ready,command(ready));
+      assert.ok(result.ok,result.error);return result.game;
+    };
+    let branch=structuredClone(saved);
+    while(command(branch).playerId!=='austin'){
+      const pass=require('../referee-pass-command').apply(branch,command(branch));
+      assert.ok(pass.ok,pass.error);branch=pass.game;
+    }
+    assert.deepEqual(saved.state.interactionEvents[0].payload.overextension,[{playerId:'austin',number:1}]);
+    const guarded=structuredClone(saved);
+    for(const p of guarded.state.players)p.perks=['Herbalist'];
+    const unopposed=passAll(guarded);
+    const skipped=require('../referee-resolution-command').apply(unopposed,command(unopposed));
+    assert.ok(skipped.ok,skipped.error);
+    assert.equal(skipped.game.state.lingeringStatuses.length,0);
+    assert.equal(skipped.game.state.perkSystem.assignments[0].status,'consumed');
+    const split=structuredClone(saved);
+    split.state.players[2].perks=['Herbalist'];
+    const protectedCopy=passAll(split);
+    const partial=require('../referee-resolution-command').apply(protectedCopy,command(protectedCopy));
+    assert.ok(partial.ok,partial.error);
+    const status=partial.game.state.lingeringStatuses.find(r=>r.targetPokemonId==='mon0');
+    assert.deepEqual(status.affectedRosterInstanceIds,['mon0']);
+    assert.ok(status.excludedRosterInstanceIds.includes('mon6'));
+    branch.state.players[0].perks=['Quick Guard','Magician'];
+    const shield=respond(branch,{...command(branch),paymentSource:'quick-guard'});
+    assert.ok(shield.ok,shield.error);
+    const blocked=settle(shield.game);
+    assert.equal(blocked.state.interactionEvents[0].resolution,'negated');
+    assert.equal(blocked.state.perkSystem.assignments[0].status,'consumed');
+    assert.equal(blocked.state.lingeringStatuses.length,0);
+    const replace=replacementId=>respond(branch,{...command(branch),perkId:'magician',originalId:'mon2',replacementId});
+    assert.equal(replace('mon7').ok,false);
+    assert.equal(replace('mon6').ok,false);
+    const redirect=replace('mon8');
+    assert.ok(redirect.ok,redirect.error);
+    assert.deepEqual(settle(redirect.game).state.interactionEvents[0].payload.targetPokemonIds,['mon0','mon1','mon8','mon3','mon4','mon5']);
+  }
+  const ready=require('./referee-response-fixture').passAll(saved);
+  const done=require('../referee-resolution-command').apply(ready,{activityId,playerId:'steevee',requestId:'resolve',promptId:'event:'+activityId,expectedVersion:ready.version});
+  assert.ok(done.ok,done.error);
+  const after=done.game.state;
+  assert.equal(after.lingeringStatuses.filter(r=>r.sourceEffectId===activityId).length,toxic?6:1);
+  assert.ok(after.lingeringStatuses[0].affectedRosterInstanceIds.includes('mon6'));
+  if(toxic){
+    const barbs=after.interactionEvents.find(e=>e.sourceType==='iron-barbs');
+    assert.deepEqual([barbs.actorPlayerId,...barbs.payload.remaining].sort(),['austin','gold']);
+  }
+  const windows=after.phaseState[k].battlePhase.revisionWindows;
+  assert.ok(windows.length&&windows.every(w=>w.phase==='teamPreview'));
+  assert.deepEqual(require('../player-revision-scope').draftErrors(after,'austin',after.teambuilder.buildsByPlayerId.austin[0]),[]);
+  const undo=require('../referee-resolution-undo'),decision=done.game.undoFoundation.decisions.at(-1);
+  assert.equal(undo.wholeUseReason(done.game,decision),'');
+  undo.reverse(done.game,decision,{wholeUse:true});
+  if(toxic)assert.equal(done.game.state.perkSystem.assignments[0].status,'active');
+  assert.deepEqual(done.game.state.players[1].inventory,player.inventory);
+});
+
 function lingeringCostState(balance = 1000) {
   const state = baseState({ tokenName: "Purge Curse", tokenId: "purge-curse" });
   state.players.find((player) => player.id === "steevee").balance = balance;
@@ -339,20 +581,22 @@ test("[REF-PASS-001] staged Pass command enforces priority and persists one resp
 });
 
 test("[REF-CHAIN-001] real confirmed Restrict supports inventory declarations, nested counters and global Immunity", async () => {
-  for (const withCounters of [false, true]) {
-    const id = `referee-real-chain-${withCounters}`;
-    const state = baseState({ tokenName: "Restrict", tokenId: "restrict-token" });
+  for (const [tokenId,tokenName,withCounters] of [['restrict-token','Restrict',false],['restrict-token','Restrict',true],['cold-wave','Cold Wave',false]]) {
+    const id = `referee-real-chain-${tokenId}-${withCounters}`;
+    const state = baseState({ tokenName, tokenId });
+    state.players.find(p=>p.id==="steevee").perks=["Fair Play Bonus"];
+    state.players.find(p=>p.id==="gold").perks=["Insurance Fraud"];
     state.testingTools = { freeMode: true };
     for (const [playerId, tokenId, name] of [["austin", "immunity", "Immunity"], ["steevee", "brick-break", "Brick Break"], ["austin", "counterspell", "Counterspell"]]) {
       state.players.find(p => p.id === playerId).inventory.push({ id: `owned-${tokenId}`, tokenDefinitionId: tokenId, name, type: "TOKEN" });
     }
     seedGame(id, state);
-    const claimed = await claim(id, 1, { effectContractId: "restrict-token" });
+    const claimed = await claim(id, 1, { effectContractId: tokenId });
     assert.equal(claimed.response.status, 201, JSON.stringify(claimed.payload));
     const activityId = claimed.payload.activity.id;
     const confirmed = await request(`/api/games/${id}/provisional-declarations/${activityId}/confirm`, { method: "POST", body: {
       expectedVersion: claimed.payload.version, expectedDeclarationRevision: 1, declaringPlayerId: "steevee",
-      draftSelections: { targetPokemonId: "gold-abra-2", targetPlayerId: "gold", targetText: "Abra" }
+      draftSelections: tokenId==="cold-wave"?{targetPlayerId:"gold",choiceKind:"perks"}:{ targetPokemonId: "gold-abra-2", targetPlayerId: "gold", targetText: "Abra" }
     } });
     assert.equal(confirmed.response.status, 200, JSON.stringify(confirmed.payload));
     const read = () => JSON.parse(fs.readFileSync(path.join(gamesDir, `${id}.json`), "utf8"));
@@ -391,6 +635,9 @@ test("[REF-CHAIN-001] real confirmed Restrict supports inventory declarations, n
       await passUntil(); await send("resolve-response", "austin");
     }
     const final = read();
+    assert.ok(!(final.state.moneyLedger||[]).some(r=>r.sourceType==="insurance-fraud"));
+    const qualifies=s=>require('../perk-runtime').gymResultPerks(s,'steevee',[],null,{}).awards.some(row=>row.perkId==='fair-play-bonus');
+    assert.equal(qualifies(final.state),tokenId==='restrict-token');
     assert.equal(final.state.interactionEvents.find(e => e.id === activityId).resolution, withCounters ? "resolved" : "negated");
     assert.equal(final.state.lingeringStatuses.some(s => s.type === "restrict"), withCounters);
     assert.equal(final.state.players.find(p => p.id === "steevee").inventory.some(i => i.id === "exact-token-1"), false);
@@ -409,6 +656,7 @@ test("[REF-CHAIN-001] real confirmed Restrict supports inventory declarations, n
     const canceled = await request(`/api/games/${id}/undo`, { method: "POST", body: whole });
     assert.equal(canceled.response.status, 200, JSON.stringify(canceled.payload));
     const restored = read();
+    assert.equal(qualifies(restored.state),true);
     assert.deepEqual(restored.declarationRollbackArchives, archivedHistory, "Whole-chain undo preserves historical rollback archives");
     assert.equal(restored.state.interactionEvents.find(e => e.id === activityId).resolution, "canceledRefunded");
     for (const original of state.players) {
@@ -492,6 +740,56 @@ test("[REF-RESPONSE-001] response resolution checks seats, persists once and sup
   assert.equal(read().state.players[1].inventory.length, 1);
 });
 
+test('M8.5 Token Embargo blocks new responses while a confirmed root still resolves',async()=>{
+  const {undeclaredFixture}=require('./referee-response-fixture');
+  const {state}=undeclaredFixture(),key='Kanto:G3',id='m85-response-embargo';
+  state.testingTools={freeMode:true};state.gym=3;state.interactionEvents[0].gym=3;
+  state.phaseState={[key]:{currentPhase:'action'}};
+  state.modifierInstances=[{id:'m85-embargo',modifierId:'token-embargo',gymKey:key,status:'active'}];
+  seedDeclaredGame(id,state);
+  const read=()=>require('../game-record-store').createStore().read(path.join(gamesDir,id+'.json'));
+  const send=(route,body)=>request('/api/games/'+id+'/referee/'+route,{method:'POST',body:{expectedVersion:read().version,...body}});
+  const response=await send('respond',{requestId:'blocked-immunity',activityId:'root',promptId:'event:root',playerId:'b',inventoryRecordId:'item-immunity'});
+  assert.equal(response.response.status,409);assert.match(response.payload.error,/Embargo/);
+  assert.ok(read().state.players[1].inventory.some(item=>item.id==='item-immunity'));
+  const priority=require('../referee-priority');
+  for(let i=0;i<3;i++){
+    const current=read(),activity=current.state.interactionEvents[0],step=priority.currentInteractionPromptStep(activity);
+    const next=priority.ensureInteractionPromptPriority(activity,step,current.state);
+    if(next.complete)break;
+    const passed=await send('pass',{requestId:'embargo-pass-'+i,activityId:'root',promptId:step.id,playerId:next.currentPriorityPlayerId});
+    assert.equal(passed.response.status,200,JSON.stringify(passed.payload));
+  }
+  const resolved=await send('resolve',{requestId:'resolve-existing',activityId:'root',promptId:'event:root',playerId:'a'});
+  assert.equal(resolved.response.status,200,JSON.stringify(resolved.payload));
+  assert.equal(read().state.interactionEvents[0].resolution,'resolved');
+  assert.ok(read().state.lingeringStatuses.some(row=>row.type==='restrict'&&row.status==='active'));
+});
+
+test('M8.4 Token Holiday independently retains a successful response and reverses its credit',async()=>{
+  const {fixture,passAll}=require('./referee-response-fixture');
+  const ready=passAll(fixture());
+  ready.state.testingTools={freeMode:true};
+  ready.state.gym=2;ready.state.interactionEvents[0].gym=2;
+  ready.state.phaseState={'Kanto:G2':{currentPhase:'action'}};
+  ready.state.modifierInstances=[{id:'holiday-response',modifierId:'token-holiday',gymKey:'Kanto:G2',status:'active'}];
+  const id='holiday-response';
+  seedDeclaredGame(id,ready.state);
+  const read=()=>require('../game-record-store').createStore().read(path.join(gamesDir,id+'.json'));
+  const response=await request('/api/games/'+id+'/referee/resolve-response',{method:'POST',body:{
+    requestId:'holiday-counter',activityId:'root',promptId:'response:counter',playerId:'b',expectedVersion:read().version}});
+  assert.equal(response.response.status,200,JSON.stringify(response.payload));
+  assert.deepEqual(read().state.players[1].inventory.map(row=>row.id).sort(),['item-counter','item-immunity']);
+  assert.equal(read().state.tokenConsumptions.find(row=>row.id==='spent-counter').status,'holiday-retained');
+  assert.equal(read().state.tokenConsumptions.find(row=>row.id==='spent-immunity').status,'restored-cooldown');
+  assert.equal(read().state.tokenHolidayUses[0].playerId,'b');
+  const undone=await request('/api/games/'+id+'/undo',{method:'POST',body:{command:'undo',decisionId:'referee-response-log:holiday-counter',
+    requestId:'reverse-holiday-counter',expectedVersion:read().version}});
+  assert.equal(undone.response.status,200,JSON.stringify(undone.payload));
+  assert.equal(read().state.tokenHolidayUses?.length||0,0);
+  assert.deepEqual(read().state.players[1].inventory,[]);
+});
+
 test("[REF-LIFECYCLE-001] only accepted host timing expires managed Tokens; clients cannot expire early or revive them", async () => {
   const { fixture, passAll } = require("./referee-response-fixture.js");
   let built = fixture();
@@ -502,6 +800,7 @@ test("[REF-LIFECYCLE-001] only accepted host timing expires managed Tokens; clie
   }
   const id = "referee-lifecycle";
   built.state.transactions = [];
+  built.state.testingTools = { freeMode: true };
   const seeded = seedGame(id, built.state);
   const savePath = path.join(gamesDir, `${id}.json`);
   fs.writeFileSync(savePath, JSON.stringify({ ...seeded, ...built, id, members: seeded.members }));
@@ -523,7 +822,8 @@ test("[REF-LIFECYCLE-001] only accepted host timing expires managed Tokens; clie
   const revived = structuredClone(read().state);
   revived.players[0].inventory = incoming.players[0].inventory;
   assert.equal((await save(revived)).response.status, 409);
-  const nextPhase = structuredClone(read().state); nextPhase.currentPhase = "action";
+  const firstState = read().state;
+  const nextPhase = structuredClone(firstState); nextPhase.currentPhase = "action";
   nextPhase.log.unshift({ id: "lifecycle-phase-advance", action: "phase", type: "phase-advance", undoable: true,
     undoData: { actionType: "undoPhaseAdvance", previousState: { untrusted: true } } });
   const second = await save(nextPhase);
@@ -533,10 +833,19 @@ test("[REF-LIFECYCLE-001] only accepted host timing expires managed Tokens; clie
   assert.equal(repeat.response.status, 200, JSON.stringify(repeat.payload));
   assert.equal(require("../referee-lifecycle.js").hasChanges(repeat.payload.tokenLifecycle), false);
   assert.ok(read().undoFoundation.decisions.some(d => d.id === "lifecycle-phase-advance"));
+  const accepted = read();
+  const actionOrder = accepted.state.actionPhaseState.selections["Kanto-G2"];
+  assert.deepEqual(actionOrder.turnOrderPlayerIds, ["a","b","c"]);
+  const boundary = require("../referee-boundary-undo.js");
+  assert.ok(boundary.capture({state: firstState}, accepted, nextPhase.log[0], second.payload.tokenLifecycle));
+  const altered = structuredClone(accepted);
+  altered.state.actionPhaseState.selections["Kanto-G2"].turnOrderPlayerIds.reverse();
+  assert.equal(boundary.capture({state: firstState}, altered, nextPhase.log[0], second.payload.tokenLifecycle), null);
   const reversed = await request(`/api/games/${id}/undo`, { method: "POST", body: { command: "undo", requestId: "undo-boundary",
     decisionId: "lifecycle-phase-advance", expectedVersion: read().version } });
   assert.equal(reversed.response.status, 200, JSON.stringify(reversed.payload));
   assert.equal(read().state.currentPhase, "start");
+  assert.deepEqual(read().state.actionPhaseState, firstState.actionPhaseState);
   assert.equal(read().state.players[1].inventory.find(i => i.id === "item-immunity").tokenRuntimeState.status, "active");
   assert.equal(read().state.untrusted, undefined);
 });
@@ -582,18 +891,36 @@ test("[REF-MOVE-REPAIR] locked-team Move Deleter repairs stay private and confir
   state.currentPhase = "battle";
   state.phaseState = { "Kanto:G1": { currentPhase: "battle", flowState: "teamBuild", battlePhase: { substep: "teamPreparation" } } };
   state.players.find(player => player.id === "steevee").siteUserId = "host";
+  state.players[0].inventory.push({id:"austin-move", name:"Move Deleter", type:"TOKEN", tokenDefinitionId:"move-deleter"});
   state.pokemonRecords = [{ id: "gible", trainerId: "steevee", name: "Gible", rosterType: "Active" }];
   const draft = { id: "draft", playerId: "steevee", series: "Kanto", gym: 1, slots: [{ pokemonRecordId: "gible", ability: "Sand Veil", moves: ["Tackle"] }] };
   state.teambuilder = { activeBuildByPlayerId: { steevee: "draft" }, buildsByPlayerId: { steevee: [draft] } };
-  seedGame(id, state);
-  const read = () => JSON.parse(fs.readFileSync(path.join(gamesDir, `${id}.json`), "utf8"));
-  const locked = await request(`/api/games/${id}/player-teams`, { method: "POST", body: { command: "submit-team", playerId: "steevee", buildId: "draft", gymId: "Kanto:G1", requestId: "lock", expectedVersion: 1 } });
-  assert.equal(locked.response.status, 200, JSON.stringify(locked.payload));
-  const claimed = await claim(id, read().version, { effectContractId: "move-deleter" });
+  const submission = { command: "submit-team", playerId: "steevee", buildId: "draft", gymId: "Kanto:G1", requestId: "lock", expectedVersion: 1 };
+  // An old client submitting one team in a linked room now marks it Ready.
+  const readyId = id + "-ready";
+  seedGame(readyId, state);
+  const ready = await request(`/api/games/${readyId}/player-teams`, { method: "POST", body: submission });
+  assert.equal(ready.response.status, 200, JSON.stringify(ready.payload));
+  const pending = JSON.parse(fs.readFileSync(path.join(gamesDir, readyId + ".json"), "utf8"));
+  assert.deepEqual(pending.state.teamReadiness.playerIds, ["steevee"]);
+  assert.equal(pending.state.battleTeams?.["Kanto:G1"]?.steevee?.locked, undefined);
+  assert.equal((await claim(readyId, pending.version, { effectContractId: "move-deleter" })).response.status, 201);
+
+  // Recreate a saved partial lock through the same server command used by collective lock.
+  const locked = require("../player-team-commands").execute(seedGame(id, state), "host", submission, new Date().toISOString());
+  assert.equal(locked.ok, true, locked.error);
+  const savePath = path.join(gamesDir, id + ".json");
+  fs.writeFileSync(savePath, JSON.stringify(locked.game));
+  const read = () => JSON.parse(fs.readFileSync(savePath, "utf8"));
+  assert.equal(read().state.battleTeams["Kanto:G1"].steevee.locked, true);
+  const denied = await claim(id, read().version, { effectContractId: "move-deleter" });
+  assert.equal(denied.response.status, 409);
+  assert.ok(read().state.players[1].inventory.some(item => item.id === "exact-token-1"));
+  const claimed = await claim(id, read().version, { effectContractId: "move-deleter", declaringPlayerId:"austin", inventoryRecordId:"austin-move" });
   assert.equal(claimed.response.status, 201, JSON.stringify(claimed.payload));
   const activityId = claimed.payload.activity.id;
   const confirmed = await request(`/api/games/${id}/provisional-declarations/${activityId}/confirm`, { method: "POST", body: {
-    expectedVersion: read().version, expectedDeclarationRevision: 1, declaringPlayerId: "steevee", draftSelections: { targetText: "Tackle" }
+    expectedVersion: read().version, expectedDeclarationRevision: 1, declaringPlayerId: "austin", draftSelections: { targetText: "Tackle" }
   } });
   assert.equal(confirmed.response.status, 200, JSON.stringify(confirmed.payload));
   const priority = require("../referee-priority.js");
@@ -603,7 +930,7 @@ test("[REF-MOVE-REPAIR] locked-team Move Deleter repairs stay private and confir
     const passed = await request(`/api/games/${id}/referee/pass`, { method: "POST", body: { requestId: `repair-pass-${i}`, activityId, promptId: step.id, playerId, expectedVersion: game.version } });
     assert.equal(passed.response.status, 200, JSON.stringify(passed.payload));
   }
-  const resolved = await request(`/api/games/${id}/referee/resolve`, { method: "POST", body: { requestId: "repair-resolve", activityId, promptId: `event:${activityId}`, playerId: "steevee", expectedVersion: read().version } });
+  const resolved = await request(`/api/games/${id}/referee/resolve`, { method: "POST", body: { requestId: "repair-resolve", activityId, promptId: `event:${activityId}`, playerId: "austin", expectedVersion: read().version } });
   assert.equal(resolved.response.status, 200, JSON.stringify(resolved.payload));
   const window = read().state.phaseState["Kanto:G1"].battlePhase.revisionWindows[0];
   assert.ok(window);
@@ -697,12 +1024,18 @@ for (const tokenId of ["rare-candy", "rage-candy-bar", "common-candy"]) test(`${
   const id = `${tokenId}-server`, state = baseState({ tokenId, tokenName: tokenId === "rare-candy" ? "Rare Candy" : tokenId === "common-candy" ? "Common Candy" : "Rage Candy Bar" });
   state.testingTools = { freeMode: true };
   state.pokemonRecords.push({ id: "own-candy", name: "Abra", trainerId: "steevee", status: "Active", rosterType: "Active" });
+  const tax=require('../perk-tax-collector');
+  if(tokenId==='rare-candy'){
+    Object.assign(state.players.find(p=>p.id==='steevee'),{perks:['Tax Collector'],balance:1000});
+    state.players.find(p=>p.id==='gold').balance=200;tax.open(state);
+    tax.current(state).marks.push({id:'mark',playerId:'steevee',targetId:'gold',status:'active'});
+  }
   seedGame(id, state);
   const claimed = await claim(id, 1, { effectContractId: tokenId });
   assert.equal(claimed.response.status, 201, JSON.stringify(claimed.payload));
   const activityId = claimed.payload.activity.id, endpoint = `/api/games/${id}/provisional-declarations/${activityId}/confirm`;
   const body = { expectedVersion: claimed.payload.version, expectedDeclarationRevision: 1, declaringPlayerId: "steevee", draftSelections: { targetPokemonId: "gold-abra-2" } };
-  if (tokenId !== "common-candy") {
+  if (tokenId === "rage-candy-bar") {
     assert.equal((await request(endpoint, { method: "POST", body })).response.status, 409);
     body.draftSelections.targetPokemonId = "own-candy";
   }
@@ -727,6 +1060,72 @@ for (const tokenId of ["rare-candy", "rage-candy-bar", "common-candy"]) test(`${
     assert.equal(read().state.lingeringStatuses.find(status => status.type === "rage-candy-enhancement").durationGyms, 2);
   }
   assert.equal((await request(`/api/games/${id}/referee/resolve`, { method: "POST", body: resolution })).payload.duplicate, true);
+  if(tokenId==='rare-candy'){
+    const saved=read(),target=saved.state.players.find(p=>p.id==='gold');
+    assert.equal(buffs[0].sourcePlayerId,'steevee');assert.equal(target.balance,-550);
+    assert.equal(saved.state.players.find(p=>p.id==='steevee').balance,1750);assert.equal(tax.current(saved.state).charges.length,1);
+    const decision=saved.undoFoundation.decisions.findLast(d=>d.activityId===activityId&&d.wholeUse);
+    const corrected=await request(`/api/games/${id}/undo`,{method:'POST',body:{command:'undo-referee-use',decisionId:decision.id,expectedVersion:saved.version,requestId:'correct-gift'}});
+    assert.equal(corrected.response.status,200,JSON.stringify(corrected.payload));
+    const restored=read().state;assert.deepEqual(tax.current(restored).charges,[]);assert.equal(restored.players.find(p=>p.id==='gold').balance,200);
+    assert.equal((restored.pokemonRecords.find(p=>p.id==='gold-abra-2').effectBuffs||[]).length,0);
+  }
+});
+
+test("M8.4 Token Holiday returns only the first resolved consumable and follows whole-use undo", async () => {
+  const id = 'token-holiday', key = 'Kanto:G2', api = '/api/games/'+id;
+  const state = baseState({tokenId:'rare-candy',tokenName:'Rare Candy'});
+  Object.assign(state,{gym:2,currentPhase:'start',testingTools:{freeMode:true},phaseState:{[key]:{currentPhase:'start'}}});
+  state.pokemonRecords.push({id:'holiday-candy-target',name:'Abra',trainerId:'steevee',status:'Active',rosterType:'Active'});
+  seedGame(id,state);
+  const file=path.join(gamesDir,id+'.json'),store=require('../game-record-store').createStore(),read=()=>store.read(file);
+  const post=async (route,body)=>{
+    const result=await request(api+route,{method:'POST',body:{expectedVersion:read().version,...body}});
+    assert.equal(result.response.status,200,JSON.stringify(result.payload));
+    return result.payload;
+  };
+  await post('/gym-modifiers',{command:'apply',modifierId:'token-holiday',gymKey:key,requestId:'holiday-apply'});
+  const opened=read();opened.state.currentPhase='action';opened.state.phaseState[key]={currentPhase:'action'};
+  require('../provisional-declaration-runtime').actionGymState(opened.state,{create:true}).turnOrderPlayerIds=['steevee','gold','austin'];
+  store.write(file,opened);
+  const priority=require('../referee-priority');
+  async function use(number) {
+    const claimed=await claim(id,read().version,{effectContractId:'rare-candy',declarationId:'holiday-'+number,claimKey:'holiday-'+number});
+    assert.equal(claimed.response.status,201,JSON.stringify(claimed.payload));
+    const activityId=claimed.payload.activity.id;
+    await post('/provisional-declarations/'+activityId+'/confirm',{expectedDeclarationRevision:1,declaringPlayerId:'steevee',
+      draftSelections:{targetPokemonId:'holiday-candy-target'}});
+    assert.equal(read().state.players[1].inventory.length,0);
+    for(let index=0;index<4;index++){
+      const current=read(),activity=current.state.interactionEvents.find(row=>row.id===activityId),step=priority.currentInteractionPromptStep(activity);
+      const order=priority.ensureInteractionPromptPriority(activity,step,current.state);
+      if(order.complete)break;
+      await post('/referee/pass',{requestId:`holiday-pass-${number}-${index}`,activityId,promptId:step.id,playerId:order.currentPriorityPlayerId});
+    }
+    const resolution={requestId:'holiday-resolve-'+number,activityId,promptId:'event:'+activityId,playerId:'steevee',expectedVersion:read().version};
+    await post('/referee/resolve',resolution);
+    assert.equal((await post('/referee/resolve',resolution)).duplicate,true);
+  }
+  const undoUse=number=>post('/undo',{command:'undo-referee-use',decisionId:'referee-resolution-log:holiday-resolve-'+number,requestId:'holiday-undo-'+number});
+  await use(1);
+  const first=read().state;
+  assert.deepEqual(first.players[1].inventory.map(row=>row.id),['exact-token-1']);
+  assert.equal(first.tokenConsumptions[0].status,'holiday-retained');
+  const forged=structuredClone(first);forged.tokenHolidayUses=[];
+  const game=read();
+  const save=await request(api+'/state',{method:'PUT',body:{state:require('../route-private-runtime').project(forged,game,'host'),expectedVersion:game.version}});
+  assert.equal(save.response.status,409);
+  await use(2);
+  assert.equal(read().state.players[1].inventory.length,0);
+  assert.equal(read().state.tokenConsumptions[0].status,'consumed');
+  assert.equal(read().state.tokenHolidayUses.length,1);
+  await undoUse(2);
+  assert.equal(read().state.tokenHolidayUses.length,1);
+  await undoUse(1);
+  assert.equal(read().state.tokenHolidayUses?.length||0,0);
+  assert.deepEqual(read().state.players[1].inventory.map(row=>row.id),['exact-token-1']);
+  await use(3);
+  assert.equal(read().state.tokenConsumptions[0].status,'holiday-retained');
 });
 
 test("[REF-SPECIES-001] confirmed Extra Ban and Unban persist protection, reject forged saves and support whole-use undo", async () => {
@@ -816,6 +1215,53 @@ test("[REF-SPECIES-001] confirmed Extra Ban and Unban persist protection, reject
     assert.equal((await request(endpoint, { method: "POST", body })).payload.duplicate, true);
     assert.deepEqual(read().state.lingeringStatuses, originalStatuses);
   }
+});
+
+for(const [dirty,ordinary] of [[false,false],[true,false],[true,true]])test(ordinary?'Rival ordinary paired Arena Trap': 'M12.3b secondary Spider Web binds the server Class through confirmation and reload'+(dirty?' with Dirty Tricks':''),async()=>{
+  const id=ordinary?'paired-arena':dirty?'dirty-web':'secondary-spider-web',api=`/api/games/${id}`,gymKey='Kanto:G3';
+  const state=baseState({tokenName:'Arena Trap',tokenId:'arena-trap'});
+  state.gym=3;state.phaseState={[gymKey]:{currentPhase:'action'}};state.testingTools={freeMode:true};
+  state.players.forEach(player=>{player.badgePoints=20;player.balance=5000;});
+  const actor=state.players.find(player=>player.id==='steevee');Object.assign(actor,{trainerClass:'Sage',trainerClassInstanceId:'sage'});
+  if(dirty){
+    Object.assign(actor,{trainerClass:'Rival',trainerClassInstanceId:'rival'});
+    state.classStateByPlayerId={steevee:{className:'Rival',instanceId:'rival',infamy:{current:3,max:5}}};
+  }
+  const source=ordinary?{}:require('./double-major-test-fixture')(state,'steevee','Bug Catcher');
+  state.pokemonRecords=[{id:'self',trainerId:'steevee',name:'Gible',status:'Active',rosterType:'Active'},{id:'rival',trainerId:'gold',name:'Gible',status:'Active',rosterType:'Active'}];
+  if(dirty)state.pokemonRecords.push({id:'third',trainerId:'austin',name:'Gible',status:'Active',rosterType:'Active'});
+  state.actionPhaseState.selections={'Kanto-G3':{series:'Kanto',gym:3,turnOrderPlayerIds:state.players.map(player=>player.id),
+    playerVisits:Object.fromEntries(state.players.map(player=>[player.id,[{id:`done-${player.id}`,status:'completed',actionCost:3}]])),actionOperations:[],activeActionOperationId:''}};
+  seedGame(id,state);
+  const read=()=>require('../game-record-store').createStore().read(path.join(gamesDir,`${id}.json`));
+  const claimed=await claim(id,1,{effectContractId:'arena-trap'});assert.equal(claimed.response.status,201,JSON.stringify(claimed.payload));
+  const activityId=claimed.payload.activity.id;
+  const confirmation=await request(`${api}/provisional-declarations/${activityId}/confirm`,{method:'POST',body:{
+    expectedVersion:claimed.payload.version,expectedDeclarationRevision:1,declaringPlayerId:'steevee',
+    draftSelections:ordinary?{dirtyTricks:true,targetPokemonIds:['rival','third']}:{choiceKind:'spider-web',dirtyTricks:dirty,targetPokemonIds:dirty?['self','rival','third']:['self','rival'],spiderWebClassInstanceId:'client-forgery'}
+  }});
+  assert.equal(confirmation.response.status,200,JSON.stringify(confirmation.payload));
+  assert.equal(read().state.interactionEvents.find(row=>row.id===activityId).payload.spiderWebClassInstanceId,source.instanceId);
+  const priority=require('../referee-priority');
+  for(let turn=0;turn<3;turn++){
+    const saved=read(),event=saved.state.interactionEvents.find(row=>row.id===activityId),step=priority.currentInteractionPromptStep(event);
+    const playerId=priority.ensureInteractionPromptPriority(event,step,saved.state).currentPriorityPlayerId;
+    if(!playerId)break;
+    const passed=await request(`${api}/referee/pass`,{method:'POST',body:{requestId:`pass-${turn}`,expectedVersion:saved.version,activityId,promptId:step.id,playerId}});
+    assert.equal(passed.response.status,200,JSON.stringify(passed.payload));
+  }
+  const resolved=await request(`${api}/referee/resolve`,{method:'POST',body:{requestId:'resolve',expectedVersion:read().version,activityId,promptId:`event:${activityId}`,playerId:'steevee'}});
+  assert.equal(resolved.response.status,200,JSON.stringify(resolved.payload));
+  const persisted=read();
+  if(ordinary)assert.deepEqual(persisted.state.lingeringStatuses.map(s=>s.targetPlayerId).sort(),['austin','gold']);
+  else assert.deepEqual(persisted.state.lingeringStatuses.map(status=>status.payload.classInstanceId),Array(dirty?3:2).fill(source.instanceId));
+  const decision=persisted.undoFoundation.decisions.findLast(row=>row.status==='available'&&row.activityId===activityId&&row.wholeUse);
+  const corrected=await request(`${api}/undo`,{method:'POST',body:{requestId:'correct',expectedVersion:persisted.version,command:'undo-referee-use',decisionId:decision.id}});
+  assert.equal(corrected.response.status,200,JSON.stringify(corrected.payload));
+  assert.equal(read().state.players.find(player=>player.id==='steevee').inventory.filter(item=>item.id==='exact-token-1').length,1);
+  if(!ordinary)assert.deepEqual(read().state.doubleMajor.byPlayerId.steevee,source);
+  else assert.equal(read().state.lingeringStatuses.filter(row=>row.type==='arena-trap').length,0);
+  if(dirty)assert.deepEqual(read().state.classStateByPlayerId.steevee.infamy,{current:3,max:5});
 });
 
 test("[REF-RESOLVE-001] confirmed Restrict passes and resolves once with persisted species-wide legality", async () => {
@@ -1223,7 +1669,7 @@ test("Embargo rejects confirmation before consuming the owned Token", async () =
   assert.equal(refreshed.payload.state.players.find(p => p.id === "steevee").inventory.length, 1);
 });
 
-for (const [phase, flowState] of [["start", "preGym"], ["battle", "teamBuild"], ["shop", "shopping"], ["battle-results", "gymPayout"]]) {
+for (const [phase, flowState] of [["battle", "teamBuild"], ["shop", "shopping"]]) {
   test(`[B1-ACCEPTANCE-CONTROL] Restrict uses authoritative declaration during ${flowState}`, async () => {
     const id = `b1-control-${flowState}`, state = baseState({ tokenId: "restrict-token", tokenName: "Restrict" });
     state.currentPhase = phase;
@@ -1296,9 +1742,10 @@ for (const tokenId of ["clear-smog", "steal-token", "wicked-blow", "surging-stri
 });
 
 test("[B1-ACCEPTANCE-CONTROL-CLOSED] closed windows and a changed confirmation context never consume", async () => {
-  for (const [phase, flowState, blockedChoice] of [["battle", "teamPreview", false], ["battle-results", "gymPayout", false], ["shop", "shopping", true]]) {
+  for (const [phase, flowState, blockedChoice] of [["start", "preGym", false], ["battle", "teamPreview", false], ["battle-results", "gymPayout", false], ["battle-results", "victoryRoad", false], ["shop", "shopping", true]]) {
     const id = `control-closed-${flowState}-${blockedChoice}`, state = baseState({ tokenId: "restrict-token", tokenName: "Restrict" });
     state.currentPhase = phase; state.phaseState = { "Kanto:G1": { currentPhase: phase, flowState } };
+    if (phase === "battle-results") state.gymResults = [{ series: "Kanto", gym: 1, finalizedAt: "paid" }];
     if (blockedChoice) state.playerNotifications = [{ id: "required-choice", status: "pending", requiresAction: true }];
     seedGame(id, state);
     const file = path.join(gamesDir, `${id}.json`), before = fs.readFileSync(file, "utf8");
@@ -1356,8 +1803,15 @@ test("Action response endpoint rejects legacy windows and spoofed activity witho
 
 for (const [tokenId, tokenName] of [["rebrand", "Rebrand"], ["embargo", "Embargo"], ["cold-wave", "Cold Wave"], ["payday", "Payday"]]) {
   const phase="shop", flowState="shopping";
-  test(`[B2-TRAINER] ${tokenName} uses authoritative declaration during ${flowState}`, async () => {
-    const id = `b2-control-${tokenId}`, state = baseState({ tokenId, tokenName });
+  for(const paired of tokenId==='rebrand'?[false,true]:[false])test(`[B2-TRAINER] ${paired?'Paired ':''}${tokenName} uses authoritative declaration during ${flowState}`, async t => {
+    const id = `b2-control-${tokenId}${paired?'-pair':''}`, state = baseState({ tokenId, tokenName });
+    if(paired){
+      Object.assign(state.players.find(p=>p.id==='steevee'),{trainerClass:'Rival',trainerClassInstanceId:'rival'});
+      state.classStateByPlayerId={steevee:{className:'Rival',instanceId:'rival',infamy:{current:3,max:5}}};
+      state.players.find(p=>p.id==='gold').trainerClass='Sage';
+      state.players.find(p=>p.id==='austin').trainerClass='Breeder';
+    }
+    const insured=state.players.find(p=>p.id==='gold');insured.perks=['Insurance Fraud'];insured.balance=100;
     state.currentPhase = phase;
     state.phaseState = { "Kanto:G1": { currentPhase: phase, flowState,
       ...(phase === "battle" ? { battlePhase: { substep: "teamPreparation" } } : {}) } };
@@ -1374,9 +1828,10 @@ for (const [tokenId, tokenName] of [["rebrand", "Rebrand"], ["embargo", "Embargo
     const file = path.join(gamesDir, `${id}.json`), read = () => JSON.parse(fs.readFileSync(file, "utf8"));
     const activityId = result.payload.activity.id;
     const confirmed = await request(`/api/games/${id}/provisional-declarations/${activityId}/confirm`, { method: "POST", body: {
-      expectedVersion: read().version, expectedDeclarationRevision: 1, declaringPlayerId: "steevee", draftSelections: { targetPlayerId: tokenId === "payday" ? "steevee" : "gold", choiceKind: "perks" }
+      expectedVersion: read().version, expectedDeclarationRevision: 1, declaringPlayerId: "steevee", draftSelections: { targetPlayerId: tokenId === "payday" ? "steevee" : "gold", choiceKind: "perks",...(paired?{dirtyTricks:true,targetPlayerIds:['gold','austin']}:{}) }
     } });
     assert.equal(confirmed.response.status, 200, JSON.stringify(confirmed.payload));
+    assert.equal(confirmed.payload.activity.payload.directedNegativeEffect,tokenId!=='payday');
     assert.equal(confirmed.payload.activity.phase, phase);
     const priority = require("../referee-priority.js");
     for (let i = 0; i < 3; i++) {
@@ -1390,12 +1845,46 @@ for (const [tokenId, tokenName] of [["rebrand", "Rebrand"], ["embargo", "Embargo
     assert.equal(resolved.response.status, 200, JSON.stringify(resolved.payload));
     if (tokenId !== "rebrand") assert.equal(read().state.lingeringStatuses.filter(status => status.type === (tokenId === "payday" ? "payday" : tokenId === "embargo" ? "embargo" : "cold-wave-suppression")).length, 1);
     assert.equal((await request(`/api/games/${id}/referee/resolve`, { method: "POST", body })).payload.duplicate, true);
+    if(['cold-wave','embargo'].includes(tokenId)){
+      const paid=read(),rows=paid.state.moneyLedger.filter(r=>r.sourceType==='insurance-fraud');
+      assert.deepEqual(rows.map(r=>[r.playerId,r.amount,r.sourceEffectId]),[['gold',3000,activityId]]);
+      assert.equal(paid.state.players.find(p=>p.id==='gold').balance,3100);
+      const decision=paid.undoFoundation.decisions.at(-1);
+      const reversed=await request('/api/games/'+id+'/undo',{method:'POST',body:{command:'undo',decisionId:decision.id,requestId:'insurance-undo',expectedVersion:paid.version}});
+      assert.equal(reversed.response.status,200,JSON.stringify(reversed.payload));
+      assert.equal(read().state.players.find(p=>p.id==='gold').balance,100);
+      assert.ok(!(read().state.moneyLedger||[]).some(r=>r.sourceType==='insurance-fraud'));
+    }
     if (tokenId === "rebrand") {
+      t.mock.method(require('node:crypto'),'randomInt',()=>{
+        const s=read().state,seat=s.classAcquisitions.find(row=>row.status==='awaiting-roll');
+        return require('../rebrand-acquisition').eligible(s,seat.targetPlayerId).indexOf(seat.targetPlayerId==='gold'?'Fisherman':'Ranger');
+      });
+      if(paired){
+        const s=read().state;
+        assert.equal(s.classStateByPlayerId.steevee.infamy.current,1);
+        assert.equal(s.classAcquisitions[1].status,'queued');
+        const early=await request('/api/games/'+id+'/rebrand',{method:'POST',body:{command:'roll',requestId:'too-early',sessionId:s.classAcquisitions[1].id,playerId:'steevee',expectedVersion:read().version}});
+        assert.equal(early.response.status,409);
+      }
       const session=read().state.classAcquisitions[0];
       assert.equal(session.targetPlayerId,'gold');assert.equal(session.status,'awaiting-roll');
       for(const command of ['roll','lock']) {
         const result=await request('/api/games/'+id+'/rebrand',{method:'POST',body:{command,requestId:'wheel-'+command,sessionId:session.id,playerId:'steevee',expectedVersion:read().version}});
         assert.equal(result.response.status,200,JSON.stringify(result.payload));
+      }
+      if(paired){
+        const second=read().state.classAcquisitions[1];
+        assert.equal(second.status,'awaiting-roll');
+        assert.equal(read().state.classStateByPlayerId.steevee.infamy.current,2);
+        for(const command of ['roll','lock']){
+          const body={command,requestId:'second-'+command,sessionId:second.id,playerId:'steevee',expectedVersion:read().version};
+          const result=await request('/api/games/'+id+'/rebrand',{method:'POST',body});
+          assert.equal(result.response.status,200,JSON.stringify(result.payload));
+          assert.equal((await request('/api/games/'+id+'/rebrand',{method:'POST',body})).payload.duplicate,true);
+        }
+        assert.equal(read().state.classAcquisitions[1].status,'completed');
+        assert.equal(read().state.classStateByPlayerId.steevee.infamy.current,3);
       }
       const final=read();assert.equal(final.state.classAcquisitions[0].status,'completed');
       const delivered=(await request('/api/games/'+id+'/state')).payload;
@@ -1404,7 +1893,7 @@ for (const [tokenId, tokenName] of [["rebrand", "Rebrand"], ["embargo", "Embargo
       const parent=read().undoFoundation.decisions.filter(d=>d.type==='undoRefereeResolution').at(-1);
       let blocked=await request('/api/games/'+id+'/undo',{method:'POST',body:{command:'undo',decisionId:parent.id,requestId:'premature-parent',expectedVersion:read().version}});
       assert.equal(blocked.response.status,409);
-      for(let n=0;n<2;n++) {
+      for(let n=0;n<(paired?4:2);n++) {
         const decision=read().undoFoundation.decisions.filter(d=>d.type==='undoRebrandDecision'&&d.status==='available').at(-1);
         const reversed=await request('/api/games/'+id+'/undo',{method:'POST',body:{command:'undo',decisionId:decision.id,requestId:'undo-wheel-'+n,expectedVersion:read().version}});
         assert.equal(reversed.response.status,200,JSON.stringify(reversed.payload));
@@ -1412,6 +1901,13 @@ for (const [tokenId, tokenName] of [["rebrand", "Rebrand"], ["embargo", "Embargo
       const reversed=await request('/api/games/'+id+'/undo',{method:'POST',body:{command:'undo',decisionId:parent.id,requestId:'undo-parent',expectedVersion:read().version}});
       assert.equal(reversed.response.status,200,JSON.stringify(reversed.payload));
       assert.equal((read().state.classAcquisitions||[]).length,0);
+      assert.equal(read().activity.some(e=>e.payload?.rebrandParentId===activityId),false);
+      assert.equal(Object.values(read().rebrandOrigins||{}).some(origin=>origin.sourceEventId===activityId),false);
+      if(paired){
+        assert.equal(read().state.classStateByPlayerId.steevee.infamy.current,1);
+        assert.equal(read().state.players.find(p=>p.id==='gold').trainerClass,'Sage');
+        assert.equal(read().state.players.find(p=>p.id==='austin').trainerClass,'Breeder');
+      }
 
     }
   });
@@ -1458,17 +1954,58 @@ test('[B2.1-TRADE-HTTP] assigned seats, exact transfer, retry, persistence, snap
  const undone=await request('/api/games/'+id+'/undo',{method:'POST',body:{command:'undo',decisionId:saved.undoFoundation.decisions.at(-1).id,requestId:'undo',expectedVersion:saved.version}});
  assert.equal(undone.response.status,200,JSON.stringify(undone.payload));assert.equal(read().state.players.find(p=>p.id==='steevee').balance,1000);
 });
-for (const tokenId of ["inverse-candy", "devolve-token", "knock-off-curse", "haze-curse", "silencing-curse", "imprison-curse", "iron-ball-curse", "flame-curse", "toxic-curse", "extra-ban-token", "clear-smog", "steal-token", "wicked-blow", "surging-strikes"]) test(`[PAYDAY-SOURCE-HTTP] ${tokenId} pays once, persists privately and whole-use undo refunds`, async () => {
-  const id = "payday-confirm-" + tokenId, state = baseState({ tokenId, tokenName: tokenId === "inverse-candy" ? "Inverse Candy" : tokenId === "devolve-token" ? "Devolve" : tokenId === "knock-off-curse" ? "Knock Off" : tokenId === "haze-curse" ? "Haze" : tokenId === "silencing-curse" ? "Silencing" : tokenId === "imprison-curse" ? "Imprison" : tokenId === "iron-ball-curse" ? "Iron Ball" : tokenId === "flame-curse" ? "Flame Orb" : tokenId === "toxic-curse" ? "Toxic Orb" : tokenId === "clear-smog" ? "Clear Smog" : tokenId === "steal-token" ? "Steal" : "Extra Ban" });
+for (const enhanced of [false,true])
+for (const tokenId of enhanced?["knock-off-curse","steal-token","wicked-blow","devolve-token","clear-smog","common-candy","infestation","cold-wave","embargo","restrict-token","extra-ban-token","silencing-curse","haze-curse","imprison-curse","inverse-candy","iron-ball-curse","toxic-curse","flame-curse","surging-strikes","foresight-curse"]:["inverse-candy", "devolve-token", "knock-off-curse", "haze-curse", "silencing-curse", "imprison-curse", "iron-ball-curse", "flame-curse", "toxic-curse", "extra-ban-token", "clear-smog", "steal-token", "wicked-blow", "surging-strikes"]) test(`[${enhanced?'RIVAL':'PAYDAY'}-SOURCE-HTTP] ${tokenId} pays once, persists privately and whole-use undo refunds`, async () => {
+  const id = (enhanced?"rival-":"payday-confirm-") + tokenId, state = baseState({ tokenId, tokenName: tokenId==="infestation"?"Infestation":tokenId==="cold-wave"?"Cold Wave":tokenId==="embargo"?"Embargo":tokenId==="restrict-token"?"Restrict":tokenId==="foresight-curse"?"Foresight":tokenId === "inverse-candy" ? "Inverse Candy" : tokenId === "devolve-token" ? "Devolve" : tokenId === "knock-off-curse" ? "Knock Off" : tokenId === "haze-curse" ? "Haze" : tokenId === "silencing-curse" ? "Silencing" : tokenId === "imprison-curse" ? "Imprison" : tokenId === "iron-ball-curse" ? "Iron Ball" : tokenId === "flame-curse" ? "Flame Orb" : tokenId === "toxic-curse" ? "Toxic Orb" : tokenId === "common-candy" ? "Common Candy" : tokenId === "clear-smog" ? "Clear Smog" : tokenId === "steal-token" ? "Steal" : "Extra Ban" });
   if (tokenId === "devolve-token") state.pokemonRecords.forEach(p=>p.name="Kadabra");
   if (tokenId === "clear-smog") state.pokemonRecords[0].effectBuffs = [{id:"clear-payday",type:"levelBonus",amount:3,status:"active",clearable:true}];
+  if(enhanced){
+    Object.assign(state.players.find(p=>p.id==='steevee'),{trainerClass:'Rival',trainerClassInstanceId:'rival'});
+    state.classStateByPlayerId={steevee:{className:'Rival',instanceId:'rival',infamy:{current:3,max:5}}};
+    state.pokemonRecords.pop();
+    const names=tokenId==='devolve-token'?['Gabite']:tokenId==='foresight-curse'?['Pikachu','Eevee','Abra','Squirtle','Bulbasaur']:['surging-strikes','wicked-blow'].includes(tokenId)?['Blastoise']:tokenId==='haze-curse'?['Eevee','Pikachu']:['Eevee'];
+    for(const name of names)state.pokemonRecords.push({id:'extra-'+name,name,trainerId:'gold',status:'Active',rosterType:'Active'});
+  }
+  const seatCookies={};
+  if(enhanced&&tokenId==='knock-off-curse'){
+    // Unassigned Demo seats are host-controlled. Give each rival their own login.
+    const usersPath=path.join(tempRoot,'users.json'),users=JSON.parse(fs.readFileSync(usersPath,'utf8'));
+    for(const p of state.players){
+      p.siteUserId=p.id==='steevee'?'host':'knock-'+p.id;
+      if(p.siteUserId==='host')continue;
+      users.users.push({id:p.siteUserId,loginId:p.siteUserId,displayName:p.name,role:'player',gameIds:[],passwordSalt:'salt',passwordHash:createHash('sha256').update('salt:password').digest('hex')});
+    }
+    fs.writeFileSync(usersPath,JSON.stringify(users));
+    for(const p of state.players.filter(row=>row.siteUserId!=='host')){
+      const login=await request('/api/users/login',{method:'POST',cookie:'',body:{loginId:p.siteUserId,password:'password'}});
+      seatCookies[p.id]=login.response.headers.get('set-cookie').split(';')[0];
+    }
+    const builds=state.teambuilder={activeBuildByPlayerId:{},buildsByPlayerId:{}};
+    for(const m of state.pokemonRecords){
+      const p=state.players.find(row=>row.id===m.trainerId),id='held-'+m.id;
+      const tm=p.id==='gold';
+      (p.inventory||=[]).push(tm?{id,type:'TM',name:'TM: Fire Blast',moveName:'Fire Blast'}:{id,type:'ITEM',name:'Leftovers'});
+      builds.activeBuildByPlayerId[p.id]='draft';
+      const slot=tm?{moves:['Fire Blast','Private Move'],moveProvenance:[{moveName:'Fire Blast',source:'tm',inventoryRecordId:id}]}:
+        {item:'Leftovers',itemInventoryItemId:id,moves:['Private Move']};
+      builds.buildsByPlayerId[p.id]=[{id:'draft',slots:[{pokemonRecordId:m.id,...slot}]}];
+    }
+  }
+  if(enhanced&&tokenId==='clear-smog')state.pokemonRecords[1].effectBuffs=[{id:'second-clear',type:'levelBonus',amount:3,status:'active',clearable:true}];
+  if (enhanced && tokenId === 'silencing-curse') state.pokemonRecords.push({...state.pokemonRecords[0],id:'same-species'});
   if(["wicked-blow","surging-strikes"].includes(tokenId))state.pokemonRecords[0].name="Charizard";
   if(tokenId === "surging-strikes")state.pokemonRecords.push({id:"surging-second",name:"Sylveon",trainerId:"gold",status:"Active",rosterType:"Active"});
   state.testingTools = { freeMode: true };
   for (const p of state.players) p.balance = 5000;
   state.lingeringStatuses = [0, 1].map(index => ({ id: `payday-${index}`, type: 'payday', status: 'active',
-    targetPlayerId: 'gold', series: 'Kanto', gym: 1 }));
-  seedGame(id, state);
+    targetPlayerId: 'austin', series: 'Kanto', gym: 1 }));
+  if(enhanced)state.lingeringStatuses.push({...state.lingeringStatuses[0],id:'other-holder',targetPlayerId:'gold'});
+  const afterPayment=enhanced?[7000,2000,6000]:[7000,3000,5000];
+  const seeded=seedGame(id, state);
+  if(Object.keys(seatCookies).length){
+    for(const p of state.players.filter(p=>seatCookies[p.id]))seeded.members.push({userId:p.siteUserId,role:'player'});
+    fs.writeFileSync(path.join(gamesDir,id+'.json'),JSON.stringify(seeded));
+  }
   const read = () => JSON.parse(fs.readFileSync(path.join(gamesDir, `${id}.json`), 'utf8'));
   if(["wicked-blow","surging-strikes"].includes(tokenId)){const g=read();g.latestCompletedBattleTargets={series:"Kanto",gym:1,previewRequestId:"prior",pokemonIds:state.pokemonRecords.map(p=>p.id)};fs.writeFileSync(path.join(gamesDir,`${id}.json`),JSON.stringify(g));}
   const claimed = await claim(id, 1, { effectContractId: tokenId });
@@ -1477,39 +2014,130 @@ for (const tokenId of ["inverse-candy", "devolve-token", "knock-off-curse", "haz
   const activityId = claimed.payload.activity.id;
   const body = { expectedVersion: read().version, expectedDeclarationRevision: 1, declaringPlayerId: 'steevee', draftSelections: { targetText: "Abra", ...(tokenId === "knock-off-curse" ? {choiceKind:"item",moveName:"Leftovers"} : {}), ...(tokenId === "haze-curse" ? {targetPokemonIds:[state.pokemonRecords[0].id]} : {}), ...(tokenId === "surging-strikes" ? {targetPokemonIds:[state.pokemonRecords[0].id,"surging-second"]} : {}), ...(["inverse-candy", "devolve-token", "knock-off-curse", "haze-curse", "silencing-curse", "imprison-curse", "iron-ball-curse", "flame-curse", "toxic-curse", "clear-smog", "steal-token", "wicked-blow"].includes(tokenId) ? {targetPokemonId: state.pokemonRecords[0].id} : {}) } };
   const endpoint = `/api/games/${id}/provisional-declarations/${activityId}/confirm`;
+  if(enhanced){
+    Object.assign(body.draftSelections,{dirtyTricks:true,trashTalk:tokenId==='silencing-curse',targetPokemonIds:state.pokemonRecords.filter(p=>p.id!=='same-species').map(p=>p.id)});
+    if(['cold-wave','embargo','infestation'].includes(tokenId)){
+      body.draftSelections={dirtyTricks:true,targetPlayerId:'gold',targetPlayerIds:['gold','austin'],choiceKind:'perks'};
+      for(const targetPlayerIds of [['gold'],['gold','gold'],['gold','missing'],['gold','austin','steevee'],...(tokenId==='infestation'?[['gold','steevee']]:[])]){
+        const denied=await request(endpoint,{method:'POST',body:{...body,draftSelections:{...body.draftSelections,targetPlayerIds}}});
+        assert.equal(denied.response.ok,false);
+        assert.equal(read().version,body.expectedVersion);
+      }
+    }
+    if(['restrict-token','extra-ban-token'].includes(tokenId)){
+      body.draftSelections={dirtyTricks:true,targetText:'Eevee',additionalSpecies:'Abra'};
+      for(const additionalSpecies of ['eevee','','unknown species']){
+        const rejected=await request(endpoint,{method:'POST',body:{...body,draftSelections:{...body.draftSelections,additionalSpecies}}});
+        assert.equal(rejected.response.ok,false);
+        assert.equal(read().version,body.expectedVersion);
+      }
+    }
+    if(tokenId==='knock-off-curse'){
+      for(const secondGuess of [undefined,{choiceKind:'tm',moveName:' '},{choiceKind:'class',moveName:'Fire Blast'}]){
+        const invalidGuess=await request(endpoint,{method:'POST',body:{...body,draftSelections:{...body.draftSelections,secondGuess}}});
+        assert.equal(invalidGuess.response.ok,false);
+        assert.equal(read().version,body.expectedVersion);
+        assert.equal(read().state.classStateByPlayerId.steevee.infamy.current,3);
+      }
+      body.draftSelections.secondGuess={choiceKind:'tm',moveName:' Fire Blast '};
+    }
+    const invalid=await request(endpoint,{method:'POST',body:{...body,draftSelections:{...body.draftSelections,trashTalk:true,dirtyTricks:true,targetPokemonIds:[]}}});
+    assert.notEqual(invalid.response.status,200);
+    if (['silencing-curse','haze-curse','devolve-token','common-candy','clear-smog','knock-off-curse','steal-token','wicked-blow'].includes(tokenId)) {
+      const ids = [...body.draftSelections.targetPokemonIds];
+      ids[1] = tokenId === 'silencing-curse' ? 'same-species' : ids[0];
+      const duplicate = await request(endpoint, {method:'POST',body:{...body,draftSelections:{...body.draftSelections,targetPokemonIds:ids}}});
+      assert.equal(duplicate.response.ok, false);
+      assert.equal(read().version, body.expectedVersion);
+    }
+    assert.equal(read().state.classStateByPlayerId.steevee.infamy.current,3);
+  }
   const denied = await request(endpoint, { method: 'POST', body, cookie: '' });
   assert.notEqual(denied.response.status, 200);
   const confirmed = await request(endpoint, { method: 'POST', body });
   assert.equal(confirmed.response.status, 200, JSON.stringify(confirmed.payload));
-  assert.deepEqual(read().state.players.map(p => p.balance), [5000, 3000, 7000]);
+  assert.deepEqual(read().state.players.map(p => p.balance), afterPayment);
   assert.equal(read().paydayPaymentReceipts.length, 1);
   await request(endpoint, { method: 'POST', body });
-  assert.deepEqual(read().state.players.map(p => p.balance), [5000, 3000, 7000]);
+  if(enhanced)assert.equal(read().state.classStateByPlayerId.steevee.infamy.current,tokenId==='silencing-curse'?0:1);
+  assert.deepEqual(read().state.players.map(p => p.balance), afterPayment);
   const delivered = await request(`/api/games/${id}`);
   assert.equal(JSON.stringify(delivered.payload).includes('paydayPaymentReceipts'), false);
   const priority = require('../referee-priority.js');
   for (let i = 0; i < 3; i++) {
     const game = read(), event = game.state.interactionEvents.find(a => a.id === activityId), step = priority.currentInteractionPromptStep(event);
     const playerId = priority.ensureInteractionPromptPriority(event, step, game.state).currentPriorityPlayerId;
-    const passed = await request(`/api/games/${id}/referee/pass`, { method: 'POST', body: { requestId: `payday-pass-${i}`, activityId, promptId: step.id, playerId, expectedVersion: game.version } });
+    const passed = await request(`/api/games/${id}/referee/pass`, { method: 'POST', cookie:seatCookies[playerId]||hostCookie, body: { requestId: `payday-pass-${i}`, activityId, promptId: step.id, playerId, expectedVersion: game.version } });
     assert.equal(passed.response.status, 200, JSON.stringify(passed.payload));
   }
   const resolved = await request(`/api/games/${id}/referee/resolve`, { method: 'POST', body: {
     requestId: 'payday-resolve', activityId, promptId: `event:${activityId}`, playerId: 'steevee', expectedVersion: read().version
   } });
   assert.equal(resolved.response.status, 200, JSON.stringify(resolved.payload));
-  assert.deepEqual(read().state.players.map(p => p.balance), [5000, 3000, 7000]);
+  assert.deepEqual(read().state.players.map(p => p.balance), afterPayment);
   if(tokenId === "surging-strikes") {
-    assert.equal(Object.keys(read().surgingStrikesRolls).length,2);
+    assert.equal(Object.keys(read().surgingStrikesRolls).length,enhanced?3:2);
     const publicView=await request(`/api/games/${id}`);
     assert.equal(JSON.stringify(publicView.payload).includes('surgingStrikesRolls'),false);
     assert.equal(JSON.stringify(publicView.payload).includes('surgingStrikesSources'),false);
   }
+  if(enhanced&&tokenId==='knock-off-curse'){
+    assert.ok(!read().state.players.flatMap(p=>p.inventory||[]).some(item=>item.id.startsWith('held-')));
+    assert.doesNotMatch(JSON.stringify(resolved.payload),/Private Move/);
+  }else if(enhanced&&['steal-token','wicked-blow'].includes(tokenId)){
+    const saved=read(),ops=saved.state.effectOperations.filter(op=>op.sourceEffectId===activityId);
+    assert.equal(ops.length,2);
+    assert.equal(new Set(ops.map(op=>op.id)).size,2);
+    assert.ok(ops.every(op=>!op.undoData&&!op.targetSnapshot));
+    if(tokenId==='steal-token')assert.ok(saved.state.pokemonRecords.every(p=>p.trainerId==='steevee'));
+    else assert.equal(Object.keys(saved.wickedBlowRolls).length,2);
+  }else if(enhanced&&['common-candy','clear-smog'].includes(tokenId)){
+    const buffs=read().state.pokemonRecords.map(p=>p.effectBuffs[0]);
+    assert.equal(new Set(buffs.map(b=>b.id)).size,2);
+    assert.ok(buffs.every(b=>tokenId==='common-candy'?b.amount===-1&&b.sourceEventId===activityId:b.status==='removed'));
+  }else if(enhanced&&['cold-wave','embargo','infestation'].includes(tokenId)){
+    const statuses=read().state.lingeringStatuses.filter(row=>row.sourceEffectId===activityId);
+    assert.deepEqual(statuses.map(row=>row.targetPlayerId).sort(),['austin','gold']);
+    if(tokenId==='infestation'){
+      assert.equal(new Set(statuses.map(s=>s.id)).size,2);
+      assert.ok(statuses.every(s=>s.type==='infestation'&&s.status==='active'&&s.actorPlayerId==='steevee'));
+    }
+    if(tokenId==='cold-wave')assert.ok(statuses.every(row=>row.payload.suppressedSystem==='perks'));
+  }else if(enhanced&&!['surging-strikes','foresight-curse'].includes(tokenId)){
+    const statuses=read().state.lingeringStatuses.filter(r=>r.sourceEffectId===activityId);
+    assert.deepEqual(statuses.map(r=>r.targetPokemonName).sort(),[...new Set(state.pokemonRecords.map(p=>p.name))].sort());
+    if(tokenId==='silencing-curse')assert.ok(statuses.every(row=>row.duration==='Until Removed'));
+  }
+  if(enhanced&&tokenId==='silencing-curse'){
+    const status=read().state.lingeringStatuses.find(r=>r.type==='curse-silencing');
+    assert.equal(status.duration,'Until Removed');
+    assert.equal(status.durationGyms,null);
+    const future=read().state;
+    future.gym=6;
+    delete future.classStateByPlayerId.steevee;
+    delete future.players.find(p=>p.id==='steevee').trainerClass;
+    const effects=require('../token-control-effects'),context={series:'Kanto',gym:6,phase:'action'};
+    effects.expireAtStartOfGym(future,context);
+    effects.expireAtPhaseBoundary(future,context);
+    assert.ok(effects.statusIsActive(future.lingeringStatuses.find(r=>r.id===status.id),context));
+    assert.ok(require('../pokemon-center-treatment').targets(future,future.players.find(p=>p.id==='austin'),'curse').some(r=>r.id==='lingering::'+status.id));
+  }
+  if(enhanced&&tokenId==='foresight-curse')assert.equal(read().privateGameplayRecords.find(r=>r.kind==='foresight-marker').selectedRosterInstanceIds.length,6);
   const command = { command: 'undo-referee-use', decisionId: 'referee-resolution-log:payday-resolve', requestId: 'payday-undo', expectedVersion: read().version };
   const undone = await request(`/api/games/${id}/undo`, { method: 'POST', body: command });
   assert.equal(undone.response.status, 200, JSON.stringify(undone.payload));
   assert.deepEqual(read().state.players.map(p => p.balance), [5000, 5000, 5000]);
   assert.equal(read().paydayPaymentReceipts[0].status, 'reversed');
+  if(enhanced&&['restrict-token','extra-ban-token','cold-wave','embargo','infestation'].includes(tokenId)){
+    assert.ok(!read().state.lingeringStatuses.some(r=>r.sourceEffectId===activityId));
+    assert.deepEqual(read().state.globalPokemonRules||{},{});
+  }
+  if(enhanced&&tokenId==='knock-off-curse'){
+    assert.deepEqual(read().state.teambuilder,state.teambuilder);
+    assert.deepEqual(read().state.players.map(p=>p.inventory),state.players.map(p=>p.inventory));
+  }
+  if(enhanced&&['steal-token','wicked-blow'].includes(tokenId))assert.deepEqual(read().state.pokemonRecords,state.pokemonRecords);
+  if(enhanced)assert.deepEqual(read().state.classStateByPlayerId.steevee.infamy,{current:3,max:5});
   assert.equal(read().state.players[1].inventory[0].id, 'exact-token-1');
   await request(`/api/games/${id}/undo`, { method: 'POST', body: command });
   assert.deepEqual(read().state.players.map(p => p.balance), [5000, 5000, 5000]);
@@ -1540,15 +2168,44 @@ for(const sourceType of ['class-activation','perk-activation'])for(const surface
  assert.equal(fs.readFileSync(file,'utf8'),before);
 });
 
-for(const forcedCase of ['inverse-candy','devolve-token','knock-off-curse','haze-curse','silencing-curse','imprison-curse','iron-ball-curse','flame-curse','toxic-curse','rare-candy','ditto-token','recovery','legacy-recovery','parent-undo','legacy-resume'])test('[B2.3-TAUNT-HTTP] '+forcedCase+' handoff, owner choices, retry, persistence and undo',async()=>{
- const forcedId=['inverse-candy','devolve-token','knock-off-curse','haze-curse','silencing-curse','imprison-curse','iron-ball-curse','flame-curse','toxic-curse'].includes(forcedCase)?forcedCase:forcedCase==='ditto-token'?'ditto-token':'rare-candy';
+for(const forcedCase of ['pair-teleport','pair-wheel','pair-nested','pair-negated','pair','pair-undo','pair-ditto','pair-embargo','pair-parent','smog-return','smog-third','smog-protected','inverse-candy','devolve-token','knock-off-curse','haze-curse','silencing-curse','imprison-curse','iron-ball-curse','flame-curse','toxic-curse','rare-candy','ditto-token','recovery','legacy-recovery','parent-undo','legacy-resume'])test('[B2.3-TAUNT-HTTP] '+forcedCase+' handoff, owner choices, retry, persistence and undo',async t=>{
+ const forcedSmog=forcedCase.startsWith('smog-');
+ const victim=forcedCase==='smog-third'?'austin':'steevee';
+ const pair=forcedCase.startsWith('pair');
+ const forcedId=forcedCase==='pair-wheel'?'rebrand':forcedCase==='pair-nested'?'taunt':forcedCase==='pair-ditto'?'ditto-token':['pair-embargo','pair-negated'].includes(forcedCase)?'embargo':forcedSmog?'clear-smog':['inverse-candy','devolve-token','knock-off-curse','haze-curse','silencing-curse','imprison-curse','iron-ball-curse','flame-curse','toxic-curse'].includes(forcedCase)?forcedCase:forcedCase==='ditto-token'?'ditto-token':'rare-candy';
  const id='taunt-'+forcedCase,state=baseState({tokenId:'taunt',tokenName:'Taunt'});state.currentPhase='shop';state.phaseState={'Kanto:G1':{currentPhase:'shop',flowState:'shopping'}};state.testingTools={freeMode:true};
+ if(forcedSmog){
+  for(const player of state.players.filter(p=>p.id!=='gold'))player.perks=['Insurance Fraud'];
+  state.pokemonRecords.push({id:'insured-target',name:'Mew',trainerId:victim,status:'Active',rosterType:'Active',effectBuffs:[{id:'dev',type:'levelBonus',amount:3,duration:'permanent',status:'active'}]});
+  if(forcedCase==='smog-protected')require('../token-control-effects').resolveSubstitutePlacement(state,{targetPokemonId:'insured-target'},{series:'Kanto',gym:1,makeId:()=>'shield'});
+ }
  if(forcedId==='devolve-token')state.pokemonRecords.forEach(p=>p.name='Kadabra');
- state.players.forEach(p=>p.balance=5000);state.players.find(p=>p.id==='gold').inventory.push({id:'forced-token',type:'TOKEN',tokenDefinitionId:forcedId,name:forcedId==='inverse-candy'?'Inverse Candy':forcedId==='devolve-token'?'Devolve':forcedId==='knock-off-curse'?'Knock Off':forcedId==='haze-curse'?'Haze':forcedId==='silencing-curse'?'Silencing':forcedId==='imprison-curse'?'Imprison':forcedId==='iron-ball-curse'?'Iron Ball':forcedId==='flame-curse'?'Flame Orb':forcedId==='toxic-curse'?'Toxic Orb':forcedId==='rare-candy'?'Rare Candy':'Ditto'});
+ state.players.forEach(p=>p.balance=5000);state.players.find(p=>p.id==='gold').inventory.push({id:'forced-token',type:'TOKEN',tokenDefinitionId:forcedId,name:forcedSmog?'Clear Smog':forcedId==='inverse-candy'?'Inverse Candy':forcedId==='devolve-token'?'Devolve':forcedId==='knock-off-curse'?'Knock Off':forcedId==='haze-curse'?'Haze':forcedId==='silencing-curse'?'Silencing':forcedId==='imprison-curse'?'Imprison':forcedId==='iron-ball-curse'?'Iron Ball':forcedId==='flame-curse'?'Flame Orb':forcedId==='toxic-curse'?'Toxic Orb':forcedId==='rare-candy'?'Rare Candy':'Ditto'});
  require('../token-control-effects.js').resolvePayday(state,{actorPlayerId:'austin',targetPlayerId:'austin',sourceEffectId:'fee'});
- seedGame(id,state);const file=path.join(gamesDir,id+'.json'),read=()=>JSON.parse(fs.readFileSync(file,'utf8'));
+ if(pair){
+   Object.assign(state.players.find(p=>p.id==='steevee'),{trainerClass:'Rival',trainerClassInstanceId:'rival'});
+   state.classStateByPlayerId={steevee:{className:'Rival',instanceId:'rival',infamy:{current:3,max:5}}};
+   state.players.find(p=>p.id==='austin').inventory.push({id:'second-candy',type:'TOKEN',name:'Rare Candy',tokenDefinitionId:'rare-candy'});
+   if(forcedCase==='pair-teleport')state.players.find(p=>p.id==='gold').inventory.push({id:'delay',type:'TOKEN',tokenDefinitionId:'teleport',name:'Teleport'});
+   if(forcedCase==='pair-negated')state.players.find(p=>p.id==='austin').inventory.push({id:'defend',type:'TOKEN',tokenDefinitionId:'immunity',name:'Immunity'});
+   if(forcedId==='rebrand'){
+     state.players.find(p=>p.id==='gold').inventory.find(t=>t.id==='forced-token').name='Rebrand';
+     state.players.find(p=>p.id==='austin').trainerClass='Sage';
+   }
+   if(forcedId==='taunt')state.players.find(p=>p.id==='gold').inventory.find(t=>t.id==='forced-token').name='Taunt';
+   if(forcedId==='embargo')state.players.find(p=>p.id==='gold').inventory.find(t=>t.id==='forced-token').name='Embargo';
+ }
+ seedGame(id,state);
+ const file=path.join(gamesDir,id+'.json'),read=()=>JSON.parse(fs.readFileSync(file,'utf8'));
  const claimed=await claim(id,1,{effectContractId:'taunt'});assert.equal(claimed.response.status,201,JSON.stringify(claimed.payload));
- const activityId=claimed.payload.activity.id,rootBody={expectedVersion:read().version,expectedDeclarationRevision:1,declaringPlayerId:'steevee',draftSelections:{targetPlayerId:'gold',inventoryRecordId:'forced-token'}};
+ let activityId=claimed.payload.activity.id;
+ const rootBody={expectedVersion:read().version,expectedDeclarationRevision:1,declaringPlayerId:'steevee',draftSelections:{targetPlayerId:'gold',inventoryRecordId:'forced-token'}};
+ if(pair){
+   Object.assign(rootBody.draftSelections,{dirtyTricks:true,targetPlayerIds:['gold','austin'],resourceSelections:[{playerId:'gold',resourceId:'forced-token'},{playerId:'austin',resourceId:'forced-token'}]});
+   const bad=await request('/api/games/'+id+'/provisional-declarations/'+activityId+'/confirm',{method:'POST',body:rootBody});
+   assert.equal(bad.response.status,409);
+   rootBody.draftSelections.resourceSelections[1].resourceId='second-candy';
+ }
  const confirmed=await request('/api/games/'+id+'/provisional-declarations/'+activityId+'/confirm',{method:'POST',body:rootBody});assert.equal(confirmed.response.status,200,JSON.stringify(confirmed.payload));
  const priority=require('../referee-priority.js');
  async function finish(eventId,actor,prefix){
@@ -1557,11 +2214,124 @@ for(const forcedCase of ['inverse-candy','devolve-token','knock-off-curse','haze
   const body={requestId:prefix+'-resolve',activityId:eventId,promptId:'event:'+eventId,playerId:actor,expectedVersion:read().version};
   const result=await request('/api/games/'+id+'/referee/resolve',{method:'POST',body});assert.equal(result.response.status,200,JSON.stringify(result.payload));return body;
  }
+ if(forcedCase==='pair-teleport'){
+   for(let i=0;i<12;i++){
+     const game=read(),event=game.state.interactionEvents.find(e=>e.id===activityId);
+     const step=priority.currentInteractionPromptStep(event),turn=priority.ensureInteractionPromptPriority(event,step,game.state);
+     const command=turn.complete?'resolve-response':turn.currentPriorityPlayerId==='gold'&&step.kind==='event'?'respond':'pass';
+     const result=await request('/api/games/'+id+'/referee/'+command,{method:'POST',body:{
+       requestId:'delay-'+i,activityId,promptId:step.id,playerId:turn.currentPriorityPlayerId||'gold',
+       ...(command==='respond'?{inventoryRecordId:'delay'}:{}),expectedVersion:game.version}});
+     assert.equal(result.response.status,200,JSON.stringify(result.payload));
+     if(turn.complete)break;
+   }
+   const store=require('../game-record-store').createStore(),game=store.read(file);
+   assert.ok(!game.state.interactionEvents.some(e=>e.payload?.tauntParentId));
+   assert.equal(game.state.classStateByPlayerId.steevee.infamy.current,1);
+   assert.equal(game.state.players.find(p=>p.id==='steevee').balance,4000);
+   // Advance only the clock in this isolated game, then use production lifecycle settlement.
+   game.state.gym=2;
+   game.state.phaseState['Kanto:G2']={currentPhase:'shop',flowState:'shopping'};
+   const patch=require('../referee-lifecycle').settle(game.state);
+   require('../referee-teleport').settle(game,patch,new Date().toISOString());
+   const returned=game.state.interactionEvents.find(e=>e.payload?.teleportReturn);
+   assert.deepEqual(returned?.payload.resourceSelections,rootBody.draftSelections.resourceSelections);
+   activityId=returned.id;
+   store.write(file,game);
+ }
  const resolution=await finish(activityId,'steevee','taunt');
  const child=read().state.interactionEvents.find(e=>e.payload?.tauntParentId===activityId);assert.ok(child);assert.equal(child.actorPlayerId,'gold');
  assert.equal(read().state.players.find(p=>p.id==='gold').inventory.some(i=>i.id==='forced-token'),true);
  const retry=await request('/api/games/'+id+'/referee/resolve',{method:'POST',body:resolution});assert.equal(retry.payload.duplicate,true);
  const endpoint='/api/games/'+id+'/provisional-declarations/'+encodeURIComponent(child.id);
+ if(pair){
+   const children=()=>read().state.interactionEvents.filter(e=>e.payload?.tauntParentId===activityId);
+   assert.equal(children().length,1);
+   assert.equal(read().state.players.find(p=>p.id==='steevee').balance,4000);
+   assert.equal(read().state.classStateByPlayerId.steevee.infamy.current,3);
+   const undo=async decision=>{
+     const result=await request('/api/games/'+id+'/undo',{method:'POST',body:{command:decision.type==='undoRefereeResolution'?'undo-referee-use':'undo',decisionId:decision.id,requestId:'undo-'+decision.id,expectedVersion:read().version}});
+     assert.equal(result.response.status,200,JSON.stringify(result.payload));
+   };
+   if(forcedCase==='pair-parent'){
+     await undo(read().undoFoundation.decisions.filter(d=>d.activityId===activityId&&d.type==='undoRefereeResolution').at(-1));
+     assert.equal(children().length,0);
+     assert.equal(read().state.players.find(p=>p.id==='steevee').balance,5000);
+     assert.equal(read().state.classStateByPlayerId.steevee.infamy.current,3);
+     return;
+   }
+   const confirmUse=async(event,draftSelections)=>{
+     const used=await request('/api/games/'+id+'/provisional-declarations/'+encodeURIComponent(event.id)+'/confirm',{method:'POST',body:{declaringPlayerId:event.actorPlayerId,expectedVersion:read().version,expectedDeclarationRevision:1,draftSelections}});
+     assert.equal(used.response.status,200,JSON.stringify(used.payload));
+   };
+   await confirmUse(child,forcedId==='taunt'?{targetPlayerId:'austin',inventoryRecordId:'second-candy'}:forcedId==='ditto-token'?{resourceDefinitionId:'rare-candy'}:['embargo','rebrand'].includes(forcedId)?{targetPlayerId:'austin'}:{targetPokemonId:'gold-abra-2'});
+   if(forcedCase==='pair-negated'){
+     for(let i=0;i<10;i++){
+       const game=read(),event=game.state.interactionEvents.find(e=>e.id===child.id);
+       const step=priority.currentInteractionPromptStep(event),turn=priority.ensureInteractionPromptPriority(event,step,game.state);
+       const command=turn.complete?'resolve-response':turn.currentPriorityPlayerId==='austin'&&step.id==='event:'+child.id?'respond':'pass';
+       const result=await request('/api/games/'+id+'/referee/'+command,{method:'POST',body:{
+         requestId:'protect-'+i,activityId:child.id,promptId:step.id,playerId:turn.currentPriorityPlayerId||'austin',
+         ...(command==='respond'?{inventoryRecordId:'defend'}:{}),expectedVersion:game.version}});
+       assert.equal(result.response.status,200,JSON.stringify(result.payload));
+       if(turn.complete)break;
+     }
+     assert.equal(children().find(e=>e.id===child.id).resolution,'negated');
+   }else if(forcedId!=='ditto-token')await finish(child.id,'gold','first');
+   if(forcedCase==='pair-wheel'){
+     assert.equal(children().length,1);
+     const session=read().state.classAcquisitions[0];
+     t.mock.method(require('node:crypto'),'randomInt',()=>require('../rebrand-acquisition').eligible(read().state,'austin').indexOf('Fisherman'));
+     for(const command of ['roll','lock']){
+       const result=await request('/api/games/'+id+'/rebrand',{method:'POST',body:{command,requestId:'forced-'+command,sessionId:session.id,playerId:'gold',expectedVersion:read().version}});
+       assert.equal(result.response.status,200,JSON.stringify(result.payload));
+     }
+   }
+   if(forcedCase==='pair-nested'){
+     assert.equal(children().length,1);
+     const nested=read().state.interactionEvents.find(row=>row.payload?.tauntParentId===child.id);
+     await confirmUse(nested,{targetPokemonId:'austin-abra-1'});
+     await finish(nested.id,'austin','nested');
+   }
+   const second=children().find(e=>e.actorPlayerId==='austin');
+   assert.ok(second);
+   assert.equal(second.payload.exactInventoryRecordId,'second-candy');
+   assert.equal(read().state.liveTable.currentPendingEventId,second.id);
+   assert.equal(require('../taunt-runtime').lineageReason(read(),second),'');
+   if(forcedCase==='pair-wheel'){
+     assert.ok(!second.payload.tauntUnavailableReason);
+     await undo(read().undoFoundation.decisions.filter(d=>d.type==='undoRebrandDecision').at(-1));
+     assert.equal(children().length,1);
+     assert.equal(read().state.classAcquisitions[0].status,'review');
+     return;
+   }
+   if(forcedCase==='pair-nested'||forcedCase==='pair-embargo'){
+     assert.ok(second.payload.tauntUnavailableReason);
+     const released=await request('/api/games/'+id+'/provisional-declarations/'+encodeURIComponent(second.id)+'/withdraw',{method:'POST',body:{declaringPlayerId:'austin',expectedDeclarationRevision:1,expectedVersion:read().version}});
+     assert.equal(released.response.status,200,JSON.stringify(released.payload));
+     assert.equal(read().state.players.find(p=>p.id==='austin').inventory.some(i=>i.id==='second-candy'),forcedCase==='pair-embargo');
+     return;
+   }
+   if(forcedCase==='pair'||forcedCase==='pair-negated'||forcedCase==='pair-teleport'){
+     await confirmUse(second,{targetPokemonId:'austin-abra-1'});
+     await finish(second.id,'austin','second');
+     assert.equal(children().length,2);
+     await undo(read().undoFoundation.decisions.filter(d=>d.activityId===second.id&&d.type==='undoRefereeResolution').at(-1));
+     assert.equal(read().state.liveTable.currentPendingEventId,second.id);
+   }else{
+     await undo(read().undoFoundation.decisions.filter(d=>d.forcedTauntDeclaration?.id===child.id||d.activityId===child.id&&d.type==='undoRefereeResolution').at(-1));
+     assert.equal(read().state.liveTable.currentPendingEventId,child.id);
+     assert.equal(children().length,1);
+     assert.ok(!read().activity.some(e=>e.id===second.id));
+   }
+   return;
+ }
+ if(forcedCase==='rare-candy'){
+  // Seed ownership after the handoff to isolate the charge with an unused allowance.
+  const saved=read();
+  saved.state.players.find(p=>p.id==='gold').perks=['Insurance Fraud'];
+  fs.writeFileSync(file,JSON.stringify(saved));
+ }
  if(forcedCase==='legacy-resume'){
   const old=read(),pending=old.state.interactionEvents.find(e=>e.id===child.id);
   delete pending.payload.tauntAttempt;delete pending.payload.tauntOwnerId;
@@ -1607,9 +2377,15 @@ for(const forcedCase of ['inverse-candy','devolve-token','knock-off-curse','haze
   assert.notEqual(after.state.liveTable?.currentPendingEventId,child.id);
   return;
  }
- const body={expectedVersion:read().version,expectedDeclarationRevision:1,declaringPlayerId:'gold',draftSelections:forcedId==='knock-off-curse'?{targetPokemonId:'gold-abra-2',choiceKind:'item',moveName:'Leftovers'}:forcedId==='haze-curse'?{targetPokemonId:'gold-abra-2',targetPokemonIds:['gold-abra-2']}:forcedId!=='ditto-token'?{targetPokemonId:'gold-abra-2'}:{resourceDefinitionId:'rare-candy'}};
+ const body={expectedVersion:read().version,expectedDeclarationRevision:1,declaringPlayerId:'gold',draftSelections:forcedSmog?{targetPokemonId:'insured-target',targetPlayerId:victim}:forcedId==='knock-off-curse'?{targetPokemonId:'gold-abra-2',choiceKind:'item',moveName:'Leftovers'}:forcedId==='haze-curse'?{targetPokemonId:'gold-abra-2',targetPokemonIds:['gold-abra-2']}:forcedId!=='ditto-token'?{targetPokemonId:'gold-abra-2'}:{resourceDefinitionId:'rare-candy'}};
  assert.equal((await request(endpoint+'/confirm',{method:'POST',body:{...body,declaringPlayerId:'steevee'}})).response.status,403);
  const used=await request(endpoint+'/confirm',{method:'POST',body});assert.equal(used.response.status,200,JSON.stringify(used.payload));
+ if(forcedCase==='rare-candy'){
+  const saved=read().state;
+  assert.equal(saved.players.find(p=>p.id==='gold').balance,5000);
+  assert.equal(saved.players.find(p=>p.id==='austin').balance,5000);
+  assert.ok(!(saved.moneyLedger||[]).some(r=>r.sourceType==='insurance-fraud'));
+ }
  const parentDecision=read().undoFoundation.decisions.filter(d=>d.activityId===activityId && d.type==='undoRefereeResolution').at(-1);
  const parentUndo=await request('/api/games/'+id+'/undo',{method:'POST',body:{command:'undo-referee-use',decisionId:parentDecision.id,requestId:'premature-parent',expectedVersion:read().version}});
  assert.equal(parentUndo.response.status,409);assert.match(parentUndo.payload.error,/confirmed forced-use history|Undo later changes/);
@@ -1619,6 +2395,12 @@ for(const forcedCase of ['inverse-candy','devolve-token','knock-off-curse','haze
  assert.equal(read().state.players.find(p=>p.id==='gold').inventory.some(i=>i.id==='forced-token'),false);
  if(forcedId!=='ditto-token')await finish(child.id,'gold','forced');
  const game=read(),decision=game.undoFoundation.decisions.at(-1);
+ if(forcedSmog){
+  const paid=forcedCase!=='smog-protected';
+  assert.equal(game.state.interactionEvents.find(e=>e.id===child.id).actorPlayerId,'gold');
+  assert.deepEqual((game.state.moneyLedger||[]).filter(r=>r.sourceType==='insurance-fraud').map(r=>[r.playerId,r.amount,r.sourceEffectId]),paid?[[victim,3000,child.id]]:[]);
+  assert.equal(game.state.pokemonRecords.find(p=>p.id==='insured-target').effectBuffs[0].status,paid?'removed':'active');
+ }
  if(forcedId==='ditto-token'){
   const changed=structuredClone(game);changed.state.interactionEvents.find(e=>e.id===child.id).status='pending';
   assert.match(require('../undo-commands.js').reason(changed,decision),/cannot be reopened safely/);
@@ -1629,12 +2411,18 @@ for(const forcedCase of ['inverse-candy','devolve-token','knock-off-curse','haze
  assert.equal(read().state.interactionEvents.find(e=>e.id===child.id).payload.declarationStage,'provisional');
  assert.equal(read().state.players.find(p=>p.id==='gold').balance,5000);
  const reopenedSnapshot=read();
+ if(forcedSmog){
+  assert.equal(reopenedSnapshot.state.pokemonRecords.find(p=>p.id==='insured-target').effectBuffs[0].status,'active');
+  assert.ok(!(reopenedSnapshot.state.moneyLedger||[]).some(r=>r.sourceType==='insurance-fraud'));
+ }
  const independentParentUndo=await request('/api/games/'+id+'/undo',{method:'POST',body:{command:'undo',decisionId:parentDecision.id,requestId:'parent-after-child-undo',expectedVersion:reopenedSnapshot.version}});
  assert.equal(independentParentUndo.response.status,409);assert.match(independentParentUndo.payload.error,/confirmed forced-use history/);
  assert.deepEqual(read(),reopenedSnapshot);
  const resumed=read().state.interactionEvents.find(e=>e.id===child.id);
  const again=await request(endpoint+'/confirm',{method:'POST',body:{...body,expectedVersion:read().version,expectedDeclarationRevision:resumed.payload.declarationRevision}});
- assert.equal(again.response.status,200,JSON.stringify(again.payload));assert.equal(read().state.players.find(p=>p.id==='gold').balance,4000);
+ assert.equal(again.response.status,200,JSON.stringify(again.payload));
+ const affectsAustin=victim==='austin'||['inverse-candy','devolve-token','haze-curse','silencing-curse','imprison-curse','iron-ball-curse','flame-curse','toxic-curse'].includes(forcedId);
+ assert.equal(read().state.players.find(p=>p.id==='gold').balance,affectsAustin?4000:5000);
 });
 
 test('[B2.4-COLD-WAVE-HTTP] legacy activation, response, status and snapshot paths respect suppression',async()=>{
@@ -1652,17 +2440,16 @@ test('[B2.4-COLD-WAVE-HTTP] legacy activation, response, status and snapshot pat
  for(const [route,method,body] of cases){const r=await request('/api/games/'+id+route,{method,body});assert.equal(r.response.status,409,route+JSON.stringify(r.payload));assert.match(r.payload.error,/Cold Wave|Suppressed Class/);assert.equal(fs.readFileSync(file,'utf8'),before);}
  const next=structuredClone(state);next.players.find(p=>p.id==='gold').trainerClass='Mystic';
  const changed=await request('/api/games/'+id+'/state',{method:'PUT',body:{expectedVersion:1,state:next}});
- assert.equal(changed.response.status,200,JSON.stringify(changed.payload));
- const persisted=JSON.parse(fs.readFileSync(file,'utf8'));
- assert.equal(require('../token-control-effects.js').playerSystemSuppressed(persisted.state,'gold','class'),false);
- assert.ok(changed.payload.tokenLifecycle.statuses.some(row=>row.after.expirationReason==='The suppressed Class was replaced.'));
- const returning=(await request('/api/games/'+id+'/state')).payload.state;returning.players.find(p=>p.id==='gold').trainerClass='';
- const returned=await request('/api/games/'+id+'/state',{method:'PUT',body:{expectedVersion:persisted.version,state:returning}});
- assert.equal(returned.response.status,200,JSON.stringify(returned.payload));
- assert.equal(require('../token-control-effects.js').playerSystemSuppressed(JSON.parse(fs.readFileSync(file,'utf8')).state,'gold','class'),false);
+ // Class replacement now belongs to authoritative Class commands. A legacy
+ // snapshot must neither replace the Class nor clear its Cold Wave binding.
+ assert.equal(changed.response.status,409,JSON.stringify(changed.payload));
+ assert.match(changed.payload.error,/Server-owned Classes/);
+ assert.equal(fs.readFileSync(file,'utf8'),before);
+ assert.equal(require('../token-control-effects.js').playerSystemSuppressed(JSON.parse(before).state,'gold','class'),true);
 });
 
-test('[B2.4-REBRAND-HTTP] staged wheel commands persist, retry and reject snapshot forgery', async () => {
+test('[B2.4-REBRAND-HTTP] staged wheel commands persist, retry and reject snapshot forgery', async t => {
+ t.mock.method(require('node:crypto'),'randomInt',()=>0); // Fisherman has no acquisition choice.
  const id='rebrand-command-boundary', state=baseState();
  state.players[0].siteUserId='host';state.players[0].trainerClass='Sage';state.players[1].trainerClass='Youngster';
  const event={id:'rebrand-parent',actorPlayerId:'austin',payload:{tokenId:'rebrand',consumptionRecordId:'spent',targetPlayerId:'steevee'}};
@@ -1895,16 +2682,16 @@ for(const boundary of ['teamLock','sabotage','teamPreview','rivalBattles','embar
 });
 
 
-test('[B7.2] Class Change initial confirmation charges Payday and whole-use undo refunds once',async()=>{
+test('[B7.2] Class Change initial confirmation exempts unrelated Payday and reverses once',async()=>{
  const id='b72-class-payday',state=baseState({tokenId:'class-change',tokenName:'Class Change'});state.currentPhase='shop';state.phaseState={'Kanto:G1':{currentPhase:'shop',flowState:'shopping'}};state.testingTools={freeMode:true};for(const p of state.players)p.balance=5000;state.players[1].trainerClass='Sage';
  require('../token-control-effects').resolvePayday(state,{actorPlayerId:'gold',targetPlayerId:'gold',sourceEffectId:'fee'});seedGame(id,state);
  const read=()=>JSON.parse(fs.readFileSync(path.join(gamesDir,id+'.json'),'utf8'));
  const claimed=await claim(id,1,{effectContractId:'class-change'});assert.equal(claimed.response.status,201,JSON.stringify(claimed.payload));const activityId=claimed.payload.activity.id;
  const body={expectedVersion:read().version,expectedDeclarationRevision:1,declaringPlayerId:'steevee',draftSelections:{targetPlayerId:'steevee'}};
- const confirmed=await request('/api/games/'+id+'/provisional-declarations/'+activityId+'/confirm',{method:'POST',body});assert.equal(confirmed.response.status,200,JSON.stringify(confirmed.payload));assert.equal(read().state.players[1].balance,4000);
- const retry=await request('/api/games/'+id+'/provisional-declarations/'+activityId+'/confirm',{method:'POST',body});assert.ok([200,409].includes(retry.response.status));assert.equal(read().state.players[1].balance,4000);
+ const confirmed=await request('/api/games/'+id+'/provisional-declarations/'+activityId+'/confirm',{method:'POST',body});assert.equal(confirmed.response.status,200,JSON.stringify(confirmed.payload));assert.equal(read().state.players[1].balance,5000);
+ const retry=await request('/api/games/'+id+'/provisional-declarations/'+activityId+'/confirm',{method:'POST',body});assert.ok([200,409].includes(retry.response.status));assert.equal(read().state.players[1].balance,5000);
  const priority=require('../referee-priority');for(let i=0;i<3;i++){const game=read(),event=game.state.interactionEvents.find(e=>e.id===activityId),step=priority.currentInteractionPromptStep(event),playerId=priority.ensureInteractionPromptPriority(event,step,game.state).currentPriorityPlayerId;const r=await request('/api/games/'+id+'/referee/pass',{method:'POST',body:{requestId:'class-pass-'+i,activityId,promptId:step.id,playerId,expectedVersion:game.version}});assert.equal(r.response.status,200,JSON.stringify(r.payload));}
- const resolved=await request('/api/games/'+id+'/referee/resolve',{method:'POST',body:{requestId:'class-resolve',activityId,promptId:'event:'+activityId,playerId:'steevee',expectedVersion:read().version}});assert.equal(resolved.response.status,200,JSON.stringify(resolved.payload));assert.equal(read().state.players[1].balance,4000);
+ const resolved=await request('/api/games/'+id+'/referee/resolve',{method:'POST',body:{requestId:'class-resolve',activityId,promptId:'event:'+activityId,playerId:'steevee',expectedVersion:read().version}});assert.equal(resolved.response.status,200,JSON.stringify(resolved.payload));assert.equal(read().state.players[1].balance,5000);
  const decisionId=read().undoFoundation.decisions.at(-1).id,u={command:'undo-referee-use',decisionId,requestId:'class-refund',expectedVersion:read().version};
  const undone=await request('/api/games/'+id+'/undo',{method:'POST',body:u});assert.equal(undone.response.status,200,JSON.stringify(undone.payload));assert.equal(read().state.players[1].balance,5000);assert.equal(read().state.players[2].balance,5000);assert.equal(read().state.players[1].inventory.filter(i=>i.id==='exact-token-1').length,1);
  const again=await request('/api/games/'+id+'/undo',{method:'POST',body:u});assert.equal(again.response.status,200,JSON.stringify(again.payload));assert.equal(read().state.players[1].balance,5000);

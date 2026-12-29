@@ -58,15 +58,17 @@ test("changed development or ownership after a draw fails without overwriting or
     assert.deepEqual(game, before);
   }
 });
-test("current low-tier targets do not draw or borrow a caller-supplied final evolution", () => {
-  const { game, event } = fixture(); game.state.pokemonRecords[0].name = "Eevee";
-  const result = runtime.prepareTarget(game, event, "target-0", {
-    ownerEvolutionChoice: { playerId: "a", pokemonId: "target-0", speciesId: "197" },
-    randomInt: () => { throw Error("Pending choice drew"); }
+test("LC targets reroll at the tier floor without borrowing an owner-supplied evolution", () => {
+  const {game,event}=fixture();
+  game.state.pokemonRecords[0].name="Eevee";
+  const result=runtime.prepareTarget(game,event,"target-0",{
+    ownerEvolutionChoice:{playerId:"a",pokemonId:"target-0",speciesId:"197"},
+    randomInt:()=>0
   });
-  assert.equal(result.ok, false);
-  assert.equal(result.requiresOwnerChoice, undefined);
-  assert.equal(game.surgingStrikesRolls, undefined);
+  assert.ok(result.ok,result.reason);
+  assert.equal(result.tierCalculation.replacementTierIndex,0);
+  assert.notEqual(result.replacementSpecies,"Umbreon");
+  assert.equal(Object.keys(game.surgingStrikesRolls).length,1);
 });
 
 test("paired resolver applies separate mixed-owner results in one returned transaction", () => {

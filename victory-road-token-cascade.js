@@ -21,14 +21,14 @@ function current(game,id){
  return r;
 }
 function syncWheel(game,rollId){const child=game.victoryRoad.rolls.find(r=>r.id===rollId);if(child?.tokenRootId)game.victoryRoad.rolls=game.victoryRoad.rolls.map(r=>r.id===child.tokenRootId?{...r,tokenWheel:structuredClone(child.tokenWheel)}:r);}
-function next(game,root,now){
+function next(game,root,now,rng){
  const q=root.tokenQueue;if(q.remaining<1||q.activeRollId)throw Error('Finish the current bonus reward before spinning again.');
  const ordinal=q.ordinal+1,id=`${root.id}:token-spin:${ordinal}`,replay=game.victoryRoad.tokenSpinReplay?.[id];
  let child;
  if(replay)child=structuredClone(replay.child);
  else {
-  const {tokenQueue,tokenDraft,tokenDraftRevision,tokenDraftAcceptedAt,sliceAcceptedAt,...base}=root;
-  child=require('./victory-road-token-wheel').landing({...base,id,requestId:`token-spin:${id}`,source:'token-bonus',sourceId:root.id,tokenRootId:root.id,startedAt:now,shiny:false,shinyStatus:'not-earned',shinyOutcome:undefined,shinyPokemonId:undefined,rewardStatus:'pending',tokenWheel:{...structuredClone(root.tokenWheel),status:'ready'},sliceRevision:0});
+  const {tokenQueue,tokenDraft,tokenDraftRevision,tokenDraftAcceptedAt,sliceAcceptedAt,roadScholar,scholarSource,luckySpin,luckyBatch,...base}=root;
+  child=require('./victory-road-token-wheel').landing({...base,id,requestId:`token-spin:${id}`,source:'token-bonus',sourceId:root.id,tokenRootId:root.id,startedAt:now,shiny:false,shinyStatus:'not-earned',shinyOutcome:undefined,shinyPokemonId:undefined,rewardStatus:'pending',tokenWheel:{...structuredClone(root.tokenWheel),status:'ready'},sliceRevision:0},undefined,rng);
  }
  const before={queue:structuredClone(q),wheel:structuredClone(root.tokenWheel)};
  child.tokenSpinBefore=before;

@@ -6,6 +6,92 @@ function fixture(){const g={version:1,members:[{userId:'host',role:'owner'},{use
  pokemonCenterSessions:[{id:'center',playerId:'a',series:'Kanto',gym:3,status:'active',centerCredit:1000,actionVisitId:'visit',services:[]}]}};
  const gym=timing.actionGymState(g.state,{create:true});gym.turnOrderPlayerIds=['a'];gym.actionOperations=[{id:'op',status:'resolving',playerId:'a',linkedFeatureSessionId:'center'}];gym.activeActionOperationId='op';return g;}
 const cmd=(g,command)=>({command,playerId:'a',pokemonId:'p',requestId:command+g.version,expectedVersion:g.version});
+test('Debt still permits covered restoration, free treatment and Platinum Immunity but not paid upgrades',()=>{
+ let g=fixture(),p=g.state.players[0],v=g.state.pokemonCenterSessions[0];
+ p.balance=-3000;p.nerfs=['Curse one'];
+ Object.assign(v,{centerPlatinum:true,restorationCredit:4000,freeTreatmentTypes:[],freeTreatmentCount:0});
+ const before=structuredClone(g.state);
+ for(const [command,fields] of [['restore',{}],['treat',{targetId:'player::0',treatmentType:'curse'}],['immunity',{}]]){
+  const c={...cmd(g,command),...fields},r=commands.execute(g,'actor',c,'now');
+  assert.ok(r.ok,r.error);g=JSON.parse(JSON.stringify(r.game));
+  assert.ok(commands.execute(g,'actor',c,'retry').duplicate);
+  assert.equal(g.state.players[0].balance,-3000);
+ }
+ assert.equal(g.state.players[0].inventory.length,1);
+ assert.equal(g.state.pokemonRecords[0].status,'Active');
+ assert.equal(g.state.pokemonCenterSessions[0].restorationCredit,1000);
+ assert.match(commands.execute(g,'actor',cmd(g,'immunity'),'now').error,/Insufficient/);
+ for(let i=0;i<3;i++){
+  const d=g.undoFoundation.decisions.findLast(row=>row.status==='available');
+  const r=undo.execute(g,'host',{command:'undo',decisionId:d.id,requestId:'undo-'+i,expectedVersion:g.version},'later');
+  assert.ok(r.ok,r.error);g=r.game;
+ }
+ assert.deepEqual(g.state.players,before.players);
+ assert.deepEqual(g.state.pokemonRecords,before.pokemonRecords);
+});
+test('LC and LC Elite use the highest reachable evolution, before discounts, without evolving the release',()=>{
+ const branch={seriesEvolutionLockSpeciesId:'136',seriesEvolutionLockSpeciesName:'Flareon',seriesEvolutionLockSeriesId:'Kanto'};
+ const cases=[
+  ['Charmander',1000],['Gible',4000],['Gabite',4000],['Eevee',3000],
+  ['Eevee',1000,branch],['Eevee',3000,{...branch,seriesEvolutionLockSeriesId:'Johto'}],
+  ['Eevee',2000,{},['Ultra','Poke']],['Gible',1000,{},['Great']],
+  ['Gible',1000,{},['LC']],['Magikarp',3000],
+  ['Garchomp',4000,{temporarySpeciesOverlay:{status:'active',speciesName:'Gible'}},['LC']],
+ ];
+ for(const [name,expected,fields={},limits=[]] of cases){
+  const g=fixture(),s=g.state,p=s.pokemonRecords[0];
+  Object.assign(p,{name,currentSpecies:name,...fields});
+  s.lingeringStatuses=limits.map(maximumEvolutionTier=>({type:'evolutionary-ceiling',targetPokemonId:p.id,maximumEvolutionTier,status:'active',series:'Kanto'}));
+  s.pokemonCenterSessions[0].centerCredit=0;s.players[0].pokemonCenterCredit=0;
+  const c=cmd(g,'restore'),r=commands.execute(g,'actor',c,'now');
+  assert.ok(r.ok,r.error);
+  const saved=JSON.parse(JSON.stringify(r.game)),restored=saved.state.pokemonRecords[0];
+  assert.equal(saved.state.players[0].balance,20000-expected,name+' '+limits);
+  assert.equal(restored.id,p.id);assert.equal(restored.currentSpecies,name);
+  assert.deepEqual(saved.state.lingeringStatuses,s.lingeringStatuses);
+  assert.ok(commands.execute(saved,'actor',c,'again').duplicate);
+ }
+});
+test('Rescue Week, Center credit and Sale Week follow LC pricing before charging cash',()=>{
+ const g=fixture();
+ Object.assign(g.state.pokemonRecords[0],{name:'Gible',currentSpecies:'Gible'});
+ g.state.modifierInstances=['rescue-week','sale-week'].map(id=>({id,modifierId:id,gymKey:'Kanto:G3',status:'active'}));
+ const r=commands.execute(g,'actor',cmd(g,'restore'),'now');
+ assert.ok(r.ok,r.error);
+ assert.equal(r.game.state.moneyLedger[0].amount,-500);
+ assert.equal(r.game.state.players[0].pokemonCenterCredit,0);
+});
+test('Center restoration waits for recovery priority on the same release',()=>{
+ const g=fixture();g.state.pokemonRecords[0].releasedByEffectId='sale';
+ g.state.interactionEvents=[{id:'offer',status:'open',sourceType:'vulture-choice',payload:{releaseId:'sale',releasedIds:['p']}}];
+ assert.match(commands.execute(g,'actor',cmd(g,'restore'),'now').error,/pending release recovery/);
+ g.state.interactionEvents[0].status='resolved';assert.ok(commands.execute(g,'actor',cmd(g,'restore'),'now').ok);
+});
+test('M5.3/M5.4 second Center visit composes Rescue Week, global pricing, City Pass and Loyalty with persisted undo',()=>{
+ let g=fixture();
+ Object.assign(g.state.pokemonRecords[0],{releaseReason:'Host forced release',rosterStatus:'released'});
+ const session=g.state.pokemonCenterSessions[0];
+ session.locationId='pokemon-center';
+ timing.actionGymState(g.state).playerVisits.a=[{id:'prior',locationId:'pokemon-center'},{id:'visit',locationId:'pokemon-center'}];
+ g.state.modifierInstances=['rescue-week','cost-of-living','city-pass','loyalty-program'].map(id=>({id,modifierId:id,gymKey:'Kanto:G3',status:'active'}));
+ const request=cmd(g,'restore'), result=commands.execute(g,'actor',request,'now');
+ assert.equal(result.ok,true,result.error);
+ g=JSON.parse(JSON.stringify(result.game));
+ assert.equal(g.state.pokemonRecords[0].rosterStatus,'active');
+ assert.equal(g.state.players[0].balance,20000);
+ assert.deepEqual(g.state.moneyLedger[0].facilityDiscount,{locationId:'pokemon-center',city:500,loyalty:500});
+ assert.deepEqual(g.state.moneyLedger[0].gymModifierIds,['rescue-week','cost-of-living','city-pass','loyalty-program']);
+ assert.equal(commands.execute(g,'actor',request,'later').duplicate,true);
+ const paid=commands.execute(g,'actor',cmd(g,'immunity'),'later');
+ assert.equal(paid.ok,true,paid.error);
+ assert.equal(paid.game.state.players[0].balance,16000);
+ assert.deepEqual(paid.game.state.moneyLedger[0].facilityDiscount,{locationId:'pokemon-center',city:0,loyalty:500});
+ const reverted=undo.execute(g,'host',{command:'undo',decisionId:g.undoFoundation.decisions[0].id,requestId:'m54-center-undo',expectedVersion:g.version},'later');
+ assert.equal(reverted.ok,true,reverted.error);
+ assert.equal(reverted.game.state.moneyLedger.length,0);
+ assert.equal(reverted.game.state.pokemonRecords[0].status,'Released');
+ assert.equal(reverted.game.state.pokemonCenterSessions[0].centerCredit,1000);
+});
 
 test('Platinum Center keeps restoration credit separate, treats freely and excludes free immunity from escalation',()=>{
  let g=fixture();g.state.pokemonCenterSessions=[];
@@ -78,6 +164,29 @@ test('Care Package checks previous Gym, actual brought instance, distinct Curse 
  s.gymResults[0].gym=1;assert.equal(careLevel(s,'a',{}),0);
 });
 
+test('Paid Center treatment removes Trash Talk after Rival loss and undo restores the permanent Silence',()=>{
+ const g=fixture(),s=g.state;
+ Object.assign(s.pokemonRecords[0],{status:'Active',rosterType:'Active',name:'Abra',currentSpecies:'Abra'});
+ s.pokemonCenterSessions[0].freeTreatmentUsed=true;
+ s.players.push({id:'r',name:'Former Rival',trainerClass:'Sage',inventory:[]});
+ const effects=require('../token-control-effects');
+ const result=effects.resolveStandardCurse(s,{tokenId:'silencing-curse',sourceEffectId:'trash',actorPlayerId:'r',targetPokemonId:'p',trashTalk:true},
+   {series:'Kanto',gym:1,phase:'action',seriesOrder:['Kanto']});
+ assert.equal(result.result,'resolved',result.reason);
+ const id=result.statusIds[0],c={...cmd(g,'treat'),treatmentType:'curse',targetId:'lingering::'+id};
+ const treated=commands.execute(g,'actor',c,'now');
+ assert.ok(treated.ok,treated.error);
+ const saved=JSON.parse(JSON.stringify(treated.game));
+ assert.ok(commands.execute(saved,'actor',c,'later').duplicate);
+ assert.equal(saved.state.players[0].balance,19000);
+ assert.equal(saved.state.lingeringStatuses.find(row=>row.id===id).status,'removed');
+ const corrected=undo.execute(saved,'host',{command:'undo',decisionId:saved.undoFoundation.decisions.at(-1).id,requestId:'undo',expectedVersion:saved.version},'later');
+ assert.ok(corrected.ok,corrected.error);
+ assert.equal(corrected.game.state.players[0].balance,20000);
+ const restored=corrected.game.state.lingeringStatuses.find(row=>row.id===id);
+ assert.equal(restored.duration,'Until Removed');
+ assert.ok(effects.statusIsActive(restored,{series:'Kanto',gym:8,phase:'action'}));
+});
 test('Center treatment validates scopes, charges after free allowance, and restores status and payment',()=>{
  let g=fixture();g.state.players[0].nerfs=['Toxic Curse','Restricted'];
  const treatment=(g,type,id)=>({...cmd(g,'treat'),treatmentType:type,targetId:id});
@@ -134,4 +243,48 @@ test('M5.2 Center Subsidy grants two free treatments then uses the $1,000 paid b
  assert.equal(g.state.players[0].balance,19000);assert.equal(g.state.pokemonCenterSessions[0].freeTreatmentCount,2);
  for(let i=0;i<3;i++){const d=g.undoFoundation.decisions.filter(row=>row.status==='available').at(-1);r=undo.execute(g,'host',{command:'undo',decisionId:d.id,requestId:'subsidy-undo-'+i,expectedVersion:g.version},'later');assert.equal(r.ok,true,r.error);g=r.game;}
  assert.equal(g.state.players[0].balance,20000);assert.equal(g.state.players[0].nerfs.length,3);
+});
+test('Full Service claim sets the Center entitlement on entry and preserves paid and free treatment undo',()=>{
+ let g=fixture();g.state.pokemonCenterSessions=[];
+ const gym=timing.actionGymState(g.state);gym.actionOperations=[];gym.activeActionOperationId='';
+ const catalog=require('../team-access-context').perkDefinitions;
+ const choices=['full-service','quest-log','house-player'].map(id=>{
+   const d=catalog.find(row=>row.id===id);assert.equal(d.tier,'C');
+   return {perkId:d.id,perkName:d.name,tier:d.tier,description:d.description,isConsumable:d.isConsumable,uses:d.uses};
+ });
+ g.state.perkSystem={assignments:[],pendingRolls:[{rollId:'offer',playerId:'a',choices,claimed:false}]};
+ const claim=require('../perk-commands').execute(g,'actor',{command:'claim',rollId:'offer',perkId:'full-service',playerId:'a',requestId:'claim',expectedVersion:g.version},'now');
+ assert.equal(claim.outcome,'claimed',claim.error);g=claim.game;
+ g.state.players[0].pokemonCenterCredit=0;g.state.players[0].nerfs=['Curse','Curse','Restricted'];
+ timing.reserveDestination(g.state,{playerId:'a',locationId:'pokemon-center',serviceId:'pokemon-center-visit',actionNumber:1,requestId:'reserve'},'now');
+ const frozen=structuredClone(g);
+ require('../token-control-effects').resolveColdWave(frozen.state,{targetPlayerId:'a',choiceKind:'perks',sourceEffectId:'ice'},{series:'Kanto',gym:3});
+ assert.equal(commands.execute(frozen,'actor',cmd(frozen,'start'),'now').game.state.pokemonCenterSessions[0].fullService,false);
+ function run(command,extra={}) {
+   const input={...cmd(g,command),...extra},result=commands.execute(g,'actor',input,'now');
+   assert.equal(result.ok,true,result.error);g=JSON.parse(JSON.stringify(result.game));
+   assert.equal(commands.execute(g,'actor',input,'retry').duplicate,true);
+ }
+ run('start');assert.equal(g.state.pokemonCenterSessions[0].fullService,true);
+ for(const type of ['curse','curse','restrict'])run('treat',{treatmentType:type,targetId:'player::0'});
+ assert.deepEqual(g.state.pokemonCenterSessions[0].removedStatuses.map(r=>r.free),[true,false,true]);
+ assert.equal(g.state.players[0].balance,18000);
+ for(let i=0;i<2;i++){
+   const decision=g.undoFoundation.decisions.filter(d=>d.status==='available').at(-1);
+   const reverted=undo.execute(g,'host',{command:'undo',decisionId:decision.id,requestId:'undo'+i,expectedVersion:g.version},'later');
+   assert.equal(reverted.ok,true,reverted.error);g=reverted.game;
+ }
+ assert.deepEqual(g.state.pokemonCenterSessions[0].freeTreatmentTypes,['curse']);
+ assert.equal(g.state.players[0].balance,20000);
+});
+test('Center restoration pays only on first application of an active opposing species Curse',()=>{
+ const g=fixture();g.state.players[0].perks=['Insurance Fraud'];g.state.players.push({id:'rival',inventory:[]});
+ g.state.lingeringStatuses=[{id:'orb',sourceEffectId:'original',actorPlayerId:'rival',type:'curse-toxic-orb',isCurse:true,status:'active',
+   series:'Kanto',gym:2,durationGyms:2,applicationScope:'globalSpecies',targetPokemonName:'Rotom-Wash',affectedRosterInstanceIds:['other']}];
+ const request=cmd(g,'restore'),r=commands.execute(g,'actor',request,'now');assert.ok(r.ok,r.error);
+ const saved=JSON.parse(JSON.stringify(r.game));assert.equal(commands.execute(saved,'actor',request,'later').duplicate,true);
+ const payment=saved.state.moneyLedger.find(row=>row.sourceType==='insurance-fraud');assert.equal(payment.amount,3000);assert.equal(payment.sourceEffectId,'original');
+ const reversed=undo.execute(saved,'host',{command:'undo',decisionId:saved.undoFoundation.decisions.at(-1).id,requestId:'undo',expectedVersion:saved.version},'later');
+ assert.ok(reversed.ok,reversed.error);assert.equal(reversed.game.state.players[0].balance,20000);assert.deepEqual(reversed.game.state.moneyLedger,[]);
+ assert.deepEqual(reversed.game.state.pokemonRecords,g.state.pokemonRecords);
 });

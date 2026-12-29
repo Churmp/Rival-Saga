@@ -3,12 +3,32 @@ const test=require('node:test'),assert=require('node:assert/strict'),R=require('
 function fixture(slice){const g=require('./pandaemonium-test-fixture').fixture('risk',3,slice);g.state.players.forEach(p=>{p.balance=10000;p.badgePoints=5;});g.state.pokemonRecords=g.state.players.map(p=>({id:p.id+'mon',name:'Pikachu',trainerId:p.id,status:'Active',rosterType:'Active',effectBuffs:[]}));return g;}
 function command(g,command,choices){return {command,playerId:'a',rollId:g.victoryRoad.rolls[0].id,expectedVersion:g.version,requestId:command+JSON.stringify(choices),...(choices!==undefined?{choices}:{})};}
 for(const slice of C.types)test(slice+' gifts approved injections, binds downside, retries, reloads and undoes',()=>{
- let g=fixture(slice),r=R.execute(g,'a',command(g,'choose-risk',[{mode:'reward'}]),now);assert.equal(r.ok,true,r.reason);g=r.game;
+ let g=fixture(slice);g.state.classStateByPlayerId||={};
+ for(const p of g.state.players){Object.assign(p,{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace-'+p.id});g.state.classStateByPlayerId[p.id]={className:'Ace Trainer',instanceId:'ace-'+p.id,presence:2,presenceGymKey:g.state.series+':G'+g.state.gym};}
+ const counters=structuredClone(g.state.classStateByPlayerId);
+ let r=R.execute(g,'a',command(g,'choose-risk',[{mode:'reward'}]),now);assert.equal(r.ok,true,r.reason);g=r.game;
  const row=C.candidates(g.state,slice).find(p=>p.trainerId==='b'),choice=slice==='devil-s-contract'?{pokemonId:row.pokemonId,move:row.moves[0],ability:row.abilities[0]}:{pokemonId:row.pokemonId,kind:'ability',trait:row.abilities[0]},c=command(g,'claim',[choice]),before=structuredClone(g);
  r=R.execute(g,'a',c,now);assert.equal(r.ok,true,r.reason);assert.deepEqual(g,before);g=JSON.parse(JSON.stringify(r.game));assert.equal(R.execute(g,'a',c,now).duplicate,true);assert.equal(g.state.pokemonRecords.find(p=>p.id==='bmon').effectBuffs.length,slice==='devil-s-contract'?2:1);
+ assert.deepEqual(g.state.classStateByPlayerId,counters);assert.equal(g.victoryRoad.rolls[0].rewardStatus,'completed');
  const status=g.state.lingeringStatuses.find(s=>s.type===slice);assert.equal(status[slice==='devil-s-contract'?'targetPokemonId':'targetPlayerId'],slice==='devil-s-contract'?'bmon':'a');assert.equal(g.state.players[0].badgePoints,slice==='no-insurance'?6:5);
  const next={...g.state,gym:2};assert.equal(E.riskContractActive(next,slice,slice==='devil-s-contract'?'bmon':'a'),true);assert.equal(E.riskContractActive(g.state,slice,slice==='devil-s-contract'?'bmon':'a'),false);
- const forged=structuredClone(g.state);forged.lingeringStatuses=[];assert.ok(R.snapshotConflict(g,forged));r=R.execute(g,'host',command(g,'undo-reward'),now);assert.equal(r.ok,true,r.reason);assert.deepEqual(r.game.state.pokemonRecords,before.state.pokemonRecords);assert.equal(r.game.state.players[0].badgePoints,5);assert.equal(r.game.state.lingeringStatuses.length,0);
+ const forged=structuredClone(g.state);forged.lingeringStatuses=[];assert.ok(R.snapshotConflict(g,forged));r=R.execute(g,'host',command(g,'undo-reward'),now);assert.equal(r.ok,true,r.reason);assert.deepEqual(r.game.state.pokemonRecords,before.state.pokemonRecords);assert.equal(r.game.state.players[0].badgePoints,5);assert.equal(r.game.state.lingeringStatuses.length,0);assert.deepEqual(r.game.state.classStateByPlayerId,counters);
+});
+for(const slice of C.types)test(slice+' taxes the designated recipient once across the whole injection reward',()=>{
+ const tax=require('../perk-tax-collector'),g=fixture(slice);
+ g.state.players.find(p=>p.id==='a').perks=['Tax Collector'];g.state.players.find(p=>p.id==='b').balance=200;
+ tax.open(g.state);tax.current(g.state).marks.push({id:'gift',playerId:'a',targetId:'b',status:'active'});
+ const mode=R.execute(g,'a',command(g,'choose-risk',[{mode:'reward'}]),now);assert.ok(mode.ok,mode.reason);
+ const row=C.candidates(mode.game.state,slice).find(p=>p.trainerId==='b');
+ const choice=slice==='devil-s-contract'?{pokemonId:row.pokemonId,move:row.moves[0],ability:row.abilities[0]}:{pokemonId:row.pokemonId,kind:'ability',trait:row.abilities[0]};
+ const claim=command(mode.game,'claim',[choice]);
+ const result=R.execute(mode.game,'a',claim,now);assert.ok(result.ok,result.reason);
+ const saved=JSON.parse(JSON.stringify(result.game));assert.ok(R.execute(saved,'a',claim,now).duplicate);
+ assert.equal(saved.state.players.find(p=>p.id==='b').balance,-550);assert.equal(tax.current(saved.state).charges.length,1);
+ assert.equal(saved.state.pokemonRecords.find(p=>p.id===row.pokemonId).effectBuffs.length,slice==='devil-s-contract'?2:1);
+ const undo=R.execute(saved,'host',command(saved,'undo-reward'),now);assert.ok(undo.ok,undo.reason);
+ assert.deepEqual(undo.game.state.pokemonRecords,g.state.pokemonRecords);assert.deepEqual(tax.current(undo.game.state).charges,[]);
+ assert.equal(undo.game.state.players.find(p=>p.id==='b').balance,200);
 });
 test('Contract timing crosses Series and uses natural Curse expiry, not extended duration',()=>{
  const state={series:'Johto',gym:1,lingeringStatuses:[{type:'devil-s-contract',status:'active',targetPokemonId:'p',series:'Kanto',gym:9},{type:'no-insurance',status:'active',targetPlayerId:'a',series:'Kanto',gym:9}]};

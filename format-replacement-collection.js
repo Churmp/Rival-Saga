@@ -31,7 +31,9 @@ function execute(game,userId,c,now){
    const window=(game.postRollWindows||[]).find(w=>w.source?.kind==='format-replacement'&&w.source.replacementId===record.id);
    if(window?.status!=='accepted'||window.revision!==record.draws.length)throw Error('Confirm the saved replacement result first.');
    require('./post-roll-window').windowFor(game,window.id);
-   if((state.interactionEvents||[]).some(e=>e.id!==record.id&&lifecycle.isBlocking(e)))throw Error('Finish the pending response chain first.');
+   const group=record.additionalOf||record.id;
+   const siblings=new Set(game.formatReplacementLedger.records.filter(r=>r.status==='accepted'&&(r.additionalOf||r.id)===group).map(r=>r.id));
+   if((state.interactionEvents||[]).some(e=>!siblings.has(e.id)&&lifecycle.isBlocking(e)))throw Error('Finish the pending response chain first.');
    if(hostile(record.acceptedSliceId)){
     const closed=structuredClone(event);lifecycle.markResolved(closed,{}, {now});
     const nextRecord={...record,status:'responding',hostileSource:{id:record.id,formatReplacementId:record.id,gateId:'format',sliceId:record.acceptedSliceId,playerId:record.playerId,placement:record.placement,series:state.series,gym:Number(state.gym),sliceAcceptedAt:record.acceptedAt,rewardStatus:'pending',stage:'reward-pending'}};

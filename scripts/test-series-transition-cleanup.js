@@ -1,6 +1,96 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),commands=require('../series-transition-commands.js'),fixture=require('./series-transition-fixture.js'),preview=require('../series-transition-preview.js').preview;
 const c={command:'finalize-series',nextSeries:'Johto',requestId:'cleanup',expectedVersion:1};
+for(const legacy of [false,true])test('Meta Maker and Bitter Fragrance end before the chosen region, former carryover save '+legacy,()=>{
+ const g=fixture(),s=g.state,meta=require('../perk-species-restrict'),effects=require('../token-control-effects');
+ s.seriesOrder=['Kanto'];
+ s.players.push({id:'b',name:'Blair',perks:['Meta Maker'],inventory:[]});
+ s.seriesCarryoverChoices.Kanto.b={pokemonIds:[]};
+ g.victoryRoad.rolls.push({...g.victoryRoad.rolls[0],playerId:'b'});
+ s.pokemonRecords[1].name='Kadabra';
+ s.gym=8;
+ const option=meta.metaMakerOptions(s,'b').entries.find(row=>row.species==='Rotom-Wash');
+ meta.confirmMetaMaker(s,'b',[option],'meta','now');
+ const result=require('../class-bitter-fragrance').resolve(s,{actorPlayerId:'b',id:'bitter',payload:{targetPokemonId:'out'}},
+  {series:s.series,gym:8,seriesOrder:s.seriesOrder,now:'now'});
+ assert.equal(result.result,'resolved');
+ s.gym=9;
+ if(legacy)for(const row of s.lingeringStatuses){
+  row.gym=9;row.persistsAcrossSeries=true;
+  if(row.type==='restrict')row.durationGyms=3;
+ }
+ const input={...c,nextSeries:'Hoenn'},before=structuredClone(g);
+ assert.deepEqual(preview(g,'Hoenn').cleanup.expiredStatusIds,s.lingeringStatuses.map(e=>e.id));
+ const done=commands.execute(g,'host',input,'transition');
+ assert.ok(done.ok,done.error);assert.deepEqual(g,before);
+ const saved=JSON.parse(JSON.stringify(done.game)),state=saved.state;
+ assert.ok(commands.execute(saved,'host',input,'retry').duplicate);
+ const [league,exact]=state.lingeringStatuses;
+ assert.equal(league.targetPokemonName,'Rotom-Wash');
+ assert.deepEqual(exact.selectedRosterInstanceIds,['out']);
+ assert.deepEqual([league.status,exact.status],['expired','expired']);
+ const ctx={series:state.series,gym:1,seriesOrder:state.seriesOrder,phase:'teamBuild'};
+ assert.ok(s.lingeringStatuses.every(row=>!effects.statusIsActive(row,ctx)));
+});
+test('Fully Paralyzed applied for outgoing Gym 9 ends without removing owned inventory or blocking transition',()=>{
+ const g=fixture(),s=g.state,access=require('../fully-paralyzed-access');
+ s.seriesOrder=['Kanto'];
+ const item={type:'ITEM',name:'Leftovers',id:'item'};
+ s.players[0].inventory.push(item);
+ const plan={ownerId:'opponent',targetId:'a',selected:{pokemon:'keep',item:item.id},due:{series:'Kanto',gym:9}};
+ g.state=require('../class-fully-paralyzed').resolveSelected(s,plan,'suppression').state;
+ assert.equal(access.availableQuantity(g.state,'a',item),0);
+ assert.equal(access.preventsFielding(g.state,s.pokemonRecords[0]),true);
+ const result=commands.execute(g,'host',c,'now');assert.ok(result.ok,result.error);
+ const next=result.game.state;
+ assert.deepEqual(next.seriesRosterTransitions.Kanto.cleanup.expiredStatusIds,
+  ['fully-paralyzed:suppression:item','fully-paralyzed:suppression:pokemon']);
+ assert.equal(access.availableQuantity(next,'a',next.players[0].inventory.find(i=>i.id===item.id)),1);
+ assert.equal(access.preventsFielding(next,next.pokemonRecords[0]),false);
+});
+
+test('Former Fully Paralyzed carryover records expire even if the selected stack and Pokémon are retained',()=>{
+ const g=fixture(),s=g.state,access=require('../fully-paralyzed-access');
+ const item={id:'stack',type:'ITEM',name:'Leftovers',quantity:2};
+ s.players[0].inventory.push(item);
+ const old={sourceType:'class',targetPlayerId:'a',afterSeries:'Kanto',gym:1,durationGyms:1,persistsAcrossSeries:true};
+ s.lingeringStatuses=[
+  {...old,id:'pending',type:'fully-paralyzed-pokemon',targetPokemonId:'keep',status:'pending-series',series:''},
+  {...old,id:'scheduled',type:'fully-paralyzed-resource',status:'active',series:'Johto',
+   payload:{kind:'item',resourceId:item.id,useSeries:'Johto',useGym:1}}
+ ];
+ const incoming={...s,series:'Johto',gym:1,lingeringStatuses:s.lingeringStatuses.map(e=>({...e,status:'active',series:'Johto'}))};
+ assert.equal(access.preventsFielding(incoming,s.pokemonRecords[0]),false);
+ assert.equal(access.availableQuantity(incoming,'a',item),2);
+ assert.deepEqual(preview(g,'Johto').cleanup.expiredStatusIds,['pending','scheduled']);
+ const moved=commands.execute(g,'host',c,'now');
+ assert.ok(moved.ok,moved.error);
+ const next=moved.game.state;
+ assert.deepEqual(next.lingeringStatuses.map(e=>e.status),['expired','expired']);
+ assert.deepEqual(next.players[0].inventory.find(i=>i.id==='stack'),item);
+});
+
+test('Gym 9 Sound KO Silence takes effect and expires on the exact carried Pokémon',()=>{
+ const g=fixture(),s=g.state;
+ s.lingeringStatuses=[];
+ g.soundKoReports=[{playerId:'guitar',gymKey:'Kanto:G9',status:'confirmed',activityId:'report',
+  targetIds:['keep'],hits:[{targetId:'keep',targetPlayerId:'a'}]}];
+ const event={id:'report',sourceType:'class-trigger',actorPlayerId:'guitar',
+  payload:{classAbility:'sound-ko-silence',tokenId:'sound-ko-silence'}};
+ const result=require('../class-sound-ko-report').resolve(g,s,event,{series:'Kanto',gym:9,phase:'battle-results',now:'before',seriesOrder:s.seriesOrder});
+ assert.deepEqual(result.resultData.affectedRosterInstanceIds,['keep']);
+ assert.equal(s.lingeringStatuses[0].status,'active');
+ const sameSpecies={...s.pokemonRecords[0],id:'other'};
+ assert.equal(require('../token-control-effects').statusAffectsPokemon(s.lingeringStatuses[0],sameSpecies),false);
+ const moved=commands.execute(g,'host',c,'now');
+ assert.ok(moved.ok,moved.error);
+ const next=moved.game.state,kept=next.pokemonRecords.find(p=>p.id==='keep');
+ assert.equal(kept.rosterType,'Active');
+ assert.deepEqual(kept.effectBuffs[0],s.pokemonRecords[0].effectBuffs[0]);
+ assert.equal(next.lingeringStatuses[0].status,'expired');
+ assert.deepEqual(next.seriesRosterTransitions.Kanto.cleanup.expiredStatusIds,result.statusIds);
+});
+
 test('unused Substitute survives Legacy transition without reviving consumed attachments',()=>{
  const g=fixture();
  g.state.lingeringStatuses=[{id:'substitute',type:'substitute-attached',status:'active',targetPokemonId:'keep',series:'Kanto',gym:9,durationGyms:1},

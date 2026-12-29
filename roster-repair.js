@@ -2,6 +2,15 @@
 const {randomUUID}=require('node:crypto'),{isDeepStrictEqual:equal}=require('node:util');
 const identity=require('./pokemon-identity.js'),forms=require('./team-form-rules.js');
 const catalog=forms.createCatalog(require('./pokemon-build-data.js'),{key:identity.teambuilderDataKey,apiName:identity.normalizePokemonApiName,displayName:String});
+function createRecord(state,playerId,name,now){
+ const species=catalog.teambuilderSpeciesByName(name);
+ if(!species)return null;
+ return {id:'repair-'+randomUUID(),name:species.name,currentSpecies:species.name,baseSpecies:species.name,seriesStartSpecies:species.name,resetsToSpecies:species.name,
+ trainerId:playerId,ownerId:playerId,status:'Active',rosterType:'Active',rosterStatus:'active',ruleStatus:'Normal',
+ acquiredSpeciesId:species.pokeapiKey,acquiredSpeciesName:species.name,rosterSpeciesId:species.pokeapiKey,rosterSpeciesName:species.name,
+ currentEvolutionStage:catalog.teambuilderEvolutionStageIndex(species.name),evolutionLineId:catalog.teambuilderEvolutionLineId(species.name),evolutionHistory:[],
+ firstCaughtSeries:state.series,firstCaughtGym:Number(state.gym),addedAt:now,buffs:[],effectBuffs:[],nerfs:[],log:[]};
+}
 function execute(game,userId,c,now){
  const fail=(status,error)=>({ok:false,status,error});
  if(!userId)return fail(401,'Sign in to repair a roster.');
@@ -12,13 +21,10 @@ function execute(game,userId,c,now){
  if(!Number.isInteger(c.expectedVersion)||c.expectedVersion!==game.version)return fail(409,'Reload before correcting the roster.');
  const species=catalog.teambuilderSpeciesByName(c.species),player=game.state?.players?.find(p=>p.id===c.playerId);
  if(!species||!player)return fail(409,'Choose a current Trainer and supported species.');
- const next=structuredClone(game),s=next.state,id=randomUUID(),pokemonId='repair-'+randomUUID(),phase=require('./provisional-declaration-runtime.js').phaseFor(s);
- const p={id:pokemonId,name:species.name,currentSpecies:species.name,baseSpecies:species.name,seriesStartSpecies:species.name,resetsToSpecies:species.name,
- trainerId:player.id,ownerId:player.id,status:'Active',rosterType:'Active',rosterStatus:'active',ruleStatus:'Normal',
- acquiredSpeciesId:species.pokeapiKey,acquiredSpeciesName:species.name,rosterSpeciesId:species.pokeapiKey,rosterSpeciesName:species.name,
- currentEvolutionStage:catalog.teambuilderEvolutionStageIndex(species.name),evolutionLineId:catalog.teambuilderEvolutionLineId(species.name),evolutionHistory:[],
- source:'Host roster correction',firstCaughtSeries:s.series,firstCaughtGym:Number(s.gym),addedAt:now,buffs:[],effectBuffs:[],nerfs:[],log:[],
- rosterCorrection:{decisionId:id,actorUserId:userId,reason:c.reason.trim(),createdAt:now}};
+ const next=structuredClone(game),s=next.state,id=randomUUID(),phase=require('./provisional-declaration-runtime.js').phaseFor(s);
+ const p=createRecord(s,player.id,species.name,now),pokemonId=p.id;
+ p.source='Host roster correction';
+ p.rosterCorrection={decisionId:id,actorUserId:userId,reason:c.reason.trim(),createdAt:now};
  (s.pokemonRecords||=[]).unshift(p);require('./team-rule-context.js').syncOwnershipLists(s,player.id);
  (s.log||=[]).unshift({id,playerId:player.id,player:player.name,action:'admin',category:'pokemon',type:'roster-repair-add',item:'Host added '+species.name+': '+c.reason.trim(),series:s.series,gym:s.gym,phase,timestamp:now,undoable:true,undoData:{actionType:'undoRosterRepair',playerId:player.id}});
  (next.undoFoundation||={decisions:[],requests:[],receipts:[]}).decisions.push({id,type:'undoRosterRepair',playerId:player.id,pokemonId,series:s.series,gym:s.gym,phaseState:structuredClone(s.phaseState),status:'available',after:structuredClone(p)});
@@ -34,4 +40,4 @@ function reason(game,d){
  return '';
 }
 function reverse(game,d){game.state.pokemonRecords=game.state.pokemonRecords.filter(p=>p.id!==d.pokemonId);require('./team-rule-context.js').syncOwnershipLists(game.state,d.playerId);}
-module.exports={execute,reason,reverse};
+module.exports={execute,reason,reverse,createRecord,speciesFor:name=>typeof name==='string'&&catalog.teambuilderSpeciesByName(name)};

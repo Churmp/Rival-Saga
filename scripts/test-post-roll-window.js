@@ -1,11 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),api=require('../post-roll-window');
-function fixture(){
- const residents=['Pikachu','Abra','Eevee'].map(name=>({residentId:name,speciesId:name.toLowerCase(),displayName:name,permanent:true,encounterWeight:1,battleTier:{id:'lc'},routeId:'route-1'}));
- const result={resultId:'result',playerId:'a',opportunityId:'op',routeId:'route-1',routeNumber:1,status:'unresolved',currentRevision:1,revisions:[{...residents[0],revisionNumber:1}],publicDiscoveryEvents:[]};
- return {state:{series:'Kanto',gym:1,currentPhase:'action',players:[{id:'a',inventory:[{id:'token'}]},{id:'b',inventory:[]}],pokemonRecords:[],
-  v2:{actionPhaseBySeriesId:{Kanto:{actions:[{actionId:'action',playerId:'a',gym:1,resultId:'result'}]}},routeEncounterBySeriesId:{Kanto:{seriesId:'Kanto',revision:1,counters:{},routes:[{routeId:'route-1',routeNumber:1,residents,pendingEncounterOpportunities:[{opportunityId:'op',playerId:'a',status:'consumed',temporaryResidents:[]}],encounterResults:[result],publicDiscoveryResidentIds:['Pikachu'],suppressions:[]}]}}}}};
-}
+const fixture=require('./post-roll-route-fixture');
 const open=()=>api.open(fixture(),{kind:'route',actionId:'action'});
 test('post-roll source opens once, survives reload, and stores references rather than private pools',()=>{
  const g=fixture(),before=structuredClone(g),r=api.open(g,{kind:'route',actionId:'action'});assert.deepEqual(g,before);
@@ -55,4 +50,192 @@ test('Route adapter preserves a saved undo replacement instead of drawing fresh 
  const result=done.game.state.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults[0];
  assert.equal(result.revisions.at(-1).residentId,'Abra');assert.deepEqual(result.undoRerollReplay,[]);
  assert.equal(game.state.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults[0].currentRevision,1);
+});
+test('Drag Under preflight uses the roll owner eligibility and the rival Fisherman release cost',()=>{
+ const {game,window}=open(),rival=game.state.players[1],prepare=require('../class-drag-under').prepare;
+ Object.assign(rival,{trainerClass:'Fisherman',trainerClassInstanceId:'fish'});
+ game.state.classStateByPlayerId={b:{className:'Fisherman',instanceId:'fish'}};
+ const pokemon={id:'donor',name:'Seel',trainerId:'b',status:'Active',rosterType:'Active'};
+ game.state.pokemonRecords.push(pokemon);const before=structuredClone(game);
+ assert.equal(prepare(game,window.id,'b','donor').ownerPlayerId,'a');assert.deepEqual(game,before);
+ assert.throws(()=>api.begin(game,window.id,'b','ordinary-reroll'));
+ pokemon.name='Abra';assert.throws(()=>prepare(game,window.id,'b','donor'),/Water/);
+ pokemon.name='Seel';game.state.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults[0].premiumSelection=true;
+ assert.throws(()=>prepare(game,window.id,'b','donor'),/cannot be rerolled/);
+});
+
+for (const outcome of ['resolved', 'negated']) {
+ test('Drag Under paid release and rival Route ownership survive reload when '+outcome, () => {
+  const {game, window} = open(), fisherman = game.state.players[1];
+  Object.assign(fisherman, {trainerClass:'Fisherman', trainerClassInstanceId:'fish',
+    inventory:[{id:'stored', type:'TOKEN'}], pokemonIds:['donor']});
+  game.state.classStateByPlayerId = {b:{className:'Fisherman',instanceId:'fish'}};
+  game.state.pokemonRecords.push({id:'donor', name:'Seel', trainerId:'b', status:'Active', rosterStatus:'active'});
+  const drag = require('../class-drag-under'), declaration = drag.prepare(game, window.id, 'b', 'donor');
+  const before = structuredClone(game), now = '2026-12-12T12:00:00Z';
+  assert.throws(() => drag.commitRelease(game, {...declaration,revision:0}, 'drag', now), /changed/);
+  const paid = drag.commitRelease(game, declaration, 'drag', now);
+  assert.deepEqual(game, before);
+  assert.deepEqual(paid.game.state.players[1].pokemonIds, []);
+  assert.equal(paid.decision.coldStorageAwards.length, 1);
+  const saved = JSON.parse(JSON.stringify(paid.game));
+  assert.throws(() => drag.commitRelease(saved, declaration, 'drag', now));
+  assert.throws(() => api.accept(saved, window.id, 'a'), /response/);
+  const done = api.finish(saved, window.id, 'drag', outcome, {seed:'drag-route'}).game;
+  assert.equal(done.state.pokemonRecords[0].status, 'Released');
+  assert.deepEqual(done.state.players.map(p=>p.inventory), before.state.players.map(p=>p.inventory));
+  assert.equal(api.windowFor(done, window.id).window.revision, outcome==='resolved'?2:1);
+  assert.throws(() => api.accept(done, window.id, 'b'), /owner/);
+  assert.equal(api.windowFor(api.accept(done, window.id, 'a').game, window.id).window.status, 'accepted');
+  assert.equal(api.finish(done, window.id, 'drag', outcome).duplicate, true);
+  assert.throws(() => drag.undoRelease(done, paid.decision), /response/);
+  const restored = drag.undoRelease(saved, paid.decision);
+  assert.deepEqual(restored.state.pokemonRecords, before.state.pokemonRecords);
+  assert.deepEqual(restored.state.players[1].pokemonIds, ['donor']);
+  assert.deepEqual(restored.postRollWindows, before.postRollWindows);
+  assert.equal(restored.coldStorageAwards.length, 0);
+  assert.equal(restored.state.interactionEvents.length, 0);
+  assert.equal(saved.coldStorageAwards.length, 1);
+ });
+}
+
+function dragFixture(){
+ const g=fixture(), now='2026-12-12T12:00:00Z', team=require('../player-team-commands');
+ const b=g.state.players[1];g.version=4;g.ownerId='host';g.members=[{userId:'fish',playerId:'b'},{userId:'owner',playerId:'a'}];
+ Object.assign(b,{name:'Fisher',siteUserId:'fish',trainerClass:'Fisherman',trainerClassInstanceId:'fish-class'});
+ g.state.classStateByPlayerId={b:{className:'Fisherman',instanceId:'fish-class'}};
+ g.state.pokemonRecords.push({id:'donor',name:'Seel',trainerId:'b',status:'Active'});
+ const cmd={command:'drag-under',playerId:'b',pokemonId:'donor',actionId:'action',revision:1,requestId:'start',expectedVersion:4};
+ return {g,now,team,cmd};
+}
+test('Youngster with Fisherman cannot spend a donor to reroll the sole leader’s encounter',()=>{
+ const {g,now,team,cmd}=dragFixture();
+ require('./double-major-test-fixture')(g.state,'b','Youngster');
+ const options=()=>require('../class-drag-under-command').options(g,'b');
+ for(const p of g.state.players)p.seriesPerformance=[{label:g.state.series,sagaPoints:p.id==='a'?5:1}];
+ const before=structuredClone(g);
+ assert.equal(options(),null);
+ assert.match(team.execute(g,'fish',cmd,now).error,/leader/);
+ assert.deepEqual(g,before);
+ g.state.players[1].seriesPerformance[0].sagaPoints=5;
+ assert.ok(options()?.rolls.some(r=>r.actionId==='action'));
+ assert.ok(team.execute(g,'fish',cmd,now).ok);
+});
+test('Fisherman Route declaration verifies control, opens Referee, survives reload and supports host correction',()=>{
+ const {g,now,team,cmd}=dragFixture();
+ assert.equal(team.execute(g,'owner',cmd,now).status,403);
+ assert.equal(team.execute(g,'fish',{...cmd,revision:7},now).status,409);
+ const declared=team.execute(g,'fish',cmd,now);assert.ok(declared.ok,declared.error);
+ const saved=JSON.parse(JSON.stringify(declared.game)), event=saved.state.interactionEvents[0];
+ assert.ok(team.execute(saved,'fish',cmd,now).duplicate);
+ const d=saved.undoFoundation.decisions.at(-1), command=require('../class-drag-under-command');
+ assert.equal(command.reason(saved,d),'');
+ const copy=structuredClone(saved);command.reverse(copy,d);
+ assert.equal(copy.state.pokemonRecords[0].status,'Active'); assert.equal(copy.postRollWindows[0].status,'decision');
+ const passed=require('./referee-response-fixture').passAll(saved);
+ const resolved=require('../referee-resolution-command').apply(passed,{activityId:event.id,promptId:'event:'+event.id,playerId:'b',expectedVersion:passed.version,requestId:'resolve'},now);
+ assert.ok(resolved.ok,resolved.error); assert.equal(resolved.resolution.result,'resolved');
+ assert.equal(resolved.game.postRollWindows[0].revision,2);assert.equal(resolved.game.postRollWindows[0].ownerPlayerId,'a');
+});
+
+for (const answer of ['pass','claim']) test('Route Drag Under honors Shelter '+answer+' before payment and supports ordered host undo',()=>{
+ const {g,now,team,cmd}=dragFixture();
+ g.members.push({role:'owner',userId:'host'},{role:'player',userId:'breeder',playerId:'c'});
+ g.state.players.push({id:'c',name:'Breeder',trainerClass:'Breeder',siteUserId:'breeder'});
+ const opened=team.execute(g,'fish',cmd,now);assert.ok(opened.ok,opened.error);
+ const awaiting=JSON.parse(JSON.stringify(opened.game));
+ assert.ok(team.execute(awaiting,'fish',cmd,now).duplicate);
+ assert.equal(awaiting.state.pokemonRecords[0].status,'Active');
+ const event=awaiting.state.interactionEvents[0];assert.equal(event.sourceType,'rescue-shelter-choice');
+ const responded=require('../roster-commands').execute(awaiting,'breeder',{command:'shelter-response',choice:answer,
+   playerId:'c',activityId:event.id,requestId:'answer',expectedVersion:awaiting.version},now);
+ assert.ok(responded.ok,responded.error);let current=responded.game;
+ assert.equal(current.state.pokemonRecords[0].rosterType,answer==='claim'?'Daycare':'Released');
+ assert.equal(current.postRollWindows[0].status,answer==='claim'?'decision':'responding');
+ for(const d of [...current.undoFoundation.decisions].reverse()){
+   const undone=require('../undo-commands').execute(current,'host',{command:'undo',decisionId:d.id,requestId:'undo-'+d.id,expectedVersion:current.version},now);
+   assert.ok(undone.ok,undone.error);current=undone.game;
+ }
+ assert.deepEqual(current.state.pokemonRecords,g.state.pokemonRecords);
+});
+test('rival Immunity negates Drag Under while preserving the paid release and original encounter',()=>{
+ const {g,now,team,cmd}=dragFixture();
+ g.state.players[0].inventory=[{id:'answer',name:'Immunity',type:'TOKEN',tokenDefinitionId:'immunity'}];
+ const opened=team.execute(g,'fish',cmd,now);assert.ok(opened.ok,opened.error);
+ const event=opened.game.state.interactionEvents[0],send=require('../referee-response-command').apply(opened.game,{
+   playerId:'a',requestId:'react',activityId:event.id,promptId:'event:'+event.id,inventoryRecordId:'answer',expectedVersion:opened.game.version},now);
+ assert.ok(send.ok,send.error);
+ const passed=require('./referee-response-fixture').passAll(send.game);
+ const step=require('../referee-priority').currentInteractionPromptStep(passed.state.interactionEvents[0]);
+ const result=require('../referee-response-resolution').apply(passed,{playerId:'a',requestId:'settle',activityId:event.id,promptId:step.id,expectedVersion:passed.version},now);
+ assert.ok(result.ok,result.error);assert.equal(result.game.state.interactionEvents[0].resolution,'negated');
+ assert.equal(result.game.postRollWindows[0].revision,1);assert.equal(result.game.postRollWindows[0].status,'decision');
+ assert.equal(result.game.state.pokemonRecords[0].status,'Released');
+});
+
+test('private Route picker, declaration, reroll and host undo through the HTTP game API',async()=>{
+ const {startTemporaryServer,stopTemporaryServer}=require('./token-controller-test-fixture');
+ const id='drag-under-http',server=await startTemporaryServer(id);
+ try {
+  const {request,base,host,owner,other,read,write}=await require('./class-d-payout-fixture').seed(server,id);
+  const {g,cmd}=dragFixture(),game=read(); Object.assign(game.state,g.state,{phase:'action',phaseState:{},battleTeams:{}});
+  game.state.players[0].siteUserId=owner.body.user.id;game.state.players[0].name='Route owner';
+  game.state.players[1].siteUserId=other.body.user.id;
+  write(game);
+  const post=async(path,data,account,status=200)=>{
+   const res=await request(base+path,data,account.cookie);assert.equal(res.status,status,JSON.stringify(res.body));return res.body;
+  };
+  const get=async(account)=>(await request(base+'/state',undefined,account.cookie)).body.privateGameplay.dragUnderOptions;
+  assert.deepEqual(await get(host),[]);assert.deepEqual(await get(owner),[]);
+  const options=await get(other);assert.deepEqual(options[0].rolls,[{actionId:'action',revision:1,trainer:'Route owner'}]);
+  const body={...cmd,expectedVersion:read().version};
+  await post('/player-teams',body,owner,403);await post('/player-teams',body,other);
+  assert.ok((await post('/player-teams',body,other)).duplicate);
+  const priority=require('../referee-priority'),event=read().state.interactionEvents[0];
+  for(let turn=0;turn<4;turn++){
+   const current=read(),root=current.state.interactionEvents.find(e=>e.id===event.id);
+   const step=priority.currentInteractionPromptStep(root),order=priority.ensureInteractionPromptPriority(root,step,current.state);
+   if(order.complete)break;
+   await post('/referee/pass',{activityId:event.id,promptId:step.id,playerId:order.currentPriorityPlayerId,requestId:'pass-'+turn,expectedVersion:current.version},order.currentPriorityPlayerId==='a'?owner:other);
+  }
+  const result=await post('/referee/resolve',{activityId:event.id,promptId:'event:'+event.id,playerId:'b',requestId:'resolve',expectedVersion:read().version},other);
+  assert.equal(result.resolution.result,'resolved');assert.equal(read().postRollWindows[0].revision,2);
+  for(const d of [...read().undoFoundation.decisions].reverse()) {
+   await post('/undo',{command:'undo',decisionId:d.id,requestId:'undo-'+d.id,expectedVersion:read().version},host);
+  }
+  assert.equal(read().state.pokemonRecords[0].status,'Active');assert.equal(read().postRollWindows[0].revision,1);
+  assert.deepEqual(await get(other),options);
+ }finally{await stopTemporaryServer(server);}
+});
+
+test('House Odds window fixture() undo and replay',()=>require('./house-odds-fixture')(fixture()));
+test('House Odds respects Immunity on the original Route and restores the decision',()=>{
+  const g=fixture(),now='now';
+  g.version=1;g.members=[{userId:'host',role:'owner'},{userId:'gambler'}];
+  g.state.players[0].inventory=[{id:'answer',name:'Immunity',type:'TOKEN',tokenDefinitionId:'immunity'}];
+  Object.assign(g.state.players[1],{trainerClass:'Gambler',siteUserId:'gambler',inventory:[{id:'rr',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'}]});
+  const api=require('../class-house-odds'),rollKey=api.options(g,'b').rolls[0].key;
+  const opened=api.execute(g,'gambler',{requestId:'play',playerId:'b',expectedVersion:1,tokenId:'rr',rollKey},now);
+  assert.ok(opened.ok,opened.error);
+  const event=opened.game.state.interactionEvents[0],send=require('../referee-response-command').apply(opened.game,{
+    playerId:'a',requestId:'react',activityId:event.id,promptId:'event:'+event.id,inventoryRecordId:'answer',expectedVersion:opened.game.version},now);
+  assert.ok(send.ok,send.error);
+  const passed=require('./referee-response-fixture').passAll(send.game);
+  const step=require('../referee-priority').currentInteractionPromptStep(passed.state.interactionEvents[0]);
+  const result=require('../referee-response-resolution').apply(passed,{playerId:'a',requestId:'settle',activityId:event.id,promptId:step.id,expectedVersion:passed.version},now);
+  assert.ok(result.ok,result.error);assert.equal(result.game.state.interactionEvents[0].resolution,'negated');
+  assert.equal(result.game.postRollWindows[0].revision,1);assert.equal(result.game.postRollWindows[0].status,'decision');
+  assert.equal(result.game.postRollWindows[0].ownerPlayerId,'a');
+});
+test('House Odds closes on Class loss, Token Embargo and ineligible Route results',()=>{
+  const g=fixture(),player=g.state.players[1],api=require('../class-house-odds');
+  Object.assign(player,{trainerClass:'Gambler',inventory:[{id:'rr',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'}]});
+  assert.ok(api.options(g,'b'));
+  player.trainerClass='Sage';assert.equal(api.options(g,'b'),undefined);
+  player.trainerClass='Gambler';
+  g.state.modifierInstances=[{id:'block',modifierId:'token-embargo',gymKey:'Kanto:G1',status:'active'}];
+  assert.equal(api.options(g,'b'),undefined);
+  g.state.modifierInstances=[];
+  g.state.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults[0].premiumSelection=true;
+  assert.equal(api.options(g,'b'),undefined);
 });

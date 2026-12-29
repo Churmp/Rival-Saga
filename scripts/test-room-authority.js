@@ -79,17 +79,47 @@ test("room commands assign exact seats, preserve assets, reject stale writes and
   assert.deepEqual(final.pokemonRecords, fixture.pokemonRecords);
   assert.equal(final.players[0].balance, fixture.players[0].balance);
 });
-test("additional room members can join without taking or replacing Trainer seats", async () => {
+test("first joins reserve vacant seats and overflow joins as spectators", async () => {
   const owner = await account("large-room-owner");
-  const created = await request("/api/games", { cookie: owner, body: { id: "large-room", maxPlayers: 2 } });
+  const created = await request("/api/games", { cookie: owner, body: { id: "large-room", maxPlayers: 2, readyHost: true } });
   assert.equal(created.status, 201);
+  const cookies = [];
   for (let index = 0; index < 3; index += 1) {
     const cookie = await account(`observer-${index}`);
+    cookies.push(cookie);
     const joined = await request("/api/games/large-room/members", { cookie, body: { role: "owner" } });
     assert.equal(joined.status, 200);
     assert.equal(joined.body.game.members.find(member => member.userId === `observer-${index}`).role, "player");
+    assert.equal(joined.body.participation, index === 0 ? "player" : "spectator");
     assert.deepEqual((await request("/api/games/large-room/room-authority", { cookie })).body.controlledTrainerIds, []);
   }
+  const url = "/api/games/large-room/room-authority";
+  const queued = await request(url, { cookie: owner });
+  const state = controlStateFixture("large-room");
+  const initialized = await request("/api/games/large-room/state", { cookie: owner, method: "PUT", body: { state, expectedVersion: queued.body.version } });
+  assert.equal(initialized.status, 200);
+  assert.equal(initialized.body.roomSeats[0].userId, "large-room-owner");
+  assert.equal(initialized.body.roomSeats[1].userId, "observer-0");
+  const active = await request(url, { cookie: cookies[0] });
+  assert.deepEqual(active.body.controlledTrainerIds, [state.players[1].id]);
+  const demote = { command: "set-participation", userId: "observer-0", participation: "spectator", expectedVersion: active.body.version, requestId: "move-out" };
+  assert.equal((await request(url, { cookie: cookies[1], body: demote })).status, 403);
+  const demoted = await request(url, { cookie: owner, body: demote });
+  assert.equal(demoted.status, 200);
+  assert.equal(demoted.body.availablePlayerSlots, 1);
+  assert.equal((await request(url, { cookie: owner, body: demote })).body.duplicate, true);
+  assert.equal((await request(url, { cookie: owner, body: { ...demote, participation: "player" } })).status, 409);
+  assert.deepEqual((await request(url, { cookie: cookies[0] })).body.controlledTrainerIds, []);
+  const rejoined = await request("/api/games/large-room/members", { cookie: cookies[0], body: { summaryOnly: true } });
+  assert.deepEqual(rejoined.body, { participation: "spectator" });
+  const play = { ...demote, userId: "observer-1", participation: "player", expectedVersion: demoted.body.version, requestId: "take-slot" };
+  assert.equal((await request(url, { cookie: owner, body: play })).status, 403);
+  const promoted = await request(url, { cookie: cookies[1], body: play });
+  assert.equal(promoted.status, 200);
+  assert.deepEqual(promoted.body.controlledTrainerIds, [state.players[1].id]);
+  const final = (await request("/api/games/large-room/state", { cookie: owner })).body.state;
+  assert.deepEqual(final.pokemonRecords, state.pokemonRecords);
+  assert.equal(final.players[1].balance, state.players[1].balance);
 });
 
 test("password admission protects joining while public viewing and existing membership persist", async () => {
@@ -130,6 +160,10 @@ test("password admission protects joining while public viewing and existing memb
   assert.deepEqual(authority.controlledTrainerIds(game,'rival'),['other']);
   assert.deepEqual(authority.controlledTrainerIds(game,''),[]);
   assert.deepEqual(authority.controlledTrainerIds(game,'outsider'),[]);
+  const spectatingHost = structuredClone(game);
+  authority.setParticipation(spectatingHost, "host", "spectator");
+  assert.deepEqual(authority.controlledTrainerIds(spectatingHost, "host"), []);
+  assert.equal(authority.view(spectatingHost, "host").canManageSeats, true);
   game.state.testingTools={freeMode:false,ignoreTurnOrder:false};
   assert.deepEqual(authority.controlledTrainerIds(game,'host'),['own']);
  });

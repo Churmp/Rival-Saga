@@ -5,6 +5,7 @@
 const data = require("./pokemon-build-data.js");
 const { normalizePokemonApiName: key } = require("./pokemon-identity.js");
 const aliases = Object.freeze({
+  "wormadam-sandy-cloak": "wormadam-sandy", "wormadam-trash-cloak": "wormadam-trash",
   "landorus-i": "landorus-incarnate", "landorus-t": "landorus-therian",
   "calyrex-shadowrider": "calyrex-shadow", "calyrex-icerider": "calyrex-ice",
   "tauros-paldea-combat": "tauros-paldea-combat-breed",
