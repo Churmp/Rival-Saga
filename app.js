@@ -16985,6 +16985,7 @@ const backendSync = {
   stateSaveInFlight: null,
   draftRoutingBaseline: null,
   hydratedBaselineVersion: null,
+  loadedStateGameId: "",
   saveIdentityEpoch: 0,
   saveRequestedRevision: 0,
   savePersistedRevision: 0,
@@ -19930,7 +19931,19 @@ async function loadBackendState({ renderAfter = true, background = false } = {})
     if (!sameLoadContext() || tokenScenarioSandboxActive()) return false;
     // A command/another load can install this revision while the GET is in
     // flight and reset the local save counters. That is not an unsaved edit.
-    if (background && Number(payload.version || 0) < Number(backendSync.version || 0)) return false;
+    // A foreground command refresh can finish after a newer live update.
+    // Versions from a previously open room are not comparable.
+    if ((background || backendSync.loadedStateGameId === loadingGameId)
+      && Number(payload.version || 0) < Number(backendSync.version || 0)) return false;
+    // Preserve work started during a foreground refresh. A same-version reply
+    // needs no conflict notice and must leave the pending save intact.
+    if (!background && backendSync.loadedStateGameId === loadingGameId
+      && loadingRevision !== backendSync.saveRequestedRevision && backendStateSaveIsDirty()) {
+      if (Number(payload.version || 0) > Number(backendSync.version || 0)) {
+        markBackendRemoteConflict("The game changed while you were editing. Your local changes have been kept; refresh to reconcile.", payload);
+      }
+      return false;
+    }
     if (background && loadingRevision !== backendSync.saveRequestedRevision
       && !backendStateSaveIsDirty()
       && Number(payload.version || 0) === Number(backendSync.version || 0)) return false;
@@ -19938,6 +19951,7 @@ async function loadBackendState({ renderAfter = true, background = false } = {})
       markBackendRemoteConflict("The game changed while you were editing. Your local changes have been kept; refresh to reconcile.", payload);
       return false;
     }
+    backendSync.loadedStateGameId = loadingGameId;
     TrainerCoinUI.loadPortraits(loadingGameId, payload.trainerPortraits);
     backendSync.pendingStorageCompaction = Boolean(payload.storageCompacted);
     const siteGame = activeSiteGame();

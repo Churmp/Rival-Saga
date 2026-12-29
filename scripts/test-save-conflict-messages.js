@@ -15,7 +15,8 @@ for (const [name, payload, expected] of [
   test(`save conflict preserves the server explanation: ${name}`, async () => {
     const sync = {enabled:true,hydrated:true,version:5,gameId:'fixture',saveRequestedRevision:1,savePersistedRevision:0};
     const context = vm.createContext({
-      backendSync:sync,siteShellState:{authenticatedUserId:'owner'},state:{},window:{},CLIENT_LOCAL_STATE_KEYS:[],
+      backendSync:sync,siteShellState:{authenticatedUserId:'owner'},state:{players:[{id:'a'}]},window:{},CLIENT_LOCAL_STATE_KEYS:[],
+      currentProfileCanControlPlayer:()=>true,battleReplayEditor:{sources:()=>[]},
       tokenScenarioSandboxActive:()=>false,backendStateSaveHasUnresolvedConflict:()=>sync.saveStatus==='conflict',
       backendStateSaveIsDirty:()=>sync.saveRequestedRevision>sync.savePersistedRevision,
       settlePendingGameplayWrites:async()=>{},createPersistableStateSnapshot:value=>value,activeSiteGame:()=>({}),

@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| AI Playtest 2 Dec 29 | C4 Johto Team Preview and C13 connected sprite saves | Nine browser scenarios and 29 focused tests passed. All nine Johto Gyms to Hoenn, 90 battles, 15 carryovers and 20 Legacy records. Refresh for d46f95f2. Prior trade fix needs 4173 restart if PID 124796 remains. |
+| AI Playtest 2 Dec 29 | Multiplayer synchronization, app.js and browser regression | Delayed trade reply and in-flight draft edit fixed. 9 browser checks and 45 focused tests passed. Refresh clients. Earlier Middleman fix still needs restart if PID 124796 remains. |
 | Human QA 2 Dec 29 | Action interiors, centered choices, local Frontier and Ranger art | Eight previews reviewed at four widths. Frontier offline art regression, navigation, Center and bonus slot passed. Refresh client, no restart. |
 | Shared client · Dec 29 | Restarted 4173 at 2:03 PM after confirming idle saves. Includes C37 and b034dfaf Trainer choices. | Health passed. HTML, app.js, CSS, shop data, Trainer card and player sheet matched disk. Refresh saved tabs. |
 | Trainer art Dec 29 | [Token art audit](design/TOKEN_ART_AUDIT.md) | Ditto B installed and verified against the served image. Extra Encounter awaiting circular review. No restart required. |

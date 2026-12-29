@@ -1691,6 +1691,10 @@ test('Auto-pass · cancel, pause, authenticated pass and private preference',asy
   await waitUntil("document.querySelector('#responseTiming').hidden && document.querySelector('#autoPassDock').hidden",2000);
 });
 
+test('[Sync] Concurrent trade, stale response and reconnect across isolated sessions', async () => {
+  await require('./multiplayer-sync-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay});
+});
+
 test('[C6] Linked ability responses survive reconnect, competing input and correction',async()=>{
   await require('./campaign-ability-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay});
 });
