@@ -3,8 +3,8 @@
 const assert = require('node:assert/strict');
 const {seed} = require('./school-of-fish-fixture');
 
-module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay}) {
-  const id = 'sync-trade';
+module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay,shopping=false}) {
+  const id = shopping?'sync-carts':'sync-trade';
   const {owner,host,read,write,request} = await seed(server,id);
   const bob = await request('/api/users',{loginId:id+'-bob',displayName:'Bob',password:'sync-password',createOnly:true});
   assert.equal(bob.status,201);
@@ -14,6 +14,7 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
   source.players[1].siteUserId = bob.body.user.id;
   game.members.push({userId:bob.body.user.id,role:'player'});
   game.state = {...game.state,...source,phase:'action',activePage:'playerHub',battleTeams:{}};
+  if (shopping) game.state.currentPhase=game.state.phase='shop';
   write(game);
 
   const browser = new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
@@ -49,7 +50,7 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
     const loaded = client.once('Page.loadEventFired',60000);
     await client.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=playerHub'});
     await loaded;
-    await until(()=>view(seat,"typeof state==='object'&&state.testMarker==='sync-trade'&&backendSync.hydrated&&backendSync.eventSource?.readyState===1"),'connect '+seat);
+    await until(()=>view(seat,"typeof state==='object'&&state.testMarker==='"+id+"'&&backendSync.hydrated&&backendSync.eventSource?.readyState===1"),'connect '+seat);
     assert.equal(await view(seat,'siteShellState.authenticatedUserId'),account.body.user.id);
   }
   const balances = s=>s.players.map(p=>p.balance);
@@ -61,12 +62,54 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
       assert.deepEqual(await snapshot(seat),[current.version,balances(current.state),'saved']);
     }
   };
-  const send = (seat,body)=>view(seat,`fetch('${base}/transaction',{method:'POST',headers:{'content-type':'application/json'},
+  const send = (seat,body,route='transaction')=>view(seat,`fetch('${base}/${route}',{method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify(${JSON.stringify(body)})}).then(async r=>({status:r.status,body:await r.json()}))`);
   try {
     await Promise.all([open('sender',owner),open('buyer',bob),open('other',second),open('host',host)]);
     await delivered(...clients.keys());
     assert.equal(new Set(await Promise.all([...clients.keys()].map(s=>view(s,'backendSync.clientId')))).size,4);
+    if (shopping) {
+      const berry = {id:'item-berry-juice',shopType:'items',quantity:1};
+      const cart = seat=>view(seat,"currentPrivateGameplayView().shopOrderBook.byPlayer");
+      const order = (seat,playerId,quantity,version)=>send(seat,{command:'checkout',playerId,
+        requestId:'order-'+playerId,lines:[{...berry,quantity}],expectedVersion:version},'shop');
+      const v=read().version;
+      const requests=[version=>order('sender','a',2,version),version=>order('buyer','b',1,version)];
+      const attempts=await Promise.all(requests.map(f=>f(v)));
+      assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
+      await delivered(...clients.keys());
+      const retry=await requests[attempts.findIndex(r=>r.status===409)](read().version);
+      assert.equal(retry.status,200,retry.body.error);
+      await delivered(...clients.keys());
+      const checkCarts=async()=>{
+        assert.deepEqual(await cart('sender'),{a:[{...berry,quantity:2}]});
+        for(const seat of ['buyer','other']) assert.deepEqual(await cart(seat),{b:[berry]});
+        assert.deepEqual(await cart('host'),{});
+      };
+      await checkCarts();
+      await view('other','backendSync.eventSource.close()');
+      const close={command:'settle-orders',playerId:'a',requestId:'settle',expectedVersion:read().version};
+      const paid=await send('host',close,'shop');
+      assert.equal(paid.status,200,paid.body.error);
+      await delivered('host','buyer','sender');
+      const settled=read();
+      assert.deepEqual(balances(settled.state),[9600,9800]);
+      assert.deepEqual(await cart('sender'),{a:[]});
+      assert.deepEqual(await cart('buyer'),{b:[]});
+      for (const seat of ['sender','buyer','host']) {
+        assert.deepEqual(await view(seat,'state.players.map(p=>p.inventory.length)'),[2,1]);
+      }
+      const undo={command:'undo',requestId:'restore',expectedVersion:settled.version,decisionId:settled.undoFoundation.decisions.at(-1).id};
+      const correction=await send('host',undo,'undo');
+      assert.equal(correction.status,200,correction.body.error);
+      await view('other','connectBackendEvents()');
+      await delivered(...clients.keys());
+      await checkCarts();
+      assert.deepEqual(balances(read().state),[10000,10000]);
+      for(const seat of clients.keys())assert.deepEqual(await view(seat,'state.players.map(p=>p.inventory.length)'),[0,0]);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     const sender = clients.get('sender');
     const paused = sender.once('Fetch.requestPaused',15000);
     await sender.send('Fetch.enable',{patterns:[{urlPattern:server.baseUrl+base+'/state',requestStage:'Response'}]});
@@ -105,6 +148,37 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
     assert.equal(await view('other','transactionById('+JSON.stringify(later)+').status'),'declined');
     assert.deepEqual(balances(read().state),[8750,11250]);
 
+    // Hold the draft acknowledgement while a second Trainer commits a trade.
+    const editor = clients.get('other');
+    const saved = editor.once('Fetch.requestPaused',15000);
+    await editor.send('Fetch.enable',{patterns:[{urlPattern:server.baseUrl+base+'/player-drafts',requestStage:'Response'}]});
+    const writing = view('other',`(async()=>{
+      const builder=state.teambuilder;
+      builder.buildsByPlayerId.b=[{id:'sync-build',playerId:'b',name:'Saved team',slots:[]}];
+      builder.activeBuildByPlayerId.b='sync-build';
+      queueBackendStateSave({delay:60000});
+      return flushBackendStateSave();
+    })()`);
+    const ack = await saved;
+    assert.equal(ack.request.url,server.baseUrl+base+'/player-drafts');
+    assert.equal(ack.responseStatusCode,200);
+    await delivered('buyer','host','sender');
+    await view('other',`window.tradeNotice=0;
+      backendSync.eventSource.addEventListener('message',e=>{
+        const event=JSON.parse(e.data);
+        if(event.type==='state-updated') window.tradeNotice=event.version;
+      });true`);
+    const pending = await view('sender',"sendTransactionCommand('offer','a',{draft:{fromPlayerId:'a',toPlayerId:'b',moneyAmount:300}}).then(x=>x.id)");
+    await delivered('buyer','host','sender');
+    await until(()=>view('other','window.tradeNotice==='+read().version),'new trade during draft save');
+    await editor.send('Fetch.continueRequest',{requestId:ack.requestId});
+    await editor.send('Fetch.disable');
+    assert.equal(await writing,true);
+    await until(()=>view('other','!!transactionById('+JSON.stringify(pending)+')'),'missing offer after saving');
+    await delivered('other');
+    assert.equal(read().state.teambuilder.buildsByPlayerId.b[0].name,'Saved team');
+    assert.equal(await view('sender',"JSON.stringify(state.teambuilder).includes('Saved team')"),false);
+
     // An edit begun after the refresh request must remain dirty and visible.
     const buyer = clients.get('buyer');
     const next = buyer.once('Fetch.requestPaused',15000);
@@ -126,6 +200,27 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
     assert.equal(await view('host',"JSON.stringify(state.teambuilder).includes('Unsent')"),false);
     assert.ok(!JSON.stringify(read().state.teambuilder).includes('Unsent'));
     await delivered('host','other','sender');
+    // A second local edit during the held write must survive a newer remote
+    // transaction. Only the acknowledged draft may reach the server.
+    const heldAgain = editor.once('Fetch.requestPaused',15000);
+    await editor.send('Fetch.enable',{patterns:[{urlPattern:server.baseUrl+base+'/player-drafts',requestStage:'Response'}]});
+    const update = view('other',`(async()=>{
+      state.teambuilder.buildsByPlayerId.b[0].name='Confirmed';
+      queueBackendStateSave({delay:60000});
+      return flushBackendStateSave();
+    })()`);
+    const firstEdit = await heldAgain;
+    assert.equal(firstEdit.responseStatusCode,200);
+    await view('other',"state.teambuilder.buildsByPlayerId.b[0].name='Still editing';queueBackendStateSave({delay:60000})");
+    await delivered('sender','host');
+    await view('sender',"sendTransactionCommand('offer','a',{draft:{fromPlayerId:'a',toPlayerId:'b',moneyAmount:350}}).then(x=>x.id)");
+    await until(()=>view('other','window.tradeNotice==='+read().version),'trade before second acknowledgement');
+    await editor.send('Fetch.continueRequest',{requestId:firstEdit.requestId});
+    await editor.send('Fetch.disable');
+    await update;
+    await until(()=>view('other','backendStateSaveHasUnresolvedConflict()'),'preserve new edits during acknowledgement');
+    assert.equal(await view('other','state.teambuilder.buildsByPlayerId.b[0].name'),'Still editing');
+    assert.equal(read().state.teambuilder.buildsByPlayerId.b[0].name,'Confirmed');
     // An unrelated room's smaller revision must still load in the same tab.
     const another = await request('/api/games',{id:'sync-fresh'},host.cookie);
     assert.equal(another.status,201);

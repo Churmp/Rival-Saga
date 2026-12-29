@@ -20011,12 +20011,11 @@ async function loadBackendState({ renderAfter = true, background = false } = {})
         if (pokemon) slot.level = teambuilderEffectiveLevelForPokemon(pokemon, slot.slotIndex);
       }
     }
-    // Initialize the same read-time defaults as the Actions screen before
-    // comparing subsequent private draft edits against the loaded table.
-    if (state.activePage === "actionPhase" && state.v2?.routeEncounterBySeriesId?.[state.series]) {
-      ensureActionPhaseGymState();
-      v2EnsureRouteSeriesState();
-    }
+    // Player and team views also read the current turn during Actions. Capture
+    // those defaults before comparing a private draft with the room snapshot.
+    const onRoutes = state.activePage === "actionPhase" && state.v2?.routeEncounterBySeriesId?.[state.series];
+    if (currentPhase() === "action" || onRoutes) ensureActionPhaseGymState();
+    if (onRoutes) v2EnsureRouteSeriesState();
     backendSync.draftRoutingBaseline = createPersistableStateSnapshot(state);
     backendSync.hydratedBaselineVersion = backendSync.version;
     mirrorTokenArtLibraryToLocal();
@@ -20691,6 +20690,12 @@ function connectBackendEvents() {
     refreshing = true;
     try {
       while (backendSync.enabled && source === backendSync.eventSource && pendingVersion > Number(backendSync.version || 0)) {
+        // A remote action can commit after our write but before its reply.
+        // Let the save settle, then recheck the room, revision and any newer edits.
+        if (backendSync.stateSaveInFlight) {
+          await backendSync.stateSaveInFlight;
+          continue;
+        }
         if (backendStateSaveIsDirty()) {
           markBackendRemoteConflict("Another client updated the game. Your local edits have been kept; refresh to reconcile.", { version: pendingVersion });
           break;
