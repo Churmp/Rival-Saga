@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| AI Playtest 2 Dec 29 | Mass Liberation Payday preview, two-save shortcut and single-save switching | C30 passed on a20e7ade without overlays. 22 resolution and 5 browser cases passed. Refresh only. |
 | Human QA 2 Dec 29 | Action Phase stage artwork in app.js, styles.css and assets/action-phase | Started idle server on 4173. Chrome decoded all eight WebPs, 27 focused tests passed. Refresh client. No restart. |
 | Shared client · Dec 29 | Restarted 4173 at 11:26 AM with C33 linked trade history checks after confirming idle saves. | Health passed. Served HTML, app.js and Action CSS matched the checkout. Refresh older tabs after saving. |
 | Trainer art Dec 29 | [Class art audit](design/ART_DIRECTION.md) | Compared Winstrate mountain Poké Balls with Veteran laurels at lineup size. Sash pose and crest revision await approval. No restart. |

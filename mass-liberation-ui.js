@@ -29,7 +29,7 @@
     const cards='<div class="live-referee-choice-grid">'+rows.map(row=>{
       const picked=picks.includes(row.pokemonId);
       return liveRefereeChoiceButtonMarkup({label:copyName(row,rows),variant:picked?'primary':'',
-        disabled:!picked&&(scrap?pair&&picks.length===2:count>=(payment?offer.count:2)),
+        disabled:!picked&&!payment&&(scrap?pair&&picks.length===2:count>=2),
         attrs:'data-mass-pick="'+escapeHtml(row.pokemonId)+'" aria-pressed="'+picked+'"'});
     }).join('')+'</div>';
     const buttons = [];
@@ -39,17 +39,21 @@
         '<strong>'+escapeHtml(row.trainerName+' · '+copyName(row,offer.candidates))+'</strong>').join('')+'</div>';
       if(offer.dirtyTricks)buttons.push(liveRefereeChoiceButtonMarkup({label:pair?'Remove second target':'Dirty Tricks · Add a target for 2 Infamy',attrs:'data-mass-pair'}));
     }
-    const fee=[...new Set(selected.map(row=>row.trainerId))].reduce((sum,id)=>sum+(offer.fees?.[id]||0),0);
+    const owners=[...new Set(selected.map(row=>row.trainerId))];
+    const fee=payment?0:scrap?owners.reduce((sum,id)=>sum+(offer.fees?.[id]||0),0)
+      :localPaydayCharges(offer.playerId,owners).reduce((sum,row)=>sum+row.amount,0);
     const affordable=!fee||state.players.find(p=>p.id===offer.playerId).balance>=fee;
-    const confirm=(affordable?(pair?'Confirm':'Declare Scrap Metal'):'Insufficient cash')+(pair?' · 2 Infamy':'')+(fee?' · $'+fee.toLocaleString()+' Payday':'');
+    const confirm=(affordable?(pair?'Confirm':scrap?'Declare Scrap Metal':'Declare Mass Liberation'):'Insufficient cash')+(pair?' · 2 Infamy':'')+(fee?' · $'+fee.toLocaleString()+' Payday':'');
+    if(payment && offer.count===2 && !picks.length)
+      buttons.push(liveRefereeChoiceButtonMarkup({label:'Select both',attrs:'data-mass-both'}));
     if (!payment) buttons.push(liveRefereeChoiceButtonMarkup({label:'Back',attrs:'data-mass-close'}));
-    buttons.push(liveRefereeChoiceButtonMarkup({label:payment?(picks.length?'Pay $'+(3000*picks.length).toLocaleString():'Pass payment'):scrap?confirm:'Declare Mass Liberation',
+    buttons.push(liveRefereeChoiceButtonMarkup({label:payment?(picks.length?'Pay $'+(offer.price*picks.length).toLocaleString():'Pass payment'):confirm,
       attrs:'data-mass-confirm',disabled:!payment&&(!picks.length||pair&&picks.length!==2||!affordable),variant:'primary'}));
     return liveRefereeGameScreenMarkup({situation:title(offer),detail:scrap?(pair?'Choose two Steel types':'Choose one Steel type')+' brought to battle. If at least one is released, gain $3,000 and one Iron Ball Curse.':payment?'Choose which Pokémon to keep for $3,000 each. Unpaid Pokémon proceed to protection.':'Choose up to two active Pokémon per rival.',
       body:liveRefereePickerScrollMarkup(tabs+cards,'Threatened Pokémon')+summary,choices:liveRefereeNavActionsMarkup(buttons)});
   }
   document.addEventListener('click',async event => {
-    const el = event.target.closest?.('[data-mass-open],[data-mass-close],[data-mass-pick],[data-mass-confirm],[data-mass-pair],[data-mass-trainer]');
+    const el = event.target.closest?.('[data-mass-open],[data-mass-close],[data-mass-pick],[data-mass-confirm],[data-mass-pair],[data-mass-trainer],[data-mass-both]');
     if (!el || el.disabled) return;
     if (el.hasAttribute('data-mass-open') || el.hasAttribute('data-mass-close')) {
       opened = el.hasAttribute('data-mass-open'); key = ''; liveRefereeSetScreen('play'); renderLiveRefereePanel(); return;
@@ -67,9 +71,15 @@
       }
       renderLiveRefereePanel(); return;
     }
+    if (el.hasAttribute('data-mass-both')) {
+      const payment=model().payment;
+      if(payment?.count===2)picks=[...payment.pokemonIds];
+      renderLiveRefereePanel(); return;
+    }
     if (el.dataset.massPick) {
       const id = el.dataset.massPick;
-      picks = picks.includes(id) ? picks.filter(value => value !== id) : !pair&&launcher()?.ability==='scrap-metal' ? [id] : [...picks,id];
+      const single=model().payment?.count===1 || (!pair&&launcher()?.ability==='scrap-metal');
+      picks = picks.includes(id) ? picks.filter(value => value !== id) : single ? [id] : [...picks,id];
       if(!picks.length)pair=false;
       renderLiveRefereePanel(); return;
     }

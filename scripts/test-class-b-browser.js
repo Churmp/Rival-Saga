@@ -1451,22 +1451,24 @@ test('Shared Technique private grid, move access, reload and Team Lock',async()=
   assert.deepEqual(errors,[]);
 });
 
-test('Mass Liberation Trainer tabs retain the two-per-rival limit and private payment choices',async()=>{
+for(const budget of [10000,3000,6000])test('Mass Liberation Trainer tabs, Payday and private payments with $'+budget,async()=>{
   errors.length=0;
-  const id='mass-tabs',room=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const id='mass-tabs-'+budget,room=await require('./class-d-payout-fixture').seed(server,id,id+'-');
   const {read,write,owner,other,host}=room;
   const game={...read(),...require('./mystic-shrine-fixture').action(id)},s=game.state;
   game.members=read().members;
   s.players.forEach((p,i)=>p.siteUserId=[owner,other,host][i].body.user.id);
   s.players[1].trainerClass=s.classStateByPlayerId.aroma.className='Plasma Grunt';
   require('./double-major-test-fixture')(s,'aroma','Rival').infamy={current:3,max:5};
+  s.players[0].balance=budget;
+  s.lingeringStatuses.push({id:'payday',type:'payday',status:'active',series:s.series,gym:s.gym,targetPlayerId:'third'});
   write(game);
   async function open(auth){
     const [name,value]=auth.cookie.split('=');
     await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
     await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
     await delay(250);
-    await waitUntil("typeof state!=='undefined'&&state.testMarker==='mass-tabs'&&currentPrivateGameplayView()?.massLiberation");
+    await waitUntil("typeof state!=='undefined'&&state.testMarker==='"+id+"'&&currentPrivateGameplayView()?.massLiberation");
     await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel()");
   }
   const click=async selector=>{
@@ -1483,6 +1485,7 @@ test('Mass Liberation Trainer tabs retain the two-per-rival limit and private pa
   await click('[data-mass-trainer=third]');
   assert.equal(await evaluate("!!document.querySelector('[data-mass-pick=n-1]')"),false);
   await click('[data-mass-pick=t-1]');
+  assert.match(await evaluate("document.querySelector('[data-mass-confirm]').innerText"),/\$1,000 Payday/i);
   await click('[data-mass-trainer=ninja]');
   assert.equal(await evaluate("document.querySelectorAll('[data-mass-pick][aria-pressed=true]').length"),2);
   await click('[data-mass-confirm]');
@@ -1493,7 +1496,17 @@ test('Mass Liberation Trainer tabs retain the two-per-rival limit and private pa
   assert.ok(pending.ok,pending.error);
   write(pending.game);
   await open(owner);
-  await click('[data-mass-pick=n-1]');
+  const both=budget===6000;
+  if(budget>=6000){
+    await click('[data-mass-both]');
+    assert.match(await evaluate("document.querySelector('[data-mass-confirm]').innerText"),/\$6,000/);
+    if(!both)await click('[data-mass-pick=n-2]');
+  }else{
+    assert.equal(await evaluate("!!document.querySelector('[data-mass-both]')"),false);
+    await click('[data-mass-pick=n-2]');
+    await click('[data-mass-pick=n-1]');
+  }
+  assert.match(await evaluate("document.querySelector('[data-mass-confirm]').innerText"),both?/\$6,000/:/\$3,000/);
   assert.equal(await evaluate("!!document.querySelector('[data-mass-pick=t-1]')"),false);
   await click('[data-mass-confirm]');
   await waitUntil("state.interactionEvents.some(e=>e.payload?.massPaymentOwner==='third')");
@@ -1503,9 +1516,12 @@ test('Mass Liberation Trainer tabs retain the two-per-rival limit and private pa
   await click('[data-mass-confirm]');
   await waitUntil("state.pokemonRecords.some(p=>p.id==='t-1'&&p.status==='Released')");
   const done=read().state;
-  assert.deepEqual(done.pokemonRecords.filter(p=>p.status==='Released').map(p=>p.id),['n-2','t-1']);
-  assert.equal(done.players[0].balance,7000);
-  assert.equal(done.doubleMajor.byPlayerId.aroma.infamy.current,5);
+  assert.deepEqual(done.pokemonRecords.filter(p=>p.status==='Released').map(p=>p.id),both?['t-1']:['n-2','t-1']);
+  const paid=both?6000:3000;
+  assert.equal(done.players[0].balance,budget-paid);
+  assert.equal(done.players[2].balance,11000);
+  assert.equal(done.players[1].balance,9000+paid);
+  assert.equal(done.doubleMajor.byPlayerId.aroma.infamy.current,both?4:5);
   assert.deepEqual(errors,[]);
 });
 
