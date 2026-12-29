@@ -69,6 +69,25 @@ test("B4.1 server lifecycle expires Devolve at its matching phase once and resto
   assert.equal(lifecycle.settle(state, "retry").statuses.length, 0);
 });
 
+test("Action entry restores all due copies before responses, without a save or inventory clock", t => {
+  const result = resolve(fixture(t));
+  assert.ok(result.ok, result.error);
+  const original = JSON.parse(JSON.stringify(result.game.state)), lifecycle = require("../referee-lifecycle");
+  for (const p of original.players) p.inventory = [];
+  const next = { ...original, log: [...original.log], gym: 2 };
+  lifecycle.actionEntry(next, "entry");
+  for (const id of ["abra", "copy"]) {
+    assert.equal(nature(original, id), "");
+    assert.equal(nature(next, id), "Adamant");
+  }
+  assert.equal(original.lingeringStatuses.find(s => s.type === statusType).status, "active");
+  assert.equal(next.lingeringStatuses.find(s => s.type === statusType).expiredAtPhase, "action");
+  const saved = structuredClone(next);
+  lifecycle.actionEntry(saved, "retry");
+  assert.deepEqual(saved, next);
+  assert.equal(saved.log.filter(row => row.type === "token-lifecycle").length, 1);
+});
+
 function response(game, tokenId, targetPokemonId = "") {
   game.state.players[1].inventory.push({ id: "response", name: tokenId[0].toUpperCase() + tokenId.slice(1), type: "TOKEN", tokenDefinitionId: tokenId });
   const declared = require("../referee-response-command.js").apply(game, { requestId: "respond", activityId: "root", promptId: "event:root", playerId: "b", inventoryRecordId: "response", expectedVersion: game.version });

@@ -29656,9 +29656,20 @@ function liveRefereeRootPromptSentence(activity, prompt) {
   const tokenName = liveRefereePromptTokenName(activity);
   const targetName = liveRefereeTargetName(activity, "");
   if (activity.payload?.teleportReturn && tokenName) {
-    const anchor = state.delayedEffects?.find(row => row.id === activity.payload.teleportDelayedEffectId)?.declarationPhaseAnchor;
-    const origin = anchor?.gym ? ` from Gym ${anchor.gym}` : "";
-    return `${actorName}’s ${tokenName}${targetName ? ` on ${targetName}` : ""} returns${origin} after Teleport.`;
+    let delay = state.delayedEffects?.find(row => row.id === activity.payload.teleportDelayedEffectId);
+    const seen = new Set();
+    while (delay && !seen.has(delay.id)) {
+      seen.add(delay.id);
+      const previousId = delay.parentEffect?.payload?.teleportDelayedEffectId;
+      const previous = previousId && state.delayedEffects.find(row => row.id === previousId && row.returnInteractionEventId === delay.parentEffect.id);
+      if (!previous) break;
+      delay = previous;
+    }
+    const anchor = delay?.declarationPhaseAnchor;
+    const series = anchor?.series && anchor.series !== state.series ? `${anchor.series} ` : "";
+    const origin = anchor?.gym ? ` from ${series}Gym ${anchor.gym}` : "";
+    const cause = seen.size > 1 ? `${seen.size} Teleports` : "Teleport";
+    return `${actorName}’s ${tokenName}${targetName ? ` on ${targetName}` : ""} returns${origin} after ${cause}.`;
   }
   if (tokenName) return `${actorName} used ${tokenName}${targetName ? ` on ${targetName}` : ""}.`;
   if (prompt?.resultName) return `${actorName} rolled ${prompt.resultName}${prompt.sourceLabel ? ` from ${prompt.sourceLabel}` : ""}.`;

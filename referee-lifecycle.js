@@ -54,13 +54,34 @@
     }
     return log;
   }
-  // Final opening passes enter Action without a browser save. Only inventory
-  // clocks need this boundary, before the first returned response window.
+  function expireStatus(status, phase, patch, log, now) {
+    const before = clone(status);
+    Object.assign(status, { status: "expired", expiredAt: now, expiredAtPhase: phase, expirationReason: "Server Referee boundary cleanup" });
+    patch.statuses.push({ id: status.id, before, after: clone(status) });
+    log(status.id, "Token effect expired", `${status.name || "Token effect"} ended for ${status.targetPokemonName || "its target"}.`, [], status.sourceEffectId || "");
+  }
+  // The final opening pass enters Action without a save. Resolve physical
+  // inventory and species changes before a returned declaration can be answered.
   function actionEntry(state, now) {
-    if (!(state.players || []).some(p => p.inventory?.some(i => i.tokenRuntimeState || inventory.hasGymExpiry(i)))) return;
-    state.players = state.players.map(p => ({ ...p }));
-    settleInventory(state, { series: state.series, gym: Number(state.gym), phase: "action",
-      flowState: "action", seriesOrder: state.seriesOrder || [state.series] }, { items: [], statuses: [], log: [] }, now);
+    const context = { series: state.series, gym: Number(state.gym), phase: "action",
+      flowState: "action", seriesOrder: state.seriesOrder || [state.series] };
+    const statuses = state.lingeringStatuses || [];
+    const due = new Set(statuses.filter(s => s.type === "curse-devolve" && s.status === "active"
+      && s.id && !effects.statusIsActive(s, context) && statuses.filter(other => other.id === s.id).length === 1));
+    if (!due.size && !(state.players || []).some(p => p.inventory?.some(i => i.tokenRuntimeState || inventory.hasGymExpiry(i)))) return;
+    const patch = { items: [], statuses: [], log: [] };
+    state.players = (state.players || []).map(p => ({ ...p }));
+    const log = settleInventory(state, context, patch, now);
+    if (!due.size) return;
+    // Unwinding a lower layer may also update a newer layer's restoration snapshot.
+    state.lingeringStatuses = statuses.map(s => {
+      if (s.type !== "curse-devolve") return s;
+      const copy = clone(s);
+      if (due.has(s)) expireStatus(copy, context.phase, patch, log, now);
+      return copy;
+    });
+    state.pokemonRecords = (state.pokemonRecords || []).map(p => p.temporarySpeciesOverlay ? { ...p } : p);
+    effects.restoreExpiredDevolveOverlays(state);
   }
   // Called only after the server has accepted the host's phase/state transition.
   // It never accepts a caller-provided target time or expires an unresolved chain.
@@ -138,10 +159,7 @@
         && state.phaseState?.[`${state.series}:G${state.gym}`]?.flowState === "endGym";
       if (!managedStatus(status) || status.status !== "active" || !["forced-retirement","token-freeze","old-reliable","substitute-doll","advance-payment", "curse-inverse-candy", "curse-devolve", "curse-haze", "curse-silencing", "curse-imprison", "curse-toxic-orb", "curse-iron-ball", "curse-flame-orb", "payday", "embargo", "cold-wave-suppression", "restrict", "unban-protection", "ban-phase-protection", "safeguard", "global-move-restriction", "rage-candy-enhancement"].includes(status.type)
         || (!gymEnded && effects.statusIsActive(status, context))) continue;
-      const before = clone(status);
-      Object.assign(status, { status: "expired", expiredAt: now, expiredAtPhase: phase, expirationReason: "Server Referee boundary cleanup" });
-      patch.statuses.push({ id: status.id, before, after: clone(status) });
-      log(status.id, "Token effect expired", `${status.name || "Token effect"} ended for ${status.targetPokemonName || "its target"}.`, [], status.sourceEffectId || "");
+      expireStatus(status, phase, patch, log, now);
       for (const [key, rule] of Object.entries(state.globalPokemonRules || {})) {
         if (rule.sourceStatusId !== status.id || !["Restricted", "Unbanned"].includes(rule.status)) continue;
         const previous = clone(rule);
