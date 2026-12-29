@@ -345,6 +345,7 @@ async function secondGym(room,paid){
   if(read().openingFlowLedger.stage!=='pre-gym')
     await post('opening-flow',seats[0],{command:'advance',auto:true,gymKey,requestId:'after-protection'});
   await room.prepareWeightedGym(gymKey,paid);
+  if(room.onFourthOpening)await room.onFourthOpening(room);
   const s=read().state;
   assert.deepEqual(s.players.map(p=>p.trainerClass),temporary);
   const originals=s.identityCrisis.originals;
@@ -360,7 +361,7 @@ async function secondGym(room,paid){
   assert.equal(payment.classInstanceId,s.classStateByPlayerId.red.instanceId);
   await contest(room);
   await actions(room,4);
-  await battle(room,4);
+  const result=await battle(room,4);
   const end=read().state;
   assert.equal(end.gym,5);
   assert.ok(!end.identityCrisis);
@@ -380,14 +381,16 @@ async function secondGym(room,paid){
   assert.ok(record(end,'silver-party-0').effectBuffs.some(b=>b.sourceType==='blackbelt-training'));
   assert.equal(new Set(end.pokemonRecords.map(p=>p.id)).size,end.pokemonRecords.length);
   t.diagnostic('Five original Class identities and counters restored. Roster transfers persisted into Gym 5.');
+  return result;
 }
 
 async function play(room){
   room.seat=id=>room.seats.find(p=>p.id===id);
   await firstOpening(room);
+  if(room.onThirdOpening)await room.onThirdOpening(room);
   await actions(room,3);
   const paid=await battle(room,3);
-  await secondGym(room,paid);
+  return secondGym(room,paid);
 }
 module.exports={marker:'five-trainer-hostile',startGym:3,openingModifier:'double-major',cast:true,prepare,play,sanctuary};
 module.exports.helpers={prepareHistory,token,theft,record,player,settle};

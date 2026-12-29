@@ -11,7 +11,7 @@ const start = ledger.startTurn;
 const select = ledger.select;
 const momentumDraws = new Map([['five-trainer-momentum',6.5/9],['five-trainer-master-ball',5.5/9],['five-trainer-restriction',2.5/9],['five-trainer-smog',1.5/9],['five-trainer-thresholds',6.5/9]]);
 const isGymScenario = game => game.state?.marker==='five-trainer-gym'||momentumDraws.has(game.state?.marker);
-const hostile = ['five-trainer-hostile','five-trainer-expiry'];
+const hostile = ['five-trainer-hostile','five-trainer-expiry','five-trainer-relay'];
 const chaos = 'five-trainer-chaos';
 const cascade=['five-trainer-cascade','five-trainer-class-handoff','five-trainer-copied-rewards','five-trainer-encounters','five-trainer-economy','five-trainer-negotiation'];
 for(const marker of cascade)momentumDraws.set(marker,6.5/9);

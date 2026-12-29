@@ -340,6 +340,14 @@ Run `npm.cmd run playtest:latest -- campaign "\[C30\]"` from the project root. R
 - Finish the Gym, including Victory Road, and confirm Identity Crisis replaces Sage with Mystic. Check the last opening pass before a browser save. The lost Steal target must end without replacement, then Cold Wave must open on Red. Resolve it against temporary Mystic.
 - Check the copied Stick-Up opens immediately despite Actor having expired. Reject early Center visits. Verify the selected Air Balloon transfers once, Red pays only at declaration, all three returns have distinct history and Red sees the Item after reconnect. Finish the first Center visit.
 
+## Repeated Teleports through evolution — C31
+
+Run `npm.cmd run playtest:latest -- campaign "\[C31\]"` and record the fetched SHA. The [campaign](../scripts/campaign-relay.js) uses two seeded Gyms, controlled draws, signed-in browser actions and server commands. Enter results for the twenty scheduled matches across Gyms 3 and 4. No combat simulation is required.
+
+- Delay Steal with Derek Magician, evolve the targeted Abra into Kadabra, then apply Devolve. Finish Gym 3 under Double Major and Cold Wave. Confirm that Safeguard has ended and the final pre-Gym pass removes Devolve before Steal returns.
+- With Quick Guard available, use temporary Mystic to pay $1,750 for a second Teleport. Keep Insurance available. Evolve the same Kadabra into Alakazam. Contest five other Steals with Substitute, Insurance, Guardian Angel and Presence, then complete Gym 4 and restore the original Classes.
+- At Gym 5 the Referee should identify Alakazam, both Teleports and the original Gym. Check that Mystic is gone, renewed Insurance can protect the target, the attacker spent one Steal and reconnecting shows the same Pokémon with no pending chain.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.

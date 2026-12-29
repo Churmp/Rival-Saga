@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| Shared client · Dec 29 | Local work through C29 reconciled with C30 on main. Use the shared 4173 client for development. | Health, HTML and all 173 local script and stylesheet references matched the checkout. Refresh older tabs. |
+| Shared client · Dec 29 | C31 Devolve expiry and Teleport prompt are live on 4173. Started at 10:10 AM local after confirming the port was idle. | Health passed. Served HTML, app.js and referee-lifecycle.js matched the checkout. Refresh older tabs after saving. |
 | Trainer art Dec 29 | [Class art audit](design/ART_DIRECTION.md) and trainer lineup | Verified revised Veteran and Warden row. Winstrate Family, Youngster and optional Mechanic revision await approval. No restart. |
 | VR and five-Trainer campaign runs | Before every automated playtest use `npm.cmd run playtest:latest -- vr` or `npm.cmd run playtest:latest -- campaign` with the desired test pattern. | Log the fetched main SHA. See AGENTS.md for pending scenarios and GitHub fallback. |
 | Pre-Gym Control Dec 28 | Opening priority, ordinary timing, server declarations, Live Referee | Ordered Control, passes and response blocking passed HTTP tests. Chrome on Frick copies verified both Tokens and Roster Juggle. Restarted 4175. Refresh client. |
@@ -21,7 +21,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 | Shopping sync Dec 28 | Pandaemonium client normalization, app.js, index and P3 browser regression | Chrome on a Frick copy saved and reloaded Shopping. All three V4-PANDA cases passed. Refresh only, no restart. |
 | Direct Bans Dec 28 | Ban List, Pandaemonium, Lobbyist, Events and Victory Road | 5 Chrome cases, 23 legacy and 655 regression cases passed including corrected fixture reruns. New server on 4175. Windows denied restarting 4174. Older servers require restart. |
 | Momentum rosters Dec 28 | app.js Momentum choices, Road CSS and index cache keys | 23 tests and Chrome checks on copies passed. See VICTORY_ROAD_UI_STATUS.md. Refresh only, no restart. |
-| Campaign QA · Dec 29, 2026 | C30 passed on freshly fetched 132b96be without overlays. See [campaign status](IMPLEMENTATION_STATUS.md). | C1–C29 retained. Use the isolated launcher for future campaigns. |
+| Campaign QA · Dec 29, 2026 | C31 passed on freshly fetched 84306e73 with test overlays listed in [campaign status](IMPLEMENTATION_STATUS.md). | C1–C30 retained. The isolated launcher now includes the C31 scenario on main. |
 | Shiny reveal Dec 28 | Victory Road showClaims, confirmation, UI assets and index cache keys | Verified collection, reveal, reload, undo, mobile and ordinary rolls on copies. See VICTORY_ROAD_UI_STATUS.md for preview limits. Refresh only, no restart. |
 | Road handoff Dec 28 | Victory Road stage and private progress, host queue, app.js Momentum panel, index and Road CSS | 31 tests and current/legacy response browser replays passed on copies. Both servers restarted at the Perk handoff. Refresh saved tabs. |
 | Victory Road UI · Dec 28, 2026 | Subsequent wheel edits observed in `app.js`, `index.html` and `victory-road-ui.js` | See [UI verification](VICTORY_ROAD_UI_STATUS.md). C21 predates these edits. Check the relevant player flow if shared spin or handoff behavior changes. |
@@ -37,7 +37,7 @@ All chats follow the [shared client and Git rules](AGENTS.md#shared-live-client-
 
 ## Local server and recovery
 
-On Dec 29, 2026 the shared development server started on [port 4173](http://127.0.0.1:4173/) at 9:46 AM local. No listener was present on 4173, 4174 or 4175 before startup. Use one shared development server. Keep automated tests on disposable servers with isolated data.
+Use one shared development server on [port 4173](http://127.0.0.1:4173/). See the shared client row above for the latest startup check. Keep automated tests on disposable servers with isolated data.
 
 - The usual play server is [port 4173](http://127.0.0.1:4173/). Check the listener before restarting. Leave other ports and temporary test servers alone.
 - Backend changes need a fresh process. Wait for saves to finish. After restart check [health](http://127.0.0.1:4173/api/health), the served page and the changed behavior where relevant. Refresh existing tabs after a successful save. A healthy server alone does not verify gameplay.
