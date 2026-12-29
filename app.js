@@ -30777,7 +30777,7 @@ function seasonalTerms(trade){
   return {owner,ranger,target,price,amount:Number(price?.moneyAmount||price?.money?.amount||0)};
 }
 function reviewLiveTrade(trade, from, to) {
-  const unavailable = new Set();
+  const unavailable = new Map();
   if (trade.helpingHand || trade.secondChance) return { unavailable };
   if (trade.series !== state.series || Number(trade.gym) !== Number(state.gym)) {
     return { unavailable, closed: true, reason: 'This offer expired last Gym. Decline it to start a new trade.' };
@@ -30793,18 +30793,22 @@ function reviewLiveTrade(trade, from, to) {
   const held = provisionalDeclarationRuntime.pendingTradeTargets(state);
   for (const [side,owner] of [[trade,from],[trade.requested || {},to]]) {
     const amount = Number(side.moneyAmount || side.money?.amount || 0);
-    if (amount > 0 && amount > Number(owner.balance || 0)) unavailable.add(side);
+    if (amount > 0 && amount > Number(owner.balance || 0)) unavailable.set(side,'Insufficient funds');
     for (const row of side.pokemon || []) {
-      if (!row.pokemonRecordId || held.pokemon.has(row.pokemonRecordId) || !resolveTransactionPokemonEntry(row,owner.id)) unavailable.add(row);
+      if (!row.pokemonRecordId || !resolveTransactionPokemonEntry(row,owner.id)) unavailable.set(row,'Off roster');
+      else if (held.pokemon.has(row.pokemonRecordId)) unavailable.set(row,'Reserved');
     }
     for (const [key,type,id] of [['items','ITEM','itemId'],['tokens','TOKEN','tokenRecordId'],['tms','TM','moveId']]) {
       for (const row of side[key] || []) {
         const item = row[id] && resolveTransactionInventoryEntry(row,owner,type);
-        if (!item || item.consumed || item.reserved || held.inventory.has(item.id)) unavailable.add(row);
+        if (!item || item.consumed) unavailable.set(row,'No longer held');
+        else if (item.reserved || held.inventory.has(item.id)) unavailable.set(row,'Reserved');
       }
     }
   }
-  return { unavailable, reason: unavailable.size ? 'Some terms are unavailable. Decline or make a counter offer.' : '' };
+  const waiting = unavailable.size && [...unavailable.values()].every(reason=>reason==='Reserved');
+  return { unavailable, reason: waiting ? 'Wait for the pending effect to resolve, or counter with other resources.'
+    : unavailable.size ? 'The offer has changed. Decline or make a counter offer.' : '' };
 }
 
 function liveRefereePendingTradeScreenMarkup(transaction) {
@@ -30828,9 +30832,9 @@ function liveRefereePendingTradeScreenMarkup(transaction) {
   });
 }
 
-function currentLiveRefereePendingTrade(prompt = getCurrentLivePrompt()) {
+function currentLiveRefereePendingTrade(prompt = getCurrentLivePrompt(), includeOutgoing = false) {
   const linkedEventId = prompt?.currentPendingEventId || "";
-  return (state.transactions || [])
+  const pending = (state.transactions || [])
     .filter((transaction) => transaction.status === "pendingAcceptance")
     .filter(t=>!t.secondChance||(t.series===state.series&&Number(t.gym)===Number(state.gym)))
     .filter(t=>!t.helpingHand||(t.series===state.series&&Number(t.gym)===Number(state.gym)&&provisionalDeclarationRuntime.phaseFor(state)==='action'))
@@ -30838,7 +30842,19 @@ function currentLiveRefereePendingTrade(prompt = getCurrentLivePrompt()) {
       ? transaction.linkedEventId === linkedEventId
       : !transaction.linkedEventId)
     .sort((a, b) => Number(a.eventOrder || 0) - Number(b.eventOrder || 0)
-      || new Date(a.createdAt || 0) - new Date(b.createdAt || 0))[0] || null;
+      || new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+  if (!pending.length) return null;
+  // Follow the first decision in automatic demo mode, but never put a different
+  // Trainer's waiting screen in front of a signed-in or manually selected seat.
+  const control = window.RivalSagaHostControls.currentControl();
+  const qa = liveRefereeQaPlayers();
+  const actingId = (control?.acting && control.playerId) || qa.find(p=>p.id===liveRefereeQaSeat)?.id;
+  if (!actingId && qa.some(p=>p.id===pending[0].toPlayerId)) return pending[0];
+  const profile = activeSiteProfileId();
+  const viewer = actingId || (profile && state.players.find(p=>playerOwnerProfileId(p)===profile)?.id)
+    || (!currentBackendGameId() && state.activePlayerId);
+  return pending.find(t=>t.toPlayerId===viewer)
+    || (includeOutgoing && pending.find(t=>t.fromPlayerId===viewer)) || null;
 }
 
 let liveTradeCounter = null;
@@ -30851,7 +30867,7 @@ function liveTradeSideMarkup(player, side) {
     '<div class="live-trade-resource-picker">'+['pokemon','item','tm','token'].map(kind=>liveTradeResourceChoices(player,kind,held)).join('')+'</div></section>';
 }
 function liveTradeTermsMarkup(trade, unavailable) {
-  const badge = row => unavailable?.has(row) ? ' <small class="live-trade-unavailable">Unavailable</small>' : '';
+  const badge = row => unavailable?.has(row) ? ' <small class="live-trade-unavailable">'+escapeHtml(unavailable.get(row))+'</small>' : '';
   if(trade.secondChance)return '<h3>Second Chance · Route '+Number(trade.secondChance.routeNumber)+'</h3><p>Draw a different result and choose one to keep. If you draw Infestation, you lose the entire encounter.</p>';
   if(trade.helpingHand)return '<h3>Helping Hand</h3><p>Accept one extra Action for this Action Phase. It cannot be traded or saved for later.</p>';
   const side = (value, label) => {
@@ -30885,7 +30901,7 @@ function seasonalCounterMarkup(counter){
 function liveRefereeDealScreenMarkup(prompt, selectedPlayerId = liveRefereeControlledPlayerId()) {
   if (prompt.currentPendingEventId && !prompt.transactionsAllowed) return liveRefereeGameScreenMarkup({className:'live-referee-deal-screen',situation:'Trades are closed right now.',choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Back',screen:'play'})])});
   const counter = liveTradeCounter?.gameId === currentBackendGameId() ? (state.transactions||[]).find(t=>t.id===liveTradeCounter.id&&t.status==='pendingAcceptance'&&t.toPlayerId===selectedPlayerId) : null;
-  const pending = currentLiveRefereePendingTrade(prompt);
+  const pending = currentLiveRefereePendingTrade(prompt, true);
   if(counter?.seasonal)return seasonalCounterMarkup(counter);
   if (pending && !counter) return liveRefereePendingTradeScreenMarkup(pending);
   const from = state.players.find(p=>p.id===selectedPlayerId), to = state.players.find(p=>p.id===(counter?.fromPlayerId || state.players.find(p=>p.id!==selectedPlayerId)?.id));
