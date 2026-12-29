@@ -52,7 +52,8 @@ test("Forecast Partner creates an exact separate Castform, survives serialized r
   assert.notEqual(award.id, "existing"); assert.equal(award.currentSpecies, "Castform");
   assert.equal(award.ownerId, "a"); assert.equal(award.rosterType, "Active");
   assert.equal(award.firstCaughtGym, 3); assert.equal(award.source, "Forecast Partner");
-  assert.ok(award.acquisitionTier); assert.equal(award.routeEncounterMetadata, undefined);
+  assert.ok(award.acquisitionTier); assert.equal(award.routeEncounterMetadata, null);
+  assert.equal(award.gameCornerMetadata.displayName,award.name);
   assert.equal(award.log[0].action, "Forecast Partner");
   assert.deepEqual(p.pokemonIds, ["existing", award.id]);
   const saved = JSON.parse(JSON.stringify(f)), before = structuredClone(saved);

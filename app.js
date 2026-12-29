@@ -66964,7 +66964,13 @@ function renderShardFusionWicked(playerId) {
 
 function renderRuinWorkshop(player) {
   const recipe=currentPrivateGameplayView()?.ruinWorkshop?.find(row=>row.playerId===player.id);
-  if(!recipe||!currentProfileCanControlPlayer(player))return '';
+  if(!currentProfileCanControlPlayer(player))return '';
+  const pending=provisionalDeclarationRuntime.blockingActivity(state);
+  if(pending?.actorPlayerId===player.id&&pending.payload?.classAbility==='ruin-workshop'){
+    return '<p role="status" data-workshop-wait><strong>Workshop</strong> · Shards spent. Waiting for responses in Live Referee.</p>';
+  }
+  if(!recipe)return '';
+  if(pending)return '<p role="status" data-workshop-wait><strong>Workshop</strong> · Finish the current decision in Live Referee to exchange Shards.</p>';
   if(!pokemonBuildDataReady()){
     ensurePokemonBuildDataLoaded();
     return '<p>Loading Workshop moves…</p>';

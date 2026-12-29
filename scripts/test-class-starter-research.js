@@ -28,7 +28,10 @@ test("All nine regions yield three base-form starters with effective Level 101",
       assert.equal(species.exists, true); assert.equal(Boolean(species.prevo), false);
       assert.ok(species.types.includes(Object.keys(rewards.starterPools)[i]));
       assert.equal(sets.create({ teambuilderRuleContextForPokemon: () => validation.ruleContext({ activeEffectBuffs: p.effectBuffs }) }).teambuilderEffectiveLevelForPokemon(p), 101);
-      assert.equal(p.effectBuffs[0].duration, "permanent"); assert.equal(p.routeEncounterMetadata, undefined);
+      assert.equal(p.effectBuffs[0].duration, "permanent"); assert.equal(p.routeEncounterMetadata, null);
+      assert.equal(p.gameCornerMetadata.displayName, p.name);
+      assert.equal(p.gameCornerMetadata.battleTier, 'lc');
+      assert.equal(p.currentEvolutionStage, 0);
     });
     const before = JSON.parse(JSON.stringify(state));
     rewards.starterResearch(state, "a", { ...options, random: () => { throw Error("Must not redraw"); } });

@@ -52,7 +52,9 @@ function starterResearch(state, playerId, { classInstanceId, sourceEventId, now,
       label: "+1 Level", status: "active", sourceType: "class-acquisition", sourceEffectId: sourceEventId,
       sourceClassInstanceId: classInstanceId, sourceName: "Starter Research", clearable: true,
       duration: "permanent", series: state.series, gym: Number(state.gym), createdAt: now });
-    return record;
+    // A late Class change can be followed immediately by an undoable Gym end.
+    // Store the same roster fields that a browser would add on its first save.
+    return require("./pokemon-acquisition-record").complete(record);
   });
   const receipt = { sourceEventId, classInstanceId, selection: [...selection], pokemonIds: pokemon.map(p => p.id), grantedAt: now };
   state.pokemonRecords = [...(state.pokemonRecords || []), ...pokemon];
@@ -87,7 +89,7 @@ function forecastPartner(state, playerId, { classInstanceId, sourceEventId, now 
       playerId, seriesId: state.series, routeNumber: Number(state.gym), result, acquisitionId, now
     }).pokemon;
   if ((state.pokemonRecords || []).some(p => p.id === pokemon.id)) throw Error("Forecast Partner has an unreceipted existing award.");
-  delete pokemon.routeEncounterMetadata;
+  require("./pokemon-acquisition-record").complete(pokemon);
   pokemon.source = "Forecast Partner";
   pokemon.acquisitionMetadata = { acquisitionId, sourceType: "class-acquisition", sourceEventId,
     classInstanceId, ability: "forecast-partner" };

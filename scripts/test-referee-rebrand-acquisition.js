@@ -208,7 +208,9 @@ for(const name of ['Parasol Lady','Rich Kid','Ace Trainer','Guitarist','Gambler'
   assert.equal(result.game.state.moneyLedger.length,1);assert.equal(result.game.state.moneyLedger[0].amount,2000);
   assert.equal(result.outcome.status,'completed');
   const award=result.game.state.pokemonRecords.find(p=>p.acquisitionMetadata?.ability==='forecast-partner');
-  assert.equal(award.name,'Castform');assert.equal(award.trainerId,'b');assert.equal(award.routeEncounterMetadata,undefined);
+  assert.equal(award.name,'Castform');assert.equal(award.trainerId,'b');assert.equal(award.routeEncounterMetadata,null);
+  assert.equal(award.gameCornerMetadata.displayName,'Castform');
+  assert.equal(award.temporarySpeciesOverlay,null);
   assert.ok(p.pokemonIds.includes(award.id));
   assert.equal(result.game.state.classAcquisitions[0].requiredEffects.find(e=>e.kind==='forecast-partner').status,'completed');
  }
