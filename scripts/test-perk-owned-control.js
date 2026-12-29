@@ -42,6 +42,16 @@ function resolve(g,id){
   assert.equal(event.status,'resolved',JSON.stringify(event.resolution));
   return g;
 }
+test('Pre-Gym Perk uses the same priority and wraps to the first seat',()=>{
+ const g=fixture(),s=g.state,gymKey='Kanto:G1';
+ s.phase=s.currentPhase='start';s.phaseState[gymKey]={currentPhase:'start',flowState:'preGym'};
+ s.classWindow={gymKey,status:'complete'};
+ s.openingFlow={gymKey,stage:'pre-gym',currentPlayerId:'a'};
+ g.openingFlowLedger={gymKey,stage:'pre-gym',order:['b','a'],cursor:1};
+ const next=ok(commands.execute(g,'alex',body(g,doll),'now'));
+ assert.equal(next.state.openingFlow.currentPlayerId,'b');
+ assert.equal(next.openingFlowLedger.consecutivePasses,0);
+});
 for(const id of [rage,doll]){
   test(id+' verifies recipient, timing, owner and spend through ordered undo',()=>{
     let g=fixture();

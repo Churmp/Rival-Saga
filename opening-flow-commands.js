@@ -39,6 +39,20 @@ function pendingReason(game, stage, smogCommand=false) {
   }
   return '';
 }
+// Reserve the next seat on confirmation. Blocking activities keep both passes
+// and further declarations closed until the response chain finishes.
+function recordControl(game, playerId) {
+  const view = game.state.openingFlow;
+  if (view?.stage !== 'pre-gym') return;
+  const flow = game.openingFlowLedger;
+  if (flow?.stage !== 'pre-gym' || flow.gymKey !== key(game.state) || view.gymKey !== flow.gymKey ||
+      view.currentPlayerId !== playerId || flow.order[flow.cursor] !== playerId) {
+    throw Error('Wait for your pre-Gym Control turn.');
+  }
+  const cursor = (flow.cursor + 1) % flow.order.length;
+  game.openingFlowLedger = { ...flow, cursor, consecutivePasses: 0 };
+  game.state.openingFlow = { ...view, currentPlayerId: flow.order[cursor], consecutivePasses: 0 };
+}
 function order(state) {
   const players = state.players.map(p => p.id);
   if (state.gym === 1) return players;
@@ -284,8 +298,10 @@ function execute(game, userId, body, { now, random } = {}) {
       }else if (flow.stage === 'pre-gym') {
         if (body.command !== 'pass' || body.playerId !== flow.order[flow.cursor]) return fail('Wait for the current Trainer’s pre-Gym decision.');
         if (!authority.gameplayTrainerIds(game,userId).includes(body.playerId)) return { ok:false,status:403,reason:'You do not control this Trainer.' };
-        flow.cursor++;
-        if (flow.cursor === flow.order.length) flow.stage = 'complete';
+        // Before ordered declarations existed, the cursor also counted passes.
+        flow.consecutivePasses = (flow.consecutivePasses ?? flow.cursor) + 1;
+        flow.cursor = (flow.cursor + 1) % flow.order.length;
+        if (flow.consecutivePasses === flow.order.length) flow.stage = 'complete';
       } else {
         if (body.command !== 'advance') return fail('This stage does not accept Trainer passes.');
         if(flow.stage==='gym-start'&&require('./class-bully').pending(next.state))return fail('Choose a Bully opponent before advancing.');
@@ -397,6 +413,7 @@ function execute(game, userId, body, { now, random } = {}) {
       ...(Number.isInteger(flow.modifierLoad)?{modifierLoad:flow.modifierLoad}:{}),
       summary:flow.summary||[],
       currentPlayerId:flow.stage==='pre-gym'?flow.order[flow.cursor]:null,
+      ...(flow.stage==='pre-gym'?{consecutivePasses:flow.consecutivePasses??flow.cursor}:{}),
       openForecast:forecast.view(flow),
       ...(flow.stage==='gym-start'?{metaMakerPlayerId:speciesPerks.pendingOwner(next.state,flow.metaMaker),
         metaMakerCorrectable:flow.metaMaker.decisions.at(-1)?.playerId||''}:{}),
@@ -435,6 +452,8 @@ function execute(game, userId, body, { now, random } = {}) {
         const starterConflict = require('./series-starter').snapshotConflict(game, next.state);
         if (starterConflict) throw Error(starterConflict);
         next.state=require('./class-window-commands').gymEntry(game,next.state,now);
+        require('./referee-lifecycle').actionEntry(next.state,now);
+        require('./referee-teleport').actionEntry(next,now);
       }
     }
     if((ownerChoice&&!ballotCommand&&body.command!=='draft-pick')||body.command==='pass')require('./class-copy-customization').closeWindow(next,body.playerId,'opening:'+body.requestId);
@@ -538,4 +557,4 @@ function progress(game,userId,body,options) {
   return result;
 }
 
-module.exports = { openingLoad,progress,execute,normalGymStartGrants,snapshotConflict,pendingReason,order,stages };
+module.exports = { recordControl,openingLoad,progress,execute,normalGymStartGrants,snapshotConflict,pendingReason,order,stages };

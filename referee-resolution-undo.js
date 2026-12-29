@@ -348,6 +348,14 @@ function reverse(game, decision, { wholeUse = false, now = new Date().toISOStrin
     else delete game.state[change.key];
   }
   if(decision.coldStorageAwards?.length)require('./class-cold-storage').reverseSource(game,decision);
+  // Closing one return may have opened another or drained invalid targets.
+  // Restore their pending state without leaving a second live prompt or log.
+  for (const record of decision.expected?.delayedEffects || []) {
+    if (!record.returnInteractionEventId || !game.state.delayedEffects?.some(r => r.id === record.id && r.status === "pending")) continue;
+    game.activity = (game.activity || []).filter(row => row.id !== record.returnInteractionEventId);
+    const entry = game.state.log?.find(row => row.type === "teleport-return" && !row.undone && row.delayedEffectId === record.id);
+    if (entry) Object.assign(entry, { undone: true, undoneBy: userId, undoneAt: now });
+  }
   for(const [id,saved] of Object.entries(routeCounters||{})){
     const routes=game.state.v2?.routeEncounterBySeriesId?.[id];if(!routes)continue;
     routes.revision=Math.max(Number(routes.revision||0),Number(saved.revision||0))+1;

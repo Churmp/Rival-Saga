@@ -336,10 +336,10 @@
     "gymStartPreparationControl", "actionOpenControl", "teamBuilding", "shop", "postBattleControl", "sabotageCurseWindow"
   ]);
   const ordinaryControlContexts = Object.freeze([
-    "actionOpenControl", "teamBuilding", "shop"
+    "gymStartPreparationControl", "actionOpenControl", "teamBuilding", "shop"
   ]);
   const curseControlContexts = Object.freeze([...ordinaryControlContexts, "sabotageCurseWindow"]);
-  const legacyControlTimingWindows = Object.freeze(["actionOpen", "teamBuilding", "shopOpen"]);
+  const legacyControlTimingWindows = Object.freeze(["gymStartPreparationControl", "actionOpen", "teamBuilding", "shopOpen"]);
   const curseTimingWindows = Object.freeze([...legacyControlTimingWindows, "sabotage"]);
   const phaseBoundaryProcedureValues = Object.freeze(["endOfActionPhaseProcedure", "endOfBattlePhaseProcedure"]);
   const timingStatusValues = Object.freeze(["settled", "needsRuling"]);
@@ -782,7 +782,7 @@ control({ id: "restrict-token", name: "Restrict", aliases: ["Restrict Token"], r
       family: "Control", timingCategory: "control", isResponse: false, requiresPendingEvent: false,
       activationPattern: "proactive", activationType: "Declaration", createsPendingEvent: true, canOpenPendingEvent: true,
       usesControlTiming: true, controlWindowRequired: true, legalControlContexts: ordinaryControlContexts,
-      legalPhases: ["action", "teamBuilding", "shop"], timingWindows: ["actionOpen", "teamBuilding", "shopOpen"],
+      legalPhases: ["gymStartPreparationControl", "action", "teamBuilding", "shop"], timingWindows: legacyControlTimingWindows,
       opensResponseWindow: true, canBeRespondedTo: true, targetType: "player", targetScope: "singlePlayer",
       rulesText: "Until Gym End, target Trainer cannot use any Tokens or participate in voluntary player transactions. System payments and forced transfers remain allowed.",
       automaticMutations: ["Create a current-Gym Embargo status"],

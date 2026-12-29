@@ -38,6 +38,7 @@ function execute(game,userId,c,now){
  const oldIds=new Set(before.effectOperations.map(o=>o.id));for(const op of s.effectOperations||[])if(!oldIds.has(op.id))delete op.undoData;
  (s.log||=[]).unshift({id,playerId:p.id,player:p.name,action:'token',category:'tokens',type:'ditto-token-copy',item:p.name+"'s Ditto became "+definition.name,series:s.series,gym:s.gym,phase:options.phase,timestamp:now,undoable:true,undoData:{actionType:'undoInventoryConversion',playerId:p.id}});
  (next.undoFoundation||={decisions:[],requests:[],receipts:[]}).decisions.push({id,type:'undoInventoryConversion',playerId:p.id,series:s.series,gym:s.gym,phaseState:structuredClone(s.phaseState),status:'available',before,after:checkpoint(s)});
+ require('./opening-flow-commands').recordControl(next,c.playerId);
  (next.inventoryReceipts||=[]).push({id:c.requestId,userId,fingerprint});next.version++;next.updatedAt=now;return {ok:true,game:next};
 }
 function reason(game,d){return equal(checkpoint(game.state),d.after)?'':'Undo later inventory or Token-copy changes first.';}

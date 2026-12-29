@@ -11,13 +11,17 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Shared client · Dec 29 | Reconciling the local campaign, Referee, UI and trainer art changes with C30 on main. | Publishing from this checkout. Preserve both campaign registrations and the newer Teleport history. |
+| Trainer art Dec 29 | [Class art audit](design/ART_DIRECTION.md) and trainer lineup | Checked the corrected skis and Stationmasters in the lineup. Veteran and Warden await review. No server restart. |
+| VR and five-Trainer campaign runs | Before every automated playtest use `npm.cmd run playtest:latest -- vr` or `npm.cmd run playtest:latest -- campaign` with the desired test pattern. | Log the fetched main SHA. See AGENTS.md for pending scenarios and GitHub fallback. |
+| Pre-Gym Control Dec 28 | Opening priority, ordinary timing, server declarations, Live Referee | Ordered Control, passes and response blocking passed HTTP tests. Chrome on Frick copies verified both Tokens and Roster Juggle. Restarted 4175. Refresh client. |
 | Class preparation Dec 28 | Class window, rebrand, opening flow and read compatibility | 356 focused cases and two Chrome scenarios passed including updated HTTP regression. Frick copy advanced to Action. Restarted 4175, refresh client. |
 | Gym End Dec 28 | referee-boundary-undo, app.js phase advance, Family Business HTTP test | 48 tests and Frick copy clicks through Gym 2 passed. Restarted 4175. Refresh client. |
 | Shop retirement Dec 28 | app.js, checkout, class registry, repairs, save guard and QA | Removed level gates, progression and passive. Frick copy sync and settlement passed. Updated server running on 4175. Refresh client. |
 | Shopping sync Dec 28 | Pandaemonium client normalization, app.js, index and P3 browser regression | Chrome on a Frick copy saved and reloaded Shopping. All three V4-PANDA cases passed. Refresh only, no restart. |
 | Direct Bans Dec 28 | Ban List, Pandaemonium, Lobbyist, Events and Victory Road | 5 Chrome cases, 23 legacy and 655 regression cases passed including corrected fixture reruns. New server on 4175. Windows denied restarting 4174. Older servers require restart. |
 | Momentum rosters Dec 28 | app.js Momentum choices, Road CSS and index cache keys | 23 tests and Chrome checks on copies passed. See VICTORY_ROAD_UI_STATUS.md. Refresh only, no restart. |
-| Campaign QA · Dec 28, 2026 | C27 passed. Stick-Up, Quick Change, paid redirects and Dragon’s Presence saves. See docs/PLAYTEST_READINESS.md. | Isolated servers only. Client refresh for C27. C1–C26 retained. |
+| Campaign QA · Dec 28, 2026 | C29 passed. Class redirect saves, Action entry cooldowns, Teleport queue and correction, Referee wording. | Five-Trainer run plus 7 browser and 119 focused tests passed. C1–C28 retained. Restart older servers and refresh clients before manual QA. |
 | Shiny reveal Dec 28 | Victory Road showClaims, confirmation, UI assets and index cache keys | Verified collection, reveal, reload, undo, mobile and ordinary rolls on copies. See VICTORY_ROAD_UI_STATUS.md for preview limits. Refresh only, no restart. |
 | Road handoff Dec 28 | Victory Road stage and private progress, host queue, app.js Momentum panel, index and Road CSS | 31 tests and current/legacy response browser replays passed on copies. Both servers restarted at the Perk handoff. Refresh saved tabs. |
 | Victory Road UI · Dec 28, 2026 | Subsequent wheel edits observed in `app.js`, `index.html` and `victory-road-ui.js` | See [UI verification](VICTORY_ROAD_UI_STATUS.md). C21 predates these edits. Check the relevant player flow if shared spin or handoff behavior changes. |

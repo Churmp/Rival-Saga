@@ -1043,6 +1043,7 @@ function apply(game, input, now = new Date().toISOString(),backupSaveChoices={})
   const releaseAwards = tribute || birthright || mass || activity.payload.tokenId === 'revenge'
     ? require('./class-cold-storage').attachReleased(next, game.state, resolutionEntry.id, resolution.resultData?.releasedPokemonIds, now)
     : {};
+  require("./referee-teleport").resumeQueue(next, activity, now);
   (next.undoFoundation ||= { decisions: [], requests: [], receipts: [] }).decisions.push(
     {...require("./referee-resolution-undo.js").capture(game, next, resolutionEntry), ...releaseAwards,...(fightingDraws.length?{fightingDraws}:{})});
   const resolvedDecision=next.undoFoundation.decisions.at(-1);

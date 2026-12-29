@@ -4,6 +4,7 @@
   "private": true,
   "description": "Rival Saga live client prototype with a lightweight local backend.",
   "scripts": {
+    "playtest:latest": "node scripts/run-latest-playtest.js",
     "playtest": "node scripts/run-private-playtest.js",
     "dev:alpha": "node scripts/run-alpha-fixture.js",
     "test:alpha-fixture": "node --test scripts/test-alpha-fixture.js",
@@ -71,7 +72,7 @@
     "test:victory-road": "node --test scripts/test-victory-road.js scripts/test-victory-road-server.js",
     "test:room-authority": "node --test scripts/test-room-authority.js",
     "test:room-authority-browser": "node --test --test-name-pattern=Room scripts/test-action-locations-browser.js",
-    "test:victory-road-browser": "node --test --test-name-pattern=Victory scripts/test-action-locations-browser.js",
+    "test:victory-road-browser": "node scripts/run-latest-playtest.js vr-browser",
     "test:action-authorization": "node --test scripts/test-action-authorization.js",
     "test:action-draft-services": "node --test scripts/test-action-draft-services.js",
     "test:runtime-boundary": "node --test scripts/test-current-runtime-boundary.js",

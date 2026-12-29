@@ -366,8 +366,10 @@ function apply(game, input, now = new Date().toISOString(), { declarationPreview
         state.log[0].item=state.log[0].summary=resolution.reason;
       }
     }
+    const resolutionEntry = state.log[0];
+    if (!declarationPreview) require("./referee-teleport").resumeQueue(next, activity, now);
     (next.undoFoundation ||= { decisions: [], requests: [], receipts: [] }).decisions.push(
-      require("./referee-resolution-undo.js").capture(game, next, state.log[0]));
+      require("./referee-resolution-undo.js").capture(game, next, resolutionEntry));
     next.version = Number(game.version || 0) + 1;
     next.updatedAt = now;
     return { ok: true, duplicate: false, game: next, resolution };

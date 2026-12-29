@@ -568,6 +568,11 @@ function readGame(gameId = "default", { beforeSettlement } = {}) {
       require('./class-window-commands').initializeActionOrder(record.state);
     require('./class-window-commands').completeIdleWindow(record);
     const opening=record.state?.openingFlow;
+    // Pre-rotation saves counted each pass by advancing the seat index.
+    if (opening?.stage==='pre-gym' && opening.consecutivePasses==null &&
+        record.openingFlowLedger?.gymKey===opening.gymKey && record.openingFlowLedger.stage==='pre-gym') {
+      opening.consecutivePasses=record.openingFlowLedger.consecutivePasses ?? record.openingFlowLedger.cursor;
+    }
     if(opening?.stage==='complete' && opening.modifierLoad==null && record.openingFlowLedger?.gymKey===opening.gymKey &&
       record.openingFlowLedger?.generation?.instances && opening.gymKey===record.state.series+':G'+record.state.gym)
       opening.modifierLoad=require('./opening-flow-commands').openingLoad(record.openingFlowLedger,record.state);
@@ -3619,6 +3624,8 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
         Object.assign(game,advanced.game);game.version=declarationVersion;Object.assign(activity,game.state.interactionEvents.find(e=>e.id===activity.id));
       }
       trainerControl.recordDecision(game, requestAuthenticatedUser(req)?.id, body.declaringPlayerId, "confirmed an effect", nowIso());
+      if (activity.payload.timingContext?.type === 'gymStartPreparationControl')
+        require('./opening-flow-commands').recordControl(game, activity.payload.declaringPlayerId);
       const payload = writeAuthoritativeTimingMutation(game, body, "provisional-declaration-confirmed", activity);
       payload.consumption = confirmed.consumption;
       return sendJson(res, 200, payload);

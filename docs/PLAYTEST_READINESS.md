@@ -315,6 +315,23 @@ Run `node --test --test-name-pattern='\[C27\]' scripts/test-token-browser.js`. T
 - Fund the remaining Actions through trades. Silver uses Master Class for Dragon’s Presence with $3,000. Pay Gold $1,000, then have Green redirect to Blue through Rookie Interference. Reject Green’s attempt to pay on Silver’s behalf. Reconnect as Silver, accept the extra $2,000 and choose the buff on Blue’s Pidgey.
 - Compare the reloaded declaration and suppression with server records. Advance through Team Preview, Battle Results, Victory Road and Roster Roulette into Gym 4. Verify the protected Pokémon, identities and roster sizes.
 
+## Competing defenses and limited cash — C28
+
+Run `node --test --test-name-pattern='\[C28\]' scripts/test-token-browser.js`. The [five-Trainer campaign](../scripts/campaign-spotlight.js) starts after two seeded Gyms. It uses controlled draws, signed-in browser seats and ordinary server commands. Record the ten match results without simulating combat.
+
+- Stack two Paydays on Blue and one each on Gold, Red and Green. After Department Store purchases, Green pays $5,000 to target Blue’s Air Balloon. Reject the wrong seat and an unpaid retarget. Red spends one Spotlight and the last $1,000 to take Gold’s Air Balloon and gain Grunt Muscle. Keep Blue’s purchase intact.
+- Put Substitute on Red’s Abra. Green attempts Steal. Blue spends $5,500 on Mystic’s Immunity, including Payday. Green spends the last $2,000 answering with Counterspell. Check that exactly one Steal returns on cooldown, the theft stays negated and Substitute remains active.
+- Gold targets Blue’s Abra. Check the $1,500 shortfall for Emergency Escape and use Quick Guard for the $1,000 Payday fee. Fund Green’s second Steal against Red and verify Substitute is consumed only then.
+- Complete the remaining Actions, team locks, Battle Results, Victory Road and Gym 4 Roster Roulette. Compare protected identities, roster counts and ownership after reconnect. UX14–15 covers response visibility and keyboard controls. The Actor pair-steal browser case covers two visitors, replay and correction.
+
+## Competing reactions and delayed returns — C29
+
+Run `node --test --test-name-pattern='\[C29\]' scripts/test-token-browser.js` with the [five-Trainer campaign](../scripts/campaign-returns.js). Start after two seeded Gyms with controlled draws. Switch signed-in seats and use normal commands, recording the ten match results without simulating combat.
+
+- Negate two Steals with Mystic and Quick Guard. Restore each exact Token with Counterspell. Redirect Cold Wave with Double Major’s Rookie Interference, reconnect as Silver and check the previous response is unchanged. Hide the exhausted redirect and reject a second attempt without changing the game.
+- Use Derek Magician and Mystic to delay another Cold Wave and a Steal. Finish Gym 3 and verify protected identities and roster sizes through Roster Roulette. The final Gym 4 opening pass should finish both cooldowns and open only Cold Wave before another save.
+- Check the returning Trainer, effect, target, original Gym and Class suppression in the Referee. Answer each return with Immunity and complete the first Center visit. [Teleport regressions](../scripts/test-referee-teleport.js) cover blocked destination commits, retries, correction and reopening the queue without a second charge.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.

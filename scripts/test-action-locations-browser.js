@@ -2202,6 +2202,23 @@ test('UX14–15 · response list, keyboard handoff and visible Pass on small scr
     assert.equal(await evaluate('getCurrentLivePrompt().pendingEvent.responses.length'),0);
     assert.equal(await inspect(`const input=document.createElement('input');document.body.append(input);
       input.focus();renderLiveRefereePanel();const kept=document.activeElement===input;input.remove();return kept`),true);
+    // C28: compare a Perk with both Mystic prices without hiding the cheaper option.
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:750,deviceScaleFactor:1,mobile:false});
+    await delay(100);
+    await inspect(`const view=currentPrivateGameplayView(),base=view.emergencyEscapeOptions[0];
+      state.players.find(p=>p.id==='gold').balance=4000;
+      view.protectionPerks=[{...base,paymentSource:'quick-guard',fee:1000}];
+      view.emergencyEscapeOptions=[{...base,tokenName:'Immunity',price:4500,total:5500,affordable:false,paymentSource:'emergency-escape-immunity'},
+        {...base,tokenName:'Teleport',price:1750,total:2750,paymentSource:'emergency-escape-teleport'}];
+      renderLiveRefereePanel();`);
+    const prices=await inspect(`return Array.from(document.querySelectorAll('[data-emergency-escape]'),el=>el.textContent)`);
+    assert.match(prices[0],/Need \$1,500 more/);
+    assert.match(prices[1],/\$1,250 left/);
+    for(const selector of ['[data-quick-guard]','[data-emergency-escape=emergency-escape-immunity]',
+      '[data-emergency-escape=emergency-escape-teleport]',pass]){
+      assert.ok(await inspect(`return (${visible})('${selector}')`),selector);
+    }
+    fs.writeFileSync(path.join(os.tmpdir(),'c28-comparison.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
   } finally {await cdp.send('Emulation.clearDeviceMetricsOverride')}
 });
 

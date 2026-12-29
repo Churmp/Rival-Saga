@@ -3019,6 +3019,8 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
  };
  if(campaign?.play){
   await campaign.play({t,read,seats,post,open,pauseBrowser,resumeBrowser,switchBrowserSeat,declareBrowserToken,click,evaluate,waitUntil,timing,
+    captureReturn:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c29-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
+    captureSpotlight:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c28-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     capturePressure:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c27-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     captureNegotiation:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c26-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     captureEconomy:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c25-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
@@ -3591,6 +3593,10 @@ test('[C10] Interrupted defenses, copied theft, temporary Classes and exact rost
 test('[C9] Hostile Events, multiple Modifiers, contested theft and forced roster changes',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-chaos')}));
 
+test('[C29] Exhausted reactions, overlapping Counterspell cooldowns and simultaneous Teleport returns',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-returns')}));
+test('[C28] Spotlight takeover, Mystic emergency funds and competing responses through Gym 4',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-spotlight')}));
 test('[C27] Exact funds, Rookie redirection and interrupted Quick Change through Gym 4',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-pressure')}));
 test('[C26] Seasonal price negotiations interrupted by hostile paid Appraisal through Gym 4',

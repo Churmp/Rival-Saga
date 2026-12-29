@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Ordered pre-Gym Control, December 28
+
+Only the current Trainer can declare ordinary Control effects in Gym Start Preparation. Confirming a declaration resets consecutive passes. Pending response chains block further declarations and passes. HTTP tests cover Payday and Safeguard, out-of-turn rejection, response resolution, wrapping and entry into Action. Separate cases cover Roster Juggle and Substitute Doll. Chrome checks on copies of Frick covered host-controlled Payday and Safeguard confirmation with test inventory and the actual Roster Juggle picker.
+
 ### Class preparation, December 28
 
 Pre-Gym preparation skips unchanged Classes without available free rerolls. Confirming a wheel advances after required on-obtain choices. Older all-Keep windows complete on load. Required rolls, available Gym 1 and 5 rerolls and separate pre-Gym turns remain. A Frick copy reloaded without Class prompts in Chrome and in-memory passes reached Action with five age-2 Classes. Host confirmation, linked Ace Trainer choices, HTTP undo and aging passed.
@@ -172,6 +176,10 @@ Player, Actions, Team, Battle, Shops, Victory Road, then League. A gold Events t
 **Campaign C26, December 28.** [Paid abilities and interrupted negotiations](docs/PLAYTEST_READINESS.md#paid-abilities-and-interrupted-negotiations--c26) passed into Gym 4. Seasonal counters negotiate only the price and retain the original Class source. Appraisal shows the net Payday cost and survives browser saves without changing the server event. The five-Trainer rehearsal, five related browser cases and 87 focused tests passed on isolated servers. C1–C25 evidence retained.
 
 **Campaign C27, December 28.** [Paid copies and redirects](docs/PLAYTEST_READINESS.md#paid-copies-and-redirects--c27) passed into Gym 4. Dragon’s Presence now keeps the exact server activity and suppression through reload and Team Preview. Stick-Up and Quick Change show full costs, and the Referee identifies the payer and redirect targets. The five-Trainer run, five related browser tests and 134 focused tests passed on isolated servers. C1–C26 retained.
+
+**Campaign C28, December 28.** [Competing defenses and limited cash](docs/PLAYTEST_READINESS.md#competing-defenses-and-limited-cash--c28) passed into Gym 4 Actions. Actor takeovers scroll within the response area, keeping Pass accessible. Stick-Up and Mystic show Payday and remaining funds. Counterspell restored one Steal on cooldown, Quick Guard worked with insufficient cash for Mystic Immunity, and only a later unblocked Steal consumed Substitute. The isolated five-Trainer rehearsal, mobile paired takeover with undo, UX14–15 and 47 focused tests passed. The final Mystic grid adjustment was verified separately in UX14–15. C1–C27 retained.
+
+**Campaign C29, December 28.** [Competing reactions and delayed returns](docs/PLAYTEST_READINESS.md#competing-reactions-and-delayed-returns--c29) passed through the first Gym 4 visit. Saved Class redirects survive seat changes. The final opening pass completed two Counterspell cooldowns and opened Cold Wave, followed by Steal. Both defenders used Immunity through the Live Referee. It now shows the original Gym, target and selected Cold Wave system. The isolated five-Trainer campaign, seven other browser cases and 119 focused tests passed, including blocked early visits, replay and queue undo. C1–C28 retained.
 
 **Campaign C15, December 28.** All three [recovery rehearsals](docs/PLAYTEST_READINESS.md#resource-exhaustion-and-recovery--c15) and 141 focused tests passed. In debt, Blue restored Charmander after Final Cut and two Steals, locked six and reached Gym 4 after ten league matches. Empty theft pools advanced. Fully covered Center, Ranger, Department Store and Shop services remain legal in debt. LC and LC Elite restoration uses the highest reachable tier. Loading evolution data preserves empty evolution IDs on other Trainers’ records. Preserve C1–C14 evidence.
 

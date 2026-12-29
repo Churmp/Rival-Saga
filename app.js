@@ -20528,6 +20528,10 @@ async function confirmProvisionalDeclaration(form) {
   const original = currentProvisionalDeclaration();
   const gameId = currentBackendGameId(), epoch = backendSync.saveIdentityEpoch;
   const draftSelections = provisionalDraftFromLiveRefereeState(original);
+  const definition = globalThis.rivalSagaTokenEffectContract.definitionFor(original?.payload?.effectContractId);
+  if (definition?.selfOnly && definition.targetScope === 'singlePlayer') {
+    draftSelections.targetPlayerId = original.payload.declaringPlayerId;
+  }
   // Confirm already carries the final selections. Drain an existing draft write,
   // but do not save the same draft and download the full game again first.
   if (provisionalDeclarationDraftTimer) clearTimeout(provisionalDeclarationDraftTimer);
@@ -22673,7 +22677,8 @@ function normalizeInteractionActivity(activity, targetState = state) {
   if (isServerChoiceActivity(activity) || provisionalDeclarationRuntime.isProvisionalActivity(activity) ||
       (activity?.sourceType==='pandaemonium-ballot' && activity.payload?.serverRefereeOwned) ||
       (activity?.sourceType==='class-activation'&&['maroon','ability-hex','fusion-wicked','rock-slide','scientist-lab','shared-reward','seasonal','appraise-collection','dragons-presence','fully-paralyzed'].includes(activity.payload?.classAbility)) ||
-      activity?.responses?.some(response=>response.source==='perk'||response.paymentSource==='fusion-negate') ||
+      activity?.responses?.some(response=>response.source==='perk'||response.paymentSource==='fusion-negate'||
+        (response.source==='class'&&['rookie-interference','hot-potato'].includes(response.classAbility))) ||
       (activity?.sourceType==='perk-activation' && activity.payload?.serverRefereeOwned && (['dark-sage','roid-rage','substitute-doll','imposter','promotion','birthright','forced-retirement','champion-s-tribute','shadow-realm'].includes(activity.payload.perkId)||Object.hasOwn(SagaDevelopmentPerks.names,activity.payload.perkId))) ||
       (activity?.payload?.mysticForesightInstanceId && activity.status !== 'open')) return activity;
   if (provisionalDeclarationRuntime.isActionLocationActivity(activity)) {
@@ -29650,6 +29655,11 @@ function liveRefereeRootPromptSentence(activity, prompt) {
   }
   const tokenName = liveRefereePromptTokenName(activity);
   const targetName = liveRefereeTargetName(activity, "");
+  if (activity.payload?.teleportReturn && tokenName) {
+    const anchor = state.delayedEffects?.find(row => row.id === activity.payload.teleportDelayedEffectId)?.declarationPhaseAnchor;
+    const origin = anchor?.gym ? ` from Gym ${anchor.gym}` : "";
+    return `${actorName}’s ${tokenName}${targetName ? ` on ${targetName}` : ""} returns${origin} after Teleport.`;
+  }
   if (tokenName) return `${actorName} used ${tokenName}${targetName ? ` on ${targetName}` : ""}.`;
   if (prompt?.resultName) return `${actorName} rolled ${prompt.resultName}${prompt.sourceLabel ? ` from ${prompt.sourceLabel}` : ""}.`;
   const text = livePromptStepText(activity, interactionRootPromptStep(activity));
@@ -29744,6 +29754,10 @@ function liveResponseConsequence(prompt) {
   // Gate rewards share resolver IDs with Tokens that have different consequences.
   if (!nested && prompt.pendingEvent?.sourceType==="victory-road-hostile")
     return prompt.pendingEvent.message || "";
+  if (effect?.tokenId === "cold-wave") {
+    if (effect.choiceKind === "class") return "The target’s current Class abilities stop working until Gym End.";
+    if (effect.choiceKind === "perks") return "The target’s Perks stop working until Gym End.";
+  }
   if (effect?.tokenId==="ability-hex-curse" && effect.forcedAbility) return "The chosen species must use "+effect.forcedAbility+".";
   if (effect?.choiceKind==="spider-web") return "The targets must join their Battle Parties. Their owners may release them at the end of Battle Phase.";
   if (effect?.tokenId==="purge-curse") return "All Pokémon brought to battle are released after Rival Battles. Protection cannot prevent this.";
@@ -31977,12 +31991,22 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
     if(fusion)responseOptions.push({label:'Shard Fusion · Negate (2 Red + 2 Blue)'+(fusion.fee?' · $'+formatMoney(fusion.fee):''),attrs:'data-fusion-negate',disabled:!fusion.affordable,variant:'primary'});
     const escapeOptions = (currentPrivateGameplayView()?.emergencyEscapeOptions || []).filter(row =>
       row.activityId===pending.id && row.promptId===prompt.currentPromptStep?.id && row.playerId===selectedPlayerId);
-    for (const offer of escapeOptions) responseOptions.push({
-      label:`Emergency Escape · ${offer.tokenName} · $${formatMoney(offer.total)}`,
-      attrs:`data-emergency-escape="${escapeHtml(offer.paymentSource)}"`, disabled:!offer.affordable, variant:"primary"
-    });
+    for (const offer of escapeOptions) {
+      const balance=state.players.find(p=>p.id===selectedPlayerId)?.balance;
+      const fee=offer.total-offer.price;
+      const detail=fee>0?'Includes $'+formatMoney(fee)+' Payday':'';
+      const left=Number.isFinite(balance)?balance-offer.total:null;
+      const funds=left===null?'':left<0?'Need $'+formatMoney(-left)+' more':'$'+formatMoney(left)+' left';
+      const breakdown=[detail,funds].filter(Boolean).join(' · ');
+      responseOptions.push({
+        label:`Emergency Escape · ${offer.tokenName} · $${formatMoney(offer.total)}${breakdown?'\n'+breakdown:''}`,
+        attrs:`data-emergency-escape="${escapeHtml(offer.paymentSource)}"`, disabled:!offer.affordable, variant:"primary"
+      });
+    }
     // Derive the prompt and Pass emphasis from the controls the owner can actually use.
-    const canRespond = responseOptions.some(option=>!option.disabled);
+    const spotlight = currentPrivateGameplayView()?.actorCopies?.some(o=>o.mode==='steal'&&o.playerId===selectedPlayerId&&
+      (o.rootId||o.eventId)===pending.id);
+    const canRespond = spotlight || responseOptions.some(option=>!option.disabled);
     const buttons = responseOptions.map(option=>option.markup || liveRefereeChoiceButtonMarkup(option));
     const passButton = liveRefereeChoiceButtonMarkup({
       label: "Pass response",
@@ -31996,7 +32020,7 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
       className: "live-referee-play-screen priority-turn",
       situation,
       detail: liveResponseConsequence(prompt),
-      body: (buttons.length>1 ? `<p class="response-option-count">${buttons.length} response options</p>` : '') +
+      body: (buttons.length>1 ? `<p class="response-option-count">${buttons.length} ${spotlight?'other ':''}response options</p>` : '') +
         (buttons.length ? liveRefereeChoiceGridMarkup(buttons, { compact: responseOptions.length > 4 }) : "") +
         renderLiveRefereePromptChain(prompt,true),
       choices: `<section class="live-referee-nav-actions response-actions" aria-label="Response controls">
@@ -33677,6 +33701,33 @@ function openingProcedureMarkup(opening,prompt) {
         (guardian?(presence?'Waiting for the owner’s Presence choice.':'Waiting for the Guardian Angel choice.'):`Waiting for ${smog.waiting.map(livePlayerName).join(', ')}.`),body:body.join(''),choices:liveRefereeNavActionsMarkup(choices,{compact:true})});
     }
     queueOpeningStep(opening);
+    if (opening.stage==='pre-gym' && player) {
+      if (canPass && globalThis.SagaJuggleUI?.isOpen()) return globalThis.SagaJuggleUI.render();
+      if (canPass && sharedRewardPicker.isOpen()) return sharedRewardPicker.render();
+      const count=state.players.length;
+      const passes=opening.consecutivePasses ?? 0;
+      const legal=canPass && ordinaryControlTimingStatusForState(state,false,player.id).open;
+      const effects=legal && (liveRefereeAvailableTokenGroups(prompt,player.id).groups.some(group =>
+        group.definition?.usesControlTiming && group.definition.legalControlContexts?.includes('gymStartPreparationControl'))
+        || perkDeclarationOptions(player.id).length || inventoryControlOptions(player.id).length || availablePromotion(player.id));
+      return liveRefereeGameScreenMarkup({
+        situation:'Pre-Gym Control',
+        detail:player.name+' has priority. '+passes+' of '+count+' consecutive passes.',
+        body:'<p>'+(canPass
+          ? 'Declare one eligible effect or pass. You can also use available abilities from your player sheet.'
+          :'Waiting for '+escapeHtml(player.name)+' to declare an effect or pass.')+
+          ' A declaration resets the count. Action begins when everyone passes in a row.</p>'+
+          '<details><summary>Gym rules</summary>'+gymSummaryMarkup(opening)+'</details>',
+        choices:liveRefereeNavActionsMarkup([
+          ...(effects?[liveRefereeChoiceButtonMarkup({label:'Declare effect',screen:'declareEffects',variant:'primary'})]:[]),
+          ...(legal ? [globalThis.SagaJuggleUI?.launchButton(),sharedRewardPicker.launch(),
+            renderShardFusionWicked(player.id),...window.SagaPlayerSheet.reminderButtons(prompt,true)] : []),
+          liveRefereeChoiceButtonMarkup({label:passes+1===count?'Pass and begin Action':'Pass',
+            attrs:'data-opening-flow="pass" data-opening-player="'+escapeHtml(player.id)+'"',variant:effects?'ghost':'primary',disabled:!canPass}),
+          ...smogCorrections,liveRefereeChoiceButtonMarkup({label:'History',screen:'history'})
+        ].filter(Boolean),{compact:true})
+      });
+    }
     const latest=opening.stage==='modifiers' && opening.modifiers.at(-1);
     return liveRefereeGameScreenMarkup({ situation: latest ? 'Modifier revealed · '+latest.name :
         opening.stage==='setup'&&opening.events.length?'Gym Events':labels[opening.stage],
@@ -33892,7 +33943,7 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
   if (!opening && !starter && classWindow?.status==='complete' && !prompt.pendingEvent
     && state.gymOpening?.gymKey!==currentPhaseKey() && ['play','host'].includes(liveRefereeCurrentScreen())
     && !(state.classAcquisitions||[]).some(row=>row.status!=='completed')) queueOpeningStep(null);
-  if (opening && opening.stage !== 'complete' && !prompt.pendingEvent
+  if (opening && opening.stage !== 'complete' && !prompt.pendingEvent && !currentProvisionalDeclaration()
     && !(state.classAcquisitions || []).some(row => row.status !== 'completed')
     && ['play','host'].includes(liveRefereeCurrentScreen())) {
     return currentGymEventTask(prompt) ? eventRefereeLink(prompt) : openingProcedureMarkup(opening,prompt);
@@ -34655,6 +34706,11 @@ function keepLiveRefereeActionsVisible() {
   content.tabIndex = 0;
   content.setAttribute('aria-label', screen.classList.contains('priority-turn') ? 'Your response' : 'Effect choices');
   for (const child of [...screen.childNodes]) if (child !== footer) content.append(child);
+  // A takeover is a response choice. Leaving it above the fixed-height screen
+  // can push both its confirmation and the entire Pass row out of reach.
+  if (screen.classList.contains('priority-turn')) {
+    content.prepend(...stage.querySelectorAll(':scope > [data-actor-panel][data-mode="steal"]'));
+  }
   screen.prepend(content);
   footer.classList.add('live-referee-persistent-actions');
   screen.classList.add('live-referee-fixed-actions-screen');
@@ -50752,8 +50808,8 @@ function playerAgendaTask(prompt) {
     }
     if (opening?.currentPlayerId && opening.stage==='pre-gym')
       return owns(opening.currentPlayerId)
-        ? task('Review','Finish your pre-Gym choices','Review the Gym rules, then choose Done to pass to the next Trainer.','live',true)
-        : task('Waiting','Pre-Gym choices',livePlayerName(opening.currentPlayerId)+' is reviewing this Gym.');
+        ? task('Control','Your pre-Gym turn','Declare a Control effect or pass. A declaration resets consecutive passes.','live',true)
+        : task('Waiting','Pre-Gym Control',livePlayerName(opening.currentPlayerId)+' has priority.');
     if (opening?.currentPlayerId && opening.stage!=='complete')
       return decision(owns(opening.currentPlayerId),'Gym opening','Review the current step in Live Referee.');
   }

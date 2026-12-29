@@ -20,6 +20,48 @@
       || isTrainingReward(status)
       || ["advance-payment", "curse-inverse-candy", "curse-devolve", "curse-haze", "curse-silencing", "curse-imprison", "curse-toxic-orb", "curse-iron-ball", "curse-flame-orb", "payday", "embargo", "cold-wave-suppression", "restrict", "ban", "unban-protection", "ban-phase-protection", "substitute-attached", "safeguard", "global-move-restriction", "rage-candy-enhancement"].includes(status?.type);
   }
+  function settleInventory(state, context, patch, now) {
+    const ids = managedInventoryIds(state);
+    const log = (id, title, summary, playerIds = [], linkedEventId = "") => {
+      const entry = { id: `referee-lifecycle:${id}`, action: "token", category: "tokens", type: "token-lifecycle",
+        title, summary, item: summary, playerIds, linkedEventId, series: state.series, gym: Number(state.gym), timestamp: now, undoable: false };
+      if ((state.log || []).some(e => e.id === entry.id && e.undone)) entry.id += `:again:${now}`;
+      if (!(state.log || []).some(e => e.id === entry.id)) { (state.log ||= []).unshift(entry); patch.log.push(clone(entry)); }
+    };
+    for (const change of patch.statuses) if (change.after.payload?.noEscape) log(change.id,change.after.status==='lapsed'?'No Escape lapsed':'No Escape expired',change.after.expirationReason,[change.after.targetPlayerId],change.after.sourceEffectId);
+    for (const change of patch.statuses) if (change.after.type === 'arena-trap') log(change.id,'Arena Trap expired',
+      'Arena Trap’s team lock, Curse protection and temporary compensation ended.',[change.after.targetPlayerId],change.after.sourceEffectId || '');
+    for (const player of state.players || []) {
+      for (const item of [...(player.inventory || [])]) {
+        if (item.id && inventory.pastExpiryGym(item, context)) {
+          player.inventory = player.inventory.filter(entry => entry !== item);
+          patch.items.push({ playerId: player.id, id: item.id, before: clone(item), after: null });
+          log(`gym-expiry:${item.id}`, "Temporary Token expired", `${item.name || "Token"} expired at Gym End.`, [player.id]);
+          continue;
+        }
+        if (!ids.has(item.id) || !item.tokenRuntimeState) continue;
+        const before = clone(item);
+        const holder = { id: player.id, inventory: [clone(item)] };
+        const result = inventory.expireInventory([holder], context, { now });
+        if (!result.removedTemporaryCopies.length && !result.completedCooldowns.length) continue;
+        const after = holder.inventory[0] || null;
+        player.inventory = player.inventory.flatMap(entry => entry.id === item.id ? after ? [after] : [] : [entry]);
+        patch.items.push({ playerId: player.id, id: item.id, before, after: clone(after) });
+        const cooldown = Boolean(after);
+        log(`${item.tokenRuntimeState.sourceResponseId}:${item.id}`, cooldown ? "Counterspell cooldown completed" : "Temporary Token copy expired",
+          cooldown ? `${item.name || "Token"} is available again.` : `${item.name || "Token"}'s unused temporary copy expired.`, [player.id]);
+      }
+    }
+    return log;
+  }
+  // Final opening passes enter Action without a browser save. Only inventory
+  // clocks need this boundary, before the first returned response window.
+  function actionEntry(state, now) {
+    if (!(state.players || []).some(p => p.inventory?.some(i => i.tokenRuntimeState || inventory.hasGymExpiry(i)))) return;
+    state.players = state.players.map(p => ({ ...p }));
+    settleInventory(state, { series: state.series, gym: Number(state.gym), phase: "action",
+      flowState: "action", seriesOrder: state.seriesOrder || [state.series] }, { items: [], statuses: [], log: [] }, now);
+  }
   // Called only after the server has accepted the host's phase/state transition.
   // It never accepts a caller-provided target time or expires an unresolved chain.
   function settle(state, now = new Date().toISOString(), previous = null) {
@@ -79,37 +121,7 @@
       if (team) arenaChange(['battleTeams',key,status.targetPlayerId,'forcedMemberStatusIds'],(team.forcedMemberStatusIds || []).filter(id=>id !== status.id));
       if (state.teambuilder?.teamRepairByPlayerId?.[status.targetPlayerId]) arenaChange(['teambuilder','teamRepairByPlayerId',status.targetPlayerId],null);
     }
-    const ids = managedInventoryIds(state);
-    const log = (id, title, summary, playerIds = [], linkedEventId = "") => {
-      const entry = { id: `referee-lifecycle:${id}`, action: "token", category: "tokens", type: "token-lifecycle",
-        title, summary, item: summary, playerIds, linkedEventId, series: state.series, gym: Number(state.gym), timestamp: now, undoable: false };
-      if ((state.log || []).some(e => e.id === entry.id && e.undone)) entry.id += `:again:${now}`;
-      if (!(state.log || []).some(e => e.id === entry.id)) { (state.log ||= []).unshift(entry); patch.log.push(clone(entry)); }
-    };
-    for (const change of patch.statuses) if (change.after.payload?.noEscape) log(change.id,change.after.status==='lapsed'?'No Escape lapsed':'No Escape expired',change.after.expirationReason,[change.after.targetPlayerId],change.after.sourceEffectId);
-    for (const change of patch.statuses) if (change.after.type === 'arena-trap') log(change.id,'Arena Trap expired',
-      'Arena Trap’s team lock, Curse protection and temporary compensation ended.',[change.after.targetPlayerId],change.after.sourceEffectId || '');
-    for (const player of state.players || []) {
-      for (const item of [...(player.inventory || [])]) {
-        if (item.id && inventory.pastExpiryGym(item, context)) {
-          player.inventory = player.inventory.filter(entry => entry !== item);
-          patch.items.push({ playerId: player.id, id: item.id, before: clone(item), after: null });
-          log(`gym-expiry:${item.id}`, "Temporary Token expired", `${item.name || "Token"} expired at Gym End.`, [player.id]);
-          continue;
-        }
-        if (!ids.has(item.id) || !item.tokenRuntimeState) continue;
-        const before = clone(item);
-        const holder = { id: player.id, inventory: [clone(item)] };
-        const result = inventory.expireInventory([holder], context, { now });
-        if (!result.removedTemporaryCopies.length && !result.completedCooldowns.length) continue;
-        const after = holder.inventory[0] || null;
-        player.inventory = player.inventory.flatMap(entry => entry.id === item.id ? after ? [after] : [] : [entry]);
-        patch.items.push({ playerId: player.id, id: item.id, before, after: clone(after) });
-        const cooldown = Boolean(after);
-        log(`${item.tokenRuntimeState.sourceResponseId}:${item.id}`, cooldown ? "Counterspell cooldown completed" : "Temporary Token copy expired",
-          cooldown ? `${item.name || "Token"} is available again.` : `${item.name || "Token"}'s unused temporary copy expired.`, [player.id]);
-      }
-    }
+    const log = settleInventory(state, context, patch, now);
     for (const status of state.lingeringStatuses || []) {
       if (!status.id || (state.lingeringStatuses || []).filter(other => other.id === status.id).length !== 1) continue;
       if (isTrainingReward(status)) {
@@ -308,5 +320,5 @@
     for(const c of patch.classlessResumption||[])state[c.key]=clone(c.after);
     return true;
   }
-  return { managedInventoryIds, managedStatus, settle, hasChanges, merge };
+  return { managedInventoryIds, managedStatus, actionEntry, settle, hasChanges, merge };
 });

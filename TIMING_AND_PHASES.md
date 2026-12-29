@@ -30,7 +30,7 @@ The legal timing name is `gymStartPreparationControl`, not the broad value `gymS
 Pre-Gym decisions, including Gym Start Preparation Control, use previous-Gym placement order, first through fifth, unless an effect explicitly specifies another order. Gym 1 uses the established initial player order. Steven reaffirmed this default on October 1, 2026; it also appears in Notion 2.2, 2.3 and 2.9.
 
 1. First place receives the first opportunity.
-2. That player may declare an effect with explicit pre-Gym timing or pass.
+2. That player may declare one ordinary Control effect (including Payday or Safeguard), use a specifically permitted pre-Gym effect, or pass. This follows the December 28 owner ruling. No other Trainer can initiate an ordinary effect during that turn.
 3. A declaration resolves its complete pending event and response chain.
 4. Control priority resumes with the next player in placement order.
 5. After the final player, priority cycles to the first player.
@@ -94,11 +94,11 @@ Aliases do not create rules or legal timing.
 
 ## Control Timing
 
-- The **Ordinary Root Window** for freely declared Tokens, Class abilities and Perks opens during Actions, during Team Building before Team Lock, and during Shopping after Victory Road fully resolves. Shopping uses the outgoing Gym’s remaining allowances. Declarations affect current game state and preserve the completed Battle Team and results. [Chapter 2.9](https://app.notion.com/p/3ceee8471dea81ed9dd1e0cfa007034b)
+- The **Ordinary Root Window** for freely declared Tokens, Class abilities and Perks opens for the priority holder during Gym Start Preparation, during Actions, during Team Building before Team Lock, and during Shopping after Victory Road fully resolves. Shopping uses the outgoing Gym’s remaining allowances. Declarations affect current game state and preserve the completed Battle Team and results. [Chapter 2.9](https://app.notion.com/p/3ceee8471dea81ed9dd1e0cfa007034b)
 - An ordinary declaration also requires that no phase-boundary procedure, pending effect, response chain, Action/location operation or other game operation is resolving.
 - Effects with a specific Control window or response trigger follow their written timing.
 - Control Timing cannot be used as a response.
-- Gym Start Preparation and post-Battle decisions require timing granted by the source. Team Rocket follows a winning payout. Arena Trap requires a battle still ahead of Team Lock. Purge requires Sabotage.
+- Post-Battle decisions require timing granted by the source. Team Rocket follows a winning payout. Arena Trap requires a battle still ahead of Team Lock. Purge requires Sabotage.
 - Control Timing closes while another operation resolves.
 - It is explicitly closed during Team Lock, Sabotage, Team Preview, Rival Battle Phase, Battle Payout, and Start- or End-of-phase procedures.
 - Control legality must be determined from the current controller state, not solely from a copied list of broad phase names.

@@ -95,7 +95,7 @@
   const filters = { timing: "all", availability: "all" };
   const labels = { ready:"Ready", decision:"Your choice", choose:"Select targets", waiting:"Waiting",
     passive:"Passive", blocked:"Unavailable", expired:"Expired", spent:"Used", empty:"No charges", reference:"Reference" };
-  const timings = { acquisition:"Class acquisition", trigger:"On trigger", gymStart:"Gym opening", rivalBattles:"Before battle", action:"Action Phase", response:"When threatened", battle:"End of Battle Phase",
+  const timings = { acquisition:"Class acquisition", trigger:"On trigger", gymStart:"Gym opening",preGym:"Pre-Gym Control", rivalBattles:"Before battle", action:"Action Phase", response:"When threatened", battle:"End of Battle Phase",
     teamBuild:"Team Building", teamLock:"Team Lock", teamPreview:"Team Preview", sabotage:"Sabotage", victoryRoad:"Victory Road", shopping:"Shopping", endGym:"Gym End" };
   // Only launcher selectors may be clicked. Inline pickers receive focus.
   // The original confirmations own costs, targeting, response priority and undo.
@@ -133,19 +133,19 @@
       rule:"When you obtain Veteran, you may rebuild your Battle Box. At Gym end, if you brought Best Friend to battle, retire one other Pokémon you brought to inactive Legacy and gain a Legacy Ticket." },
     { key:"class:snowboarder-skier.shared-technique", name:"Shared Technique", timing:["teamBuild","teamLock","teamPreview"], form:"[data-technique-owner]",
       rule:"Choose two eligible Ice types, or one if only one qualifies. Donors sit out and share moves with your other Ice types for this Battle Phase. Edit before lock, including late Open Roster selection." },
-    { key:"class:ranger.seasonal", name:"Seasonal", timing:["action","teamBuild","shopping"], form:"[data-seasonal]",
+    { key:"class:ranger.seasonal", name:"Seasonal", timing:["preGym","action","teamBuild","shopping"], form:"[data-seasonal]",
       rule:"Permanently change one of your Pokémon to a listed counterpart, or offer a change to another Trainer for their approval. Natural Adaptation rewards your first successful change on your own roster each Gym." },
-    { key:"class:snowboarder-skier.stance-swap", name:"Stance Swap", timing:["action","teamBuild","shopping"], form:"[data-stance-swap]",
+    { key:"class:snowboarder-skier.stance-swap", name:"Stance Swap", timing:["preGym","action","teamBuild","shopping"], form:"[data-stance-swap]",
       rule:"Once per Gym, switch stances. Snowboarder can collect Cold Tax. Skier can choose a Downhill Target. Resolve eligible follow-ups in Live Referee." },
     { key:"class:ruin-maniac.workshop", name:"Workshop", timing:"shopping", form:"[data-ruin-workshop]",
       rule:"Exchange three matching Shards for a permanent TM. Red gives a Physical move, Blue a Special move and Green a Status move." },
-    { key:"class:scientist.fusion-lab", name:"Fusion Lab", timing:["action","teamBuild","shopping"], form:"[data-scientist-lab]",
+    { key:"class:scientist.fusion-lab", name:"Fusion Lab", timing:["preGym","action","teamBuild","shopping"], form:"[data-scientist-lab]",
       rule:"Once per Gym, pay $3,000 and no Action to give a host the donor’s move and Ability access. The donor is consumed only if Fusion resolves. Negation still spends the fee and Gym use." },
     { key:"class:aroma-lady.bitter-fragrance", name:"Bitter Fragrance", timing:"battle", open:id=>window.SagaBitterFragranceUI.open(id),
       rule:"Pay $1,000 to Restrict a Pokémon that brought a Berry to battle. If the effect resolves, that Pokémon cannot battle next Gym." },
     { key:"class:hiker.rock-slide", name:"Rock Slide", timing:"battle", focus:"[data-slide-owner] summary",
       rule:"Before payout, spend 3 Trail Counters to use Wicked Blow on a rival’s Battle Party Pokémon. Each use reduces your Stone EV Pool by 150. Twice per Gym." },
-    { key:"class:ruin-maniac.shard-fusion", name:"Shard Fusion · Wicked Blow", timing:["action","teamBuild","shopping"], focus:"[data-fusion-target]",
+    { key:"class:ruin-maniac.shard-fusion", name:"Shard Fusion · Wicked Blow", timing:["preGym","action","teamBuild","shopping"], focus:"[data-fusion-target]",
       rule:"During an open control window, spend 2 Blue and 2 Green Shards to use Wicked Blow on a Pokémon from the latest completed Battle Phase." },
     { key:"class:plasma-grunt.mass-liberation", name:"Mass Liberation", timing:"action", selector:"[data-mass-open]",
       rule:"Once per Series, threaten up to two active Pokémon per rival. Their owners can pay $3,000 per Pokémon to keep them before protection and release." },
@@ -157,7 +157,7 @@
       rule:"Release three eligible Ghost or Bug Pokémon to curse one species with Truant, Slow Start or Stall. The releases stand even if the Curse is stopped." },
     { key:"class:juggler.catch-juggle", name:"Catch Juggle", timing:"action", selector:'[data-juggle-open="catch-juggle"]',
       rule:"Exchange two rivals’ Pokémon acquired during this Action Phase. Choose one from each Trainer." },
-    { key:"class:juggler.roster-juggle", name:"Roster Juggle", timing:["action","teamBuild","shopping"], selector:'[data-juggle-open="roster-juggle"]',
+    { key:"class:juggler.roster-juggle", name:"Roster Juggle", timing:["preGym","action","teamBuild","shopping"], selector:'[data-juggle-open="roster-juggle"]',
       rule:"Pay $2,000 to exchange one eligible active Pokémon from each of two rivals during an open control window." },
     { key:"class:juggler.prop-juggle", name:"Prop Juggle", timing:"sabotage", selector:'[data-juggle-open="prop-juggle"]',
       rule:"Pay $3,000 to exchange held Items between two rivals’ occupied team slots. You choose blind. Items return after battle." }
@@ -496,7 +496,9 @@
     // A Class form can be mounted on three pages. Only open this phase's
     // form for the current seat. No location or purchase command is issued.
     const phase=currentPhase();
-    const rootId={action:"actionPhaseView",battle:"teambuilderView",shop:"shopView"}[phase];
+    const preparation=phase==="start" && state.openingFlow?.stage==="pre-gym"
+      && state.openingFlow.currentPlayerId===playerId && [entry.timing].flat().includes("preGym");
+    const rootId=preparation?"teambuilderView":{action:"actionPhaseView",battle:"teambuilderView",shop:"shopView"}[phase];
     if (!rootId || (["shopping","endGym"].includes(entry.timing) && phase!=="shop")) return;
     if (phase==="action") openGlobalGameDestination("actionPhase");
     else openGlobalGameDestination("playerHub",phase==="shop"?"shop":"teambuilder");

@@ -43,17 +43,19 @@ globalThis.SagaActorUI=(()=>{
   function stickFields(visit){
     const field=type=>{
       const label=type==='TM'?'TM':'Item';
-      const options=visit.options.map((r,i)=>r.type===type?option(String(i),r.ownerName+' · '+r.name):'').join('');
+      const options=visit.options.map((r,i)=>r.type===type?option(String(i),r.ownerName+' · '+r.name+
+        (r.fee?' · $'+r.fee.toLocaleString('en-US')+' Payday':' · No fee')):'').join('');
       return '<label>'+label+' theft<select data-actor-stick>'+option('','Choose '+(type==='TM'?'a TM':'an Item'))+options+'</select></label>';
     };
-    return '<p>'+escapeHtml(visit.location)+(visit.count===2?' · Dirty Tricks · Choose two different visitors.':'')+'</p>'+
-      visit.categories.map(field).join('')+
-      '<p data-stick-review aria-live="polite"></p>';
+    return '<div class="spotlight-targets">'+(visit.count===2?'<span>Dirty Tricks · Choose two different visitors.</span>':'')+
+      visit.categories.map(field).join('')+'</div><p data-stick-review aria-live="polite"></p>';
   }
   function stickChoice(panel,visit){
     if(!visit)return;
     const rows=Array.from(panel.querySelectorAll('[data-actor-stick]'),el=>visit.options[el.value]);
     const review=panel.querySelector('[data-stick-review]');
+    const confirm=panel.querySelector('[data-actor-confirm]');
+    confirm.textContent='Take control · 1 Spotlight';
     review.textContent='';
     if(rows.length!==visit.count||rows.some(r=>!r))return;
     if(new Set(rows.map(r=>r.ownerId)).size!==visit.count){
@@ -66,8 +68,12 @@ globalThis.SagaActorUI=(()=>{
     review.textContent=rows.map(r=>r.ownerName+' · '+r.name).join(' and ')+' · '+money(visit.committed)+' already paid. '+
       (fee?'You pay '+money(fee)+' for Payday.':'No further cash required.');
     if(fee>visit.cash){
-      review.textContent+=' Insufficient funds.';
+      review.textContent+=' Need '+money(fee-visit.cash)+' more.';
       return;
+    }
+    if(fee){
+      review.textContent+=' '+money(visit.cash-fee)+' left.';
+      confirm.textContent+=' + '+money(fee);
     }
     return {visitId:visit.visitId,picks:rows.map(({ownerId,inventoryId})=>({ownerId,inventoryId})),fee,amount:0};
   }
@@ -535,7 +541,7 @@ globalThis.SagaActorUI=(()=>{
     const multi=offer?.abilityId==='plasma-grunt.mass-liberation';
     const choices=offer?.training?.map((p,i)=>option(String(i),p.name+(p.move?' · '+p.move:'')))||offer?.types?.map(t=>option(t,t))||offer?.candidates?.map(p=>option(p.pokemonId,p.name+' · '+(state.players.find(r=>r.id===(p.playerId||p.trainerId))?.name||'')));
     return '<section class="action-visit-feature" data-actor-panel '+(locked?'data-locked-takeover="true" ':offer?.island?'data-island-takeover="true" ':offer?.forecastSlot?'data-forecast-slot="'+escapeHtml(offer.forecastSlot)+'" ':'')+'data-owner="'+escapeHtml(player.id)+'" data-mode="'+(offer?.mode||'cast')+'" data-event="'+escapeHtml(offer?.eventId||'')+'">'+
-      '<p class="eyebrow">'+escapeHtml(player.name)+' · '+(supporting?'Copy '+escapeHtml(livePlayerName(offer.originalPlayerId)):(source.record.spotlight??2)+'/2 Spotlight')+'</p><h3>'+escapeHtml(title)+'</h3>'+
+      '<p class="eyebrow">'+escapeHtml(offer?.stickUp?offer.stickUp.location:player.name)+' · '+(supporting?'Copy '+escapeHtml(livePlayerName(offer.originalPlayerId)):(source.record.spotlight??2)+'/2 Spotlight')+'</p><h3>'+escapeHtml(title)+'</h3>'+
       (current?'<p>Current Role · '+escapeHtml(current.name)+(roles.current.spent?' · Spent':'')+'</p>':'')+
       stored.map(r=>'<p>'+escapeHtml(registry[r.id].name)+' · through '+(SagaVendingRules.elapsed(state,r)?'this':'next')+' Gym</p>').join('')+
       (offer?.appraisal?'<p>Take control of '+escapeHtml(offer.appraisal.effect)+' on '+escapeHtml(livePlayerName(offer.appraisal.owner))+'’s '+
@@ -561,7 +567,7 @@ globalThis.SagaActorUI=(()=>{
       (cast?'<input type="search" data-actor-search placeholder="Search Class or ability" aria-label="Search Class or ability">':'')+select+
       (list.length&&current?.copyMode==='PASSIVE'?'<label><input type="checkbox" data-retain> Retain '+escapeHtml(current.name)+' · '+(cost?'1 Spotlight':'Free')+'</label>':'')+
       (offer?.mode==='steal'&&list.some(a=>a.copyMode==='PASSIVE')?'<label'+(pendingChoice?' hidden':'')+'><input type="checkbox" data-additional> Keep a Passive alongside the current Role</label>':'')+
-      '<button class="secondary-button" type="button" data-actor-confirm'+(pendingChoice&&list.length||offer?.stickUp||offer?.silence?.roster||offer?.presence||offer?.hex||offer?.encore||offer?.legacy||offer?.technique||offer?.hot||offer?.juggle||offer?.berryPair||offer?.scrapPair?' disabled':'')+'>'+(cast?'Confirm Role':offer.mode==='steal'?'Take control · 1 Spotlight':'Perform copy'+(offer.cost?' · $'+offer.cost:''))+'</button></section>';
+      '<button class="'+(offer?.stickUp?'buy-button':'secondary-button')+'" type="button" data-actor-confirm'+(pendingChoice&&list.length||offer?.stickUp||offer?.silence?.roster||offer?.presence||offer?.hex||offer?.encore||offer?.legacy||offer?.technique||offer?.hot||offer?.juggle||offer?.berryPair||offer?.scrapPair?' disabled':'')+'>'+(cast?'Confirm Role':offer.mode==='steal'?'Take control · 1 Spotlight':'Perform copy'+(offer.cost?' · $'+offer.cost:''))+'</button></section>';
   }
   function screen(prompt){
     if(currentPhase()!=='start'||prompt.pendingEvent)return '';
