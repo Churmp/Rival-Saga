@@ -19,6 +19,17 @@ Rival Saga is a single-page web app with a lightweight local Node backend.
 
 Use Node 18+.
 
+### Automated playtests in the VR chat
+
+Before **every** automated five-Trainer campaign or Victory Road playtest, including retries, start from a fresh fetch of GitHub `Churmp/Rival-Saga` main. Use the isolated launcher from the project root. Report the fetched commit SHA with the result and identify any local test overlays. Keep the shared checkout, running game server and real saves untouched.
+
+- Five-Trainer campaign example — `npm.cmd run playtest:latest -- campaign "\[C27\]"`
+- Victory Road example — `npm.cmd run playtest:latest -- vr "Victory Road: qualification"`
+- For a scenario in development, append one `--include=scripts/filename.js` per required local test or fixture, including its test registration. The launcher applies these after fetching. Resolve conflicts explicitly. Do not silently replace fetched gameplay with local changes.
+- If Git transport is unavailable, use the connected GitHub tools to resolve main afresh for this run and prepare a separate temporary checkout of that exact revision. Verify the tree or the complete changed-file set and blob IDs against GitHub before testing. Run the matching Node tests there, with isolated test data and any declared test overlays. If the revision cannot be verified, report a blocked run. Never fall back to a stale checkout or count zero matching cases as a pass.
+
+This applies to automated playtests. Local development tests and the human Tailscale launcher keep their existing workflow.
+
 ```powershell
 npm.cmd run dev
 ```
