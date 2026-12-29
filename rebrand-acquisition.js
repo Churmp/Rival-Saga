@@ -328,6 +328,10 @@ function execute(game, userId, command, now = new Date().toISOString(), acquisit
       require('./class-bonus-choice').attach(next,next.undoFoundation.decisions.at(-1),pokemonAcquisition.offer,now);
       delete pokemonAcquisition.offer;
     }
+    if(require('./class-window-commands').finishWheel(next,session,now)){
+      before.classWindowLedger=structuredClone(game.classWindowLedger);
+      before.rebrandOrigins=structuredClone(game.rebrandOrigins);
+    }
     (next.rebrandUndo ||= []).push({ id: decisionId, before, after: checkpoint(next), ...(screechWindow?{screechWindow}:{}), status: "available", ...(pokemonAcquisition?{pokemonAcquisition}:{}), ...(game.gymEventEngine?.procedures.some(r=>r.id===session.sourceEventId&&r.identityEvent)?{identityEventId:session.sourceEventId}:{}) });
     if(pokemonAcquisition||command.command==='lock'||command.command==='archive-roster'){
       require('./acquisition-history').record(game,next,pokemonAcquisition?'class-choice':command.command==='archive-roster'?'family-archive':'class-award',next.undoFoundation?.decisions.at(-1),command.pokemonIds);
@@ -367,6 +371,7 @@ function reverse(game, decisionId) {
   if (!decision || reason(game, decision)) throw Error("Undo dependent gameplay before this Class decision.");
   const next = structuredClone(game);
   Object.assign(next, structuredClone(decision.before));
+  if(decision.before.classWindowLedger)next.classWindowLedger.receipts=structuredClone(game.classWindowLedger.receipts);
   if(decision.pokemonAcquisition?.flock)delete next.flockBonusUses[decision.pokemonAcquisition.flock.useKey];
   if(decision.screechWindow)next.postRollWindows.find(w=>w.id===decision.screechWindow.id).revision=decision.screechWindow.before;
   for(const key of navigationFields){if(Object.hasOwn(game.state,key))next.state[key]=structuredClone(game.state[key]);else delete next.state[key];}

@@ -430,6 +430,7 @@ function execute(game, userId, body, { now, random } = {}) {
       const currentPhase = flow.stage === 'complete' ? 'action' : 'start';
       next.state.currentPhase = currentPhase; next.state.phase = currentPhase;
       next.state.phaseState = { ...next.state.phaseState, [flow.gymKey]: { ...next.state.phaseState?.[flow.gymKey], currentPhase,flowState:flow.stage==='complete'?'action':'preGym' } };
+      if(flow.stage==='pre-gym')require('./class-window-commands').completeIdleWindow(next);
       if(flow.stage==='complete'){
         const starterConflict = require('./series-starter').snapshotConflict(game, next.state);
         if (starterConflict) throw Error(starterConflict);

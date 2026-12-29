@@ -2824,12 +2824,12 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
    await post('opening-flow',first,{command:'advance',auto:true,gymKey,requestId:gymKey+'-continue'});
   }
   assert.equal(read().openingFlowLedger.stage,'pre-gym');
-  await post('class-window',first,{command:'start',gymKey,requestId:`${gymKey}-class-start`});
+  if(read().state.classWindow?.gymKey!==gymKey)await post('class-window',first,{command:'start',gymKey,requestId:`${gymKey}-class-start`});
   for(const {playerId} of previousResult.placements){
-   assert.equal(read().state.classWindow.currentPlayerId,playerId);
+   if(read().state.classWindow.currentPlayerId!==playerId)continue;
    const seat=seats.find(row=>row.id===playerId);
    if(johto)await johto.replaceExpired({read,seat,post,gymKey});
-   await post('class-window',seat,{command:'keep',gymKey,playerId,requestId:`${gymKey}-class-${playerId}`});
+   if(read().state.classWindow.currentPlayerId===playerId)await post('class-window',seat,{command:'keep',gymKey,playerId,requestId:`${gymKey}-class-${playerId}`});
   }
   assert.equal(read().classWindowLedger.status,'complete');
   for(const {playerId} of previousResult.placements){

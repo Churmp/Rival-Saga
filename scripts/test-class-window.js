@@ -57,16 +57,16 @@ test('Initial assignments, owner-only free reroll, serial seats, durable retry a
  g.state.classAcquisitions[0].rolls.at(-1).result='Firebreather';
  g=wheel.execute(g,'alice',requestFor('lock'),'now').game;
  assert.equal(g.state.players[0].inventory.length,1);
- assert.equal(api.execute(g,'host',input(g,'keep','a'),'now').status,403);
+ assert.equal(api.execute(g,'host',input(g,'keep','a'),'now').ok,false);
 
  assert.equal(api.execute(g,'alice',input(g,'free','a'),'now').ok,false);
- g=apply(g,'alice','keep','a');assert.equal(g.state.classWindow.currentPlayerId,'b');g=acquire(g,'bob','Hiker');g=apply(g,'bob','keep','b');
+ assert.equal(g.state.classWindow.currentPlayerId,'b');g=acquire(g,'bob','Hiker');
  assert.equal(g.state.classWindow.status,'complete');assert.equal(g.state.classStateByPlayerId.a.classAge,0);
  const next={...g.state,currentPhase:'action'};const begun=api.gymEntry(JSON.parse(JSON.stringify(g)),next,'begin');
  assert.equal(begun.classStateByPlayerId.a.classAge,1);assert.equal(begun.classStateByPlayerId.b.classAge,1);assert.equal(g.state.classStateByPlayerId.a.classAge,0);
  const later=structuredClone(g);later.state.gym=2;assert.throws(()=>api.gymEntry(later,{...later.state,currentPhase:'action'},'later'),/Prepare Classes/);
 });
-test('Host can roll, confirm and keep the current Class for a linked Trainer', () => {
+test('Host confirmation advances directly and undo restores the current wheel', () => {
  let game = apply(fixture(), 'host', 'start');
  const session = game.state.classAcquisitions[0];
  const roll = { command: 'roll', playerId: 'a', sessionId: session.id, requestId: 'delegated-roll', expectedVersion: game.version };
@@ -82,14 +82,12 @@ test('Host can roll, confirm and keep the current Class for a linked Trainer', (
  assert.equal(locked.ok, true, locked.error);
  game = locked.game;
  assert.equal(game.state.log[0].item, 'Host confirmed Sage for Alice.');
- const keep = { ...input(game, 'keep', 'a'), hostDecision:true };
- assert.equal(api.execute(game, 'alice', keep, 'now').status, 403);
- assert.equal(api.execute(game, 'host', { ...keep, playerId:'b' }, 'now').status, 403);
- const kept = api.execute(game, 'host', keep, 'now');
- assert.equal(kept.ok, true, kept.reason);
- assert.equal(kept.game.state.classWindow.currentPlayerId, 'b');
- assert.equal(kept.game.state.log[0].item, 'Host kept the Class for Alice.');
- assert.equal(api.execute(kept.game, 'host', keep, 'later').duplicate, true);
+ assert.equal(game.state.classWindow.currentPlayerId,'b');
+ const restored=wheel.reverse(JSON.parse(JSON.stringify(game)),game.rebrandUndo.at(-1).id);
+ assert.equal(restored.classWindowLedger.cursor,0);
+ assert.equal(restored.state.classWindow.currentPlayerId,'a');
+ assert.equal(restored.state.classAcquisitions.length,1);
+ assert.equal(restored.state.classAcquisitions[0].status,'review');
 });
 test('Known expired Classes use required owner wheels; old timing is not guessed or silently reset',()=>{
  let g=fixture();for(const p of g.state.players)require('../class-change').finalize(g,p.id,p.id==='a'?'Sage':'Hiker',{id:p.id,sourceEventId:p.id,targetPlayerId:p.id},{sourceEventId:p.id,phase:'start',now:'old'});
@@ -99,10 +97,34 @@ test('Known expired Classes use required owner wheels; old timing is not guessed
  const unknown=fixture();unknown.state.players[0].trainerClass='Sage';const before=structuredClone(unknown);
  assert.match(api.execute(unknown,'host',input(unknown,'start'),'now').reason,/verified Class history/);assert.deepEqual(unknown,before);
 });
+test('Gym 2 skips unchanged Classes on start and mid-window reload, Gym 5 still offers rerolls',()=>{
+ const g=fixture();
+ for(const p of g.state.players)require('../class-change').finalize(g,p.id,p.id==='a'?'Sage':'Hiker',{id:p.id,sourceEventId:p.id,targetPlayerId:p.id},{sourceEventId:p.id,phase:'start',now:'old'});
+ const placements=[{rank:1,playerId:'b'},{rank:2,playerId:'a'}];
+ g.state.gymResults=[1,4].map(gym=>({series:'Kanto',gym,finalizedAt:'old',placements}));
+ g.state.gym=2;
+ const started=apply(g,'host','start');
+ assert.equal(started.state.classWindow.status,'complete');
+ assert.deepEqual(started.state.classStateByPlayerId,g.state.classStateByPlayerId);
+ g.state.openingFlow={stage:'pre-gym',gymKey:'Kanto:G2'};
+ api.completeIdleWindow(g);
+ assert.equal(g.state.classWindow.status,'complete');
+ Object.assign(g.classWindowLedger,{status:'active',cursor:1,entries:[{playerId:'b',done:true},{playerId:'a'}]});
+ g.state.classWindow.status='active';
+ api.completeIdleWindow(g);
+ assert.equal(g.state.classWindow.status,'complete');
+ assert.equal(g.classWindowLedger.cursor,2);
+ g.state.gym=5;g.state.openingFlow.gymKey='Kanto:G5';
+ api.completeIdleWindow(g);
+ const fifth=apply(g,'host','start');
+ assert.equal(fifth.state.classWindow.freeAvailable,true);
+ assert.equal(fifth.state.classWindow.currentPlayerId,'b');
+ assert.equal(apply(fifth,'bob','keep','b').state.classWindow.currentPlayerId,'a');
+});
 test('Painter lock prevents free reroll without trapping Keep; snapshots cannot erase the window',()=>{
  let g=fixture();g.state.players=g.state.players.slice(0,1);require('../class-change').finalize(g,'a','Painter',{id:'p',sourceEventId:'p',targetPlayerId:'a'},{sourceEventId:'p',phase:'start',now:'now'});
- g=apply(g,'host','start');assert.match(api.execute(g,'alice',input(g,'free','a'),'now').reason,/locked/);
- assert.ok(api.snapshotConflict(g,{...g.state,classWindow:undefined}));g=apply(g,'alice','keep','a');assert.equal(g.state.classWindow.status,'complete');
+ g=apply(g,'host','start');assert.equal(api.execute(g,'alice',input(g,'free','a'),'now').ok,false);
+ assert.ok(api.snapshotConflict(g,{...g.state,classWindow:undefined}));assert.equal(g.state.classWindow.status,'complete');
 });
 
 test('Host undo reopens Keep via Activity Log; player may request but cannot execute it',()=>{
@@ -145,7 +167,7 @@ test('Blackbelt locks before TM selection and cannot reroll after claiming it',(
  assert.equal(g.state.players[0].inventory.length,1);
  assert.equal(act('free-roll').ok,false);
  assert.equal(api.execute(g,'alice',input(g,'free','a'),'now').ok,false);
- assert.equal(apply(g,'alice','keep','a').state.classWindow.currentPlayerId,'b');
+ assert.equal(g.state.classWindow.currentPlayerId,'b');
 });
 
 test('Opening Class API persists review, free reroll and final Blackbelt grant',async t=>{
@@ -180,7 +202,7 @@ test('Opening Class API persists review, free reroll and final Blackbelt grant',
  await post('rebrand','lock',seat);
  const task=read().state.classAcquisitions[0].requiredEffects.find(t=>t.status==='pending');
  await post('rebrand','choose-tm',{...seat,productId:task.options[0].id});
- await post('class-window','free',{gymKey:'Kanto:G1',playerId:seat.playerId},owner,409);
+ assert.notEqual(read().state.classWindow.currentPlayerId,seat.playerId);
  assert.equal(read().state.players[0].inventory.length,1);
  assert.equal(read().state.players[0].trainerClass,'Blackbelt');
 });

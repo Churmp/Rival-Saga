@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Class preparation Dec 28 | Class window, rebrand, opening flow and read compatibility | 356 focused cases and two Chrome scenarios passed including updated HTTP regression. Frick copy advanced to Action. Restarted 4175, refresh client. |
 | Gym End Dec 28 | referee-boundary-undo, app.js phase advance, Family Business HTTP test | 48 tests and Frick copy clicks through Gym 2 passed. Restarted 4175. Refresh client. |
 | Shop retirement Dec 28 | app.js, checkout, class registry, repairs, save guard and QA | Removed level gates, progression and passive. Frick copy sync and settlement passed. Updated server running on 4175. Refresh client. |
 | Shopping sync Dec 28 | Pandaemonium client normalization, app.js, index and P3 browser regression | Chrome on a Frick copy saved and reloaded Shopping. All three V4-PANDA cases passed. Refresh only, no restart. |

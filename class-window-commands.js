@@ -1,6 +1,34 @@
 "use strict";
 const equal=require('node:util').isDeepStrictEqual,authority=require('./room-authority'),lifecycle=require('./class-lifecycle');
 const key=s=>`${s.series}:G${s.gym}`;
+function canReroll(state,entry){
+ return Boolean(entry && !entry.requiredSessionId && !entry.freeSessionId && [1,5].includes(Number(state.gym))
+   && !require('./class-lock').reason(state,state.players.find(p=>p.id===entry.playerId)));
+}
+function skipIdle(state,w){
+ while(w.cursor<w.entries.length){
+   const entry=w.entries[w.cursor],status=lifecycle.inspect(state,entry.playerId).status;
+   if(status!=='martyrdom-locked' && (status!=='active'||canReroll(state,entry)))break;
+   entry.done=true;
+   w.cursor++;
+ }
+}
+// Older saves may already be midway through an all-Keep window. Never
+// start a wheel or invent a decision receipt while loading a game.
+function completeIdleWindow(game){
+ const s=game.state,flow=s?.openingFlow,w=game.classWindowLedger;
+ if(flow?.stage!=='pre-gym'||flow.gymKey!==key(s)||!s.players?.length||
+    (s.classAcquisitions||[]).some(row=>row.status!=='completed'))return;
+ const current=w?.gymKey===flow.gymKey;
+ if(current?w.status!=='active':w&&w.status!=='complete')return;
+ const candidate=current?{...w,entries:w.entries.map(row=>({...row}))}:
+   {gymKey:flow.gymKey,cursor:0,entries:s.players.map(p=>({playerId:p.id})),receipts:w?.receipts||[]};
+ skipIdle(s,candidate);
+ if(candidate.cursor!==candidate.entries.length)return;
+ candidate.status='complete';
+ game.classWindowLedger=candidate;
+ publish(game);
+}
 function publish(game){
  const w=game.classWindowLedger,entry=w.entries[w.cursor];
  game.state.classWindow={gymKey:w.gymKey,status:w.status,currentPlayerId:entry?.playerId||'',freeUsed:Boolean(entry?.freeSessionId),
@@ -8,7 +36,9 @@ function publish(game){
    position:w.cursor+1,total:w.entries.length};
 }
 function prepareSeat(game,now){
- const w=game.classWindowLedger,entry=w.entries[w.cursor];
+ const w=game.classWindowLedger;
+ skipIdle(game.state,w);
+ const entry=w.entries[w.cursor];
  if(!entry){w.status='complete';publish(game);return game;}
  const status=lifecycle.inspect(game.state,entry.playerId);
  const kind=status.status==='martyrdom-return'?'return':status.status==='unassigned'?'initial':status.status==='expiration-due'?'expiration':null;
@@ -17,6 +47,15 @@ function prepareSeat(game,now){
    game.classWindowLedger.entries[game.classWindowLedger.cursor].requiredSessionId=opened.session.id;
  }
  publish(game);return game;
+}
+function finishWheel(game,session,now){
+ const w=game.classWindowLedger,entry=w?.entries[w.cursor];
+ if(session.status!=='completed'||w?.status!=='active'||!entry||
+    ![entry.requiredSessionId,entry.freeSessionId].includes(session.id)||
+    game.state.classAcquisitions.some(row=>row.status!=='completed'))return false;
+ const prepared=prepareSeat(game,now);
+ if(prepared!==game)Object.assign(game,prepared);
+ return true;
 }
 function execute(game,userId,body,now){
  const fail=(reason,status=409)=>({ok:false,status,reason});
@@ -135,4 +174,4 @@ function gymEntry(game,next,now){
  }
  return require('./class-iron-ball-supply').enter(game.state,prepared,now);
 }
-module.exports={execute,snapshotConflict,gymEntry,initializeActionOrder};
+module.exports={completeIdleWindow,finishWheel,execute,snapshotConflict,gymEntry,initializeActionOrder};

@@ -5100,8 +5100,6 @@ for (const ace of [false, true]) test(ace ? "Take Control completes Ace Trainer 
     await evaluate('loadBackendState({renderAfter:true})');
     await waitUntil('!!document.querySelector("[data-rebrand-command=ace-recruit]")');
     await evaluate('document.querySelector("[data-rebrand-command=ace-recruit]").click()');
-    await waitUntil('!!document.querySelector("[data-class-window=keep]")');
-    await evaluate('document.querySelector("[data-class-window=keep]").click()');
     await waitUntil(`state.classWindow.currentPlayerId !== ${JSON.stringify(playerId)}`);
     await evaluate('document.querySelector("#liveRefereePanel [data-end-control]").click()');
     await waitUntil('!RivalSagaHostControls.currentControl()');
@@ -5114,10 +5112,8 @@ for (const ace of [false, true]) test(ace ? "Take Control completes Ace Trainer 
     assert.deepEqual(runtimeErrors, []);
     return;
   }
-  if (!await evaluate('Boolean(document.querySelector("[data-class-host][data-class-window=keep]"))')) await openHost();
-  await evaluate('document.querySelector("[data-class-host][data-class-window=keep]").click()');
   await waitUntil(`state.classWindow.currentPlayerId !== ${JSON.stringify(playerId)}`);
-  assert.equal(store.read(file).state.log.find(row => row.hostDecision && row.item.includes("kept the Class"))?.actorUserId, owner);
+  assert.equal(store.read(file).state.log.find(row => row.hostDecision && row.type === "rebrand-lock")?.actorUserId, owner);
   assert.deepEqual(runtimeErrors, []);
 });
 

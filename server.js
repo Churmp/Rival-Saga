@@ -566,6 +566,7 @@ function readGame(gameId = "default", { beforeSettlement } = {}) {
     if(record.state)require('./temporary-vending-rules.js').applyDue(record.state);
     if (record.state?.openingFlow?.stage==='complete' && record.state.openingFlow.gymKey===record.state.series+':G'+record.state.gym)
       require('./class-window-commands').initializeActionOrder(record.state);
+    require('./class-window-commands').completeIdleWindow(record);
     const opening=record.state?.openingFlow;
     if(opening?.stage==='complete' && opening.modifierLoad==null && record.openingFlowLedger?.gymKey===opening.gymKey &&
       record.openingFlowLedger?.generation?.instances && opening.gymKey===record.state.series+':G'+record.state.gym)
