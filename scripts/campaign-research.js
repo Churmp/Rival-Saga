@@ -63,6 +63,7 @@ async function allocate(room,id){
 
 async function collect(room){
   const {read,seat,post,switchBrowserSeat,evaluate,click,waitUntil,viewAs,spectator}=room;
+  const before=read().state;
   const recipients=[];
   for(let i=0;i<3;i++){
     const event=shards.pending(read().state),id=event.actorPlayerId,stepId=event.payload.stepId;
@@ -88,7 +89,8 @@ async function collect(room){
       const draft=await evaluate('currentPrivateGameplayView().luckyShards');
       for(const other of [spectator,seat('red')])assert.ok(!(await viewAs(other)).private.luckyShards);
       assert.deepEqual(await enter(),draft);
-      assert.equal(inventory(read().state,id).filter(r=>r.type==='SHARD').length,6);
+      const held=s=>inventory(s,id).filter(r=>r.type==='SHARD');
+      assert.deepEqual(held(read().state),held(before));
       await post('perk',seat(id),{...request,requestId:'stale-'+id},{status:409});
       if(final==='reroll')colors[0]=draft.comparison.color;
     }
@@ -150,7 +152,7 @@ async function craft(room,id){
   return tms[0].id;
 }
 
-async function play(room){
+async function throughShopping(room,beforeCollection){
   const {read,post,seats,advance,switchBrowserSeat,timing}=room;
   const seat=room.seat=id=>seats.find(p=>p.id===id);
   assert.equal(classes.forAbility(read().state,'blue','ruin-maniac.workshop')?.kind,'secondary');
@@ -178,11 +180,18 @@ async function play(room){
   const paid=await room.settleGym(key,battles,seats.map(p=>p.id),g);
   const receipt=read().gymPayments.receipts.find(r=>r.paymentId===paid.paymentId);
   assert.ok((await post('gym-payment',seats[0],{command:'pay',gymKey:key,requestId:receipt.requestId},{expectedVersion:g.version})).duplicate);
+  if(beforeCollection)await beforeCollection(room);
   await collect(room);
   await switchBrowserSeat(seats[0]);
   await advance('Begin Victory Road','battle-results','victoryRoad');
   await room.collectRewards(paid,1);
   await advance('Begin Shopping','shop','shopping');
+  return paid;
+}
+
+async function play(room){
+  const paid=await throughShopping(room);
+  const {read,advance,switchBrowserSeat,seat}=room;
   const products={blue:await craft(room,'blue'),gold:await craft(room,'gold')};
   await advance('End Shopping','shop','endGym');
   await advance('Start Gym 2','start','preGym');
@@ -208,4 +217,4 @@ async function play(room){
   }
   room.t.diagnostic('Two Workshop conversions spent exact Shards. The copied Class and Perk expired while both permanent Levels and TMs survived.');
 }
-module.exports={marker:'five-trainer-research',prepareHandoff,play,sabotage:require('./campaign-crossing')(false).sabotage};
+module.exports={marker:'five-trainer-research',prepareHandoff,play,throughShopping,sabotage:require('./campaign-crossing')(false).sabotage};

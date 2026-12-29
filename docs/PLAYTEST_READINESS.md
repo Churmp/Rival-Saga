@@ -374,6 +374,15 @@ Run `npm.cmd run playtest:latest -- campaign "\[C34\]"` and record the fetched S
 - Choose Ancient Power for Blue before Gold. Check that payout waits. Resolve three private Field Research batches with different Lucky Break decisions. Test wrong seats, stale requests, spectator privacy, reload and retry.
 - Finish Victory Road and search for a TM in Shopping. Both native and copied Workshop can exchange three matching Shards. Silver retained only Field Research. At Johto Gym 2 use Lucky Break on Gold’s Artifact Find. Check that Blue loses copied access and keeps the permanent Level and TM.
 
+## Interrupted Workshop exchanges — C35
+
+Run `npm.cmd run playtest:latest -- campaign "\[C35\]"` and record the fetched SHA. The [campaign](../scripts/campaign-workshop.js) uses C34’s Kanto handoff, Johto draws and signed-in seats. Gold and Blue have Promotion. Blue starts with two Red, three Green and three Blue Shards. Silver holds Cold Wave.
+
+- Attempt Cold Wave and Promotion during Field Research. Neither can spend or interrupt. Complete the three private awards and all five Victory Road turns.
+- Prepare Gold’s Workshop exchange, suppress the Class and then become a Plasma Grunt. The stale recipe must fail at both steps. Blue’s copied Workshop remains available.
+- Exchange three Green Shards for Aqua Ring. Reconnect during responses. Reject a competing conversion and Promotion. Show a waiting message even with another affordable recipe. Undo the exchange and restore the exact copies.
+- Promote Blue to Professor, repeat the exchange and answer Gold’s Dirty Trick with Shard Fusion. Verify the three Green, two Blue and two Red payments. End Shopping, undo that boundary and replay into Gym 2. Only the copied access expires. The TM, starters and permanent research Level remain.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.
