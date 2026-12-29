@@ -2765,6 +2765,10 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
   assert.equal(response.status,200);
   cookies.set(seat.id,response.headers.get('set-cookie').split(';')[0]);
  }
+ const sync=!johto && (tie || masterBall || restriction || smog)
+  ? await require('./campaign-live-sync')({t,server,gameId,read,seats,cookies,CdpClient,endpoint:syncEndpoint,waitForJson,delay})
+  : null;
+ await sync?.('opening');
  const post=async(route,seat,body,{status=200,expectedVersion=read().version}={})=>{
   const response=await fetch(`${server.baseUrl}/api/games/${gameId}/${route}`,{method:'POST',
    headers:{'content-type':'application/json',cookie:cookies.get(seat.id)},body:JSON.stringify({...body,expectedVersion})});
@@ -3139,6 +3143,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
 
  await resumeBrowser();
  await advance('Start Battle Phase','battle','teamBuild');
+ await sync?.('battle');
  assert.equal(await evaluate('nextPhaseTarget().label'),'Review teams');
  await pauseBrowser();
  for(const seat of seats){
@@ -3154,6 +3159,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
  t.diagnostic('Five authenticated team locks and ten manually reported round-robin battles passed after reload.');
 
  await advance('Begin Gym Payout','battle-results','gymPayout');
+ await sync?.('payout');
  await resolveSage();
  const beforePayment=read();
  const prize=beforePayment.state.modifierInstances.find(row=>row.modifierId==='prize-money'&&row.status==='active');
@@ -3176,6 +3182,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
  assert.equal(read().state.moneyLedger.filter(row=>row.paymentId===result.paymentId).length,5);
  if(campaign)await campaign.payout(play,result);
  await advance('Begin Victory Road','battle-results','victoryRoad');
+ await sync?.('road');
  assert.equal(read().victoryRoad.entitlements.filter(row=>row.resultId===result.id&&row.source==='base').length,5);
  for(const seat of seats){
   const claim=await drawCampaignReward(seat,result);
@@ -3212,13 +3219,20 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
   await reloadProduction(marker);await open();await showReward();
   await waitUntil(savedOutcome);
   const balance=read().state.players.find(row=>row.id===recipient.id).balance;
-  const choices=restriction?await evaluate(`Array.from(document.querySelectorAll('[data-momentum-restriction]'), select=>{
-   const option=Array.from(select.options).find(row=>row.text==='Bulbasaur');select.value=option.value;return option.value;
-  })`):smog?await evaluate(`Array.from(document.querySelectorAll('[data-momentum-smog]'),(select,index)=>{
-   select.value=['red-party-0','blue-party-0'][index];return select.value;
-  })`):[];
+  const choices=restriction||smog?await evaluate(`(()=>{
+   const root=document.querySelector('#momentumWheelPanel [data-momentum-rosters]');
+   const tabs=()=>root.querySelectorAll('.momentum-tabs [data-trainer]');
+   for(let i=0;i<tabs().length;i++){
+    tabs()[i].click();
+    const target=Array.from(root.querySelectorAll('button[data-target]')).find(button=>
+     ${restriction} ? button.querySelector('span').textContent==='Bulbasaur'
+       : ['red-party-0','blue-party-0'].includes(button.dataset.target));
+    target?.click();
+   }
+   return Array.from(root.querySelectorAll('.momentum-picks [data-remove]'),button=>button.dataset.remove);
+  })()`):[];
   if(restriction)assert.equal(choices.length,5);
-  await click('#momentumWheelPanel form button');
+  await click('#momentumWheelPanel form .buy-button');
   await waitUntil(`document.querySelector('#momentumWheelPanel')?.textContent.includes(${JSON.stringify('Received '+(outcome==='Cash'?'$10,000':outcome))})`);
   const after=read();
   if(smog){
@@ -3263,6 +3277,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
   assert.equal(await evaluate(`sendShopCommand('checkout',${JSON.stringify(first.id)},{expectedTotal:200,lines:[{id:'item-berry-juice',shopType:'items',quantity:1}]})`),true);
   assert.ok(!read().state.moneyLedger.some(row=>row.sourceType==='shop-purchase'&&row.playerId===first.id));
   await advance('End Shopping','shop','endGym');
+  await sync?.('settlement');
   const purchase=read().state.moneyLedger.find(row=>row.sourceType==='shop-purchase'&&row.playerId===first.id);
   assert.equal(purchase.amount,-200);
   if(thresholds){
@@ -3273,6 +3288,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
   assert.equal(read().state.phaseState[gymKey].flowState,'endGym');
   assert.equal(read().state.modifierInstances.find(row=>row.id===prize.id).status,'expired');
   await advance('Start Gym 2','start','preGym');
+  await sync?.('Gym 2');
   await reloadProduction(marker);await open();
   const next=read().state;
   assert.equal(next.gym,2);
@@ -6399,7 +6415,7 @@ for (const onLoad of [true,false]) test(`[REF-AUTO-COMPLETE] automatic completio
 let server;
 let browserProcess;
 let browserProfile;
-let cdp;
+let cdp, syncEndpoint;
 const browserErrors = [];
 const browserDiagnostics = [];
 const pendingBrowserRequests = new Map();
@@ -7183,6 +7199,7 @@ function assertNoNewBrowserErrors(startIndex) {
 before(async () => {
   server = await startTemporaryServer("token-browser",{preload:path.join(__dirname,'five-trainer-gym-draws.js')});
   const debuggingPort = await availablePort();
+  syncEndpoint='http://127.0.0.1:'+debuggingPort;
   browserProfile = fs.mkdtempSync(path.join(os.tmpdir(), "rival-saga-token-browser-profile-"));
   browserProcess = spawn(browserExecutable(), [
     "--headless=new",
