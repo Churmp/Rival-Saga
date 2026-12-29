@@ -58,6 +58,11 @@ test("room commands assign exact seats, preserve assets, reject stale writes and
   assert.equal((await request(url, { cookie: owner, body: { ...command, userId: "room-outsider", requestId: "nonmember", expectedVersion: assigned.body.version } })).status, 400);
   const before = (await request("/api/games/room-foundation/state", { cookie: owner })).body;
   const playerBefore = (await request("/api/games/room-foundation/state", { cookie: player })).body;
+  const phaseEdit = structuredClone(playerBefore.state);
+  phaseEdit.phaseState = { ...phaseEdit.phaseState, "Johto:G1": { currentPhase: "action", momentumDecayApplied: true } };
+  const denied = await request("/api/games/room-foundation/state", { cookie: player, method: "PUT", body: { state: phaseEdit, expectedVersion: before.version } });
+  assert.equal(denied.status, 403);
+  assert.match(denied.body.error, /Host authorization/);
   const forged = structuredClone(before.state);
   forged.players[0].siteUserId = "room-owner";
   assert.equal((await request("/api/games/room-foundation/state", { cookie: owner, method: "PUT", body: { state: forged, expectedVersion: before.version } })).status, 403);

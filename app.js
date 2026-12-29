@@ -29765,6 +29765,10 @@ function liveResponseConsequence(prompt) {
   // Gate rewards share resolver IDs with Tokens that have different consequences.
   if (!nested && prompt.pendingEvent?.sourceType==="victory-road-hostile")
     return prompt.pendingEvent.message || "";
+  if (!nested && effect?.tokenId === "steal-token") {
+    const loan = rosterLoanNotice(effect.targetPokemonId);
+    if (loan) return loan + ". Steal changes the holder until the loan ends.";
+  }
   if (effect?.tokenId === "cold-wave") {
     if (effect.choiceKind === "class") return "The target’s current Class abilities stop working until Gym End.";
     if (effect.choiceKind === "perks") return "The target’s Perks stop working until Gym End.";
@@ -49529,7 +49533,7 @@ function renderTemporaryTransferAction(player, remaining) {
     ${repo ? `<label>Rival inventory<select data-temp-repo data-player-picker><option value="">Choose an item</option>${assets.map(a=>`<option value="${escapeHtml(JSON.stringify([a.ownerId,a.inventoryId]))}" data-player-id="${escapeHtml(a.ownerId)}" data-cost="${a.cost}"${a.cost > player.balance ? ' disabled' : ''}>${escapeHtml(a.name)} · $${a.cost.toLocaleString()}</option>`).join('')}</select></label>${assets.length ? '' : '<p>No eligible rival assets are available.</p>'}` : `<label>Your Pokémon<select data-temp-own><option value="">Choose your Pokémon</option>${own.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}</select></label><label>Rival Pokémon<select data-temp-rival data-player-picker><option value="">Choose a rival Pokémon</option>${rivals.map(p=>`<option value="${escapeHtml(p.id)}" data-player-id="${escapeHtml(p.ownerId)}">${escapeHtml(p.name)}</option>`).join('')}</select></label>`}
     </div>${temporaryActionDetails(grant,repo ? '<p>Choose an eligible Token, TM or Item. Tokens above $10,000 cannot be taken. Existing cooldowns and usage stay with the item.</p>' : '<p>Choose active-roster Pokémon. Development and applicable effects stay with each Pokémon. This is a swap, not a Steal.</p>')}
     ${temporaryActionVisitFeedback(grant)}
-    <div class="temp-action-confirm"><p>${repo ? 'The selected item leaves your rival’s inventory.' : 'Permanent exchange. Rival consent is not required.'}</p><button type="button" class="buy-button" data-temp-visit data-temp-ready="${Boolean(ready && grant.status === 'active' && remaining > 0 && !temporaryActionBusy && currentPhase() === 'action')}" disabled>${grant.status !== 'active' ? 'Access closed' : 'Confirm transfer · 1 Action'}<span data-temp-price>${repo ? '' : ' + $4,000'}</span></button></div></div>`;
+    <div class="temp-action-confirm"><p aria-live="polite">${repo ? 'The selected item leaves your rival’s inventory.' : 'Rival consent is not required.'}</p><button type="button" class="buy-button" data-temp-visit data-temp-ready="${Boolean(ready && grant.status === 'active' && remaining > 0 && !temporaryActionBusy && currentPhase() === 'action')}" disabled>${grant.status !== 'active' ? 'Access closed' : 'Confirm transfer · 1 Action'}<span data-temp-price>${repo ? '' : ' + $4,000'}</span></button></div></div>`;
 }
 
 function renderEstateAction(player, remaining) {
@@ -49810,6 +49814,12 @@ document.addEventListener('change', event => {
     const button = board.querySelector('[data-temp-visit]');
     if (button) button.disabled = button.dataset.tempReady !== 'true' || !(repo ? repo.value : board.querySelector('[data-temp-own]')?.value && board.querySelector('[data-temp-rival]')?.value);
     if (repo) board.querySelector('[data-temp-price]').textContent = repo.value ? ' + $'+Number(repo.selectedOptions[0].dataset.cost).toLocaleString() : '';
+    else if (button) {
+      const picks = [...board.querySelectorAll('[data-temp-own], [data-temp-rival]')];
+      const borrowing = picks.some(select => rosterLoanNotice(select.value));
+      const message = borrowing ? 'Loans still return on schedule. ' : picks.every(select => select.value) ? 'Permanent exchange. ' : '';
+      button.closest('.temp-action-confirm').querySelector('p').textContent = message + 'Rival consent is not required.';
+    }
   }
   if (!event.target.matches('[data-temp-unban-species]')) return;
   const price = els.actionLocationBoard.querySelector('[data-temp-price]');
@@ -50168,7 +50178,8 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
         const pokemon=state.pokemonRecords.find(p=>p.id===option.value);
         if(pokemon) {
           button.classList.add('temp-pokemon-choice');
-          button.innerHTML=`<span class="temp-pokemon-sprite" aria-hidden="true">${renderPokemonSpriteContent(pokemon)}</span><span>${escapeHtml(option.textContent)}</span>`;
+          const loan = select.matches('[data-temp-own], [data-temp-rival]') ? tradeLoanNotice(pokemon.id) : '';
+          button.innerHTML=`<span class="temp-pokemon-sprite" aria-hidden="true">${renderPokemonSpriteContent(pokemon)}</span><span>${escapeHtml(option.textContent)}${loan}</span>`;
         }
         if(!option.value)button.classList.add('temp-choice-placeholder');
       }

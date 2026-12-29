@@ -1,6 +1,18 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const undo=require('../referee-resolution-undo');
+test('Johto entry compares equal only to empty browser phase defaults',()=>{
+  const phase={series:'Johto',gym:1,currentPhase:'action',flowState:'action',phaseHistory:[{phase:'start'}]};
+  const view=extra=>undo.comparablePhaseState({'Johto:G1':{...phase,...extra}});
+  const defaults={flowStateUpdatedAt:'',momentumDecayApplied:false,activeGameCornerTokenSessionId:'',
+    gameCornerTokenDraft:null,battlePhase:{revisionOperations:[],revisionWindows:[]}};
+  assert.deepEqual(view(),view(defaults));
+  assert.notDeepEqual(undo.comparablePhaseState({gym:null}),undo.comparablePhaseState({gym:{}}));
+  for(const changed of [{flowStateUpdatedAt:'now'},{momentumDecayApplied:true},{activeGameCornerTokenSessionId:'used'},
+    {gameCornerTokenDraft:{}},{battlePhase:{locked:true}},{battlePhase:[]},{phaseHistory:[]},{flowState:'preGym'}]){
+    assert.notDeepEqual(view(),view(changed));
+  }
+});
 function fixture() {
   const state={series:'Kanto',gym:1,players:[{id:'a',balance:100,inventory:[{id:'later-token'}]}],
     interactionEvents:[{id:'earlier',payload:{tokenId:'rage-candy-bar'},status:'resolved'}],

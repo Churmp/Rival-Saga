@@ -144,8 +144,10 @@ test('a nine-Gym Class must be replaced before the incoming starter and the old 
  draw.mock.restore();
  run(wheel,'actor',{command:'lock',sessionId:session.id,playerId:'a'});
  assert.equal(game.state.players[0].trainerClass,'Sage');
- run(classes,'actor',{command:'keep',gymKey,playerId:'a'});
  assert.equal(game.state.classWindow.status,'complete');
+ // Locking the required replacement already finished this seat's preparation.
+ assert.equal(classes.execute(game,'actor',{command:'keep',gymKey,playerId:'a',requestId:'stale-keep',
+  expectedVersion:game.version},'now').status,409);
  run(starter,'actor',input);
  assert.equal(starter.execute(game,'actor',{...input,requestId:'old-roll',series:'Kanto'},'later').duplicate,true);
  assert.equal(starter.execute(game,'actor',{...input,requestId:'old-roll'},'later').status,409);

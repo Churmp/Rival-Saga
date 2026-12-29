@@ -61,10 +61,15 @@ function refundedHistoryAfter(game, decision) {
 function comparablePhaseState(phaseState) {
   if (!phaseState) return phaseState;
   return Object.fromEntries(Object.entries(phaseState).map(([id, phase]) => {
-    if (!phase.battlePhase) return [id, phase];
-    const battlePhase = { ...phase.battlePhase };
+    if (!phase || typeof phase !== "object" || Array.isArray(phase)) return [id, phase];
+    // The first Gym after Series transition can reach Action before a host save.
+    // Match ensureGymPhaseState's empty defaults without masking nonempty controls.
+    const view = { flowStateUpdatedAt: "", momentumDecayApplied: false,
+      activeGameCornerTokenSessionId: "", gameCornerTokenDraft: null, battlePhase: {}, ...phase };
+    if (!view.battlePhase || typeof view.battlePhase !== "object" || Array.isArray(view.battlePhase)) return [id, view];
+    const battlePhase = { ...view.battlePhase };
     for (const key of ['revisionWindows', 'revisionOperations']) if (Array.isArray(battlePhase[key]) && !battlePhase[key].length) delete battlePhase[key];
-    return [id, { ...phase, battlePhase }];
+    return [id, { ...view, battlePhase }];
   }));
 }
 function comparableDependencies(state, activityId, history = {}) {
