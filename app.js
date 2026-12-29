@@ -49900,14 +49900,14 @@ function v2ActionDestinationStageArt(destinationId) {
   const destination = v2ActionDestinationDefinition(destinationId);
   const key = destination.id === "routes" ? "routes" : destination.plateClass || destination.id;
   const stageArt = {
-    routes: { image: "/assets/action-phase/route-encounter-plate.png", position: "63% center", edge: "rgba(66, 200, 115, 0.8)" },
-    "battle-tent": { image: "/assets/action-phase/battle-frontier-plate.png", position: "64% center", edge: "rgba(131, 47, 54, 0.8)" },
-    "department-store": { image: "/assets/action-phase/department-store-plate.png", position: "64% center", edge: "rgba(240, 200, 90, 0.8)" },
-    "game-corner": { image: "/assets/action-phase/game-corner-plate.png", position: "64% center", edge: "rgba(215, 179, 86, 0.8)" },
-    graveyard: { image: "/assets/action-phase/graveyard-plate.png", position: "63% center", edge: "rgba(143, 170, 255, 0.8)" },
-    "ranger-base": { image: "/assets/action-phase/ranger-base-plate.png", position: "65% center", edge: "rgba(150, 225, 166, 0.8)" },
-    "pokemon-center": { image: "/assets/action-phase/pokemon-center-plate.png", position: "64% center", edge: "rgba(240, 200, 90, 0.8)" },
-    "bulletin-board": { image: "/assets/action-phase/bulletin-board-plate.png", position: "65% center", edge: "rgba(225, 185, 94, 0.8)" }
+    routes: { image: "/assets/action-phase/route-encounter-plate.webp", position: "63% center", edge: "rgba(66, 200, 115, 0.8)" },
+    "battle-tent": { image: "/assets/action-phase/battle-frontier-plate.webp", position: "64% center", edge: "rgba(131, 47, 54, 0.8)" },
+    "department-store": { image: "/assets/action-phase/department-store-plate.webp", position: "64% center", edge: "rgba(240, 200, 90, 0.8)" },
+    "game-corner": { image: "/assets/action-phase/game-corner-plate.webp", position: "64% center", edge: "rgba(215, 179, 86, 0.8)" },
+    graveyard: { image: "/assets/action-phase/graveyard-plate.webp", position: "63% center", edge: "rgba(143, 170, 255, 0.8)" },
+    "ranger-base": { image: "/assets/action-phase/ranger-base-plate.webp", position: "65% center", edge: "rgba(150, 225, 166, 0.8)" },
+    "pokemon-center": { image: "/assets/action-phase/pokemon-center-plate.webp", position: "64% center", edge: "rgba(240, 200, 90, 0.8)" },
+    "bulletin-board": { image: "/assets/action-phase/bulletin-board-plate.webp", position: "65% center", edge: "rgba(225, 185, 94, 0.8)" }
   };
   return stageArt[key] || stageArt.routes;
 }

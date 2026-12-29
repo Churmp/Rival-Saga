@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| Human QA 2 Dec 29 | Local Pokémon artwork lookup, app.js sprite rendering and index.html | Chrome on 4173 matched all 1,229 build records. 36 images decoded in 63 ms cold, 1 ms repeat. Refresh client. No restart. |
+| Human QA 2 Dec 29 | Action Phase stage artwork in app.js, styles.css and assets/action-phase | Started idle server on 4173. Chrome decoded all eight WebPs, 27 focused tests passed. Refresh client. No restart. |
 | Shared client · Dec 29 | C32 phase defaults, player saves and loan notices are live on 4173. Started at 10:49 AM local after confirming the port was idle. | Health passed. Served HTML, app.js, player-draft-routing.js and Action CSS matched the checkout. Refresh older tabs after saving. |
 | Trainer art Dec 29 | [Class art audit](design/ART_DIRECTION.md) and trainer lineup | Verified 43 approved pairs including Chef and checked three ensemble comparisons. Portrait and coin review remains. No restart. |
 | VR and five-Trainer campaign runs | Before every automated playtest use `npm.cmd run playtest:latest -- vr` or `npm.cmd run playtest:latest -- campaign` with the desired test pattern. | Log the fetched main SHA. See AGENTS.md for pending scenarios and GitHub fallback. |

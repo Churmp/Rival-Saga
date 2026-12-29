@@ -16471,7 +16471,7 @@ body.site-game-active .leaderboard-panel {
   background:
     linear-gradient(90deg, rgba(2, 9, 6, 0.93) 0%, rgba(3, 15, 10, 0.86) 33%, rgba(3, 17, 12, 0.34) 57%, rgba(2, 9, 6, 0.16) 100%),
     linear-gradient(180deg, rgba(0, 0, 0, 0.18), transparent 45%, rgba(0, 0, 0, 0.34)),
-    url("assets/action-phase/route-encounter-plate.png");
+    url("assets/action-phase/route-encounter-plate.webp");
   background-position: left center, center center, var(--v2-route-plate-position-x) center;
   background-repeat: no-repeat;
   background-size: cover;
@@ -18013,7 +18013,7 @@ body.site-game-active .leaderboard-panel {
   background:
     linear-gradient(90deg, rgba(2, 5, 13, 0.94) 0%, rgba(4, 10, 22, 0.84) 34%, rgba(8, 12, 24, 0.34) 58%, rgba(4, 7, 15, 0.12) 100%),
     linear-gradient(180deg, rgba(0, 0, 0, 0.14), transparent 43%, rgba(0, 0, 0, 0.36)),
-    url("assets/action-phase/battle-frontier-plate.png");
+    url("assets/action-phase/battle-frontier-plate.webp");
   background-position: left center, center center, var(--v2-frontier-plate-position-x) center;
   background-repeat: no-repeat;
   background-size: cover;
@@ -18190,42 +18190,42 @@ body.site-game-active .leaderboard-panel {
 }
 
 .v2-action-location-landing.plate-department-store {
-  --v2-action-location-plate: url("assets/action-phase/department-store-plate.png");
+  --v2-action-location-plate: url("assets/action-phase/department-store-plate.webp");
   --v2-action-location-plate-position-x: 64%;
   --v2-action-location-wash: #f14f53;
   --v2-action-location-accent: #f0c85a;
 }
 
 .v2-action-location-landing.plate-game-corner {
-  --v2-action-location-plate: url("assets/action-phase/game-corner-plate.png");
+  --v2-action-location-plate: url("assets/action-phase/game-corner-plate.webp");
   --v2-action-location-plate-position-x: 64%;
   --v2-action-location-wash: #a64dff;
   --v2-action-location-accent: #d7b356;
 }
 
 .v2-action-location-landing.plate-graveyard {
-  --v2-action-location-plate: url("assets/action-phase/graveyard-plate.png");
+  --v2-action-location-plate: url("assets/action-phase/graveyard-plate.webp");
   --v2-action-location-plate-position-x: 63%;
   --v2-action-location-wash: #7456ff;
   --v2-action-location-accent: #8faaff;
 }
 
 .v2-action-location-landing.plate-ranger-base {
-  --v2-action-location-plate: url("assets/action-phase/ranger-base-plate.png");
+  --v2-action-location-plate: url("assets/action-phase/ranger-base-plate.webp");
   --v2-action-location-plate-position-x: 65%;
   --v2-action-location-wash: #2fd17f;
   --v2-action-location-accent: #96e1a6;
 }
 
 .v2-action-location-landing.plate-pokemon-center {
-  --v2-action-location-plate: url("assets/action-phase/pokemon-center-plate.png");
+  --v2-action-location-plate: url("assets/action-phase/pokemon-center-plate.webp");
   --v2-action-location-plate-position-x: 64%;
   --v2-action-location-wash: #ff5f6d;
   --v2-action-location-accent: #f0c85a;
 }
 
 .v2-action-location-landing.plate-bulletin-board {
-  --v2-action-location-plate: url("assets/action-phase/bulletin-board-plate.png");
+  --v2-action-location-plate: url("assets/action-phase/bulletin-board-plate.webp");
   --v2-action-location-plate-position-x: 65%;
   --v2-action-location-wash: #8a59ff;
   --v2-action-location-accent: #e1b95e;

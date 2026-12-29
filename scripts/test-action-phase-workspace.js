@@ -160,8 +160,8 @@ test("V2 Action Workspace mounts a persistent destination shell", () => {
   assert.match(appJs, /renderV2RouteLanding/);
   assert.match(appJs, /data-v2-route-enter/);
   ["department-store", "game-corner", "graveyard", "ranger-base", "pokemon-center", "bulletin-board"].forEach((plateName) => {
-    assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", `${plateName}-plate.png`)), `${plateName} plate should be copied into repo assets`);
-    assert.match(appJs, new RegExp(`assets/action-phase/${plateName}-plate\\.png`));
+    assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", `${plateName}-plate.webp`)), `${plateName} plate should be copied into repo assets`);
+    assert.match(appJs, new RegExp(`assets/action-phase/${plateName}-plate\\.webp`));
   });
   assert.doesNotMatch(functionBody("renderV2RouteLanding"), /v2-route-landing-art|v2-route-scenery|v2-route-map-marker|v2-route-signpost/);
   assert.doesNotMatch(functionBody("renderV2BattleTentPreview"), /v2-battle-tent-ops|v2-battle-tent-op|v2-battle-tent-facility|operations\.map/);
@@ -266,12 +266,12 @@ test("Action Workspace CSS supports V1 cards and V2 spatial Route Encounter scre
   assert.doesNotMatch(cssSource, /\.v2-action-preview-slot\s*\{/);
   assert.doesNotMatch(cssSource, /\.v2-action-destination-preview-stack\s*\{/);
   assert.doesNotMatch(cssSource, /\.v2-action-destination-panel\[aria-hidden="true"\]/);
-  assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", "route-encounter-plate.png")), "Route Encounter plate should be copied into repo assets");
-  assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", "battle-frontier-plate.png")), "Battle Frontier plate should be copied into repo assets");
-  assert.match(appJs, /assets\/action-phase\/route-encounter-plate\.png/);
-  assert.match(appJs, /assets\/action-phase\/battle-frontier-plate\.png/);
-  assert.match(functionBody("v2ActionDestinationStageArt"), /routes:\s*\{\s*image:\s*"\/assets\/action-phase\/route-encounter-plate\.png", position:\s*"63% center"/);
-  assert.match(functionBody("v2ActionDestinationStageArt"), /"battle-tent":\s*\{\s*image:\s*"\/assets\/action-phase\/battle-frontier-plate\.png", position:\s*"64% center"/);
+  assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", "route-encounter-plate.webp")), "Route Encounter plate should be copied into repo assets");
+  assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", "battle-frontier-plate.webp")), "Battle Frontier plate should be copied into repo assets");
+  assert.match(appJs, /assets\/action-phase\/route-encounter-plate\.webp/);
+  assert.match(appJs, /assets\/action-phase\/battle-frontier-plate\.webp/);
+  assert.match(functionBody("v2ActionDestinationStageArt"), /routes:\s*\{\s*image:\s*"\/assets\/action-phase\/route-encounter-plate\.webp", position:\s*"63% center"/);
+  assert.match(functionBody("v2ActionDestinationStageArt"), /"battle-tent":\s*\{\s*image:\s*"\/assets\/action-phase\/battle-frontier-plate\.webp", position:\s*"64% center"/);
   assert.doesNotMatch(cssSource, /\.v2-route-forest-depth\s*\{/);
   assert.doesNotMatch(cssSource, /\.v2-route-scenery\s*\{/);
   assert.doesNotMatch(cssSource, /\.v2-route-path-ribbon\s*\{/);

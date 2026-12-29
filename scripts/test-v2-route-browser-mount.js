@@ -447,14 +447,14 @@ test("V2 Action destination selector geometry is stable across previews", () => 
   assert.match(shellStageRule, /overflow:\s*hidden/);
   assert.match(actionPhaseShellCss, /background-image:\s*var\(--v2-action-destination-art\)/);
   assert.match(actionPhaseShellCss, /filter:\s*brightness\(var\(--v2-action-art-brightness\)\) saturate\(var\(--v2-action-art-saturation\)\)/);
-  assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", "route-encounter-plate.png")), "Route Encounter plate should be copied into repo assets");
-  assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", "battle-frontier-plate.png")), "Battle Frontier plate should be copied into repo assets");
+  assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", "route-encounter-plate.webp")), "Route Encounter plate should be copied into repo assets");
+  assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", "battle-frontier-plate.webp")), "Battle Frontier plate should be copied into repo assets");
   ["department-store", "game-corner", "graveyard", "ranger-base", "pokemon-center", "bulletin-board"].forEach((plateName) => {
-    assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", `${plateName}-plate.png`)), `${plateName} plate should be copied into repo assets`);
-    assert.match(appJs, new RegExp(`assets/action-phase/${plateName}-plate\\.png`));
+    assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", `${plateName}-plate.webp`)), `${plateName} plate should be copied into repo assets`);
+    assert.match(appJs, new RegExp(`assets/action-phase/${plateName}-plate\\.webp`));
   });
-  assert.match(functionBody("v2ActionDestinationStageArt"), /routes:\s*\{\s*image:\s*"\/assets\/action-phase\/route-encounter-plate\.png", position:\s*"63% center"/);
-  assert.match(functionBody("v2ActionDestinationStageArt"), /"battle-tent":\s*\{\s*image:\s*"\/assets\/action-phase\/battle-frontier-plate\.png", position:\s*"64% center"/);
+  assert.match(functionBody("v2ActionDestinationStageArt"), /routes:\s*\{\s*image:\s*"\/assets\/action-phase\/route-encounter-plate\.webp", position:\s*"63% center"/);
+  assert.match(functionBody("v2ActionDestinationStageArt"), /"battle-tent":\s*\{\s*image:\s*"\/assets\/action-phase\/battle-frontier-plate\.webp", position:\s*"64% center"/);
   assert.doesNotMatch(cssSource, /\.v2-route-scenery\s*\{/);
   assert.doesNotMatch(cssSource, /\.v2-action-location-landing::before\s*\{[^}]*repeating-linear-gradient/);
   assert.doesNotMatch(cssSource, /\.v2-battle-tent-op\s*\{/);
