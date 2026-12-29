@@ -264,6 +264,8 @@ When several discounts qualify for the same purchase, apply only the largest dol
 
 **Shop Regular** lets its owner choose one individual unit once per Gym at the Department Store, in their ordinary Shop order or when buying a Market Watcher copy. Compare $1,500 and 15% of that unit’s listed price with other eligible discounts. Apply the largest saving, up to the unit’s price. The owner can revise an ordinary order’s selection until End Shopping. For three $4,000 units, Shop Regular saves $1,500 on the selected copy. When copying a rival’s $4,000 TM, an owner with Shop Regular available can pay $2,500.
 
+Shop levels are retired. From Gym 1, all Trainers can buy any otherwise eligible Item or TM during Shopping. Catalog tiers may classify rewards but never gate a purchase. Mechanic no longer has Full Shop Access. Existing prices, funding, limits and phase restrictions still apply.
+
 During the Shop Phase, each trainer can add products, change quantities or remove products from their order until the host selects **End Shopping**. End Shopping checks every order, charges each trainer and delivers all purchases together. If a trainer cannot cover their order, Shopping stays open for edits and everyone keeps their current balance and inventory.
 
 After ordinary Shopping closes, each Market Watcher owner may buy one eligible ordinary TM, Item, or Token from the products other trainers purchased during that Shop Phase. Use the exact product and its current listed price. The owner may pass. Once all owners have decided, Gym-End cleanup continues. The largest-discount rule applies to the copy purchase.
@@ -961,15 +963,15 @@ Type Clause uses the same eligibility and Team Building feasibility fallback as 
 
 Effects targeting a Trainer’s Party slots target that Trainer first, rather than exact Pokémon not yet assigned to those slots. Bluntmons therefore allows personal Immunity for that Trainer’s first two slots and Teleport for that Trainer’s portion; Witness Protection blocks its application. Other rivals remain affected. Existing source-specific timing, scope and explicit exceptions still apply.
 
-## Pandaemonium ballot — approved November 28, 2026
+## Direct Bans and Pandaemonium - December 28, 2026
 
-December 2, 2026 — Steven confirmed the Gym Event uses the same numbers. Ban up to eleven eligible species with positive vote totals. Then each Trainer chooses two distinct currently Banned species to Unban, or all available species when fewer than two remain.
+New procedures replace point voting. Already opened ballots finish under their saved rules.
 
-November 29 response clarification: Pandaemonium resolves like a standard Ban Phase. Its ballot Bans do not open individual Immunity, Teleport or other response windows, and Immunity cannot cancel the entire Victory Road reward. Once accepted, proceed through the ballot, direct Unbans and acquisition. Existing species eligibility and protection rules remain applicable.
-
-User clarification of Chaos/Roster Gate: players may vote for any otherwise legal species, including unowned species. They may leave any number of Ban Points unused, including all. Select only species with positive votes, up to eleven; do not fill empty places with zero-vote species. This supersedes Pandaemonium's older exactly-eleven wording. Random selection is used only for a tie crossing the last available Ban slot.
-
-Use current Series standings after the rewarded Gym's results. Tied Trainers receive the allowance for their shared rank, with subsequent ranks skipped: two tied for second each receive seven points and the next Trainer is fourth with eleven. The first-through-fifth allowances remain 5/7/9/11/13. Other Trainers lock first; the roller sees their aggregate totals and submits last. Later direct Unban overlap and acquisition rules remain as written in Chaos Gate.
+- **Ban List.** Use Series standings after the last finalized Gym. First place Bans one species, second and third Ban two each, fourth and fifth Ban three each. Lobbyist grants one extra standard Ban only. Tied Trainers share the rank and allowance, skipping subsequent ranks. Resolve lowest-ranked Trainer first, retaining standings order within ties. Each Trainer confirms their full turn together and updates the Universal Ban List before the next turn.
+- **Pandaemonium.** Each Trainer privately chooses one currently Banned species to Unban. Overlaps resolve once after all choices lock. Each Trainer then Bans one species in reverse Series order. Nobody may Ban any species Unbanned during this procedure. This protection ends with the procedure and grants no Unban Token protection. Lobbyist does not apply.
+- **Victory Road.** Roster and Chaos Gates offer Pandaemonium only with a nonempty Banlist. The roller takes one obtainable species from the combined Unbans after all Bans finish. No new Ban enters the acquisition pool. A previously saved roll with no available Unbans skips acquisition.
+- **Gym Event.** There is no roller or acquisition. An empty Banlist skips the Unban step.
+- **Legality.** Allow any otherwise eligible species, including unowned species. Respect existing protections and shortfalls. Bans do not open Immunity, Teleport, Presence or other individual responses. Immunity cannot cancel the entire reward.
 
 ## Waiver Claim — Teleport clarification, November 28, 2026
 

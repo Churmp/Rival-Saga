@@ -379,16 +379,19 @@ globalThis.SagaActorUI=(()=>{
     }
     if(p.assets){
       const owners=[...new Set(p.assets.map(r=>r.ownerId))],owner=owners[first];
+      const total=r=>r.cost+(r.fee||0);
       if(!owner)return rows('Choose an earlier visitor · '+p.location,owners.map(id=>{
         const items=p.assets.filter(r=>r.ownerId===id);
-        return [items[0].ownerName,items.length===1?'1 choice':items.length+' choices'];
+        return [items[0].ownerName,(items.length===1?'1 choice':items.length+' choices')+' · From '+money(Math.min(...items.map(total)))];
       }));
       const items=p.assets.filter(r=>r.ownerId===owner).sort((a,b)=>b.cost-a.cost||a.name.localeCompare(b.name));
       const item=items[second];
       const cost=r=>money(r.cost)+(r.fee?' + '+money(r.fee)+' Payday':'');
-      if(!item)return rows(items[0].ownerName+' · Choose an Item or TM',items.map(r=>[r.name,r.type+' · '+cost(r)]));
+      if(!item)return rows(items[0].ownerName+' · Choose an Item or TM',items.map(r=>[r.name,r.type+' · '+money(total(r))+(r.fee?' incl. '+money(r.fee)+' Payday':'')]));
+      const balance=state.players.find(r=>r.id===offer.playerId)?.balance;
       return {title:'Steal '+item.name+' from '+item.ownerName,
-        detail:item.type+' · Pay '+cost(item)+' even if blocked.',
+        detail:item.type+' · Pay '+cost(item)+' even if blocked.'+(balance>=total(item)?' You’ll have '+money(balance-total(item))+' left.':''),
+        confirm:'Pay '+money(total(item))+' and copy Stick-Up',
         input:{ownerId:owner,inventoryId:item.inventoryId}};
     }
     if(p.rivals){
@@ -449,7 +452,7 @@ globalThis.SagaActorUI=(()=>{
     return {title:summary,detail:label(choice),input:{pokemonId:r.id,owner,choice:choice.id}};
   }
   function performanceFields(offer,path){
-    const {title,detail,options,price}=performanceStep(offer,path);
+    const {title,detail,options,price,confirm}=performanceStep(offer,path);
     const heading='<div data-performance data-path="'+path.join(',')+'"><p><strong>'+escapeHtml(title)+'</strong></p>'+
       (detail?'<p>'+escapeHtml(detail)+'</p>':'');
     if(!options&&offer.seasonal)return heading+'<button type="button" class="ghost-button" data-performance-back>Change form</button></div>';
@@ -469,7 +472,7 @@ globalThis.SagaActorUI=(()=>{
           escapeHtml(name)+'</strong>'+(note?'<small>'+escapeHtml(note)+'</small>':'')+'</span></button>').join('')+'</div>'):'')+
       (price?'<label>Request payment ($) <input data-performance-price type="number" required min="0" step="1" value="0"></label> ':'')+
       (path.length?'<button type="button" class="ghost-button" data-performance-back>Back</button> ':'')+
-      (!options?'<button type="button" class="secondary-button" data-performance-confirm>'+(price?'Send offer':offer.performance.smuggled?'Use copy in Team Builder':'Perform copy')+'</button>':'')+'</div>';
+      (!options?'<button type="button" class="'+(confirm?'buy-button':'secondary-button')+'" data-performance-confirm>'+(confirm?escapeHtml(confirm):price?'Send offer':offer.performance.smuggled?'Use copy in Team Builder':'Perform copy')+'</button>':'')+'</div>';
   }
   document.addEventListener('input',e=>{
     if(!e.target.matches('[data-performance-filter]'))return;

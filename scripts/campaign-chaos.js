@@ -120,12 +120,17 @@ async function actions(room,{copyTheft=false,frontier,afterTraining,theftFees={}
   for(;;){
     const {currentPlayerId:playerId,actionNumber,allComplete}=timing.actionDecisionContext(read().state);
     if(allComplete)break;
-    assert.ok(++count<=21);
+    assert.ok(++count<=(room.actionPlan?.visits??21));
+    if(room.actionPlan&&await room.actionPlan.visit(room,playerId,actionNumber))continue;
     if(afterTraining&&actionNumber===3){
       await afterTraining(room);
       afterTraining=null;
     }
-    const free=playerId==='silver'&&actionNumber===3&&!freeUsed;
+    const free=!room.actionPlan&&playerId==='silver'&&actionNumber===3&&!freeUsed;
+    if(room.encounterVisit&&actionNumber===2&&playerId==='gold'){
+      await room.encounterVisit(room);
+      continue;
+    }
     const locationId=actionNumber===2?(frontier?'battle-tent':'pokemon-center'):actionNumber===3?'ranger-base':'department-store';
     const serviceId=locationId==='department-store'?'department-store-primary':locationId+'-visit';
     const route=locationId==='ranger-base'?'ranger':locationId;
@@ -161,6 +166,7 @@ async function actions(room,{copyTheft=false,frontier,afterTraining,theftFees={}
     const after=read().state;
     assert.equal(timing.actionUsed(timing.actionGymState(after),playerId,after),actionNumber-Number(free),key);
     if(free)freeUsed=true;
+    if(room.afterFirstCircuit&&actionNumber===1&&playerId==='green')await room.afterFirstCircuit(room);
     if(stickUp&&actionNumber===1&&playerId==='green'){
       if(copyTheft){
         assert.match(require('../class-rookie-interference').reason(after,playerId,'gold'),/Series leader/);
@@ -170,11 +176,11 @@ async function actions(room,{copyTheft=false,frontier,afterTraining,theftFees={}
       }else await theft(room,playerId,'gold');
     }
   }
-  assert.equal(count,21);
+  assert.equal(count,room.actionPlan?.visits??21);
   const s=read().state;
-  assert.equal(s.moneyLedger.filter(r=>r.sourceType==='franchise-owner'&&r.playerId==='green').length,8);
+  assert.equal(s.moneyLedger.filter(r=>r.sourceType==='franchise-owner'&&r.playerId==='green').length,room.actionPlan?.franchiseFees??8);
   assert.equal(s.moneyLedger.filter(r=>r.sourceType==='elite-sponsor'&&r.playerId==='gold').length,1);
-  room.t.diagnostic('Five Trainers completed 20 Actions and one free Ranger visit.'+(stickUp?' Stick-Up transferred one exact purchase.':''));
+  room.t.diagnostic('Five Trainers completed '+(count-1)+' Actions and one free Ranger visit.'+(stickUp?' Stick-Up transferred one exact purchase.':''));
 }
 
 async function battle(room,options={}){

@@ -1656,7 +1656,7 @@ test('Steel Spark owner chooses a free Route during Shopping and resumes after r
   s.phase=s.currentPhase='shop';
   s.phaseState['Kanto:G3']={currentPhase:'shop',flowState:'shopping',series:'Kanto',gym:3,flowStateUpdatedAt:'',
     phaseHistory:[{series:'Kanto',gym:3,phase:'shop',enteredAt:new Date().toISOString(),completedAt:null}],
-    momentumDecayApplied:false,shopLevelIncreaseApplied:false,activeGameCornerTokenSessionId:'',gameCornerTokenDraft:null,battlePhase:{}};
+    momentumDecayApplied:false,activeGameCornerTokenSessionId:'',gameCornerTokenDraft:null,battlePhase:{}};
   s.activePage='playerHub';s.activeView='shop';
   Object.assign(s.players[0],{trainerClass:'Mechanic',trainerClassInstanceId:'mechanic'});
   s.classStateByPlayerId.ninja={className:'Mechanic',instanceId:'mechanic'};
@@ -1920,7 +1920,6 @@ test('Mechanic Salvage Market selection, reload, settlement and Activity Log und
  await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id});
  await waitUntil("typeof state!=='undefined'&&state.testMarker==='salvage-browser'");
- await reviewLockPassive(path.join(server.dataDir,'games',id+'.json'),'mechanic.full-shop-access',/fully unlocked/i);
  await reviewBattleForm(path.join(server.dataDir,'games',id+'.json'),'mechanic.salvage-market','[data-shop-sale-kind=salvage]');
  assert.ok(await evaluate("!!document.querySelector('[data-shop-sale-kind=sale]') && !document.querySelector('[data-shop-sale]:checked')"));
  await waitUntil("document.body.innerText.includes('Listed $6,000 · Sell for $3,000')");
@@ -1948,15 +1947,15 @@ test('Mechanic shop browsing, cart checkout, reload and Activity Log undo',async
  const [name,value]=owner.cookie.split('=');await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});await cdp.send('Page.navigate',{url:`${server.baseUrl}/?view=game&game=${id}`});await delay(200);await waitUntil(`typeof state!=='undefined'&&state.testMarker===${JSON.stringify(id)}&&document.readyState==='complete'`);
  await evaluate('backendSync.stateSaveInFlight?.catch(()=>{})');await delay(150);const normalized=await evaluate('createPersistableStateSnapshot(state)'),seed=store.read(file);seed.state=normalized;store.write(file,seed);await evaluate('loadBackendState({renderAfter:true})');
  await evaluate("document.querySelector('[data-game-ribbon=shop]').click();state.activeShop='tms';renderShop(activePlayer())");
- assert.equal(await evaluate("effectiveShopLevel(activePlayer(),'tms')"),4);assert.equal(await evaluate("itemIsUnlocked(tmShopData.find(i=>i.id==='tm-hyper-voice'),activePlayer())"),true);
- assert.equal(await evaluate("(()=>{const p=activePlayer(),name=p.trainerClass;p.trainerClass='Youngster';const level=effectiveShopLevel(p,'tms');p.trainerClass=name;return level;})()"),3);
+ assert.equal(await evaluate("Object.hasOwn(activePlayer(),'shopLevels')"),false);
+ assert.equal(await evaluate("tmShopData.filter(i=>!i.cannotPurchase).every(shopProductAvailable)"),true);
  await evaluate("addToCart(tmShopData.find(i=>i.id==='tm-hyper-voice'));renderCart();els.finalizeCart.click()");
  await waitUntil("currentPrivateGameplayView()?.shopOrderBook?.hasOrders",5000);
  assert.equal(await evaluate("state.players[0].inventory.length"),0);
  await evaluate("settlePendingShopOrders()");
  await waitUntil("state.players[0].inventory.some(i=>i.catalogId==='tm-hyper-voice')",5000);
  await cdp.send('Page.reload');await delay(200);await waitUntil(`typeof state!=='undefined'&&state.testMarker===${JSON.stringify(id)}&&state.players[0].inventory.some(i=>i.catalogId==='tm-hyper-voice')`);
- let saved=store.read(file);assert.equal(saved.state.players[0].balance,5000);assert.equal(saved.state.players[0].shopLevels.tms,3);
+ let saved=store.read(file);assert.equal(saved.state.players[0].balance,5000);assert.equal(saved.state.players[0].shopLevels,undefined);
  const d=saved.undoFoundation.decisions.at(-1);await evaluate('els.activityLogTab.click()');try{await waitUntil(`!!document.querySelector('[data-server-undo="undo"][data-decision-id="${d.id}"]:not(:disabled)')`);}catch(error){const g=store.read(file),decision=g.undoFoundation.decisions.find(x=>x.id===d.id),diffs=[];function diff(a,b,p=''){if(JSON.stringify(a)===JSON.stringify(b))return;if(a&&b&&typeof a==='object'&&typeof b==='object'){for(const k of new Set([...Object.keys(a),...Object.keys(b)]))diff(a[k],b[k],p+'.'+k);}else diffs.push([p,a,b]);}diff(require('../class-current-transfer-locked').capture(g.state,'a'),decision.afterLocked);diff(g.state.phaseState['Kanto:G3'],decision.team.phase,'phase');throw Error(error.message+' '+JSON.stringify({errors,reason:require('../class-current-transfer').reason(g,decision),diffs}));}await evaluate(`document.querySelector('[data-server-undo="undo"][data-decision-id="${d.id}"]').click()`);
  await waitUntil('state.players[0].balance===10000');assert.equal(store.read(file).state.players[0].inventory.length,0);assert.deepEqual(errors,[]);
 });

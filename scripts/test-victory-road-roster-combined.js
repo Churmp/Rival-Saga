@@ -36,6 +36,7 @@ test('Roster combined pool classifies every reward and preserves placement weigh
  const E=require('../victory-road-eligibility'),R=require('../victory-road-runtime'),W=require('../post-roll-window');
  for(let rank=2;rank<=5;rank++){
   const {g,ref}=fixture(true,'roster',rank),roll=g.victoryRoad.rolls[0];
+  g.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
   const pool=E.pool(g,{...roll,placement:rank}),baseline=R.slicePool('roster',rank);
   assert.equal(pool.length,rank===2?7:9);assert.ok(pool.some(p=>p.id==='pandaemonium'));
   assert.deepEqual(pool.map(p=>[p.id,p.weight]),baseline.map(p=>[p.id,p.weight]));

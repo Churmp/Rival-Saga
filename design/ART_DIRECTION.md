@@ -10,7 +10,11 @@ Show this saved PNG when Steven asks to see the cast. Update it in place when a 
 
 ## Current review
 
-The Class audit is paused after 12 approved pairs. Dragon Tamer stays on hold. All [12 Legendary Trainers](legendary-trainers/lineup.png) now have a standing illustration corresponding to their [portraits](famous-trainers.png). Use [restyled Leaf](legendary-trainers/leaf-restyled.png) at [96% beside Red and Blue](legendary-trainers/kanto-scale.html). Keep the source at full resolution.
+The Class audit has 24 approved pairs. [Mystic](icon-studies/33c-mystics.png) and [Ninja](icon-studies/34-ninjas.png) are in review. [Compare both with Mechanic](mystic-ninja-review.png). Review two classes per batch against an approved pair. Chibi production is paused until the UI placement audit.
+
+The [approved Dragon Tamers](icon-studies/21a-dragon-tamers.png) have distinct Poké Balls. Hers has emerald scales and a ruby button. His has a burgundy and navy shell with gold fangs. Keep a single brass adjuster on his satchel strap.
+
+All [12 Legendary Trainers](legendary-trainers/lineup.png) now have a standing illustration corresponding to their [portraits](famous-trainers.png). Use [restyled Leaf](legendary-trainers/leaf-restyled.png) at [96% beside Red and Blue](legendary-trainers/kanto-scale.html). Keep the source at full resolution.
 
 One standing pose per Trainer is enough for now. Reuse it with a close crop for the Victory Road wheel study. Wait for a specific scene that needs a different pose before commissioning more. Other placements remain open.
 
@@ -43,7 +47,11 @@ The [alternate poses](legendary-trainers/summit.png) show Cynthia, Steven, N and
 
 For a specific action like releasing a fish, keep the fish and water in the effect scene. Use the equipped Trainer's reaction beside the scene. When a matching reaction is unavailable, show the equipped portrait. Leave room for bespoke character art where a pose is essential.
 
-Review [Red and Blue](legendary-trainers/red-blue-strap.png), [Gold and Silver](legendary-trainers/gold-silver.png), [May](legendary-trainers/may.png), [Cynthia, Steven, N and Cyrus](legendary-trainers/cynthia-steven-n-cyrus.png), and [Lance and Giovanni](legendary-trainers/lance-giovanni.png). Keep Blue's strap consistent across views and check Gold's satchel attachment before approval.
+[May B](legendary-trainers/may-ensemble.png) is approved with angular eyes, a confident grin and deeper folds in the red shirt. Use this version in the lineup and as her standing reference.
+
+[Silver A beside Gold](legendary-trainers/gold-silver-a.png) is approved and included in the [12-Trainer lineup](legendary-trainers/lineup.png). Preserve his long diagonal fringe, flared red hair at the collar and level stare so he stays recognizable at portrait size.
+
+Other standing references include [Red and Blue](legendary-trainers/red-blue-strap.png), [Gold](legendary-trainers/gold-silver.png), [Cynthia, Steven, N and Cyrus](legendary-trainers/cynthia-steven-n-cyrus.png), and [Lance and Giovanni](legendary-trainers/lance-giovanni.png). Keep Blue's strap consistent across views and check Gold's satchel attachment before production.
 
 ## Approved Collector references
 
@@ -168,21 +176,21 @@ The [coin catalog](../trainer-coin-catalog.js) contains 43 Class pairs with 688 
 | Breeder | <img src="../assets/trainer-identities/breeder-female/portrait.png" width="84" alt="Breeder Female"> | <img src="../assets/trainer-identities/breeder-male/portrait.png" width="84" alt="Breeder Male"> | [Both approved · Male C](icon-studies/18b-breeders.png) |
 | Chef | <img src="../assets/trainer-identities/chef-female/portrait.png" width="84" alt="Chef Female"> | <img src="../assets/trainer-identities/chef-male/portrait.png" width="84" alt="Chef Male"> | [Female approved](icon-studies/13b-chef.png) · [Male approved · C](icon-studies/13c-chef-poses.png) |
 | Collector | <img src="../assets/trainer-identities/collector-female/portrait.png" width="84" alt="Collector Female"> | <img src="../assets/trainer-identities/collector-male/portrait.png" width="84" alt="Collector Male"> | [Both approved](icon-studies/20a-collector.png) |
-| Dragon Tamer | <img src="../assets/trainer-identities/dragon-tamer-female/portrait.png" width="84" alt="Dragon Tamer Female"> | <img src="../assets/trainer-identities/dragon-tamer-male/portrait.png" width="84" alt="Dragon Tamer Male"> | Pending |
-| Engineer | <img src="../assets/trainer-identities/engineer-female/portrait.png" width="84" alt="Engineer Female"> | <img src="../assets/trainer-identities/engineer-male/portrait.png" width="84" alt="Engineer Male"> | Pending |
-| Fae | <img src="../assets/trainer-identities/fairy-tale-girl-female/portrait.png" width="84" alt="Fae Female"> | <img src="../assets/trainer-identities/fairy-tale-girl-male/portrait.png" width="84" alt="Fae Male"> | Pending |
-| Firebreather | <img src="../assets/trainer-identities/firebreather-female/portrait.png" width="84" alt="Firebreather Female"> | <img src="../assets/trainer-identities/firebreather-male/portrait.png" width="84" alt="Firebreather Male"> | Pending |
+| Dragon Tamer | <img src="../assets/trainer-identities/dragon-tamer-female/portrait.png" width="84" alt="Dragon Tamer Female"> | <img src="../assets/trainer-identities/dragon-tamer-male/portrait.png" width="84" alt="Dragon Tamer Male"> | [Both approved](icon-studies/21a-dragon-tamers.png) |
+| Engineer | <img src="../assets/trainer-identities/engineer-female/portrait.png" width="84" alt="Engineer Female"> | <img src="../assets/trainer-identities/engineer-male/portrait.png" width="84" alt="Engineer Male"> | [Both approved](icon-studies/22-engineers.png) |
+| Fae | <img src="../assets/trainer-identities/fairy-tale-girl-female/portrait.png" width="84" alt="Fae Female"> | <img src="../assets/trainer-identities/fairy-tale-girl-male/portrait.png" width="84" alt="Fae Male"> | [Both approved · corrected grip](icon-studies/23a-fae.png) |
+| Firebreather | <img src="../assets/trainer-identities/firebreather-female/portrait.png" width="84" alt="Firebreather Female"> | <img src="../assets/trainer-identities/firebreather-male/portrait.png" width="84" alt="Firebreather Male"> | [Both approved](icon-studies/24-firebreathers.png) |
 | Fisherman | <img src="../assets/trainer-identities/fisherman-female/portrait.png" width="84" alt="Fisherman Female"> | <img src="../assets/trainer-identities/fisherman-male/portrait.png" width="84" alt="Fisherman Male"> | [Both approved](icon-studies/19-fisherman.png) |
-| Gambler | <img src="../assets/trainer-identities/gambler-female/portrait.png" width="84" alt="Gambler Female"> | <img src="../assets/trainer-identities/gambler-male/portrait.png" width="84" alt="Gambler Male"> | Pending |
-| Guitarist | <img src="../assets/trainer-identities/guitarist-female/portrait.png" width="84" alt="Guitarist Female"> | <img src="../assets/trainer-identities/guitarist-male/portrait.png" width="84" alt="Guitarist Male"> | Pending |
-| Hex Maniac | <img src="../assets/trainer-identities/hex-maniac/portrait.png" width="84" alt="Hex Maniac Female"> | <img src="../assets/trainer-identities/hex-maniac-male/portrait.png" width="84" alt="Hex Maniac Male"> | Pending |
-| Hiker | <img src="../assets/trainer-identities/hiker-female/portrait.png" width="84" alt="Hiker Female"> | <img src="../assets/trainer-identities/hiker-male/portrait.png" width="84" alt="Hiker Male"> | Pending |
-| Juggler | <img src="../assets/trainer-identities/juggler-female/portrait.png" width="84" alt="Juggler Female"> | <img src="../assets/trainer-identities/juggler-male/portrait.png" width="84" alt="Juggler Male"> | Pending |
-| Lighthouse Keeper | <img src="../assets/trainer-identities/lighthouse-keeper-female/portrait.png" width="84" alt="Lighthouse Keeper Female"> | <img src="../assets/trainer-identities/lighthouse-keeper/portrait.png" width="84" alt="Lighthouse Keeper Male"> | Pending |
-| Mechanic | <img src="../assets/trainer-identities/mechanic-female/portrait.png" width="84" alt="Mechanic Female"> | <img src="../assets/trainer-identities/mechanic-male/portrait.png" width="84" alt="Mechanic Male"> | Pending |
-| Medic | <img src="../assets/trainer-identities/medic-female/portrait.png" width="84" alt="Medic Female"> | <img src="../assets/trainer-identities/medic-male/portrait.png" width="84" alt="Medic Male"> | Pending |
-| Mystic | <img src="../assets/trainer-identities/mystic-female/portrait.png" width="84" alt="Mystic Female"> | <img src="../assets/trainer-identities/mystic-male/portrait.png" width="84" alt="Mystic Male"> | Pending |
-| Ninja | <img src="../assets/trainer-identities/ninja-female/portrait.png" width="84" alt="Ninja Female"> | <img src="../assets/trainer-identities/ninja-male/portrait.png" width="84" alt="Ninja Male"> | Pending |
+| Gambler | <img src="../assets/trainer-identities/gambler-female/portrait.png" width="84" alt="Gambler Female"> | <img src="../assets/trainer-identities/gambler-male/portrait.png" width="84" alt="Gambler Male"> | [Both approved · corrected chip toss](icon-studies/25a-gamblers.png) |
+| Guitarist | <img src="../assets/trainer-identities/guitarist-female/portrait.png" width="84" alt="Guitarist Female"> | <img src="../assets/trainer-identities/guitarist-male/portrait.png" width="84" alt="Guitarist Male"> | [Both approved · three tuners per side](icon-studies/26b-guitarists.png) |
+| Hex Maniac | <img src="../assets/trainer-identities/hex-maniac/portrait.png" width="84" alt="Hex Maniac Female"> | <img src="../assets/trainer-identities/hex-maniac-male/portrait.png" width="84" alt="Hex Maniac Male"> | [Both approved · corrected hand](icon-studies/27a-hex-maniacs.png) |
+| Hiker | <img src="../assets/trainer-identities/hiker-female/portrait.png" width="84" alt="Hiker Female"> | <img src="../assets/trainer-identities/hiker-male/portrait.png" width="84" alt="Hiker Male"> | [Both approved](icon-studies/28a-hikers.png) |
+| Juggler | <img src="../assets/trainer-identities/juggler-female/portrait.png" width="84" alt="Juggler Female"> | <img src="../assets/trainer-identities/juggler-male/portrait.png" width="84" alt="Juggler Male"> | [Both approved](icon-studies/29a-jugglers.png) |
+| Lighthouse Keeper | <img src="../assets/trainer-identities/lighthouse-keeper-female/portrait.png" width="84" alt="Lighthouse Keeper Female"> | <img src="../assets/trainer-identities/lighthouse-keeper/portrait.png" width="84" alt="Lighthouse Keeper Male"> | [Both approved](icon-studies/30-lighthouse-keepers.png) |
+| Mechanic | <img src="../assets/trainer-identities/mechanic-female/portrait.png" width="84" alt="Mechanic Female"> | <img src="../assets/trainer-identities/mechanic-male/portrait.png" width="84" alt="Mechanic Male"> | [Both approved](icon-studies/31a-mechanics.png) |
+| Medic | <img src="../assets/trainer-identities/medic-female/portrait.png" width="84" alt="Medic Female"> | <img src="../assets/trainer-identities/medic-male/portrait.png" width="84" alt="Medic Male"> | [Both approved · B](icon-studies/32b-medics.png) |
+| Mystic | <img src="../assets/trainer-identities/mystic-female/portrait.png" width="84" alt="Mystic Female"> | <img src="../assets/trainer-identities/mystic-male/portrait.png" width="84" alt="Mystic Male"> | [Standing pair in review](icon-studies/33c-mystics.png) |
+| Ninja | <img src="../assets/trainer-identities/ninja-female/portrait.png" width="84" alt="Ninja Female"> | <img src="../assets/trainer-identities/ninja-male/portrait.png" width="84" alt="Ninja Male"> | [Standing pair in review](icon-studies/34-ninjas.png) |
 | Painter | <img src="../assets/trainer-identities/painter-female/portrait.png" width="84" alt="Painter Female"> | <img src="../assets/trainer-identities/painter-male/portrait.png" width="84" alt="Painter Male"> | Pending |
 | Forecaster | <img src="../assets/trainer-identities/parasol-lady-female/portrait.png" width="84" alt="Forecaster Female"> | <img src="../assets/trainer-identities/parasol-lady-male/portrait.png" width="84" alt="Forecaster Male"> | Pending |
 | Plasma Grunt | <img src="../assets/trainer-identities/plasma-grunt-female/portrait.png" width="84" alt="Plasma Grunt Female"> | <img src="../assets/trainer-identities/plasma-grunt-male/portrait.png" width="84" alt="Plasma Grunt Male"> | Pending |

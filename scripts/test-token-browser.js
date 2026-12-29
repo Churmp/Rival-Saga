@@ -2301,7 +2301,23 @@ test('[E7] City Development public vote survives reload and restarts',async()=>{
   assertNoNewBrowserErrors(errorStart);
 });
 
-for(const eventId of ['ban-list','pandaemonium'])test('[E5-E6] Events page '+eventId+' ballot resolves through reload and restart',async()=>{
+async function browserDirectPicks(term,road=false){
+ const root=road?'#vrPandaemonium':'#eventsView';
+ await waitUntil('!!document.querySelector("'+root+' [data-direct-confirm]")',8000);
+ await evaluate('('+function(root,term){
+   const panel=document.querySelector(root+' .direct-ban'),input=panel.querySelector('input');
+   input.value=term;input.dispatchEvent(new Event('input',{bubbles:true}));
+   const picks=panel.querySelectorAll('.vr-shiny-grid [data-direct-key]');
+   if(picks.length<Number(panel.dataset.limit))throw Error('Missing direct Ban candidates: '+panel.innerText);
+   const keys=[...picks].slice(0,Number(panel.dataset.limit)).map(b=>b.dataset.directKey);
+   for(const key of keys)panel.querySelector('.vr-shiny-grid [data-direct-key="'+key+'"]').click();
+   const submit=panel.querySelector('[data-direct-confirm]');
+   if(submit.disabled)throw Error('Confirmation unavailable '+panel.innerText);
+   submit.click();
+ }.toString()+')('+JSON.stringify(root)+','+JSON.stringify(term)+')');
+ await waitUntil(road?'!pandaemoniumFlights.size':'!gymOpeningBusy',10000);
+}
+for(const eventId of ['ban-list','pandaemonium'])test('[E5-E6] Events page '+eventId+' direct picks resolve through reload and restart',async()=>{
   const marker='browser-'+eventId,fixture=controlStateFixture(marker),errorStart=browserErrors.length;
   fixture.scoringResetVersion=1;fixture.gym=3;fixture.currentPhase='start';
   for(const p of fixture.players)p.shopLevels={items:2,tms:2,tokens:0};
@@ -2311,23 +2327,19 @@ for(const eventId of ['ban-list','pandaemonium'])test('[E5-E6] Events page '+eve
   const id=await navigateProduction(fixture,marker);await enableFixtureHost(id);
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),g=store.read(file);
   g.state.players[0].perks=['Lobbyist'];
+  if(eventId==='pandaemonium')g.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
   g.openingFlowLedger={id:'flow',gymKey:'Kanto:G3',profile:'forecasts',stage:'setup',order:g.state.players.map(p=>p.id),cursor:0,receipts:[],history:[],generation:{instances:[]}};
   g.state.openingFlow={id:'flow',gymKey:'Kanto:G3',stage:'setup',modifiers:[],events:[]};
   g.gymEventEngine={evaluations:[],procedures:[{id:'ballot',eventId,series:'Kanto',gym:3,timing:'gym-opening',status:'scheduled'}]};store.write(file,g);
   const resume=async()=>{await reloadProduction(marker);await waitUntil('backendSync.hydrated',10000);await evaluate('loadBackendState({renderAfter:true})');await openEventTestSurface();};
   const click=async cmd=>{await waitUntil(`!!document.querySelector('[data-opening-flow=${cmd}]')&&!gymOpeningBusy`,10000);await evaluate(`document.querySelector('[data-opening-flow=${cmd}]').click()`);await waitUntil('!gymOpeningBusy',10000);};
   await resume();await click('advance');
-  await evaluate("document.querySelector('[data-ban-species]').value='Pikachu';document.querySelector('[data-ban-points]').value='7'");
-  await click('ban-lock');await resume();
-  for(let i=1;i<fixture.players.length;i++)await click('ban-lock');
-  if(eventId==='pandaemonium')for(const player of fixture.players){
-    await evaluate("document.querySelectorAll('[data-ban-species]').forEach((input,i)=>input.value=state.openingFlow.banBallot.pool[i].name)");
-    await click('ban-unban');
-  }
+  if(eventId==='pandaemonium')for(const player of fixture.players)await browserDirectPicks('Abra');
+  for(const player of fixture.players){await browserDirectPicks('a');await resume();}
   const row=store.read(file).gymEventEngine.procedures[0];assert.equal(row.status,'completed');
-  assert.equal(row.ballot.totals[0].points,7);
-  assert.equal(row.ballot.result.selected.length,eventId==='ban-list'?11:1);
-  await click('ban-restart');assert.equal(store.read(file).gymEventEngine.procedures[0].status,'voting');
+  assert.equal(row.ballot.result.selected.length,row.ballot.participants.reduce((n,p)=>n+p.allowance,0));
+  await click('ban-restart');assert.equal(store.read(file).gymEventEngine.procedures[0].status,eventId==='ban-list'?'voting':'unbans');
+  assertNoNewBrowserErrors(errorStart);
   assertNoNewBrowserErrors(errorStart);
 });
 
@@ -2999,6 +3011,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
    assert.equal(read().state.players.find(row=>row.id===recipient.id).balance,balance+10000);
   }
   if(campaign?.finishBattleRewards)await campaign.finishBattleRewards({read,seats,switchBrowserSeat,open,evaluate,waitUntil,click,
+   capturePicker:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c24-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
    saveSnapshot:(state,expectedVersion)=>fetch(server.baseUrl+'/api/games/'+gameId+'/state',{method:'PUT',
     headers:{'content-type':'application/json',cookie:cookies.get(seats[0].id)},body:JSON.stringify({state,expectedVersion})})});
   assert.equal(boundary.shopReason(read()),'');
@@ -3006,6 +3019,11 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
  };
  if(campaign?.play){
   await campaign.play({t,read,seats,post,open,pauseBrowser,resumeBrowser,switchBrowserSeat,declareBrowserToken,click,evaluate,waitUntil,timing,
+    capturePressure:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c27-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
+    captureNegotiation:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c26-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
+    captureEconomy:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c25-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
+    capturePromotion:async(name='promotion')=>fs.writeFileSync(path.join(os.tmpdir(),`c22-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
+    captureTraining:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c23-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     captureDisruption:async name=>fs.writeFileSync(path.join(os.tmpdir(),'c17-'+name+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     capturePreview:async name=>fs.writeFileSync(path.join(os.tmpdir(),'c18-'+name+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     captureTrade:async()=>fs.writeFileSync(path.join(os.tmpdir(),'c16-trade.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
@@ -3534,6 +3552,8 @@ test('[C15-RANGER] A free rental remains available in debt, paid offers stay clo
  assertNoNewBrowserErrors(errors);
 });
 
+test('[C22] Promotion, inherited Fighting Draw and interrupted rewards through Gym 4',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-class-handoff')}));
 test('[C21] Competing Vulture claims, Fighting Draw, Cold Storage and restoration through Gym 4',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-cascade')}));
 test('[C20] Waiver Claim, recovery and loan returns through Gym 5',
@@ -3570,6 +3590,22 @@ test('[C10] Interrupted defenses, copied theft, temporary Classes and exact rost
 
 test('[C9] Hostile Events, multiple Modifiers, contested theft and forced roster changes',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-chaos')}));
+
+test('[C27] Exact funds, Rookie redirection and interrupted Quick Change through Gym 4',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-pressure')}));
+test('[C26] Seasonal price negotiations interrupted by hostile paid Appraisal through Gym 4',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-negotiation')}));
+test('[C25] Ranger Authority, Tunnel Vision and interrupted final Action encounter chains',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-economy')}));
+
+test('[C24] Collector, Encounter Pro and Web Harvest through Blackbelt training and recovery',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-encounters')}));
+
+test('[C23] Master Class through Double Major, Identity Crisis and competing training rewards',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-class-expiry')}));
+
+test('[C23] Dual Citizenship expires after Lucky Break, Vulture and Cold Storage',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-copied-rewards')}));
 
 test('[C8] Hostile interactions with secondary and temporary Classes across two Gyms',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-hostile-interactions')}));
@@ -12526,24 +12562,40 @@ for(const gate of ['roster','format'])test(`[V4-${gate.toUpperCase()}-COMBINED] 
  await waitUntil('!document.querySelector("[data-vr-command=accept-spin]")');const saved=store.read(file),roll=saved.victoryRoad.rolls[0];assert.equal(roll.gateId,gate);assert.equal(roll.sliceRevision,2);assert.ok(roll.sliceAcceptedAt);assert.equal(saved.state.tokenConsumptions.filter(t=>t.tokenDefinitionId==='reroll-token').length,1);assert.equal(saved.postRollWindows.find(w=>w.source.stage==='slice').status,'accepted');assertNoNewBrowserErrors(errorStart);
 });
 
-test('[V4-PANDA-P2] production ballot multi-seat locks, roller totals, reload and correction',async()=>{
+test('[V4-PANDA-P2] direct Unbans, reverse turns, reload and correction',async()=>{
  const marker='v4-panda-p2',errorStart=browserErrors.length,gameId=await navigateProduction(controlStateFixture(marker),marker);await enableFixtureHost(gameId);await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),g=store.read(file),playerId=g.state.activePlayerId;
  g.state.phaseState[g.state.series+':G'+g.state.gym]={currentPhase:'battle-results',flowState:'victoryRoad'};g.state.interactionEvents=[];g.state.lingeringStatuses=[];g.state.battleRecords=[];
  for(const p of g.state.players)p.seriesPerformance=[{label:g.state.series,sagaPoints:5}];
  g.state.gymResults=[{id:'panda-result',key:g.state.series+':G'+g.state.gym,series:g.state.series,gym:g.state.gym,finalizedAt:'now',placements:g.state.players.map((p,i)=>({playerId:p.id,rank:p.id===playerId?3:i+1}))}];
  const L=require('../victory-road-ledger'),R=require('../victory-road-runtime'),draw=(pool,id)=>(pool.slice(0,pool.findIndex(p=>p.id===id)).reduce((n,p)=>n+p.weight,0)+.001)/pool.reduce((n,p)=>n+p.weight,0),values=[draw(R.gatePool(3),'roster'),.99];
+ g.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
  let r=L.start(g,{playerId,expectedVersion:g.version,requestId:'start'},{now:'now',random:()=>values.shift()});assert.equal(r.ok,true,r.reason);g.victoryRoad=r.ledger;const rollId=r.roll.id;r=L.select(g,{playerId,rollId,expectedVersion:g.version,requestId:'select'},{now:'now',eligibility:()=>true,random:()=>draw(R.slicePool('roster',3),'pandaemonium')});assert.equal(r.ok,true,r.reason);g.victoryRoad=r.ledger;g.victoryRoad.rolls[0].gateAcceptedAt='now';store.write(file,g);
- await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePage="battlePhase";render();document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-vr-command=accept-spin]")');await evaluate('document.querySelector("[data-vr-command=accept-spin]").click()');await waitUntil('!!document.querySelector("[data-pandaemonium-start]")');await evaluate('document.querySelector("[data-pandaemonium-start]").click()');await waitUntil('!!document.querySelector("[data-ballot-lock]")');
- const id=Object.keys(store.read(file).pandaemoniumBallots)[0],others=g.state.players.filter(p=>p.id!==playerId);
- for(const p of others){await evaluate('document.querySelector('+JSON.stringify('[data-ballot-seat="'+p.id+'"]')+').click()');await evaluate('(()=>{const search=document.querySelector("#vrPandaemonium [data-ballot-search]");search.value="Pikachu";search.dispatchEvent(new Event("input",{bubbles:true}));const input=document.querySelector("[data-ballot-points=pikachu]");input.value="1";input.dispatchEvent(new Event("input",{bubbles:true}));})()');await evaluate('document.querySelector("[data-ballot-lock]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.waitingPlayerIds.every(id=>id!=='+JSON.stringify(p.id)+')');await waitUntil('pandaemoniumFlights.size===0');}
- const before=store.read(file);assert.equal(before.pandaemoniumBallots[id].stage,'roller');
- await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await evaluate('openGlobalGameDestination("victoryRoad")');await waitUntil('!!document.querySelector("#vrPandaemonium [data-ballot-lock]")');
- assert.equal(await evaluate('document.querySelector("#live-referee-panel")?.textContent.includes("Combined votes")||document.body.textContent.includes("Combined votes")'),true);
- const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/'+marker+'.png'),Buffer.from(shot.data,'base64'));
- await evaluate('document.querySelector("[data-ballot-lock]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="resolved"');await waitUntil('pandaemoniumFlights.size===0');
- const saved=store.read(file);assert.equal(saved.pandaemoniumBallots[id].result.selected.length,1);assert.equal(saved.pandaemoniumBallots[id].result.selected[0].points,others.length);assert.equal(saved.state.interactionEvents.find(e=>e.id===id).status,'open');
- await evaluate('sendPandaemoniumCommand('+JSON.stringify({command:'undo-last',sessionId:id})+')');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="roller"');assert.equal(store.read(file).pandaemoniumBallots[id].stage,'roller');assertNoNewBrowserErrors(errorStart);
+ await evaluate('loadBackendState({renderAfter:false})');
+ await evaluate('state.activePage="victoryRoad";render()');
+ await waitUntil('!!document.querySelector("[data-vr-command=accept-spin]")');
+ await evaluate('document.querySelector("[data-vr-command=accept-spin]").click()');
+ await waitUntil('!!document.querySelector("[data-pandaemonium-start]")');
+ await evaluate('document.querySelector("[data-pandaemonium-start]").click()');
+ await waitUntil('!!document.querySelector("#vrPandaemonium [data-direct-confirm]")');
+ const id=Object.keys(store.read(file).pandaemoniumBallots)[0];
+ for(const p of g.state.players)await browserDirectPicks('Abra',true);
+ await reloadProduction(marker);
+ await evaluate('loadBackendState({renderAfter:false})');
+ await evaluate('state.activePage="victoryRoad";render()');
+ for(const p of g.state.players)await browserDirectPicks('a',true);
+ await waitUntil('!!document.querySelector("[data-panda-species]")');
+ await evaluate('document.querySelector("[data-panda-species]").click()');
+ await evaluate('document.querySelector("[data-panda-confirm]").click()');
+ await waitUntil('pandaemoniumFlights.size===0');
+ const completed=store.read(file),award=completed.pandaemoniumBallots[id].consequences.pokemonPatch.pokemon;
+ assert.equal(award.name,'Abra');
+ assert.ok(completed.state.pokemonRecords.some(p=>p.id===award.id));
+ assert.equal(completed.victoryRoad.rolls[0].rewardStatus,'completed');
+ await evaluate('sendPandaemoniumCommand('+JSON.stringify({command:'undo-consequences',sessionId:id})+')');
+ assert.ok(!store.read(file).state.pokemonRecords.some(p=>p.id===award.id));
+ assert.equal(store.read(file).pandaemoniumBallots[id].consequences.phase,'unbans');
+ assertNoNewBrowserErrors(errorStart);
 });
 
 test('[V4-PANDA-P3] production Ban application, shared Unbans, acquisition and compound correction',async()=>{
@@ -12553,24 +12605,40 @@ test('[V4-PANDA-P3] production Ban application, shared Unbans, acquisition and c
  for(const p of g.state.players)p.seriesPerformance=[{label:g.state.series,sagaPoints:5}];
  g.state.gymResults=[{id:'panda-result',key:g.state.series+':G'+g.state.gym,series:g.state.series,gym:g.state.gym,finalizedAt:'now',placements:g.state.players.map((p,i)=>({playerId:p.id,rank:p.id===playerId?3:i+1}))}];
  const L=require('../victory-road-ledger'),R=require('../victory-road-runtime'),draw=(pool,id)=>(pool.slice(0,pool.findIndex(p=>p.id===id)).reduce((n,p)=>n+p.weight,0)+.001)/pool.reduce((n,p)=>n+p.weight,0),values=[draw(R.gatePool(3),'roster'),.99];
+ g.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
  let r=L.start(g,{playerId,expectedVersion:g.version,requestId:'start'},{now:'now',random:()=>values.shift()});assert.equal(r.ok,true,r.reason);g.victoryRoad=r.ledger;const rollId=r.roll.id;r=L.select(g,{playerId,rollId,expectedVersion:g.version,requestId:'select'},{now:'now',eligibility:()=>true,random:()=>draw(R.slicePool('roster',3),'pandaemonium')});assert.equal(r.ok,true,r.reason);g.victoryRoad=r.ledger;g.victoryRoad.rolls[0].gateAcceptedAt='now';store.write(file,g);
- await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePage="battlePhase";render();document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-vr-command=accept-spin]")');await evaluate('document.querySelector("[data-vr-command=accept-spin]").click()');await waitUntil('!!document.querySelector("[data-pandaemonium-start]")');await evaluate('document.querySelector("[data-pandaemonium-start]").click()');await waitUntil('!!document.querySelector("[data-ballot-lock]")');
- const id=Object.keys(store.read(file).pandaemoniumBallots)[0],others=g.state.players.filter(p=>p.id!==playerId);
- for(const p of others){await evaluate('document.querySelector('+JSON.stringify('[data-ballot-seat="'+p.id+'"]')+').click()');await evaluate('(()=>{const search=document.querySelector("#vrPandaemonium [data-ballot-search]");search.value="Pikachu";search.dispatchEvent(new Event("input",{bubbles:true}));const input=document.querySelector("[data-ballot-points=pikachu]");input.value="1";input.dispatchEvent(new Event("input",{bubbles:true}));})()');await evaluate('document.querySelector("[data-ballot-lock]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.waitingPlayerIds.every(id=>id!=='+JSON.stringify(p.id)+')');await waitUntil('pandaemoniumFlights.size===0');}
- const before=store.read(file);assert.equal(before.pandaemoniumBallots[id].stage,'roller');
- await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await evaluate('openGlobalGameDestination("victoryRoad")');await waitUntil('!!document.querySelector("#vrPandaemonium [data-ballot-lock]")');
- assert.equal(await evaluate('document.querySelector("#live-referee-panel")?.textContent.includes("Combined votes")||document.body.textContent.includes("Combined votes")'),true);
- const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/'+marker+'.png'),Buffer.from(shot.data,'base64'));
- await evaluate('document.querySelector("[data-ballot-lock]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="resolved"');await waitUntil('pandaemoniumFlights.size===0');
- const saved=store.read(file);assert.equal(saved.pandaemoniumBallots[id].result.selected.length,1);assert.equal(saved.pandaemoniumBallots[id].result.selected[0].points,others.length);assert.equal(saved.state.interactionEvents.find(e=>e.id===id).status,'open');
-
- await waitUntil('!!document.querySelector("[data-panda-confirm]")');await evaluate('document.querySelector("[data-panda-confirm]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="unbans"');await waitUntil('pandaemoniumFlights.size===0');
- const unbanShot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/v4-panda-p3-unbans.png'),Buffer.from(unbanShot.data,'base64'));
- const pool=store.read(file).pandaemoniumBallots[id].consequences.choices.pool,keys=pool.slice(0,Math.min(2,pool.length)).map(p=>p.speciesKey);
- for(const p of g.state.players){await waitUntil('!!document.querySelector("[data-ballot-seat]")');await evaluate('document.querySelector('+JSON.stringify('[data-ballot-seat="'+p.id+'"]')+').click()');for(const key of keys)await evaluate('document.querySelector('+JSON.stringify('[data-panda-species="'+key+'"]')+').click()');await evaluate('document.querySelector("[data-panda-confirm]").click()');await waitUntil('pandaemoniumFlights.size===0');await waitUntil('!state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.waitingPlayerIds.includes('+JSON.stringify(p.id)+')||state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="acquisition"');}
- await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.liveRefereeCollapsed=false;liveRefereeScreen="play";renderLiveRefereePanel()');await waitUntil('!!document.querySelector("[data-panda-species]")');await evaluate('document.querySelector("[data-panda-species]").click()');await evaluate('document.querySelector("[data-panda-confirm]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.status==="resolved"');await waitUntil('pandaemoniumFlights.size===0');
- const completed=store.read(file),award=completed.pandaemoniumBallots[id].consequences.pokemonPatch.pokemon;assert.ok(completed.state.pokemonRecords.some(p=>p.id===award.id));assert.equal(completed.victoryRoad.rolls[0].rewardStatus,'completed');
- await evaluate('sendPandaemoniumCommand('+JSON.stringify({command:'undo-consequences',sessionId:id})+')');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="resolved"');await waitUntil('pandaemoniumFlights.size===0');assert.ok(!store.read(file).state.pokemonRecords.some(p=>p.id===award.id));assertNoNewBrowserErrors(errorStart);
+ await evaluate('loadBackendState({renderAfter:false})');
+ await evaluate('state.activePage="victoryRoad";render()');
+ await waitUntil('!!document.querySelector("[data-vr-command=accept-spin]")');
+ await evaluate('document.querySelector("[data-vr-command=accept-spin]").click()');
+ await waitUntil('!!document.querySelector("[data-pandaemonium-start]")');
+ await evaluate('document.querySelector("[data-pandaemonium-start]").click()');
+ await waitUntil('!!document.querySelector("#vrPandaemonium [data-direct-confirm]")');
+ const id=Object.keys(store.read(file).pandaemoniumBallots)[0];
+ for(const p of g.state.players)await browserDirectPicks('Abra',true);
+ await reloadProduction(marker);
+ await evaluate('loadBackendState({renderAfter:false})');
+ await evaluate('state.activePage="victoryRoad";render()');
+ for(const p of g.state.players)await browserDirectPicks('a',true);
+ await waitUntil('!!document.querySelector("[data-panda-species]")');
+ await evaluate('document.querySelector("[data-panda-species]").click()');
+ await evaluate('document.querySelector("[data-panda-confirm]").click()');
+ await waitUntil('pandaemoniumFlights.size===0');
+ const completed=store.read(file),award=completed.pandaemoniumBallots[id].consequences.pokemonPatch.pokemon;
+ assert.equal(award.name,'Abra');
+ assert.ok(completed.state.pokemonRecords.some(p=>p.id===award.id));
+ assert.equal(completed.victoryRoad.rolls[0].rewardStatus,'completed');
+ // Shared phase saves must round-trip the exact acquisition and resolved event.
+ await reloadProduction(marker);
+ await evaluate('loadBackendState({renderAfter:false})');
+ const snapshot=await evaluate('createPersistableStateSnapshot(state)');
+ assert.deepEqual(snapshot.pokemonRecords.find(p=>p.id===award.id),completed.state.pokemonRecords.find(p=>p.id===award.id));
+ assert.deepEqual(snapshot.interactionEvents.find(e=>e.id===id),completed.state.interactionEvents.find(e=>e.id===id));
+ assert.equal(require('../referee-save-guard').snapshotConflict(completed,snapshot),'');
+ await evaluate('sendPandaemoniumCommand('+JSON.stringify({command:'undo-consequences',sessionId:id})+')');
+ assert.ok(!store.read(file).state.pokemonRecords.some(p=>p.id===award.id));
+ assert.equal(store.read(file).pandaemoniumBallots[id].consequences.phase,'unbans');
+ assertNoNewBrowserErrors(errorStart);
 });
 
 test('[V4-PANDA-P4-CHAOS] production Ban application, shared Unbans, acquisition and compound correction',async()=>{
@@ -12580,24 +12648,33 @@ test('[V4-PANDA-P4-CHAOS] production Ban application, shared Unbans, acquisition
  for(const p of g.state.players)p.seriesPerformance=[{label:g.state.series,sagaPoints:5}];
  g.state.gymResults=[{id:'panda-result',key:g.state.series+':G'+g.state.gym,series:g.state.series,gym:g.state.gym,finalizedAt:'now',placements:g.state.players.map((p,i)=>({playerId:p.id,rank:p.id===playerId?4:i+1}))}];
  const L=require('../victory-road-ledger'),R=require('../victory-road-runtime'),draw=(pool,id)=>(pool.slice(0,pool.findIndex(p=>p.id===id)).reduce((n,p)=>n+p.weight,0)+.001)/pool.reduce((n,p)=>n+p.weight,0),values=[draw(R.gatePool(4),'chaos'),.99];
+ g.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
  let r=L.start(g,{playerId,expectedVersion:g.version,requestId:'start'},{now:'now',random:()=>values.shift()});assert.equal(r.ok,true,r.reason);g.victoryRoad=r.ledger;const rollId=r.roll.id;r=L.select(g,{playerId,rollId,expectedVersion:g.version,requestId:'select'},{now:'now',eligibility:()=>true,random:()=>draw(R.slicePool('chaos',4),'pandaemonium')});assert.equal(r.ok,true,r.reason);g.victoryRoad=r.ledger;g.victoryRoad.rolls[0].gateAcceptedAt='now';store.write(file,g);
- await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePage="battlePhase";render();document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-vr-command=accept-spin]")');await evaluate('document.querySelector("[data-vr-command=accept-spin]").click()');await waitUntil('!!document.querySelector("[data-pandaemonium-start]")');await evaluate('document.querySelector("[data-pandaemonium-start]").click()');await waitUntil('!!document.querySelector("[data-ballot-lock]")');
- const id=Object.keys(store.read(file).pandaemoniumBallots)[0],others=g.state.players.filter(p=>p.id!==playerId);
- for(const p of others){await evaluate('document.querySelector('+JSON.stringify('[data-ballot-seat="'+p.id+'"]')+').click()');await evaluate('(()=>{const search=document.querySelector("#vrPandaemonium [data-ballot-search]");search.value="Pikachu";search.dispatchEvent(new Event("input",{bubbles:true}));const input=document.querySelector("[data-ballot-points=pikachu]");input.value="1";input.dispatchEvent(new Event("input",{bubbles:true}));})()');await evaluate('document.querySelector("[data-ballot-lock]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.waitingPlayerIds.every(id=>id!=='+JSON.stringify(p.id)+')');await waitUntil('pandaemoniumFlights.size===0');}
- const before=store.read(file);assert.equal(before.pandaemoniumBallots[id].stage,'roller');
- await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await evaluate('openGlobalGameDestination("victoryRoad")');await waitUntil('!!document.querySelector("#vrPandaemonium [data-ballot-lock]")');
- assert.equal(await evaluate('document.querySelector("#live-referee-panel")?.textContent.includes("Combined votes")||document.body.textContent.includes("Combined votes")'),true);
- const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/'+marker+'.png'),Buffer.from(shot.data,'base64'));
- await evaluate('document.querySelector("[data-ballot-lock]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="resolved"');await waitUntil('pandaemoniumFlights.size===0');
- const saved=store.read(file);assert.equal(saved.pandaemoniumBallots[id].result.selected.length,1);assert.equal(saved.pandaemoniumBallots[id].result.selected[0].points,others.length);assert.equal(saved.state.interactionEvents.find(e=>e.id===id).status,'open');
-
- await waitUntil('!!document.querySelector("[data-panda-confirm]")');await evaluate('document.querySelector("[data-panda-confirm]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="unbans"');await waitUntil('pandaemoniumFlights.size===0');
- const unbanShot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/v4-panda-p4-chaos-unbans.png'),Buffer.from(unbanShot.data,'base64'));
- const pool=store.read(file).pandaemoniumBallots[id].consequences.choices.pool,keys=pool.slice(0,Math.min(2,pool.length)).map(p=>p.speciesKey);
- for(const p of g.state.players){await waitUntil('!!document.querySelector("[data-ballot-seat]")');await evaluate('document.querySelector('+JSON.stringify('[data-ballot-seat="'+p.id+'"]')+').click()');for(const key of keys)await evaluate('document.querySelector('+JSON.stringify('[data-panda-species="'+key+'"]')+').click()');await evaluate('document.querySelector("[data-panda-confirm]").click()');await waitUntil('pandaemoniumFlights.size===0');await waitUntil('!state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.waitingPlayerIds.includes('+JSON.stringify(p.id)+')||state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="acquisition"');}
- await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.liveRefereeCollapsed=false;liveRefereeScreen="play";renderLiveRefereePanel()');await waitUntil('!!document.querySelector("[data-panda-species]")');await evaluate('document.querySelector("[data-panda-species]").click()');await evaluate('document.querySelector("[data-panda-confirm]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.status==="resolved"');await waitUntil('pandaemoniumFlights.size===0');
- const completed=store.read(file),award=completed.pandaemoniumBallots[id].consequences.pokemonPatch.pokemon;assert.ok(completed.state.pokemonRecords.some(p=>p.id===award.id));assert.equal(completed.victoryRoad.rolls[0].rewardStatus,'completed');
- await evaluate('state.activePage="battlePhase";render();document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-pandaemonium-undo]")');await evaluate('document.querySelector("[data-pandaemonium-undo]").click()');await waitUntil('state.interactionEvents.find(e=>e.sourceType==="pandaemonium-ballot")?.payload.ballotStage==="resolved"');await waitUntil('pandaemoniumFlights.size===0');assert.ok(!store.read(file).state.pokemonRecords.some(p=>p.id===award.id));assertNoNewBrowserErrors(errorStart);
+ await evaluate('loadBackendState({renderAfter:false})');
+ await evaluate('state.activePage="victoryRoad";render()');
+ await waitUntil('!!document.querySelector("[data-vr-command=accept-spin]")');
+ await evaluate('document.querySelector("[data-vr-command=accept-spin]").click()');
+ await waitUntil('!!document.querySelector("[data-pandaemonium-start]")');
+ await evaluate('document.querySelector("[data-pandaemonium-start]").click()');
+ await waitUntil('!!document.querySelector("#vrPandaemonium [data-direct-confirm]")');
+ const id=Object.keys(store.read(file).pandaemoniumBallots)[0];
+ for(const p of g.state.players)await browserDirectPicks('Abra',true);
+ await reloadProduction(marker);
+ await evaluate('loadBackendState({renderAfter:false})');
+ await evaluate('state.activePage="victoryRoad";render()');
+ for(const p of g.state.players)await browserDirectPicks('a',true);
+ await waitUntil('!!document.querySelector("[data-panda-species]")');
+ await evaluate('document.querySelector("[data-panda-species]").click()');
+ await evaluate('document.querySelector("[data-panda-confirm]").click()');
+ await waitUntil('pandaemoniumFlights.size===0');
+ const completed=store.read(file),award=completed.pandaemoniumBallots[id].consequences.pokemonPatch.pokemon;
+ assert.equal(award.name,'Abra');
+ assert.ok(completed.state.pokemonRecords.some(p=>p.id===award.id));
+ assert.equal(completed.victoryRoad.rolls[0].rewardStatus,'completed');
+ await evaluate('sendPandaemoniumCommand('+JSON.stringify({command:'undo-consequences',sessionId:id})+')');
+ assert.ok(!store.read(file).state.pokemonRecords.some(p=>p.id===award.id));
+ assert.equal(store.read(file).pandaemoniumBallots[id].consequences.phase,'unbans');
+ assertNoNewBrowserErrors(errorStart);
 });
 
 for(const slice of ['stabmons','alphabet-cup'])test('[V4-FORMAT-MOVES] '+slice+' claim, reload and host undo',async()=>{
@@ -14469,14 +14546,27 @@ test('[CLASS-BLACKBELT] training choices, reload and Activity Log undo '+seconda
  await evaluate('document.querySelector("[data-blackbelt-search]").value="aqua";document.querySelector("[data-blackbelt-search]").dispatchEvent(new Event("input",{bubbles:true}))');
  assert.equal(await evaluate('document.querySelectorAll("[data-blackbelt-move]:not([hidden])").length'),1);
  await evaluate('document.querySelector(\'[data-blackbelt-move="Aqua Jet"]\').click()');
+ assert.match(await evaluate(`document.querySelector('[data-blackbelt-move="Aqua Jet"]').innerText`),/\+1[\s\S]*Water · Physical · 40 power · 100%/);
+ if(!secondary&&!concurrent){
+   await evaluate('Object.assign(state,{liveRefereeWidth:540,liveRefereeHeight:460});renderLiveRefereePanel()');
+   assert.equal(await evaluate(`document.querySelector('[data-training-summary]').textContent`),'Aqua Jet');
+ }
  const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/blackbelt-training-'+secondary+'.png'),Buffer.from(shot.data,'base64'));
  await evaluate('document.querySelector("[data-blackbelt-confirm=train]").click()');await waitUntil('state.blackbeltTrainingUses?.length===1||!!window.__blackbeltError');assert.equal(await evaluate('window.__blackbeltError'),null);
  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await evaluate('window.__blackbeltError=null;window.alert=m=>window.__blackbeltError=m;state.liveRefereeCollapsed=false;renderLiveRefereePanel()');
  if(concurrent){
    assert.equal(await evaluate(`!!document.querySelector('#agendaAbilities [data-review-ability="class:blackbelt.priority-training"]')`),false);
-   await reviewTrainingOrReward('blackbelt.limit-break-training','[data-blackbelt-kind=limit-break-training][aria-pressed=true]',()=>store.read(file));
+   await reviewTrainingOrReward('blackbelt.limit-break-training','h3[data-blackbelt-kind=limit-break-training]',()=>store.read(file));
  }
- await waitUntil('!!document.querySelector("[data-blackbelt-pokemon=bug]")');await evaluate('document.querySelector("[data-blackbelt-pokemon=bug]").click();document.querySelector("[data-blackbelt-confirm=train]").click()');
+ await waitUntil('!!document.querySelector("[data-blackbelt-pokemon=bug]")');
+ if(!secondary&&!concurrent&&!rental){
+   await evaluate(`Object.assign(state,{liveRefereeWidth:540,liveRefereeHeight:460});renderLiveRefereePanel();
+     document.querySelector('[data-blackbelt-pokemon=ground]').click()`);
+   assert.equal(await evaluate(`document.querySelector('[data-training-summary]').textContent`),'Gible');
+   const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(__dirname,'../artifacts/c24-limit-break.png'),Buffer.from(shot.data,'base64'));
+ }
+ await evaluate('document.querySelector("[data-blackbelt-pokemon=bug]").click();document.querySelector("[data-blackbelt-confirm=train]").click()');
  await waitUntil('state.blackbeltTrainingUses?.length===2||!!window.__blackbeltError');assert.equal(await evaluate('window.__blackbeltError'),null);
  assert.equal(await evaluate('teambuilderRuleContextForPokemon(findPokemonRecord("bug")).evCapBonuses.reduce((n,b)=>n+b.amount,0)'),252);
  for(let i=0;i<2;i++){const d=store.read(file).undoFoundation.decisions.filter(d=>d.type==='undoBlackbeltTraining'&&d.status==='available').at(-1);await evaluate('sendUndoCommand("undo",'+JSON.stringify(d.id)+')');await waitUntil('state.blackbeltTrainingUses.length==='+String(1-i));}

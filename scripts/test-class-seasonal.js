@@ -133,6 +133,45 @@ test('Seasonal validates counterpart, owner, move, retries, Referee, permanent a
   assert.ok(ranger.view(back,'a').adaptation);
   assert.equal(adapted(back),false);
 });
+test('Seasonal counters negotiate price only, preserving the original Ranger, owner and exact form',()=>{
+  const seasonal={pokemonId:'p4',fromSpecies:'Sandshrew',targetSpecies:'Sandshrew-Alola'};
+  const offer=(g,from,to,terms)=>trade(g,from==='a'?'alice':'bob',{command:'offer',playerId:from,
+    requestId:'counter-'+g.version,expectedVersion:g.version,draft:{fromPlayerId:from,toPlayerId:to,
+      counterOf:g.state.transactions?.[0]?.id,...terms}},now);
+  const first=ok(offer(fixture(),'a','b',{seasonal,requested:{moneyAmount:500}}));
+  for(const terms of [{requested:{moneyAmount:100}},{moneyAmount:100,seasonal:{...seasonal,pokemonId:'p2'}},
+    {moneyAmount:100,services:['something else']},{moneyAmount:100,notes:'new terms'}]){
+    assert.equal(offer(first,'b','a',terms).ok,false);
+  }
+  const second=ok(offer(first,'b','a',{moneyAmount:300}));
+  const free=ok(offer(first,'b','a',{moneyAmount:0}));
+  assert.equal(free.state.transactions[0].seasonal.pokemonId,seasonal.pokemonId);
+  const tampered=reload(second.state);
+  tampered.transactions[0].seasonal.offerId='unrelated';
+  assert.ok(require('../transaction-commands').snapshotConflict(second,tampered));
+  const accept=(g,requestId='accept')=>trade(g,'alice',{command:'accept',transactionId:g.state.transactions[0].id,
+    playerId:'a',requestId,expectedVersion:second.version},now);
+  const stale=reload(second);
+  stale.state.pokemonRecords[4].trainerId='a';
+  assert.equal(accept(stale).ok,false);
+  assert.equal(stale.state.players[1].balance,4000);
+  const third=ok(offer(reload(second),'a','b',{requested:{moneyAmount:350}}));
+  assert.equal(third.state.transactions[0].seasonal.targetSpecies,seasonal.targetSpecies);
+  assert.equal(undo(third).state.transactions[0].status,'pendingAcceptance');
+  const agreed=ok(trade(third,'bob',{command:'accept',transactionId:third.state.transactions[0].id,
+    playerId:'b',requestId:'agreed',expectedVersion:third.version},now));
+  assert.equal(agreed.state.players[1].balance,3650);
+  assert.equal(agreed.state.pokemonRecords[4].currentSpecies,'Sandshrew-Alola');
+  const done=ok(accept(reload(second)));
+  assert.ok(accept(done).duplicate);
+  assert.equal(done.state.players[1].balance,3700);
+  assert.equal(done.state.pokemonRecords[4].currentSpecies,'Sandshrew-Alola');
+  assert.equal(ranger.uses(done,'a'),1);
+  assert.equal(ranger.uses(done,'b'),0);
+  const restored=undo(reload(done));
+  assert.equal(restored.state.players[1].balance,4000);
+  assert.deepEqual(restored.state.pokemonRecords[4],first.state.pokemonRecords[4]);
+});
 test('Seasonal exact owner accepts a permanent transformation, price and form undo together',()=>{
   const g=fixture(),seasonal={pokemonId:'p4',fromSpecies:'Sandshrew',targetSpecies:'Sandshrew-Alola'};
   const draft={fromPlayerId:'a',toPlayerId:'b',seasonal,requested:{moneyAmount:500}};

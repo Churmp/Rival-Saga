@@ -95,6 +95,7 @@ async function claimRoster(room){
   await click('[data-trade-draw=compare]');
   await waitUntil("!!currentPrivateGameplayView()?.acquisitionBonus?.reroll");
   const offer=await evaluate("currentPrivateGameplayView().acquisitionBonus");
+  if(room.duringComparison)await room.duringComparison();
   for(const who of [room.spectator,seat('gold')])assert.ok(!(await room.viewAs(who)).private.acquisitionBonus);
   await visit('green');
   assert.deepEqual(await evaluate('currentPrivateGameplayView().acquisitionBonus'),offer);
@@ -135,7 +136,7 @@ async function claimRoster(room){
   assert.ok(protectedToken(read().state).coldStorageProtection);
   await switchBrowserSeat(seats[0]);
 }
-async function finishBattleRewards({seats,switchBrowserSeat,evaluate,click,waitUntil,read,saveSnapshot}){
+async function finishBattleRewards({seats,switchBrowserSeat,evaluate,click,waitUntil,read,saveSnapshot,reviewTraining}){
   if(read().state.gym!==3)return;
   await switchBrowserSeat(seats[0]);
   const {version}=read();
@@ -150,10 +151,12 @@ async function finishBattleRewards({seats,switchBrowserSeat,evaluate,click,waitU
   await click('[data-blackbelt-kind=priority-training]');
   await click('[data-blackbelt-pokemon]:not(:disabled)');
   await click('[data-blackbelt-move]');
+  if(reviewTraining)await reviewTraining('small');
   await click('[data-blackbelt-confirm=train]');
   await waitUntil("state.blackbeltTrainingUses?.length===1&&!pendingTeamCommand");
   await click('[data-blackbelt-kind=limit-break-training]');
   await click('[data-blackbelt-pokemon]:not(:disabled)');
+  if(reviewTraining)await reviewTraining('limit');
   await click('[data-blackbelt-confirm=train]');
   await waitUntil("state.blackbeltTrainingUses?.length===2&&!pendingTeamCommand");
   assert.equal(read().state.blackbeltTrainingUses.length,2);

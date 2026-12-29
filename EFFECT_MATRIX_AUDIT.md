@@ -10,7 +10,7 @@ See [EM1 findings and EM2 contract](EFFECT_MATRIX.md). This counts catalog recor
 | Source | Catalog records | Reviewed bindings | Presence boundaries | Source files |
 | --- | ---: | ---: | ---: | --- |
 | action | 9 | 9 | 0 | [modifier-action-rules.js](modifier-action-rules.js), [route-action-commands.js](route-action-commands.js) |
-| class | 230 | 230 | 0 | [class-copy-registry.js](class-copy-registry.js) |
+| class | 229 | 229 | 0 | [class-copy-registry.js](class-copy-registry.js) |
 | event | 15 | 15 | 15 | [event-catalog.json](event-catalog.json) |
 | modifier | 148 | 148 | 148 | [modifier-catalog.json](modifier-catalog.json) |
 | perk | 167 | 153 | 167 | [team-access-context.js](team-access-context.js) |
@@ -18,9 +18,9 @@ See [EM1 findings and EM2 contract](EFFECT_MATRIX.md). This counts catalog recor
 | token | 50 | 50 | 0 | [token-notion-catalog.js](token-notion-catalog.js) |
 | victory-road | 124 | 124 | 124 | [victory-road-catalog.js](victory-road-catalog.js) |
 
-752 records, 738 reviewed bindings, 14 without an individual EM2 binding. Unbound records can already have working gameplay.
+751 records, 737 reviewed bindings, 14 without an individual EM2 binding. Unbound records can already have working gameplay.
 
-Definition snapshot (SHA-256) `96f92d936c1cca0749e59515007351075b520f6a924da2af24c80f84690b5db3`
+Definition snapshot (SHA-256) `4aaaf47777bfd5e3ea3643b64472bc06509bb5b8a30ae1bb919aa5a79dd8b561`
 
 ## Migration findings
 
@@ -154,7 +154,6 @@ Phases describe the named checkpoint. A dash means source-specific or uncatalogu
 | class:juggler.prop-juggle | manual | sabotage | exchange-items | [class-prop-juggle.js](class-prop-juggle.js) · resolve |
 | class:juggler.roster-juggle | manual | action, teamBuild, shopping | transfer-pokemon | [class-juggle.js](class-juggle.js) · resolve |
 | class:juggler.street-performance | automatic | gymPayout | steal-money | [class-street-performance.js](class-street-performance.js) · settle |
-| class:mechanic.full-shop-access | passive | shopping | shop-access | [shop-checkout.js](shop-checkout.js) · regularAvailable |
 | class:mechanic.iron-ball-supply | automatic | teamBuild | grant-curse | [class-iron-ball-supply.js](class-iron-ball-supply.js) · enter |
 | class:mechanic.overload-loop | passive | gymPayout | extra-use | [class-scrap-metal.js](class-scrap-metal.js) · view |
 | class:mechanic.salvage-market | manual | shopping | sell-inventory | [perk-sell-mechanic.js](perk-sell-mechanic.js) · commit |
@@ -279,14 +278,14 @@ Phases describe the named checkpoint. A dash means source-specific or uncatalogu
 | class:youngster.partner-promise | automatic | — | prevent-consequence | [class-partner-promise.js](class-partner-promise.js) · prevent |
 | class:youngster.role-model | required-choice | endGym | grant-move | [class-youngster-reward.js](class-youngster-reward.js) · execute |
 | class:youngster.rookie-interference | passive, response | — | prevent-consequence, redirect-target | [class-rookie-response.js](class-rookie-response.js) · redirect |
-| event:ban-list | required-choice | gymStart | collect-ballots, ban-species | [event-ban-ballot.js](event-ban-ballot.js) · act |
+| event:ban-list | required-choice | gymStart | ban-species | [event-ban-ballot.js](event-ban-ballot.js) · act |
 | event:city-development | required-choice | gymStart | collect-votes, grant-city-bonus | [event-city-development.js](event-city-development.js) · act |
 | event:class-shuffle | automatic, required-choice | gymStart | change-class | [event-identity.js](event-identity.js) · act |
 | event:clear-smog | required-choice | gymStart | remove-buffs | [event-clear-smog.js](event-clear-smog.js) · act |
 | event:draft-night | required-choice | gymStart | draft-pokemon, acquire-pokemon | [event-acquisition-market.js](event-acquisition-market.js) · act |
 | event:final-cut | automatic, required-choice | gymStart | draft-pokemon, transfer-pokemon, release-pokemon | [event-roster.js](event-roster.js) · act |
 | event:great-reset | automatic, required-choice | gymStart | reset-development, cleanse-harm | [event-great-reset.js](event-great-reset.js) · settle |
-| event:pandaemonium | required-choice | gymStart | collect-ballots, ban-species, unban-species | [event-ban-ballot.js](event-ban-ballot.js) · act |
+| event:pandaemonium | required-choice | gymStart | unban-species, ban-species | [event-ban-ballot.js](event-ban-ballot.js) · act |
 | event:perk-shuffle | automatic, required-choice | gymStart | replace-perks | [event-identity.js](event-identity.js) · act |
 | event:pokemon-auction | required-choice | gymPayout | collect-bids, spend-money, acquire-pokemon | [event-auction-commands.js](event-auction-commands.js) · execute |
 | event:promotion | required-choice | gymStart | choose-class, change-class | [event-identity.js](event-identity.js) · act |
@@ -523,7 +522,7 @@ Phases describe the named checkpoint. A dash means source-specific or uncatalogu
 | perk:last-place-luck | automatic | gymPayout | grant-momentum | [perk-runtime.js](perk-runtime.js) · gymMomentumAwards |
 | perk:limit-removal | manual | teamBuild, teamLock | waive-tier-cap, waive-badge-cost | [perk-commands.js](perk-commands.js) · execute |
 | perk:limit-testing | manual | teamBuild, teamLock | waive-tier-cap, waive-badge-cost, restrict-future-slot | [perk-commands.js](perk-commands.js) · execute |
-| perk:lobbyist | passive | gymStart | grant-ban-points | [event-ban-ballot.js](event-ban-ballot.js) · act |
+| perk:lobbyist | passive | gymStart | grant-extra-ban | [event-ban-ballot.js](event-ban-ballot.js) · act |
 | perk:low-tier-menace | manual | rivalBattles | temporary-levels | [perk-battle-choices.js](perk-battle-choices.js) · record |
 | perk:lucky-break | optional-trigger | — | compare-personal-roll | [perk-lucky-team.js](perk-lucky-team.js) · decide |
 | perk:magician | response | — | replace-selected-target | [class-rookie-response.js](class-rookie-response.js) · redirect |
@@ -785,16 +784,16 @@ Missing links need classification. Some do not apply, others delegate to a sourc
 
 | Facet | Linked | Unclassified |
 | --- | ---: | ---: |
-| eligibility | 617 | 121 |
-| usage | 425 | 313 |
-| targets | 373 | 365 |
-| cost | 150 | 588 |
-| response | 157 | 581 |
-| protection | 138 | 600 |
-| resolution | 738 | 0 |
-| lifecycle | 392 | 346 |
-| delivery | 160 | 578 |
-| undo | 666 | 72 |
+| eligibility | 617 | 120 |
+| usage | 425 | 312 |
+| targets | 373 | 364 |
+| cost | 150 | 587 |
+| response | 157 | 580 |
+| protection | 138 | 599 |
+| resolution | 737 | 0 |
+| lifecycle | 392 | 345 |
+| delivery | 160 | 577 |
+| undo | 665 | 72 |
 
 ## Class inventory
 
@@ -818,7 +817,7 @@ Missing links need classification. Some do not apply, others delegate to a sourc
 | Hex Maniac | 5 | 5 | 0 |
 | Hiker | 7 | 7 | 0 |
 | Juggler | 7 | 7 | 0 |
-| Mechanic | 7 | 7 | 0 |
+| Mechanic | 6 | 6 | 0 |
 | Mystic | 6 | 6 | 0 |
 | Ninja | 6 | 6 | 0 |
 | Painter | 7 | 7 | 0 |

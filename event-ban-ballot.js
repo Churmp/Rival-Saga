@@ -3,6 +3,39 @@ const rules=require('./ban-point-ballot');
 const source=require('./pandaemonium-source');
 const consequences=require('./pandaemonium-consequences');
 const counter=require('./class-presence-counter');
+const direct=require('./direct-bans');
+function statusOf(s) {
+  return s.consequences.phase==='bans'?'voting':s.consequences.phase;
+}
+
+function reopenDirect(game,row,playerId,unbanOnly,now) {
+  const s=row.ballot;
+  let {state,session}=direct.restart(game,s);
+  const keep=new Set();
+  // Reopening an earlier turn invalidates every later Ban. Unbans were simultaneous.
+  if (playerId) {
+    for (const [id,keys] of Object.entries(s.consequences.choices.choices)) {
+      if (unbanOnly&&id===playerId) continue;
+      ({state,session}=direct.act({state},session,id,keys,true,now));
+      keep.add('ban-unban:'+id);
+    }
+    if (!unbanOnly) for (const p of s.participants) {
+      if (p.playerId===playerId) break;
+      const keys=s.ballots[p.playerId].map(r=>r.speciesKey);
+      ({state,session}=direct.act({state},session,p.playerId,keys,false,now));
+      keep.add('ban-lock:'+p.playerId);
+    }
+  }
+  game.state=state;
+  const retained=d=>keep.has(d.command+':'+d.playerId);
+  session.copyDecisions=(s.copyDecisions||[]).filter(retained);
+  for (const d of (s.copyDecisions||[]).slice().reverse()) {
+    if (!retained(d)) require('./class-copy-customization').reopen(game,d.id);
+  }
+  const {completedAt,...base}=row;
+  game.gymEventEngine={...game.gymEventEngine,procedures:game.gymEventEngine.procedures.map(p=>
+    p===row?{...base,ballot:session,status:statusOf(session)}:p)};
+}
 function applyBans(game,session,row,now){
  const applied=consequences.begin(game,session,now,source.pool(game.state),row.eventId==='ban-list'?'Ban List':'Pandaemonium');
  applied.session={...applied.session,presence:null};
@@ -15,9 +48,19 @@ function act(game,row,body,now,random){
     if(session)throw Error('Finish the current Event ballot first.');
     const state=game.state,previous=Number(state.gym)-1;
     const ranks=source.standings({...state,gym:previous});
-    session={id:row.id,stage:'voting',ballots:{},eligibleSpecies:source.pool(state),participants:ranks.map(({playerId,placement})=>({
-      playerId,placement,allowance:rules.pointAllowance(placement)+(require('./perk-runtime').has(state,playerId,'lobbyist')?2:0)}))};
-    status='voting';message='Ban Point ballots opened.';
+    session=direct.create(state,row.id,ranks,row.eventId==='pandaemonium');
+    status=statusOf(session);
+    message=status==='unbans'?'Each Trainer chooses one Unban.':status==='completed'?'No eligible species to Ban.':'Choose direct Bans in reverse Series order.';
+  }else if(session?.direct){
+    if(!['ban-lock','ban-unban'].includes(body.command)||body.allocations!==undefined)throw Error('Choose species directly.');
+    const unban=body.command==='ban-unban';
+    const result=direct.act(game,session,body.playerId,body.speciesKeys,unban,now);
+    const name=game.state.players.find(p=>p.id===body.playerId).name;
+    game.state=result.state;
+    message=unban?name+' chose an Unban.':name+' Banned '+body.speciesKeys.map(k=>session.eligibleSpecies.find(p=>p.speciesKey===k).name).join(', ')+'.';
+    session=result.session;
+    status=statusOf(session);
+    if(unban&&status!=='unbans')message+=' Unbanned '+session.consequences.unbannedSpecies.map(p=>p.name).join(', ')+'.';
   }else{
     const player=session?.participants.find(p=>p.playerId===body.playerId);
     if(!player)throw Error('No Event ballot for this Trainer.');
@@ -62,6 +105,13 @@ function act(game,row,body,now,random){
 function view(row){
   if(!supported(row)||!row.ballot)return null;
   const s=row.ballot,unban=row.status==='unbans',locks=unban?s.consequences.choices.choices:s.ballots;
+  if(s.direct){
+    const turn=direct.turn(s);
+    return {direct:true,name:s.panda?'Pandaemonium':'Ban List',unban,
+      participants:unban?s.participants.filter(p=>!Object.hasOwn(locks,p.playerId)):turn?[turn]:[],
+      pool:unban?s.consequences.choices.pool:s.eligibleSpecies,
+      count:unban?1:Math.min(turn?.allowance||0,s.eligibleSpecies.length)};
+  }
   return {presence:s.presence||null,name:row.eventId==='ban-list'?'Ban List':'Pandaemonium',unban,participants:s.participants.filter(p=>!Object.hasOwn(locks,p.playerId)),
     pool:unban?s.consequences.choices.pool:s.eligibleSpecies,count:unban?s.consequences.choices.requiredCount:0};
 }
@@ -72,6 +122,7 @@ function correctable(game){
 function restart(game,row,playerId,unbanOnly,now){
   const s=row.ballot;
   if(playerId&&!Object.hasOwn(unbanOnly?s.consequences?.choices.choices||{}:s.ballots,playerId))throw Error('That Trainer has no locked choice to reopen.');
+  if(s.direct)return reopenDirect(game,row,playerId,unbanOnly,now);
   if(s.consequences){if((s.consequences.presencePatches||[]).some(p=>!counter.matches(game.state,p)))throw Error('Reverse later Presence spending before correcting this ballot.');game.state=consequences.undo(game,s).state;for(const p of s.consequences.presencePatches||[])counter.restore(game.state,p);}
   const ballots=playerId?{...s.ballots}:{};
   if(playerId&&!unbanOnly)delete ballots[playerId];
@@ -99,7 +150,7 @@ function snapshotConflict(game,incoming){
   const equal=require('node:util').isDeepStrictEqual;
   for(const r of game.gymEventEngine?.procedures||[]){
     if(!r.ballot?.consequences)continue;
-    const keys=[...r.ballot.result.selected,...(r.ballot.consequences.unbannedSpecies||[])].map(p=>p.speciesKey);
+    const keys=r.ballot.direct?r.ballot.consequences.keys:[...r.ballot.result.selected,...(r.ballot.consequences.unbannedSpecies||[])].map(p=>p.speciesKey);
     if(!equal(consequences.legalityView(game.state,keys),consequences.legalityView(incoming,keys))||
       !equal((game.state.banlistHistory||[]).filter(h=>h.sourceEffectId===r.id),(incoming.banlistHistory||[]).filter(h=>h.sourceEffectId===r.id)))return 'Event ballot legality and history require authoritative commands.';
   }

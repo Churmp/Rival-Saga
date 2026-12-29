@@ -78,9 +78,6 @@ function quote(s,c){
  const lines=c.lines.map(l=>{const item=product(l.shopType,l.id);if(!item||item.cannotPurchase||item.shopAction)throw Error('Unavailable catalog product.');
  const op=timing.actionDecisionContext(s).operation;
  if(phase!=='shop'&&!(phase==='action'&&!item.shopPhaseOnly&&['items','tms'].includes(l.shopType)&&op?.playerId===p.id&&op.locationId==='department-store'))throw Error('This purchase is not available in the current phase.');
- const level=Number.isFinite(Number(item.level))?Number(item.level)-1:({'Safari Zone':0,'Level 1':0,'1 Badge':0,Pokeball:1,'Level 2':1,'2 Badges':1,'Great Ball':2,'Level 3':2,'3 Badges':2,'Ultra Ball':3,'Level 4':3,'4 Badges':3,'Master Ball':4,'Level 5':4,'5 Badges':4}[item.tier]||0);
- if(l.shopType==='tms'&&level>Math.max(0,p.shopLevels?.tms||0)
-   &&!(server?require('./class-ability-source'):root.SagaClassAbilitySource).forAbility(s,p.id,'mechanic.full-shop-access'))throw Error('This TM is not unlocked.');
  const eligible=momentum.eligible(l.shopType,item),prices=[];
  const houseOdds=houseOddsSavings(s,p.id,l.shopType,item);
  for(let i=0;i<l.quantity;i++){

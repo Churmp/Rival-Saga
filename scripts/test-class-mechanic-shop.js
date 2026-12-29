@@ -14,14 +14,16 @@ for(const secondary of [false,true])test('Mechanic shop access, exact price, per
  const reverted=undo.execute(saved,'host',u,'later');assert.equal(reverted.ok,true,reverted.error);
  assert.equal(reverted.game.state.players[0].balance,10000);assert.equal(reverted.game.state.players[0].inventory.length,0);
 });
-test('Mechanic access disappears on Class loss or suppression; learned shop levels remain independent',()=>{
+test('All Trainers keep full TM access on Class loss, suppression and copy expiry',()=>{
  for(const mode of ['lost','suppressed','copy-expired']){
   const g=fixture(mode==='copy-expired');
   if(mode==='lost')g.state.players[0].trainerClass='Youngster';
   if(mode==='suppressed')g.state.lingeringStatuses.push({id:'cold',type:'cold-wave-suppression',status:'active',series:'Kanto',gym:3,targetPlayerId:'a',payload:{suppressedSystem:'class'}});
   if(mode==='copy-expired')g.state.modifierInstances[0].status='expired';
-  const before=structuredClone(g),r=commands.execute(g,'alice',input(g),'now');assert.equal(r.ok,false,mode);assert.match(r.error,/not unlocked/);assert.deepEqual(g,before);
-  g.state.players[0].shopLevels.tms=4;assert.equal(commands.execute(g,'alice',input(g),'now').ok,true);
+  delete g.state.players[0].shopLevels;
+  const before=structuredClone(g),r=commands.execute(g,'alice',input(g),'now');
+  assert.equal(r.ok,true,r.error);assert.deepEqual(g,before);
+  assert.equal(settleOrders(r.game).state.players[0].balance,6500);
  }
 });
 test('Mechanic still pays and obeys timing, identity, price and purchase dependency guards',()=>{

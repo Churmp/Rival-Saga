@@ -7,7 +7,6 @@ function options(game,parent){
  return catalog.gates.flatMap(gate=>gate.slices.filter(s=>s.id!=='mortgage-the-future').map(slice=>{
   let legal;try{legal=eligibility.forRoll(game,{...parent,gateId:gate.id,sliceId:slice.id})(slice.id);}catch{return {gateId:gate.id,gateName:gate.name,sliceId:slice.id,name:slice.name,status:'blocked'};}
   if(gate.id==='token'&&(slice.id==='normal-token-combined'||gate.roulette.wildcards.some(s=>s.id===slice.id)))legal=true;
-  if(gate.id==='chaos'&&slice.id==='pandaemonium')legal=game.state.players.some(p=>p.id===parent.playerId);
   if(gate.id==='risk'){
    if(['devil-s-contract','no-insurance'].includes(slice.id))legal=require('./victory-road-risk-contracts').candidates(game.state,slice.id).length>0;
    if(slice.id==='bounty-hunter')legal=require('./victory-road-risk-challenges').candidates(game.state,parent.playerId).length>0;

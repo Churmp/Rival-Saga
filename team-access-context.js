@@ -18,7 +18,7 @@
     {id:"trade-school",name:"Trade School",tier:"C",description:"Once per Gym, when you receive a Pokémon in a voluntary trade, you may give it +2 permanent Levels. Passing closes that Pokémon’s opportunity.",isConsumable:false,uses:null},
     {id:"family-reunion",name:"Family Reunion",tier:"B",description:"When you retrieve a matching Legacy Pokémon from a Route encounter, keep it and take a free duplicate reroll. You may declare a new Beast Ball or Dream Ball before the replacement roll.",isConsumable:false,uses:null},
     {id:"perk-broker",name:"Perk Broker",tier:"B",description:"On each normal Perk offer, you may reroll one choice once into a new eligible Perk of the same tier.",isConsumable:false,uses:null},
-    {id:"lobbyist",name:"Lobbyist",tier:"B",description:"Gain two additional Ban Points during each normal Ban Ballot.",isConsumable:false,uses:null},
+    {id:"lobbyist",name:"Lobbyist",tier:"B",description:"Make one extra Ban during Ban List. Does not apply to Pandaemonium.",isConsumable:false,uses:null},
     {id:"scout-network",name:"Scout Network",tier:"B",description:"Your Ranger Base Battle Report may inspect two revealed Pokémon from each opponent.",isConsumable:false,uses:null},
     {id:"reserve-captain",name:"Reserve Captain",tier:"B",description:"With Reserve Registration, swap your Reserve twice per Gym, before two different Rival Battles.",isConsumable:false,uses:null},
     {id:"ace-slot",name:"Ace Slot",tier:"B",description:"The Pokémon in Battle Party Slot 1 requires one fewer Badge.",isConsumable:false,uses:null},
@@ -587,7 +587,7 @@
       "offerBanned": true,
       "name": "Shop Plug",
       "tier": "C",
-      "description": "Your Shop Level Is Always Treated As Max Level.",
+      "description": "Retired. Items are available to all Trainers.",
       "isConsumable": false,
       "uses": null
     },
@@ -612,7 +612,7 @@
       "offerBanned": true,
       "name": "TM Plug",
       "tier": "C",
-      "description": "Your TM Level Is Always Treated As Max Level.",
+      "description": "Retired. TMs are available to all Trainers.",
       "isConsumable": false,
       "uses": null
     },

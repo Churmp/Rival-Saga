@@ -39,7 +39,6 @@ bind('birdkeeper.shared-movepool','passive','teamBuild','team-builder','grant-mo
 bind('mechanic.iron-ball-supply','automatic','teamBuild','battle','grant-curse','class-iron-ball-supply#enter','class-iron-ball-supply','',false);
 bind('mechanic.steel-spark','optional-trigger','','routes','grant-encounter','class-steel-spark#start','victory-road-migration','view',false);
 bind('mechanic.overload-loop','passive','gymPayout','referee','extra-use','class-scrap-metal#view','scrap-metal','',false);
-bind('mechanic.full-shop-access','passive','shopping','shop','shop-access','shop-checkout#regularAvailable','class-mechanic-shop','',true);
 bind('mechanic.salvage-market','manual','shopping','shop','sell-inventory','perk-sell-mechanic#commit','class-salvage-market','salvageSource',true);
 bind('snowboarder-skier.frost-counters','passive','','sheet','track-counters','class-frost#view','class-frost','',false);
 bind('snowboarder-skier.cold-front','automatic','action','actions','add-counter','class-frost#visit','class-frost','',false);

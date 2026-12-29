@@ -204,8 +204,8 @@ module.exports=require('./perk-browser-evidence').withBrowserTests({
       usage:'ranger-reserve-commands.js#execute',undo:'perk-undo.js#reverse'},tests:['scripts/test-ranger-reserve-commands.js']
   },
   'perk:lobbyist':{
-    trigger:'Add two Ban Points to the placement allowance on opening Ban List and Pandaemonium ballots',
-    modes:['passive'],phases:['gymStart'],operations:['grant-ban-points'],surfaces:['referee'],
+    trigger:'Add one direct Ban during Ban List only',
+    modes:['passive'],phases:['gymStart'],operations:['grant-extra-ban'],surfaces:['events'],
     links:{eligibility:'perk-runtime.js#has',resolution:'event-ban-ballot.js#act',
       delivery:'event-ban-ballot.js#view',undo:'event-ban-ballot.js#restart'},tests:[opening,browser]
   }

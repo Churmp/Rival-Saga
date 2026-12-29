@@ -63,8 +63,6 @@
       player.balance = Math.max(previousBalance, 999999);
       player.momentum = Math.max(Number(player.momentum || 0), 99);
       player.badgePoints = Math.max(Number(player.badgePoints || 0), 99);
-      player.shopLevels ||= {};
-      for (const key of ["items", "tms", "tokens"]) player.shopLevels[key] = Math.max(Number(player.shopLevels[key] || 0), 4);
       if (player.balance !== previousBalance) {
         (state.moneyLedger ||= []).unshift({ id: randomUUID(), playerId: player.id, direction: "gain",
           sourceType: "admin-max-testing-setup", sourceLabel: source, amount: player.balance - previousBalance,

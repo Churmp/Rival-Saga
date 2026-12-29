@@ -26,7 +26,7 @@ function forRoll(game,roll) {
    return checks.every(c=>c.status==='feasible');
   }
   if(roll.gateId==='format'&&['stabmons','alphabet-cup','bluntmons','almost-any-ability','inheritance','late-registration','open-roster','free-agent'].includes(sliceId))return (game.state.players||[]).some(p=>p.id===roll.playerId);
-  if(['roster','chaos'].includes(roll.gateId)&&sliceId==='pandaemonium')return (game.state.players||[]).some(p=>p.id===roll.playerId);
+  if(['roster','chaos'].includes(roll.gateId)&&sliceId==='pandaemonium')return require('./market-species').bannedSpecies(game.state).length>0&&(game.state.players||[]).some(p=>p.id===roll.playerId);
   if(roll.gateId==='roster'&&['new-tricks','forced-trade','end-of-the-road','hostile-takeover','loan-shark','musical-chairs','roster-roulette','waiver-claim'].includes(sliceId))return (game.state.players||[]).some(p=>p.id===roll.playerId);
   if(roll.gateId==='control'&&['restriction-order','the-smog-thickens','wicked-blow','surging-strikes','incinerate','asset-seizure','new-tricks','no-escape','total-embargo','rebrand','loadout-reroll'].includes(sliceId))return (game.state.players||[]).some(p=>p.id===roll.playerId);
   if(roll.gateId==='control'&&sliceId==='control-package')return (game.state.players||[]).some(p=>p.id===roll.playerId);

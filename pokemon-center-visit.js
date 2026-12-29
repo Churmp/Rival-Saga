@@ -56,7 +56,7 @@ function start(game, playerId, now, passId) {
     (player.inventory ||= []).unshift(...rewards);
     state.actionPhaseState.seriesTrackers ||= {};
     state.actionPhaseState.seriesTrackers[state.series] ||= {};
-    const currentTracker = state.actionPhaseState.seriesTrackers[state.series][playerId] ||= {itemDiscountStacks:0,tmDiscountStacks:0,rangerCredits:0,rangerMilestones:[],rangerVisits:0,rangerEffects:[],pokemonCenterCarePackages:[]};
+    const currentTracker = state.actionPhaseState.seriesTrackers[state.series][playerId] ||= {rangerCredits:0,rangerMilestones:[],rangerVisits:0,rangerEffects:[],pokemonCenterCarePackages:[]};
     (currentTracker.pokemonCenterCarePackages ||= []).push(Number(state.gym));
     visit.carePackageGranted=true;visit.carePackageLevel=level;visit.centerCredit += [0,2500,4000,6000][level];player.pokemonCenterCredit=visit.centerCredit;
     visit.tokenIds=rewards.map(t=>t.id);visit.tokenNames=rewards.map(t=>t.name);

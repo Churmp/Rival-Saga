@@ -692,7 +692,7 @@ Rival Contest keeps prize draws and reversal receipts on the scheduled Event. Ca
 
 City Development stores the public votes, original options and tiebreak results on its scheduled procedure. The winning facility uses the current-Gym Modifier ledger and existing facility consumers. The Event owns correction during opening setup.
 
-E5/E6 opening ballots store the frozen species pool, participant budgets, private submissions, cutoff receipts and consequence inverse on the scheduled procedure. Opening commands authorize each seat. Public delivery includes legal options and waiting Trainers, then the aggregate outcome in History. The Gym Event adapter reuses Ban Point validation, Series standings and legality mutations from the Pandaemonium reward. Gym Events have simultaneous locks and end after their own Ban or Unban stage.
+New E5/E6 and Victory Road Ban procedures share direct-bans.js. Source adapters authenticate seats and store direct turns in reverse Series order. Simultaneous Unbans lock first. Each turn checks current legality and excludes all newly Unbanned species. Opening correction replays independent earlier choices. Victory Road correction restores pre-event legality and acquisition, then restarts. Only saved sessions without the direct marker use the point engine.
 
 ### The Purge Gym Event (E4)
 

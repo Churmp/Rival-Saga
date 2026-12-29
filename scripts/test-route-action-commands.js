@@ -1445,6 +1445,44 @@ for(const protectedByHaven of [false,true])test('Family Visit roster entry respe
   assert.ok(undo.ok,undo.error);assert.equal(undo.game.state.players[0].balance,500);assert.deepEqual(undo.game.state.pokemonRecords[0],s.pokemonRecords[0]);
 });
 
+test('Collector Wheel and Encounter Pro wait for each Web Harvest decision, including the final wheel miss',t=>{
+  const wheel=require('../class-collector-wheel'),rolls=[54,54,55,55];
+  t.mock.method(wheel,'roll',()=>rolls.shift());
+  let g=fixture(),seq=0;
+  Object.assign(g.state.players[0],{trainerClass:'Collector',trainerClassInstanceId:'c',balance:10000});
+  g.state.classStateByPlayerId={a:{className:'Collector',instanceId:'c'}};
+  g.state.perkSystem={assignments:[
+    {id:'a-web',playerId:'a',perkId:'master-class',masterClassAbilityId:'bug-catcher.web-harvest',status:'active'},
+    {id:'a-pro',playerId:'a',perkId:'encounter-pro',status:'active'}
+  ]};
+  routeOf(g).residents=['Caterpie','Wurmple','Grubbin','Blipbug','Scatterbug'].map(name=>({
+    ...routeOf(g).residents[0],residentId:name,speciesId:name.toLowerCase(),displayName:name,types:['Bug']
+  }));
+  const attempt=(command,extra)=>commands.execute(g,'actor',{playerId:'a',command,...extra,requestId:'step'+(++seq),expectedVersion:g.version},'now');
+  function run(command,extra){
+    const r=attempt(command,extra);
+    g=saved(r);
+    return r.outcome;
+  }
+  const root=run('explore',{routeNumber:1,useEncounterPro:true});
+  const child=g.state.v2.actionPhaseBySeriesId.Kanto.actions.find(a=>a.routePassParentId===root.actionId);
+  assert.ok(child);
+  let actionId=root.actionId;
+  for(let i=0;i<4;i++){
+    const resultId=routeOf(g).encounterResults.at(-1).resultId;
+    const catchResult=run('acquire',{actionId});
+    assert.equal(catchResult.nextOpportunityId,undefined);
+    const next=i<2?wheel.pending(g.state,root.actionId):i===2?child:null;
+    if(next)assert.match(attempt('draw',{opportunityId:next.opportunityId}).error,/Web Harvest/);
+    const resumed=run('skip-web-harvest',{resultId});
+    assert.equal(resumed.nextActionId,next?.actionId);
+    assert.equal(resumed.nextOpportunityId,next?.opportunityId);
+    if(next)actionId=run('draw',{opportunityId:next.opportunityId}).actionId;
+  }
+  assert.equal(g.state.pokemonRecords.length,4);
+  assert.equal(rolls.length,0);
+});
+
 test('Collector Wheel chains full draws, retains hit and miss on correction and whole visit replay',t=>{
   const wheel=require('../class-collector-wheel'),rolls=[54,0,55];
   t.mock.method(wheel,'roll',()=>{assert.ok(rolls.length);return rolls.shift();});
@@ -1477,7 +1515,17 @@ test('Collector Wheel chains full draws, retains hit and miss on correction and 
       assert.equal(compare().status,409);
       assert.ok(require('../perk-lucky-break').availableForPlayer(g.state,'a'));
       assert.equal(acquired.collectorWheel,expected);
-      if(expected==='miss')break;
+      const turn=timing.actionDecisionContext(g.state);
+      if(expected==='miss'){
+        assert.equal(turn.operation,null);
+        assert.equal(turn.currentPlayerId,'b');
+        break;
+      }
+      assert.equal(turn.currentPlayerId,'a');
+      assert.equal(turn.operation.id,acquired.nextActionId);
+      assert.equal(timing.actionUsed(turn.gymState,'a',g.state),1);
+      assert.equal(timing.reserveDestination(g.state,{playerId:'b',locationId:'ranger-base',actionNumber:1,requestId:'early'}).ok,false);
+      assert.match(require('../action-operation-readiness').phaseTransitionBlockReason(g.state,{...g.state,currentPhase:'battle',phaseState:{}},{enforceRemaining:false}),/current Action/);
       assert.equal(g.state.v2.actionPhaseBySeriesId.Kanto.actions.length,1);
       const forged=structuredClone(g.state);
       forged.v2.routeEffectOperationsBySeriesId.Kanto.at(-1).wheel.depth++;
@@ -1490,12 +1538,14 @@ test('Collector Wheel chains full draws, retains hit and miss on correction and 
   }
   const names=chain();
   g=correct(g);
+  assert.equal(timing.actionDecisionContext(g.state).currentPlayerId,'a');
   assert.equal(run('acquire',{actionId:g.state.v2.routeEffectOperationsBySeriesId.Kanto.at(-1).actionId}).collectorWheel,'miss');
   const grouped=require('../action-undo-groups');
   assert.equal(grouped.groups(g).length,1);
   g=saved(grouped.simulate(g,grouped.groups(g)[0],require('../undo-commands').execute,'later'));
   assert.equal(g.state.pokemonRecords.length,0);
   assert.equal(routeOf(g).pendingEncounterOpportunities.length,0);
+  assert.equal(timing.actionDecisionContext(g.state).operation,null);
   assert.deepEqual(chain(),names);
 });
 

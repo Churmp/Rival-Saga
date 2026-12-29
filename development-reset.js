@@ -15,7 +15,7 @@ function execute(game,userId,c,now) {
   const players=game.state.players.map(p=>({
     id:p.id,name:p.name,theme:p.theme,siteUserId:authority.trainerOwnerId(game,p.id),
     title:'',headerTheme:p.headerTheme || 'default',balance:0,trainerClass:'',classOrigin:'',
-    shopLevels:{items:0,tms:0,tokens:0},pokemon:[],legacyPokemon:[],releasedPokemon:[],perks:[],buffs:[],nerfs:[],
+    pokemon:[],legacyPokemon:[],releasedPokemon:[],perks:[],buffs:[],nerfs:[],
     record:'0-0',seriesRecord:'0-0',momentum:0,sagaPoints:0,badgePoints:0,badgePurchasesThisSeries:0,
     legacyTicketPurchasesThisSeries:0,seriesWins:0,currentBounty:0,inventory:[],moveAccessGrants:[],seriesPerformance:[]
   }));

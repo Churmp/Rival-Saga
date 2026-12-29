@@ -69,7 +69,7 @@ function actor(){
   return g;
 }
 const current=g=>g.state.classStateByPlayerId.ninja.actorRoles?.current;
-test('Casting Call admits exactly the 138 approved Roles and grants only the selected ability',()=>{
+test('Casting Call admits exactly the 137 approved Roles and grants only the selected ability',()=>{
   const g=actor(),s=g.state,gymId='Kanto:G3';
   s.phase=s.currentPhase='start';
   s.phaseState[gymId]={currentPhase:'start',flowState:'preGym'};
@@ -88,7 +88,7 @@ test('Casting Call admits exactly the 138 approved Roles and grants only the sel
     assert.equal(sources.forClass(cast.state,'ninja',className),undefined,id);
     assert.equal(current(done(undo(cast))),undefined,id);
   }
-  assert.equal(count,138);
+  assert.equal(count,137);
   assert.deepEqual(g,before);
 });
 

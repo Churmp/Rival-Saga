@@ -81,7 +81,7 @@
     {
       "id": "ban-list",
       "name": "Ban List",
-      "description": "Players complete the normal Ban Point ballot. The result permanently updates the Universal Ban List.\n\nBan List is Rival Saga's primary long-term competitive power-control Event. It is unavailable during Gyms 1–2.",
+      "description": "Ban species in reverse Series order. First place gets 1 Ban, second and third get 2, fourth and fifth get 3. Each turn updates the Universal Ban List. Available from Gym 3.",
       "responsePolicy": "none",
       "family": "meta",
       "growth": [
@@ -119,7 +119,7 @@
     {
       "id": "pandaemonium",
       "name": "Pandaemonium",
-      "description": "Ban up to 11 eligible species that received votes in the league-wide Ban Point ballot. Then each Trainer directly Unbans 2 distinct currently Banned species, or all available species if fewer than 2 remain.\n\nAvailable from Gym 3.",
+      "description": "Each Trainer Unbans one species if available, then Bans one in reverse Series order. Newly Unbanned species cannot be Banned again during this Event. Available from Gym 3.",
       "responsePolicy": "none",
       "family": "meta",
       "growth": [

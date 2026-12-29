@@ -4,6 +4,8 @@ function fixture(){const g=require('./pandaemonium-test-fixture').fixture('risk'
 const choice={gateId:'training',sliceId:'starter-pack'};
 test('Mortgage bypasses placement Gate exclusions only with a recorded parent handoff',()=>{
  const g=fixture(),parent=g.victoryRoad.rolls[0];assert.ok(!require('../victory-road-runtime').gatePool(parent.placement).some(g=>g.id==='chaos'));
+ assert.equal(M.options(g,parent).some(p=>p.sliceId==='pandaemonium'&&p.status==='available'),false);
+ g.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
  const r=M.execute(g,'a',{command:'choose-mortgage',playerId:'a',rollId:parent.id,requestId:'chaos',expectedVersion:g.version,choices:[{gateId:'chaos',sliceId:'pandaemonium'}]},'now');assert.equal(r.ok,true,r.reason);
  const child=r.game.victoryRoad.rolls.find(r=>r.mortgageParentId);assert.equal(M.isReplacement(r.game,child),true);assert.equal(M.isReplacement(g,child),false);
  assert.throws(()=>require('../post-roll-victory-road').read(r.game,{kind:'victory-road',rollId:child.id,stage:'slice'}),/only its inner random/);

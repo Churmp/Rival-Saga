@@ -21,7 +21,7 @@ function start(game, playerId, now, appraisalId) {
     || !appraisalId&&((!(state.testingTools?.freeMode || state.testingTools?.ignoreTurnOrder) && decision.currentPlayerId !== playerId) || timing.actionUsed(gym, playerId, state) + Math.max(1, cost.actionCost) > timing.actionAllowanceForLocation(state, playerId, 'gamecorner'))) throw Error("Game Corner requires your available Action turn.");
   if (state.actionServiceSessions?.some(v => v.locationId === "gamecorner" && v.playerId === playerId && v.series === state.series && Number(v.gym) === Number(state.gym) && v.status === "active")) throw Error("Finish the existing Game Corner visit first.");
   if(appraisalId)gym.destinationCommit={id:'destination-'+appraisalId,requestId:appraisalId,status:timing.DESTINATION_STATES.ACCEPTED,
-    playerId,actionNumber:timing.actionUsed(gym,playerId,state)+1,locationId:'gamecorner',serviceId:'gamecorner-visit',acceptedAt:now,operationId:''};
+    playerId,actionNumber:Math.min(timing.actionAllowance(state,playerId),timing.actionUsed(gym,playerId,state)+1),locationId:'gamecorner',serviceId:'gamecorner-visit',acceptedAt:now,operationId:''};
   const accepted = timing.activeDestinationCommit(gym);
   if (!accepted || accepted.status !== timing.DESTINATION_STATES.ACCEPTED || accepted.playerId !== playerId
     || accepted.locationId !== "gamecorner" || accepted.serviceId !== "gamecorner-visit") throw Error("Reserve Game Corner before starting this visit.");

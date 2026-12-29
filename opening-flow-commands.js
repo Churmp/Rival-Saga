@@ -257,7 +257,7 @@ function execute(game, userId, body, { now, random } = {}) {
         const row=ballot.correctable(game);if(!row||flow.stage!=='setup')return fail('Reverse later opening work before restarting this ballot.');
         if(body.command!=='ban-restart'&&!body.playerId)return fail('Select a Trainer to reopen.');
         ballot.restart(next,row,body.command==='ban-restart'?null:body.playerId,body.command==='unban-reopen',now);
-        eventSummary=body.command==='ban-restart'?'Event ballot restarted.':'Event ballot choice reopened.';
+        eventSummary=body.command==='ban-restart'?'Ban sequence restarted.':'Ban sequence reopened.';
       }else if(ballotCommand){
         const row=firstOpeningProcedure(game);
         if(flow.stage!=='setup'||!ballot.supported(row))return fail('No active Gym Event ballot.');
@@ -415,7 +415,7 @@ function execute(game, userId, body, { now, random } = {}) {
       city:flow.stage==='setup'?city.view(city.correctable(next)):null,
       banBallot:flow.stage==='setup'?ballot.view(firstOpeningProcedure(next)):null,
       ballotCorrections:flow.stage==='setup'&&ballot.correctable(next)?{
-        votes:Object.keys(ballot.correctable(next).ballot.ballots),unbans:Object.keys(ballot.correctable(next).ballot.consequences?.choices.choices||{})}:null,
+        direct:!!ballot.correctable(next).ballot.direct,votes:Object.keys(ballot.correctable(next).ballot.ballots),unbans:Object.keys(ballot.correctable(next).ballot.consequences?.choices.choices||{})}:null,
       smogCorrection:flow.stage==='setup'?smog.correctable(next)?.picks.map(p=>p.playerId):undefined,
       canRestartReset:flow.stage==='setup'&&Boolean(require('./event-great-reset').correctable(next)),
       events:(next.gymEventEngine?.procedures || []).filter(row=>row.series===game.state.series && row.gym===game.state.gym).map(row=>({name:events.catalog.entries.find(e=>e.id===row.eventId)?.name,timing:row.timing,status:row.status})),

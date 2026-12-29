@@ -249,9 +249,10 @@ function latestUse(game,log){
   if(!canPerform(abilityId))return;
   const t=transaction(d);
   const previous=seasonalTrade(d)?d.before?.trade:d.before;
-  if(t&&(log.transactionId!==t.id||previous?.status!=='pendingAcceptance'||t.status!=='completed'||copiedOffer(game,t)||giftRole(game,t)||
+  const origin=t?.seasonal?.offerId?s.transactions?.find(row=>row.id===t.seasonal.offerId):t;
+  if(t&&(!origin||log.transactionId!==t.id||previous?.status!=='pendingAcceptance'||t.status!=='completed'||copiedOffer(game,origin)||giftRole(game,origin)||
     !equal(s.transactions?.find(row=>row.id===t.id),t)))return;
-  return {abilityId,eventId,originalPlayerId:t?.fromPlayerId||d.playerId};
+  return {abilityId,eventId,originalPlayerId:origin?.fromPlayerId||d.playerId};
 }
 function screechOffer(game,id,log,support){
   const abilityId='guitarist.screech';

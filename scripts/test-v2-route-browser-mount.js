@@ -73,7 +73,10 @@ test("loading V2 renders Route Action without invoking V1 Encounter Wheel behavi
 });
 
 test("browser V2 mount stores state in the real persisted buckets", () => {
-  assert.match(indexHtml, /app\.js\?v=\d+/, "browser should fetch the mounted V2 app script");
+  const script=indexHtml.match(/<script\b[^>]*\bsrc="(app\.js\?v=[^"]+)"/);
+  assert.ok(script, "browser should fetch the versioned V2 app script");
+  assert.equal(indexHtml.match(/<link\b[^>]*\brel="preload"[^>]*\bhref="(app\.js\?v=[^"]+)"/)?.[1],script[1],
+    "preload and mounted app must use the same version");
   assert.match(appJs, /if \(payload\.actionPhaseVersion\)/, "remote game version should align loaded state");
   assert.match(appJs, /nextState\.v2\.routeEncounterBySeriesId \|\|= \{\}/);
   assert.match(appJs, /nextState\.v2\.actionPhaseBySeriesId \|\|= \{\}/);

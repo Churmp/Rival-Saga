@@ -75,12 +75,12 @@ test('Market Watcher requires cash after discounts even when multiple Shop credi
   }
 });
 
-test('Market Watcher validates the buyer, source, exact product, quantity, unlock and Shop Phase',()=>{
+test('Market Watcher validates the buyer, source, exact product, quantity and Shop Phase',()=>{
   const game=watcherGame(0),c={command:'checkout',playerId:'a',requestId:'reject',expectedVersion:game.version,marketWatcherSourceId:game.state.moneyLedger[0].id,lines:[watcherTm]};
   for(const change of [{marketWatcherSourceId:'unknown'},{lines:[{...watcherTm,id:'tm-destiny-bond'}]},
     {lines:[{...watcherTm,quantity:2}]},{lines:[watcherTm,berry()]}])assert.equal(shop.execute(game,'actor',{...c,...change},now).status,409);
   assert.equal(shop.execute(game,'rival',c,now).status,403);
-  for(const mutate of [s=>s.players[0].shopLevels.tms=0,s=>s.players[0].perks=[],s=>s.gym++,s=>s.phaseState['Kanto:G3'].flowState='shopping',s=>s.phaseState['Kanto:G3'].flowState='endGym']){
+  for(const mutate of [s=>s.players[0].perks=[],s=>s.gym++,s=>s.phaseState['Kanto:G3'].flowState='shopping',s=>s.phaseState['Kanto:G3'].flowState='endGym']){
     const changed=structuredClone(game);mutate(changed.state);assert.equal(shop.execute(changed,'actor',c,now).status,409);
   }
   const free=shop.execute(game,'actor',{...c,lines:[berry()],expectedTotal:0},now);

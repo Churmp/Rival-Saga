@@ -16,7 +16,7 @@ Numbers preserve the [original inventory](docs/FOUNDATION_VICTORY_ROAD_CHECKPOIN
 | V4-roster.5 | Musical Chairs | Accepted: saved one-out/one-in redistribution, personal protection sit-outs, whole-exchange Teleport, optional two-result swap, production reload/retry/undo. |
 | V4-roster.6 | Roster Roulette | Accepted: completed-Battle source, personal protection choices, saved equal groups and contribution-sized extras, first group choice, whole-exchange Teleport, production reload/retry/undo. |
 | V4-roster.7 | Waiver Claim | Accepted: personal release protections, one exact claim, whole-reward Teleport, restoration, production reload/retry and compound undo. |
-| V4-roster.8 | Pandaemonium | Accepted P1–P4: private ballot, direct Bans, simultaneous Unbans, acquisition, both Gate bindings, persistence/retry and compound correction. |
+| V4-roster.8 | Pandaemonium | Direct Unbans, reverse-order Bans and one roller pickup. Both Gates tested with reload and correction. Legacy ballots remain resumable. |
 | Combined certification | Normal Gate/reward spins and Reroll | Accepted: all nine rewards classified, original placement weights preserved, normal generation enabled, paid Reroll responses/retries/reload/undo verified. |
 
 All checkpoints require source-specific production evidence, controller authorization, stable persisted choices/results, safe retries and dependency-aware undo. Use focused changed-case tests, affected integration tests at acceptance, and one actual browser flow per new source. Preserve shared verification unless relevant code changes invalidate it. Each new lifecycle/atomic mutation receives its own targeted regression scope.
@@ -149,6 +149,8 @@ Evidence:
 Next: V4-roster.8 Pandaemonium. It needs a distinct Ban Point ballot/roller-last visibility contract and is not closely related enough to combine with Waiver Claim. Normal Roster Gate generation remains disabled until that source and combined certification pass.
 
 ## V4-roster.8 — Pandaemonium bounded plan
+
+December 28 update. The following point ballot plan documents legacy saves. New procedures follow the direct Ban rules in RULEBOOK.md and the checks in IMPLEMENTATION_STATUS.md.
 
 Canonical Chaos Gate and 5.5 Bans/Restricts fetched November 28, 2026. User rulings supersede the old exactly-11 text for Pandaemonium: any otherwise legal species may receive votes, including unowned species; unused points and complete abstention are allowed; only positive-vote species can be selected, up to eleven. Do not randomly Ban zero-vote species. Current Series standings after the rewarded Gym determine allowances; shared ranks receive equal allowances with competition-rank gaps (1, 2, 2, 4, 5). Normal allowances remain 5/7/9/11/13.
 

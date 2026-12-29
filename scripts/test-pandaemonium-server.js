@@ -7,7 +7,7 @@ test.before(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));origi
 test.after(async()=>{await new Promise(r=>server.close(r));fs.rmSync(root,{recursive:true,force:true});});
 async function request(user,body,endpoint='/api/games/panda/pandaemonium'){const r=await fetch(origin+endpoint,{method:body?'POST':'GET',headers:{cookie:cookies[user],'content-type':'application/json'},body:body?JSON.stringify(body):undefined});return {status:r.status,body:await r.json()};}
 test('HTTP authoritative source, member isolation, private delivery, durable locks/retries and host correction',async()=>{
- const {fixture,start}=require('./pandaemonium-test-fixture'),g=fixture(),copy=require('../class-copy-customization');
+ const {legacyFixture:fixture,start}=require('./pandaemonium-test-fixture'),g=fixture(),copy=require('../class-copy-customization');
  Object.assign(g.state.players.find(p=>p.id==='a'),{trainerClass:'Painter',trainerClassInstanceId:'painter-a'});
  const buff={id:'gift',type:'abilityGrant',abilityName:'Levitate',duration:'permanent',status:'active'};
  (g.state.pokemonRecords||=[]).push({id:'gift-source',name:'Abra',trainerId:'c',effectBuffs:[buff]});

@@ -264,6 +264,57 @@ Run `node --test --test-name-pattern='\[C21\]' scripts/test-token-browser.js`. T
 - Claim Blue’s Poliwrath through Waiver Claim. Finish Green’s private Lucky Break comparison before either Vulture can act. Reload the offers and check Gold and the spectator cannot see them. Have Gold recover Red’s Abra and Green recover Silver’s Kubfu. Check two Fighting Draw grants, one Insurance Fraud payment, no repeated Vulture charges and no claim on a taken Pokémon.
 - Protect Blue’s earned Reroll through Cold Storage. Try leaving early, resolve Green’s two Blackbelt trainings, then enter Shopping. Check the next spin and Gym opening can evaluate Kubfu’s evolution. Follow Roster Roulette into Gym 4 and visit the Center as all five Trainers. Only Gold can restore the remaining Abra. Reject recovery of claimed or archived Pokémon and verify exact ownership after reload.
 
+## Class changes and inherited rewards — C22
+
+Run `node --test --test-name-pattern='\[C22\]' scripts/test-token-browser.js`. The [Class handoff rehearsal](../scripts/campaign-class-handoff.js) reuses C21’s isolated five-Trainer game, controlled draws and ten reported match results. It starts after two seeded Gyms and reaches Gym 4.
+
+- Silence Blackbelt with Cold Wave. Change Green’s Class through Promotion in the Live Referee. Check that an occupied Class is absent, filtering clears a hidden selection and the confirmation stays visible. Interrupt the stance choice, switch accounts, reject rival choices and a competing Promotion, reconnect, retry and undo. Only Green can confirm the stance.
+- Check Frost against all four rivals. Verify Master Class retains Fighting Draw alone from Blackbelt. Track both grants through Waiver Claim and Vulture. Reject Blue’s attempt to start Promotion during Green’s private Lucky Break comparison. Keep Blue’s exact School of Fish Reroll through Cold Storage and visit the Center with all five Trainers.
+- Change Blue from Fisherman to Professor. Undo the resolution and check that all three new starters disappear. Reconnect as a rival and then Blue. Only Blue should see Resume Resolution on the main Referee screen. Resume and compare the starter draws, roster records, protected Token and Promotion use after reload.
+
+## Temporary Classes and retained abilities — C23
+
+Run `node --test --test-name-pattern='\[C23\]' scripts/test-token-browser.js`. Both five-Trainer rooms start with two seeded Gyms, controlled draws and Demo Mode off. Use authenticated browser and server commands and report the ten matches per played Gym. These scenarios exercise decisions and effects around Battle, not simulated combat.
+
+- [Double Major and Identity Crisis](../scripts/campaign-class-expiry.js) builds on C8. In Gym 3, Silver receives Priority Training from both Blackbelt and Master Class. Confirm one grant, then compete with Blue’s separate training. In Gym 4, test the retained ability while both primary Classes are replaced. Check that filtering out a selected move clears confirmation and that scrolling leaves search, Skip and Teach accessible. Reject rival choices, expired training and repeat use. Retain all four permanent grants through Gym 5. Check that Actor restores its prior Role until Casting Call replaces it, blocking premature Gym Start.
+- [Dual Citizenship and contested rewards](../scripts/campaign-copied-rewards.js) seeds two prior awards using the reward authority, then plays the final covered Gym. Track the borrowed Perks, School of Fish, Lucky Break, two Vultures, Cold Storage and both trainings. Attempt to interrupt the private comparison. After Roster Roulette, check the donors, the borrowers’ remaining Master Class abilities and the distinction between a permanent move, conditional EV capacity and the Restrict cost.
+
+## Encounter chains and Blackbelt training — C24
+
+Run `node --test --test-name-pattern='\[C24\]' scripts/test-token-browser.js`. The [five-Trainer rehearsal](../scripts/campaign-encounters.js) starts after two seeded Gyms. It controls the Collector Wheel hit sequence and Route population, then uses signed-in browser and server actions with Demo Mode off. Report ten Gym 3 Battles and continue into Gym 4. No live saves or simulated combat.
+
+- Give Gold Collector access through Classy, Web Harvest through Master Class, Encounter Pro, Route Cartographer and Lucky Break. Reject an early draw and another Trainer’s attempt. Buy once, retry, reconnect, take two Wheel encounters before Encounter Pro and compare Lucky Break options. Match four separate results to four exact roster records for one Action. Repeated species can be legitimate on Routes. The companion Route command test skips each purchase, including after the final Wheel miss.
+- Continue through Waiver Claim, Vulture, Fighting Draw, Cold Storage and both Blackbelt choices. Check the 540 × 460 Referee with an entire choice row and confirmation visible. Change Limit Break targets directly. Continue through Roster Roulette and competing Center recovery attempts. The companion Blackbelt test distinguishes a registered Short Match reserve from an unregistered same-species bench copy.
+
+## Action economy and interrupted encounters — C25
+
+Run `node --test --test-name-pattern='\[C25\]' scripts/test-token-browser.js`. The [five-Trainer campaign](../scripts/campaign-economy.js) uses two seeded Gyms, controlled Events, Modifiers and Collector Wheel outcomes. Play Gym 3 through the first round of Gym 4 Actions via signed-in browser and server commands. Record ten match results, without simulating combat.
+
+- With Extended Hours active, Silver uses Ranger Authority and spends three Actions at Ranger Base. The free visit does not advance Tunnel Vision. Spend the fifth Action only at Ranger Base. Red reaches the cap before receiving Tunnel Vision. Reject sixth Actions for both Trainers.
+- Gold combines Headstart and Extended Hours. On the fifth Action, skip Web Harvest, catch again through Encounter Pro, buy Web Harvest, then resolve two free Collector encounters. Reconnect during Lucky Break. Confirm four separate catches, one purchase and uninterrupted priority. The menu and Route detail count the same discoveries for the controlling player.
+- Appraise one catch for cash and a free Game Corner visit at zero remaining Actions. Reject Red’s completion, reconnect as Gold, finish through the browser and retry the encoded completion. Check one payout, unchanged Action consumption and Red’s resumed turn.
+- Continue through Waiver Claim, Fighting Draw, Vulture, Cold Storage, Blackbelt training, Roster Roulette and Center recovery. Confirm that Tunnel Vision resets independently of next Gym’s Momentum and Modifier grants.
+
+## Paid abilities and interrupted negotiations — C26
+
+Run `node --test --test-name-pattern='\[C26\]' scripts/test-token-browser.js`. The [five-Trainer negotiation](../scripts/campaign-negotiation.js) uses two seeded Gyms and controlled outcomes. Signed-in players use the browser and ordinary game commands through Gym 4's first Action round. The rehearsal records ten Rival Battle results without simulating combat.
+
+- Blue activates two Paydays and buys Green's Sandshrew. Silver offers a permanent Seasonal change for $1,500. Blue counters at $875. Keep the exact Pokémon, form, owner and Ranger fixed.
+- Gold uses Collector through Classy. Compare $600 cash only with Silencing Curse at a net cost of $1,400. Attempt acceptance during responses and check that nothing moves. Blue negates the Curse with Immunity. Both $1,000 fees stand.
+- Reload as Silver, accept the original counter and check one payment pair and one form change. Use Seasonal on Silver's own Vulpix with Natural Adaptation. Check the saved Appraisal against the original server event before continuing.
+- Complete 20 Actions and one free Ranger visit, the Battle round, Waiver Claim, Fighting Draw, Vulture, Cold Storage, Blackbelt training, Roster Roulette and Center recovery. Check the new form and unique identities into Gym 4.
+- Focused Seasonal and Actor cases cover counters in either direction, stale ownership, changed terms, Role suppression, Quick Change attribution, retry and undo. Preserve the ordinary trade and appraisal browser checks.
+
+## Paid copies and redirects — C27
+
+Run `node --test --test-name-pattern='\[C27\]' scripts/test-token-browser.js`. The [five-Trainer campaign](../scripts/campaign-pressure.js) uses two seeded Gyms and controlled draws. Play through normal signed-in browser sessions and server commands, recording ten match results without simulating combat.
+
+- Use Double Major alongside Sale Week, Extended Hours and Center Subsidy. Activate two Paydays on Blue and one on Gold. Trade down to $4,995 on Green and $4,000 on Red.
+- Reject Green’s $5,000 Stick-Up in the UI and on the server. Transfer $5, target Blue’s exact Air Balloon, verify both Payday fees and finish at $0.
+- Red copies the theft through Actor’s Quick Change against Gold. Verify Gold’s Immunity keeps the Item, Red spends the copy and the full $4,000, and replaying the response does not charge twice.
+- Fund the remaining Actions through trades. Silver uses Master Class for Dragon’s Presence with $3,000. Pay Gold $1,000, then have Green redirect to Blue through Rookie Interference. Reject Green’s attempt to pay on Silver’s behalf. Reconnect as Silver, accept the extra $2,000 and choose the buff on Blue’s Pidgey.
+- Compare the reloaded declaration and suppression with server records. Advance through Team Preview, Battle Results, Victory Road and Roster Roulette into Gym 4. Verify the protected Pokémon, identities and roster sizes.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.

@@ -21,7 +21,7 @@ function begin(game, session, now, eligible, ballotName='Pandaemonium') {
   const state = { ...game.state, globalPokemonRules: structuredClone(game.state.globalPokemonRules || {}), banlistHistory: [...(game.state.banlistHistory || [])] };
   for (const row of selected) {
     state.globalPokemonRules[row.speciesKey] = { ...(state.globalPokemonRules[row.speciesKey] || {}), name: row.name, speciesName: row.name, status: 'Banned', lastSeries: state.series, lastGym: state.gym, sourceEffectId: session.id };
-    state.banlistHistory.unshift({ id: `${session.id}:ban:${row.speciesKey}`, name: row.name, action: 'Banned', notes: ballotName+' Ban ballot.', sourceEffectId: session.id, series: state.series, gym: state.gym, timestamp: now });
+    state.banlistHistory.unshift({ id: `${session.id}:ban:${row.speciesKey}`, name: row.name, action: 'Banned', notes: session.direct?(session.panda?'Pandaemonium':'Ban List')+' direct Ban.':ballotName+' Ban ballot.', sourceEffectId: session.id, series: state.series, gym: state.gym, timestamp: now });
   }
   const choices = unbans.create(state, session.participants.map(p => p.playerId));
   return { state, session: { ...session, applicationId: session.id, consequences: { phase: 'unbans', choices, keys, before, after: structuredClone(legalityView(state, keys)), startedAt: now } } };

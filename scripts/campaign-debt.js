@@ -116,3 +116,4 @@ module.exports=async room=>{
   assert.equal(await evaluate('activePlayer().balance'),500);
   t.diagnostic('Reversed and replayed the theft. Debt blocked spending, repayment survived reload, and $115 netted $55.');
 };
+module.exports.transfer=transfer;

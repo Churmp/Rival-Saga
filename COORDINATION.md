@@ -11,12 +11,16 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Gym End Dec 28 | referee-boundary-undo, app.js phase advance, Family Business HTTP test | 48 tests and Frick copy clicks through Gym 2 passed. Restarted 4175. Refresh client. |
+| Shop retirement Dec 28 | app.js, checkout, class registry, repairs, save guard and QA | Removed level gates, progression and passive. Frick copy sync and settlement passed. Updated server running on 4175. Refresh client. |
+| Shopping sync Dec 28 | Pandaemonium client normalization, app.js, index and P3 browser regression | Chrome on a Frick copy saved and reloaded Shopping. All three V4-PANDA cases passed. Refresh only, no restart. |
+| Direct Bans Dec 28 | Ban List, Pandaemonium, Lobbyist, Events and Victory Road | 5 Chrome cases, 23 legacy and 655 regression cases passed including corrected fixture reruns. New server on 4175. Windows denied restarting 4174. Older servers require restart. |
 | Momentum rosters Dec 28 | app.js Momentum choices, Road CSS and index cache keys | 23 tests and Chrome checks on copies passed. See VICTORY_ROAD_UI_STATUS.md. Refresh only, no restart. |
-| Campaign QA · Dec 28, 2026 | C21 completed. Live Referee recovery and School of Fish in `app.js`, Battle type lookup, Blackbelt exit message in `server.js` | [Five-Trainer C21](docs/PLAYTEST_READINESS.md#cascading-rewards-and-competing-recovery--c21) passed through Gym 4 Center visits. C22 is proposed. No active file reservation. |
+| Campaign QA · Dec 28, 2026 | C27 passed. Stick-Up, Quick Change, paid redirects and Dragon’s Presence saves. See docs/PLAYTEST_READINESS.md. | Isolated servers only. Client refresh for C27. C1–C26 retained. |
 | Shiny reveal Dec 28 | Victory Road showClaims, confirmation, UI assets and index cache keys | Verified collection, reveal, reload, undo, mobile and ordinary rolls on copies. See VICTORY_ROAD_UI_STATUS.md for preview limits. Refresh only, no restart. |
-| Road handoff Dec 28 | Victory Road stage and private progress, host queue, app.js Momentum panel, index and Road CSS | 31 tests and current/legacy response browser replays passed on copies. Port 4173 restart denied by Windows. Refresh for the fallback, restart for exact multi-seat pending status. |
+| Road handoff Dec 28 | Victory Road stage and private progress, host queue, app.js Momentum panel, index and Road CSS | 31 tests and current/legacy response browser replays passed on copies. Both servers restarted at the Perk handoff. Refresh saved tabs. |
 | Victory Road UI · Dec 28, 2026 | Subsequent wheel edits observed in `app.js`, `index.html` and `victory-road-ui.js` | See [UI verification](VICTORY_ROAD_UI_STATUS.md). C21 predates these edits. Check the relevant player flow if shared spin or handoff behavior changes. |
-| Perks and Rerolls · Dec 28, 2026 | [Perk acceptance audit](PERK_ACCEPTANCE_AUDIT.md) covers 151 of 152 active Perks. Tax Collector remains a separate track. | [Recorded evidence](IMPLEMENTATION_STATUS.md#perk-acceptance-audit) includes 2,431 gameplay checks and 129 browser cases. Restart the play server before testing the new backend changes manually. |
+| Perks and Rerolls · Dec 28, 2026 | [Perk acceptance audit](PERK_ACCEPTANCE_AUDIT.md) covers 151 of 152 active Perks. Tax Collector remains a separate track. | [Recorded evidence](IMPLEMENTATION_STATUS.md#perk-acceptance-audit) includes 2,431 gameplay checks and 129 browser cases. Both servers restarted for manual QA. |
 
 ## Working together
 
@@ -26,7 +30,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 ## Local server and recovery
 
-Last verified restart on port 4173 was Dec 28, 2026 at 7:29 PM local time, with the working tree including the later Perk edits. Health passed. A fresh Chrome session loaded the home page with 172 script responses and no console errors. Update this note on the next restart.
+Last verified restart on Dec 28, 2026 was 8:36 PM local on port 4173 and 8:37 PM on port 4174, after the Perk checkpoint. Both served the same three games with matching versions, timestamps and 54 account IDs before and after restart. Treat both as live. Use an isolated data directory and a different port for disposable tests. Both passed health and home page checks in fresh Chrome sessions with 172 successful script responses each and no console errors. Update this note on the next restart.
 
 - The usual play server is [port 4173](http://127.0.0.1:4173/). Check the listener before restarting. Leave other ports and temporary test servers alone.
 - Backend changes need a fresh process. Wait for saves to finish. After restart check [health](http://127.0.0.1:4173/api/health), the served page and the changed behavior where relevant. Refresh existing tabs after a successful save. A healthy server alone does not verify gameplay.

@@ -23,10 +23,10 @@ const roster={
 };
 
 module.exports={
-  'event:ban-list':opening('ban-ballot','Seal Ban Point ballots and apply the normal permanent cutoff',
-    ['collect-ballots','ban-species'],ballot),
-  'event:pandaemonium':opening('ban-ballot','Ban up to eleven voted species, then collect each Trainer’s direct Unbans',
-    ['collect-ballots','ban-species','unban-species'],ballot),
+  'event:ban-list':opening('ban-ballot','Apply direct Bans by reverse Series placement',
+    ['ban-species'],ballot),
+  'event:pandaemonium':opening('ban-ballot','Unban one per Trainer, then Ban one each in reverse Series order',
+    ['unban-species','ban-species'],ballot),
   'event:clear-smog':opening('clear-smog','Reveal secret rival picks and skips together before owner protection',
     ['remove-buffs'],{targets:'victory-road-smog.js#candidates',protection:'victory-road-smog.js#resolveTargets',
       undo:'event-clear-smog.js#correct'},['required-choice'],['scripts/test-opening-event-presence.js']),

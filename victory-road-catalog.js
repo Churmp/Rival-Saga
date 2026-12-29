@@ -1280,7 +1280,7 @@
           9,
           11
         ],
-        "description": "resolve the league-wide Ban/Unban upheaval, then acquire 1 Pokémon Unbanned through it."
+        "description": "Each Trainer Unbans one species, then Bans one in reverse Series order. Newly Unbanned species are safe for this event. Acquire one of them."
       }
     ]
   },
@@ -1562,7 +1562,7 @@
           13,
           10
         ],
-        "description": "run a league-wide Ban ballot and mass Unban, then add 1 Pokémon Unbanned through the event to your roster."
+        "description": "Each Trainer Unbans one species, then Bans one in reverse Series order. Newly Unbanned species are safe for this event. Acquire one of them."
       },
       {
         "id": "new-world-order",

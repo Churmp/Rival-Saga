@@ -73,7 +73,6 @@
     ["mechanic.iron-ball-supply","Mechanic","Iron Ball Supply",true,"TRIGGERED",false,null,"native"],
     ["mechanic.steel-spark","Mechanic","Steel Spark",true,"TRIGGERED",false,null,"native"],
     ["mechanic.overload-loop","Mechanic","Overload Loop",true,"TRIGGERED",false,"Require a genuinely legal Scrap Metal ability and its native qualifying Iron Ball Curse condition; only grants the original additional use, not standalone access to Scrap Metal.","native"],
-    ["mechanic.full-shop-access","Mechanic","Full Shop Access",true,"PASSIVE",false,null,"while-active"],
     ["mechanic.salvage-market","Mechanic","Salvage Market",true,"PASSIVE",false,null,"while-active"],
     ["mechanic.type-package-steel-fire","Mechanic","Type Package --- Steel / Fire",false,null,false,null,null],
     ["snowboarder-skier.shared-technique","Snowboarder Skier","Shared Technique",true,"ACTIVE",true,null,"native"],

@@ -1077,7 +1077,7 @@ test('Class Shop audit visits the signed-in owner sheet, Shop and Referee',async
     if(className==='Mechanic'){
       for(const [shopType,productId] of [['items','item-kommonium-z'],['tms','tm-hyper-voice']]){
         const item='SagaShopCheckout.product('+JSON.stringify(shopType)+','+JSON.stringify(productId)+')';
-        assert.equal(await evaluate('itemIsUnlocked('+item+',activePlayer(),'+JSON.stringify(shopType)+')'),true);
+        assert.equal(await evaluate('shopProductAvailable('+item+')'),true);
         await evaluate('state.activeShop='+JSON.stringify(shopType)+';buyItem('+item+',1)');
         await waitUntil('pendingShopOrderBook().a?.some(l=>l.id==='+JSON.stringify(productId)+')');
       }

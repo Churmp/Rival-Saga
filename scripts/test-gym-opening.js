@@ -831,13 +831,14 @@ test('weighted Demo opening persists blocked saturation and evaluates Events aft
   }
  }
 });
-test('Ban List and Pandaemonium lock simultaneously, apply distinct cutoffs and restart from their saved trigger',async()=>{
+test('Ban List and Pandaemonium resolve in reverse order, preserve copy windows and restart',async()=>{
   for(const eventId of ['ban-list','pandaemonium']){
     const id='opening-'+eventId,gymKey='Kanto:G3';
     seed(id,g=>{
       g.state.gym=3;g.state.phaseState={[gymKey]:{currentPhase:'start'}};
       g.state.gymResults=[{key:'Kanto:G2',finalizedAt:'prior'}];g.state.battleRecords=[];
       g.state.players.forEach((p,i)=>{p.seriesPerformance=[{label:'Kanto',sagaPoints:3-i}];});
+        if(eventId==='pandaemonium')g.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
       const choices=require('../team-access-context').perkDefinitions.filter(d=>['lobbyist','reserve-captain','ace-slot'].includes(d.id))
         .map(d=>({perkId:d.id,perkName:d.name,tier:d.tier,description:d.description,isConsumable:d.isConsumable,uses:d.uses}));
       assert.equal(choices.find(c=>c.perkId==='lobbyist').tier,'B');
@@ -851,7 +852,7 @@ test('Ban List and Pandaemonium lock simultaneously, apply distinct cutoffs and 
     assert.ok(freshRead(id).state.perkSystem.assignments.some(a=>a.perkId==='lobbyist'&&a.status==='active'));
     await flowStep(id,'advance');
     const started=freshRead(id),session=started.gymEventEngine.procedures[0].ballot;
-    assert.deepEqual(session.participants.map(p=>p.allowance),[7,7]);
+    assert.deepEqual(session.participants.map(p=>p.allowance),eventId==='ban-list'?[2,2]:[1,1]);
     const copy=require('../class-copy-customization');
     for(const p of started.state.players)Object.assign(p,{trainerClass:'Painter',trainerClassInstanceId:'paint-'+p.id});
     const grant=(game,name)=>{
@@ -861,41 +862,48 @@ test('Ban List and Pandaemonium lock simultaneously, apply distinct cutoffs and 
     };
     grant(started,'Ember');
     const offers=playerId=>copy.offers(freshRead(id),playerId).map(r=>r.name);
-    const keys=session.eligibleSpecies.slice(0,2).map(p=>p.speciesKey),allocations=keys.map(speciesKey=>({speciesKey,points:3}));
-    const lock=(playerId,allocations,user,extra={})=>flowCommand(id,'ban-lock',{playerId,allocations,...extra},user);
-    assert.equal((await lock('p2',[],'host')).status,403);
-    assert.equal((await lock('p1',[{speciesKey:keys[0],points:8}],'host')).status,409);
-    assert.equal((await lock('p1',allocations,'host',{requestId:'lock1'})).status,200);
-    assert.equal((await lock('p1',allocations,'host',{requestId:'lock1'})).body.duplicate,true);
-    assert.deepEqual(offers('p1'),[]);assert.deepEqual(offers('p2'),['Ember']);
-    const sealed=freshRead(id);assert.ok(!JSON.stringify(require('../event-engine-commands').view(sealed)).includes('allocations'));
-    assert.equal(sealed.state.openingFlow.banBallot.participants.length,1);
-    assert.equal(sealed.state.openingFlow.banBallot.ballots,undefined);
-    assert.equal((await lock('p2',[],'guest')).status,200);
-    let saved=freshRead(id),row=saved.gymEventEngine.procedures[0];
-    const result=row.ballot.result;assert.equal(result.selected.length,eventId==='ban-list'?11:2);
-    if(eventId==='pandaemonium'){
-      grant(saved,'Surf');
+    const panda=eventId==='pandaemonium';
+    const lock=(playerId,speciesKeys,user='host',extra={})=>flowCommand(id,'ban-lock',{playerId,speciesKeys,...extra},user);
+    const unban=async()=>{
       for(const [playerId,user] of [['p1','host'],['p2','guest']]){
-        const r=await flowCommand(id,'ban-unban',{playerId,speciesKeys:keys},user);assert.equal(r.status,200,r.body.error);
+        const result=await flowCommand(id,'ban-unban',{playerId,speciesKeys:['abra']},user);
+        assert.equal(result.status,200,result.body.error);
       }
-      saved=freshRead(id);row=saved.gymEventEngine.procedures[0];assert.equal(row.ballot.consequences.unbannedSpecies.length,2);
+    };
+    if(panda){
+      await unban();
+      grant(freshRead(id),'Surf');
+      assert.equal((await lock('p2',['abra'],'guest')).status,409);
     }
+    const picks=panda?['pikachu']:['pikachu','squirtle'];
+    const last=panda?['mudkip']:['mudkip','ditto'];
+    assert.equal((await lock('p2',picks)).status,403);
+    assert.equal((await lock('p1',last)).status,409);
+    assert.equal((await lock('p2',picks,'guest',{requestId:'lock1'})).status,200);
+    assert.equal((await lock('p2',picks,'guest',{requestId:'lock1'})).body.duplicate,true);
+    assert.deepEqual(offers('p2'),[]);assert.deepEqual(offers('p1'),[panda?'Surf':'Ember']);
+    const sealed=freshRead(id);
+    assert.deepEqual(sealed.state.openingFlow.banBallot.participants.map(p=>p.playerId),['p1']);
+    assert.ok(!sealed.state.openingFlow.banBallot.pool.some(p=>p.speciesKey==='pikachu'));
+    assert.equal((await lock('p1',last)).status,200);
+    const row=freshRead(id).gymEventEngine.procedures[0];
     assert.equal(row.status,'completed');
-    if(eventId==='pandaemonium'){
-      await flowStep(id,'unban-reopen',{playerId:'p2'});
-      assert.deepEqual(offers('p1'),[]);assert.deepEqual(offers('p2'),['Surf']);
-      assert.deepEqual(freshRead(id).state.openingFlow.banBallot.participants.map(p=>p.playerId),['p2']);
-      assert.equal((await flowCommand(id,'ban-unban',{playerId:'p2',speciesKeys:keys},'guest')).status,200);
-    }
+    assert.equal(row.ballot.result.selected.length,panda?2:4);
     await flowStep(id,'ban-reopen',{playerId:'p1'});
-    assert.deepEqual(offers('p1'),eventId==='ban-list'?['Ember']:['Ember','Surf']);
-    assert.deepEqual(offers('p2'),eventId==='ban-list'?[]:['Surf']);
+    assert.deepEqual(offers('p1'),[panda?'Surf':'Ember']);
+    assert.deepEqual(offers('p2'),[]);
     assert.deepEqual(freshRead(id).state.openingFlow.banBallot.participants.map(p=>p.playerId),['p1']);
-    assert.equal((await lock('p1',allocations,'host')).status,200);
-    await flowStep(id,'ban-restart');assert.deepEqual(freshRead(id).state.globalPokemonRules||{},{});
-    await lock('p1',allocations,'host');await lock('p2',[],'guest');
-    assert.deepEqual(freshRead(id).gymEventEngine.procedures[0].ballot.result,result);
+    assert.equal((await lock('p1',last)).status,200);
+    if(panda){
+      await flowStep(id,'unban-reopen',{playerId:'p2'});
+      assert.deepEqual(freshRead(id).state.openingFlow.banBallot.participants.map(p=>p.playerId),['p2']);
+      assert.equal((await flowCommand(id,'ban-unban',{playerId:'p2',speciesKeys:['abra']},'guest')).status,200);
+    }
+    await flowStep(id,'ban-restart');
+    assert.deepEqual(freshRead(id).state.globalPokemonRules||{},panda?{abra:{name:'Abra',status:'Banned'}}:{});
+    if(panda)await unban();
+    await lock('p2',picks,'guest');await lock('p1',last);
+    assert.deepEqual(freshRead(id).gymEventEngine.procedures[0].ballot.result,row.ballot.result);
   }
 });
 
@@ -1769,21 +1777,16 @@ for(const eventId of ['ban-list','pandaemonium'])for(const secondary of [false,t
   g.gymEventEngine={evaluations:[],procedures:[{id:'ballot',eventId,timing:'gym-opening',series:'Kanto',gym:3,status:'scheduled'}]};
  });
  await flowStep(id,'advance');let g=freshRead(id);const species=g.gymEventEngine.procedures[0].ballot.eligibleSpecies.find(p=>p.name==='Abra');assert.ok(species);
- assert.equal((await flowCommand(id,'ban-lock',{playerId:'p1',allocations:[{speciesKey:species.speciesKey,points:5}]})).status,200);
- assert.equal((await flowCommand(id,'ban-lock',{playerId:'p2',allocations:[]},'guest')).status,200);
+ assert.equal((await flowCommand(id,'ban-lock',{playerId:'p2',speciesKeys:eventId==='ban-list'?['ditto','pikachu']:['ditto']},'guest')).status,200);
+ assert.equal((await flowCommand(id,'ban-lock',{playerId:'p1',speciesKeys:[species.speciesKey]})).status,200);
  g=freshRead(id);assert.notEqual(g.gymEventEngine.procedures[0].status,'presence');assert.equal(presenceFor(g.state,'p2',secondary).presence,2);
  const savedResult=structuredClone(g.gymEventEngine.procedures[0].ballot.result);
  assert.equal((await flowCommand(id,'ban-presence',{playerId:'p2',protectedIds:['one']},'guest')).status,409);
  const check=state=>{state.pokemonRecords.push({...state.pokemonRecords[0],id:'future'});for(const mon of state.pokemonRecords){const validation=require('../server-team-rules').validateTeam(state,'p2',{slots:[{pokemonRecordId:mon.id}]});assert.equal(validation.issues.some(i=>i.message==='Pokemon is currently banned.'),!(protect&&mon.id==='one'));assert.equal(require('../server-team-rules').pokemonAvailableForLock(state,mon,{}),protect&&mon.id==='one');}};
  check(structuredClone(g.state));const later=structuredClone(g.state);later.series='Johto';later.gym=4;later.pokemonRecords[0].trainerId='p1';check(later);
- if(eventId==='pandaemonium'){
-  const keys=g.state.openingFlow.banBallot.pool.slice(0,g.state.openingFlow.banBallot.count).map(p=>p.speciesKey);
-  for(const [playerId,user] of [['p1','host'],['p2','guest']])assert.equal((await flowCommand(id,'ban-unban',{playerId,speciesKeys:keys},user)).status,200);
-  await flowStep(id,'unban-reopen',{playerId:'p2'});assert.equal(presenceFor(freshRead(id).state,'p2',secondary).presence,protect?1:2);
-  assert.equal((await flowCommand(id,'ban-unban',{playerId:'p2',speciesKeys:keys},'guest')).status,200);
- }
+ assert.ok(savedResult.selected.some(r=>r.speciesKey===species.speciesKey));
  await flowStep(id,'ban-restart');g=freshRead(id);assert.equal(presenceFor(g.state,'p2',secondary).presence,2);assert.deepEqual(g.state.globalPokemonRules||{},{});assert.equal((g.state.lingeringStatuses||[]).some(s=>s.type==='ban'),false);
- assert.ok(Object.values(g.gymEventEngine.procedures[0].ballot.savedResults).some(r=>JSON.stringify(r)===JSON.stringify(savedResult)));
+ assert.deepEqual(g.gymEventEngine.procedures[0].ballot.result.selected,[]);
 });
 
 test('Event Ban applies to all owners without spending Presence',async()=>{
@@ -1797,7 +1800,7 @@ test('Event Ban applies to all owners without spending Presence',async()=>{
   g.gymEventEngine={evaluations:[],procedures:[{id:'ballot',eventId:'pandaemonium',timing:'gym-opening',series:'Kanto',gym:3,status:'scheduled'}]};
  });
  await flowStep(id,'advance');const key=freshRead(id).gymEventEngine.procedures[0].ballot.eligibleSpecies.find(p=>p.name==='Abra').speciesKey;
- await flowCommand(id,'ban-lock',{playerId:'p1',allocations:[{speciesKey:key,points:5}]});await flowCommand(id,'ban-lock',{playerId:'p2',allocations:[]},'guest');
+ await flowCommand(id,'ban-lock',{playerId:'p2',speciesKeys:['pikachu']},'guest');await flowCommand(id,'ban-lock',{playerId:'p1',speciesKeys:[key]});
  let g=freshRead(id);assert.equal(g.state.classStateByPlayerId.p1.presence,2);assert.equal(g.state.classStateByPlayerId.p2.presence,2);assert.equal(g.state.globalPokemonRules[key].status,'Banned');
  await flowStep(id,'ban-restart');g=freshRead(id);assert.equal(g.gymEventEngine.procedures[0].ballot.presenceChoices,undefined);assert.equal(g.state.classStateByPlayerId.p1.presence,2);
 });

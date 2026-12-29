@@ -10,14 +10,7 @@ const labels = {
   "reset-all-actions": "All Trainer Action counts reset",
   "set-momentum": "Momentum correction",
   "set-saga-points": "Saga Points correction",
-  "set-item-level": "Item level correction",
-  "set-tm-level": "TM level correction"
 };
-const shops = {
-  "set-item-level": ["items", "itemDiscountStacks"],
-  "set-tm-level": ["tms", "tmDiscountStacks"]
-};
-const tracker = (state, player) => state.actionPhaseState?.seriesTrackers?.[state.series]?.[player.id];
 
 const isActionCount = action => action === "set-actions-used" || action === "reset-all-actions";
 function actionSources(state, id) {
@@ -34,6 +27,7 @@ function actionBusy(state) {
 }
 
 function plan(state, player, { action, value: after }) {
+  if (!Object.hasOwn(labels,action)) throw Error("Unknown resource correction.");
   if (isActionCount(action)) {
     if (actionBusy(state)) throw Error("Finish the current Action before correcting counts.");
     const all = action === "reset-all-actions";
@@ -43,10 +37,10 @@ function plan(state, player, { action, value: after }) {
         before.every(count => count === after)) throw Error("Choose a different count within the current Action allowance.");
     return { player, before: all ? before : before[0], after };
   }
-  const shop = shops[action], points = action === "set-saga-points";
-  const before = shop ? tracker(state, player)?.[shop[1]] ?? 0 : player[points ? "sagaPoints" : "momentum"] ?? 0;
+  const points = action === "set-saga-points";
+  const before = player[points ? "sagaPoints" : "momentum"] ?? 0;
   if (!Number.isSafeInteger(before) || !Number.isSafeInteger(after) || before === after ||
-      (shop && after > 5) || (!points && after < 0)) throw Error("Choose a different valid whole number.");
+      (!points && after < 0)) throw Error("Choose a different valid whole number.");
   if (points) {
     if (!regions.includes(state.series)) throw Error("Choose a current Series.");
     if (state.seriesSettlements?.[state.series]) throw Error("Settled Series standings cannot be rewritten.");
@@ -59,7 +53,7 @@ function plan(state, player, { action, value: after }) {
 
 function apply(state, player, decision, now) {
   const { action, before, after } = decision;
-  const shop = shops[action], saved = decision.resource = {};
+  const saved = decision.resource = {};
   if (isActionCount(action)) {
     // Adjust the counter without removing visit, wheel, purchase or Route history.
     const gym = timing.actionGymState(state, { create: true });
@@ -70,15 +64,6 @@ function apply(state, player, decision, now) {
       counters[id] = current;
       return { id, previous, current };
     });
-  } else if (shop) {
-    const [level, key] = shop;
-    const all = (state.actionPhaseState ||= {}).seriesTrackers ||= {};
-    const row = (all[state.series] ||= {})[player.id] ||= {};
-    player.shopLevels ||= {};
-    saved.level = player.shopLevels[level];
-    saved.stack = row[key];
-    row[key] = after;
-    player.shopLevels[level] = Math.min(4, after);
   } else if (action === "set-momentum") {
     saved.original = player.momentum;
     player.momentum = after;
@@ -107,7 +92,7 @@ function apply(state, player, decision, now) {
 }
 
 function undoReason(state, player, { action, resource, series, gym, after }) {
-  const shop = shops[action];
+  if (!Object.hasOwn(labels,action)) return "This correction has been retired.";
   if (series !== state.series) return "The Series changed after the correction.";
   if (resource.counts) {
     const counters = timing.actionGymState(state)?.usageCorrections || {};
@@ -116,8 +101,6 @@ function undoReason(state, player, { action, resource, series, gym, after }) {
       return "Reverse later Actions or corrections first.";
     return "";
   }
-  if (shop) return tracker(state, player)?.[shop[1]] === after && player.shopLevels?.[shop[0]] === Math.min(4, after)
-    ? "" : "Reverse later shop level changes first.";
   if (action === "set-momentum") return player.momentum === after ? "" : "Reverse later Momentum changes first.";
   if (player.sagaPoints !== after || !equal(player.seriesPerformance, resource.result)) return "Reverse later scoring changes first.";
   if (resource.earned && !equal(state.perkSystem, resource.earned)) return "Reverse later Perk changes first.";
@@ -130,14 +113,10 @@ function restore(row, key, value) {
 }
 
 function reverse(state, player, { action, resource }) {
-  const shop = shops[action];
   if (resource.counts) {
     const gym = timing.actionGymState(state);
     for (const { id, previous } of resource.counts) restore(gym.usageCorrections, id, previous);
     if (!Object.keys(gym.usageCorrections).length) delete gym.usageCorrections;
-  } else if (shop) {
-    restore(tracker(state, player), shop[1], resource.stack);
-    restore(player.shopLevels, shop[0], resource.level);
   } else if (action === "set-momentum") {
     restore(player, "momentum", resource.original);
   } else {

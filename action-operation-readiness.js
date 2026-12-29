@@ -8,7 +8,7 @@ function phaseTransitionBlockReason(state, next, { enforceRemaining = true } = {
   if (timing.phaseFor(state) !== "action") return "";
   if (state.series === next.series && Number(state.gym) === Number(next.gym) && timing.phaseFor(next) === "action") return "";
   const gym = timing.actionGymState(state);
-  if (timing.activeActionOperation(gym) || timing.currentRouteActions(state).some(action => action.settlementStatus !== "settled")) {
+  if (timing.activeActionOperation(gym) || timing.pendingRouteVisit(state)) {
     return "Finish or undo the current Action before advancing phases.";
   }
   if (["accepted", "resolving"].includes(gym?.destinationCommit?.status)) return "Finish or release the committed Action destination before advancing phases.";

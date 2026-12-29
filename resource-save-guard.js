@@ -21,7 +21,7 @@ const pokemonDefaults = {
   kills: 0, deaths: 0, gymsBrought: 0, gymsBenched: 0, gymsOnRoster: 0, battlesWon: 0, battlesLost: 0
 };
 const trackerDefaults = {
-  itemDiscountStacks: 0, tmDiscountStacks: 0, rangerCredits: 0,
+  rangerCredits: 0,
   rangerMilestones: [], rangerVisits: 0, rangerEffects: [], pokemonCenterCarePackages: []
 };
 
@@ -49,6 +49,8 @@ function trackers(state) {
   for (const [series, players] of Object.entries(state.actionPhaseState?.seriesTrackers || {})) {
     for (const [id, row] of Object.entries(players || {})) {
       const values = { ...trackerDefaults, ...row };
+      delete values.itemDiscountStacks;
+      delete values.tmDiscountStacks;
       if (!equal(values, trackerDefaults)) result.set(JSON.stringify([series, id]), values);
     }
   }
@@ -113,11 +115,6 @@ function openingRewards(game, incoming, userId) {
 function snapshotConflict(game, incoming, userId, boundary = {}) {
   const state = game.state;
   if (!state?.players?.length || !linked(game)) return "";
-  // post-payout-boundary has already verified payout, gates and pending rewards.
-  const enteringShop = ownerId(game) === userId && state.series === incoming.series &&
-    state.gym === incoming.gym && timing.phaseFor(state) === "battle-results" &&
-    timing.phaseFor(incoming) === "shop" && !timing.phaseStateRecord(state)?.shopLevelIncreaseApplied &&
-    timing.phaseStateRecord(incoming)?.shopLevelIncreaseApplied === true;
   const players = new Map((incoming.players || []).map(p => [p.id, p]));
   if (players.size !== state.players.length || incoming.players.length !== players.size)
     return "Trainer seats must be changed through room management.";
@@ -140,13 +137,8 @@ function snapshotConflict(game, incoming, userId, boundary = {}) {
     }
     const field = difference(old, next, { ...playerDefaults, currentBounty: old.seriesWins || 0 });
     if (field) return "A general save cannot change " + field + ". Use a game command or Host Controls.";
-    const levels = p => ({ items: 0, tms: 0, tokens: 0, ...p.shopLevels });
-    const expected = levels(old);
-    if (enteringShop) {
-      const natural = Math.min(4, Math.max(0, Number(state.gym)));
-      for (const key of ["items", "tms"]) expected[key] = Math.max(expected[key], natural);
-    }
-    if (!equal(expected, levels(next))) return "Shop levels require a server command.";
+    // A refreshed client drops retired fields. Never accept an old client rewriting them.
+    if (Object.hasOwn(next,"shopLevels")&&!equal(next.shopLevels,old.shopLevels)) return "Refresh to remove obsolete shop data.";
     if (!equal(performance(old), performance(next))) return "Series results require a server command.";
   }
   if (!equal(resources.moneyLedger ?? [], incoming.moneyLedger ?? [])) return "Money history requires a server transaction.";

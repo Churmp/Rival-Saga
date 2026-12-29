@@ -54,6 +54,15 @@ function plan(game, trade) {
   }
   return { from, to, amount, selected };
 }
+// Proposer and recipient reverse on each counter. The Ranger and the owner never do.
+function seasonalOrigin(state, trade) {
+  if (!trade.counterOf) return trade;
+  const origin = state.transactions.find(t => t.id === trade.seasonal.offerId);
+  if (!origin?.seasonal || origin.counterOf || origin.status !== 'countered') {
+    throw Error('The original Seasonal offer is unavailable. Decline this offer.');
+  }
+  return origin;
+}
 function windowFor(state, id) {
   if (!id) return null;
   const activity = (state.interactionEvents || []).find(a => a.id === id);
@@ -162,7 +171,17 @@ function execute(game, userId, c, now = new Date().toISOString(), copySource) {
       for (const kind of Object.keys(groups)) trade[kind] = draft[kind] || [];
       if (Array.isArray(draft.services)) trade.services = draft.services.map(service => ({ description: String(service.description || service).slice(0, 2000) }));
       const chosen = plan(next, trade), requested = plan(next, requestedTrade(trade));
-      if (draft.seasonal) {
+      if (parent?.seasonal) {
+        const origin = seasonalOrigin(s,parent);
+        const rangerPays = origin.fromPlayerId === c.playerId ? chosen.amount : requested.amount;
+        if (draft.seasonal || rangerPays || chosen.selected.length || requested.selected.length || trade.notes || trade.services.length) {
+          throw Error('Only the Seasonal price can change. The Pokémon owner pays the Ranger.');
+        }
+        const service = require('./class-seasonal').service(next,origin,origin.seasonal,false,
+          require('./class-actor-performances').transactionSource(next,origin));
+        trade.seasonal = {...service, offerId:origin.id};
+        trade.services = clone(origin.services);
+      } else if (draft.seasonal) {
         if (chosen.amount || chosen.selected.length || requested.selected.length || trade.services.length) throw Error('Offer only the form change and its price.');
         trade.seasonal = require('./class-seasonal').service(next, trade, draft.seasonal, false, copySource);
         trade.services = [{description:'Seasonal · '+trade.seasonal.fromSpecies+' → '+trade.seasonal.targetSpecies+' (permanent)'}];
@@ -188,8 +207,11 @@ function execute(game, userId, c, now = new Date().toISOString(), copySource) {
         if (trade.series !== s.series || Number(trade.gym) !== Number(s.gym)) throw Error("This offer belongs to an earlier Gym. Decline it and make a new offer.");
         windowFor(s, trade.linkedEventId);
         const offered = plan(next, trade), requested = plan(next, requestedTrade(trade)), ledgerIds = [], acquired = [];
-        if (trade.seasonal) require('./class-seasonal').service(next, trade, trade.seasonal, true,
-          require('./class-actor-performances').transactionSource(next,trade));
+        if (trade.seasonal) {
+          const origin = seasonalOrigin(s,trade);
+          require('./class-seasonal').service(next,origin,origin.seasonal,true,
+            require('./class-actor-performances').transactionSource(next,origin));
+        }
         for (const chosen of [offered, requested]) {
         for (const [player, grossAmount] of [[chosen.from, -chosen.amount], [chosen.to, chosen.amount]]) {
           const income=require('./cash-income').quote(s,player.id,grossAmount),amount=income.amount;
@@ -257,7 +279,7 @@ function execute(game, userId, c, now = new Date().toISOString(), copySource) {
       series: s.series, gym: s.gym, phaseState: clone(s.phaseState), status: "available", tradeId: trade.id, before, after: checkpoint(s, trade), ledgerIds:decisionLedger,
       ...(fightingOffer?{fightingOffer}:{}),...(drawRoll?{drawRoll}:{}),
       ledger:clone((s.moneyLedger || []).filter(row => decisionLedger.includes(row.id))),...(fightingDraws.length?{fightingDraws}:{}) });
-    if(c.command==='offer'&&trade.seasonal&&!copySource)
+    if(c.command==='offer'&&trade.seasonal&&!trade.counterOf&&!copySource)
       require('./class-actor-roles').commit(game,next,c.playerId,'ranger.seasonal',next.undoFoundation.decisions.at(-1));
     if(schoolChoice&&c.choice==='grant'){
       const tax=require('./perk-tax-collector').collect(next,[{playerId:c.playerId,pokemonId:c.pokemonId,applicationId:trade.id,effectName:'Trade School'}],now);

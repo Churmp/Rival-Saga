@@ -76,10 +76,12 @@ function uses(game,id){
     if(d.type==='undoSeasonal'&&d.playerId===id&&!d.quickChange)count++;
     if(d.type!=='undoServerTransaction')continue;
     const trade=d.after?.trade;
-    if(!trade?.seasonal||trade.fromPlayerId!==id)continue;
+    if(!trade?.seasonal)continue;
+    const origin=trade.seasonal.offerId?s.transactions.find(t=>t.id===trade.seasonal.offerId):trade;
+    if(origin?.fromPlayerId!==id)continue;
     // The copy marker lives on the offer, not the recipient's acceptance.
     if(d.quickChange)copiedOffers.add(trade.id);
-    if(trade.status==='completed'&&d.before?.trade?.status!=='completed'&&!copiedOffers.has(trade.id))count++;
+    if(trade.status==='completed'&&d.before?.trade?.status!=='completed'&&!copiedOffers.has(origin.id))count++;
   }
   return count;
 }

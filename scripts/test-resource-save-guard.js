@@ -60,21 +60,14 @@ function room() {
   };
 }
 
-test("Shopping accepts only the host's exact natural increase at the payout boundary", () => {
+test("Shopping accepts removal of obsolete fields without any progression writes", () => {
   const game = room(), next = structuredClone(game.state);
   next.currentPhase = "shop";
-  next.phaseState["Kanto:G2"] = { currentPhase: "shop", shopLevelIncreaseApplied: true };
-  next.players[0].shopLevels.tms = 2;
-  Object.assign(next.players[1].shopLevels, { items: 2, tms: 2 });
+  next.phaseState["Kanto:G2"] = { currentPhase: "shop" };
+  for(const p of next.players) delete p.shopLevels;
   assert.equal(snapshotConflict(game, next, "host"), "");
-  assert.match(snapshotConflict(game, next, "guest"), /Shop levels/);
-  for (const [field, value] of [["tms", 3], ["items", 2], ["tokens", 1]]) {
-    const changed = structuredClone(next);
-    changed.players[0].shopLevels[field] = value;
-    assert.match(snapshotConflict(game, changed, "host"), /Shop levels/);
-  }
-  game.state.phaseState["Kanto:G2"].shopLevelIncreaseApplied = true;
-  assert.match(snapshotConflict(game, next, "host"), /Shop levels/);
+  next.players[0].shopLevels = {tms:4};
+  assert.match(snapshotConflict(game, next, "host"), /obsolete shop data/);
 });
 
 test("empty browser defaults round-trip without admitting removal, conversion or duplicated ownership", () => {
@@ -88,7 +81,7 @@ test("empty browser defaults round-trip without admitting removal, conversion or
     s => { s.players[0].inventory = null; },
     s => { s.players[1].id = "a"; },
     s => { s.players[0].inventory.push({ name: "Legacy Ticket", type: "TOKEN" }); },
-    s => { s.actionPhaseState.seriesTrackers.Kanto.a.itemDiscountStacks = 1; }
+    s => { s.actionPhaseState.seriesTrackers.Kanto.a.rangerCredits = 1; }
   ]) {
     const changed = structuredClone(next);
     change(changed);

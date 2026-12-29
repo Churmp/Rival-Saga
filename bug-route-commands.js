@@ -128,6 +128,17 @@ function execute(game,userId,c,now,copySource){const fail=(status,error)=>({ok:f
  }
  const producer=routeProducer(s,r.resultId);
  const outcome={actionId:producer?.actionId||producer?.operationId,routeNumber:found.route.routeNumber,resultId:r.resultId};
+ if(c.command!=='bug-net'&&producer){
+  const rootId=producer.wheel?.rootId||outcome.actionId;
+  const actions=s.v2.actionPhaseBySeriesId?.[s.series]?.actions||[];
+  const childId=actions.find(a=>a.actionId===rootId)?.routePassChildId;
+  const follow=require('./class-collector-wheel').pending(s,rootId)||
+    (childId&&actions.find(a=>a.actionId===childId&&a.settlementStatus!=='settled'));
+  if(follow&&follow.playerId===p.id&&!follow.resultId){
+   outcome.nextActionId=follow.actionId;
+   outcome.nextOpportunityId=follow.opportunityId;
+  }
+ }
  const decision={id,type:'undoRouteBugClass',windowSnapshotVersion:2,status:'available',playerId:p.id,resultId:r.resultId,series:s.series,gym:s.gym,phaseState:structuredClone(s.phaseState),before,after:snapshot(next,r.resultId,p.id),ledgerId:c.command==='web-harvest'?id:null};
  (next.undoFoundation||={decisions:[],requests:[],receipts:[]}).decisions.push(decision);
  (next.state.log||=[]).unshift({id,playerId:p.id,action:'class',category:'classes',type:c.command,item:label,series:s.series,gym:s.gym,phase,timestamp:now,undoable:true});

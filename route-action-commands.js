@@ -260,10 +260,15 @@ function execute(game, userId, command, now, flyMaterialIndex=0, copy) {
     }
     if(command.opportunityId){
       const actions=records(state), queued=actions.find(row=>row.opportunityId===command.opportunityId && row.routePassParentId);
-      if(queued && require('./class-collector-wheel').pending(state,actions.find(row=>row.routePassChildId===queued.actionId)?.actionId))return fail(409,'Finish Collector Wheel first.');
-      const previous=queued && actions.find(row=>row.routePassChildId===queued.actionId);
-      if(previous && state.v2?.routeEncounterBySeriesId?.[state.series]?.routes?.some(r=>r.encounterResults?.some(e=>e.resultId===previous.resultId && e.webHarvest?.status==='pending')))return fail(409,'Finish Web Harvest before the replacement encounter.');
-      if(queued && previous?.settlementStatus!=='settled')return fail(409,'Finish the first Route encounter before starting the next.');
+      const parent=queued && actions.find(row=>row.routePassChildId===queued.actionId);
+      if(parent && require('./class-collector-wheel').pending(state,parent.actionId))return fail(409,'Finish Collector Wheel first.');
+      const rootId=parent?.actionId||actions.find(row=>row.wheel&&row.opportunityId===command.opportunityId)?.wheel.rootId;
+      if(rootId){
+        // A miss ends the Wheel chain, but its last catch may still have a purchase pending.
+        const chain=new Set(actions.filter(row=>(row.actionId||row.operationId)===rootId||row.wheel?.rootId===rootId).map(row=>row.resultId));
+        if(state.v2.routeEncounterBySeriesId?.[state.series]?.routes?.some(r=>r.encounterResults?.some(e=>chain.has(e.resultId)&&e.webHarvest?.status==='pending')))return fail(409,'Finish Web Harvest before the next encounter.');
+      }
+      if(queued && parent?.settlementStatus!=='settled')return fail(409,'Finish the first Route encounter before starting the next.');
     }
     let routes = command.command === "purchase-extra" ? null : ensureRoutes(state);
     if (["repel","duplicate-preference"].includes(command.command) &&

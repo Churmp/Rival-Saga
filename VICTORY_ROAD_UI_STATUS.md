@@ -3,6 +3,10 @@
 
 # Victory Road production UI
 
+## Shopping sync after Pandaemonium
+
+On a copy of Frick, confirming Shopping at revision 257 failed because client defaults changed the protected acquisition and resolved event. Preserve those server records verbatim. Chrome saved revision 258, reloaded in Shopping and retained the undoable phase entry. A changed owner still failed the guard. V4-PANDA-P3 now checks the reloaded save snapshot against the server records before correction.
+
 ## Momentum roster choices
 
 Clear Smog ranks legal targets using the shared removal check. Empty rolls offer inspection and explicit completion. Restriction Order keeps one pick per eligible Trainer and Injection uses the recipient's roster. Species acquisition remains separate. Chrome on isolated Frick copies covered an empty roll through Shopping and reload, mobile search, two buffed rosters, five Restriction Order picks and Injection collection. The Momentum Wheel and Flock Bonus suites passed 23 tests. No change to odds or resolution.

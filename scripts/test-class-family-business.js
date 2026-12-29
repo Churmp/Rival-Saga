@@ -108,7 +108,8 @@ test('real Gym End save persists the unused count; only boundary undo restores i
   await req('/api/games','POST',{id:'family-business'});const endpoint='/api/games/family-business';
   const store=require('../game-record-store').createStore(),file=require('node:path').join(server.dataDir,'games','family-business.json'),record=store.read(file);
   const g=require('./blackbelt-training-fixture').fixture(),s=g.state;
-  s.currentPhase='shop';s.phaseState['Kanto:G3']={currentPhase:'shop',flowState:'shopping'};s.transactions=[];
+  s.currentPhase='shop';s.phaseState['Kanto:G3']={currentPhase:'shop',flowState:'marketWatcher'};s.transactions=[];
+  s.activeView='shop';s.shopLevelTimingVersion=1;s.actionLevelNormalizeVersion=1;s.players[0].shopLevels={items:1,tms:1};
   s.players[0].trainerClass=s.classStateByPlayerId.a.className='Winstrate Family';s.players[0].siteUserId=owner.body.user.id;
   Object.assign(record,{state:s,battlePreparationReceipts:g.battlePreparationReceipts,latestCompletedBattleTargets:g.latestCompletedBattleTargets});store.write(file,record);
   const init=await req(endpoint+'/state','PUT',{state:s,expectedVersion:record.version});assert.equal(init.status,200,init.body.error);
@@ -116,10 +117,15 @@ test('real Gym End save persists the unused count; only boundary undo restores i
   const forged=structuredClone(baseline.state);forged.familyBusinessProgress={a:{count:3}};
   assert.equal((await req(endpoint+'/state','PUT',{state:forged,expectedVersion:baseline.version})).status,409);
   const ending=structuredClone(baseline.state);ending.phaseState['Kanto:G3'].flowState='endGym';
+  ending.activeView='sheet';delete ending.shopLevelTimingVersion;delete ending.actionLevelNormalizeVersion;delete ending.players[0].shopLevels;
   ending.log.unshift({id:'end-gym',type:'gameflow-advance',undoable:true,undoData:{actionType:'undoPhaseAdvance'}});
   const settled=await req(endpoint+'/state','PUT',{state:ending,expectedVersion:baseline.version});assert.equal(settled.status,200,settled.body.error);
   const earned=store.read(file);assert.equal(earned.state.familyBusinessProgress.a.count,2);
   const result=await req(endpoint+'/undo','POST',{command:'undo',decisionId:'end-gym',requestId:'undo',expectedVersion:earned.version});
   assert.equal(result.status,200,result.body.error);assert.equal(store.read(file).state.familyBusinessProgress,undefined);
+  const restored=store.read(file).state;
+  assert.equal(restored.phaseState['Kanto:G3'].flowState,'marketWatcher');
+  assert.equal(restored.players[0].shopLevels,undefined);
+  assert.equal(restored.activeView,'sheet');
  }finally{await F.stopTemporaryServer(server);}
 });

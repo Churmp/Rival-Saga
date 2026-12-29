@@ -32,7 +32,6 @@
   add("mechanic.iron-ball-supply","teamBuild","Gain one Iron Ball Curse at the start of Battle Phase.");
   add("mechanic.steel-spark","trigger","Your first Steel or Fire acquisition each Gym grants a free Route encounter. Finish the current reward first.","spark","#steelSparkOpen");
   add("mechanic.overload-loop","battle","If a Pokémon brought to battle had an Iron Ball Curse, you may use Scrap Metal again.");
-  add("mechanic.full-shop-access","shopping","Your Item and TM Shops are fully unlocked.");
   add("mechanic.salvage-market","shopping","During Shopping, add Items, TMs or Tokens to the sale order for half value.","sale","[data-shop-sale-kind=salvage]");
   add("snowboarder-skier.frost-counters","trigger","Each rival can hold up to three of your Frost Counters. Placing a counter causes no harm by itself.");
   add("snowboarder-skier.cold-front","action","In Snowboarder stance, sharing an Action location gives that rival one Frost Counter once per Gym, in either visit order.");

@@ -205,7 +205,7 @@ for(const secondary of [false,true])test('Mechanic private shopping and Steel Sp
     return Object.fromEntries(compact.byPlayer[0].rows.map(r=>[r.key.split('.')[1],r]));
   };
   const initial=read(game);
-  assert.equal(initial['full-shop-access'].status,'passive');
+  assert.equal(initial['full-shop-access'],undefined);
   assert.equal(initial['salvage-market'].status,'waiting');
   assert.equal(initial['steel-spark'].status,'waiting');
   s.players[0].inventory.push({id:'orb',catalogId:'iron-ball-curse',type:'TOKEN',name:'Iron Ball Curse'});
@@ -374,7 +374,7 @@ const names=["Firebreather","Engineer","Birdkeeper","Mechanic","Snowboarder Skie
 test('Track B native registry reconciles with shared bindings and training cards',()=>{
   const matrix=require('../effect-matrix-bindings');
   const entries=Object.values(registry).filter(entry=>names.includes(entry.className));
-  assert.equal(entries.length,64);
+  assert.equal(entries.length,63);
   for(const entry of entries)assert.ok(matrix['class:'+entry.id],entry.id);
   const packages=entries.filter(entry=>entry.id.includes('.type-package-'));
   assert.equal(packages.length,8);

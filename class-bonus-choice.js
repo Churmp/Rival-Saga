@@ -121,7 +121,7 @@ function hydratedPhase(state,d){
   const normalized={...phase};
   const equal=require('node:util').isDeepStrictEqual;
   const defaults={series:d.series,gym:Number(d.gym),flowStateUpdatedAt:'',momentumDecayApplied:false,
-    shopLevelIncreaseApplied:false,activeGameCornerTokenSessionId:'',gameCornerTokenDraft:null,
+    activeGameCornerTokenSessionId:'',gameCornerTokenDraft:null,
     battlePhase:{revisionWindows:[],revisionOperations:[]}};
   for(const [k,v] of Object.entries(defaults))if(!Object.hasOwn(before,k)&&equal(phase[k],v))delete normalized[k];
   const first=phase.phaseHistory?.[0];

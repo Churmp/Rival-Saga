@@ -1,5 +1,6 @@
 'use strict';
 const equal=require('node:util').isDeepStrictEqual,engine=require('./pandaemonium-ballot'),authority=require('./room-authority');
+const direct=require('./direct-bans');
 const supported=r=>['roster','chaos'].includes(r?.gateId)&&r.sliceId==='pandaemonium';
 function standings(state){
  const result=(state.gymResults||[]).filter(r=>r.key===state.series+':G'+Number(state.gym)&&r.finalizedAt&&!r.undone);if(result.length!==1)throw Error('Finalize this Gym before starting the ballot.');
@@ -16,7 +17,7 @@ function verify(game,rollId){
  const rolls=(game.victoryRoad?.rolls||[]).filter(r=>r.id===rollId),r=rolls[0];
  if(rolls.length!==1||!supported(r)||!r.sliceAcceptedAt||r.rewardStatus!=='pending'||r.series!==game.state.series||Number(r.gym)!==Number(game.state.gym)||!game.victoryRoad.entitlements?.some(e=>e.id===r.id&&e.playerId===r.playerId&&e.status==='started')||!game.victoryRoad.events?.some(e=>e.rollId===r.id&&(e.type==='victory-road-slice-selected'&&e.sliceId===r.sliceId||e.type==='victory-road-rerolled'&&e.stage==='slice'&&e.result===r.sliceId)))throw Error('No accepted authoritative Pandaemonium reward exists.');return r;
 }
-function eventFor(session,state,now){const phase=session.consequences?.phase,waiting=phase==='unbans'?session.participants.filter(p=>!Object.hasOwn(session.consequences.choices.choices,p.playerId)).map(p=>p.playerId):phase==='acquisition'?[session.rollerId]:phase==='completed'?[]:session.stage==='others'?session.participants.filter(p=>p.playerId!==session.rollerId&&!Object.hasOwn(session.ballots,p.playerId)).map(p=>p.playerId):session.stage==='roller'||session.stage==='resolved'?[session.rollerId]:[];return {id:session.id,sourceType:'pandaemonium-ballot',actorPlayerId:session.rollerId,series:session.series,gym:session.gym,status:phase==='completed'?'resolved':'open',title:'Pandaemonium',message:phase==='completed'?'Pandaemonium complete.':phase==='unbans'?'Choose species to Unban.':phase==='acquisition'?'Choose your Pokémon.':session.stage==='resolved'?'Ballot complete. Apply the results.':'Assign your Ban Points.',createdAt:session.createdAt||now,updatedAt:now,requiredPlayerIds:waiting,responses:[],payload:{serverRefereeOwned:true,procedureId:session.id,responsesAllowed:false,ballotSessionId:session.id,ballotStage:phase||session.stage,waitingPlayerIds:waiting,participantPlayerIds:session.participants.map(p=>p.playerId)}};}
+function eventFor(session,state,now){const phase=session.consequences?.phase,waiting=phase==='bans'?[direct.turn(session).playerId]:phase==='unbans'?session.participants.filter(p=>!Object.hasOwn(session.consequences.choices.choices,p.playerId)).map(p=>p.playerId):phase==='acquisition'?[session.rollerId]:phase==='completed'?[]:session.stage==='others'?session.participants.filter(p=>p.playerId!==session.rollerId&&!Object.hasOwn(session.ballots,p.playerId)).map(p=>p.playerId):session.stage==='roller'||session.stage==='resolved'?[session.rollerId]:[];return {id:session.id,sourceType:'pandaemonium-ballot',actorPlayerId:session.rollerId,series:session.series,gym:session.gym,status:phase==='completed'?'resolved':'open',title:'Pandaemonium',message:phase==='bans'?'Choose one species to Ban.':phase==='completed'?'Pandaemonium complete.':phase==='unbans'?'Choose species to Unban.':phase==='acquisition'?'Choose your Pokémon.':session.stage==='resolved'?'Ballot complete. Apply the results.':'Assign your Ban Points.',createdAt:session.createdAt||now,updatedAt:now,requiredPlayerIds:waiting,responses:[],payload:{serverRefereeOwned:true,procedureId:session.id,responsesAllowed:false,ballotSessionId:session.id,ballotStage:phase||session.stage,waitingPlayerIds:waiting,participantPlayerIds:session.participants.map(p=>p.playerId)}};}
 function execute(game,userId,c,now=new Date().toISOString()){
  const fail=(reason,status=409)=>({ok:false,reason,status});if(!userId)return fail('Sign in to use the ballot.',401);
  try{
@@ -26,11 +27,12 @@ function execute(game,userId,c,now=new Date().toISOString()){
    const id='pandaemonium:'+roll.id,prior=game.pandaemoniumBallots?.[id];if(prior)return {ok:true,duplicate:true,game,sessionId:id};
    if(c.expectedVersion!==game.version)throw Error('Refresh before beginning the ballot.');
    if(require('./post-payout-boundary').pendingReason(game)||require('./provisional-declaration-runtime').blockingActivity(game.state))throw Error('Finish the pending operation first.');
-   const ranking=standings(game.state),session=engine.create({id,rollId:roll.id,rollerId:roll.playerId,participants:ranking,eligibleSpecies:pool(game.state)});session.sourceRanking=ranking;session.series=game.state.series;session.gym=Number(game.state.gym);session.createdAt=now;
+   const ranking=standings(game.state),session={...direct.create(game.state,id,ranking,true,roll.playerId),rollId:roll.id};session.sourceRanking=ranking;session.series=game.state.series;session.gym=Number(game.state.gym);session.createdAt=now;
    const event=eventFor(session,game.state,now);return {ok:true,sessionId:id,game:{...game,pandaemoniumBallots:{...game.pandaemoniumBallots,[id]:session},state:{...game.state,interactionEvents:[...(game.state.interactionEvents||[]),event]},version:game.version+1,updatedAt:now}};
   }
   const session=game.pandaemoniumBallots?.[c.sessionId];if(!session)throw Error('Ballot unavailable.');
-  if(['apply-ballot','choose-unbans','acquire','undo-consequences'].includes(c.command))return consequenceCommand(game,userId,c,session,now);
+  if(session.direct&&!['choose-unbans','choose-bans','acquire','undo-consequences'].includes(c.command))throw Error('Choose a direct Ban or Unban.');
+  if(session.direct||['apply-ballot','choose-unbans','acquire','undo-consequences'].includes(c.command))return consequenceCommand(game,userId,c,session,now);
   verify(game,session.rollId);
   if(!equal(standings(game.state),session.sourceRanking))throw Error('Series standings changed; correct the source before continuing this ballot.');
   const {clientId,...input}=c,result=engine.execute(game,userId,input,{now});if(!result.ok||result.duplicate)return result;
@@ -38,9 +40,9 @@ function execute(game,userId,c,now=new Date().toISOString()){
  }catch(e){return fail(e.message);}
 }
 function consequenceCommand(game,userId,c,session,now){
- const undo=c.command==='undo-consequences',allowed=['command','sessionId','requestId','expectedVersion','clientId',...(c.command==='choose-unbans'?['playerId','speciesKeys']:c.command==='acquire'?['speciesKey']:[])];
+ const undo=c.command==='undo-consequences',seatChoice=['choose-bans','choose-unbans'].includes(c.command),allowed=['command','sessionId','requestId','expectedVersion','clientId',...(seatChoice?['playerId','speciesKeys']:c.command==='acquire'?['speciesKey']:[])];
  if(Object.keys(c).some(k=>!allowed.includes(k))||typeof c.requestId!=='string'||!c.requestId||c.requestId.length>200)throw Error('Invalid Pandaemonium command.');
- if(undo?authority.ownerId(game)!==userId:!(c.command==='choose-unbans'?engine.decisionSeats(game,userId).includes(c.playerId):authority.gameplayTrainerIds(game,userId).includes(session.rollerId)))return {ok:false,status:403,reason:'You cannot make this Pandaemonium decision.'};
+ if(undo?authority.ownerId(game)!==userId:!(seatChoice?engine.decisionSeats(game,userId).includes(c.playerId):authority.gameplayTrainerIds(game,userId).includes(session.rollerId)))return {ok:false,status:403,reason:'You cannot make this Pandaemonium decision.'};
  const fingerprint=JSON.stringify([userId,c.command,c.playerId,c.speciesKeys,c.speciesKey]),receipt=session.consequenceReceipts?.[c.requestId];
  if(receipt){if(receipt!==fingerprint)throw Error('Request identity changed.');return {ok:true,duplicate:true,game,sessionId:session.id};}
  if(c.expectedVersion!==game.version)throw Error('Refresh before continuing Pandaemonium.');
@@ -49,18 +51,19 @@ function consequenceCommand(game,userId,c,session,now){
  else if(!roll||roll.series!==game.state.series||Number(roll.gym)!==Number(game.state.gym))throw Error('Return to the original Gym before correcting Pandaemonium.');
  if(!equal(standings(game.state),session.sourceRanking))throw Error('Correct changed standings before continuing.');
  const api=require('./pandaemonium-consequences');
- const result=c.command==='apply-ballot'?api.begin(game,session,now,pool(game.state)):c.command==='choose-unbans'?api.choose(game,session,c.playerId,c.speciesKeys,now):c.command==='acquire'?api.acquire(game,session,c.speciesKey,now):api.undo(game,session);
+ const result=session.direct&&undo?direct.restart(game,session):session.direct&&seatChoice?direct.act(game,session,c.playerId,c.speciesKeys,c.command==='choose-unbans',now):
+   c.command==='apply-ballot'?api.begin(game,session,now,pool(game.state)):c.command==='choose-unbans'?api.choose(game,session,c.playerId,c.speciesKeys,now):c.command==='acquire'?api.acquire(game,session,c.speciesKey,now):api.undo(game,session);
  const nextSession={...result.session,consequenceReceipts:{...session.consequenceReceipts,[c.requestId]:fingerprint}},event=eventFor(nextSession,result.state,now);
  const completed=nextSession.consequences?.phase==='completed';
  let ledger=game.victoryRoad;
  if(completed||undo){ledger={...ledger,rolls:ledger.rolls.map(r=>r.id!==session.rollId?r:{...r,rewardStatus:completed?'completed':'pending',stage:completed&&(!r.shiny||r.shinyStatus==='completed')?'completed':'reward-pending'}),events:[...ledger.events,{id:c.requestId,requestId:c.requestId,type:completed?'pandaemonium-completed':'pandaemonium-corrected',rollId:session.rollId,playerId:session.rollerId,createdAt:now}]};}
- const logEntry={id:`${session.id}:${c.requestId}`,type:'victory-road-reward',playerId:session.rollerId,actorUserId:userId,linkedEventId:session.id,rollId:session.rollId,timestamp:now,item:undo?'Pandaemonium consequences reversed.':completed?'Pandaemonium completed.':c.command==='apply-ballot'?'Pandaemonium ballot Bans applied.':nextSession.consequences?.phase==='acquisition'?'Pandaemonium Unbans completed.':'Pandaemonium Unban choice locked.'};
+ const logEntry={id:`${session.id}:${c.requestId}`,type:'victory-road-reward',playerId:session.rollerId,actorUserId:userId,linkedEventId:session.id,rollId:session.rollId,timestamp:now,item:undo?'Pandaemonium consequences reversed.':completed?'Pandaemonium completed.':c.command==='choose-bans'?'Pandaemonium Ban by '+game.state.players.find(p=>p.id===c.playerId).name+' - '+session.eligibleSpecies.find(p=>p.speciesKey===c.speciesKeys[0]).name+'.':c.command==='apply-ballot'?'Pandaemonium ballot Bans applied.':nextSession.consequences?.phase==='acquisition'?'Pandaemonium Unbans completed.':'Pandaemonium Unban choice locked.'};
  const next={...game,victoryRoad:ledger,pandaemoniumBallots:{...game.pandaemoniumBallots,[session.id]:nextSession},state:{...result.state,log:[logEntry,...(result.state.log||[])],interactionEvents:result.state.interactionEvents.map(e=>e.id===session.id?event:e)},version:game.version+1,updatedAt:now};
  const copy=require('./class-copy-customization');
  if(undo){
    for(const id of (session.consequenceCopyHistory||[]).slice().reverse())copy.reopen(next,id);
    delete nextSession.consequenceCopyHistory;
- }else if(c.command==='choose-unbans'||c.command==='acquire'&&result.session.consequences.pokemonPatch){
+ }else if(seatChoice||c.command==='acquire'&&result.session.consequences.pokemonPatch){
    const id=JSON.stringify([session.id,c.command,c.requestId]);
    nextSession.consequenceCopyHistory=[...(session.consequenceCopyHistory||[]),id];
    copy.closeWindow(next,c.command==='acquire'?session.rollerId:c.playerId,id,{directUndo:true});
@@ -71,6 +74,6 @@ function view(game,userId,id){
  const base=engine.view(game,userId,id),session=game.pandaemoniumBallots?.[id],c=session?.consequences;
  if(!base||!c)return base;
  const owned=authority.gameplayTrainerIds(game,userId);
- return {...base,consequences:{phase:c.phase,pool:c.phase==='unbans'?c.choices.pool:c.unbannedSpecies||[],requiredCount:c.choices.requiredCount,lockedPlayerIds:Object.keys(c.choices.choices),ownChoices:Object.fromEntries(Object.entries(c.choices.choices).filter(([id])=>owned.includes(id)))}};
+ return {...base,direct:!!session.direct,consequences:{phase:c.phase,pool:c.phase==='unbans'?c.choices.pool:c.unbannedSpecies||[],requiredCount:c.choices.requiredCount,lockedPlayerIds:Object.keys(c.choices.choices),ownChoices:Object.fromEntries(Object.entries(c.choices.choices).filter(([id])=>owned.includes(id)))}};
 }
 module.exports={supported,standings,pool,verify,execute,view};

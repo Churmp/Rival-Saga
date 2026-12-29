@@ -13,8 +13,7 @@ function context(game,playerId,kind,copy){
   if(!source?.record||require('./provisional-declaration-runtime').phaseFor(s)!=='battle-results')return null;
   const completed=history.completionCandidate(game,s.series,s.gym);
   if(!completed.ok||!equal(completed.source,game.latestCompletedBattleTargets))return null;
-  const brought=new Set((s.battleRecords||[]).filter(b=>completed.source.battleRecordIds.includes(b.id))
-    .flatMap(b=>[1,2].flatMap(side=>b[`player${side}Id`]===playerId?(b[`player${side}Pokemon`]||[]).map(p=>p.pokemonId):[])));
+  const brought=new Set(completed.partyByPlayer.find(row=>row.playerId===playerId)?.pokemonIds);
   const records=[...(s.pokemonRecords||[]),...teams.rentals(s)];
   const pokemon=teams.battleRoster(s,playerId).filter(p=>brought.has(p.id)&&records.filter(q=>q.id===p.id).length===1);
   return {source,pokemon,sourceId:history.sourceId(completed.source)};
@@ -23,7 +22,10 @@ function priorityMoves(s,pokemon){
   const data=require('./pokemon-build-data').moves;
   return require('./frontier-training-commands').options(s,pokemon,{id:'move-injection',reward:'move'})
     .filter(m=>Number(data[identity.teambuilderDataKey(m.name)]?.priority)>0)
-    .map(m=>({name:m.name,type:data[identity.teambuilderDataKey(m.name)]?.type||'',description:data[identity.teambuilderDataKey(m.name)]?.shortDesc||''}))
+    .map(m=>{
+      const {type,shortDesc,category,priority,power,accuracy}=data[identity.teambuilderDataKey(m.name)];
+      return {name:m.name,type,description:shortDesc||'',category,priority,power,accuracy};
+    })
     .sort((a,b)=>a.name.localeCompare(b.name));
 }
 function limitReason(s,p){

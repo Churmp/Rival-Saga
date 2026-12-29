@@ -24,6 +24,7 @@ function fixture(rank = 4, slice = 'game-master') {
 test('Chaos classifies all nine outcomes at both legal placements without changing weights', () => {
   for (const rank of [4, 5]) {
     const game = fixture(rank), roll = game.victoryRoad.rolls[0];
+    game.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
     const pool = eligibility.pool(game, roll);
     assert.equal(pool.length, 9);
     assert.deepEqual(pool.map(p => [p.id, p.weight]), runtime.slicePool('chaos', rank).map(p => [p.id, p.weight]));
@@ -89,6 +90,7 @@ test('Chaos self Rerolls repeat through responses, preserve reload and undo, and
 test('Chaos Game Master reservation affects new draws and Rerolls without blocking other outcomes', () => {
   const game = fixture(), roll = game.victoryRoad.rolls[0];
   const other = {...roll, id: 'other', playerId: 'b', sliceAcceptedAt: 'now'};
+  game.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
   game.victoryRoad.rolls.push(other);
   assert.equal(eligibility.pool(game, roll).length, 8);
   assert.equal(eligibility.forRoll(game, roll)('game-master'), false);

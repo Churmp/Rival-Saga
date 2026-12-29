@@ -77,6 +77,26 @@ test('A Seasonal service spends the Role on offer and only the recipient can acc
   assert.ok(role(restored).spent);
   assert.deepEqual(role(back(restored)),role(g));
 });
+test('A price counter retains the original Seasonal source for Roles and Quick Change',()=>{
+  const counter=g=>{
+    const t=g.state.transactions.find(t=>t.status==='pendingAcceptance');
+    return done(send(g,'offer',{draft:{counterOf:t.id,fromPlayerId:t.toPlayerId,toPlayerId:t.fromPlayerId,
+      moneyAmount:250}},t.toPlayerId,trade));
+  };
+  const acted=counter(done(serve(room())));
+  assert.ok(role(acted).spent);
+  const off=reload(acted);suppress(off);
+  assert.equal(answer(off).ok,false);
+  assert.equal(done(answer(acted)).state.players[1].balance,10250);
+  const nativeResult=done(answer(counter(done(serve(room(),'a')))));
+  assert.equal(offer(nativeResult).originalPlayerId,'a');
+  const copied=counter(done(quick(nativeResult,{pokemonId:'amon',targetSpecies:'Wiglett',price:300})));
+  const result=done(answer(reload(copied)));
+  assert.equal(result.state.players[1].balance,10250);
+  assert.equal(native.uses(result,'b'),0);
+  assert.equal(native.uses(result,'a'),1);
+  assert.ok(copy.used(result,'b'));
+});
 test('Quick Change follows native acceptance only, owns its own service and cannot inherit a reward',()=>{
   const g=done(serve(room(),'a'));
   assert.equal(offer(g),undefined);

@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const api=require('../pandaemonium-source'),{fixture,start}=require('./pandaemonium-test-fixture');
+const api=require('../pandaemonium-source'),{legacyFixture:fixture,start}=require('./pandaemonium-test-fixture');
 for(const [gate,placement] of [['roster',3],['chaos',4]])test(`${gate}: shared source through completion, pending progression, responses closed and retry after undo`,()=>{
  let g=fixture(gate,placement),n=0;
  function run(user,c){const command={...c,requestId:'cert-'+(++n),expectedVersion:g.version};const r=api.execute(g,user,command,'now');assert.equal(r.ok,true,r.reason);g=JSON.parse(JSON.stringify(r.game));assert.equal(api.execute(g,user,command,'later').duplicate,true);return command;}
@@ -23,7 +23,9 @@ test('source rejects mismatched entitlement, result and illegal Gate placement',
 });
 test('Pandaemonium appears in the eligible Roster and Chaos reward pools',()=>{
  for(const [gate,placement] of [['roster',3],['chaos',4]]){
-  const g=fixture(gate,placement);
+  const g=require('./pandaemonium-test-fixture').fixture(gate,placement);
+  assert.ok(!require('../victory-road-eligibility').pool(g,g.victoryRoad.rolls[0]).some(p=>p.id==='pandaemonium'));
+  g.state.globalPokemonRules={abra:{name:'Abra',status:'Banned'}};
   assert.ok(require('../victory-road-eligibility').pool(g,g.victoryRoad.rolls[0]).some(p=>p.id==='pandaemonium'),gate);
  }
 });

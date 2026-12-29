@@ -5,7 +5,17 @@ const gymEnd = require('./modifier-gym-end');
 const timing = require("./provisional-declaration-runtime.js");
 const phases = require("./token-inventory-runtime.js").PHASE_ORDER;
 const ignored = new Set(["log", "chronologyCounter", "activityToasts", "activePlayerId", "activeTab", "activeShop", "activityLogFilters", "liveRefereeCollapsed", "liveRefereeScreen"]);
-const snapshot = state => Object.fromEntries(Object.entries(state).filter(([key]) => !ignored.has(key)));
+ignored.add("activeView");
+function snapshot(state) {
+  const result = Object.fromEntries(Object.entries(state).filter(([key]) => !ignored.has(key)));
+  // Retiring old save fields is independent of phase rewards and must survive undo.
+  delete result.shopLevelTimingVersion;
+  delete result.actionLevelNormalizeVersion;
+  if (result.players?.some(player => Object.hasOwn(player, "shopLevels"))) {
+    result.players = result.players.map(({ shopLevels, ...player }) => player);
+  }
+  return result;
+}
 function capture(before, after, entry, patch) {
   if (before.state.series !== after.state.series) return null;
   const gymStart=entry.type==='gameflow-advance' && before.state.gym===after.state.gym
@@ -55,13 +65,6 @@ function capture(before, after, entry, patch) {
     expected.actionPhaseState = { seriesTrackers: {}, ...expected.actionPhaseState };
     require("./class-window-commands").initializeActionOrder(expected);
   }
-  if(rewardOpening&&!prior?.shopLevelIncreaseApplied&&current.shopLevelIncreaseApplied){
-    const level=Math.min(4,Math.max(0,Number(expected.gym||1)));
-    for(const player of expected.players){
-      player.shopLevels||={items:0,tms:0,tokens:0};
-      for(const type of ['items','tms'])player.shopLevels[type]=Math.max(Number(player.shopLevels[type]||0),level);
-    }
-  }
   for (const {playerId,item} of grants) (expected.players.find(p=>p.id===playerId).inventory ||= []).push(item);
   // Rendering the newly opened Gym creates its empty Action navigation record.
   // Accept only that empty record, never visits, operations or changes to prior Gyms.
@@ -75,8 +78,9 @@ function capture(before, after, entry, patch) {
     }
   }
   if (!lifecycle.merge(expected, patch) || !equal(snapshot(expected), snapshot(after.state))) return null;
-  const changes = Object.keys({ ...before.state, ...after.state }).filter(key => !ignored.has(key) && !equal(before.state[key], after.state[key]))
-    .map(key => ({ key, existed: Object.hasOwn(before.state, key), before: structuredClone(before.state[key]) }));
+  const original = snapshot(before.state), saved = snapshot(after.state);
+  const changes = Object.keys({ ...original, ...saved }).filter(key => !equal(original[key], saved[key]))
+    .map(key => ({ key, existed: Object.hasOwn(original, key), before: structuredClone(original[key]) }));
   return { id: entry.id, type: "undoRefereeBoundary", playerId: "", status: "available", expected: structuredClone(snapshot(after.state)),
     changes, lifecycleLogIds: (patch.log || []).map(log => log.id), series: after.state.series, gym: after.state.gym,
     ...(rewardOpening ? {opensBrokeBoyBonus:true} : {}),
@@ -87,7 +91,7 @@ function reason(game, decision) {
   if(history){const blocked=require('./acquisition-history').choiceRemovalReason(game,history.before,decision.expected.rosterAcquisitions);if(blocked)return blocked;}
   if(decision.opensBrokeBoyBonus&&Object.keys(require('./shop-orders').orders(game)).length)return 'Clear the pending Shop orders before reversing Shop opening.';
   // Older decisions included the open Referee panel in their snapshot.
-  const expected=decision.expected && Object.hasOwn(decision.expected,'liveRefereeScreen') ? snapshot(decision.expected) : decision.expected;
+  const expected=decision.expected && snapshot(decision.expected);
   return equal(snapshot(game.state), expected) ? "" : "Gameplay changed after this phase boundary. Undo dependent decisions first.";
 }
 function reverse(game, decision, now) {

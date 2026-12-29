@@ -259,7 +259,6 @@ before(async () => {
   fixtureState.phase = "shop";
   fixtureState.players.forEach((player) => {
     player.balance = 50000;
-    player.shopLevels = { items: 4, tms: 4, tokens: 4 };
   });
   await saveGame(server.baseUrl, "default", fixtureState, 0);
 
@@ -457,7 +456,6 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
     const player = state.players.find((entry) => entry.id === 'gold');
     if (player) {
       player.balance = 50000;
-      player.shopLevels = { items: 4, tms: 4, tokens: 4 };
     }
     document.querySelector('#searchInput').value = '';
     render();
@@ -746,6 +744,7 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       cardCount: cards().length,
       expectedStaplesCount: defaultStaplesCount,
       uniqueNames: new Set(names()).size,
+      locked: document.querySelectorAll('#shopView .tm-card.locked, #shopView [aria-label=Locked]').length,
       hasLevelBrowseText: /Level\\s+\\d|Move Level|shop level/i.test(document.querySelector('#shopView')?.textContent || ''),
       deck: deckSnapshot(),
       refineRow: refineRowMetrics(),
@@ -903,7 +902,8 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
     const flamethrowerBeforeAdd = cardData().find((card) => card.name === 'Flamethrower') || null;
     flamethrowerCard?.querySelector('.shop-buy-button')?.click();
     await sleep(100);
-    const cartEntry = state.shopCart?.items?.find((entry) => entry.name === 'Flamethrower') || null;
+    const orderLine = pendingShopOrderBook()[state.activePlayerId]?.find(entry=>entry.id==='tm-flamethrower');
+    const cartEntry = orderLine && {...orderLine,name:tmShopData.find(tm=>tm.id===orderLine.id)?.name};
     const addAttempt = {
       names: names(),
       activeFolder: activeFolder(),
@@ -917,7 +917,7 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       buttonDisabled: Boolean(flamethrowerCard?.querySelector('.shop-buy-button')?.disabled),
       canPurchaseNow: canPurchaseFromShopNow(activePlayer(), state.activeShop, tmShopData.find((entry) => entry.name === 'Flamethrower')),
       privateAccess: privatePrepAccessForPlayer(activePlayer(), 'shop'),
-      cartSize: state.shopCart?.items?.length || 0
+      cartSize: pendingShopOrderBook()[state.activePlayerId]?.length || 0
     };
 
     const shopView = document.querySelector('#shopView');
@@ -1058,6 +1058,7 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
   assert.equal(report.defaultSnapshot.cardCount, report.defaultSnapshot.expectedStaplesCount);
   assert.equal(report.defaultSnapshot.uniqueNames, report.defaultSnapshot.cardCount);
   assert.equal(report.defaultSnapshot.hasLevelBrowseText, false);
+  assert.equal(report.defaultSnapshot.locked,0);
   assert.equal(report.defaultSnapshot.deck.componentAvailable, true);
   assert.equal(report.defaultSnapshot.deck.deckActive, true);
   assert.ok(report.defaultSnapshot.deck.deck?.height <= 260, `TM browse deck should stay compact: ${JSON.stringify(report.defaultSnapshot.deck)}`);
@@ -1342,7 +1343,7 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
       assert.ok(metric.priceRightGap <= 14, `${metric.name} TM price/info should stay on the upper-right edge: ${JSON.stringify(metric)}`);
       assert.equal(metric.statCount, 3, `${metric.name} should render POW/ACC/PP as one three-part stat row`);
       assert.ok(metric.statWidthSpread <= 2, `${metric.name} POW/ACC/PP columns should align evenly: ${JSON.stringify(metric)}`);
-      assert.ok(metric.buttonWidthSpread <= 2, `${metric.name} Add/Buy buttons should be balanced: ${JSON.stringify(metric)}`);
+      assert.ok(metric.buttonWidths[0] > 0 && metric.buttonWidths[1] === 0, `${metric.name} should show only Add during Shopping`);
     });
   });
   assert.match(statusAndVariableProbe.status.identity, /STATUS$/);
@@ -1490,7 +1491,6 @@ test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roste
     state.phase = 'shop';
     state.players.forEach((player) => {
       player.balance = 50000;
-      player.shopLevels = { items: 4, tms: 4, tokens: 4 };
     });
     state.pokemonRecords.push(
       { id: 'gold-alakazam-legacy-test', trainerId: 'gold', ownerId: 'gold', name: 'Alakazam', currentSpecies: 'Alakazam', rosterType: 'Legacy', status: 'Legacy' },
@@ -1586,7 +1586,7 @@ test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roste
     const redOptions = optionData();
     const redChips = chipText();
 
-    const emptyPlayer = { ...createCleanPlayer({ id: 'empty-roster', name: 'Empty Roster', theme: 'neutral' }), balance: 50000, shopLevels: { items: 4, tms: 4, tokens: 4 } };
+    const emptyPlayer = { ...createCleanPlayer({ id: 'empty-roster', name: 'Empty Roster', theme: 'neutral' }), balance: 50000 };
     state.players.push(emptyPlayer);
     state.activePlayerId = emptyPlayer.id;
     render();
@@ -1601,7 +1601,7 @@ test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roste
       selectedIds: tmShopBrowseState(activePlayerRecord()).pokemonIds
     };
 
-    const pagerPlayer = { ...createCleanPlayer({ id: 'pager-roster', name: 'Pager Roster', theme: 'neutral' }), balance: 50000, shopLevels: { items: 4, tms: 4, tokens: 4 } };
+    const pagerPlayer = { ...createCleanPlayer({ id: 'pager-roster', name: 'Pager Roster', theme: 'neutral' }), balance: 50000 };
     const pagerSpecies = ['Absol', 'Blastoise', 'Charizard', 'Dragonite', 'Garchomp', 'Gardevoir', 'Gengar', 'Gyarados', 'Lucario', 'Mamoswine', 'Rotom-Wash', 'Scizor', 'Snorlax', 'Tyranitar'];
     state.players.push(pagerPlayer);
     state.pokemonRecords.push(...pagerSpecies.map((name, index) => ({
@@ -1637,23 +1637,22 @@ test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roste
     const flamethrowerCard = cards().find((card) => card.dataset.tmName === 'Flamethrower');
     flamethrowerCard?.querySelector('.shop-buy-button')?.click();
     await sleep(120);
-    const cartEntry = state.shopCart?.items?.find((entry) => entry.name === 'Flamethrower') || null;
+    const orderLine = pendingShopOrderBook()[state.activePlayerId]?.find(entry=>entry.id==='tm-flamethrower');
+    const cartEntry = orderLine && {...orderLine,name:tmShopData.find(tm=>tm.id===orderLine.id)?.name};
     const beforeBuyPlayer = activePlayerRecord();
     const buyBefore = {
       balance: Number(beforeBuyPlayer.balance || 0),
       inventoryCount: beforeBuyPlayer.inventory?.length || 0
     };
     cards().find((card) => card.dataset.tmName === 'Flamethrower')
-      ?.querySelector('.shop-buy-now-button')
+      ?.querySelector('.shop-buy-button')
       ?.click();
     await sleep(160);
     const afterBuyPlayer = activePlayerRecord();
     const buyResult = {
       balanceDelta: buyBefore.balance - Number(afterBuyPlayer.balance || 0),
       inventoryCountDelta: (afterBuyPlayer.inventory?.length || 0) - buyBefore.inventoryCount,
-      purchasedName: afterBuyPlayer.inventory?.[0]?.name || '',
-      purchasedType: afterBuyPlayer.inventory?.[0]?.type || '',
-      purchasedMoveType: afterBuyPlayer.inventory?.[0]?.moveType || ''
+      quantity: pendingShopOrderBook()[state.activePlayerId]?.find(entry=>entry.id==='tm-flamethrower')?.quantity
     };
     const addBuyCards = cardData();
 
@@ -1934,12 +1933,10 @@ test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roste
   assert.equal(report.pagerBackToOne.items.some((option) => option.selected), false);
   assert.equal(report.cartEntry?.name, "Flamethrower");
   assert.equal(report.cartEntry?.shopType, "tms");
-  assert.equal(report.buyResult?.purchasedName, "Flamethrower");
-  assert.equal(report.buyResult?.purchasedType, "TM");
-  assert.equal(report.buyResult?.purchasedMoveType, "Fire");
-  assert.equal(report.buyResult?.inventoryCountDelta, 1);
-  assert.ok(report.buyResult?.balanceDelta > 0);
-  assert.ok(report.addBuyCards.some((card) => card.name === "Flamethrower" && card.addText === "Add" && card.addDisabled === false && card.buyText === "Buy" && card.buyDisabled === false));
+  assert.equal(report.buyResult?.quantity, report.cartEntry.quantity + 1);
+  assert.equal(report.buyResult?.inventoryCountDelta, 0);
+  assert.equal(report.buyResult?.balanceDelta, 0);
+  assert.ok(report.addBuyCards.some(card=>card.name==="Flamethrower" && card.addText==="Add" && !card.addDisabled));
   assert.equal(compatibilitySnapshot.expanded, "false");
   assert.equal(compatibilitySnapshot.pickerExpanded, "false");
   assert.equal(compatibilitySnapshot.pickerToggleHidden, true);

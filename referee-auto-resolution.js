@@ -16,7 +16,7 @@ function advance(game, activityId, now = new Date().toISOString()) {
     if(['black-market-crash','pandaemonium-ballot','format-replacement','format-team-choice'].includes(activity.sourceType))return {game:next,steps,waiting:'ballot'};
     if(activity.payload?.perkShufflePending||activity.payload?.taxPending||activity.payload?.insurancePending||activity.payload?.guardianPending||activity.payload?.perkRedirectPending||activity.payload?.chairsPending||activity.payload?.roulettePending||activity.payload?.waiverPending)return {game:next,steps,waiting:'insurance'};
     const lastDecision = (next.undoFoundation?.decisions || []).filter(d => d.activityId === activityId).at(-1);
-    if (lastDecision?.status === 'undone') return { game: next, steps, waiting: 'attention', error: 'This event was undone. Review it before explicitly resuming resolution.' };
+    if (lastDecision?.status === 'undone') return { game: next, steps, waiting: 'attention', resumeRequired: true, error: 'This event was undone. Review it before explicitly resuming resolution.' };
     const copy = structuredClone(activity);
     const step = priority.currentInteractionPromptStep(copy);
     if (!priority.ensureInteractionPromptPriority(copy, step, next.state)?.complete) return { game: next, steps, waiting: 'responses' };

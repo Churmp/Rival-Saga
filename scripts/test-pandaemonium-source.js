@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),api=require('../pandaemonium-source');
-const {fixture,start}=require('./pandaemonium-test-fixture');
+const {legacyFixture:fixture,start}=require('./pandaemonium-test-fixture');
 test('temporary roller control allows test ballots without exposing private votes or unlocking human seats',()=>{
   const g=fixture();
   g.members.find(m=>m.userId==='b').testAccount=true;

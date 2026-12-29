@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),api=require('../pandaemonium-source');
-const {fixture,start}=require('./pandaemonium-test-fixture');
+const {legacyFixture:fixture,start}=require('./pandaemonium-test-fixture');
 function run(g,user,command){const r=api.execute(g,user,{...command,requestId:command.requestId||'command-'+g.version,expectedVersion:g.version},'now');assert.equal(r.ok,true,r.reason);return r.game;}
 function voted(){let g=fixture();g=run(g,'a',start(g));const id=Object.keys(g.pandaemoniumBallots)[0];for(const playerId of ['b','c','a'])g=run(g,playerId,{command:'lock',sessionId:id,playerId,allocations:[{speciesKey:'pikachu',points:1},{speciesKey:'eevee',points:1}]});return {g,id};}
 test('full production command path: direct Bans, overlapping Unbans, exact acquisition, retry and compound undo',()=>{

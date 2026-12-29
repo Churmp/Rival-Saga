@@ -180,8 +180,6 @@ test("host inspections and exact corrections persist with retry, dependencies, p
     ["set-actions-used", 2, used],
     ["reset-all-actions", 0, used],
     ["set-momentum", 17, s => s.players[0].momentum],
-    ["set-item-level", 5, s => s.actionPhaseState?.seriesTrackers?.[s.series]?.[playerId]?.itemDiscountStacks],
-    ["set-tm-level", 3, s => s.actionPhaseState?.seriesTrackers?.[s.series]?.[playerId]?.tmDiscountStacks],
     ["set-saga-points", 16, s => s.players[0].sagaPoints],
     ["grant-token", "reroll-token", s => s.players[0].inventory[0].canonicalDefinitionId],
     ["grant-token", "safari-gc-ticket", s => s.players[0].inventory[0].catalogId],
@@ -198,7 +196,6 @@ test("host inspections and exact corrections persist with retry, dependencies, p
     const changed = store.read(file).state;
     assert.equal(read(changed), value);
     assert.deepEqual(timing.actionGymState(changed).playerVisits, actionGym.playerVisits);
-    if (action === "set-item-level") assert.equal(changed.players[0].shopLevels.items, 4);
     if (action === "set-saga-points") {
       assert.equal(changed.players[0].seriesPerformance.find(row => row.label === changed.series).sagaPoints, value);
       assert.ok(changed.perkSystem.pendingRolls.some(row => row.playerId === playerId));
@@ -210,7 +207,7 @@ test("host inspections and exact corrections persist with retry, dependencies, p
     assert.deepEqual(restored.players[0].seriesPerformance, original.players[0].seriesPerformance);
     assert.deepEqual(restored.players[0].inventory, original.players[0].inventory);
   }
-  assert.equal((await preview("invalid-level", "set-tm-level", {value: 6})).status, 409);
+  for (const action of ["set-tm-level","set-item-level"]) assert.equal((await preview(action, action, {value: 2})).status, 409);
   assert.equal((await preview("invalid-points", "set-saga-points", {value: 1.5})).status, 409);
 
   assert.equal((await preview("reserved", "remove-token", { recordId: "reserved" })).status, 409);
@@ -228,7 +225,7 @@ test("host inspections and exact corrections persist with retry, dependencies, p
     await undo();
   }
   const publicAudit = await audit();
-  assert.equal(publicAudit.entries.filter(row => row.title.includes("reversed")).length, 15);
+  assert.equal(publicAudit.entries.filter(row => row.title.includes("reversed")).length, 13);
   assert.doesNotMatch(JSON.stringify(publicAudit), /private repair reason|Scout|ordinary/);
   assert.doesNotMatch(JSON.stringify((await request(room, player)).body), /private repair reason|hostRepairReceipts/);
   const transfer = await request(room + "/room-authority", host, { command: "transfer-owner", userId: "repair-player",

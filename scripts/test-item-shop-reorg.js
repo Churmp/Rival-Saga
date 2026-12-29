@@ -198,7 +198,7 @@ test("Item Shop markup adds folder navigation and keeps obsolete tier controls r
   assert.deepEqual(shopTabs, ["items", "tms", "tokens"]);
   assert.equal(indexSource.includes('data-shop="utility"'), false);
   assert.ok(indexSource.indexOf("shop-choice-data.js") < indexSource.indexOf("shop-data.js"), "choice data should load before derived shop data");
-  assert.ok(indexSource.indexOf("shop-browse-data.js") < indexSource.indexOf("app.js"), "browse placement data should load before app");
+  assert.ok(indexSource.indexOf("shop-browse-data.js") < indexSource.indexOf('src="app.js'), "browse placement data should load before app");
 });
 
 test("explicit browse placement gives every concrete product one normal location", () => {
@@ -470,7 +470,8 @@ test("species-linked mechanic products expose recommendation eligibility metadat
 
 test("Item Shop cards no longer expose chooser accordions", () => {
   assert.match(appSource, /const choiceDefinition = state\.activeShop === "items" \? null : shopChoiceDefinitionForItem\(item\);/);
-  assert.match(appSource, /button\.textContent = item\.cannotPurchase \? "Unavailable" : !unlocked \? "Locked" : hasChoices/);
+  assert.ok(appSource.includes('button.textContent = !available ? "Unavailable" : hasChoices'));
+  assert.equal(appSource.includes('!unlocked ? "Locked"'), false);
   assert.match(appSource, /if \(!directPurchase && !hasChoices\) buttonGroup\.append\(buyNowButton\)/);
   assert.match(cssSource, /\.item-shop-folder-card/);
   assert.match(cssSource, /\.item-shop-folder-collage/);
@@ -603,10 +604,11 @@ test("sprite audit has zero unresolved known products and keeps initials as fail
   assert.equal(unknown.fallback, "initials");
 });
 
-test("purchase path continues to deduct exactly discounted price times quantity", () => {
-  assert.match(appSource, /const price = discountedShopPrice\(item, shopType, player\);/);
-  assert.match(appSource, /const total = price \* quantity;/);
-  assert.match(appSource, /applyPlayerMoneyChange\(player, -total,/);
+test("cart totals use discounted unit prices and apply savings and credit before charging", () => {
+  assert.ok(appSource.includes(': discountedShopPrice(item, shopType, player);'));
+  assert.ok(appSource.includes('total + item.price * item.quantity'));
+  assert.ok(appSource.includes('const total = cartTotal()-savings;'));
+  assert.ok(appSource.includes('applyPlayerMoneyChange(player, -(total - usedShopCredit),'));
   assert.match(appSource, /meta: shopCartMetaForItem\(item, shopType\),/);
   assert.match(appSource, /shopCartEntryMetaLabel\(entry\)/);
 });

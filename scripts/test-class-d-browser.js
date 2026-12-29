@@ -3324,7 +3324,9 @@ test('Class D browser verifies reports, awards, protection and Activity Log corr
         }
         const beforeRole=structuredClone(g.state.classStateByPlayerId[sage.id].actorRoles);
         await replaceFixture();await open(host);
-        g.state={...await evaluate('createPersistableStateSnapshot(state)'),testMarker:id};
+        // Host delivery intentionally omits other Trainers' locked sets.
+        // Keep the original private teams when preparing this Sabotage room.
+        g.state={...await evaluate('createPersistableStateSnapshot(state)'),battleTeams:s.battleTeams,testMarker:id};
         await replaceFixture();
         await open(owner);
         await evaluate("claimProvisionalEffect({playerId:'gold',inventoryRecordId:'sage-candy',effectContractId:'inverse-candy'})");

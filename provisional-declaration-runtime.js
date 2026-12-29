@@ -88,6 +88,16 @@
       activeVisit(action) && Number(action.gym || 1) === Number(gym || 1));
   }
 
+  // Wheel encounters extend their Route visit without spending another Action.
+  // Their records live outside the paid Action list, including after Encounter Pro settles.
+  function pendingRouteVisit(state, series = state.series, gym = state.gym) {
+    const actions = currentRouteActions(state, series, gym);
+    const wheel = state.v2?.routeEffectOperationsBySeriesId?.[series]?.find(row =>
+      row.wheel && activeVisit(row) && Number(row.gym) === Number(gym) && row.settlementStatus !== "settled"
+      && actions.some(a => a.actionId === row.wheel.rootId && a.playerId === row.playerId));
+    return wheel || actions.find(action => action.settlementStatus !== "settled");
+  }
+
   function placementOrder(players, seriesIndex) {
     const rows = players.map(player => {
       const entries = player.seriesPerformance || [];
@@ -223,7 +233,7 @@
     const gymState = actionGymState(state) || {};
     const playerIds = new Set((state.players || []).map((player) => String(player.id || "")).filter(Boolean));
     const order = (gymState.turnOrderPlayerIds || []).map(String).filter((id) => playerIds.has(id));
-    const route = currentRouteActions(state).find((action) => action.settlementStatus !== "settled");
+    const route = pendingRouteVisit(state);
     const operation = activeActionOperation(gymState) || (route ? {
       id: route.actionId, playerId: route.playerId, status: "resolving", locationName: "Route", locationId: "routes",
       actionNumber: actionUsed(gymState, route.playerId, state)
@@ -682,6 +692,7 @@
     actionRecords,recordActionGrant,
     tunnelVision,
     currentRouteActions,
+    pendingRouteVisit,
     activeActionOperation,
     actionDecisionContext,
     isProvisionalActivity,

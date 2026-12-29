@@ -79,12 +79,12 @@ const rosterHostile = (module,trigger,operations,tests,links={}) => hostile(
 const chaosHostile = (module,trigger,operations,tests,links={}) => hostile(
   module,trigger,operations,tests,links,'scripts/test-victory-road-chaos-combined.js');
 const ballot = () => ({
-  ...grant('Resolve the league Ban ballot, Unban choices and one qualifying acquisition; no Immunity or Teleport response window opens.',
+  ...grant('Resolve Unbans, direct Bans and one qualifying acquisition; no Immunity or Teleport response window opens.',
     ['ban-species','unban-species','acquire-pokemon'],{
       eligibility:'pandaemonium-source.js#verify',targets:'pandaemonium-source.js#pool',
       resolution:'pandaemonium-source.js#execute',delivery:'pandaemonium-source.js#view',
       undo:'pandaemonium-source.js#execute'
-    },['scripts/test-pandaemonium-source.js','scripts/test-pandaemonium-consequences.js','scripts/test-pandaemonium-certification.js']),
+    },['scripts/test-direct-bans.js','scripts/test-pandaemonium-source.js','scripts/test-pandaemonium-consequences.js','scripts/test-pandaemonium-certification.js']),
   surfaces:['victory-road','referee']
 });
 const roulette = gate => (gate==='roster'?rosterHostile:chaosHostile)('victory-road-roster-roulette',

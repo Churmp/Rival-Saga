@@ -62,7 +62,7 @@ function prepare(game){
   for(let i=0;i<5;i++)grant('green','Steal','steal-token','take-'+i);
 }
 
-async function settle(room,eventId,{defender,protect=[],responses=[],afterResponse}={}){
+async function settle(room,eventId,{defender,protect=[],responses=[],afterResponse,onRedirectFee}={}){
   const {read,post,seat}=room;
   const pendingResponses=responses.slice();
   const answers=protect.slice();
@@ -76,6 +76,10 @@ async function settle(room,eventId,{defender,protect=[],responses=[],afterRespon
       return e;
     }
     const requestId=eventId+'-'+i;
+    if(e.paydayRedirect&&onRedirectFee){
+      await onRedirectFee(e);
+      continue;
+    }
     const kind=['presence','insurance','guardian'].find(k=>e.payload[k+'Pending']);
     if(kind){
       const pending=e.payload[kind+'Pending'];
@@ -279,6 +283,7 @@ async function battle(room,gym){
     assert.ok(!read().state.lingeringStatuses.some(s=>s.type.startsWith('fully-paralyzed-')));
     await resumeBrowser();
   }
+  if(room.beforeShopping)await room.beforeShopping(room,gym);
   await advance('Begin Shopping','shop','shopping');
   await advance('End Shopping','shop','endGym');
   await advance('Start Gym '+(gym+1),'start','preGym');

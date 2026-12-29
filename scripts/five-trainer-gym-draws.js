@@ -11,13 +11,13 @@ const start = ledger.startTurn;
 const select = ledger.select;
 const momentumDraws = new Map([['five-trainer-momentum',6.5/9],['five-trainer-master-ball',5.5/9],['five-trainer-restriction',2.5/9],['five-trainer-smog',1.5/9],['five-trainer-thresholds',6.5/9]]);
 const isGymScenario = game => game.state?.marker==='five-trainer-gym'||momentumDraws.has(game.state?.marker);
-const hostile = 'five-trainer-hostile';
+const hostile = ['five-trainer-hostile','five-trainer-expiry'];
 const chaos = 'five-trainer-chaos';
-const cascade='five-trainer-cascade';
-momentumDraws.set(cascade,6.5/9);
+const cascade=['five-trainer-cascade','five-trainer-class-handoff','five-trainer-copied-rewards','five-trainer-encounters','five-trainer-economy','five-trainer-negotiation'];
+for(const marker of cascade)momentumDraws.set(marker,6.5/9);
 const loans=['five-trainer-loans','five-trainer-waiver'];
 for(const marker of loans)momentumDraws.set(marker,6.5/9);
-const rosterReward=(game,id)=>game.state.marker===cascade&&id==='green'&&game.state.gym===3?'waiver-claim':loans.includes(game.state.marker)&&id==='red'&&
+const rosterReward=(game,id)=>cascade.includes(game.state.marker)&&id==='green'&&game.state.gym===3?'waiver-claim':loans.includes(game.state.marker)&&id==='red'&&
   (game.state.gym===3?'loan-shark':game.state.marker==='five-trainer-waiver'&&game.state.gym===4&&'waiver-claim');
 const interference='five-trainer-interference';
 const donors='five-trainer-donors';
@@ -26,7 +26,9 @@ const recovery='five-trainer-recovery';
 const interruptions='five-trainer-interruptions';
 const disruption='five-trainer-disruption';
 const previewDraws=new Map(['partial-preview','hidden-information','short-match'].map(id=>['five-trainer-'+id,()=>.99]));
-const interventionRooms=[interference,donors,finance,recovery,interruptions,disruption,...previewDraws.keys()];
+const pressure='five-trainer-pressure';
+const interventionRooms=[interference,donors,finance,recovery,interruptions,disruption,pressure,...previewDraws.keys()];
+momentumDraws.set(pressure,6.5/9);
 for(const marker of previewDraws.keys())momentumDraws.set(marker,6.5/9);
 momentumDraws.set(disruption,6.5/9);
 momentumDraws.set(interruptions,6.5/9);
@@ -49,10 +51,10 @@ momentumDraws.set(chaos,6.5/9);
 const chaosDraw=()=>0.99;
 const roster=require('../event-roster'),act=roster.act;
 roster.act=(game,row,body,now,random)=>act(game,row,body,now,
-  [chaos,cascade,...interventionRooms,...loans].includes(game.state.marker)&&row.eventId==='roster-roulette'?()=>.32:random);
-momentumDraws.set(hostile,6.5/9);
+  [chaos,...cascade,...interventionRooms,...loans].includes(game.state.marker)&&row.eventId==='roster-roulette'?()=>.32:random);
+for(const marker of hostile)momentumDraws.set(marker,6.5/9);
 const hostileDraw=()=>0.99;
-const sanctuaryReward=(game,id)=>loans.includes(game.state.marker)?game.state.gym===3&&({silver:'insurance-policy',blue:'guardian-angel'})[id]:[hostile,chaos,cascade,...interventionRooms].includes(game.state.marker)&&game.state.gym===3&&
+const sanctuaryReward=(game,id)=>loans.includes(game.state.marker)?game.state.gym===3&&({silver:'insurance-policy',blue:'guardian-angel'})[id]:[...hostile,chaos,...cascade,...interventionRooms].includes(game.state.marker)&&game.state.gym===3&&
   ({red:'insurance-policy',blue:'guardian-angel',gold:game.state.marker===finance?'witness-protection':undefined})[id];
 
 // Automatic opening may draw and apply a modifier before the browser receives
@@ -62,7 +64,7 @@ const modifiers = require('../modifier-selection');
 const progress = opening.progress, step = modifiers.step;
 const quietDraw = () => 0.99;
 opening.progress = (game,userId,body,options) => progress(game,userId,body,
-  isGymScenario(game) || game.state?.marker === 'm16-handoff' ? {...options, random:previewDraws.get(game.state.marker)??(game.state.marker===hostile?hostileDraw:[chaos,cascade,...loans].includes(game.state.marker)&&game.state.gym<5?chaosDraw:interventionRooms.includes(game.state.marker)?interferenceDraw:quietDraw)} : options);
+  isGymScenario(game) || game.state?.marker === 'm16-handoff' ? {...options, random:previewDraws.get(game.state.marker)??(hostile.includes(game.state.marker)?hostileDraw:[chaos,...cascade,...loans].includes(game.state.marker)&&game.state.gym<5?chaosDraw:interventionRooms.includes(game.state.marker)?interferenceDraw:quietDraw)} : options);
 const events=require('../event-pressure-engine'),evaluate=events.evaluate;
 events.evaluate=(ledger,options)=>{
   if([...previewDraws.values()].includes(options.random))options={...options,random:interferenceDraw};
@@ -113,10 +115,10 @@ modifiers.step = (session,options) => {
 const facilities=require('../modifier-facility-commands'),applyModifier=facilities.execute;
 facilities.execute=(game,userId,body,options)=>{
   const result=applyModifier(game,userId,body,options);
-  if([hostile,...interventionRooms].includes(game.state?.marker)&&result.ok&&!result.duplicate&&body.command==='apply'){
+  if([...hostile,...interventionRooms].includes(game.state?.marker)&&result.ok&&!result.duplicate&&body.command==='apply'){
     const row=result.game.modifierEffectLedger.instances.find(i=>i.gymKey===body.gymKey&&i.modifierId===body.modifierId);
-    if(row?.doubleMajorSeed)row.doubleMajorSeed=game.state.marker===hostile?'c8-113':'x3';
-    if(row?.identityCrisisSeed)row.identityCrisisSeed=game.state.marker===hostile?'c8-476':'x26';
+    if(row?.doubleMajorSeed)row.doubleMajorSeed=hostile.includes(game.state.marker)?'c8-113':'x3';
+    if(row?.identityCrisisSeed)row.identityCrisisSeed=hostile.includes(game.state.marker)?'c8-476':'x26';
   }
   return result;
 };

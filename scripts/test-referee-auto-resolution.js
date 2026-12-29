@@ -16,7 +16,10 @@ test('automatic completion waits for responses, resolves once, preserves undo', 
   const decision = result.game.undoFoundation.decisions.at(-1);
   require('../referee-resolution-undo').reverse(result.game, decision);
   decision.status = 'undone';
-  assert.equal(advance(result.game,'root').waiting,'attention');
+  const paused = advance(result.game,'root');
+  assert.equal(paused.waiting,'attention');
+  assert.equal(paused.resumeRequired,true);
+  assert.deepEqual(paused.steps,[]);
   assert.equal(result.game.state.interactionEvents[0].status,'open');
 });
 

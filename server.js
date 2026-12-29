@@ -3325,7 +3325,10 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     if (!isPlainObject(game.state)) return sendError(res, 409, "The game has no authoritative state.");
     const gymState = provisionalDeclarationRuntime.actionGymState(game.state, { create: true });
     const current = gymState.destinationCommit;
-    const commitId = destinationCompleteMatch[2];
+    // Free appraisal visits include a colon. Match the browser's encoded ID on both finish and retry.
+    let commitId;
+    try { commitId = decodeURIComponent(destinationCompleteMatch[2]); }
+    catch { return sendError(res, 400, "Invalid Action destination ID."); }
     // A normal post-visit save may clear the current destination. Its saved
     // completion decision still proves retries for the same completed visit.
     const completed = current?.id === commitId ? null : (game.undoFoundation?.decisions || []).findLast(row =>
@@ -3734,7 +3737,7 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
       writeGame(result.game,{bulletinSource:game});
       broadcast(gameId, { type: 'state-updated', gameId, version: result.game.version, clientId: body.clientId || '' });
     }
-    return sendJson(res, 200, { version: result.game.version, steps: result.steps, waiting: result.waiting, error: result.error });
+    return sendJson(res, 200, { version: result.game.version, steps: result.steps, waiting: result.waiting, error: result.error, resumeRequired: result.resumeRequired });
   }
 
   const refereePassMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/referee\/(pass|resolve|resolve-response|respond)$/);

@@ -8,6 +8,25 @@ const rules=g=>require('../server-team-rules').createValidationContext(g.state);
 const hasMove=g=>rules(g).legalMoveOptionsForPokemon(g.state.pokemonRecords[0],g.state.players[0],{pokemonRecord:g.state.pokemonRecords[0]}).some(m=>m.name==='Aqua Jet');
 const undo=g=>{const d=g.undoFoundation.decisions.filter(d=>d.status==='available').at(-1),r=require('../undo-commands').execute(g,'host',{command:'undo',decisionId:d.id,requestId:'undo:'+d.id,expectedVersion:g.version},now);assert.equal(r.ok,true,r.error);return r.game;};
 
+test('Blackbelt can train a finalized Party member left out of Short Match, but not an unregistered bench copy',()=>{
+  const g=fixture(),gymId='Kanto:G3',r=g.state.battleRecords[0];
+  delete g.latestCompletedBattleTargets;
+  g.state.modifierInstances=[{modifierId:'short-match',gymKey:gymId,status:'active',id:'four'}];
+  r.scheduledBattleId='match';
+  const lineups={a:['ground','a2','a3','a4'],b:['rival','b2','b3','b4']};
+  for(const [index,p] of g.battlePreparationReceipts[0].broughtPokemonByPlayer.entries()){
+    p.pokemonIds=[...lineups[p.playerId],index?'b5':'bug',p.playerId+'6'];
+    r['player'+(index+1)+'Pokemon']=lineups[p.playerId].map(pokemonId=>({pokemonId}));
+  }
+  g.battlePreparationReceipts.push({gymId,battleId:'match',lineups});
+  assert.ok(require('../completed-battle-targets').recordCompletion(g,'Kanto',3).ok);
+  for(const ability of training.view(g,'a').abilities){
+    assert.deepEqual(ability.pokemon.map(p=>p.pokemonId).sort(),['bug','ground']);
+    assert.equal(api.execute(g,'owner',command(g,ability.kind,{pokemonId:'bench'}),now).ok,false);
+    assert.equal(run(g,ability.kind).state.blackbeltTrainingUses.length,1);
+  }
+});
+
 for(const secondary of [false,true])for(const kind of ['priority-training','limit-break-training'])test(`${kind}: ${secondary?'secondary':'primary'} source, private choice, reload, retry and host undo`,()=>{
  const g=fixture();if(secondary){g.state.players[0].trainerClass='Sage';delete g.state.classStateByPlayerId.a;require('./double-major-test-fixture')(g.state,'a','Blackbelt');}
  const before=structuredClone(g),input=command(g,kind),privateView=require('../private-gameplay-delivery');

@@ -75,7 +75,7 @@ This first inventory covers the explicitly tiered expansion lists and Survivor T
 | Route Cartographer | Silver | `route-cartographer`. P3 Routes. After the free encounter from a paid exploration, privately reveal one random hidden resident on the same Route. |
 | Adaptable | Silver | `adaptable`. At opening Modifier Load 3 or higher, choose one party member during Team Building for +2 temporary Levels this Gym. |
 | Perk Broker | Gold | `perk-broker`. P1.2 Acquisition. One optional same-tier replacement per normal offer. |
-| Lobbyist | Gold | `lobbyist`. Two additional points in normal Ban Point ballots. |
+| Lobbyist | Gold | `lobbyist`. One extra Ban in Ban List only. |
 | Flex Slot | Gold | `flex-slot`. The exact Slot 5 member can register two legal sets and choose privately before each Rival Battle. |
 | Career Counselor | Gold | `career-counselor`. [Private wheel choice](scripts/test-perk-career-counselor.js) and permanent Class Shuffle, plus [Identity Crisis and Double Major](scripts/test-temporary-career-counselor.js) for their original durations. |
 | Déjà Vu | Silver | Restored in the Silver pool. Offers up to two legal unowned replacements on a free duplicate reroll. A rolled Infestation immediately settles the encounter loss. |
