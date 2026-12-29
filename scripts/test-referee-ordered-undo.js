@@ -24,6 +24,33 @@ function fixture() {
   state.phaseState['Kanto:G1'].battlePhase={revisionWindows:[],revisionOperations:[]};
   return {decision,game:{state,undoFoundation:{decisions:[{id:'later-decision',type:'undoRefereeResolution',activityId:'later',status:'undone'}]}}};
 }
+test('only normal undo expiry may change a linked trade log when Team Preview advances',()=>{
+  const guard=require('../referee-save-guard'),compaction=require('../save-compaction');
+  const {game}=fixture();
+  game.refereePassReceipts={pass:{identity:JSON.stringify(['earlier'])}};
+  game.state.log=[{id:'trade',linkedEventId:'earlier',item:'Trade completed',undoable:true,
+    undoData:{actionType:'undoServerTransaction',playerId:'a'}}];
+  const before=structuredClone(game);
+  const incoming=structuredClone(game.state);
+  for(let i=1;i<=compaction.DEFAULT_UNDO_HISTORY_LIMIT;i++){
+    incoming.log.unshift({id:'phase-'+i,eventOrder:i,undoable:true,undoData:{actionType:'undoPhaseAdvance'}});
+  }
+  compaction.compactUndoSnapshots(incoming);
+  assert.ok(incoming.log.at(-1).undoExpired);
+  assert.equal(guard.snapshotConflict(game,incoming),'');
+  for(const mutate of [
+    s=>s.log.shift(),s=>s.log.pop(),s=>s.log.push({...s.log.at(-1)}),
+    s=>s.log.at(-1).item='changed',s=>s.log.at(-1).undoExpiredReason='forged',
+    s=>s.log.at(-1).undone=true,s=>s.log.at(-1).linkedEventId='elsewhere',
+    s=>s.interactionEvents[0].status='open'
+  ]){
+    const forged=structuredClone(incoming);
+    mutate(forged);
+    assert.match(guard.snapshotConflict(game,forged),/Server-managed Referee/);
+  }
+  assert.match(guard.snapshotConflict({...game,state:incoming},before.state),/Server-managed Referee/);
+  assert.deepEqual(game,before);
+});
 test('ordered undo recognizes server-proven refunded history without mutating or deleting it',()=>{
   const {game,decision}=fixture(),before=structuredClone(game);
   assert.equal(undo.reason(game,decision),'');assert.deepEqual(game,before);

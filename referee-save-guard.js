@@ -91,6 +91,25 @@ function protectedView(game, state) {
     inventories: (state.players || []).flatMap(player => (player.inventory || []).filter(item => tokens.has(item.id)).map(item => ({ playerId: player.id, item })))
   };
 }
+// A new phase entry can age a linked trade out of the browser's undo window.
+// Replay retention with canonical Referee rows. Other rows contribute only
+// their ordering and eligibility, never their nested rollback data.
+function matchesLogExpiry(expected, actual, incoming) {
+  if (expected.length !== actual.length || !actual.length) return false;
+  const protectedRows = new Map();
+  for (const [i, row] of actual.entries()) {
+    const prior = expected[i];
+    if (!prior.id || prior.id !== row.id) return false;
+    if (!equal(prior, row) && !(prior.undoable && !prior.undone && prior.undoData && row.undoExpired)) return false;
+    protectedRows.set(row, structuredClone(prior));
+  }
+  const log = incoming.log.map(row => protectedRows.get(row) || {
+    eventOrder:row.eventOrder, timestamp:row.timestamp, undoable:row.undoable, undone:row.undone,
+    undoData:row.undoData && typeof row.undoData === 'object' && !Array.isArray(row.undoData) ? {} : undefined
+  });
+  require('./save-compaction').compactUndoSnapshots({log});
+  return equal([...protectedRows.values()], actual);
+}
 function snapshotConflict(game, incoming) {
   const exit=s=>{
     const events=(s?.interactionEvents||[]).filter(e=>e.sourceType==='emergency-exit');
@@ -143,7 +162,11 @@ function snapshotConflict(game, incoming) {
     && record.dueAt?.series === game.state.series && Number(record.dueAt.gym) === Number(game.state.gym) && record.dueAt.phase === phase)
     && (incoming.series !== game.state.series || Number(incoming.gym) !== Number(game.state.gym) || nextPhase !== phase))
     return "A delayed declaration is due. Refresh and finish its return before advancing.";
-  return equal(protectedView(game, game.state), protectedView(game, incoming)) ? ""
+  const expected = protectedView(game, game.state), actual = protectedView(game, incoming);
+  if (!equal(expected.log, actual.log) && matchesLogExpiry(expected.log, actual.log, incoming)) {
+    actual.log = expected.log;
+  }
+  return equal(expected, actual) ? ""
     : "Server-managed Referee progress must change through Referee or undo commands. Refresh before saving.";
 }
 module.exports = { ownsActivity, snapshotConflict };
