@@ -151,3 +151,32 @@ test('Heist records fully prevented attempts without consuming a rival’s optio
   assert.equal(paid.state.classStateByPlayerId.aroma.presence,2);
   assert.ok(!pending(paid.state));assert.deepEqual(balances(ok(undo(paid))),balances(g));
 });
+for(const [first,protect,barbs] of [[5,false,'pass'],[495,false,'use'],[505,true,'pass']])
+test('Two Heists with Guardian, Presence, Insurance Fraud, Iron Barbs and overlapping advances '+[first,protect,barbs],()=>{
+ const g=game(),s=g.state;
+ presence(g);
+ s.players[1].perks=['Heist','Iron Barbs','Insurance Fraud'];
+ s.players[2].perks=['Insurance Fraud'];
+ s.gymResults=[{series:'Kanto',gym:2,placements:[{playerId:'ninja',rank:1},{playerId:'aroma',rank:2},{playerId:'third',rank:3}]}];
+ (s.lingeringStatuses||=[]).push({id:'angel',type:'victory-road-guardian-angel',series:'Kanto',gym:2,status:'active',targetPlayerId:'aroma',payload:{uses:{}}},
+ ...s.players.flatMap(p=>[1,2].map(gym=>({id:'advance-'+p.id+gym,type:'advance-payment',sourceType:'victory-road',status:'active',series:'Kanto',gym,targetPlayerId:p.id}))));
+ prepare(g,[-100,first,145]);
+ let current=answer(answer(pay(g),false),protect);
+ const gross=145+(protect?0:Math.min(first,500));
+ assert.equal(result(current).gross,gross);
+ assert.equal(result(current).net,Math.floor(gross/10)*5);
+ if(!protect){
+  const e=pending(current.state);
+  const c={command:'iron-barbs',choice:barbs,playerId:'aroma',requestId:barbs,activityId:e.id,expectedVersion:current.version};
+  current=ok(require('../perk-commands').execute(current,'aroma-user',c,now));
+ }
+ const available=Math.max(0,-100+Math.floor(gross/10)*5-(barbs==='use'?1000:0));
+ assert.equal(result(current,'aroma').gross,500+available);
+ assert.equal(result(current,'aroma').net,Math.floor((500+available)/10)*5);
+ assert.ok(!pending(current.state));
+ assert.ok(balances(current).every(v=>v%5===0));
+ for(let i=0;i<(protect?2:3);i++)current=undoChoice(current);
+ const back=ok(undo(current));
+ assert.deepEqual(balances(back),balances(g));
+ assert.deepEqual(back.state.lingeringStatuses,s.lingeringStatuses);
+});

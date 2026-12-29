@@ -9715,3 +9715,21 @@ test("Bulletin Board: shared host checks all three submissions and returns feedb
   await persistAndReload(gameId,marker);
   assert.deepEqual(await evaluate("[state.players.find(p=>p.id==='gold').balance,currentBulletinSession('gold').freeNextGymVisit]"),[expected,true]);
 });
+test('Department Store previews net TM proceeds under overlapping Advance Payments',async()=>{
+  await prepareLocation('DEPARTMENT-NET-QUOTE','department-store');
+  const preview=await evaluate(`(()=>{
+    const player=activePlayer(), prior=state.lingeringStatuses, order=state.seriesOrder, gym=state.gym;
+    try {
+      state.gym=3;
+      state.seriesOrder=[state.series];
+      state.lingeringStatuses=[1,2].map(gym=>({id:'penalty-'+gym,sourceType:'victory-road',type:'advance-payment',
+        series:state.series,gym,targetPlayerId:player.id,status:'active'}));
+      const tm={id:'snore',name:'Snore',type:'TM',catalogId:'tm-snore'},visit={playerId:player.id};
+      return [departmentSaleQuote(tm,visit).salePrice,departmentSaleQuote(tm,{...visit,departmentVip:true}).salePrice,
+        renderDepartmentSaleQuote(tm,visit)];
+    } finally {state.lingeringStatuses=prior;state.seriesOrder=order;state.gym=gym;}
+  })()`);
+  assert.deepEqual(preview.slice(0,2),[280,375]);
+  assert.match(preview[2],/You receive <strong>\$280/);
+  assert.deepEqual(runtimeErrors,[]);
+});

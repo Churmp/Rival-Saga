@@ -62,18 +62,18 @@
     const rate = Number.isFinite(options.discountRate) ? options.discountRate : 0.25;
     const cap = Number.isFinite(options.savingsCap) ? options.savingsCap : 5000;
     const remaining = Math.max(0, cap - Math.max(0, Number(savingsUsed) || 0));
-    const discount = Math.min(Math.round(listed * rate), remaining);
+    const discount = Math.min(Math.floor(listed * rate), remaining);
     return { listedPrice: listed, discount, finalPrice: listed - discount, remainingAllowance: remaining - discount };
   }
 
   function clearancePrice(listedPrice, vip = false) {
     const listed = Math.max(0, Number(listedPrice) || 0);
-    const discount = vip ? listed : Math.min(Math.round(listed * 0.5), 3000);
+    const discount = vip ? listed : Math.min(Math.floor(listed * 0.5), 3000);
     return { listedPrice: listed, discount, finalPrice: listed - discount };
   }
 
   function salePrice(listedPrice, vip = false) {
-    return Math.round(Math.max(0, Number(listedPrice) || 0) * (vip ? 1 : 0.75));
+    return Math.floor(Math.max(0, Number(listedPrice) || 0) * (vip ? 1 : 0.75));
   }
 
   function resaleEligible(item) {
@@ -83,7 +83,7 @@
 
   function tokenCounterPrice(listedPrice) {
     const listed = Math.max(0, Number(listedPrice) || 0);
-    const discount = Math.min(Math.round(listed * 0.25), 3000);
+    const discount = Math.min(Math.floor(listed * 0.25), 3000);
     return { listedPrice: listed, discount, finalPrice: listed - discount };
   }
 

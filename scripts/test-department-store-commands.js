@@ -206,3 +206,39 @@ test('Shop Regular shares one Gym use between Department Store and Shopping and 
   const tied=checkout.departmentPrice(game.state,{listedPrice:2000,discount:1500,finalPrice:500},'test',true);
   assert.equal(tied.shopRegular,undefined);
 });
+test('Store fractional savings and proceeds cannot mint money across the Item and TM catalogs',()=>{
+  const pricing=require('../action-phase-balance'),shop=require('../shop-data'),checkout=require('../shop-checkout');
+  for(const product of [...shop.itemShopData,...shop.tmShopData]){
+    const price=product.price;
+    if(product.cannotPurchase||product.shopAction||!price)continue;
+    const purchase=pricing.normalDepartmentPrice(price);
+    assert.equal(purchase.discount,Math.min(Math.floor(price/4),5000),product.name);
+    assert.equal(pricing.salePrice(price),Math.floor(price*3/4),product.name);
+    assert.ok(purchase.finalPrice>=pricing.salePrice(price),product.name);
+  }
+  assert.equal(checkout.regularSavings(10050),1507);
+  assert.equal(pricing.clearancePrice(751).discount,375);
+  assert.equal(pricing.tokenCounterPrice(750).discount,187);
+});
+
+for(const reduced of [false,true])test('Snore buy, resale, retry and ordered undo with Advance Payment '+reduced,()=>{
+  let g=fixture();
+  if(reduced)require('./advance-payment-fixture')(g.state,'a');
+  const load=r=>{assert.ok(r.ok,r.error);return JSON.parse(JSON.stringify(r.game));};
+  const buy=command(g,'buy','tms:tm-snore');
+  g=load(commands.execute(g,'actor',buy,'now'));
+  assert.equal(g.state.players[0].balance,100000-563);
+  assert.equal(g.state.departmentStoreVisits[0].normalSavingsUsed,187);
+  const sale=command(g,'sell',g.state.players[0].inventory[0].id);
+  g=load(commands.execute(g,'actor',sale,'later'));
+  assert.ok(commands.execute(g,'actor',sale,'retry').duplicate);
+  const proceeds=reduced?280:562;
+  assert.equal(g.state.moneyLedger[0].amount,proceeds);
+  assert.equal(g.state.departmentStoreVisits[0].soldProduct.salePrice,proceeds);
+  assert.equal(g.state.players[0].balance,100000-563+proceeds);
+  for(const d of [...g.undoFoundation.decisions].reverse())
+    g=load(undo.execute(g,'host',{command:'undo',decisionId:d.id,expectedVersion:g.version,requestId:'undo-'+d.id},'end'));
+  assert.equal(g.state.players[0].balance,100000);
+  assert.equal(g.state.players[0].inventory.length,0);
+  assert.equal(g.state.departmentStoreVisits[0].normalSavingsUsed,0);
+});

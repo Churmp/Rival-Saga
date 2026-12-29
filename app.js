@@ -41914,7 +41914,7 @@ function sellDepartmentStoreInventory(inventoryId) {
     actionVisitId: visit.actionVisitId, departmentStoreVisitId: visit.id
   });
   visit.soldProducts = [...departmentVisitSales(visit)];
-  visit.soldProduct = { inventoryId: sellable.id, name: sellable.name, listedPrice: Number(product.price || 0), salePrice, ledgerEntryId: change.ledgerEntry?.id || "" };
+  visit.soldProduct = { inventoryId: sellable.id, name: sellable.name, listedPrice: Number(product.price || 0), salePrice: change.after-change.before, ...(change.ledgerEntry.grossAmount ? {grossSalePrice:salePrice} : {}), ledgerEntryId: change.ledgerEntry?.id || "" };
   visit.soldProducts.push(visit.soldProduct);
   updateDepartmentStoreLog(visit);
   saveState();
@@ -41973,13 +41973,17 @@ function departmentSaleQuote(entry, visit = activeDepartmentStoreVisit(activePla
   const type = String(entry?.type || "").toUpperCase();
   const product = departmentStoreCatalog().find(product => product.id === entry?.catalogId
     || (product.shopType === (type.includes("TM") ? "tms" : "items") && slugify(product.name) === slugify(entry?.name || "")));
-  return { listedPrice: Number(product?.price || 0), salePrice: globalThis.rivalSagaActionPhaseBalance.salePrice(product?.price || 0, visit?.departmentVip) };
+  const listedPrice = Number(product?.price || 0);
+  const gross = globalThis.rivalSagaActionPhaseBalance.salePrice(listedPrice, visit?.departmentVip);
+  const income = SagaCashIncome.quote(state, visit?.playerId || activePlayer().id, gross);
+  return { listedPrice, salePrice: income.amount, reduction: income.incomeReduction || 0 };
 }
 function renderDepartmentSaleQuote(entry, visit = activeDepartmentStoreVisit(activePlayer().id)) {
   const quote = departmentSaleQuote(entry, visit);
   if (!visit?.departmentVip && currentGymFacilityModifier('sellers-market')) {
     return '<span>Seller’s Market pays full value on Items and TMs you owned at Gym Start.</span><span>Standard resale <strong>'+formatMoney(quote.salePrice)+'</strong></span>';
   }
+  if (quote.reduction) return '<span>Advance Payment reduces proceeds by $'+formatMoney(quote.reduction)+'</span><span>You receive <strong>$'+formatMoney(quote.salePrice)+'</strong></span>';
   return '<span>Usual value <strong>$'+formatMoney(quote.listedPrice)+'</strong></span><span>You receive · '+(visit?.departmentVip ? '100%' : '75%')+' <strong>$'+formatMoney(quote.salePrice)+'</strong></span>';
 }
 

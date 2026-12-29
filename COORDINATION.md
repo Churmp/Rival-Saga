@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| AI Playtest 2 Dec 29 | Quick Ball, Vulture and Professor [income corrections](VICTORY_ROAD_RISK_STATUS.md) | 176 tests passed. Restart 4173 for both backend fixes. Windows denied stopping PID 104580 at 12:20 PM. |
+| AI Playtest 2 Dec 29 | Department Store, Shop Regular and sale receipt rounding plus Heist checks | 148 focused cases including four Chrome tests passed. Restart 4173 for store, Quick Ball and Professor fixes. Windows denied stopping PID 104580. |
 | Human QA 2 Dec 29 | Action interiors, centered choices, local Frontier and Ranger art | Eight previews reviewed at four widths. Frontier offline art regression, navigation, Center and bonus slot passed. Refresh client, no restart. |
 | Shared client · Dec 29 | Restarted 4173 at 12:02 PM for C34 after confirming idle saves. | Health passed. Served HTML, app.js, shop data and player sheet JS/CSS matched disk. Refresh older tabs after saving. |
 | Trainer art Dec 29 | [Token art audit](design/TOKEN_ART_AUDIT.md) | 50 illustration pitches for review. Hold screen changes until gameplay testing settles. No restart required. |

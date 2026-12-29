@@ -97,6 +97,10 @@ function execute(game, userId, command, now) {
   if(detail.shopRegular)ledger.breakdown={shopRegular:detail.shopRegular};
   detail.ledgerEntryId = ledger.id;
   if (command.command === "sell") {
+    if (income.incomeReduction) {
+      detail.grossSalePrice = income.grossAmount;
+      detail.salePrice = amount;
+    }
     updated.soldProducts ||= updated.soldProduct ? [updated.soldProduct] : [];
     updated.soldProducts.push(detail); updated.soldProduct = detail;
   }

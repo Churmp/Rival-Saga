@@ -39,7 +39,7 @@ function houseOddsSavings(state,playerId,shopType,item){
  const classes=server?require('./class-ability-source'):root.SagaClassAbilitySource;
  return classes.forNative(state,playerId,'gambler.house-odds')?Math.floor(item.price/2):0;
 }
-function regularSavings(price){return Math.min(price,Math.max(1500,Math.round(price*0.15)));}
+function regularSavings(price){return Math.min(price,Math.max(1500,Math.floor(price*3/20)));}
 function withRegularDiscount(price,current,selected){
  const amount=selected?regularSavings(price):0;
  return amount>current.amount?{amount,source:'shop-regular'}:current;
