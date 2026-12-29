@@ -3714,6 +3714,10 @@ function purgeTimingCheck() {
   return { ok: true, reason: "" };
 }
 
+function playedSeriesOrder(targetState = state) {
+  return targetState.seriesOrder?.length ? targetState.seriesOrder : seriesNames;
+}
+
 function controlTokenEffectOptions(now = new Date().toISOString()) {
   return {
     state,
@@ -3721,7 +3725,7 @@ function controlTokenEffectOptions(now = new Date().toISOString()) {
     series: state.series,
     gym: Number(state.gym),
     phase: currentPhase(),
-    seriesOrder: seriesNames,
+    seriesOrder: playedSeriesOrder(),
     now,
     makeId: (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     battleTeamKey: () => currentPhaseKey(),
@@ -27108,7 +27112,7 @@ function activeArenaTrapCustomizationStatus(playerId = "", targetState = state) 
     series: targetState.series,
     gym: Number(targetState.gym),
     phase: currentPhase(),
-    seriesOrder: seriesNames,
+    seriesOrder: playedSeriesOrder(targetState),
     keyForSpecies: pokemonRuleKey
   })
     .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))[0]
@@ -36194,11 +36198,11 @@ function banlistActionToStatus(action) {
 }
 
 function ruleIsExpired(rule) {
-  return window.SagaTeamRuleContext.ruleIsExpired(state,rule,seriesNames);
+  return window.SagaTeamRuleContext.ruleIsExpired(state,rule,playedSeriesOrder());
 }
 
 function activeGlobalPokemonRule(name) {
-  return window.SagaTeamRuleContext.globalRule(state,name,window.SagaPokemonIdentity,seriesNames);
+  return window.SagaTeamRuleContext.globalRule(state,name,window.SagaPokemonIdentity,playedSeriesOrder());
 }
 
 function recordPokemonRuleChange(name, action, notes = "", options = {}) {
@@ -40352,7 +40356,7 @@ function arenaTrapBringLegalityForPokemon(pokemon, actorPlayerId = "") {
   }
   const owner = state.players.find((player) => player.id === pokemon.trainerId);
   if (!owner) return { ok: false, reason: "The target Pokemon's owner could not be found." };
-  const lockReason = controlTokenEffects.opposingTeamLockReason(state, owner.id, actorPlayerId, {seriesOrder:seriesNames});
+  const lockReason = controlTokenEffects.opposingTeamLockReason(state, owner.id, actorPlayerId, {seriesOrder:playedSeriesOrder()});
   if (lockReason) return {ok:false,reason:lockReason};
   if ((state.lingeringStatuses || []).some(s=>s.type==='arena-trap' && s.targetPlayerId===owner.id && s.series===state.series && Number(s.gym)===Number(state.gym) && !['canceled','refunded'].includes(s.status)))
     return {ok:false,reason:'This Trainer has already received Arena Trap this Gym.'};
@@ -40363,7 +40367,7 @@ function arenaTrapBringLegalityForPokemon(pokemon, actorPlayerId = "") {
     series: state.series,
     gym: Number(state.gym),
     phase: currentPhase(),
-    seriesOrder: seriesNames
+    seriesOrder: playedSeriesOrder()
   };
   const structuredLegality = controlTokenEffects?.battleLegality
     ? controlTokenEffects.battleLegality(state, pokemon, speciesName, options)
@@ -41560,7 +41564,7 @@ function breederPickupEligible(deposit, series = state.series, gym = state.gym) 
 }
 
 function gymDistanceFromPlacement(startSeries, startGym, endSeries = state.series, endGym = state.gym) {
-  return window.SagaTeamRuleContext.gymDistance(startSeries,startGym,endSeries,endGym,seriesNames);
+  return window.SagaTeamRuleContext.gymDistance(startSeries,startGym,endSeries,endGym,playedSeriesOrder());
 }
 
 function breederLevelBonus(deposit, series = state.series, gym = state.gym) {

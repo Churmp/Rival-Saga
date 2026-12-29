@@ -2,6 +2,39 @@
 
 
 const assert = require("node:assert/strict");
+require('node:test').test('[Saga timers] delayed restrictions follow played regions across reloads',async()=>{
+  const marker='saga-timers',errorStart=browserErrors.length;
+  const fixture=controlStateFixture(marker);
+  fixture.seriesOrder=['Kanto','Paldea','Johto'];
+  fixture.series='Johto';
+  fixture.gym=1;
+  await navigateProduction(fixture,marker);
+  const loaded=cdp.once('Page.loadEventFired',60000);
+  await cdp.send('Page.reload',{ignoreCache:true});
+  await loaded;
+  await waitUntil('typeof state==="object" && state?.marker==="saga-timers"');
+  assert.deepEqual(await evaluate('state.seriesOrder'),fixture.seriesOrder);
+  const rows=await evaluate(`(()=>{
+    const saved=state,rows=[];
+    try {
+      for(const from of seriesNames) for(const to of seriesNames){
+        if(from===to)continue;
+        state={...saved,seriesOrder:[from,to],series:to,gym:1};
+        const status={type:'instance-restrict',status:'active',series:from,gym:9,
+          durationGyms:2,persistsAcrossSeries:true,payload:{newTricks:true,startsAfterGyms:1}};
+        const read=()=>[remainingStatusGyms(status),controlTokenEffects.statusIsActive(status,controlTokenEffectOptions())];
+        const first=read();
+        state.gym=2;
+        rows.push([from,to,first,read()]);
+      }
+      return rows;
+    } finally {state=saved;}
+  })()`);
+  assert.equal(rows.length,72);
+  for(const [from,to,first,second] of rows)
+    assert.deepEqual([first,second],[[1,true],[0,false]],from+' to '+to);
+  assert.deepEqual(browserErrors.slice(errorStart),[]);
+});
 require('node:test').test('[ENCOUNTER-PRO] owner passes, selects a later Route and reloads the additional encounter',async()=>{
   const marker='encounter-pro',errorStart=browserErrors.length;
   const gameId=await navigateProduction(controlStateFixture(marker),marker);
