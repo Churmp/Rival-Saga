@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · Reroll and Rare Candy approved · Common Candy in review**
+**Art review · Reroll, Rare Candy and Common Candy approved · Inverse Candy in review**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -13,7 +13,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | # | Token | Feeling | The picture |
 |---|---|---|---|
 | 01 | [Rare Candy](../assets/tokens/rare-candy.png) | A small treat | **Approved · C, Blue swirl.** A single candy with translucent wrapper ends catches the sunlight and casts turquoise reflections across the table. |
-| 02 | Common Candy | Fond familiarity | A slightly squashed pink sweet from the bottom of a backpack pocket. One end has worked loose and a few grains of sugar have escaped into the seam. |
+| 02 | [Common Candy](../assets/tokens/common-candy.png) | Fond familiarity | **Approved · C, Pocket treasure.** A pink polka-dot sweet rests on a sage canvas pocket. A few sugar crystals sit beside the loose twist. |
 | 03 | Inverse Candy | Delightfully wrong | A two-tone spiral sweet on a mirrored saucer. Above the glass a drop of syrup falls, below it the reflected drop climbs out of the saucer. The spiral winds the other way too. |
 | 04 | Rage Candy Bar | Comic overconfidence | A tiny Scraggy takes one bite, plants its feet and flexes. Its shadow on the shop wall looks like a heavyweight champion. Crumbs everywhere. |
 | 05 | Ditto | Mischief | A pink blob on a collector’s felt tray is halfway through becoming the gold Token next to it. Perfect embossed rim, absolutely terrible poker face. |
