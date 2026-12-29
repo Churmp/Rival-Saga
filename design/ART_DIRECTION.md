@@ -102,10 +102,12 @@ Chibis on audit sheets are reaction concepts only. After the character audit, se
 
 ## Portrait and coin status
 
-[Coin audit](coin-audit.html) covers 98 identities including 12 Legendary Trainers. All 784 catalog paths resolve to distinct PNGs. All 686 foils are 768 × 768. Sampled transparency matches within each set. Visual review at 46 px found no obvious swapped identities or missing finishes. Portraits remain as supplied. The changes below are proposals for coins only.
+Keep the same face, hairstyle and outfit across the approved model and portrait. The pose may vary. The portrait and all seven coins must match exactly in character art, pose, props, scale and crop. Use one character layer for all eight outputs. Only the scene, rim and finish vary.
 
-- [Design review](coin-audit-priority.png) starts with both Mechanics, the male Winstrate and female Youngster. Replace the wrench and glove poses with the impact tool and open Poké Ball, the loose badge with the sash grip, and the envelope with the ticket. Review white first, then apply the approved composition across all seven finishes per character. The male Plasma Grunt still has the high collar. Keep the female Winstrate as a reference for the lantern.
-- [Crop review](coin-audit-crops.png) prioritizes the male Professor pointing into empty space and Silver’s small face. Test a tighter crop at 32 and 48 px. Use the male Protagonist for scale.
+The [coin audit](coin-audit.html) covers 98 identities including 12 Legendary Trainers. The [shared sources](coin-layers/README.md) reproduce eight updated sets at 768 × 768.
+
+- [Design changes](coin-audit-priority.png) cover both Mechanics, the male Winstrate’s sash, the female Youngster’s League ticket and the male Plasma Grunt’s open neckline. The female Winstrate is a lantern reference.
+- [Crop comparisons](coin-audit-crops.png) show the revised male Professor, Silver and female Rich Kid alongside the male Protagonist, male Rocket Grunt and Red.
 
 [Batch 02](icon-studies/batch-02-coins.png) complete. Updated the male Breeder's straw hat, male Chef's pan grip and OK gesture, and female Bug Catcher's strap direction. The picker loaded all 24 images at 768 × 768 and retained the Chef's rainbow foil after reload. The picker displays Herbalist, Fae, Forecaster and Fisherman while retaining existing progress keys.
 
