@@ -12,7 +12,7 @@ Show this saved PNG when Steven asks to see the cast. Update it in place when a 
 
 All 42 Class pairs plus Chef, a starting portrait, have approved full-body references. [View all 86 characters](trainer-ensemble.png) or [compare three groups](ensemble-comparisons.png). Keep the Veterans and Wardens at 1030 px per pair, Youngsters at 746 px and standard pairs at 966 px with feet aligned. Chibi production is paused until the UI placement audit.
 
-The Winstrates share the Veterans’ gold laurel trim. Consider using their mountain crest on the Poké Balls in a future pass. The Mechanics and Engineers remain distinct through their gear and colors. Umbrellas and lanterns distinguish the Forecasters and Lighthouse Keepers. Check the revised Mechanics and the Youngster’s ticket during the portrait and coin audit.
+The [Winstrate revision](icon-studies/49a-winstrate-family.png) is in review. Both Poké Balls carry the gold mountain crest on navy. He holds his sash and keeps the shoulder pin. Leave the gold laurels to the Veterans. Check the Winstrate pose, revised Mechanics and Youngster’s ticket during the portrait and coin audit.
 
 The [approved Dragon Tamers](icon-studies/21a-dragon-tamers.png) have distinct Poké Balls. Hers has emerald scales and a ruby button. His has a burgundy and navy shell with gold fangs. Keep a single brass adjuster on his satchel strap.
 
