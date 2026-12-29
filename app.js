@@ -54861,6 +54861,10 @@ async function performPhaseAdvance(target = nextPhaseTarget()) {
     });
   } else {
     const updatedPhaseState = setCurrentGymPhase(target.phase);
+    // Commit the draw with Battle entry so every viewer receives the same order.
+    if (target.phase === "battle" && previousPhase === "action" && backendSync.enabled) {
+      createBattleSchedule(state.series, state.gym, false, false);
+    }
     if(target.phase==="battle" && previousPhase==="action" && !updatedPhaseState.teamBuildingTotals)updatedPhaseState.teamBuildingTotals=SagaPerkRuntime.teamBuildingTotals(state);
     if (!currentBackendGameId() && target.phase === "battle-results" && controlTokenEffects?.expireArenaTrapsAtBattleEnd) {
       const expiredArenaTraps = controlTokenEffects.expireArenaTrapsAtBattleEnd(state, controlTokenEffectOptions(now));
@@ -59382,7 +59386,7 @@ function syncScheduleBattleStatuses(schedule) {
   return schedule;
 }
 
-function createBattleSchedule(series = state.series, gym = state.gym, force = false) {
+function createBattleSchedule(series = state.series, gym = state.gym, force = false, persist = true) {
   const key = gymResultKey(series, gym);
   if (!force && state.battleSchedules[key]) {
     const existing = state.battleSchedules[key];
@@ -59396,7 +59400,7 @@ function createBattleSchedule(series = state.series, gym = state.gym, force = fa
       generatedBattles: generateRoundRobinBattles(existing.seedOrder || state.players.map((player) => player.id), series, gym)
     };
     state.battleSchedules[key] = syncScheduleBattleStatuses(rebuilt);
-    saveState();
+    if (persist) saveState();
     return state.battleSchedules[key];
   }
   const seed = determineSeedOrder(series, gym);
@@ -59412,11 +59416,14 @@ function createBattleSchedule(series = state.series, gym = state.gym, force = fa
     generatedBattles: generateRoundRobinBattles(seed.seedOrder, series, gym)
   };
   state.battleSchedules[key] = schedule;
-  saveState();
+  if (persist) saveState();
   return syncScheduleBattleStatuses(schedule);
 }
 
 function currentBattleSchedule() {
+  // Lineup helpers also read the schedule while rendering locked teams.
+  // Older rooms may still be waiting for the host to create the draw.
+  if (backendSync.enabled && !currentUserCanUndo()) return battleScheduleForDisplay();
   return createBattleSchedule(state.series, state.gym);
 }
 

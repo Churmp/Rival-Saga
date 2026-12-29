@@ -3151,7 +3151,9 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
  }
  await resumeBrowser();
  assert.equal(read().state.phaseState[gymKey].battlePhase.substep,'sabotage');
+ await sync?.('locked');
  await advance('Reveal Team Preview','battle','teamPreview');
+ await sync?.('preview');
  if(campaign)await campaign.wager(play);
  await advance('Begin Rival Battles','battle','rivalBattles');
  await reportRoundRobin((firstIndex,secondIndex)=>tie?(secondIndex-firstIndex+5)%5<=2:firstIndex<secondIndex);
@@ -3276,6 +3278,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
   }
   assert.equal(await evaluate(`sendShopCommand('checkout',${JSON.stringify(first.id)},{expectedTotal:200,lines:[{id:'item-berry-juice',shopType:'items',quantity:1}]})`),true);
   assert.ok(!read().state.moneyLedger.some(row=>row.sourceType==='shop-purchase'&&row.playerId===first.id));
+  await sync?.('order');
   await advance('End Shopping','shop','endGym');
   await sync?.('settlement');
   const purchase=read().state.moneyLedger.find(row=>row.sourceType==='shop-purchase'&&row.playerId===first.id);
