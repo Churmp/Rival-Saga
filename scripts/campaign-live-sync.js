@@ -40,6 +40,7 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
     gym:s.gym,series:s.series,phase:s.currentPhase,
     schedule:(s.battleSchedules?.[s.series+':G'+s.gym]?.generatedBattles||[])
       .map(m=>[m.id,m.player1Id,m.player2Id,m.round,m.byePlayerId]),
+    reports:s.battleRecords.map(r=>[r.id,r.scheduledBattleId,r.winnerId,r.player1Differential,r.player2Differential]),
     trainers:s.players.map(p=>[p.id,p.name,p.balance,p.badges,p.sagaPoints]),
     roster:s.pokemonRecords.map(p=>[p.id,p.trainerId,p.name,p.status]),
     results:s.gymResults?.map(g=>g.placements.map(p=>[p.playerId,p.rank]))||[]
@@ -75,6 +76,36 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
       assert.deepEqual(Object.keys(payload.privateGameplay.shopOrderBook.byPlayer),[seat.id],context+' cart owners');
       drafts(payload.state).forEach((rows,j)=>{if(j!==i)assert.equal(rows.length,0,context+' opponent draft');});
       if(label==='battle')await view(tab,`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
+      if(label==='result 3'){
+        same(await view(tab,'[els.mvpSearch.value,state.mvpBattleView.gym]'),
+          ['seat-'+i,i+2],'personal MVP view after next report');
+        await view(tab,`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
+      }
+      if(label.startsWith('result ')||label==='payout'){
+        const {players,battleRecords,battleSchedules}=current.state;
+        const names=new Map(players.map(p=>[p.id,p.name]));
+        const signed=n=>n>0?'+'+n:String(n);
+        const rows=await view(tab,`Array.from(els.battleScheduleList.children,row=>[
+          row.dataset.scheduleBattleId,row.querySelector('em').textContent,
+          row.querySelector('small').textContent.split(' | Winner: ')[1]||''
+        ])`);
+        same(rows,battleSchedules['Kanto:G1'].generatedBattles.map(m=>{
+          const r=battleRecords.find(record=>record.scheduledBattleId===m.id);
+          return [m.id,r?'Completed':'Not Started',r?names.get(r.winnerId)+' | Diff '+
+            signed(r.player1Differential)+' / '+signed(r.player2Differential):''];
+        }),'reported winners and scores');
+        const standings=await view(tab,`Array.from(els.gymResultsPreview.querySelectorAll('tbody tr'),row=>
+          Array.from(row.cells).slice(1,4).map(cell=>cell.textContent.trim()))`);
+        const expectedRows=players.map(p=>{
+          const played=battleRecords.filter(r=>[r.player1Id,r.player2Id].includes(p.id));
+          const wins=played.filter(r=>r.winnerId===p.id).length;
+          const diff=played.reduce((n,r)=>n+(r.player1Id===p.id?r.player1Differential:r.player2Differential),0);
+          return [p.name,wins+'-'+(played.length-wins),signed(diff)];
+        });
+        same(standings.sort(),expectedRows.sort(),'live standings');
+        same(await view(tab,`els.battleRecordsList.querySelectorAll('.battle-record-card').length`),
+          battleRecords.length,'battle history count');
+      }
       if(label==='locked'||label==='preview'){
         const teams=current.state.battleTeams['Kanto:G1'];
         const names=new Map(current.state.players.map(p=>[p.id,p.name]));
@@ -94,6 +125,22 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
         same(cards,expectedCards,'rendered teams');
       }
     }));
+    if(label==='result 2'){
+      // Different filters and history selections must survive the next report locally.
+      const browsing=await Promise.all(clients.map((tab,i)=>view(tab,`(()=>{
+        const revision=backendSync.saveRequestedRevision;
+        document.querySelector('[data-league-destination="mvpRace"]').click();
+        els.mvpSearch.value='seat-${i}';
+        els.mvpSearch.dispatchEvent(new Event('input',{bubbles:true}));
+        els.mvpBattleGymGrid.querySelector('[data-mvp-battle-gym="${i+2}"]').click();
+        const snapshot=createPersistableStateSnapshot();
+        return [state.activePage,revision===backendSync.saveRequestedRevision,
+          Object.hasOwn(snapshot,'mvpFilters'),Object.hasOwn(snapshot,'mvpBattleView')];
+      })()`)));
+      for(const result of browsing)assert.deepEqual(result,['mvpRace',true,false,false]);
+      assert.deepEqual(errors,[],'MVP browsing sent a gameplay write');
+      assert.deepEqual(read().state.mvpFilters,current.state.mvpFilters,'shared search changed');
+    }
     assert.equal(read().version,current.version,label+' observers changed the room');
     assert.deepEqual(errors,[]);
     t.diagnostic(label+' revision '+current.version+' matched all five sessions');

@@ -2844,6 +2844,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
    const reported=read().state.battleRecords.find(row=>row.scheduledBattleId===match.id);
    assert.equal(reported?.winnerId,winnerId,`Missing result for ${match.id}`);
    assert.equal(reported.player1Differential,firstWins?1:-1);
+   await sync?.('result '+match.order);
    if(campaign?.checkMatch)await campaign.checkMatch({read,viewAs,spectator},match,reported);
   }
   await reloadProduction(marker);await open();

@@ -59,6 +59,8 @@ const PLAYER_HUB_VIEW_IDS = Object.freeze([
   "teambuilder"
 ]);
 const CLIENT_LOCAL_STATE_KEYS = Object.freeze([
+  "mvpFilters",
+  "mvpBattleView",
   "activePlayerId",
   "activePage",
   "activeView",
@@ -17766,6 +17768,8 @@ function createPersistableStateSnapshot(source = state) {
   }
   compactPersistedUndoSnapshots(snapshot);
   delete snapshot.tokenArtLibrary;
+  delete snapshot.mvpFilters;
+  delete snapshot.mvpBattleView;
   delete snapshot.opponentDrawer;
   delete snapshot.routeUiState;
   if (snapshot.v2 && typeof snapshot.v2 === "object" && !Array.isArray(snapshot.v2)) {
@@ -72714,7 +72718,7 @@ function bindEvents() {
   });
   els.mvpSearch.addEventListener("input", () => {
     state.mvpFilters.search = els.mvpSearch.value;
-    saveState();
+    saveClientUiState();
     renderMvpRace();
   });
   [els.mvpTrainerFilter, els.mvpSeriesFilter, els.mvpGymFilter, els.mvpStatusFilter, els.mvpSort].forEach((control) => {
@@ -72724,7 +72728,7 @@ function bindEvents() {
       state.mvpFilters.gym = els.mvpGymFilter.value;
       state.mvpFilters.status = els.mvpStatusFilter.value;
       state.mvpFilters.sort = els.mvpSort.value;
-      saveState();
+      saveClientUiState();
       renderMvpRace();
     });
   });
@@ -72749,7 +72753,7 @@ function bindEvents() {
     }
     const viewer = document.querySelector("#mvpBattleViewer");
     viewer.open = true;
-    saveState();
+    saveClientUiState();
     renderMvpRace();
     viewer.querySelector("summary").focus({ preventScroll: true });
     viewer.scrollIntoView({ block: "start" });
@@ -72757,13 +72761,13 @@ function bindEvents() {
   els.mvpBattleSeries?.addEventListener("change", () => {
     state.mvpBattleView ||= { series: state.series, gym: Number(state.gym), pokemonId: "" };
     state.mvpBattleView.series = els.mvpBattleSeries.value;
-    saveState();
+    saveClientUiState();
     renderMvpRace();
   });
   els.mvpBattlePokemon?.addEventListener("change", () => {
     state.mvpBattleView ||= { series: state.series, gym: Number(state.gym), pokemonId: "" };
     state.mvpBattleView.pokemonId = els.mvpBattlePokemon.value;
-    saveState();
+    saveClientUiState();
     renderMvpRace();
   });
   els.mvpBattleGymGrid?.addEventListener("click", (event) => {
@@ -72771,7 +72775,7 @@ function bindEvents() {
     if (!button) return;
     state.mvpBattleView ||= { series: state.series, gym: Number(state.gym), pokemonId: "" };
     state.mvpBattleView.gym = Number(button.dataset.mvpBattleGym || 1);
-    saveState();
+    saveClientUiState();
     renderMvpRace();
   });
   [els.battlePlayer1, els.battlePlayer2].forEach((control) => {
