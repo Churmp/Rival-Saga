@@ -25317,7 +25317,36 @@ textarea {
 
 /* Legacy uses the existing Action stage, with an emphasized roster and compact services. */
 .legacy-access-panel { max-width: 1100px; margin-inline: auto; }
-.legacy-box-pokemon { display: flex; flex-wrap: wrap; gap: 1rem; padding-block: 1rem; }
+.legacy-box-pokemon, .series-carryover-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .5rem;
+  margin-block: .8rem;
+}
+.legacy-box-pokemon > .legacy-box-member, .series-carryover-choices label, .legacy-service-buttons [data-legacy-command="choose"] {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: .55rem;
+  min-width: 0;
+  padding: .55rem;
+  border-radius: .85rem;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.legacy-box-pokemon > .legacy-box-member, .series-carryover-choices label, .carryover-loans {
+  background: linear-gradient(115deg, color-mix(in srgb, var(--brand) 12%, var(--surface)), var(--surface-2));
+}
+.legacy-portrait { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
+.legacy-portrait img, .legacy-box-member .legacy-portrait img { width: 100%; height: 100%; object-fit: contain; }
+.legacy-portrait + span .recovery-training { display: block; margin-top: .2rem; line-height: 1.3; opacity: .85; }
+.carryover-loans { padding: .75rem; margin-top: .65rem; border-radius: .85rem; }
+.carryover-loans p { margin: .3rem 0 0; }
+.series-carryover-choices label { cursor: pointer; }
+.series-carryover-choices input { flex: none; width: 1rem; height: 1rem; accent-color: var(--brand); }
+.series-carryover-choices label:has(:checked) { box-shadow: inset 0 0 0 2px var(--brand); }
+.series-carryover-choices label:has(:disabled:not(:checked)) { opacity: .6; cursor: default; }
+[data-carryover-limit] { margin-inline-start: .5rem; font-weight: 700; }
 .legacy-box-member { display: flex; flex-direction: column; align-items: center; gap: .4rem; }
 .legacy-service-row, .legacy-service-buttons { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin-block: 1.2rem; }
 .legacy-service-row label { display: flex; flex-direction: column; gap: .5rem; flex: 1 1 180px; }
@@ -25340,8 +25369,6 @@ textarea {
 .series-carryover-panel[hidden] { display: none; }
 .series-carryover-panel > div { flex: 2; min-width: 0; }
 .series-carryover-panel aside { flex: 1; min-width: 12rem; }
-.series-carryover-choices { display: flex; flex-wrap: wrap; gap: .65rem; margin: 1rem 0; }
-.series-carryover-choices label { display: flex; align-items: center; gap: .5rem; padding: .65rem .9rem; border-radius: 2rem; background: var(--shop-panel-bg-strong); cursor: pointer; }
 @media(max-width: 700px) { .series-carryover-panel { flex-direction: column; gap: 1rem; } }
 
 /* Frontier selection: compact cards over the existing destination artwork. */

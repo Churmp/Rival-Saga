@@ -21,10 +21,33 @@ function renderSeriesCarryover(player){
    ? (own.pokemonIds.includes(partner.id)?' will stay on your Active Roster as your Partner.':' will enter Legacy History.')
    : ' is your Partner. Select it to keep it on your Active Roster, or leave it unchecked to send it to Legacy History.')+'</p>':'';
 
- panel.innerHTML='<div><span class="eyebrow">'+escapeHtml(state.series)+' · Series carryover</span><h2>Choose who stays with you</h2><p>Choose up to '+required+' Pokémon to stay on your next active roster. The rest join Legacy History. The next Battle Box draws from your full Legacy pool and gains three slots this Series.</p>'+partnerNote+
- (!access?'<p>Sign in to this Trainer to choose carryover.</p>':confirmed?'<p><strong>Carryover confirmed</strong> · '+own.pokemonIds.length+' selected. Ask the host to undo this decision to change it.</p>':'<div class="series-carryover-choices">'+records.map(p=>'<label><input type="checkbox" name="series-carryover" value="'+escapeHtml(p.id)+'"'+(own?.pokemonIds?.includes(p.id)?' checked':'')+(carryoverBusy?' disabled':'')+'><span>'+escapeHtml(p.nickname||p.name)+(p.id===partner?.id?' · Partner':'')+'</span></label>').join('')+'</div><button class="buy-button" data-confirm-carryover'+(carryoverBusy?' disabled':'')+'>Confirm carryover</button>')+
+ const loans=access?state.pokemonRecords.filter(p=>p.trainerId===player.id&&p.status==='Active'&&p.rosterType==='Active'&&rosterLoanNotice(p.id)):[];
+ const note=loans.length?'<div class="carryover-loans"><strong>Loans continue automatically</strong> · No slots or Tickets used'+
+   loans.map(p=>'<p>'+escapeHtml(legacyPokemonLabel(p))+' · '+escapeHtml(rosterLoanNotice(p.id))+'</p>').join('')+'</div>':'';
+ const options=(!access||confirmed?[]:records).map(p=>'<label><input type="checkbox" name="series-carryover" value="'+escapeHtml(p.id)+'"'+
+   (own?.pokemonIds?.includes(p.id)?' checked':'')+'>'+legacyMemberMarkup(p)+(p.id===partner?.id?'<small>Partner</small>':'')+'</label>').join('');
+ const picker='<div class="series-carryover-choices">'+options+'</div>'+
+   '<button class="buy-button" data-confirm-carryover'+(carryoverBusy?' disabled':'')+'>Confirm carryover</button> '+
+   '<output data-carryover-limit="'+required+'"></output>';
+ const saved='<p><strong>Carryover confirmed</strong> · '+(own?.pokemonIds?.length||0)+' selected. Ask the host to undo this decision to change it.</p>';
+ panel.innerHTML='<div><span class="eyebrow">'+escapeHtml(state.series)+' · Series carryover</span><h2>Choose who stays with you</h2>'+
+   '<p>Keep up to '+required+' Pokémon on your next Active Roster. The rest join Legacy History for the next Battle Box draw.</p>'+partnerNote+note+
+   (!access?'<p>Sign in to this Trainer to choose carryover.</p>':confirmed?saved:picker)+
  '</div><aside aria-label="Trainer carryover status"><h3>Trainer confirmations</h3>'+state.players.map(p=>'<p><strong>'+escapeHtml(p.name)+'</strong> · '+(rules.valid(rules.candidates(state,p.id),choices[p.id]?.pokemonIds)?'Confirmed':'Choosing')+'</p>').join('')+(settlement?'<p><strong>Series payout settled</strong></p>':isOwner?'<button class="ghost-button" data-settle-series'+(carryoverBusy?' disabled':'')+'>Settle Series Saga Points</button>':'<p>Waiting for the host to settle Series Saga Points.</p>')+'<p>Choices are saved. Pokémon stay on your roster until transition completes. After all required steps finish, the host can use Next Series to commit carryover.</p></aside>';
+ updateCarryoverCount(panel);
 }
+
+function updateCarryoverCount(panel){
+  const counter=panel.querySelector('[data-carryover-limit]');
+  if(!counter)return;
+  const inputs=[...panel.querySelectorAll('[name=series-carryover]')];
+  const count=inputs.filter(el=>el.checked).length,limit=Number(counter.dataset.carryoverLimit);
+  counter.textContent=count+' / '+limit+' selected';
+  for(const el of inputs)el.disabled=carryoverBusy||(!el.checked&&count>=limit);
+}
+document.addEventListener('change',event=>{
+  if(event.target.matches('[name=series-carryover]'))updateCarryoverCount(event.target.closest('.series-carryover-panel'));
+});
 
 function renderSagaFinish(panel,isOwner){
  const trainerName=id=>escapeHtml(state.players.find(player=>player.id===id)?.name||'Trainer');

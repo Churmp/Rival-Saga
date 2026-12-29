@@ -1,9 +1,21 @@
 'use strict';
 let legacyAccessView='',legacyAccessDismissed='',legacyAccessBusy=false,pendingLegacyCommand=null;
+// Use one order across the roster, box and history so swapping pools never renumbers a copy.
+function legacyPokemonLabel(pokemon,training=false){
+  const name=recoveryPokemonName(pokemon,[]);
+  if(!training)return name;
+  const labels=withCurrentBreederBuffs(pokemon);
+  return [name,...labels.slice(0,2),...(labels.length>2?['+'+(labels.length-2)+' more']:[])].join(' · ');
+}
+function legacyMemberMarkup(pokemon){
+  return '<span class="legacy-portrait" aria-hidden="true">'+renderPokemonSpriteContent(pokemon)+'</span>'+
+    '<span><strong>'+escapeHtml(legacyPokemonLabel(pokemon))+'</strong>'+recoveryTrainingMarkup(pokemon)+'</span>';
+}
 function legacyAccessKey(){return [currentBackendGameId(),state.series,state.gym,activePlayer().id].join(':');}
 function legacyVisitOutcome(selection) {
   if (!selection?.resolved) return "Legacy service complete";
-  const name = findPokemonRecord(selection.pokemonId)?.name || "Pokémon";
+  const pokemon=findPokemonRecord(selection.pokemonId);
+  const name=pokemon?legacyPokemonLabel(pokemon):"Pokémon";
   const tickets = selection.tickets?.length || 0;
   const cost = selection.perkId==="bill" ? "Bill covered the transfer" : tickets+" Ticket"+(tickets===1?"":"s");
   const result = selection.kind==="transfer" ? name+" entered the Battle Box" : name+" joined the Active Roster";
@@ -22,7 +34,7 @@ function renderLegacyLuckyComparison(original,reroll,attrs,busy=false){
   const card=(p,kind,label)=>{
     return '<button type="button" class="perk-choice-card legacy-lucky-card"'+attrs('lucky-keep-'+kind)+
       (busy||(!p&&kind==='reroll')?' disabled':'')+'><span>'+label+'</span>'+
-      (p?'<div class="legacy-box-member">'+renderPokemonSpriteContent(p)+'<strong>'+escapeHtml(p.name)+'</strong></div>':'Unavailable')+'</button>';
+      (p?'<div class="legacy-box-member">'+legacyMemberMarkup(p)+'</div>':'Unavailable')+'</button>';
   };
   return '<h2>Lucky Break · Keep one</h2><p>Keep one Pokémon in your offer, then choose your retrieval.</p>'+
     '<div class="perk-choice-grid perk-comparison">'+card(original,'original','Original')+card(reroll,'reroll','Reroll')+'</div>';
@@ -43,9 +55,9 @@ function renderLegacyRetrieval(session,available){
     '<div class="legacy-service-buttons">'+ids.map(id=>{
       const p=find(id),disabled=legacyAccessBusy||!p?' disabled':'';
       return '<div class="legacy-box-member"><button type="button" class="buy-button"'+attrs('choose',id)+disabled+'>'+
-        escapeHtml(p?.name||'Unavailable Pokémon')+'</button>'+
+        (p?legacyMemberMarkup(p):'Unavailable Pokémon')+'</button>'+
         (lucky?'<button type="button" class="ghost-button mini-button"'+attrs('lucky-break',id)+disabled+
-          ' aria-label="Use Lucky Break on '+escapeHtml(p?.name||'this choice')+'">Lucky Break</button>':'')+'</div>';
+          ' aria-label="Use Lucky Break on '+escapeHtml(p?legacyPokemonLabel(p):'this choice')+'">Lucky Break</button>':'')+'</div>';
     }).join('')+'</div>';
 }
 function renderLegacyAccess(){
@@ -58,14 +70,15 @@ function renderLegacyAccess(){
  const eligible=p=>!p.reserved&&!p.teamLocked&&!p.breederStatus?.status&&!p.dragonDenStatus?.status&&!p.silphCoStatus?.status;
  const available=box.filter(eligible),stored=inactive.filter(eligible),selection=session?.selection;
  const bill=SagaPerkRuntime.billTransferAvailable(state,player.id);
- const options=list=>list.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join('');
+ const options=list=>list.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(legacyPokemonLabel(p,true))+'</option>').join('');
+ const capacity=state.legacyBoxInitializations?.[JSON.stringify([state.series,player.id])]?.capacity;
  const ownsRoutes=currentProfileCanControlPlayer(player) && SagaFranchiseOwner.source(state,player.id)?.locationId==='routes';
  const disabled=legacyAccessBusy?' disabled':'';
  return '<section class="action-visit-workspace legacy-access-panel" aria-labelledby="legacyAccessTitle">'+
  (!session ? renderLastVisit('legacy-access',player) : '')+
  '<header><button class="ghost-button" data-legacy-close>Back to Actions</button><span class="eyebrow">Legacy Access · '+tickets+' Ticket'+(tickets===1?'':'s')+'</span><h1 id="legacyAccessTitle">Battle Box</h1><p>Retrieve a Pokémon or swap one with Legacy History.</p>'+(ownsRoutes?'<p class="legacy-scope-note">Your Routes Franchise earns $500 when a rival spends an Action exploring a numbered Route. Legacy Access pays $0.</p>':'')+'</header>'+
- '<div class="legacy-box-pokemon">'+(box.length?box.map(p=>'<article class="legacy-box-member">'+(p.spriteUrl?'<img src="'+escapeHtml(p.spriteUrl)+'" alt="">':'<span class="legacy-pokemon-placeholder" aria-hidden="true">'+escapeHtml(p.name.slice(0,1))+'</span>')+'<strong>'+escapeHtml(p.name)+'</strong></article>').join(''):'<p>No Battle Box Pokémon are assigned in this save. Existing Legacy Pokémon have not been moved automatically.</p>')+'</div>'+
- '<p>'+box.length+' in Battle Box · '+inactive.length+' inactive Legacy Pokémon</p>'+
+ '<p>'+box.length+(capacity?' / '+capacity:'')+' in Battle Box · '+inactive.length+' in Legacy History</p>'+
+ '<div class="legacy-box-pokemon">'+(box.length?box.map(p=>'<article class="legacy-box-member">'+legacyMemberMarkup(p)+'</article>').join(''):'<p>No Battle Box Pokémon are assigned in this save. Existing Legacy Pokémon have not been moved automatically.</p>')+'</div>'+
  (!box.length&&inactive.length&&connectedUndoRoom()&&!state.legacyBoxInitializations?.[JSON.stringify([state.series,player.id])]&&!inactive.some(p=>p.legacyPool)?'<p>Set up this save’s Battle Box with a one-time random selection from inactive Legacy. No Action or Tickets are spent.</p><button class="ghost-button" data-legacy-command="initialize"'+(legacyAccessBusy?' disabled':'')+'>Initialize Battle Box</button>':'')+
  (!connectedUndoRoom()?'<p>Link this game and sign in to your Trainer to use Legacy Access.</p>':!session?
  '<p>'+ (bill?'Bill covers one Legacy Transfer this Gym.':'Each service costs Legacy Tickets.')+'</p><button class="buy-button" data-legacy-command="start"'+(legacyAccessBusy||!available.length||(!tickets && !(bill && stored.length))||currentPhase()!=='action'||actionRemainingForPlayer(player.id)<Math.max(1,cost)?' disabled':'')+'>Enter · '+(cost?cost+' Action'+(cost===1?'':'s'):'Free visit')+'</button>':selection?.kind==='random'?
