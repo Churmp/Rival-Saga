@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Class preparation, December 28
+
+Pre-Gym preparation skips unchanged Classes without available free rerolls. Confirming a wheel advances after required on-obtain choices. Older all-Keep windows complete on load. Required rolls, available Gym 1 and 5 rerolls and separate pre-Gym turns remain. A Frick copy reloaded without Class prompts in Chrome and in-memory passes reached Action with five age-2 Classes. Host confirmation, linked Ace Trainer choices, HTTP undo and aging passed.
+
 ### Gym End sync, December 28
 
 Phase undo ignores view navigation and obsolete shop level fields. The Family Business HTTP regression verifies growth and undo after Market Watcher with legacy data. On a Frick copy both top-bar confirmations persisted through reload into Hoenn Gym 2 with one growth entry. Further phase advances stop on a sync conflict.
