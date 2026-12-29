@@ -135,6 +135,7 @@ async function play(room,offers,trades){
     const turn=timing.actionDecisionContext(read().state);
     if(turn.allComplete)break;
     const {currentPlayerId:playerId,actionNumber}=turn,who=seat(playerId);
+    if(room.crossingVisit&&await room.crossingVisit(room,turn))continue;
     if(actionNumber<=2)await johto.retrieve({read,post,seat:who,turn});
     else if(playerId==='red'&&actionNumber===3)await exchange(room);
     else await room.performCenterVisit(who,room.reserveVisit(who,actionNumber,'center-'+playerId+actionNumber));

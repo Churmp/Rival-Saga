@@ -3617,6 +3617,12 @@ test('[C22] Promotion, inherited Fighting Draw and interrupted rewards through G
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-class-handoff')}));
 test('[C21] Competing Vulture claims, Fighting Draw, Cold Storage and restoration through Gym 4',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-cascade')}));
+test('[C39] Full Battle Boxes, release rights and expiring loans through Johto payout',t=>{
+ const campaign=require('./campaign-preservation');
+ const johto=campaign.withCarryover(async()=>fs.writeFileSync(path.join(os.tmpdir(),'c29-c39-carryover.png'),
+   Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')));
+ return runFiveTrainerGym(t,{tie:false,johto,campaign});
+});
 test('[C38] Competing release destinations and Graveyard through Gym 4',
   t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-destinations')}));
 test('[C37] Vulture contests a cleared loan before Center recovery and return through Gym 5',

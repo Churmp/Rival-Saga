@@ -7698,6 +7698,41 @@ test('[PERK-ACCEPT] Bill transfers one Legacy pair without Tickets and restores 
   assert.equal(available(restored),true);
 });
 
+test('Legacy transfer aligns unequal pools and keeps duplicate choices distinct',async()=>{
+  const marker='LEGACY-PAIRED',gameId=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),read=()=>JSON.parse(fs.readFileSync(file));
+  const game=read(),owner=game.state.players.find(p=>p.id==='gold');
+  owner.inventory=[{id:'paid',catalogId:'legacy-ticket',type:'TICKET',name:'Legacy Ticket'}];
+  for(let i=0;i<14;i++)game.state.pokemonRecords.push({id:'bird-'+i,name:'Pidgey',trainerId:'gold',status:'Active',
+    rosterType:'Legacy',legacyPool:i<11?'battle-box':'inactive',buffs:['+'+(i+2)+' Levels']});
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate("loadBackendState()");
+  await evaluate("state.liveRefereeCollapsed=true;render();document.querySelector('.action-nav [data-legacy-open]').click()");
+  await waitUntil("!!document.querySelector('[data-legacy-command=start]:enabled')");
+  await evaluate("document.querySelector('[data-legacy-command=start]').click()");
+  await waitUntil("!legacyAccessBusy&&!!document.querySelector('#legacyIncomingPokemon')");
+  const view=await evaluate(`(()=>{
+    const row=document.querySelector('#legacyIncomingPokemon').closest('.legacy-service-row');
+    row.scrollIntoView({block:'center',behavior:'instant'});
+    const [a,b]=row.querySelectorAll('.action-choice-grid');
+    const labels=[...a.children,...b.children].map(button=>button.textContent);
+    a.children[1].click();b.children[2].click();
+    return {aligned:Math.abs(a.getBoundingClientRect().top-b.getBoundingClientRect().top)<2,
+      distinct:new Set(labels).size,enter:row.querySelector('#legacyIncomingPokemon').value,
+      leave:row.querySelector('#legacyOutgoingPokemon').value};
+  })()`);
+  assert.ok(view.aligned);
+  assert.equal(view.distinct,14);
+  if(process.env.LEGACY_SCREEN)fs.writeFileSync(path.join(os.tmpdir(),'legacy-paired.png'),
+    Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  await evaluate("document.querySelector('[data-legacy-command=transfer]').click()");
+  await waitUntil("!legacyAccessBusy");
+  const pool=id=>read().state.pokemonRecords.find(p=>p.id===id).legacyPool;
+  assert.equal(pool(view.enter),'battle-box');
+  assert.equal(pool(view.leave),'inactive');
+});
+
 test('Lucky Break · Old Friends compares one Battle Box choice, reloads and retrieves once',async()=>{
   const marker='LEGACY-LUCKY',gameId=await prepareLocation(marker,'department-store');
   await linkOwnerToGold(marker);

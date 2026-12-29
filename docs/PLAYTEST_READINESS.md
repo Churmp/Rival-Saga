@@ -411,6 +411,15 @@ Run `npm.cmd run playtest:latest -- campaign "\[C38\]"` and record the fetched S
 - Rescue Red’s other Kadabra before Buyback pays. Play the Gym, report all ten battles, collect rewards and resolve Roster Roulette with competing protections. Choose a TM for the Daycare return and verify its three additional Levels.
 - Visit the Center with all five Trainers. Verify that the original owners cannot recover any of the five Kadabra, while the three ordinary Final Cut releases can still be restored. Check the saved ownership and roster destinations after reconnecting.
 
+## Legacy preservation and recovery — C39
+
+Run `npm.cmd run playtest:latest -- campaign "\[C39\]"` and record the fetched SHA. The [campaign](../scripts/campaign-preservation.js) uses C32’s Kanto Gym 9 handoff with two active loans, a delayed Steal and controlled starter and opening draws. Mixed Legacy pools and release histories are seeded. Battle Box membership is shuffled by the server.
+
+- As Red, open Shops and choose three carryovers. Check both loans separately, the selection limit and deselection. Reject another seat’s confirmation and unavailable picks. Retry the transition and check 15 preserved identities, five full boxes of 11 and three inactive Pokémon per Trainer.
+- After the delayed Steal, evolve the borrowed Abra. Make four same-species transfers, including a signed-in card selection, host correction and replay. Retrieve those four exact Pokémon and two more from Red’s box. Check Tickets, ownership and pool membership.
+- Restore four previous-Gym Final Cut losses at the Center. Deny older releases, sacrifices, other Trainers’ releases, borrowed active Pokémon and already retrieved copies. Check failed requests leave the saved version unchanged.
+- Resolve Swap Meet, another Steal, School of Fish, ten matches and payout. Retry, undo and reapply payout. Check both third-party holders on undo, both exact returns on replay, unique records and unchanged historical box membership.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.
