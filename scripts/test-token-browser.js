@@ -2982,7 +2982,8 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
   assert.ok(hidden.public.trainers.every(row=>row.locked&&row.team===null));
   await resumeBrowser();await open();
   assert.equal(read().state.phaseState[gymId].battlePhase.substep,'sabotage');
-  if(campaign?.sabotage)await campaign.sabotage({t,read,seats,post,open,pauseBrowser,switchBrowserSeat,declareBrowserToken,click,evaluate,waitUntil,viewAs,advance,expectSanctuaryQuote});
+  const sabotage=campaign?.sabotage||(!campaign&&johto&&read().state.interactionEvents.some(e=>e.sourceType==='class-school-of-fish'&&e.status==='open')?require('./campaign-crossing')().sabotage:null);
+  if(sabotage)await sabotage({t,read,seats,post,open,pauseBrowser,switchBrowserSeat,declareBrowserToken,click,evaluate,waitUntil,viewAs,advance,expectSanctuaryQuote});
   await advance('Reveal Team Preview','battle','teamPreview');
   const revealed=await viewAs(spectator);
   assert.deepEqual(revealed.private.trainers,[]);

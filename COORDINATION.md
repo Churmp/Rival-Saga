@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| AI Playtest 2 Dec 29 | Parallel campaigns, Master Class training and empty trade payouts | Seven scenarios passed on 83e58481 including C23 with selector and CSS updates. 91 focused tests passed. Restart 4173 for transaction validation when idle, access denied for PID 124796. Refresh for CSS. |
+| AI Playtest 2 Dec 29 | C4 Johto Team Preview and C13 connected sprite saves | C13 donor, C29, C34 and 29 related tests passed. C4 completed Johto team reveals through Gym 6. Refresh for sprite fix. Prior trade fix still needs 4173 restart if PID 124796 remains. |
 | Human QA 2 Dec 29 | Action interiors, centered choices, local Frontier and Ranger art | Eight previews reviewed at four widths. Frontier offline art regression, navigation, Center and bonus slot passed. Refresh client, no restart. |
 | Shared client · Dec 29 | Restarted 4173 at 2:03 PM after confirming idle saves. Includes C37 and b034dfaf Trainer choices. | Health passed. HTML, app.js, CSS, shop data, Trainer card and player sheet matched disk. Refresh saved tabs. |
 | Trainer art Dec 29 | [Token art audit](design/TOKEN_ART_AUDIT.md) | Inverse Candy A installed and verified against the served image. Rage Candy Bar awaiting circular review. No restart required. |

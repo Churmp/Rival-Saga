@@ -36119,12 +36119,16 @@ async function fetchStablePokemonSprite(name, existingSpriteKey = "") {
 }
 
 function ensurePokemonRecordSprite(record) {
+  // Connected rosters already resolve artwork through pokemonRecordSpriteCandidates.
+  // Painting a tile must not mutate a Trainer's record or queue a table save.
+  if (backendSync.enabled && backendSync.gameId) return;
   if (!record || record.spriteUrl || pendingPokemonSpriteBackfills.has(record.id)) return;
   if (!record.chosenSpriteKey && !pokemonSpriteVariantDefinition(record.name)) return;
   pendingPokemonSpriteBackfills.add(record.id);
   const speciesAtRequest = record.name;
   fetchStablePokemonSprite(speciesAtRequest, record.chosenSpriteKey).then((sprite) => {
     pendingPokemonSpriteBackfills.delete(record.id);
+    if (backendSync.enabled && backendSync.gameId) return;
     const latest = (state.pokemonRecords || []).find((pokemon) => pokemon.id === record.id);
     if (!latest || latest.name !== speciesAtRequest || latest.spriteUrl) return;
     latest.chosenSpriteKey = sprite.spriteKey || latest.chosenSpriteKey || "";

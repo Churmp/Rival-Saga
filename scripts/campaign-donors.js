@@ -56,6 +56,15 @@ async function claimMastery({claim,seat,read,post,switchBrowserSeat,click,waitUn
 }
 
 async function play(room){
+  const sprite=await room.evaluate(`(async()=>{
+    const p=findPokemonRecord('red-spare'),before=JSON.stringify(p);
+    const revision=backendSync.saveRequestedRevision;
+    ensurePokemonRecordSprite(p);
+    await new Promise(resolve=>setTimeout(resolve,0));
+    return [p.chosenSpriteKey,pokemonRecordSpriteCandidates(p).length>0,
+      JSON.stringify(p)===before,backendSync.saveRequestedRevision===revision];
+  })()`);
+  assert.deepEqual(sprite,['abra',true,true,true]);
   await development.throughBattle(room,{releasedParticipants:Object.values(awards).map(row=>row.donorId)});
   const s=room.read().state;
   check(s);
