@@ -29654,6 +29654,11 @@ function liveRefereeRootPromptSentence(activity, prompt) {
   }
   const tokenName = liveRefereePromptTokenName(activity);
   const targetName = liveRefereeTargetName(activity, "");
+  if (activity.payload?.teleportReturn && tokenName) {
+    const anchor = state.delayedEffects?.find(row => row.id === activity.payload.teleportDelayedEffectId)?.declarationPhaseAnchor;
+    const origin = anchor?.gym ? ` from Gym ${anchor.gym}` : "";
+    return `${actorName}’s ${tokenName}${targetName ? ` on ${targetName}` : ""} returns${origin} after Teleport.`;
+  }
   if (tokenName) return `${actorName} used ${tokenName}${targetName ? ` on ${targetName}` : ""}.`;
   if (prompt?.resultName) return `${actorName} rolled ${prompt.resultName}${prompt.sourceLabel ? ` from ${prompt.sourceLabel}` : ""}.`;
   const text = livePromptStepText(activity, interactionRootPromptStep(activity));
@@ -29748,6 +29753,10 @@ function liveResponseConsequence(prompt) {
   // Gate rewards share resolver IDs with Tokens that have different consequences.
   if (!nested && prompt.pendingEvent?.sourceType==="victory-road-hostile")
     return prompt.pendingEvent.message || "";
+  if (effect?.tokenId === "cold-wave") {
+    if (effect.choiceKind === "class") return "The target’s current Class abilities stop working until Gym End.";
+    if (effect.choiceKind === "perks") return "The target’s Perks stop working until Gym End.";
+  }
   if (effect?.tokenId==="ability-hex-curse" && effect.forcedAbility) return "The chosen species must use "+effect.forcedAbility+".";
   if (effect?.choiceKind==="spider-web") return "The targets must join their Battle Parties. Their owners may release them at the end of Battle Phase.";
   if (effect?.tokenId==="purge-curse") return "All Pokémon brought to battle are released after Rival Battles. Protection cannot prevent this.";

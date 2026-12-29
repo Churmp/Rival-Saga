@@ -3591,6 +3591,8 @@ test('[C10] Interrupted defenses, copied theft, temporary Classes and exact rost
 test('[C9] Hostile Events, multiple Modifiers, contested theft and forced roster changes',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-chaos')}));
 
+test('[C30] Teleport across ownership, expired Actor and temporary Mystic through Gym 4',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-handover')}));
 test('[C27] Exact funds, Rookie redirection and interrupted Quick Change through Gym 4',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-pressure')}));
 test('[C26] Seasonal price negotiations interrupted by hostile paid Appraisal through Gym 4',

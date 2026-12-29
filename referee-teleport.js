@@ -68,7 +68,7 @@ function settleOne(game, patch, now) {
   if (record.parentEffect?.payload?.mysticForesightInstanceId && !require('./class-mystic-foresight').windowOpen(state)) return;
   if(record.rewardPortion){require('./victory-road-hostile-response').settleDelayed(game,record,patch,now);return;}
   const keys = ["interactionEvents", "delayedEffects", "liveTable", "effectAuditRecords"];
-  const before = Object.fromEntries(keys.map(key => [key, structuredClone(state[key] ?? null)]));
+  const before = patch.command ? null : Object.fromEntries(keys.map(key => [key, structuredClone(state[key] ?? null)]));
   const original = record.parentEffect;
   const activity = structuredClone(original);
   const id = `referee-return:${record.id}`;
@@ -214,15 +214,20 @@ function settleOne(game, patch, now) {
     (state.liveTable ||= {}).currentPendingEventId = id;
     record.status = "awaitingReturnResolution";
   }
+  const label = original.payload.tokenName || "Delayed effect";
   const log = { id: `referee-teleport-return-log:${record.id}`, action: "token", category: "tokens", type: "teleport-return",
-    title: reason ? "Delayed effect had no effect" : "Delayed declaration returned", item: reason || `${original.title} is ready for responses.`,
+    delayedEffectId: record.id,
+    title: reason ? `${label} ended without effect` : `${label} returned after Teleport`,
+    item: reason || `${label} is ready for responses.`,
     summary: reason || "Original targets preserved. No additional Token is spent.", linkedEventId: original.id,
     playerIds: [original.actorPlayerId], timestamp: now, undoable: false };
+  if (state.log?.some(row => row.id === log.id && row.undone)) log.id += `:again:${now}`;
   (state.log ||= []).unshift(log); patch.log.push(structuredClone(log));
   (state.effectAuditRecords ||= []).unshift({ id: `referee-return-audit:${record.id}`, effectId: original.id,
     tokenDefinitionId: original.payload.tokenId, tokenId: original.payload.consumedTokenId,
     stage: "delayed-return", userPlayerId: original.actorPlayerId, timestamp: now,
     resolutionResult: reason ? "noEffect" : "pending", resultData: { delayedEffectId: record.id, reason }, undoStatus: "unavailable" });
+  if (patch.command) { patch.processed = true; return; }
   patch.fields ||= [];
   for (const key of keys) patch.fields.push({ key, before: before[key], after: structuredClone(state[key] ?? null) });
 }
@@ -230,10 +235,11 @@ function settle(game, patch, now) {
   // Drain no-effect returns in order, stopping once a live window opens. A
   // second legal return waits for that window to finish, never overwrites it.
   for (let i = 0; i < (game.state.delayedEffects || []).length; i++) {
-    const part = { log: [], statuses: [] };
+    const part = { log: [], statuses: [], command: patch.command };
     settleOne(game, part, now);
-    if (!part.fields?.length) break;
+    if (!part.processed && !part.fields?.length) break;
     patch.log.push(...part.log);
+    if (part.processed) continue;
     patch.statuses||=[];
     for(const change of part.statuses){const existing=patch.statuses.find(s=>s.id===change.id);if(existing)existing.after=change.after;else patch.statuses.push(change);}
     patch.fields ||= [];
@@ -244,4 +250,26 @@ function settle(game, patch, now) {
     }
   }
 }
-module.exports = { verifiedRecord, consumptionEventId, schedule, finish, settle, bindNextSeries };
+// Commands persist the authoritative state directly, without a browser merge patch.
+function actionEntry(game, now) {
+  const s = game.state;
+  if (!s.delayedEffects?.some(r => r.status === "pending" && r.dueAt?.phase === "action"
+    && r.dueAt.series === s.series && Number(r.dueAt.gym) === Number(s.gym))) return;
+  // Opening commands share untouched fields with the previous game.
+  s.delayedEffects = s.delayedEffects.map(r => ({ ...r }));
+  s.interactionEvents = [...(s.interactionEvents || [])];
+  s.effectAuditRecords = [...(s.effectAuditRecords || [])];
+  s.liveTable = { ...s.liveTable };
+  for (const key of ["fullyParalyzedDeclarations","surgingStrikesSources","wickedBlowSources","wickedBlowOwnerChoices"]) {
+    if (game[key]) game[key] = { ...game[key] };
+  }
+  settle(game, { command: true, log: [] }, now);
+}
+function resumeQueue(game, activity, now) {
+  if (!activity.payload?.teleportReturn || activity.status === "open" || game.state.liveTable?.currentPendingEventId) return;
+  settle(game, { command: true, log: [] }, now);
+  const nextId = game.state.liveTable?.currentPendingEventId;
+  const opened = nextId && game.state.interactionEvents.find(row => row.id === nextId && row.payload?.teleportReturn);
+  if (opened && !game.activity?.some(row => row.id === nextId)) (game.activity ||= []).unshift(structuredClone(opened));
+}
+module.exports = { verifiedRecord, consumptionEventId, schedule, finish, settle, bindNextSeries, actionEntry, resumeQueue };

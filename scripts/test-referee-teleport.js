@@ -27,6 +27,86 @@ function advance(game, phase = "action", gym = 2) {
   game.state.phaseState[`${game.state.series}:G${gym}`] = { currentPhase: phase };
   const patch = lifecycle.settle(game.state, "boundary"); teleport.settle(game, patch, "return"); return patch;
 }
+test("C29 final pre-Gym pass delivers Action returns before the next save and survives retry", () => {
+  const game=delay(),s=game.state,gymKey='Kanto:G2';
+  advance(game,'start');
+  s.phaseState[gymKey].flowState='preGym';
+  s.players[2].siteUserId='guest';
+  game.members=[{userId:'guest',role:'player',playerId:'c'}];
+  s.openingFlow={id:'test',gymKey,stage:'pre-gym',currentPlayerId:'c'};
+  game.openingFlowLedger={...s.openingFlow,order:['a','b','c'],cursor:2,consecutivePasses:2,
+    receipts:[],history:[],generation:{instances:[]},modifierLoad:0,events:[]};
+  const input={command:'pass',playerId:'c',requestId:'finish-opening',expectedVersion:game.version,gymKey};
+  const before=structuredClone(game);
+  const pass=g=>require('../opening-flow-commands').progress(g,'guest',input,{now:'2026-12-29T00:00:00Z'});
+  const result=pass(game);
+  assert.ok(result.ok,result.reason);
+  assert.deepEqual(game,before);
+  const saved=JSON.parse(JSON.stringify(result.game));
+  assert.equal(saved.state.currentPhase,'action');
+  assert.equal(saved.state.delayedEffects[0].status,'awaitingReturnResolution');
+  assert.equal(saved.state.interactionEvents.filter(e=>e.payload.teleportReturn).length,1);
+  assert.equal(saved.state.liveTable.currentPendingEventId,saved.state.delayedEffects[0].returnInteractionEventId);
+  assert.ok(pass(saved).duplicate);
+  assert.equal(advance(saved).fields,undefined);
+  const timing=require('../provisional-declaration-runtime');
+  const {currentPlayerId,actionNumber}=timing.actionDecisionContext(saved.state);
+  assert.ok(currentPlayerId);
+  const attempt=timing.reserveDestination(saved.state,{playerId:currentPlayerId,actionNumber,locationId:'pokemon-center',
+    serviceId:'pokemon-center-visit',requestId:'too-early'},'2026-12-29T00:00:01Z',
+    {isBlocking:require('../interaction-situation-lifecycle').isBlocking});
+  assert.equal(attempt.ok,false);
+  assert.match(attempt.reason,/gameplay situation/);
+  assert.ok(!timing.actionGymState(saved.state).destinationCommit);
+});
+test("C29 resolving a return opens the next once, undo restores the waiting queue and both activity mirrors", () => {
+  let game=delay();
+  const second=fixture().state;
+  const event=second.interactionEvents[0],spent=second.tokenConsumptions[0];
+  event.id='second';
+  Object.assign(event.payload,{speciesName:'Ditto',consumedTokenId:'item-second',consumptionRecordId:'spent-second'});
+  event.promptResolutions={'event:second':{...event.promptResolutions['event:root'],promptId:'event:second'}};
+  Object.assign(spent,{id:'spent-second',tokenId:'item-second',linkedEventId:'second'});
+  spent.inventoryItem.id='item-second';
+  game.state.tokenConsumptions.push(spent);
+  game.state.players[1].inventory.push({...second.players[1].inventory.at(-1),id:'second-delay'});
+  game.state.interactionEvents.unshift(event);
+  game.state.liveTable.currentPendingEventId=event.id;
+  game.activity.unshift(structuredClone(event));
+  game=passAll(declare(game,'second-delay'));
+  const delayed=resolve.apply(game,{requestId:'another-delay',activityId:event.id,promptId:'response:referee-response:declare-second-delay',
+    playerId:'b',expectedVersion:game.version});
+  assert.ok(delayed.ok,delayed.error);
+  game=delayed.game;
+  advance(game);
+  game=passAll(game);
+  const id=game.state.liveTable.currentPendingEventId;
+  const command={requestId:'first-return',activityId:id,promptId:'event:'+id,playerId:'a',expectedVersion:game.version};
+  const result=root.apply(game,command);
+  assert.ok(result.ok,result.error);
+  game=JSON.parse(JSON.stringify(result.game));
+  assert.deepEqual(game.state.delayedEffects.map(r=>r.status),['resolved','awaitingReturnResolution']);
+  assert.ok(root.apply(game,command).duplicate);
+  const next=game.state.interactionEvents[0];
+  assert.equal(next.payload.speciesName,'Ditto');
+  assert.equal(game.state.liveTable.currentPendingEventId,next.id);
+  assert.equal(game.state.tokenConsumptions.length,4);
+  assert.deepEqual(game.activity.find(row=>row.id===next.id),next);
+  const undo=require('../referee-resolution-undo'),decision=game.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(game,decision),'');
+  undo.reverse(game,decision);
+  assert.deepEqual(game.state.delayedEffects.map(r=>r.status),['awaitingReturnResolution','pending']);
+  assert.equal(game.state.liveTable.currentPendingEventId,id);
+  assert.ok(!game.activity.some(row=>row.id===next.id));
+  assert.equal(game.state.log.filter(row=>row.type==='teleport-return'&&!row.undone).length,1);
+  const replay=root.apply(game,{...command,requestId:'after-correction',expectedVersion:game.version});
+  assert.ok(replay.ok,replay.error);
+  assert.equal(replay.game.state.liveTable.currentPendingEventId,next.id);
+  assert.equal(replay.game.state.tokenConsumptions.length,4);
+  const logs=replay.game.state.log.filter(row=>row.type==='teleport-return');
+  assert.equal(logs.filter(row=>!row.undone).length,2);
+  assert.equal(new Set(logs.map(row=>row.id)).size,3);
+});
 test("Teleport consumes once, preserves targets, returns once and resolves with the original consumption", () => {
   let game = delay();
   assert.equal(game.state.interactionEvents[0].resolution, "delayed");

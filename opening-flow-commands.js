@@ -452,6 +452,8 @@ function execute(game, userId, body, { now, random } = {}) {
         const starterConflict = require('./series-starter').snapshotConflict(game, next.state);
         if (starterConflict) throw Error(starterConflict);
         next.state=require('./class-window-commands').gymEntry(game,next.state,now);
+        require('./referee-lifecycle').actionEntry(next.state,now);
+        require('./referee-teleport').actionEntry(next,now);
       }
     }
     if((ownerChoice&&!ballotCommand&&body.command!=='draft-pick')||body.command==='pass')require('./class-copy-customization').closeWindow(next,body.playerId,'opening:'+body.requestId);
