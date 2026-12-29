@@ -25656,6 +25656,18 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
 .surging-target-grid button small { color: var(--muted); font-size: .75rem; line-height: 1.3; }
 .live-referee-panel[data-live-referee-surface] .recovery-screen .live-referee-picker-scroll { scrollbar-width: none; scrollbar-gutter: auto; }
 .recovery-screen .live-referee-picker-scroll::-webkit-scrollbar { display: none; }
+.recovery-subject {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: .85rem 1rem;
+  border-radius: .9rem;
+  overflow-wrap: anywhere;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--brand) 15%, var(--surface)), transparent);
+}
+.recovery-subject .recovery-sprite { flex: none; width: 4rem; height: 4rem; }
+.recovery-subject strong { display: block; color: var(--ink); font-size: 1.1rem; }
+.recovery-subject small { display: block; color: var(--muted); }
 .recovery-screen .recovery-grid { grid-template-columns: repeat(auto-fill,minmax(min(11rem,100%),1fr)); max-height: none; overflow: visible; }
 .recovery-screen .recovery-grid button { overflow-wrap: anywhere; border-radius: .9rem; }
 .live-referee-panel .recovery-training { display:block; margin-top:3px; font-size:.8rem; line-height:1.35; overflow-wrap:anywhere; }

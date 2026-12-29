@@ -33927,11 +33927,15 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
   if(school&&!['host','history'].includes(liveRefereeCurrentScreen()))return renderTradeSchoolChoice(school);
   const shelter=prompt.pendingEvent?.sourceType==='rescue-shelter-choice' && prompt.pendingEvent;
   if(shelter&&!['host','history'].includes(liveRefereeCurrentScreen())){
-    const owner=activePlayer(),p=shelter.payload,mon=findPokemonRecord(p.pokemonId)?.name||'this Pokémon';
+    const owner=activePlayer(),p=shelter.payload,target=findPokemonRecord(p.pokemonId);
     const choices=owner?.id===p.playerId&&currentProfileCanControlPlayer(owner)
       ? (p.protection?[['protect',p.defenseKind==='insurance'?'Use Insurance Policy':p.defenseKind==='guardian'?'Use Guardian Angel':'Spend Presence'],['allow','Pass']]:[['claim','Use Rescue Shelter'],['pass','Pass']]).map(([choice,label])=>
         liveRefereeChoiceButtonMarkup({label,attrs:'data-shelter-response="'+choice+'" data-shelter-event="'+escapeHtml(shelter.id)+'"'})):[];
-    return liveRefereeGameScreenMarkup({situation:'Rescue Shelter',detail:!choices.length?'Waiting for '+livePlayerName(p.playerId)+' to respond.':p.protection?'Protect '+mon+' from Rescue Shelter?':'Rescue '+mon+' before release and place it in Daycare?',choices:liveRefereeNavActionsMarkup(choices,{compact:true})});
+    return liveRefereeGameScreenMarkup({className:'recovery-screen',situation:'Rescue Shelter',
+      detail:!choices.length?'Waiting for '+livePlayerName(p.playerId)+' to respond.':p.protection?'Protect this Pokémon from Rescue Shelter?':
+        'Rescue before release. After Daycare, this Pokémon joins your roster with +3 Levels and a TM move of your choice.',
+      body:choices.length?recoverySubjectMarkup(target):'',
+      choices:liveRefereeNavActionsMarkup(choices,{compact:true})});
   }
   if(!prompt.pendingEvent&&liveRefereeCurrentScreen()==='play'&&connectedUndoRoom()){
     const owner=activePlayer();
@@ -73593,6 +73597,17 @@ function recoveryTrainingMarkup(pokemon) {
   return '<small class="recovery-training" title="' + escapeHtml(labels.join(' · ')) + '">' + escapeHtml(summary + extra) + '</small>';
 }
 
+function recoverySubjectMarkup(pokemon) {
+  if (!pokemon) return '';
+  return liveRefereePickerScrollMarkup(`<div class="recovery-subject">
+    <span class="recovery-sprite">${renderPokemonSpriteContent(pokemon)}</span>
+    <div><strong>${escapeHtml(recoveryPokemonName(pokemon, [pokemon.id]))}</strong>
+      <small>From ${escapeHtml(livePlayerName(pokemon.trainerId))}</small>
+      ${recoveryTrainingMarkup(pokemon)}${tradeLoanNotice(pokemon.id)}
+    </div>
+  </div>`, 'Pokémon awaiting a decision');
+}
+
 function renderVultureChoice(event){
   const {playerId,releasedIds,releaseId}=event.payload;
   const backup=event.payload.backupSaveOwnerId===playerId;
@@ -73631,12 +73646,13 @@ function renderVultureChoice(event){
     add('Pass','pass');
   }
   const target=pending&&state.pokemonRecords.find(p=>p.id===pending.pokemonId);
-  const detail=pending?livePlayerName(pending.professorId)+' can acquire '+(target?.name||'your released Pokémon')+'. Pay $1,000 to prevent the transfer.':
+  const detail=pending?livePlayerName(pending.professorId)+' wants this Pokémon. Paying blocks only this claim. Balance $'+formatMoney(owner?.balance??0)+'.'+
+    (owner?.balance<1000?' You need $1,000 to block it.':''):
     backup?'Save one released Pokémon in Legacy History.':
     (!professor&&owner?.balance<2000?'You need $2,000 to claim a Pokémon.':'Choose one released Pokémon or pass.')+' Balance $'+formatMoney(owner?.balance??0)+'.';
   return liveRefereeGameScreenMarkup({className:'recovery-screen',situation:pending?'Sent To The Professor':backup?'Backup Save':event.title,
     detail:canAct?detail:'Waiting for '+livePlayerName(playerId)+' to choose.',
-    body:cards.length?liveRefereePickerScrollMarkup('<div class="surging-target-grid recovery-grid">'+cards.join('')+'</div>','Released Pokémon'):'',
+    body:canAct&&pending?recoverySubjectMarkup(target):cards.length?liveRefereePickerScrollMarkup('<div class="surging-target-grid recovery-grid">'+cards.join('')+'</div>','Released Pokémon'):'',
     choices:liveRefereeNavActionsMarkup(choices,{compact:true})});
 }
 const vultureChoiceFlights=new Set();
