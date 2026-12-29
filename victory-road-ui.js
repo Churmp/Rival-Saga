@@ -318,6 +318,7 @@
       if (!event.target.matches("[data-vr-placement]")) return;
       container.dataset.placement = event.target.value;
       updateExplorer();
+      presentation?.previewPlacement();
       container.querySelector("[data-vr-placement]").focus();
     };
     function showClaims(info) {

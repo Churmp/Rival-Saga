@@ -3,6 +3,10 @@
 
 # Victory Road production UI
 
+## Before battle results
+
+The cinematic stage stays open before qualification. Gate odds changes the sample placement without starting a roll. A live queue replaces the preview. Checked in Chrome on an isolated Gym 2 save at 1440 and 390 px, including placement changes, League & rewards and a simulated incoming turn. Static client refresh only.
+
 ## Shopping sync after Pandaemonium
 
 On a copy of Frick, confirming Shopping at revision 257 failed because client defaults changed the protected acquisition and resolved event. Preserve those server records verbatim. Chrome saved revision 258, reloaded in Shopping and retained the undoable phase entry. A changed owner still failed the guard. V4-PANDA-P3 now checks the reloaded save snapshot against the server records before correction.

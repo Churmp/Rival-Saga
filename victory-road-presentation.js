@@ -107,16 +107,11 @@
     let following='',manualView=false,orderMarkup='';
     function showOrder(queue,leader){
       parade.hidden=!queue;
-      container.classList.toggle('vr-live',Boolean(queue));
-      if(!queue){
-        if(league.matches(':popover-open'))league.hidePopover();
-        if(side.parentElement!==workspace)workspace.append(side);
-        if(refreshButton && league.contains(refreshButton))toolbar.prepend(refreshButton);
-        return;
-      }
+      container.classList.add('vr-live');
       if(side.parentElement!==league)league.append(side);
       if(refreshButton && !league.contains(refreshButton))league.append(refreshButton);
       if(!backdrop)lightGate('league');
+      if(!queue)return;
       const next=publicStage.players.find(p=>p.playerId===queue[1]);
       const caption=leader?(leader.playerId===playerId && options.canStart?leader.name+' (you)':leader.name):'All rolls complete';
       const detail=next?'Up next · '+next.name:leader?'Final Trainer':'Check remaining rewards before Shopping.';
@@ -316,7 +311,17 @@
       const show=watchId||current&&['gate','slice'].includes(current.stage)&&(current.stage==='gate'||current.status!=='accepted');
       const gateChoice=info?.eventGateChoice || state.victoryRoadChoice;
       const preview=!info?.championPaths?.some(p=>p.pending) && leader && !leader.spin && !watchId && !(gateChoice && gateChoice.resultId===info?.qualification.resultId) && leader.placement;
-      if(preview){
+      if(!queue && !info?.qualification.ready && !rolls.length && !spin && !path && !choice && !response){
+        const placement=Number(container.dataset.placement)||1;
+        const key='standby-'+placement;
+        if(displayed!==key){
+          cancel();
+          displayed=key;
+          const pool=root.VictoryRoadRuntime.gatePool(placement,state).map(row=>({...row,name:row.name.replace(/ Gate$/,'')}));
+          wheel({stage:'gate',key,preview:true,pool,name:'Gate preview',
+            detail:'Showing placement #'+placement+'. Spins unlock after battle results and payouts.'},false);
+        }
+      }else if(preview){
         displayed='';
         const pool=root.VictoryRoadRuntime.gatePool(leader.placement,state).map(row=>({...row,name:row.name.replace(/ Gate$/,'')}));
         const mine=leader.playerId===playerId && options.canStart;
@@ -385,6 +390,7 @@
     }
     draw();if(options.onStageRead&&active())timer=setTimeout(poll,500);
     return {update(next){info=next;if(!publicStage||next.publicStage?.version>=publicStage.version)publicStage=next.publicStage||publicStage;draw();},
+      previewPlacement(){if(displayed.startsWith('standby-'))draw();},
       expectSpin(){animateNext=true;},dispose(){disposed=true;clearTimeout(timer);cancel();}};
   }
   root.VictoryRoadPresentation=Object.freeze({mount,emblem});
