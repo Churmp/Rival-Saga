@@ -209,7 +209,7 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
 }
 
 .v2-action-phase-view .action-location-board.v2-action-phase-screen{
-  --game-shell-header-height:var(--game-header-height,52px);
+  --game-shell-header-height:var(--action-header-height, var(--game-header-height,52px));
   height:calc(100dvh - var(--game-shell-header-height,52px));
   min-height:0;
   padding:var(--v2-action-shell-top-gap) 1.5vw 0;
@@ -294,43 +294,6 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
   text-transform:uppercase;
 }
 
-.v2-action-phase-screen .v2-battle-tent-status,
-.v2-action-phase-screen .v2-action-location-hud{
-  position:absolute;
-  right:clamp(24px,2.7vw,52px);
-  top:54px;
-  width:220px;
-  display:grid;
-  gap:7px;
-  z-index:2;
-}
-
-.v2-action-phase-screen .v2-battle-tent-status span,
-.v2-action-phase-screen .v2-action-location-hud span{
-  display:grid;
-  gap:2px;
-  padding:8px 11px;
-  background:linear-gradient(100deg, rgba(8,35,32,.88), rgba(14,76,57,.62));
-  border-left:2px solid rgba(216,197,104,.55);
-  font-size:12px;
-  font-weight:850;
-}
-
-.v2-action-phase-screen .v2-battle-tent-status small,
-.v2-action-phase-screen .v2-action-location-hud small{
-  display:block;
-  color:#e0c95f;
-  text-transform:uppercase;
-  font-size:9px;
-  margin-bottom:1px;
-}
-
-.v2-action-phase-screen .v2-battle-tent-status strong,
-.v2-action-phase-screen .v2-action-location-hud strong{
-  font-size:14px;
-  font-weight:950;
-}
-
 @media (max-height:760px){
   .v2-action-phase-screen{
     --v2-action-shell-top-gap:8px;
@@ -343,11 +306,6 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
 }
 
 @media (max-width:1100px){
-  .v2-action-phase-screen .v2-battle-tent-status,
-  .v2-action-phase-screen .v2-action-location-hud{
-    display:none;
-  }
-
   .v2-action-phase-screen .hero-copy{
     width:42vw;
   }
@@ -454,4 +412,106 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
 
 @media (max-width: 700px) {
   .action-roulette-spaces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Frame the art around the title. Keep scrolling service menus still. */
+.v2-action-phase-screen .v2-action-destination-stage:has(> .hero-copy) {
+  --stage-accent: var(--v2-action-destination-edge, var(--gold));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage-accent) 45%, transparent);
+  overflow-y: auto;
+}
+.v2-action-phase-screen .v2-action-destination-stage:has(> .hero-copy)::after {
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .85), rgb(0 0 0 / .61) 32%, transparent 69%),
+    linear-gradient(0deg, rgb(0 0 0 / .45), transparent 38%, transparent 86%, rgb(0 0 0 / .12));
+}
+.v2-action-phase-screen .hero-copy {
+  width: min(43vw, 610px);
+  text-shadow: 0 2px 14px rgb(0 0 0 / .72);
+}
+.v2-action-phase-screen .hero-copy .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  letter-spacing: .16em;
+  margin-bottom: 16px;
+}
+.v2-action-phase-screen .hero-copy .eyebrow::before {
+  content: "";
+  width: 38px;
+  height: 2px;
+  background: var(--stage-accent);
+  box-shadow: 0 0 12px var(--stage-accent);
+}
+.v2-action-phase-screen .hero-copy p {
+  max-width: 42ch;
+  line-height: 1.5;
+  font-size: clamp(15px, 1.16vw, 18px);
+  text-wrap: pretty;
+}
+.v2-action-phase-screen .hero-copy .cta:not(:disabled)::after { content: "  →" / ""; }
+.v2-action-phase-screen .hero-copy .cta:not(:disabled) {
+  box-shadow: 0 5px 22px rgb(0 0 0 / .34), 0 0 0 2px var(--stage-accent);
+}
+.v2-action-phase-screen .hero-copy .cta:is(:hover,:focus-visible):enabled {
+  box-shadow: 0 0 0 3px var(--stage-accent), 0 0 22px var(--stage-accent);
+}
+.v2-action-phase-screen .action-visit-workspace:has(> [data-action-preview-back]) {
+  width: min(100%, 1000px);
+  margin-inline: clamp(0px, 3vw, 48px) auto;
+  max-width: 94%;
+  overscroll-behavior: contain;
+}
+.v2-action-phase-screen [data-action-preview-back] {
+  position: relative;
+  z-index: 2;
+  float: right;
+  margin: 0 0 8px 12px;
+  min-height: 36px;
+}
+.v2-action-phase-screen .action-visit-heading { margin-bottom: 12px; }
+.v2-action-phase-screen [data-preview-block]:not([hidden]) {
+  border-inline-start: 3px solid var(--gold);
+  padding: 7px 12px;
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .v2-action-phase-screen .v2-action-destination-stage:has(> .hero-copy)::before {
+    animation: action-scene-arrival 1.6s cubic-bezier(.18,.65,.2,1) both;
+  }
+  .v2-action-phase-screen .hero-copy .eyebrow::before {
+    transform-origin: left;
+    animation: action-accent-arrival .35s ease-out both;
+  }
+}
+@keyframes action-scene-arrival {
+  from { transform: scale(1.048); }
+  to { transform: scale(1.002); }
+}
+@keyframes action-accent-arrival {
+  from { transform: scaleX(.1); }
+  to { transform: scaleX(1); }
+}
+@media (max-width: 760px), (max-height: 620px) {
+  .v2-action-phase-screen .v2-action-destination-stage:has(> .hero-copy) {
+    display: grid;
+    align-items: end;
+  }
+  .v2-action-phase-screen .v2-action-destination-stage:has(> .hero-copy)::after {
+    background: linear-gradient(0deg, rgb(0 0 0 / .94), rgb(0 0 0 / .60) 48%, transparent 95%);
+  }
+  .v2-action-phase-screen .hero-copy {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: 100%;
+    padding: 20px 22px 32px;
+  }
+  .v2-action-phase-screen .hero-copy p { margin: 10px 0 18px; }
+  .v2-action-phase-screen .hero-copy .cta-row { gap: 12px; }
+  .v2-action-phase-screen .action-visit-workspace:has(> [data-action-preview-back]) {
+    max-width: 100%;
+    margin: 0;
+    padding: 16px;
+  }
 }

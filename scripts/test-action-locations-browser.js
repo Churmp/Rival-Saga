@@ -2980,7 +2980,8 @@ test('Reassignment Office: exact permanent transfer, Badge reduction, reload and
   assert.equal(await evaluate('state.pokemonRecords.find(p=>p.id==="gold-garchomp").effectBuffs.some(b=>b.id==="reassign-level")'),true);
   const savedReassignment=JSON.parse(fs.readFileSync(path.join(server.dataDir,'games',gameId+'.json'),'utf8'));
   const savedDecision=savedReassignment.undoFoundation.decisions.find(d=>d.type==='undoTemporaryAction');
-  for(const [field,value] of Object.entries(savedDecision.after)) assert.deepEqual(savedReassignment.state[field] ?? null,value,'Reload preserves undo snapshot: '+field);
+  const reloaded = require('../temporary-action-commands').snapshot(savedReassignment.state,Object.keys(savedDecision.after));
+  assert.deepEqual(reloaded,savedDecision.after,'Reload preserves the canonical undo snapshot');
   await evaluate(`sendUndoCommand('undo',state.log.find(e=>e.type==='temporary-action-visit').id)`);
   await waitUntil('state.pokemonRecords.find(p=>p.id==="gold-lucario").effectBuffs.some(b=>b.id==="reassign-level")');
   assert.equal(await evaluate('state.pokemonRecords.find(p=>p.id==="gold-garchomp").effectBuffs.some(b=>b.sourceName==="Reassignment Office")'),false);
@@ -4472,7 +4473,7 @@ test("Adaptive Loadout: Ranger purchase, two frozen drafts, private battle choic
   assert.match(await evaluate('document.querySelector("[data-adaptive-export]").value'), /Sand Attack/);
   await evaluate('document.querySelector("[data-adaptive-panel]").scrollIntoView({block:"center"})');
   const screenshot = await cdp.send('Page.captureScreenshot', {format:'png'});
-  fs.writeFileSync(path.join(os.tmpdir(),'rival-saga-adaptive-loadout.png'),Buffer.from(screenshot.data,'base64'));
+  fs.writeFileSync(path.join(server.dataDir,'rival-saga-adaptive-loadout.png'),Buffer.from(screenshot.data,'base64'));
   await persistAndReload(gameId, marker);
   assert.equal(await evaluate('currentPhaseTeams().gold.adaptiveSelections["adaptive-battle"].setIndex'), 1);
   assert.deepEqual(runtimeErrors, []);
@@ -5475,6 +5476,51 @@ test("Ability access: Haze suppresses legacy buffs through save and reload", asy
   assert.deepEqual(runtimeErrors,[]);
 });
 
+test('Action navigation opens and returns from every standard preview by pointer and keyboard', async () => {
+  await openRouteGame('STAGE-PREVIEW');
+  const destinations = ['routes','battle-tent','department-store','gamecorner','graveyard','ranger-base','pokemon-center','bulletin-board'];
+  const click = async selector => {
+    const point = await evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el || el.matches(':disabled')) return null;
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return el.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+    })()`);
+    assert.ok(point, 'Unreachable ' + selector);
+    for (const type of ['mouseMoved','mousePressed','mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    }
+  };
+  const before = await evaluate('JSON.stringify(createPersistableStateSnapshot(state))');
+  await evaluate("document.querySelector('[data-v2-action-destination-select=routes]').focus()");
+  for (const [key, expected] of [['ArrowRight','battle-tent'], ['End','bulletin-board'], ['Home','routes'], ['ArrowLeft','bulletin-board'], ['Escape','routes']]) {
+    await cdp.send('Input.dispatchKeyEvent', { type:'keyDown', key, code:key });
+    await cdp.send('Input.dispatchKeyEvent', { type:'keyUp', key, code:key });
+    assert.deepEqual(await evaluate(`[document.activeElement.dataset.v2ActionDestinationSelect,
+      document.querySelector('[data-v2-action-destination-workspace]').dataset.v2ActionDestinationWorkspace,
+      v2SelectedActionDestination()]`), [expected,expected,'routes'], key);
+  }
+  try {
+    for (const width of [1366,390]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 844 : 768, deviceScaleFactor: .65, mobile: false });
+      for (const id of destinations) {
+        await click('[data-v2-action-destination-select="' + id + '"]');
+        const stage = '[data-v2-action-destination-workspace="' + id + '"]';
+        await waitUntil(`Boolean(document.querySelector('${stage} .hero-copy'))`, 3000);
+        await click(stage + ' .hero-copy .cta');
+        const back = id === 'routes' ? '[data-v2-routes-landing]' : '[data-action-preview-back]';
+        if (id !== 'routes') assert.equal(await evaluate("document.activeElement.matches('[data-action-preview-back]')"), true, id);
+        await click(stage + ' ' + back);
+        assert.equal(await evaluate("document.activeElement.matches('.hero-copy .cta')"), true, id);
+      }
+    }
+  } finally {
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+  }
+  assert.equal(await evaluate('JSON.stringify(createPersistableStateSnapshot(state)) === ' + JSON.stringify(before)), true);
+});
+
 test("Ranger rentals: shared fixed pool, one rental, normal builds, expiry, reload and undo", async () => {
   const marker = "RANGER-RENTALS";
   const gameId = await prepareLocation(marker, "ranger-base");
@@ -5492,9 +5538,10 @@ test("Ranger rentals: shared fixed pool, one rental, normal builds, expiry, relo
   }
   await evaluate('document.querySelector("[data-ranger-rental]").click()');
   await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
-  const rented = await evaluate(`(() => {
+  await waitUntil('!!rangerRentalForPlayer("gold")');
+  const rented = await evaluate(`(async () => {
     const rental = rangerRentalForPlayer("gold");
-    purchaseRangerRental(rangerRentalPool()[1].id);
+    await purchaseRangerRental(rangerRentalPool()[1].id);
     const id = rental.pokemon.id;
     const added = addPokemonToTeamBuild(id, 0, "gold");
     const build = activeTeamBuildDraftForPlayer("gold");
@@ -5976,7 +6023,10 @@ test("Battle Frontier: credit, mandatory choices, exact-instance development, re
   await persistAndReload(gameId, marker);
   const expiry = await evaluate(`(() => {
     const pokemon = findPokemonRecord(${JSON.stringify(initial.pokemonId)});
-    state.gym = 4; expireActionLocationRewards();
+    // Connected training expires through the Gym lifecycle, not a local render.
+    const previous = structuredClone(state);
+    state.gym = 4;
+    rivalSagaRefereeLifecycle.settle(state, new Date().toISOString(), previous);
     pokemon.trainerId = "red";
     return { reduction: actionPokemonBadgeReduction(pokemon), level: teambuilderEffectiveLevelForPokemon(pokemon),
       trial: pokemon.effectBuffs.find((effect) => effect.type === "abilityGrant").status,

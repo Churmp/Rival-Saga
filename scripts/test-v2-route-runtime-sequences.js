@@ -217,6 +217,28 @@ async function openRouteGame(marker) {
   const payload = await created.json();
   if (!created.ok) throw new Error(`Could not create V2 Route test game: ${created.status}`);
   const fixtureState = routeFixture(marker);
+  // Seed linked visit cases before the first save. A client may not replace
+  // a roster or release a Pokémon by sending a room snapshot.
+  if (['RANGER-SERVER','CORNER-SERVER','GRAVEYARD-EFFECT','GRAVEYARD-SERVER','CENTER-SERVER','FRONTIER-SERVER'].includes(marker)) {
+    fixtureState.players = fixtureState.players.filter(p => p.id === 'gold');
+    const trainer = fixtureState.players[0];
+    fixtureState.pokemonRecords = fixtureState.pokemonRecords.filter(p => p.trainerId === trainer.id);
+    const partner = fixtureState.pokemonRecords[0];
+    fixtureState.perkSystem = {};
+    require('../provisional-declaration-runtime').actionGymState(fixtureState,{create:true}).turnOrderPlayerIds = ['gold'];
+    if (marker === 'GRAVEYARD-SERVER') {
+      fixtureState.pokemonRecords = Array.from({length:4}, (_,i) => ({
+        ...structuredClone(partner), id:'grave-sacrifice-'+i, name:'Rotom-Wash', currentSpecies:'Rotom-Wash', status:'Active', rosterType:'Active'
+      }));
+      trainer.pokemonIds = fixtureState.pokemonRecords.map(p => p.id);
+    }
+    if (marker === 'CENTER-SERVER') {
+      Object.assign(trainer,{balance:20000,nerfs:['Toxic Curse','Restricted']});
+      Object.assign(partner,{name:'Rotom-Wash',currentSpecies:'Rotom-Wash',status:'Released',rosterType:'Released',
+        releasedAt:new Date().toISOString(),releasedSeries:fixtureState.series,releasedGym:fixtureState.gym});
+      trainer.pokemonIds = trainer.pokemonIds.filter(id => id !== partner.id);
+    }
+  }
   if(marker==='SERIES-CARRYOVER'){
     const trainer=fixtureState.players.find(p=>p.id==='gold');
     const partner=fixtureState.pokemonRecords.find(p=>p.trainerId==='gold'&&(p.rosterType||'Active')==='Active');
@@ -249,6 +271,11 @@ async function openRouteGame(marker) {
     fixtureState.phaseState={['Kanto:G3']:{currentPhase:'shop',series:'Kanto',gym:3}};
   }
   await saveGame(server.baseUrl, gameId, fixtureState, Number(payload.game?.version || 0));
+  if (marker === 'GRAVEYARD-EFFECT') {
+    const file=path.join(server.dataDir,'games',gameId+'.json'),store=require('../game-record-store').createStore(),record=store.read(file);
+    record.state.players[0].inventory.push({id:'removal-test',catalogId:'reroll-token',name:'Reroll',type:'TOKEN'});
+    store.write(file,record);
+  }
   if (['LEGACY-ACCESS','LEGACY-SERVICES'].includes(marker)) {
     const file=path.join(server.dataDir,'games',gameId+'.json'),store=require('../game-record-store').createStore(),record=store.read(file);
     record.state.players[0].perks=[marker==='LEGACY-SERVICES'?'Bill':'Old Friends'];store.write(file,record);
@@ -540,8 +567,6 @@ test("Ranger linked permits and registration persist and undo",async()=>{
  await openRouteGame('RANGER-SERVER');
  await evaluate(`(async()=>{
   window.alert=message=>{throw Error(message);};
-  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
-  await saveState({immediate:true,immediateBackend:true});
   await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'ranger-host',password:'corner-password',createOnly:true})});
   await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
   const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
@@ -578,8 +603,6 @@ test("Game Corner linked visit credit persists and host undo refunds the Action"
  await openRouteGame('CORNER-SERVER');
  await evaluate(`(async()=>{
   window.alert=message=>{throw Error(message);};
-  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
-  await saveState({immediate:true,immediateBackend:true});
   await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'corner-host',password:'corner-password',createOnly:true})});
   await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
   const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
@@ -623,10 +646,9 @@ test("Graveyard linked non-Curse resolution persists and undoes",async()=>{
  await openRouteGame('GRAVEYARD-EFFECT');
  await evaluate(`(async()=>{
   window.alert=message=>{throw Error(message);};
-  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
   const pokemon=state.pokemonRecords.find(p=>p.trainerId==='gold');
   await startCurrentRuleLocation('graveyard');
-  const session=modernActionSession('graveyard','gold');session.sacrificeLocked=true;session.destroyValue=6000;state.players[0].inventory.push({id:'removal-test',catalogId:'reroll-token',name:'Reroll',type:'TOKEN'});session.rites=[{id:'fixture-rite',status:'targets',choice:{family:'badge-hex',name:'Badge Hex',tier:3}}];
+  const session=modernActionSession('graveyard','gold');session.sacrificeLocked=true;session.destroyValue=6000;session.rites=[{id:'fixture-rite',status:'targets',choice:{family:'badge-hex',name:'Badge Hex',tier:3}}];
   session.rites[0].status='awaiting-resolution';session.pendingEffectId='legacy-graveyard-pending';
   state.interactionEvents.push({id:'legacy-graveyard-pending',sourceType:'graveyard',actorPlayerId:'gold',status:'open',payload:{kind:'rite',riteId:'fixture-rite',actionServiceSessionId:session.id}});
   currentActionOperation().linkedPendingSituationId='legacy-graveyard-pending';
@@ -684,10 +706,6 @@ test("Graveyard linked server start persists and host undo refunds the Action",a
  await openRouteGame('GRAVEYARD-SERVER');
  await evaluate(`(async()=>{
   window.alert=message=>{throw Error(message);};
-  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
-  const template=state.pokemonRecords.find(p=>p.trainerId==='gold');
-  state.pokemonRecords=Array.from({length:4},(_,i)=>({...structuredClone(template),id:'grave-sacrifice-'+i,name:'Rotom-Wash',currentSpecies:'Rotom-Wash',status:'Active',rosterType:'Active'}));syncPlayerPokemonLists();
-  await saveState({immediate:true,immediateBackend:true});
   await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'graveyard-host',password:'graveyard-password',createOnly:true})});
   await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
   const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
@@ -762,10 +780,7 @@ test("Center linked restoration and immunity persist and undo", async () => {
  await openRouteGame('CENTER-SERVER');
  await evaluate(`(async()=>{
   window.alert=message=>{throw Error(message);};
-  state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];state.players[0].balance=20000;state.players[0].nerfs=['Toxic Curse','Restricted'];
-  const pokemon=state.pokemonRecords.find(p=>p.trainerId==='gold');Object.assign(pokemon,{name:'Rotom-Wash',currentSpecies:'Rotom-Wash',status:'Released',rosterType:'Released',releasedAt:new Date().toISOString(),releasedSeries:state.series,releasedGym:state.gym});
-  syncPlayerPokemonLists();
-  await saveState({immediate:true,immediateBackend:true});
+  const pokemon=state.pokemonRecords.find(p=>p.trainerId==='gold'&&p.status==='Released');
   await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'center-host',password:'center-password',createOnly:true})});
   await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
   const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
@@ -805,8 +820,6 @@ test("Frontier server start and Battle Ready share roster effects and replay off
   await openRouteGame('FRONTIER-SERVER');
   await evaluate(`(async()=>{
     window.alert=message=>{throw Error(message);};
-    state.players=state.players.filter(p=>p.id==='gold');ensureActionPhaseGymState().turnOrderPlayerIds=['gold'];
-    await saveState({immediate:true,immediateBackend:true});
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'frontier-host',password:'frontier-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
     const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();

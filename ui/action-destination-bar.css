@@ -300,3 +300,20 @@
     -webkit-line-clamp: 2;
   }
 }
+
+/* Keep a pinned destination visually distinct while another is previewed. */
+.action-nav .slot.selected {
+  color: var(--slot);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--gold) 22%, transparent);
+}
+.action-nav .slot.selected::before { background: var(--gold); }
+.action-nav .slot.selected::after {
+  inset: 2px;
+  background: linear-gradient(110deg, var(--ink), color-mix(in srgb, var(--ink) 84%, var(--gold)));
+}
+.action-nav .slot.selected .mark { background: var(--gold); color: var(--ink); }
+.action-nav .slot.previewed:not(.selected)::after {
+  background: linear-gradient(95deg, var(--gold), var(--slot));
+}
+.action-nav .slot:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.action-nav .v2-route-slot:has(.selected) [data-legacy-cycle] { color: var(--ink); background: var(--gold); }

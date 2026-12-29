@@ -12,7 +12,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
 | AI Playtest 2 Dec 29 | Mass Liberation Payday preview, two-save shortcut and single-save switching | C30 passed on a20e7ade without overlays. 22 resolution and 5 browser cases passed. Refresh only. |
-| Human QA 2 Dec 29 | Action Phase stage artwork in app.js, styles.css and assets/action-phase | Started idle server on 4173. Chrome decoded all eight WebPs, 27 focused tests passed. Refresh client. No restart. |
+| Human QA 2 Dec 29 | Action landings, keyboard, preview controls, wrapped header and unsigned local draft saves | All eight destinations opened and returned by pointer at 1366 and 390. 46 browser cases passed including reruns. Refresh client. No restart. |
 | Shared client · Dec 29 | Restarted 4173 at 11:26 AM with C33 linked trade history checks after confirming idle saves. | Health passed. Served HTML, app.js and Action CSS matched the checkout. Refresh older tabs after saving. |
 | Trainer art Dec 29 | [Coin audit](design/coin-audit.html) and approved Winstrate lineup | Checked 784 assets, filters and sizes. First proposed coin batch covers four identities. No live art changes or restart. |
 | VR and five-Trainer campaign runs | Before every automated playtest use `npm.cmd run playtest:latest -- vr` or `npm.cmd run playtest:latest -- campaign` with the desired test pattern. | Log the fetched main SHA. See AGENTS.md for pending scenarios and GitHub fallback. |

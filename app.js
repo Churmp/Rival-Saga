@@ -134,21 +134,21 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Routes",
     symbol: "RT",
     kicker: "Route Encounter",
-    description: "Explore The Region And Add Pokémon To Your Roster."
+    description: "Compare encounter pools, then choose a route to find your next Pokémon."
   },
   {
     id: "battle-tent",
     label: "Battle Frontier",
     symbol: "BF",
     kicker: "Battle Operations",
-    description: "Train A Pokémon To Push Past Its Limits."
+    description: "Choose a Pokémon and preview training rewards before you commit."
   },
   {
     id: "department-store",
     label: "Department Store",
     symbol: "DS",
     kicker: "Action Market",
-    description: "Hunt For Bargains And Recycle Old Items.",
+    description: "Compare discounted prices, sell an item or TM, and check Clearance offers.",
     ctaLabel: "Enter Department Store",
     plateClass: "department-store"
   },
@@ -157,7 +157,7 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Game Corner",
     symbol: "GC",
     kicker: "Ticket Counter",
-    description: "Test Your Luck. Gamble For Rare Rewards.",
+    description: "Compare entry fees and rewards. House Credit covers each fee before cash.",
     ctaLabel: "Enter Game Corner",
     plateClass: "game-corner"
   },
@@ -166,7 +166,7 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Graveyard",
     symbol: "GY",
     kicker: "Release Grounds",
-    description: "Release Pokémon To Destroy Tokens And Use Dangerous Curses.",
+    description: "Check sacrifice values before releasing Pokémon to earn Graveyard Rites.",
     ctaLabel: "Enter Graveyard",
     plateClass: "graveyard"
   },
@@ -174,8 +174,8 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     id: "ranger-base",
     label: "Ranger Base",
     symbol: "RB",
-    kicker: "Ranger Credits",
-    description: "Enhance Your Strategies For A Limited Time.",
+    kicker: "Field services",
+    description: "Browse battle permits, team upgrades and rental services.",
     ctaLabel: "Enter Ranger Base",
     plateClass: "ranger-base"
   },
@@ -184,7 +184,7 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Pokémon Center",
     symbol: "PC",
     kicker: "Recovery",
-    description: "Recover Your Team.",
+    description: "Review treatments, restoration and Emergency Immunity for your team.",
     ctaLabel: "Enter Pokémon Center",
     plateClass: "pokemon-center"
   },
@@ -193,7 +193,7 @@ const V2_ACTION_STANDARD_DESTINATIONS = Object.freeze([
     label: "Bulletin Board",
     symbol: "BB",
     kicker: "Quests",
-    description: "Complete Quests & Earn Rewards.",
+    description: "Draw quests, choose which to pursue and track your rewards.",
     ctaLabel: "View Bulletin Board",
     plateClass: "bulletin-board"
   }
@@ -19674,7 +19674,8 @@ async function pushBackendState({ force = false } = {}) {
         return true;
       }
       const ownedIds = state.players.filter(player => currentProfileCanControlPlayer(player)).map(player => player.id);
-      const scopedDraft = window.SagaPlayerDraftRouting?.select(backendSync.draftRoutingBaseline, snapshot, ownedIds, CLIENT_LOCAL_STATE_KEYS);
+      // Anonymous, unlinked rooms use their ordinary room save. Player drafts require a signed-in seat.
+      const scopedDraft = (savingUserId || connectedUndoRoom()) && window.SagaPlayerDraftRouting?.select(backendSync.draftRoutingBaseline, snapshot, ownedIds, CLIENT_LOCAL_STATE_KEYS);
       const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/${scopedDraft ? "player-drafts" : "state"}`, {
         method: scopedDraft ? "POST" : "PUT",
         signal: controller?.signal,
@@ -48925,9 +48926,9 @@ function renderV2RouteLanding(routeState, player, remaining) {
   return `
     <div class="stage-edge"></div>
     <div class="hero-copy v2-route-landing-copy">
-      <div class="eyebrow v2-route-kicker">Route Encounter</div>
+      <div class="eyebrow v2-route-kicker">Regional exploration</div>
       <h1 id="v2RouteLandingTitle">Route<br>Encounter</h1>
-      <p>Explore The Region And Add Pokémon To Your Roster.</p>
+      <p>${escapeHtml(v2ActionDestinationDefinition("routes").description)}</p>
       <div class="cta-row v2-route-landing-actions">
         <button class="cta buy-button v2-route-enter" type="button" data-v2-route-enter>Browse Routes · Free Preview</button>
         <span class="preview">${remaining} Action${remaining === 1 ? "" : "s"} Remaining</span>
@@ -49081,13 +49082,8 @@ function renderV2BattleTentPreview(player, remaining) {
       <p>${escapeHtml(destination.description)}</p>
       <div class="cta-row v2-battle-frontier-entry">
         <button class="cta buy-button v2-frontier-entry-button" type="button" ${closure ? "disabled" : 'data-frontier-preview="enter"'}>Explore Battle Frontier</button>
-        <span class="preview" role="status">${escapeHtml(closure || "Preview Only")}</span>
+        <span class="preview" role="status">${escapeHtml(closure || "Free preview · No Action spent")}</span>
       </div>
-    </div>
-    <div class="v2-battle-tent-status" aria-label="Battle Frontier status">
-      <span><small>Trainer</small><strong>${escapeHtml(player.name)}</strong></span>
-      <span><small>Actions</small><strong>${escapeHtml(remaining)}</strong></span>
-      <span><small>Entry</small><strong>${closure ? "Closed" : "Free Preview"}</strong></span>
     </div>
   `;
 }
@@ -49110,11 +49106,6 @@ function renderV2ActionDestinationLanding(destination, player, remaining) {
         <button class="cta buy-button v2-action-location-button" type="button" ${available ? `data-action-preview="${escapeHtml(destination.id)}"` : "disabled"}>${escapeHtml(ctaLabel)}</button>
         <span class="preview" role="status">${escapeHtml(closure || (destination.bonus ? "Temporary Action · Preview only" : "Free preview · No Action spent"))}</span>
       </div>
-    </div>
-    <div class="v2-action-location-hud" aria-label="${escapeHtml(destination.label)} status">
-      <span><small>Trainer</small><strong>${escapeHtml(player.name)}</strong></span>
-      <span><small>Actions</small><strong>${escapeHtml(remaining)}</strong></span>
-      <span><small>Status</small><strong>${closure ? "Closed" : destination.bonus ? "Temporary" : "Free Preview"}</strong></span>
     </div>
   `;
 }
@@ -49166,7 +49157,7 @@ function renderV2ActionDestinationNavigator(selectedDestinationId, activeDestina
       row.sourceType==="mystic-shrine" && row.playerId===trainer.id && row.seriesId===state.series && row.startsAtGym===Number(state.gym));
   const playerCount = Number(actionStatus.playerCount || 0);
   return `
-    <div class="v2-action-destination-shell action-nav" data-v2-action-destination-shell data-v2-action-destination-navigator data-v2-action-destination-selected="${escapeHtml(selectedDestinationId)}" data-v2-action-destination-preview="${escapeHtml(activeDestinationId)}" data-v2-action-destination-bonus-granted="${bonusGranted ? "true" : "false"}" role="navigation" aria-label="V2 Action destinations">
+    <div class="v2-action-destination-shell action-nav" data-v2-action-destination-shell data-v2-action-destination-navigator data-v2-action-destination-selected="${escapeHtml(selectedDestinationId)}" data-v2-action-destination-preview="${escapeHtml(activeDestinationId)}" data-v2-action-destination-bonus-granted="${bonusGranted ? "true" : "false"}" role="navigation" aria-label="Action destinations">
       <div class="topline">
         <span class="title">Action Destinations</span>
         <span class="hud"><strong>${escapeHtml(playerName)}</strong> · ${escapeHtml(remaining)}/${escapeHtml(available)} Actions${actionStatus.turnCue ? ` · <strong data-action-turn-cue>${escapeHtml(actionStatus.turnCue)}</strong>` : playerCount ? ` · ${escapeHtml(playerCount)} Players` : ""}</span>
@@ -49295,7 +49286,7 @@ function toggleActionReference(button) {
 
 // Keep the preview interactive. A fieldset preserves the turn gate even when
 // a local selection handler enables its own confirmation button.
-function gateActionCommit(markup, reason) {
+function gateActionCommit(markup, reason, showInlineReason = true) {
   if (!reason) return markup;
   const template = document.createElement('template');
   template.innerHTML = markup;
@@ -49308,7 +49299,8 @@ function gateActionCommit(markup, reason) {
     const note = document.createElement('small');
     note.textContent = reason;
     button.replaceWith(gate);
-    gate.append(button,note);
+    gate.append(button);
+    if (showInlineReason) gate.append(note);
   }
   return template.innerHTML;
 }
@@ -49480,7 +49472,7 @@ function renderCurrentRuleLocation(destinationId, player) {
   return `<div class="stage-edge"></div>
     ${graveyardLayout ? `<div class="graveyard-layout"><aside class="graveyard-progress" aria-label="Graveyard visit progress">${renderGraveyardProgress(player, session)}</aside>` : ""}
     <div class="action-visit-workspace ${graveyardLayout ? "graveyard-workspace" : ""}">
-    ${!session ? `<button class="ghost-button" type="button" data-action-preview-back="${escapeHtml(destinationId)}">Back to ${escapeHtml(location.name)} preview</button>` : ""}
+    ${!session ? `<button class="ghost-button" type="button" data-action-preview-back="${escapeHtml(destinationId)}" aria-label="Back to ${escapeHtml(location.name)} landing">← Back</button>` : ""}
     <header class="action-visit-heading">${ownsOperation && destinationId === "department-store" ? actionVisitFinishButton(operation,step,true) : ""}
       <p class="eyebrow">${escapeHtml(player.name)} · ${ownsOperation ? actionVisitPayment(operation) : session?.confirmed ? "Quests confirmed" : session ? "Current visit" : "Free preview · No Action spent"}</p>
       <h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${escapeHtml(location.name)}</h1>
@@ -49490,7 +49482,7 @@ function renderCurrentRuleLocation(destinationId, player) {
     ${session && (check.reason || !access.allowed) ? `<p class="gc-rule-note" role="status">${escapeHtml(check.reason || access.reason)}</p>` : ""}
     ${!session ? `<p data-preview-block class="gc-rule-note" role="status" ${check.reason?"":"hidden"}>${escapeHtml(check.reason || '')}</p>` : ""}
     ${["graveyard","battle-tent"].includes(destinationId) ? `<button class="ghost-button action-guide-toggle" type="button" data-action-guide="${destinationId}">View ${destinationId === "graveyard" ? "Graveyard Rites" : "Frontier Rewards"} Guide</button>` : ""}
-    <fieldset class="action-visit-controls" data-visit-location="${escapeHtml(destinationId)}" ${(access.allowed || hostConfirmationView) && (!session || check.ok) ? "" : "disabled"}>${hostConfirmationView && !access.allowed ? hostResultConfirmationOnlyMarkup(config.render(location, player)) : gateActionCommit(config.render(location, player),!session && !check.ok && check.reason)}</fieldset>
+    <fieldset class="action-visit-controls" data-visit-location="${escapeHtml(destinationId)}" ${(access.allowed || hostConfirmationView) && (!session || check.ok) ? "" : "disabled"}>${hostConfirmationView && !access.allowed ? hostResultConfirmationOnlyMarkup(config.render(location, player)) : gateActionCommit(config.render(location, player), !session && !check.ok && check.reason, false)}</fieldset>
     ${ownsOperation ? renderVisitProgress(operation,session,step) : ""}
   </div>${graveyardLayout ? "</div>" : ""}`;
 }
@@ -50145,7 +50137,7 @@ function refreshActionPayment(select) {
   // A VIP Card only upgrades paid visits. Refresh the affected quote while
   // retaining the picker, focus and exact roster selection.
   const next = document.createElement('template');
-  next.innerHTML = gateActionCommit(config.render(location, player, select.value), !check.ok && check.reason);
+  next.innerHTML = gateActionCommit(config.render(location, player, select.value), !check.ok && check.reason, false);
   const picker = select.closest('.action-pass-picker');
   const replacement = next.content.querySelector('.action-pass-picker');
   if (!replacement) return;
@@ -50379,10 +50371,14 @@ function selectV2ActionDestination(destinationId) {
   return selected;
 }
 
+function focusActionPreviewControl(selector) {
+  els.actionLocationBoard?.querySelector(selector)?.focus({ preventScroll: true });
+}
+
 function bindV2ActionDestinationPreviewHandlers() {
   const board = els.actionLocationBoard;
   if (!board) return;
-  board.querySelectorAll("[data-v2-action-destination-preview]").forEach((button) => {
+  board.querySelectorAll("button[data-v2-action-destination-preview]").forEach((button) => {
     if (button.dataset.v2DestinationPreviewBound === "true") return;
     button.dataset.v2DestinationPreviewBound = "true";
     const preview = () => {
@@ -50395,7 +50391,8 @@ function bindV2ActionDestinationPreviewHandlers() {
       state.routeUiState.hoveredActionDestination = destinationId;
       setV2ActionDestinationPreview(destinationId);
     };
-    const restore = () => {
+    const restore = (event) => {
+      if (button.contains(event.relatedTarget)) return;
       const shell = button.closest("[data-v2-action-destination-shell]");
       const destinationId = normalizeV2ActionDestinationId(button.dataset.v2ActionDestinationPreview);
       const selectedId = normalizeV2ActionDestinationId(shell?.dataset.v2ActionDestinationSelected, "routes");
@@ -70266,6 +70263,8 @@ function bindEvents() {
   arrangeGameHeader();
   desktop.addEventListener('change',arrangeGameHeader);
   const fitRibbon=()=>{
+    // A wrapped ribbon adds a second row. Keep sticky visit controls inside the viewport.
+    if (header.offsetHeight) els.actionLocationBoard?.style.setProperty("--action-header-height", header.offsetHeight + "px");
     const needed=els.gameplayRibbon.offsetWidth+2*Math.max(left.offsetWidth,right.offsetWidth)+64;
     header.classList.toggle('stack-ribbon',desktop.matches && needed>header.clientWidth);
   };
@@ -71834,7 +71833,7 @@ function bindEvents() {
   });
   els.cancelActionVisit.addEventListener("click", clearSelectedActionLocation);
   els.actionLocationBoard.addEventListener("mouseover", (event) => {
-    const destinationButton = event.target.closest("[data-v2-action-destination-preview]");
+    const destinationButton = event.target.closest("button[data-v2-action-destination-preview]");
     if (destinationButton && els.actionLocationBoard.contains(destinationButton)) {
       if (destinationButton.contains(event.relatedTarget)) return;
       const shell = destinationButton.closest("[data-v2-action-destination-shell]");
@@ -71852,7 +71851,7 @@ function bindEvents() {
     setV2RouteBrowserPreview(routeButton.dataset.v2RoutePreviewTarget);
   });
   els.actionLocationBoard.addEventListener("mousemove", (event) => {
-    const destinationButton = event.target.closest("[data-v2-action-destination-preview]");
+    const destinationButton = event.target.closest("button[data-v2-action-destination-preview]");
     if (destinationButton && els.actionLocationBoard.contains(destinationButton)) {
       const shell = destinationButton.closest("[data-v2-action-destination-shell]");
       const destinationId = normalizeV2ActionDestinationId(destinationButton.dataset.v2ActionDestinationPreview);
@@ -71874,7 +71873,7 @@ function bindEvents() {
   document.addEventListener("mousemove", (event) => {
     const hoverTarget = document.elementFromPoint(event.clientX, event.clientY);
     if (!hoverTarget || !els.actionLocationBoard?.contains(hoverTarget)) return;
-    const destinationButton = hoverTarget.closest("[data-v2-action-destination-preview]");
+    const destinationButton = hoverTarget.closest("button[data-v2-action-destination-preview]");
     if (destinationButton && els.actionLocationBoard.contains(destinationButton)) {
       const shell = destinationButton.closest("[data-v2-action-destination-shell]");
       const destinationId = normalizeV2ActionDestinationId(destinationButton.dataset.v2ActionDestinationPreview);
@@ -71894,7 +71893,7 @@ function bindEvents() {
     setV2RouteBrowserPreview(routeButton.dataset.v2RoutePreviewTarget);
   });
   els.actionLocationBoard.addEventListener("mouseout", (event) => {
-    const destinationButton = event.target.closest("[data-v2-action-destination-preview]");
+    const destinationButton = event.target.closest("button[data-v2-action-destination-preview]");
     if (destinationButton && els.actionLocationBoard.contains(destinationButton)) {
       if (destinationButton.contains(event.relatedTarget)) return;
       const shell = destinationButton.closest("[data-v2-action-destination-shell]");
@@ -71920,7 +71919,7 @@ function bindEvents() {
     }
   });
   els.actionLocationBoard.addEventListener("focusin", (event) => {
-    const destinationButton = event.target.closest("[data-v2-action-destination-preview]");
+    const destinationButton = event.target.closest("button[data-v2-action-destination-preview]");
     if (destinationButton && els.actionLocationBoard.contains(destinationButton)) {
       const shell = destinationButton.closest("[data-v2-action-destination-shell]");
       const destinationId = normalizeV2ActionDestinationId(destinationButton.dataset.v2ActionDestinationPreview);
@@ -71940,6 +71939,20 @@ function bindEvents() {
   });
   els.actionLocationBoard.addEventListener("keydown", (event) => {
     if (activeActionPhaseVersion() !== ACTION_PHASE_VERSION_V2) return;
+    const destination = event.target.closest("button[data-v2-action-destination-select]");
+    if (destination && !event.altKey && !event.ctrlKey && !event.metaKey &&
+        ["ArrowLeft", "ArrowRight", "Home", "End", "Escape"].includes(event.key)) {
+      const shell = destination.closest("[data-v2-action-destination-shell]");
+      const slots = [...shell.querySelectorAll("button[data-v2-action-destination-select]:enabled")];
+      const index = slots.indexOf(destination);
+      const next = event.key === "Home" ? slots[0] : event.key === "End" ? slots.at(-1)
+        : event.key === "Escape" ? shell.querySelector('[aria-current="page"]')
+        : slots[(index + (event.key === "ArrowRight" ? 1 : -1) + slots.length) % slots.length];
+      event.preventDefault();
+      event.stopPropagation();
+      next?.focus({ preventScroll: true });
+      return;
+    }
     const browser = event.target.closest("[data-v2-route-browser]");
     if (!browser || !els.actionLocationBoard.contains(browser)) return;
     const routeButton = event.target.closest("[data-v2-route-select]");
@@ -72045,6 +72058,7 @@ function bindEvents() {
       if (preparation.dataset.actionPreview) actionPreparationViews.add(key);
       else { actionPreparationViews.delete(key); if (destinationId === "battle-tent") frontierPreviewPlayerKey = ""; }
       render();
+      focusActionPreviewControl(preparation.dataset.actionPreview ? "[data-action-preview-back]" : "[data-action-preview], [data-frontier-preview]");
       return;
     }
     const frontierPreview = event.target.closest("[data-frontier-preview]");
@@ -72052,6 +72066,7 @@ function bindEvents() {
       event.preventDefault();
       frontierPreviewPlayerKey = frontierPreview.dataset.frontierPreview === "enter" ? frontierPreviewKey(activePlayer()) : "";
       render();
+      focusActionPreviewControl("[data-action-preview-back], [data-frontier-preview]");
       return;
     }
     if (handleVendingClick(event)) return;
@@ -72098,7 +72113,7 @@ function bindEvents() {
     const routesLandingButton = event.target.closest("[data-v2-routes-landing], [data-v2-route-continue]");
     if (routesLandingButton && els.actionLocationBoard.contains(routesLandingButton) && activeActionPhaseVersion() === ACTION_PHASE_VERSION_V2) {
       event.preventDefault();
-      returnV2RoutesLanding();
+      if (returnV2RoutesLanding()) focusActionPreviewControl("[data-v2-route-enter]");
       return;
     }
     const routeConfirmButton = event.target.closest("[data-v2-route-confirm]");
