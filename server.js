@@ -1232,7 +1232,7 @@ function readBody(req) {
   });
 }
 
-const omittedDeliveryKeys = new Set(["presenceChoiceReceipts", "oldFriendsReceipts", "warStoriesReceipts", "classLoanReceipts", "premiumSelectionReplay", "premiumRouteReceipts", "metamorphosisReceipts", "bugNetReplay", "bugRouteReceipts", "pandaemoniumBallots", "blackMarketExchanges","victoryRoadLoadoutResults","victoryRoadDowngradeRolls","guardianChoiceReceipts", "insuranceChoiceReceipts", "postRollWindows", "postRollReplay", "revengeSources", "declarationRollbackArchives", "surgingStrikesSources", "surgingStrikesRolls", "wickedBlowSources", "wickedBlowRolls", "wickedBlowOwnerChoices", "wickedBlowChoiceReceipts", "rebrandOrigins", "rebrandReceipts", "rebrandUndo", "temporaryOfferReplays", "temporaryOfferReceipts", "temporaryActionReceipts", "temporaryActionClosureOutcomes", "roomAccessSecret", "roomCommandReceipts", "playerDraftReceipts", "battlePreparationReceipts", "playerTeamReceipts", "arenaTrapChoiceReceipts", "silencingRepairReceipts", "graveyardRitualReceipts", "graveyardRitualUndo", "serverLockedTeams", "privateGameplayRecords", "privateGameplayReceipts", "undoFoundation", "routeActionReceipts", "routeRollReceipts", "encounterTokenReceipts", "departmentStoreReceipts", "departmentStoreReplay", "frontierReceipts", "frontierReplay", "frontierVisitReplayKeys", "frontierResearchReplay", "centerReceipts", "graveyardVisitReceipts", "graveyardSacrificeReplay", "graveyardCurseReplay", "gameCornerReceipts", "rouletteReplay", "huntReplay", "rangerVisitReceipts", "shopReceipts", "inventoryReceipts", "transactionReceipts", "paydayPaymentReceipts", "bulletinReceipts", "bulletinReplay", "bulletinRerollReplay", "rosterReceipts", "legacyReceipts", "seriesTransitionReceipts", "seriesDraftArchives", "legacyReplay", "routeDrawReplay"]);
+const omittedDeliveryKeys = new Set(["presenceChoiceReceipts", "oldFriendsReceipts", "warStoriesReceipts", "classLoanReceipts", "premiumSelectionReplay", "premiumRouteReceipts", "metamorphosisReceipts", "bugNetReplay", "bugRouteReceipts", "pandaemoniumBallots", "blackMarketExchanges","victoryRoadLoadoutResults","victoryRoadDowngradeRolls","guardianChoiceReceipts", "insuranceChoiceReceipts", "postRollWindows", "postRollReplay", "revengeSources", "declarationRollbackArchives", "surgingStrikesSources", "surgingStrikesRolls", "wickedBlowSources", "wickedBlowRolls", "wickedBlowOwnerChoices", "wickedBlowChoiceReceipts", "rebrandOrigins", "rebrandReceipts", "rebrandUndo", "temporaryOfferReplays", "temporaryOfferReceipts", "temporaryActionReceipts", "temporaryActionClosureOutcomes", "roomAccessSecret", "roomCommandReceipts", "playerDraftReceipts", "battlePreparationReceipts", "playerTeamReceipts", "arenaTrapChoiceReceipts", "silencingRepairReceipts", "graveyardRitualReceipts", "graveyardRitualUndo", "serverLockedTeams", "privateGameplayRecords", "privateGameplayReceipts", "undoFoundation", "routeActionReceipts", "routeRollReceipts", "encounterTokenReceipts", "departmentStoreReceipts", "departmentStoreReplay", "trainerChoiceReceipts", "frontierReceipts", "frontierReplay", "frontierVisitReplayKeys", "frontierResearchReplay", "centerReceipts", "graveyardVisitReceipts", "graveyardSacrificeReplay", "graveyardCurseReplay", "gameCornerReceipts", "rouletteReplay", "huntReplay", "rangerVisitReceipts", "shopReceipts", "inventoryReceipts", "transactionReceipts", "paydayPaymentReceipts", "bulletinReceipts", "bulletinReplay", "bulletinRerollReplay", "rosterReceipts", "legacyReceipts", "seriesTransitionReceipts", "seriesDraftArchives", "legacyReplay", "routeDrawReplay"]);
 
 omittedDeliveryKeys.add('teamConfirmations');
 omittedDeliveryKeys.add('coinBattleEvidence');
@@ -2476,7 +2476,7 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res,200,{ok:true,duplicate:Boolean(result.duplicate),version:result.game.version});
   }
-const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-master|presence-choice|guardian-choice|insurance-choice|backup-save-choice|vulture-choice|legacy-wheel-cleanup|infestation-choice|encounter-token|route-roll|route-action|department-store|frontier|pokemon-center|graveyard|game-corner|ranger|shop|inventory|transaction|bulletin|roster|legacy|series-transition|temporary-action|perk|rebrand|wicked-blow-choice|mystic-foresight-choice)$/);
+const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-master|presence-choice|guardian-choice|insurance-choice|backup-save-choice|vulture-choice|legacy-wheel-cleanup|infestation-choice|encounter-token|route-roll|route-action|department-store|trainer-choice|frontier|pokemon-center|graveyard|game-corner|ranger|shop|inventory|transaction|bulletin|roster|legacy|series-transition|temporary-action|perk|rebrand|wicked-blow-choice|mystic-foresight-choice)$/);
   if (encounterTokenMatch?.[2] === 'rebrand' && req.method === 'GET') {
     const gameId=safeGameId(encounterTokenMatch[1]);
     if(!fs.existsSync(gamePath(gameId)))return sendError(res,404,'Game not found.');
@@ -2521,6 +2521,7 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
       : encounterTokenMatch[2] === "game-corner" ? require("./game-corner-commands.js")
       : encounterTokenMatch[2] === "graveyard" ? require("./graveyard-commands.js")
       : encounterTokenMatch[2] === "pokemon-center" ? require("./pokemon-center-commands.js")
+      : encounterTokenMatch[2] === "trainer-choice" ? require("./trainer-choice-commands.js")
       : encounterTokenMatch[2] === "frontier" ? require("./frontier-commands.js")
       : encounterTokenMatch[2] === "department-store" ? require("./department-store-commands.js")
       : encounterTokenMatch[2] === "route-action" ? require("./route-action-commands.js")
@@ -3989,6 +3990,9 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     if (graveyardConflict) return sendError(res, 409, graveyardConflict);
     const centerConflict = require("./pokemon-center-commands.js").snapshotConflict(game, body.state);
     if (centerConflict) return sendError(res, 409, centerConflict);
+    if (require("./trainer-choice-commands.js").snapshotConflict(game, body.state)) {
+      return sendError(res, 409, "Confirm saved Trainer choices on the Player or Actions screen.");
+    }
     const frontierConflict = require("./frontier-commands.js").snapshotConflict(game, body.state);
     if (frontierConflict) return sendError(res, 409, frontierConflict);
     const undoConflict = require("./undo-authority.js").snapshotConflict(game, body.state, requestAuthenticatedUser(req)?.id || "");

@@ -338,6 +338,7 @@ function reason(game, decision) {
   if (["undoFrontierCompletion", "undoActionCompletion"].includes(decision.type)) return require("./action-completion-undo.js").reason(game, decision);
   if (["undoFrontierStart", "undoFrontierReady"].includes(decision.type)) return require("./frontier-commands.js").reason(game, decision);
   if (decision.type === "undoCenterService") return require("./pokemon-center-commands.js").reason(game, decision);
+  if (decision.type === "undoTrainerChoice") return require("./trainer-choice-commands.js").reason(game, decision);
   if (decision.type === "undoFrontierTraining") return require("./frontier-training-commands.js").reason(game, decision);
   const player = game.state.players?.find(entry => entry.id === decision.playerId);
   if (!player || decision.changes.some(change => Object.hasOwn(player, change.key) !== change.afterExists || !equal(player[change.key], change.after))) return "Later changes depend on this Trainer's decision. Undo those changes first.";
@@ -570,6 +571,8 @@ function execute(game, userId, command, now) {
       require("./pokemon-center-commands.js").reverse(next, decision);
     } else if (["undoFrontierCompletion", "undoActionCompletion"].includes(decision.type)) {
       require("./action-completion-undo.js").reverse(next, decision);
+    } else if (decision.type === "undoTrainerChoice") {
+      require("./trainer-choice-commands.js").reverse(next, decision);
     } else if (decision.type === "undoFrontierTraining") {
       require("./frontier-training-commands.js").reverse(next, decision);
     } else if (["undoFrontierStart", "undoFrontierReady"].includes(decision.type)) {

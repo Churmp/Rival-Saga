@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Saved Trainer choices, December 29
+
+The menu inbox is retired. Existing Day Care, Breeder and Dragon's Den rewards appear in Actions. The affected Trainer chooses an eligible instance for a PC Legacy transfer on Player. Battle revisions stay in Battle. Ranger unlocks and interaction or evolution notices are informational. The saved Trainer decisions browser case covers four confirmations, reload, retry, authority, protected history and host undo. UX33 covers blocked phase navigation.
+
 ### Ordered pre-Gym Control, December 28
 
 Only the current Trainer can declare ordinary Control effects in Gym Start Preparation. Confirming a declaration resets consecutive passes. Pending response chains block further declarations and passes. HTTP tests cover Payday and Safeguard, out-of-turn rejection, response resolution, wrapping and entry into Action. Separate cases cover Roster Juggle and Substitute Doll. Chrome checks on copies of Frick covered host-controlled Payday and Safeguard confirmation with test inventory and the actual Roster Juggle picker.

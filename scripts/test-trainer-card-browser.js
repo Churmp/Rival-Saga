@@ -485,15 +485,9 @@ test("Trainer card uses real controls, fixed rarity slots, safe text, responsive
   await evaluate(`state.lingeringStatuses=[];render()`);
   assert.equal(await evaluate(`document.querySelector('#activeTrainerAvatar').getAttribute('src')`), 'assets/trainer-card/avatar-traveler.svg');
   assert.equal(await evaluate(`document.querySelectorAll('#activePlayerName').length`), 1);
-  await evaluate(`state.playerNotifications=[];renderPlayerNotifications()`);
-  assert.equal(await evaluate(`document.querySelector('#playerNotificationsToggle').hidden`),true);
-  await evaluate(`state.playerNotifications=[{id:'qa-pending',playerId:activePlayer().id,status:'pending',title:'Pending reward',message:'Choose your reward',requiresAction:true}];renderPlayerNotifications();document.querySelector('#gameMenuToggle').click()`);
+  assert.equal(await evaluate("document.querySelector('#playerNotificationsToggle, #playerNotificationsPanel') === null"), true);
   await captureViewportSlice('card-preferences-mobile.png',390,850);
-  assert.equal(await evaluate(`document.querySelector('#playerNotificationsToggle').hidden`),false);
-  await evaluate(`document.querySelector('#playerNotificationsToggle').click()`);
-  assert.equal(await evaluate(`document.querySelector('#playerNotificationsPanel').classList.contains('hidden')`),false);
-  assert.equal(await evaluate(`document.querySelector('#gameMenuOverlay').classList.contains('hidden')`),true);
-  await evaluate(`state.playerNotifications=[];document.querySelector('#playerNotificationsPanel').classList.add('hidden');render()`);
+  await evaluate("closeGameMenu()");
 
   for (const width of [1440, 700, 390, 320]) {
     await captureViewportSlice(`card-${width}.png`, width, 850);

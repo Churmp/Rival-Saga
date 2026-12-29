@@ -17135,9 +17135,6 @@ const els = {
   activeSecondaryTrainerClass: document.querySelector("#activeSecondaryTrainerClass"),
   activeBulletinQuestSection: document.querySelector("#activeBulletinQuestSection"),
   activeBulletinQuests: document.querySelector("#activeBulletinQuests"),
-  playerNotificationsToggle: document.querySelector("#playerNotificationsToggle"),
-  playerNotificationsBadge: document.querySelector("#playerNotificationsBadge"),
-  playerNotificationsPanel: document.querySelector("#playerNotificationsPanel"),
   activityToastStack: document.querySelector("#activityToastStack"),
   activityResponseColumn: document.querySelector("#activityResponseColumn"),
   activityResponseTab: document.querySelector("#activityResponseTab"),
@@ -21237,7 +21234,9 @@ function normalizeState(nextState) {
   ).filter(Boolean);
   nextState.playerNotifications ||= [];
   nextState.playerNotifications.forEach((notification) => {
-    notification.status = ["pending", "completed", "dismissed", "expired"].includes(notification.status) ? notification.status : "pending";
+    // Battle revisions have their own windows. Ranger unlocks are informational.
+    if (notification.type === 'battle-revision-window' || notification.sourceType === 'ranger-base') notification.requiresAction = false;
+    notification.status = ["pending", "completed", "dismissed", "expired", "resolved", "cancelled", "canceled"].includes(notification.status) ? notification.status : "pending";
     notification.payload ||= {};
   });
   nextState.interactionEvents ||= [];
@@ -35938,14 +35937,6 @@ function completePlayerNotification(notificationId, resultData = {}) {
   return notification;
 }
 
-function dismissPlayerNotification(notificationId) {
-  const notification = (state.playerNotifications || []).find((entry) => entry.id === notificationId);
-  if (!notification || notification.status !== "pending") return null;
-  notification.status = "dismissed";
-  notification.completedAt = new Date().toISOString();
-  return notification;
-}
-
 function createPokemonRecord(player, name, source = "Caught / Obtained", options = {}) {
   const acquisition = resolvePokemonAcquisitionSpecies(name, options);
   const obtainedSpecies = acquisition.obtainedSpecies || pokemonDisplayName(name);
@@ -43540,8 +43531,7 @@ function updateRangerBaseLog(session) {
     `Series visit count: ${session.rangerVisitsBefore} -> ${session.rangerVisitsAfter}`,
     `Ranger Credits: ${session.rangerCreditsBefore} -> ${session.rangerCreditsAfter}`,
     session.effectUnlockedLabel ? `Effect unlocked: ${session.effectUnlockedLabel}` : "No new visit-count effect unlocked.",
-    ...(session.milestonesAwarded || []).map((milestone) => `Milestone reward: ${milestone.rewardName}`),
-    ...(session.notificationIds || []).map((id) => `Notification created: ${id}`)
+    ...(session.milestonesAwarded || []).map((milestone) => `Milestone reward: ${milestone.rewardName}`)
   ];
   entry.tokenNames = (session.milestonesAwarded || []).map((milestone) => milestone.rewardName);
   entry.playerIds = [player.id];
@@ -43579,6 +43569,7 @@ function visitRangerBase() {
       title: effect.title,
       message: effect.message,
       sourceType: "ranger-base",
+      requiresAction: false,
       payload: { series: state.series, gym: Number(state.gym), effectType: effect.type }
     });
   }
@@ -50829,6 +50820,15 @@ function playerAgendaTask(prompt) {
       return status;
     }
   }
+  if (!prompt.pendingEvent && player) {
+    const owed = getPlayerNotifications(player.id).find(trainerDecisionPage);
+    if (owed) {
+      const page = trainerDecisionPage(owed);
+      return {...task('Review', owed.title || 'Choose a reward', page === 'sheet'
+        ? 'Choose a Pokemon to move to Legacy on your Player sheet.'
+        : 'Collect your facility reward in Actions.', page, true), trainerId: player.id};
+    }
+  }
   const wheel=state.classAcquisitions?.find(row=>!['completed','queued'].includes(row.status));
   // The acquisition event can remain open after the roller hands control to the recipient.
   const setup=wheel?.status==='awaiting-on-obtain' && prompt.pendingEvent?.sourceType==='class-acquisition' &&
@@ -51082,6 +51082,7 @@ function renderAgendaRotation(rotation) {
 }
 
 const agendaDestinations = {
+  sheet:['Open Player','data-live-go-sheet'],
   events:['Go to Event','data-go-gym-event'],
   actionPhase:['Open Actions','data-live-go-action'],
   battlePhase:['Open Battle','data-live-go-battle'],
@@ -51099,7 +51100,7 @@ function openAgendaDestination(destination) {
     if (operation?.locationId==='routes' && operation.playerId===activePlayer().id)
       v2SetSelectedActionDestination('routes');
   }
-  if (destination==='teambuilder' || destination==='shop') openGlobalGameDestination('playerHub',destination);
+  if (destination==='sheet' || destination==='teambuilder' || destination==='shop') openGlobalGameDestination('playerHub',destination);
   else openGlobalGameDestination(destination);
   if (personal && task.visitStep) {
     const workspace=els.actionLocationBoard.querySelector('.action-visit-workspace');
@@ -53467,91 +53468,78 @@ function renderActiveBulletinQuests(player) {
   `;
 }
 
-function renderPlayerNotificationDetails(notification) {
-  const payload = notification?.payload || {};
-  if (notification.type === "series-evolution-lock-created") {
-    return `
-      <dl class="player-notification-details">
-        <div><dt>Obtained Pokemon</dt><dd>${escapeHtml(payload.obtainedPokemon || "")}</dd></div>
-        <div><dt>Received Pokemon</dt><dd>${escapeHtml(payload.receivedPokemon || "")}</dd></div>
-        <div><dt>Locked Evolution</dt><dd>${escapeHtml(payload.lockedEvolution || "")}</dd></div>
-        <div><dt>Duration</dt><dd>${escapeHtml(payload.duration || "Current Series")}</dd></div>
-      </dl>
-    `;
-  }
-  if (notification.type === "series-evolution-locks-removed") {
-    const removed = Array.isArray(payload.removedLocks) ? payload.removedLocks : [];
-    return removed.length ? `
-      <ul class="player-notification-list">
-        ${removed.map((entry) => `<li>${escapeHtml(entry.pokemonName || "Pokemon")} - previously locked to ${escapeHtml(entry.lockedEvolution || "Unknown")}</li>`).join("")}
-      </ul>
-    ` : "";
-  }
-  return "";
+// Older rooms may still owe a facility reward or a rival PC decision.
+function trainerDecisionPage(row) {
+  if (row.status !== 'pending' || row.requiresAction === false) return '';
+  if (row.type === 'pc-rival-legacy-choice') return 'sheet';
+  if (['daycare-tm-move', 'breeder-egg-move', 'dragons-den-reward'].includes(row.type)) return 'actionPhase';
+  return '';
 }
 
-function renderPlayerNotifications(player = activePlayer()) {
-  if (!els.playerNotificationsToggle || !els.playerNotificationsPanel) return;
-  const access = privatePrepAccessForPlayer(player, "notifications");
-  if (!access.allowed) {
-    els.playerNotificationsToggle.hidden = true;
-    els.playerNotificationsToggle.classList.remove("has-notifications");
-    els.playerNotificationsToggle.setAttribute("aria-label", "Player notifications locked");
-    els.playerNotificationsToggle.setAttribute("title", access.reason);
-    if (els.playerNotificationsBadge) {
-      els.playerNotificationsBadge.textContent = "0";
-      els.playerNotificationsBadge.classList.add("hidden");
+function legacyCandidates(row) {
+  const ids = new Set(row.payload?.pokemonIds || []);
+  return activeRosterForPlayer(row.playerId).filter(p => ids.has(p.id));
+}
+
+function facilityOptions(row, pokemon, kind) {
+  if (kind === 'ability') {
+    const abilities = teambuilderDataSource().abilities || {};
+    return arenaTrapCustomizationAbilityOptions().filter(name => abilities[teambuilderDataKey(name)]);
+  }
+  const data = teambuilderPokemonData(pokemon) || {};
+  const moves = row.type === 'dragons-den-reward'
+    ? [...(data.levelUpMoves || []), ...(data.tmMoves || [])].filter(name => !rivalSagaMoveIsExcluded(name))
+    : row.payload?.legalTmMoves || daycareTmMoveOptions(pokemon);
+  return [...new Set(moves.map(name => teambuilderCanonicalMoveName(name)).filter(name => teambuilderKnownMoveName(name)))].sort();
+}
+
+function trainerDecisionMarkup(row, player) {
+  const esc = escapeHtml;
+  const pc = row.type === 'pc-rival-legacy-choice';
+  const dragon = row.type === 'dragons-den-reward';
+  const source = pc ? 'PC' : dragon ? "Dragon's Den" : row.type === 'breeder-egg-move' ? 'Breeder' : 'Day Care';
+  const pokemon = findPokemonRecord(row.pokemonId);
+  const kinds = !dragon ? ['move'] : row.payload?.rewardType === 'move-or-ability' ? ['move','ability'] : [row.payload?.rewardType || 'move'];
+  const prompt = pc ? 'Choose one of your Pokemon to move to Legacy.' :
+    !pokemon ? 'This reward needs its original Pokemon. Check the roster with your host.' :
+    !dragon ? 'Choose a compatible TM.' : kinds.length === 2 ? 'Choose one move or one ability.' : 'Choose one ' + kinds[0] + '.';
+  let controls = '';
+  if (pc) {
+    controls = legacyCandidates(row).map(p => `<label><input type="radio" name="target" required value="${esc(p.id)}">${renderPokemonSpriteContent(p)}${esc(p.nickname || p.name)}</label>`).join('');
+  } else if (pokemon && !pokemonBuildDataReady()) {
+    return '<p role="status" data-build-wait>Loading reward choices...</p>';
+  } else if (pokemon) {
+    const groups = kinds.map(kind => {
+      const options = facilityOptions(row, pokemon, kind);
+      const label = kind === 'ability' ? 'Abilities' : dragon ? 'Moves' : 'TMs';
+      return options.length ? `<optgroup label="${label}">${options.map(name => `<option data-kind="${kind}" value="${esc(name)}">${esc(name)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+    if (groups) controls = `<select required aria-label="Reward for ${esc(pokemon.name)}"><option value="">Choose reward</option>${groups}</select>`;
+  }
+  return `<form class="trainer-decision" data-trainer-decision="${esc(row.id)}">
+    ${!pc && pokemon ? renderPokemonSpriteContent(pokemon) : ''}
+    <div><small>${esc(player.name)} &middot; ${source}</small><strong>${esc(pc ? 'Legacy transfer' : pokemon?.name || row.title)}</strong>${prompt}</div>
+    ${controls ? controls + '<button type="submit" class="buy-button">' + (pc ? 'Move to Legacy' : 'Confirm reward') + '</button>' : '<span>No eligible choices available.</span>'}
+  </form>`;
+}
+
+function renderTrainerDecisions(player) {
+  const page = state.activePage === 'playerHub' ? state.activeView : state.activePage;
+  for (const slot of document.querySelectorAll('[data-trainer-decisions]')) {
+    const rows = slot.dataset.trainerDecisions === page && privatePrepAccessForPlayer(player, 'rewards').allowed
+      ? getPlayerNotifications(player.id).filter(row => trainerDecisionPage(row) === page) : [];
+    slot.hidden = !rows.length;
+    const markup = rows.map(row => trainerDecisionMarkup(row, player)).join('');
+    if (slot.lastDecisionMarkup === markup) continue;
+    slot.lastDecisionMarkup = markup;
+    slot.innerHTML = markup;
+    if (slot.querySelector('[data-build-wait]')) {
+      ensurePokemonBuildDataLoaded({renderOnLoad:false}).then(() => {
+        if (pokemonBuildDataReady()) renderTrainerDecisions(activePlayer());
+        else slot.querySelectorAll('[data-build-wait]').forEach(node => { node.textContent = 'Reward data unavailable. Refresh to retry.'; });
+      });
     }
-    els.playerNotificationsPanel.innerHTML = `
-      <div class="player-notification-popover">
-        ${renderPrivatePrepLock(access, { surfaceLabel: "Notifications", compact: true })}
-      </div>
-    `;
-    return;
   }
-  const pending = getPlayerNotifications(player.id);
-  const hasPending = pending.length > 0;
-  els.playerNotificationsToggle.hidden = !hasPending;
-  els.playerNotificationsToggle.classList.toggle("has-notifications", hasPending);
-  els.playerNotificationsToggle.setAttribute(
-    "aria-label",
-    hasPending ? `${pending.length} pending notifications` : "Open player notifications"
-  );
-  els.playerNotificationsToggle.setAttribute(
-    "title",
-    hasPending ? `${pending.length} pending notifications` : "Open player notifications"
-  );
-  if (els.playerNotificationsBadge) {
-    els.playerNotificationsBadge.textContent = pending.length > 99 ? "99+" : String(pending.length);
-    els.playerNotificationsBadge.classList.toggle("hidden", !hasPending);
-  }
-  const cards = pending.length ? pending.map((notification) => `
-    <article class="player-notification-card">
-      <div>
-        <strong>${escapeHtml(notification.title)}</strong>
-        <p>${escapeHtml(notification.message)}</p>
-        ${renderPlayerNotificationDetails(notification)}
-      </div>
-      ${notification.requiresAction ? `<button class="buy-button mini-button" type="button" data-resolve-notification="${escapeHtml(notification.id)}">Resolve</button>` : ""}
-    </article>
-  `).join("") : `<p class="empty-state compact">No pending decisions.</p>`;
-  els.playerNotificationsPanel.innerHTML = `
-    <div class="player-notification-popover">
-      <strong>Notifications - ${escapeHtml(player.name)}</strong>
-      <span>${pending.length} pending</span>
-      ${cards}
-    </div>
-  `;
-}
-
-function positionPlayerNotificationsPanel() {
-  if (!els.playerNotificationsToggle || !els.playerNotificationsPanel) return;
-  const rect = els.gameMenuToggle.getBoundingClientRect();
-  const panelWidth = Math.min(340, window.innerWidth * 0.8);
-  const left = Math.max(12, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 12));
-  const top = Math.min(rect.bottom + 8, window.innerHeight - 80);
-  els.playerNotificationsPanel.style.setProperty("--notification-panel-left", `${left}px`);
-  els.playerNotificationsPanel.style.setProperty("--notification-panel-top", `${top}px`);
 }
 
 function renderTrainerProfilePanel(player = activePlayer()) {
@@ -53706,23 +53694,46 @@ function syncPlayerOptionLabels() {
   });
 }
 
-function resolvePlayerNotification(notificationId) {
+async function submitTrainerDecision(notification, value, kind) {
+  const gameId = currentBackendGameId(), epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && epoch === backendSync.saveIdentityEpoch;
+  const slot = document.querySelector('[data-trainer-decisions]:not([hidden])');
+  if (!slot || slot.hasAttribute('aria-busy')) return;
+  slot.setAttribute('aria-busy', 'true');
+  slot.querySelectorAll('button').forEach(button => { button.disabled = true; });
+  try {
+    await ensureBackendStateSavedBeforeAuthoritativeMutation();
+    if (!current() || notification.playerId !== activePlayer().id) return;
+    const response = await backendFetch('/api/games/' + encodeURIComponent(gameId) + '/trainer-choice', {
+      method:'POST', body:JSON.stringify({
+        requestId:crypto.randomUUID(), expectedVersion:backendSync.version, clientId:backendSync.clientId,
+        playerId:notification.playerId, notificationId:notification.id, value, kind:kind || 'legacy'
+      })
+    });
+    const result = await response.json();
+    if (!current()) return;
+    if (!response.ok) throw Error(result.error || 'Unable to confirm this choice.');
+    await loadBackendState();
+    if (current()) render();
+  } catch (error) {
+    if (current()) alert(error.message);
+  } finally {
+    slot.removeAttribute('aria-busy');
+    slot.querySelectorAll('button').forEach(button => { button.disabled = false; });
+  }
+}
+
+function resolveTrainerDecision(notificationId, value, kind) {
   const notification = (state.playerNotifications || []).find((entry) => entry.id === notificationId);
-  if (!notification || notification.status !== "pending") return;
-  const notificationPlayer = state.players.find((entry) => entry.id === notification.playerId);
-  if (notificationPlayer && !requirePrivatePrepAccess(notificationPlayer, "notifications")) return;
+  if (!notification || !value || !trainerDecisionPage(notification) || notification.playerId !== activePlayer().id) return;
+  if (!requirePrivatePrepAccess(activePlayer(), "rewards")) return;
+  if (connectedUndoRoom()) return submitTrainerDecision(notification, value, kind);
   if (notification.type === "pc-rival-legacy-choice") {
-    const player = state.players.find((entry) => entry.id === notification.playerId);
-    const choices = (notification.payload?.pokemonIds || [])
-      .map((id) => (state.pokemonRecords || []).find((pokemon) => pokemon.id === id))
-      .filter(Boolean);
-    if (!player || !choices.length) return;
-    const chosenName = prompt(`Choose one Pokemon to move to Legacy:\n${choices.map((pokemon) => pokemon.name).join("\n")}`);
-    if (!chosenName?.trim()) return;
-    const pokemon = choices.find((entry) => entry.name.toLowerCase() === chosenName.trim().toLowerCase()) || choices[0];
+    const player = activePlayer();
+    const pokemon = legacyCandidates(notification).find(p => p.id === value);
+    if (!pokemon) return;
     const previousPokemon = structuredClone(pokemon);
     const previousNotifications = structuredClone(state.playerNotifications || []);
-    pokemon.status = "Legacy";
     pokemon.rosterType = "Legacy";
     completePlayerNotification(notification.id, { pokemonId: pokemon.id, pokemonName: pokemon.name });
     addLogEntry({
@@ -53759,57 +53770,19 @@ function resolvePlayerNotification(notificationId) {
   }
   const player = state.players.find((entry) => entry.id === notification.playerId);
   const pokemon = (state.pokemonRecords || []).find((entry) => entry.id === notification.pokemonId);
-  if (!player || !pokemon) return;
-  const isDaycareMoveNotification = ["breeder-egg-move", "daycare-tm-move"].includes(notification.type);
+  if (!player || !pokemon || !pokemonBuildDataReady()) return;
   const isDragonsDenReward = notification.type === "dragons-den-reward";
-  let resolvedDragonRewardType = notification.payload?.rewardType || "move";
-  if (isDragonsDenReward && resolvedDragonRewardType === "move-or-ability") {
-    const kind = prompt("Dragon's Den reward type: enter move or ability", "move")?.trim().toLowerCase();
-    if (!kind) return;
-    if (!['move', 'ability'].includes(kind)) return alert("Choose either move or ability.");
-    resolvedDragonRewardType = kind;
-  }
+  const isDaycareMoveNotification = !isDragonsDenReward;
+  const expected = isDragonsDenReward ? notification.payload?.rewardType || 'move' : 'move';
+  if (!['move','ability'].includes(kind) || (expected !== 'move-or-ability' && expected !== kind)) return;
+  const resolvedDragonRewardType = kind;
   const isAbilityReward = isDragonsDenReward && resolvedDragonRewardType === "ability";
   const isMoveAccessReward = isDaycareMoveNotification || isDragonsDenReward && !isAbilityReward;
   const promptLabel = notification.type === "dragons-den-reward"
     ? isAbilityReward ? "Ability" : "Move"
     : "TM";
-  const value = prompt(`${promptLabel} for ${pokemon.name}`);
-  if (!value?.trim()) return;
-  const chosenInput = value.trim();
-  const chosen = isMoveAccessReward
-    ? teambuilderCanonicalMoveName(chosenInput)
-    : teambuilderDataSource().abilities?.[teambuilderDataKey(chosenInput)]?.name || chosenInput;
-  if (isMoveAccessReward && !teambuilderKnownMoveName(chosen)) {
-    alert(`${chosen} is not in the imported Rival Saga move database.`);
-    return;
-  }
-  if (isDaycareMoveNotification) {
-    const compatibleEggKeys = new Set((notification.payload?.legalTmMoves || daycareTmMoveOptions(pokemon))
-      .map((move) => teambuilderCanonicalMoveKey(move)));
-    if (!compatibleEggKeys.has(teambuilderCanonicalMoveKey(chosen))) {
-      alert(`${pokemon.name} cannot learn ${chosen} as a TM.`);
-      return;
-    }
-  }
-  if (isDragonsDenReward && !isAbilityReward) {
-    const data = teambuilderPokemonData(pokemon) || {};
-    const legalKeys = new Set([...(data.levelUpMoves || []), ...(data.tmMoves || [])]
-      .filter((move) => !rivalSagaMoveIsExcluded(move))
-      .map((move) => teambuilderCanonicalMoveKey(move)));
-    if (!legalKeys.has(teambuilderCanonicalMoveKey(chosen))) {
-      alert(`${pokemon.name} cannot legally learn ${chosen} under the Dragon's Den rule.`);
-      return;
-    }
-  }
-  if (isAbilityReward && !teambuilderDataSource().abilities?.[teambuilderDataKey(chosen)]) {
-    alert(`${chosen} is not in the imported Rival Saga ability database.`);
-    return;
-  }
-  if (isAbilityReward && !arenaTrapCustomizationAbilityOptions().some((ability) => teambuilderDataKey(ability) === teambuilderDataKey(chosen))) {
-    alert(`${chosen} is not on the AAA-approved Ability list.`);
-    return;
-  }
+  if (!facilityOptions(notification, pokemon, kind).includes(value)) return;
+  const chosen = value;
   const previousPokemon = structuredClone(pokemon);
   const previousNotifications = structuredClone(state.playerNotifications || []);
   const previousMoveAccessGrants = structuredClone(player.moveAccessGrants || []);
@@ -53839,7 +53812,7 @@ function resolvePlayerNotification(notificationId) {
     note: `${pokemon.name} gained permanent access to ${chosen}.`
   }) : null;
   completePlayerNotification(notification.id, { value: chosen, moveAccessGrantId: moveAccessGrant?.id || "" });
-  addPokemonLog(pokemon, "Notification Resolved", `${promptLabel}: ${chosen}`);
+  addPokemonLog(pokemon, "Facility reward collected", `${promptLabel}: ${chosen}`);
   addLogEntry({
     action: "pokemon",
     category: "pokemon",
@@ -53918,7 +53891,7 @@ function render() {
   els.activeBalance.title = "Open money ledger";
   els.activeBalance.tabIndex = 0;
   els.activeBalance.classList.add("clickable-balance");
-  renderPlayerNotifications(player);
+  renderTrainerDecisions(player);
   renderTrainerProfilePanel(player);
   TrainerCoinUI.configurePortraitButton(player);
   els.playerHubView.classList.toggle("hidden", activePage !== "playerHub");
@@ -54428,10 +54401,10 @@ function renderPhaseRecovery(task) {
       const mine=currentProfileCanControlPlayer(owner);
       reason='A facility reward needs a decision before Team Lock.';
       title=mine ? reward.title || 'Your facility reward' : 'Waiting for '+(owner?.name || 'the affected Trainer');
-      detail=mine ? 'Choose your reward in Player notifications.' : 'The reward owner must confirm their choice.';
-      destination=mine?'notifications':'live';
+      detail=mine ? 'Choose your facility reward in Actions.' : 'The reward owner must confirm their choice.';
+      destination=mine?'actionPhase':'live';
       if (mine) trainerId=owner.id;
-      label=mine?'Open notifications':'Open Live Referee';
+      label=mine?'Open Actions':'Open Live Referee';
     } else if (currentPhase()==='battle' && currentBlockingBattleRevisionOperation()) {
       reason='Team revisions must be confirmed before Sabotage can continue.';
       destination='live';
@@ -54466,11 +54439,10 @@ function followPhaseRecovery(event) {
   const next=renderPhaseRecovery(playerAgendaTask(getCurrentLivePrompt()));
   if (!next) return;
   closePhaseAdvanceConfirm();
-  if (next.destination==='notifications') {
+  if (next.destination==='actionPhase' && next.trainerId) {
     if (state.activePlayerId!==next.trainerId && !switchActivePlayer(next.trainerId)) return;
-    openGlobalGameDestination('playerHub','sheet');
-    if (els.playerNotificationsPanel.classList.contains('hidden')) els.playerNotificationsToggle.click();
-    els.playerNotificationsPanel.querySelector('button')?.focus({preventScroll:true});
+    openGlobalGameDestination('actionPhase');
+    document.querySelector('[data-trainer-decision] select')?.focus();
   } else if (next.destination==='live') openCurrentRefereeDecision();
   else openAgendaDestination(next.destination);
 }
@@ -57918,20 +57890,6 @@ function openBattleRevisionWindow(draft = {}, options = {}) {
   meta.revisionWindows.push(nextWindow);
   const player = state.players.find((entry) => entry.id === nextWindow.affectedPlayerId);
   const pokemon = findPokemonRecord(nextWindow.affectedPokemonRecordId);
-  if (player && !options.skipNotification) {
-    createPlayerNotification(player.id, {
-      type: "battle-revision-window",
-      title: battleRevisionTypeLabel(nextWindow.revisionType),
-      message: nextWindow.revisionType === BATTLE_REVISION_TYPES.TEAM_PREVIEW_MEMBERSHIP
-        ? "A Team Preview effect changed team membership. Reconfirm the revised team before battles continue."
-        : `${pokemon?.name || "A locked Pokemon"} needs a set revision before Battle Phase continues.`,
-      sourceType: "battle-revision-window",
-      sourceId: nextWindow.id,
-      priority: 1,
-      requiresAction: true,
-      payload: { revisionWindowId: nextWindow.id, revisionType: nextWindow.revisionType }
-    });
-  }
   if (!options.silent) {
     addLogEntry({
       action: "battle",
@@ -71548,30 +71506,22 @@ function bindEvents() {
     els.trainerMenu.classList.add("hidden");
     els.themeMenu.classList.add("hidden");
     els.globalThemeMenu.classList.add("hidden");
-    els.playerNotificationsPanel?.classList.add("hidden");
   });
   els.trainerPickerToggle?.addEventListener("click", (event) => {
     event.stopPropagation();
     els.trainerMenu.classList.toggle("hidden");
     els.themeMenu.classList.add("hidden");
     els.globalThemeMenu.classList.add("hidden");
-    els.playerNotificationsPanel?.classList.add("hidden");
     els.trainerProfilePanel?.classList.add("hidden");
   });
-  els.playerNotificationsToggle?.addEventListener("click", (event) => {
-    event.stopPropagation();
-    closeGameMenu();
-    renderPlayerNotifications(activePlayer());
-    positionPlayerNotificationsPanel();
-    els.playerNotificationsPanel.classList.toggle("hidden");
-    els.trainerMenu.classList.add("hidden");
-    els.themeMenu.classList.add("hidden");
-    els.trainerProfilePanel?.classList.add("hidden");
-  });
-  els.playerNotificationsPanel?.addEventListener("click", (event) => {
-    event.stopPropagation();
-    const button = event.target.closest("[data-resolve-notification]");
-    if (button) resolvePlayerNotification(button.dataset.resolveNotification);
+  document.querySelectorAll('[data-trainer-decisions]').forEach(slot => {
+    slot.addEventListener('submit', event => {
+      const form = event.target.closest('[data-trainer-decision]');
+      if (!form) return;
+      event.preventDefault();
+      const option = form.querySelector('select')?.selectedOptions[0];
+      resolveTrainerDecision(form.dataset.trainerDecision, form.querySelector('input:checked')?.value || option?.value, option?.dataset.kind);
+    });
   });
   els.trainerProfileToggle?.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -71582,7 +71532,6 @@ function bindEvents() {
     els.trainerMenu.classList.add("hidden");
     els.themeMenu.classList.add("hidden");
     els.globalThemeMenu.classList.add("hidden");
-    els.playerNotificationsPanel?.classList.add("hidden");
   });
   els.trainerProfilePanel?.addEventListener("input", previewTrainerProfileFromPanel);
   els.trainerProfilePanel?.addEventListener("change", previewTrainerProfileFromPanel);
@@ -71602,7 +71551,6 @@ function bindEvents() {
     if (event.target.closest("#saveTrainerProfile")) saveTrainerProfileFromPanel();
   });
   window.addEventListener("resize", () => {
-    if (!els.playerNotificationsPanel?.classList.contains("hidden")) positionPlayerNotificationsPanel();
     if (!els.trainerProfilePanel?.classList.contains("hidden")) {
       const isClassPanel = els.trainerProfilePanel.dataset.panelMode === "class";
       positionTrainerProfilePanel(isClassPanel ? els.activeTrainerClassDetail : els.gameMenuToggle, isClassPanel ? 380 : 300);
@@ -71612,7 +71560,6 @@ function bindEvents() {
     if (event.target.closest("button")
       || event.target.closest(".theme-menu")
       || event.target.closest("#trainerProfilePanel")
-      || event.target.closest("#playerNotificationsPanel")
       || event.target.closest(".trainer-menu")
       || event.target.closest(".editable-text")) return;
     els.trainerMenu.classList.toggle("hidden");
@@ -71645,9 +71592,6 @@ function bindEvents() {
     if (!event.target.closest(".action-players-control")) closeActionPlayersPopover();
     if (!event.target.closest("#activeBulletinQuests")) {
       els.activeBulletinQuests?.querySelector("[data-quest-popover]")?.classList.add("hidden");
-    }
-    if (!event.target.closest("#playerNotificationsToggle") && !event.target.closest("#playerNotificationsPanel")) {
-      els.playerNotificationsPanel?.classList.add("hidden");
     }
     if (!event.target.closest("#trainerProfileToggle") && !event.target.closest("#trainerProfilePanel")) {
       els.trainerProfilePanel?.classList.add("hidden");
@@ -71731,7 +71675,6 @@ function bindEvents() {
       closeAddTokenModal();
       closePhaseAdvanceConfirm();
       els.trainerProfilePanel?.classList.add("hidden");
-      els.playerNotificationsPanel?.classList.add("hidden");
       if (currentCart().open) {
         currentCart().open = false;
         saveState();
@@ -71754,7 +71697,6 @@ function bindEvents() {
       }
       els.phaseAgendaPanel.classList.add("hidden");
       els.phaseAgendaToggle.setAttribute("aria-expanded", "false");
-      els.playerNotificationsPanel?.classList.add("hidden");
     }
   });
   els.themeToggle.addEventListener("click", (event) => {
@@ -71762,7 +71704,6 @@ function bindEvents() {
     els.themeMenu.classList.toggle("hidden");
     els.trainerMenu.classList.add("hidden");
     els.globalThemeMenu.classList.add("hidden");
-    els.playerNotificationsPanel?.classList.add("hidden");
     els.trainerProfilePanel?.classList.add("hidden");
   });
   els.globalThemeToggle.addEventListener("click", (event) => {
@@ -71778,7 +71719,6 @@ function bindEvents() {
     els.globalThemeToggle.setAttribute("aria-expanded", String(open));
     els.trainerMenu.classList.add("hidden");
     els.themeMenu.classList.add("hidden");
-    els.playerNotificationsPanel?.classList.add("hidden");
     els.trainerProfilePanel?.classList.add("hidden");
   });
   els.siteShellToggle?.addEventListener("click", openSiteShell);

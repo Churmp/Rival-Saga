@@ -117,12 +117,25 @@
 
 .trainer-preference-controls { display: grid; gap: 8px; }
 .trainer-preference-controls > .theme-menu { position: static; width: 100%; max-width: none; }
-.trainer-preference-controls .trainer-pending-notifications[hidden] { display: none; }
-.trainer-preference-controls .notification-badge { position: static; margin-left: 8px; }
-.trainer-preference-controls .notification-glyph { font: inherit; }
-#gameMenuOverlay .trainer-pending-notifications { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-#gameMenuOverlay .trainer-pending-notifications .notification-glyph { display: block; width: auto; height: auto; flex: 1; text-align: left; white-space: nowrap; }
-#gameMenuOverlay .trainer-pending-notifications .notification-badge { flex: 0 0 auto; width: auto; min-width: 22px; height: 22px; margin: 0; display: grid; place-items: center; }
+[data-trainer-decisions] { grid-column: 1 / -1; position: relative; z-index: 2; }
+[data-trainer-decisions][hidden] { display: none; }
+.trainer-decision {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  color: var(--ink);
+  border-inline-start: 4px solid var(--accent);
+}
+.trainer-decision > div { flex: 1 1 220px; font-size: 14px; }
+.trainer-decision strong, .trainer-decision small { display: block; }
+.trainer-decision strong { font-size: 18px; }
+.trainer-decision img { width: 56px; height: 56px; object-fit: contain; }
+.trainer-decision label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.trainer-decision input { width: auto; }
+.trainer-decision select { width: min(100%, 260px); min-width: 0; }
 .saga-trainer-hero { position: relative; width: 100%; }
 .saga-trainer-hero > .saga-profile { background: transparent; }
 .trainer-background-preview { margin: 8px 0 0; overflow: hidden; border-radius: 10px; background: var(--surface); }

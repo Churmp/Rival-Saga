@@ -114,7 +114,7 @@
     const statIds = { activeSeriesRecord: "saga-series-record", activeRecord: "saga-overall-record", activeMomentum: "saga-momentum", activeBadgePoints: "saga-badges", activeSagaPoints: "saga-saga-points", activeBalance: "saga-balance" };
     for (const [id, target] of Object.entries(statIds)) byId(target).replaceChildren(byId(id));
     const toolbar = host.querySelector(".identity-actions");
-    host.append(byId("trainerProfilePanel"), byId("playerNotificationsPanel"));
+    host.append(byId("trainerProfilePanel"));
     const preferences = document.querySelector(".game-menu-preferences");
     const controls = document.createElement("div");
     controls.className = "trainer-preference-controls";
@@ -124,10 +124,7 @@
     const theme = byId("themeToggle");
     theme.className = "";
     theme.textContent = "Header theme";
-    const notifications = byId("playerNotificationsToggle");
-    notifications.className = "trainer-pending-notifications";
-    notifications.querySelector(".notification-glyph").textContent = "Pending trainer choices";
-    controls.append(profile, theme, byId("themeMenu"), notifications);
+    controls.append(profile, theme, byId("themeMenu"));
     preferences.append(controls);
     toolbar.remove();
     host.append(byId("activeBulletinQuestSection"));

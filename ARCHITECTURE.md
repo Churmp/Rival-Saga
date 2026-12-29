@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Saved Trainer choices
+
+[Trainer choice commands](trainer-choice-commands.js) settle outstanding facility and PC choices using the persisted entitlement, controlled seat, legal target and game version. The shared save guard protects these records. The server records the selected reward and undo dependencies together. Battle revision windows remain independent. Informational notices do not own decisions.
+
 ### Perk funding and private Gate choices
 
 [Free Reroll funding](perk-runtime.js) counts confirmed virtual consumptions by Trainer, series and Gym. The [Referee](referee-route-reroll.js) validates the source, creates the receipt and settles the same pending decision as an inventory declaration. [Bulletin](post-roll-bulletin.js) keeps its initial visit benefit separate.

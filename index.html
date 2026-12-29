@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Rival Saga</title>
     <link rel="icon" href="data:,">
-    <link rel="preload" as="script" href="app.js?v=c37-recovery-c36-trade-c35-shards-money29-class-history-1-c34-workshop-c33-trade-c32-save-ordered-control-1-c29-returns-c28-spotlight-c27-paid-c27-end-c26-open-shop-1-c25-shop-sync-1-c24-direct-1-c23-c22-rosters-1-handoff-m2-c11-path-1-spin-1-road-ballot-1-c21-seats-1-c20-c19-panda-1-c18-c17-vr-stage-2-vr-turn-1-handoff-2-c16-sim-1-battle-1-c15-events-2-trainer-coins-1-response-sheet-adaptable-inventory-lawyer-sets-items-scholar-vip-franchise-legacy-cycle-career-temp-dream-lucky-class-scholar-visit-prices-visit-results-lucky-momentum-offers-agenda-return-response-order-step-guide-legacy-lucky-dark-sage-quest-forecast-find">
+    <link rel="preload" as="script" href="app.js?v=direct-choices-1-c37-recovery-c36-trade-c35-shards-money29-class-history-1-c34-workshop-c33-trade-c32-save-ordered-control-1-c29-returns-c28-spotlight-c27-paid-c27-end-c26-open-shop-1-c25-shop-sync-1-c24-direct-1-c23-c22-rosters-1-handoff-m2-c11-path-1-spin-1-road-ballot-1-c21-seats-1-c20-c19-panda-1-c18-c17-vr-stage-2-vr-turn-1-handoff-2-c16-sim-1-battle-1-c15-events-2-trainer-coins-1-response-sheet-adaptable-inventory-lawyer-sets-items-scholar-vip-franchise-legacy-cycle-career-temp-dream-lucky-class-scholar-visit-prices-visit-results-lucky-momentum-offers-agenda-return-response-order-step-guide-legacy-lucky-dark-sage-quest-forecast-find">
   <link rel="stylesheet" href="styles.css?v=c36-trade-pc29-c28-spotlight-c27-paid-c26-c25-c24-c23-c22-c11-path-1-recovery-1-seats-1-c19-panda-1-c18-c17-c16-sim-1-battle-1-20261226-response-controls-showboat-lucky-class-scholar-visit-prices-visit-results-offers-agenda-return-response-order-step-guide-legacy-lucky-dark-sage-quest-forecast-find">
   <link rel="stylesheet" href="ui/action-destination-bar.css?v=8">
   <link rel="stylesheet" href="ui/action-phase-shell.css?v=10">
@@ -127,7 +127,7 @@
     <script defer src="bulletin-review-ui.js"></script>
     <script defer src="bulletin-automation.js?v=4"></script>
     <script defer src="bulletin-prediction-ui.js"></script>
-    <link rel="stylesheet" href="ui/trainer-card.css?v=31">
+    <link rel="stylesheet" href="ui/trainer-card.css?v=direct-choices-1-31">
     <link rel="stylesheet" href="ui/player-sheet.css?v=10">
     <script defer src="ui/track-a-abilities.js?v=1"></script>
     <script defer src="ui/track-b-abilities.js?v=open-shop-1-4"></script>
@@ -135,7 +135,7 @@
     <script defer src="ui/player-sheet.js?v=19"></script>
     <script defer src="ui/trainer-card-template.js?v=2"></script>
     <script defer src="ui/trainer-backgrounds.js?v=8"></script>
-    <script defer src="ui/trainer-card.js?v=33"></script>
+    <script defer src="ui/trainer-card.js?v=direct-choices-1-33"></script>
     <script defer src="legacy-ticket.js?v=1"></script>
     <script defer src="legacy-access-ui.js?v=20261227-cycle-results-legacy-lucky"></script>
     <script defer src="series-carryover-rules.js"></script>
@@ -769,14 +769,9 @@
                     <button id="themeToggle" class="icon-button palette-button" type="button" aria-label="Choose header theme" title="Choose header theme">
                       <span class="palette-glyph" aria-hidden="true"></span>
                     </button>
-                    <button id="playerNotificationsToggle" class="icon-button notification-toggle" type="button" aria-label="Open player notifications" title="Open player notifications">
-                      <span class="notification-glyph" aria-hidden="true">!</span>
-                      <span id="playerNotificationsBadge" class="notification-badge hidden" aria-hidden="true">0</span>
-                    </button>
                     <button id="trainerProfileToggle" class="icon-button profile-toggle" type="button" aria-label="Customize trainer profile" title="Customize trainer profile">
                       <span class="profile-glyph" aria-hidden="true">P</span>
                     </button>
-                    <div id="playerNotificationsPanel" class="player-notifications-panel hidden" aria-label="Player notifications"></div>
                     <div id="trainerProfilePanel" class="trainer-profile-panel hidden" aria-label="Trainer profile"></div>
                   </div>
                   <section id="activeBulletinQuestSection" class="trainer-quest-column hidden" aria-label="Bulletin Board quests">
@@ -1083,6 +1078,7 @@
           </section>
 
           <section id="sheetView" class="sheet-view hidden">
+            <div data-trainer-decisions="sheet" hidden aria-live="polite"></div>
           <div class="collection-tabs sheet-pages" role="tablist" aria-label="Player sheet">
             <button id="sheet-tab-collection" role="tab" aria-controls="sheetCollection" aria-selected="true" data-sheet-tab="collection" type="button">Collection</button>
             <button id="sheet-tab-abilities" role="tab" aria-controls="sheetAbilities" aria-selected="false" data-sheet-tab="abilities" type="button" tabindex="-1">Abilities</button>
@@ -1134,6 +1130,7 @@
         </section>
 
         <section id="actionPhaseView" class="action-phase-view hidden">
+            <div data-trainer-decisions="actionPhase" hidden aria-live="polite"></div>
           <section class="action-compact-hud" aria-label="Current Action state">
             <p id="actionPhaseContext" class="sr-only"></p>
             <div class="action-inline-status">

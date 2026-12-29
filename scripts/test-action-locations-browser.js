@@ -2002,6 +2002,86 @@ test('UX32 · step guide follows the signed-in Trainer, current decision and spe
     } finally {siteShellState.authenticatedUserId=user;}`),['Spectating',true,false]);
 });
 
+test('Saved Trainer decisions stay on Actions and Player, survive reload and respect ownership', async () => {
+  const marker = 'SAVED-TRAINER-CHOICES';
+  const gameId = await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const file = path.join(server.dataDir,'games',gameId+'.json');
+  const store = require('../game-record-store').createStore();
+  const game = store.read(file);
+  // The generic fixture uses a pre-migration status for Red's reserve.
+  game.state.pokemonRecords.find(p=>p.id==='red-lucario-legacy').status='Active';
+  const base = {playerId:'gold', status:'pending', requiresAction:true, pokemonId:'gold-garchomp', payload:{}};
+  game.state.playerNotifications = [
+    {...base, id:'notice', type:'interaction-window', requiresAction:false},
+    {...base, id:'tm', type:'daycare-tm-move'},
+    {...base, id:'old', type:'breeder-egg-move', pokemonId:'gold-lucario'},
+    {...base, id:'den', type:'dragons-den-reward', payload:{rewardType:'move-or-ability'}},
+    {...base, id:'pc', type:'pc-rival-legacy-choice', payload:{pokemonIds:['gold-lucario','red-lucario']}},
+    {...base, id:'other', type:'daycare-tm-move', playerId:'red', pokemonId:'red-lucario'}
+  ];
+  store.write(file,game);
+  await evaluate('loadBackendState()');
+  await evaluate('ensurePokemonBuildDataLoaded().then(() => true)');
+  const inspect = body => evaluate('(() => {' + body + '})()');
+  assert.deepEqual(await inspect(`
+    state.activePlayerId = 'gold';
+    openGlobalGameDestination('actionPhase');
+    return [...document.querySelectorAll('[data-trainer-decision]')].map(f=>[f.dataset.trainerDecision,f.offsetWidth>0]);`),
+    [['tm',true],['old',true],['den',true]]);
+  assert.equal(await evaluate('flushBackendStateSave()'),true,await evaluate('backendSync.saveError'));
+  for (const id of ['tm','old','den','pc']) {
+    if (id==='pc') await evaluate("openGlobalGameDestination('playerHub','sheet')");
+    assert.equal(await inspect(`
+      const form = document.querySelector('[data-trainer-decision="${id}"]');
+      if (!form?.offsetWidth) return false;
+      if ('${id}'==='pc') {
+        if (form.querySelectorAll('input').length!==1 || form.querySelector('input').value!=='gold-lucario') return false;
+        form.querySelector('input').click();
+      } else {
+        const kind = '${id}'==='den'?'ability':'move';
+        form.querySelector('[data-kind="'+kind+'"]').selected = true;
+      }
+      form.requestSubmit();
+      return true;`),true);
+    await waitUntil("!document.querySelector('[data-trainer-decisions][aria-busy]')");
+    assert.equal(await evaluate("state.playerNotifications.find(n=>n.id==='"+id+"').status"),'completed',id);
+  }
+  assert.equal(await evaluate('flushBackendStateSave()'),true,await evaluate('backendSync.saveError'));
+  await evaluate('loadBackendState()');
+  assert.deepEqual(await inspect(`
+    return [backendSync.saveStatus,findPokemonRecord('gold-lucario').rosterType,
+      state.playerNotifications.filter(n=>n.status==='pending').map(n=>n.id),
+      state.log.filter(e=>e.type==='notification-resolution').length];`),
+    ['saved','Legacy',['notice','other'],4]);
+  const saved = store.read(file);
+  const command = require('../trainer-choice-commands');
+  const receipt = saved.trainerChoiceReceipts[0];
+  const request = {requestId:receipt.requestId, playerId:'gold', notificationId:'tm', kind:'move',
+    value:saved.state.playerNotifications.find(n=>n.id==='tm').resultData.value};
+  assert.equal(command.execute(saved,receipt.userId,request).duplicate,true);
+  assert.equal(command.execute(saved,'spectator',request).status,403);
+  assert.equal(command.execute(saved,receipt.userId,{...request,value:'forged'}).status,409);
+  const forged = structuredClone(saved.state);
+  forged.playerNotifications[1].status='pending';
+  assert.ok(command.snapshotConflict(saved,forged));
+  for (const row of ['pc','den','old','tm']) {
+    const current = store.read(file);
+    const decision = current.undoFoundation.decisions.find(d=>d.notificationId===row);
+    const result = await evaluate(`(async()=>{
+      const response=await backendFetch('/api/games/'+backendSync.gameId+'/undo',{method:'POST',body:JSON.stringify({
+        command:'undo',decisionId:'${decision.id}',expectedVersion:${current.version},requestId:'restore-${row}'
+      })});
+      return response.ok ? 'ok' : (await response.json()).error;
+    })()`);
+    assert.equal(result,'ok',row+' '+result);
+    assert.equal(store.read(file).state.playerNotifications.find(n=>n.id===row).status,'pending');
+  }
+  const restored=store.read(file);
+  assert.equal(restored.state.pokemonRecords.find(p=>p.id==='gold-lucario').rosterType,'Active');
+  assert.equal(restored.state.players.find(p=>p.id==='gold').moveAccessGrants?.length || 0,0);
+});
+
 test('UX33 · blocked phase navigation cannot spend, advance or revive a stale confirmation',async()=>{
   const marker='AGENDA-RECOVERY';
   await openRouteGame(marker);
@@ -2041,8 +2121,8 @@ test('UX33 · blocked phase navigation cannot spend, advance or revive a stale c
     els.advancePhase.click();els.confirmPhaseAdvance.click();
     const button=document.getElementById('phaseRecoveryOpen'),label=button.textContent;
     button.click();
-    return [label,currentPhase(),els.playerNotificationsPanel.classList.contains('hidden'),state.playerNotifications[0].status];`),
-    ['Open notifications','action',false,'pending']);
+    return [label,currentPhase(),state.activePage,state.playerNotifications[0].status];`),
+    ['Open Actions','action','actionPhase','pending']);
 });
 
 test('UX33 · blocked Battle steps open only the viewer’s reward or revision controls',async()=>{
