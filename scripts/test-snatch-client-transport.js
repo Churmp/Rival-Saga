@@ -3,7 +3,7 @@ const test = require("node:test"), assert = require("node:assert/strict"), vm = 
 const source = fs.readFileSync(require("node:path").join(__dirname, "..", "app.js"), "utf8");
 test("client response transport binds recipient to persisted retries and keeps choices separate", async () => {
   const storage = new Map(), requests = [];let sequence = 0, loseReply = true;
-  const context = vm.createContext({ refereeCommandFlights: new Map(),
+  const context = vm.createContext({ window: {}, refereeCommandFlights: new Map(),
     backendSync: { enabled: true, hydrated: true, saveIdentityEpoch: 1, clientId: "test" },
     siteShellState: { authenticatedUserId: "account" }, currentBackendGameId: () => "game", tokenScenarioSandboxActive: () => false,
     sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },

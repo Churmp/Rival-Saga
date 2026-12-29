@@ -5,8 +5,8 @@ const path=require('node:path');
 const {fixture,role,gymId}=require('./ability-hex-fixture');
 const priority=require('../referee-priority');
 
-module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay,presence=false}){
-  const id=presence?'campaign-presence':'campaign-abilities',url=server.baseUrl+'/api/games/'+id;
+module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay,presence=false,correction=false}){
+  const id=correction?'sync-hex':presence?'campaign-presence':'campaign-abilities',url=server.baseUrl+'/api/games/'+id;
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
   const read=()=>store.read(file);
   const browser=new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
@@ -58,10 +58,17 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
       assert.equal(await view(seat,'!!'+button(escape)),seat==='ninja',seat+' sees Emergency Escape');
     }
     await reconnect('ninja');
+    // Delay the paid response's state read until Brick Break has reached
+    // the defending player through their live connection.
+    const defender=clients.get('ninja');
+    const waiting=defender.once('Fetch.requestPaused',15000);
+    await defender.send('Fetch.enable',{patterns:[{urlPattern:url+'/state',requestStage:'Response'}]});
     await click('ninja',escape);
     await until(()=>responses.length===1&&root().responses.length===1,'paid defense');
-    await delivered();
+    const held=await waiting;
+    defender.on('Fetch.requestPaused',e=>void defender.send('Fetch.continueRequest',{requestId:e.requestId}));
     const paid=read(),defense=responses[0];
+    await until(()=>view('third','backendSync.version==='+paid.version),'payment delivered to attacker');
     assert.equal(paid.state.players[0].balance,5500);
     assert.ok((await post('ninja','referee/respond',defense,200)).duplicate);
     await post('ninja','referee/respond',{...defense,requestId:'late',paymentSource:'emergency-escape-teleport'},409);
@@ -73,6 +80,14 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
       await click(seat,'[data-live-referee-effect-submit]');
       await until(()=>responses.length===count+1&&root().responses.length===count+1,name);
       await delivered();
+      if(name==='Brick Break'){
+        await defender.send('Fetch.continueRequest',{requestId:held.requestId});
+        await until(()=>view('ninja','!refereeCommandFlights.size'),'paid defense completed');
+        await defender.send('Fetch.disable');
+        assert.deepEqual(errors,[]);
+        assert.equal(await view('ninja',"state.players.find(p=>p.id==='ninja').balance"),5500);
+        assert.equal(await view('ninja',"Object.keys(sessionStorage).some(k=>k.startsWith('rival-saga:referee-request:')&&sessionStorage[k].includes("+JSON.stringify(defense.requestId)+"))"),false);
+      }
     }
   }
   try{
@@ -145,6 +160,59 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
     await delivered();
     const activityId=root().id;
     assert.equal(await view('ninja','!!'+button('[data-live-referee-effect-pick="Counterspell"]')),false);
+    if(correction){
+      const promptId=priority.currentInteractionPromptStep(root()).id;
+      const defense={activityId,promptId,playerId:'ninja',expectedVersion:read().version};
+      // Two devices spend the same opportunity while the owner's feed is down.
+      await view('ninja','backendSync.eventSource.close()');
+      const options=['immunity','teleport'].map(key=>({...defense,requestId:'race-'+key,paymentSource:'emergency-escape-'+key}));
+      const endpoint=url+'/referee/respond';
+      const results=await Promise.all(options.map(body=>fetch(endpoint,{method:'POST',
+        headers:{cookie:cookies.ninja,'content-type':'application/json'},body:JSON.stringify(body)})));
+      assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+      const winner=results.findIndex(r=>r.ok);
+      const paid=read();
+      assert.equal(root().responses.length,1);
+      assert.equal(paid.state.players[0].balance,winner===0?5500:8250);
+      assert.ok((await post('ninja','referee/respond',options[winner],200)).duplicate);
+      await reconnect('ninja');
+      await delivered();
+      assert.equal(await view('ninja',"state.players.find(p=>p.id==='ninja').balance"),paid.state.players[0].balance);
+      const decision=paid.undoFoundation.decisions.findLast(d=>d.status==='available');
+      const undo={command:'undo',decisionId:decision.id,expectedVersion:paid.version,requestId:'restore-paid'};
+      await view('third','backendSync.eventSource.close()');
+      await post('host','undo',undo,200);
+      const corrected=read();
+      assert.equal(corrected.state.players[0].balance,10000);
+      assert.equal(root().responses.length,0);
+      await post('ninja','referee/respond',options[1-winner],409);
+      await reconnect('third');
+      await delivered();
+      assert.equal(read().version,corrected.version);
+      assert.equal(await view('ninja',"state.players.find(p=>p.id==='ninja').balance"),10000);
+      assert.ok(await view('ninja',"!!document.querySelector('[data-emergency-escape=emergency-escape-immunity]')"));
+      const defender=clients.get('ninja');
+      const stalled=defender.once('Fetch.requestPaused',15000);
+      await defender.send('Fetch.enable',{patterns:[{urlPattern:endpoint,requestStage:'Request'}]});
+      const late=view('ninja',"sendRefereeCommand('respond',"+JSON.stringify({...defense,paymentSource:'emergency-escape-immunity'})+").then(()=>null,e=>[e.status,e.message])");
+      const held=await stalled;
+      const original=corrected.undoFoundation.decisions.findLast(d=>d.status==='available');
+      assert.equal(original.type,'undoAbilityHex');
+      await post('host','undo',{command:'undo',decisionId:original.id,expectedVersion:corrected.version,requestId:'remove-hex'},200);
+      await delivered();
+      const rolledBack=read();
+      await defender.send('Fetch.continueRequest',{requestId:held.requestId});
+      await defender.send('Fetch.disable');
+      const rejected=await late;
+      assert.equal(rejected[0],409);
+      assert.match(rejected[1],/interaction is no longer available/i);
+      assert.equal(await view('ninja',"state.players.find(p=>p.id==='ninja').balance"),10000);
+      assert.equal(read().version,rolledBack.version);
+      assert.equal(root(),undefined);
+      assert.deepEqual(resources(rolledBack),resources(initial));
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if(presence)assert.ok(await view('ninja','!!'+button('[data-live-referee-effect-pick="Immunity"]')));
     else await paidResponseChain();
     await reconnect('aroma');

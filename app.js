@@ -17992,13 +17992,15 @@ function backendFetch(path, options = {}) {
   const request = send();
   if (!mutatesGameplay) return request;
   const identityEpoch = backendSync.saveIdentityEpoch;
+  const requestGameId = backendSync.gameId;
+  const currentRoom = () => identityEpoch === backendSync.saveIdentityEpoch && requestGameId === backendSync.gameId;
   const trackedRequest = request
     .then(async response => {
       if (response.status !== 409 || !/\/(player-teams|confirm)$/.test(path)) return response;
       const payload = await (response.headers.get('X-Saga-Encoding') === 'lossless-v1'
         ? response.json() : response.clone().json()).catch(() => null);
       const quote = payload?.sanctuaryQuote;
-      if (!quote || identityEpoch !== backendSync.saveIdentityEpoch || !window.confirm(quote.message)) return response;
+      if (!quote || !currentRoom() || !window.confirm(quote.message)) return response;
       // Keep the original request identity, target choices and version for authoritative revalidation.
       fetchOptions.body = JSON.stringify({...JSON.parse(fetchOptions.body), sanctuaryIds: quote.ids});
       return send();
@@ -18007,7 +18009,7 @@ function backendFetch(path, options = {}) {
       const payload = await (compactStateRead && response.headers.get('X-Saga-Encoding') === 'lossless-v1'
         ? response.json() : response.clone().json()).catch(() => null);
       const acknowledgedVersion = Number(payload?.version || payload?.currentVersion || 0);
-      if (acknowledgedVersion > 0 && !(deferVersionForRefereeUpdate && response.ok && (payload?.refereeUpdate || payload?.stateUpdate))) {
+      if (currentRoom() && acknowledgedVersion > 0 && !(deferVersionForRefereeUpdate && response.ok && (payload?.refereeUpdate || payload?.stateUpdate))) {
         backendSync.version = Math.max(Number(backendSync.version || 0), acknowledgedVersion);
       }
       return response;
@@ -19929,12 +19931,15 @@ async function loadBackendState({ renderAfter = true, background = false } = {})
     }
     const payload = await response.json();
     if (!sameLoadContext() || tokenScenarioSandboxActive()) return false;
-    // A command/another load can install this revision while the GET is in
-    // flight and reset the local save counters. That is not an unsaved edit.
-    // A foreground command refresh can finish after a newer live update.
-    // Versions from a previously open room are not comparable.
+    // A live refresh may have installed a newer snapshot while a response was
+    // being confirmed. An acknowledged version alone does not prove delivery.
+    const currentSnapshot = () => backendSync.loadedStateGameId === loadingGameId
+      && backendSync.hydratedBaselineVersion === backendSync.version
+      && backendSync.draftRoutingBaseline && !backendStateSaveIsDirty();
     if ((background || backendSync.loadedStateGameId === loadingGameId)
-      && Number(payload.version || 0) < Number(backendSync.version || 0)) return false;
+      && Number(payload.version || 0) < Number(backendSync.version || 0)) {
+      return background && Boolean(currentSnapshot());
+    }
     // Preserve work started during a foreground refresh. A same-version reply
     // needs no conflict notice and must leave the pending save intact.
     if (!background && backendSync.loadedStateGameId === loadingGameId
@@ -19946,7 +19951,7 @@ async function loadBackendState({ renderAfter = true, background = false } = {})
     }
     if (background && loadingRevision !== backendSync.saveRequestedRevision
       && !backendStateSaveIsDirty()
-      && Number(payload.version || 0) === Number(backendSync.version || 0)) return false;
+      && Number(payload.version || 0) === Number(backendSync.version || 0)) return Boolean(currentSnapshot());
     if (background && (backendStateSaveIsDirty() || loadingRevision !== backendSync.saveRequestedRevision)) {
       markBackendRemoteConflict("The game changed while you were editing. Your local changes have been kept; refresh to reconcile.", payload);
       return false;

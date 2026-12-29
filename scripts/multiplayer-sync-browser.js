@@ -115,7 +115,9 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
     await sender.send('Fetch.enable',{patterns:[{urlPattern:server.baseUrl+base+'/state',requestStage:'Response'}]});
     const offer = view('sender',"sendTransactionCommand('offer','a',{draft:{fromPlayerId:'a',toPlayerId:'b',moneyAmount:1250}}).then(x=>x?.id)");
     const held = await paused;
-    sender.on('Fetch.requestPaused',e=>void sender.send('Fetch.continueRequest',{requestId:e.requestId}));
+    sender.on('Fetch.requestPaused',e=>{
+      if (e.request.url===server.baseUrl+base+'/state') void sender.send('Fetch.continueRequest',{requestId:e.requestId});
+    });
     const transactionId = read().state.transactions[0].id;
     await delivered('buyer','other','host');
     const accept = {command:'accept',playerId:'b',transactionId,expectedVersion:read().version,requestId:'buy'};
@@ -230,6 +232,24 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
       ['sync-fresh',another.body.game.version,'empty']);
     await view('host',"makeCurrentSiteGame('sync-trade')");
     await delivered('host');
+
+    // A late POST acknowledgement from the first room cannot advance a new room.
+    const fresh = await request('/api/games',{id:'sync-next'},owner.cookie);
+    assert.equal(fresh.status,201);
+    const late = sender.once('Fetch.requestPaused',15000);
+    await sender.send('Fetch.enable',{patterns:[{urlPattern:server.baseUrl+base+'/transaction',requestStage:'Response'}]});
+    const lastOffer = view('sender',"sendTransactionCommand('offer','a',{draft:{fromPlayerId:'a',toPlayerId:'b',moneyAmount:400}}).then(x=>x?.id)");
+    const reply = await late;
+    assert.equal(reply.responseStatusCode,200);
+    await view('sender',"makeCurrentSiteGame('sync-next')");
+    const nextRoom = " [backendSync.gameId,backendSync.version] ";
+    assert.deepEqual(await view('sender',nextRoom),['sync-next',fresh.body.game.version]);
+    await sender.send('Fetch.continueRequest',{requestId:reply.requestId});
+    await sender.send('Fetch.disable');
+    await lastOffer;
+    assert.deepEqual(await view('sender',nextRoom),['sync-next',fresh.body.game.version]);
+    await view('sender',"makeCurrentSiteGame('sync-trade')");
+    await delivered('sender','host');
     assert.deepEqual(errors,[]);
   } finally {
     for (const client of clients.values()) await client.close();

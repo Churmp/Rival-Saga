@@ -3766,6 +3766,9 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
       else if (roomAuthority.activeControl(game)?.playerId === body.playerId) hostActor = user;
     }
     if (!require("./referee-legacy-authority.js").hasAuthoritativeDeclaration(game, body.activityId)) {
+      if (!(game.state.interactionEvents || []).some(event => event.id === body.activityId)) {
+        return sendError(res, 409, "This interaction is no longer available. Check the current Referee window.");
+      }
       return sendError(res, 409, "This legacy Token chain has no verified server declaration. Preserve the save for recovery; it cannot be resumed from client-supplied records.");
     }
     if(require('./class-sage-sabotage').pending(game))return sendError(res,409,'Resolve Intercession before responding to the Curse.');

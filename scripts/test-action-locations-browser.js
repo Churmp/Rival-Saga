@@ -1699,6 +1699,10 @@ test('[Sync] Concurrent trade, stale response and reconnect across isolated sess
   await require('./multiplayer-sync-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay});
 });
 
+test('[Sync] Paid reaction races host correction and rejoins a restored window',async()=>{
+  await require('./campaign-ability-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay,correction:true});
+});
+
 test('[C6] Linked ability responses survive reconnect, competing input and correction',async()=>{
   await require('./campaign-ability-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay});
 });
