@@ -26,11 +26,14 @@
     }).join('')+'</div>';
     const rows=offer.candidates.filter(row=>row.trainerId===trainer);
     const count=selected.filter(row=>row.trainerId===trainer).length;
-    const cards='<div class="live-referee-choice-grid">'+rows.map(row=>{
+    const cards='<div class="surging-target-grid" tabindex="0" aria-label="Pokémon">'+rows.map((row,index)=>{
       const picked=picks.includes(row.pokemonId);
-      return liveRefereeChoiceButtonMarkup({label:copyName(row,rows),variant:picked?'primary':'',
-        disabled:!picked&&!payment&&(scrap?pair&&picks.length===2:count>=2),
-        attrs:'data-mass-pick="'+escapeHtml(row.pokemonId)+'" aria-pressed="'+picked+'"'});
+      const disabled=!picked&&!payment&&(scrap?pair&&picks.length===2:count>=2);
+      const pokemon=findPokemonRecord(row.pokemonId)||{name:row.name};
+      return `<button type="button" class="live-referee-choice-button" data-mass-pick="${escapeHtml(row.pokemonId)}"
+        aria-pressed="${picked}" ${disabled?'disabled':''}>
+        ${renderPokemonSpriteContent(pokemon,{loading:index<8?'eager':'lazy'})}
+        <strong>${escapeHtml(copyName(row,rows))}</strong></button>`;
     }).join('')+'</div>';
     const buttons = [];
     let summary='';

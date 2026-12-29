@@ -649,6 +649,14 @@ test('Burn Payout owner grid, separate host approval, reload and Activity Log un
  await open(owner);
  await evaluate('backendSync.stateSaveInFlight?.catch(()=>{})');await delay(150);const normalized=await evaluate('createPersistableStateSnapshot(state)'),seed=store.read(file);seed.state=normalized;store.write(file,seed);await evaluate('loadBackendState({renderAfter:true})');
  await reviewBattleReport(file,'firebreather.burn-payout','[data-burn-species]');
+ assert.deepEqual(await evaluate(`(()=>{
+   const search=document.querySelector('[data-burn-search]');
+   const filter=value=>{search.value=value;search.dispatchEvent(new Event('input',{bubbles:true}))};
+   filter('megani');
+   const visible=[...document.querySelectorAll('[data-burn-species]')].filter(b=>b.offsetWidth).map(b=>b.dataset.burnSpecies);
+   filter('');
+   return visible;
+ })()`),['meganium']);
  await evaluate('document.querySelector("[data-burn-species=meganium]").click()');await evaluate('document.querySelector("[data-burn-species=bayleef]").click()');await evaluate('document.querySelector("[data-burn-submit=report]").click()');
  await waitUntil("currentPrivateGameplayView()?.burnPayout?.reports?.length===1");assert.equal(store.read(file).state.players[0].balance,5000);
  await open(host);await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel()");await waitUntil('!!document.querySelector("[data-burn-submit=confirm]")');
@@ -1478,6 +1486,41 @@ for(const budget of [10000,3000,6000])test('Mass Liberation Trainer tabs, Payday
   };
   await open(other);
   await click('[data-mass-open]');
+  if(budget===10000){
+    try {
+      for(const width of [1440,390]){
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+        await waitUntil("document.querySelectorAll('[data-mass-pick] img').length===3 && [...document.querySelectorAll('[data-mass-pick] img')].every(i=>i.naturalWidth>0)");
+        const layout=await evaluate(`(async()=>{
+          const pc=document.createElement('section');
+          pc.style.width='min(95vw, 480px)';
+          pc.innerHTML=renderTeambuilderRosterPc(state.pokemonRecords,{slots:[]},activePlayer());
+          document.body.prepend(pc);
+          try {
+            const sprites=[...pc.querySelectorAll('img')];
+            await Promise.all(sprites.map(i=>{i.loading='eager';return i.decode()}));
+            const buttons=[...document.querySelectorAll('[data-mass-pick]')];
+            const grid=buttons[0].parentElement;
+            if(innerWidth>1000){
+              grid.style.width='240px';
+              if(buttons[2].offsetTop===buttons[0].offsetTop || grid.scrollWidth>grid.clientWidth)
+                throw Error('Narrow Referee failed to reflow');
+              grid.style.removeProperty('width');
+            }
+            const inside=i=>{
+              const box=i.closest('button').getBoundingClientRect(),art=i.getBoundingClientRect();
+              return art.width>=34 && art.left>=box.left && art.right<=box.right && art.top>=box.top && art.bottom<=box.bottom;
+            };
+            return [sprites.length>0 && sprites.every(inside),buttons.every(b=>inside(b.querySelector('img'))),
+              grid.scrollWidth<=grid.clientWidth,buttons.filter(b=>b.offsetTop===buttons[0].offsetTop).length,
+              grid.clientWidth-buttons.at(-1).offsetWidth*buttons.length];
+          } finally {pc.remove()}
+        })()`);
+        assert.deepEqual(layout.slice(0,4),[true,true,true,width===390?2:3]);
+        if(width===1440)assert.ok(layout[4]<35,'An empty column displaced the roster');
+      }
+    } finally {await cdp.send('Emulation.clearDeviceMetricsOverride')}
+  }
   await click('[data-mass-pick=n-1]');
   await click('[data-mass-pick=n-2]');
   assert.equal(await evaluate("document.querySelector('[data-mass-pick=n-3]').disabled"),true);
@@ -2311,6 +2354,12 @@ test('Castform Forecast owner, host, reload and Activity Log undo',async()=>{
     await waitUntil('!!document.querySelector('+JSON.stringify(selector)+')');
     await evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
   };
+  // Match the other battle report fixtures. The partial payout seed omits
+  // host-owned phase defaults that a returning non-host cannot persist.
+  const seed=room.read();
+  seed.state=await evaluate('createPersistableStateSnapshot(state)');
+  room.write(seed);
+  await evaluate('loadBackendState({renderAfter:true})');
   await reviewBattleReport(path.join(server.dataDir,'games',id+'.json'),'parasol-lady.castform-forecast','[data-forecast-target]');
   await click('[data-forecast-weather=raindance]');
   assert.equal(await evaluate("document.querySelector('[data-forecast-submit]').disabled"),true);

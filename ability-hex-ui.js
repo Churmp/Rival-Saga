@@ -12,14 +12,14 @@
       const p=state.pokemonRecords.find(r=>r.id===row.id);
       const number=all.filter(m=>m.name===row.name).length>1?' · Copy '+all.slice(0,i+1).filter(m=>m.name===row.name).length:'';
       return '<label class="live-referee-choice-button"><input type="checkbox" data-hex-material value="'+escapeHtml(row.id)+'">'+
-        (p?renderPokemonSpriteContent(p):'')+'<strong>'+escapeHtml(row.name+number)+'</strong></label>';
+        renderPokemonSpriteContent(p||{name:row.name},{loading:i<8?'eager':'lazy'})+'<strong>'+escapeHtml(row.name+number)+'</strong></label>';
     }).join('');
     return '<label>Species<input type="search" data-hex-species list="'+list+'" autocomplete="off" placeholder="Search species"></label>'+
       '<datalist id="'+list+'">'+species().map(name=>'<option value="'+escapeHtml(name)+'"></option>').join('')+'</datalist>'+
       '<label>Required Ability<select data-hex-ability><option value="">Choose Ability</option>'+
       o.abilities.map(a=>'<option>'+escapeHtml(a)+'</option>').join('')+'</select></label>'+
       (o.takeover?'<p>The original three Releases stay spent.</p>':'<p>Release three Ghost or Bug Pokémon. Rescue Shelter can stop the Curse. Completed Releases and this Gym’s use stay spent.</p>'+
-      '<div class="surging-target-grid">'+cards+'</div>');
+      '<div class="surging-target-grid" tabindex="0" aria-label="Release candidates">'+cards+'</div>');
   }
   function values(panel){
     return {speciesName:panel.querySelector('[data-hex-species]').value.trim(),

@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| AI Playtest 2 Dec 29 | Mass Liberation Payday preview, two-save shortcut and single-save switching | C30 passed on a20e7ade without overlays. 22 resolution and 5 browser cases passed. Refresh only. |
+| AI Playtest 2 Dec 29 | Team Builder PC, Referee roster grids, Burn Payout filtering and picker artwork | 14 Chrome cases including Castform after correcting its fixture. Desktop, 390px and narrow panel checked. Refresh only. |
 | Human QA 2 Dec 29 | Action interiors, centered choices, local Frontier and Ranger art | Eight previews reviewed at four widths. Frontier offline art regression, navigation, Center and bonus slot passed. Refresh client, no restart. |
 | Shared client · Dec 29 | Restarted 4173 at 11:26 AM with C33 linked trade history checks after confirming idle saves. | Health passed. Served HTML, app.js and Action CSS matched the checkout. Refresh older tabs after saving. |
 | Trainer art Dec 29 | [Coin audit](design/coin-audit.html) and [shared portrait layers](design/coin-layers/README.md) | Checked her hand on his shoulder in the male portrait and seven foils. Her own set keeps the lantern. No restart required. |

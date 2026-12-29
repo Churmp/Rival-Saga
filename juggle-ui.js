@@ -12,8 +12,8 @@
     const tabs=[...owners].map(([id,name])=>button(name,'data-juggle-owner="'+escapeHtml(id)+'"',id===draft.owner));
     const entries=new Map(o.roster.filter(p=>p.ownerId===draft.owner).map(p=>[p.id,p]));
     const roster=sortPokemonLikePlayerSheet(state.pokemonRecords.filter(p=>entries.has(p.id)));
-    const cards=o.blind?[...entries.values()].map(t=>button(t.name,'data-juggle-pick="'+escapeHtml(t.id)+'"',draft.pair.some(p=>p.id===t.id))):roster.map(p=>'<button type="button" class="live-referee-choice-button" data-juggle-pick="'+escapeHtml(p.id)+'" aria-pressed="'+draft.pair.some(t=>t.id===p.id)+'">'+
-      renderPokemonSpriteContent(p)+'<strong>'+escapeHtml(entries.get(p.id).name)+'</strong></button>');
+    const cards=o.blind?[...entries.values()].map(t=>button(t.name,'data-juggle-pick="'+escapeHtml(t.id)+'"',draft.pair.some(p=>p.id===t.id))):roster.map((p,i)=>'<button type="button" class="live-referee-choice-button" data-juggle-pick="'+escapeHtml(p.id)+'" aria-pressed="'+draft.pair.some(t=>t.id===p.id)+'">'+
+      renderPokemonSpriteContent(p,{loading:i<8?'eager':'lazy'})+'<strong>'+escapeHtml(entries.get(p.id).name)+'</strong></button>');
     const summary=draft.pair.map(t=>t.ownerName+' · '+t.name).join(' ↔ ');
     const fee=SagaPaydayCosts.quote(state,{payerId:o.playerId,affectedPlayerIds:draft.pair.map(p=>p.ownerId)})
       .reduce((sum,charge)=>sum+charge.amount,0);
