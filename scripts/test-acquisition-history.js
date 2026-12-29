@@ -149,6 +149,40 @@ test('Trade settlement, reload, duplicate submission and host undo include both 
   assert.deepEqual(correction.game.state.players.map(p=>p.balance),[10000,10000]);
   assert.equal(correction.game.state.rosterAcquisitions?.length||0,0);
 });
+test('Repeated swaps cap Hiker, Type Bounty and Middleman rewards and undo restores Advance Payment debt',()=>{
+  let game=hikers();
+  const s=game.state;
+  s.players.push({id:'c',inventory:[],balance:-1200,perks:['Middleman']});
+  s.modifierInstances=[{id:'bounty',modifierId:'type-bounty',gymKey:'Kanto:G3',status:'active',parameters:{types:['Rock','Ground','Ghost']}}];
+  s.lingeringStatuses=['a','c'].map(id=>({type:'advance-payment',id:'advance-'+id,series:'Kanto',gym:2,
+    sourceType:'victory-road',status:'active',targetPlayerId:id}));
+  function send(playerId,fields) {
+    const user=playerId==='a'?'alice':'bob';
+    const command={...fields,playerId,expectedVersion:game.version,requestId:'swap-'+game.version};
+    const result=transactions.execute(game,user,command,'now');
+    assert.ok(result.ok,result.error);
+    game=JSON.parse(JSON.stringify(result.game));
+    assert.ok(transactions.execute(game,user,command,'retry').duplicate);
+    return result.outcome.transactionId;
+  }
+  for(let i=0;i<6;i++){
+    const transactionId=send('a',{command:'offer',draft:{fromPlayerId:'a',toPlayerId:'b',
+      pokemon:[{pokemonRecordId:'mon-'+(i%2)}],requested:{pokemon:[{pokemonRecordId:'mon-'+(1-i%2)}]}}});
+    send('b',{command:'accept',transactionId});
+    assert.deepEqual(game.state.players.map(p=>p.balance),i===0?[10625,11250,-700]:[11250,12500,-700]);
+    assert.equal(game.state.rosterAcquisitions.length,2*(i+1));
+  }
+  assert.equal(game.state.moneyLedger.length,9);
+  for(let i=0;i<12;i++){
+    const decision=game.undoFoundation.decisions.filter(d=>d.status==='available').at(-1);
+    const result=undo.execute(game,'host',{command:'undo',decisionId:decision.id,requestId:'undo-'+i,expectedVersion:game.version},'later');
+    assert.ok(result.ok,result.error);
+    game=JSON.parse(JSON.stringify(result.game));
+  }
+  assert.deepEqual(game.state.players.map(p=>p.balance),[10000,10000,-1200]);
+  assert.equal(game.state.moneyLedger.length,0);
+  assert.equal(game.state.rosterAcquisitions?.length||0,0);
+});
 test('Automatic loan return across Series and uninterrupted carryover grant no acquisition or Field Work', () => {
   const game=hikers();
   game.state.rosterLoans=[{id:'loan',pokemonId:'mon-0',status:'active',originalLenderId:'b'}];

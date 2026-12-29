@@ -306,6 +306,27 @@ test('Advance Payment halves only incoming trade cash and undo restores both ori
  const u=require('../undo-commands').execute(r.game,'host',{command:'undo',decisionId:r.game.undoFoundation.decisions.at(-1).id,requestId:'advance-undo',expectedVersion:r.game.version},'undo');assert.equal(u.ok,true,u.error);assert.deepEqual(u.game.state.players.map(p=>p.balance),[1000,50]);
 });
 
+test('Empty promises cannot trigger Middleman, including pending offers saved before validation',()=>{
+  const g=fixture(), parties={fromPlayerId:'a',toPlayerId:'b'};
+  g.state.players.push({id:'c',balance:-1200,perks:['Middleman'],inventory:[]});
+  const offer=draft=>commands.execute(g,'alice',{playerId:'a',command:'offer',requestId:'offer',
+    expectedVersion:g.version,draft:{...parties,...draft}},'now');
+  for(const invalid of [{notes:' \n '},{promiseText:{}},{services:[' ',{},null,{description:''}]}]){
+    assert.match(offer(invalid).error,/Add resources or a promise/);
+  }
+  const valid=offer({services:[{description:'  Share route info  '},' ',{}]});
+  assert.ok(valid.ok,valid.error);
+  const saved=JSON.parse(JSON.stringify(valid.game));
+  const respond=(game,command)=>commands.execute(game,'bob',{playerId:'b',command,requestId:'reply',
+    expectedVersion:game.version,transactionId:valid.outcome.transactionId},'later');
+  assert.deepEqual(saved.state.transactions[0].services,[{description:'Share route info'}]);
+  saved.state.transactions[0].services=[{description:'[object Object]'}];
+  assert.match(respond(saved,'accept').error,/Add resources or a promise/);
+  assert.equal(saved.state.players[2].balance,-1200);
+  assert.ok(respond(saved,'decline').ok);
+  assert.ok(respond(valid.game,'accept').ok);
+  assert.ok(offer({promiseText:'Share route info'}).ok);
+});
 test('Middleman pays on the first eligible acceptance and retains the once-per-Gym dependency through reload and undo',()=>{
  let g=fixture(),n=0;
  g.state.players.push({id:'c',balance:200,perks:['Middleman'],inventory:[]});

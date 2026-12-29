@@ -30,7 +30,7 @@ async function teach(room,id,gym){
   const pokemonId=id+'-party-'+(gym-2);
   await click('[data-blackbelt-pokemon="'+pokemonId+'"]');
   await click('[data-blackbelt-move="Aqua Jet"]');
-  assert.equal(await evaluate("document.querySelector('.training-source strong').textContent"),'Master Class');
+  assert.match(await evaluate("document.querySelector('.blackbelt-training-screen header p strong').innerText"), /Master Class$/);
   assert.equal(await evaluate("document.querySelector('[data-actor-summary]')?.offsetHeight||0"),0);
   const search=value=>evaluate("(()=>{const q=document.querySelector('[data-blackbelt-search]');q.value="+JSON.stringify(value)+";q.dispatchEvent(new Event('input',{bubbles:true}))})()");
   await search('no such move');
