@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Human QA 2 Dec 29 | Local Pokémon artwork lookup, app.js sprite rendering and index.html | Chrome on 4173 matched all 1,229 build records. 36 images decoded in 63 ms cold, 1 ms repeat. Refresh client. No restart. |
 | Shared client · Dec 29 | C31 Devolve expiry and Teleport prompt are live on 4173. Started at 10:10 AM local after confirming the port was idle. | Health passed. Served HTML, app.js and referee-lifecycle.js matched the checkout. Refresh older tabs after saving. |
 | Trainer art Dec 29 | [Class art audit](design/ART_DIRECTION.md) and trainer lineup | Checked Youngster’s League ticket at lineup size. Winstrate Family, Youngster and optional Mechanic revision await approval. No restart. |
 | VR and five-Trainer campaign runs | Before every automated playtest use `npm.cmd run playtest:latest -- vr` or `npm.cmd run playtest:latest -- campaign` with the desired test pattern. | Log the fetched main SHA. See AGENTS.md for pending scenarios and GitHub fallback. |

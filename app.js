@@ -16672,10 +16672,18 @@ function activationSpeciesFilterMode(definition) {
   return definition?.statusType === "unban-protection" ? "banned-or-restricted" : "all";
 }
 
+function localPokemonArtwork(id) {
+  return window.sagaArtworkIds?.has(id) ? `assets/dex-artwork/${id}.webp` : "";
+}
+
+function localPokemonArtworkForKey(key) {
+  return key ? localPokemonArtwork(window.sagaArtworkKeys?.get(normalizePokemonApiName(key))) : "";
+}
+
 function pokemonSpeciesPreviewSprite(entry) {
   const dex = Number(String(entry?.dex || "").replace(/\D/g, ""));
   if (!dex) return "";
-  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dex}.png`;
+  return localPokemonArtwork(dex) || `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dex}.png`;
 }
 
 function pokemonIndexSpriteLookupKey(entry) {
@@ -16748,6 +16756,13 @@ function pokemonSpriteImageCandidates(name, spriteUrl = "", chosenSpriteKey = ""
   const pushCandidate = (url) => {
     if (url && !candidates.includes(url)) candidates.push(url);
   };
+  const primaryKey = chosenSpriteKey || getPokemonSpriteLookupKey(name, targetState);
+  // Match saved official artwork by exact form ID. Preserve custom URLs and variants.
+  const official = /^https:\/\/raw\.githubusercontent\.com\/PokeAPI\/sprites\/master\/sprites\/pokemon\/other\/(?:official-artwork|home)\/(\d+)\.png$/.exec(spriteUrl);
+  if (official) pushCandidate(localPokemonArtwork(Number(official[1])));
+  if (!spriteUrl || spriteUrl === pokemonDbSpriteUrlForLookup(primaryKey)) {
+    pushCandidate(localPokemonArtworkForKey(primaryKey));
+  }
   pushCandidate(spriteUrl);
   [
     chosenSpriteKey,
@@ -16819,7 +16834,7 @@ function shouldHydratePokemonIndexSprite(entry) {
 
 function pokemonIndexSpriteMarkup(entry) {
   const lookupKey = pokemonIndexSpriteLookupKey(entry);
-  const cachedSprite = lookupKey ? pokemonIndexSpriteCache[lookupKey] : "";
+  const cachedSprite = localPokemonArtworkForKey(lookupKey) || (lookupKey ? pokemonIndexSpriteCache[lookupKey] : "");
   const fallbackSprite = pokemonSpeciesPreviewSprite(entry);
   const needsHydration = lookupKey && shouldHydratePokemonIndexSprite(entry) && !cachedSprite;
   const directSprite = needsHydration ? pokemonIndexDirectSpriteUrl(entry) : "";
@@ -36101,6 +36116,10 @@ function backfillPokemonSpritesByName(name) {
 async function fetchPokemonSpriteUrlForLookup(lookupKey) {
   const apiName = normalizePokemonApiName(lookupKey);
   if (!apiName) return "";
+  // Keep existing portable record URLs without fetching a full Pokémon API response.
+  const artworkId = window.sagaArtworkKeys?.get(apiName);
+  // These two forms have no official-artwork URL in the build data.
+  if (artworkId && artworkId !== 10322 && artworkId !== 10326) return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${artworkId}.png`;
   const directPokemonDbKeys = new Set([
     "calyrex-ice-rider",
     "calyrex-shadow-rider",
@@ -48446,7 +48465,7 @@ function renderV2RouteResultPanel(action, result, player) {
   const capabilities = getEncounterCapabilitiesForPlayer(result, player.id);
   const duplicate = capabilities.canPersonalDuplicateReroll;
   const spriteKey = revision ? choosePokemonSpriteLookupKey(revision.displayName) : "";
-  const spriteUrl = spriteKey ? pokemonDbSpriteUrlForLookup(spriteKey) : "";
+  const spriteUrl = localPokemonArtworkForKey(spriteKey) || (spriteKey ? pokemonDbSpriteUrlForLookup(spriteKey) : "");
   const tierLabel = revision?.battleTier?.label || formatPokemonBalanceTierLabel(revision?.battleTier?.id || "") || "Unassigned";
   const acquiredPokemon = action.pokemonRecordId ? (state.pokemonRecords || []).find((entry) => entry.id === action.pokemonRecordId) : null;
   const released = acquiredPokemon?.status === "Released";
@@ -48512,7 +48531,7 @@ function renderV2RouteSpriteChip(name, { revealName = false, large = false, unkn
     `;
   }
   const spriteKey = choosePokemonSpriteLookupKey(name);
-  const spriteUrl = spriteKey ? pokemonDbSpriteUrlForLookup(spriteKey) : "";
+  const spriteUrl = localPokemonArtworkForKey(spriteKey) || (spriteKey ? pokemonDbSpriteUrlForLookup(spriteKey) : "");
   return `
     <span class="v2-route-sprite-chip known${large ? " large" : ""}" title="${escapeHtml(name)}">
       ${spriteUrl ? `<img src="${escapeHtml(spriteUrl)}" alt="${escapeHtml(name)} sprite">` : `<span>${escapeHtml(pokemonSpriteInitial(name))}</span>`}
