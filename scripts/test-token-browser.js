@@ -3617,6 +3617,8 @@ test('[C22] Promotion, inherited Fighting Draw and interrupted rewards through G
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-class-handoff')}));
 test('[C21] Competing Vulture claims, Fighting Draw, Cold Storage and restoration through Gym 4',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-cascade')}));
+test('[C38] Competing release destinations and Graveyard through Gym 4',
+  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-destinations')}));
 test('[C37] Vulture contests a cleared loan before Center recovery and return through Gym 5',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-loan-recovery')}));
 test('[C20] Waiver Claim, recovery and loan returns through Gym 5',

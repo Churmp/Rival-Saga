@@ -21,6 +21,7 @@ starters.execute=(game,user,body,now,draw)=>rollStarter(game,user,body,now,
     ?()=>starters.pool('Johto').indexOf('Totodile'):draw);
 const hostile = ['five-trainer-hostile','five-trainer-expiry','five-trainer-relay','five-trainer-qa2-stack'];
 const chaos = 'five-trainer-chaos';
+const destinations='five-trainer-destinations',destinationDraw=()=>.99;
 const cascade=['five-trainer-cascade','five-trainer-class-handoff','five-trainer-copied-rewards','five-trainer-encounters','five-trainer-economy','five-trainer-negotiation'];
 cascade.push('five-trainer-claims');
 for(const marker of cascade)momentumDraws.set(marker,6.5/9);
@@ -63,13 +64,14 @@ momentumDraws.set(donors,6.5/9);
 const interferenceDraw=()=>0.99;
 momentumDraws.set(interference,6.5/9);
 momentumDraws.set(chaos,6.5/9);
+momentumDraws.set(destinations,6.5/9);
 const chaosDraw=()=>0.99;
 const roster=require('../event-roster'),act=roster.act;
 roster.act=(game,row,body,now,random)=>act(game,row,body,now,
-  [chaos,...cascade,...interventionRooms,...loans].includes(game.state.marker)&&row.eventId==='roster-roulette'?()=>.32:random);
+  [chaos,destinations,...cascade,...interventionRooms,...loans].includes(game.state.marker)&&row.eventId==='roster-roulette'?()=>.32:random);
 for(const marker of hostile)momentumDraws.set(marker,6.5/9);
 const hostileDraw=()=>0.99;
-const sanctuaryReward=(game,id)=>loans.includes(game.state.marker)?game.state.gym===3&&({silver:'insurance-policy',blue:'guardian-angel'})[id]:[...hostile,chaos,...cascade,...interventionRooms].includes(game.state.marker)&&game.state.gym===3&&
+const sanctuaryReward=(game,id)=>loans.includes(game.state.marker)?game.state.gym===3&&({silver:'insurance-policy',blue:'guardian-angel'})[id]:[...hostile,chaos,destinations,...cascade,...interventionRooms].includes(game.state.marker)&&game.state.gym===3&&
   ({red:'insurance-policy',blue:'guardian-angel',gold:game.state.marker===finance?'witness-protection':undefined})[id];
 
 // Automatic opening may draw and apply a modifier before the browser receives
@@ -79,9 +81,10 @@ const modifiers = require('../modifier-selection');
 const progress = opening.progress, step = modifiers.step;
 const quietDraw = () => 0.99;
 opening.progress = (game,userId,body,options) => progress(game,userId,body,
-  isGymScenario(game) || game.state?.marker === 'm16-handoff' ? {...options, random:previewDraws.get(game.state.marker)??(hostile.includes(game.state.marker)?hostileDraw:[chaos,...cascade,...loans].includes(game.state.marker)&&game.state.gym<5?chaosDraw:interventionRooms.includes(game.state.marker)?interferenceDraw:quietDraw)} : options);
+  isGymScenario(game) || game.state?.marker === 'm16-handoff' ? {...options, random:(game.state.marker===destinations?destinationDraw:previewDraws.get(game.state.marker))??(hostile.includes(game.state.marker)?hostileDraw:[chaos,...cascade,...loans].includes(game.state.marker)&&game.state.gym<5?chaosDraw:interventionRooms.includes(game.state.marker)?interferenceDraw:quietDraw)} : options);
 const events=require('../event-pressure-engine'),evaluate=events.evaluate;
 events.evaluate=(ledger,options)=>{
+  if(options.random===destinationDraw)options={...options,random:chaosDraw};
   if([...previewDraws.values()].includes(options.random))options={...options,random:interferenceDraw};
   if(![chaosDraw,interferenceDraw].includes(options.random))return evaluate(ledger,options);
   // Keep catalog order and force only the trigger draws. The actual pressure
@@ -95,10 +98,13 @@ events.evaluate=(ledger,options)=>{
   return evaluate(ledger,{...options,random:()=>draws.shift()??.99});
 };
 modifiers.step = (session,options) => {
+  const market=options.random===destinationDraw;
+  if(market)options={...options,random:chaosDraw};
   const preview=[...previewDraws].find(([,draw])=>draw===options.random)?.[0];
   if(preview)options={...options,random:interferenceDraw};
   if([chaosDraw,interferenceDraw].includes(options.random)){
     const ids=session.gym===3?['sale-week','extended-hours','center-subsidy']:['extended-hours','no-held-items'];
+    if(market&&session.gym===3)ids.push('buyback-program');
     if(options.random===interferenceDraw)ids.push(session.gym===3?'double-major':'identity-crisis');
     if(preview&&session.gym===3)ids.push(preview.slice('five-trainer-'.length),'open-leads');
     const id=ids[session.attempts.length];

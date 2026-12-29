@@ -402,6 +402,15 @@ Run `npm.cmd run playtest:latest -- campaign "\[C37\]"` and record the fetched S
 - Claim for $2,000, retry and correct the claim. Verify the exact released record and balance return. Pass both recovery decisions, restore at the Center and reject competing restoration attempts.
 - Report Gym 5 results, retry payment, undo and pay again. Check the final holders, loan history, retained Level and missing move and Ability through the team builder.
 
+## Competing release claims — C38
+
+Run `npm.cmd run playtest:latest -- campaign "\[C38\]"` and record the fetched SHA. The [campaign](../scripts/campaign-destinations.js) starts after two seeded Gyms with five signed-in seats, controlled draws and five individually trained Kadabra priced at Poké tier for Buyback.
+
+- Resolve Clear Smog and Final Cut with Presence, Insurance Fraud and Backup Save. Pass Vulture. Sacrifice one Kadabra at the Graveyard, retry and verify no recovery prompt opens.
+- Pass Rescue Shelter on three Buybacks. Gold pays Professor twice. Claim the first with Vulture, retry, undo and reclaim it. Archive the second through Backup Save. Red allows Professor to take the third. Check payment amounts, priority and the rejection of stale or unrelated claims.
+- Rescue Red’s other Kadabra before Buyback pays. Play the Gym, report all ten battles, collect rewards and resolve Roster Roulette with competing protections. Choose a TM for the Daycare return and verify its three additional Levels.
+- Visit the Center with all five Trainers. Verify that the original owners cannot recover any of the five Kadabra, while the three ordinary Final Cut releases can still be restored. Check the saved ownership and roster destinations after reconnecting.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.
