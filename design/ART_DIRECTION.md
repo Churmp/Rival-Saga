@@ -10,7 +10,7 @@ Show this saved PNG when Steven asks to see the cast. Update it in place when a 
 
 ## Current review
 
-The Class audit has 38 approved pairs. [Veteran](icon-studies/47-veterans.png) and [Warden](icon-studies/48-wardens.png) are in review. [Compare both with Mechanic](veteran-warden-review.png). Review two classes per batch against an approved pair. Chibi production is paused until the UI placement audit.
+The Class audit has 38 approved pairs. [Veteran](icon-studies/47a-veterans.png) and [Warden](icon-studies/48a-wardens.png) are in review. [Compare both with Mechanic](veteran-warden-review.png). Keep these two pairs at 480 relative to Mechanic at 450 with feet aligned, so both men stand about half a head taller. Review two classes per batch against an approved pair. Chibi production is paused until the UI placement audit.
 
 The [approved Dragon Tamers](icon-studies/21a-dragon-tamers.png) have distinct Poké Balls. Hers has emerald scales and a ruby button. His has a burgundy and navy shell with gold fangs. Keep a single brass adjuster on his satchel strap.
 
@@ -204,7 +204,7 @@ The [coin catalog](../trainer-coin-catalog.js) contains 43 Class pairs with 688 
 | Scientist | <img src="../assets/trainer-identities/scientist-female/portrait.png" width="84" alt="Scientist Female"> | <img src="../assets/trainer-identities/scientist-male/portrait.png" width="84" alt="Scientist Male"> | [Both approved](icon-studies/44-scientists.png) |
 | Snowboarder Skier | <img src="../assets/trainer-identities/skier-female/portrait.png" width="84" alt="Snowboarder Skier Female"> | <img src="../assets/trainer-identities/snowboarder-male/portrait.png" width="84" alt="Snowboarder Skier Male"> | [Both approved](icon-studies/45a-snowboarder-skier.png) |
 | Stationmaster | <img src="../assets/trainer-identities/stationmaster-female/portrait.png" width="84" alt="Stationmaster Female"> | <img src="../assets/trainer-identities/stationmaster-male/portrait.png" width="84" alt="Stationmaster Male"> | [Both approved](icon-studies/46-stationmasters.png) |
-| Veteran | <img src="../assets/trainer-identities/veteran-female/portrait.png" width="84" alt="Veteran Female"> | <img src="../assets/trainer-identities/veteran-male/portrait.png" width="84" alt="Veteran Male"> | [Standing pair in review](icon-studies/47-veterans.png) |
-| Warden | <img src="../assets/trainer-identities/warden-female/portrait.png" width="84" alt="Warden Female"> | <img src="../assets/trainer-identities/warden-male/portrait.png" width="84" alt="Warden Male"> | [Standing pair in review](icon-studies/48-wardens.png) |
+| Veteran | <img src="../assets/trainer-identities/veteran-female/portrait.png" width="84" alt="Veteran Female"> | <img src="../assets/trainer-identities/veteran-male/portrait.png" width="84" alt="Veteran Male"> | [Standing pair in review](icon-studies/47a-veterans.png) |
+| Warden | <img src="../assets/trainer-identities/warden-female/portrait.png" width="84" alt="Warden Female"> | <img src="../assets/trainer-identities/warden-male/portrait.png" width="84" alt="Warden Male"> | [Standing pair in review](icon-studies/48a-wardens.png) |
 | Winstrate Family | <img src="../assets/trainer-identities/winstrate-family-female/portrait.png" width="84" alt="Winstrate Family Female"> | <img src="../assets/trainer-identities/winstrate-family-male/portrait.png" width="84" alt="Winstrate Family Male"> | Pending |
 | Youngster | <img src="../assets/trainer-identities/youngster-female/portrait.png" width="84" alt="Youngster Female"> | <img src="../assets/trainer-identities/youngster-male/portrait.png" width="84" alt="Youngster Male"> | Pending |
