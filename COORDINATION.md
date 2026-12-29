@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| AI Playtest 2 Dec 29 | Elite Conditioning across temporary Classes, older saves and stacked Perks | 81-Gym fixture, connected Chrome payout and undo, Class and payment regressions passed. Campaign QA completed the pending restart. |
+| AI Playtest 2 Dec 29 | Counterspell across Series and Rocket Grunt Supply | 795 regression tests, six Chrome cases and 7,200 phase checks passed. Restart 4173 for timing fixes. |
 | Human QA 2 Dec 29 | Action interiors, centered choices, local Frontier and Ranger art | Eight previews reviewed at four widths. Frontier offline art regression, navigation, Center and bonus slot passed. Refresh client, no restart. |
 | Shared client · Dec 29 | Restarted 4173 at 1:06 PM after confirming idle saves. Includes 8cbf42ad, Elite Conditioning, store, Professor, Quick Ball and Series timer updates. | Health passed. Served HTML, app.js, CSS, Elite Conditioning, shop data and player sheet files matched disk. Refresh saved tabs. |
 | Trainer art Dec 29 | [Token art audit](design/TOKEN_ART_AUDIT.md) | 50 illustration pitches for review. Hold screen changes until gameplay testing settles. No restart required. |

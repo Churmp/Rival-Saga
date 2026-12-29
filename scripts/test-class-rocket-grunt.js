@@ -100,3 +100,28 @@ test('Grunt Muscle follows final locked battle forms, individual Elite steps, ca
   phase.currentPhase=s.currentPhase='battle-results';
   assert.deepEqual(amounts(),[0,0,0]);
 });
+
+test('Counterspell on Rocket Grunt Supply follows the phase clock independently of the payout window',()=>{
+  const runtime=require('../token-inventory-runtime'),lifecycle=require('../referee-lifecycle');
+  const game=reload(pay(fixture()).game),s=game.state,p=s.players[0];
+  const token=p.inventory.find(i=>i.classLease);
+  const restored=runtime.cooldownRestoration(token,{ownerPlayerId:p.id,series:s.series,gym:3,
+    phase:'battle-results',sourceResponseId:'counter',createdAt:now});
+  p.inventory[p.inventory.indexOf(token)]=restored;
+  const available=()=>runtime.itemAvailability(p.inventory.find(i=>i.id===token.id),{state:s,playerId:p.id});
+  assert.equal(available().status,'cooldown');
+  s.gym=4;
+  const phase=s.phaseState['Kanto:G4']={currentPhase:'action'};
+  lifecycle.settle(s,'early');
+  assert.equal(available().ok,false);
+  assert.equal(p.inventory.find(i=>i.id===token.id).tokenRuntimeState.status,'active');
+  phase.currentPhase='battle-results';
+  phase.flowState='gymPayout';
+  lifecycle.settle(s,'due');
+  assert.equal(p.inventory.find(i=>i.id===token.id).tokenRuntimeState.status,'expired');
+  assert.equal(available().ok,false);
+  s.gymResults.push({series:s.series,gym:4});
+  assert.ok(available().ok);
+  phase.currentPhase='shop';
+  assert.equal(available().ok,false);
+});

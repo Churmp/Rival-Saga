@@ -223,8 +223,7 @@ test("Changed Ban anchor ends without retargeting or refunding either confirmed 
   assert.ok(game.state.tokenConsumptions.every(c => c.status === "consumed"));
   assert.equal(advance(game).fields, undefined);
 });
-test("returned roots accept Immunity and exact Counterspell restoration without reviving the original effect", () => {
-  let game = delay(); advance(game);
+function counterReturnedRoot(game) {
   const id = game.state.interactionEvents[0].id;
   game = declare(game, "item-immunity");
   game.state.players[0].inventory.push({ id: "root-counter", type: "TOKEN", name: "Counterspell", tokenDefinitionId: "counterspell" });
@@ -237,11 +236,16 @@ test("returned roots accept Immunity and exact Counterspell restoration without 
   const negated = resolve.apply(game, { requestId: "negate-return", activityId: id,
     promptId: "response:referee-response:declare-item-immunity", playerId: "b", expectedVersion: game.version });
   assert.equal(negated.ok, true, negated.error);
-  assert.equal(negated.game.state.delayedEffects[0].status, "resolved");
-  assert.equal(negated.game.state.interactionEvents[0].resolution, "negated");
-  assert.equal(negated.game.state.players[0].inventory.filter(i => i.id === "item-root").length, 1);
-  assert.equal(negated.game.state.players[0].inventory.find(i => i.id === "item-root").tokenRuntimeState.createdGym, 2);
-  assert.equal(negated.game.state.lingeringStatuses.length, 0);
+  return negated.game;
+}
+test("returned roots accept Immunity and exact Counterspell restoration without reviving the original effect", () => {
+  let game = delay(); advance(game);
+  const next = counterReturnedRoot(game);
+  assert.equal(next.state.delayedEffects[0].status, "resolved");
+  assert.equal(next.state.interactionEvents[0].resolution, "negated");
+  assert.equal(next.state.players[0].inventory.filter(i => i.id === "item-root").length, 1);
+  assert.equal(next.state.players[0].inventory.find(i => i.id === "item-root").tokenRuntimeState.createdGym, 2);
+  assert.equal(next.state.lingeringStatuses.length, 0);
 });
 test("delay resolution undo and retry do not duplicate records; returned whole-use refund fails closed", () => {
   const undo = require("../referee-resolution-undo.js");
@@ -263,8 +267,7 @@ test("delay resolution undo and retry do not duplicate records; returned whole-u
   assert.equal(result.game.state.delayedEffects[0].status, "awaitingReturnResolution");
   assert.equal(result.game.state.lingeringStatuses.length, 0);
 });
-test("actual Series finalizer preserves the delayed declaration and binds the selected incoming region", () => {
-  const game = delay(fixture(9));
+function transitionToHoenn(game) {
   const series = require("./series-transition-fixture.js")();
   Object.assign(game, { members: series.members, victoryRoad: series.victoryRoad });
   Object.assign(game.state, { currentPhase: "shop", phaseState: series.state.phaseState,
@@ -274,7 +277,71 @@ test("actual Series finalizer preserves the delayed declaration and binds the se
   const result = require("../series-transition-commands.js").execute(game, "host", {
     command: "finalize-series", nextSeries: "Hoenn", requestId: "teleport-series", expectedVersion: game.version }, "transition");
   assert.equal(result.ok, true, result.error);
-  assert.equal(result.game.state.delayedEffects[0].dueAt.series, "Hoenn");
-  advance(result.game, "action", 1);
-  assert.equal(result.game.state.delayedEffects[0].status, "awaitingReturnResolution");
+  return result.game;
+}
+test("actual Series finalizer preserves the delayed declaration and binds the selected incoming region", () => {
+  const game = delay(fixture(9));
+  const next = transitionToHoenn(game);
+  assert.equal(next.state.delayedEffects[0].dueAt.series, "Hoenn");
+  advance(next, "action", 1);
+  assert.equal(next.state.delayedEffects[0].status, "awaitingReturnResolution");
+});
+
+test("Twice delayed Restrict countered in Gym 9 stays on cooldown through the next opening", () => {
+  const inventory = require("../token-inventory-runtime");
+  const reload = game => JSON.parse(JSON.stringify(game));
+  let game = delay(fixture(7));
+  advance(game, "action", 8);
+  game.state.players[1].inventory.push({ id: "again", name: "Teleport", type: "TOKEN", tokenDefinitionId: "teleport" });
+  game = passAll(declare(game, "again"));
+  const input = { requestId: "repeat", activityId: game.state.interactionEvents[0].id,
+    promptId: "response:referee-response:declare-again", playerId: "b", expectedVersion: game.version };
+  const delayed = resolve.apply(game, input);
+  assert.ok(delayed.ok, delayed.error);
+  game = reload(delayed.game);
+  assert.ok(resolve.apply(game, input).duplicate);
+  advance(game, "action", 9);
+  game = reload(counterReturnedRoot(game));
+  assert.deepEqual(game.state.delayedEffects.map(row => row.status), ["resolved","resolved"]);
+  assert.equal(game.state.tokenConsumptions.length, 5);
+  game = reload(transitionToHoenn(game));
+  const restored = () => game.state.players[0].inventory.filter(item => item.id === "item-root");
+  const available = phase => inventory.itemAvailability(restored()[0], { series: "Hoenn", gym: 1,
+    phase, seriesOrder: game.state.seriesOrder }).ok;
+  assert.equal(restored().length, 1);
+  assert.equal(available("start"), false);
+  advance(game, "action", 1);
+  assert.equal(available("action"), true);
+  assert.equal(restored()[0].tokenRuntimeState.status, "expired");
+  advance(game, "action", 1);
+  assert.equal(restored().length, 1);
+  assert.equal(game.state.lingeringStatuses.length, 0);
+});
+
+test("Gym 9 Counterspell restorations unlock independently at their original phases after reload", () => {
+  const inventory = require("../token-inventory-runtime");
+  const game = require("./series-transition-fixture")();
+  const items = game.state.players[0].inventory;
+  for (const phase of inventory.PHASE_ORDER) {
+    items.push(inventory.cooldownRestoration({id:phase,name:"Restrict",type:"TOKEN"}, {
+      phase, gym:9, series:"Kanto", ownerPlayerId:"a", sourceResponseId:"counter-"+phase
+    }));
+  }
+  const command = {command:"finalize-series",nextSeries:"Paldea",requestId:"handoff",expectedVersion:game.version};
+  const commands = require("../series-transition-commands");
+  const result = commands.execute(game,"host",command,"opening");
+  assert.ok(result.ok,result.error);
+  let saved = JSON.parse(JSON.stringify(result.game));
+  assert.ok(commands.execute(saved,"host",command,"retry").duplicate);
+  for (const [index,phase] of inventory.PHASE_ORDER.entries()) {
+    advance(saved,phase,1);
+    saved = JSON.parse(JSON.stringify(saved));
+    const records = saved.state.players[0].inventory;
+    assert.ok(!records.some(item=>item.id==="copy"));
+    for (const [due,id] of inventory.PHASE_ORDER.entries()) {
+      const item = records.find(row=>row.id===id);
+      assert.equal(item.tokenRuntimeState.status,index>=due?"expired":"active",phase+" vs "+id);
+      assert.equal(inventory.itemAvailability(item,{series:"Paldea",gym:1,phase,seriesOrder:saved.state.seriesOrder}).ok,index>=due);
+    }
+  }
 });

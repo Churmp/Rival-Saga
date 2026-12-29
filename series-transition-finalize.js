@@ -1,5 +1,6 @@
 "use strict";
 const {randomUUID}=require('node:crypto');
+const inventory=require('./token-inventory-runtime');
 function apply(game,nextSeries,now){
  const plan=require('./series-transition-preview.js').preview(game,nextSeries);
  if(plan.blockers.length)throw Error(plan.blockers.join(' '));
@@ -13,10 +14,17 @@ function apply(game,nextSeries,now){
   p.teamLocked=false;
   if(p.rental){p.status='Released';p.rosterType='Released';p.rosterStatus='released';}
  }
+ const opening={series:nextSeries,gym:1,phase:'start',seriesOrder:[...(s.seriesOrder?.length?s.seriesOrder:[series]),nextSeries]};
  for(const p of s.players){
   p.badgePoints=0;p.badgePurchasesThisSeries=0;p.legacyTicketPurchasesThisSeries=0;
   p.inventory=(p.inventory||[]).filter(item=>item.tokenRuntimeState?.kind!=='temporaryCopy'||item.tokenRuntimeState.status!=='active');
-  for(const item of p.inventory){const r=item.tokenRuntimeState;if(r?.kind==='cooldown'&&r.status==='active'&&!r.persistsAcrossSeries){r.status='expired';r.completedAt=now;}}
+  for(const item of p.inventory){
+   const r=item.tokenRuntimeState;
+   if(r?.kind!=='cooldown'||r.status!=='active'||r.persistsAcrossSeries)continue;
+   // A restored Token still owes its matching phase, even across a region change.
+   if(inventory.PHASE_ORDER.includes(r.anchorPhase)&&!inventory.phaseAnchorReached(r,opening))continue;
+   r.status='expired';r.completedAt=now;
+  }
  }
  const next=require('./series-transition-roster.js').apply(s,{nextSeries,choices,now});
  const archived=new Set(next.seriesRosterTransitions[series].archivedIds);
@@ -30,7 +38,7 @@ function apply(game,nextSeries,now){
  (game.seriesDraftArchives||={})[series]={teambuilder:structuredClone(s.teambuilder||{}),archivedAt:now};
  next.teambuilder={};
  for(const entry of next.phaseState?.[key]?.phaseHistory||[])if(!entry.completedAt)entry.completedAt=now;
- next.seriesOrder=next.seriesOrder?.length?[...next.seriesOrder,nextSeries]:[series,nextSeries];
+ next.seriesOrder=opening.seriesOrder;
  next.series=nextSeries;next.gym=1;next.currentPhase='start';next.phase='start';next.battleLogView={series:nextSeries,gym:1};
  (next.phaseState||={})[nextSeries+':G1']={series:nextSeries,gym:1,currentPhase:'start',flowState:'preGym',phaseHistory:[{series:nextSeries,gym:1,phase:'start',enteredAt:now,completedAt:null}]};
  require('./series-starter').stage(next);

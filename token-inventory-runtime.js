@@ -226,12 +226,12 @@
           retained.push(item);
           return;
         }
-        const availability = itemAvailability(item, {...context,checkExpiry:true});
         if (runtimeState.kind === RUNTIME_KINDS.TEMPORARY_COPY && copyExpired(runtimeState,context)) {
           removedTemporaryCopies.push({ playerId: player.id, item: clone(item) });
           return;
         }
-        if (runtimeState.kind === RUNTIME_KINDS.COOLDOWN && availability.ok) {
+        // Completing Counterspell's timer is independent of Class or other use restrictions.
+        if (runtimeState.kind === RUNTIME_KINDS.COOLDOWN && phaseAnchorReached(runtimeState, context)) {
           runtimeState.status = RUNTIME_STATUSES.EXPIRED;
           runtimeState.completedAt = now;
           completedCooldowns.push({ playerId: player.id, itemId: item.id, itemName: item.name || "Token" });
