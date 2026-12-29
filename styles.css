@@ -27663,3 +27663,93 @@ body.site-game-active .workbench:has(#mvpRaceView:not(.hidden)) {
   #mvpRaceView .mvp-history-opponent { grid-column: 1 / 3; }
   #mvpRaceView .mvp-history-result { grid-column: 3; }
 }
+
+
+/* MVP dropdowns: native interaction, unobtrusive league-themed picker. */
+#mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select {
+  appearance: none;
+  cursor: pointer;
+  padding-inline: 4px 24px;
+  border-bottom-color: rgb(205 220 241 / 23%);
+  background-image: linear-gradient(45deg, transparent 50%, var(--mvp-gold) 50%),
+    linear-gradient(135deg, var(--mvp-gold) 50%, transparent 50%);
+  background-position: calc(100% - 10px) center, calc(100% - 5px) center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+#mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select:hover {
+  border-bottom-color: var(--mvp-gold);
+  color: var(--mvp-gold);
+}
+/* Progressive enhancement: browsers without customizable native selects retain
+   the OS picker and the same keyboard-accessible flat control. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  #mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select {
+    appearance: base-select;
+    background-image: none;
+    padding-inline: 4px 7px;
+    align-items: center;
+    gap: 8px;
+  }
+  #mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select::picker-icon {
+    content: "";
+    display: block;
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid var(--mvp-gold);
+    border-bottom: 1.5px solid var(--mvp-gold);
+    transform: translateY(-2px) rotate(45deg);
+    margin-inline-start: auto;
+  }
+  #mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select:open::picker-icon {
+    transform: translateY(2px) rotate(225deg);
+  }
+  #mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select::picker(select) {
+    appearance: base-select;
+    margin-block-start: 5px;
+    padding: 4px;
+    max-height: min(48vh, 360px);
+    max-width: min(90vw, 460px);
+    overflow: auto;
+    scrollbar-width: none;
+    border: 1px solid rgb(237 197 116 / 26%);
+    border-radius: 9px;
+    background: rgb(11 19 32 / 94%);
+    backdrop-filter: blur(18px);
+    color: var(--ink);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 42%);
+  }
+  #mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select option:checked {
+    color: var(--mvp-gold);
+    background: rgb(237 197 116 / 10%);
+  }
+  #mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select option:hover {
+    background: rgb(237 197 116 / 14%);
+  }
+  #mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select option:focus-visible {
+    outline: 1px solid var(--mvp-gold);
+    outline-offset: -1px;
+  }
+  #mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--mvp-gold);
+  }
+}

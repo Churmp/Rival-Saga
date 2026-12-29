@@ -416,6 +416,31 @@ test('MVP cinematic race, ranking scopes and performance viewer',async()=>{
     }
   }
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  const customPicker=await evaluate(`CSS.supports('appearance','base-select')&&CSS.supports('selector(select::picker(select))')`);
+  const clickPickerElement=async selector=>{
+    const point=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+    for(const type of ['mousePressed','mouseReleased']) await cdp.send('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+  };
+  if(customPicker){
+    assert.ok(await evaluate(`[...document.querySelectorAll('#mvpRaceView select')].every(el=>getComputedStyle(el).appearance==='base-select')`));
+    await evaluate(`window.scrollTo(0,0)`);
+    await clickPickerElement('#mvpSort');
+    await waitUntil(`document.querySelector('#mvpSort').matches(':open')`);
+    if(process.env.MVP_SCREEN){
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(os.tmpdir(),'rival-mvp-dropdown.png'),Buffer.from(shot.data,'base64'));
+    }
+    await clickPickerElement('#mvpSort option[value="kills"]');
+    await waitUntil(`state.mvpFilters.sort==='kills'&&!document.querySelector('#mvpSort').matches(':open')`);
+    assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),0);
+    await clickPickerElement('#mvpSort');
+    await waitUntil(`document.querySelector('#mvpSort').matches(':open')`);
+    await clickPickerElement('#mvpSort option[value="score"]');
+    await waitUntil(`state.mvpFilters.sort==='score'&&!document.querySelector('#mvpSort').matches(':open')`);
+    assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),10);
+  } else {
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('#mvpSort')).appearance`),'none');
+  }
   await evaluate(`document.querySelector('.mvp-feature').click()`);
   assert.equal(await evaluate(`document.querySelector('#mvpBattleViewer').open`),true);
   assert.equal(await evaluate(`state.mvpBattleView.pokemonId`),'mvp-mon-0');
@@ -425,6 +450,19 @@ test('MVP cinematic race, ranking scopes and performance viewer',async()=>{
   assert.match(await evaluate(`document.querySelector('.mvp-history-result').textContent`),/Team winPlayed/);
   assert.match(await evaluate(`document.querySelector('[data-mvp-battle-gym="2"]').textContent`),/1 played/);
   assert.ok(await evaluate(`document.querySelector('[data-mvp-battle-gym="2"]').getAttribute('aria-pressed')==='true'`));
+  if(customPicker){
+    await clickPickerElement('#mvpBattlePokemon');
+    await waitUntil(`document.querySelector('#mvpBattlePokemon').matches(':open')`);
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('#mvpBattlePokemon'),'::picker(select)').scrollbarWidth`),'none');
+    if(process.env.MVP_SCREEN){
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(os.tmpdir(),'rival-mvp-history-dropdown.png'),Buffer.from(shot.data,'base64'));
+    }
+    await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await waitUntil(`!document.querySelector('#mvpBattlePokemon').matches(':open')`);
+    assert.equal(await evaluate(`state.mvpBattleView.pokemonId`),'mvp-mon-0');
+  }
   for(const width of [1600,900,390]){
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
     await evaluate(`document.querySelector('#mvpBattleViewer').scrollIntoView({block:'start'})`);
