@@ -14893,21 +14893,29 @@ test('Iron Wall and Specialist Bonus with Homegrown and Pokerus change connected
  const id=await navigateProduction(fixture,marker);await enableFixtureHost(id);
  const file=path.join(server.dataDir,'games',id+'.json'),store=require('../game-record-store').createStore(),game=store.read(file),player=game.state.players[0];
  player.perks=['Specialist Bonus','Iron Wall','Homegrown','Pokerus'];
+ Object.assign(player,{trainerClass:'Ace Trainer',trainerClassInstanceId:'restored-ace'});
+ game.state.seriesOrder=['Paldea','Kanto'];
+ (game.state.classStateByPlayerId||={})[player.id]={className:player.trainerClass,instanceId:player.trainerClassInstanceId,
+   pausedGymKeys:['Kanto:G1'],eliteConditioning:{series:'Paldea',gym:9,bySpecies:{bulbasaur:50}}};
  game.state.battleTeams={'Kanto:G1':{[player.id]:{locked:true,lockedSlots:slots.slice(0,3)}},
    'Kanto:G2':{[player.id]:{locked:true,lockedSlots:slots}}};
  game.state.pokemonRecords.push(...slots.map(slot=>({id:slot.pokemonRecordId,name:slot.selectedBattleSpecies,trainerId:player.id,rosterType:'Active',status:'Active',effectBuffs:[]})));
  store.write(file,game);await evaluate('loadBackendState({renderAfter:true})');
+ const capacity=()=>evaluate("SagaEliteConditioning.capacity(state,state.pokemonRecords.find(p=>p.id==='dev-party-0'))");
  const levels=()=>evaluate("state.pokemonRecords.filter(p=>p.id.startsWith('dev-party-')).map(p=>teambuilderEffectiveLevelForPokemon(p))");
  assert.deepEqual(await levels(),[100,100,100,100,100]);
+ assert.equal(await capacity(),50);
  await evaluate('finalizeGymResults()');await waitUntil('state.gymResults.some(r=>r.paymentId)&&!gymPaymentBusy',30000);
  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:true})');
  assert.deepEqual(await levels(),[105,103,105,104,103]);
+ assert.equal(await capacity(),100);
  const attached=perkId=>store.read(file).state.pokemonRecords.filter(p=>p.effectBuffs?.some(b=>b.perkId===perkId)).map(p=>p.id);
  assert.deepEqual(attached('homegrown'),slots.slice(0,3).map(s=>s.pokemonRecordId));
  assert.deepEqual(attached('pokerus'),slots.map(s=>s.pokemonRecordId));
  await evaluate('sendGymPaymentCommand({command:"undo",paymentId:finalizedGymResult().paymentId})');
  await waitUntil('!finalizedGymResult()&&!gymPaymentBusy',30000);
  assert.deepEqual(await levels(),[100,100,100,100,100]);
+ assert.equal(await capacity(),50);
  assertNoNewBrowserErrors(errorStart);
 });
 

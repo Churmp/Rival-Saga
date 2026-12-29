@@ -12,6 +12,26 @@
   const regions=['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Paldea'];
   const ageOf=(state,row)=>teams.gymDistance(row.series,row.gym,state.series,state.gym,state.seriesOrder?.length?state.seriesOrder:regions);
 
+  function streakAge(state,prior,record){
+    if(!prior)return Infinity;
+    const age=ageOf(state,prior);
+    if(age<=1||!record.pausedGymKeys?.length)return age;
+    // Only the Class clock pauses. Every intervening Gym must be accounted for.
+    const order=state.seriesOrder?.length?state.seriesOrder:regions;
+    const paused=new Set(record.pausedGymKeys);
+    const end=order.indexOf(state.series)*9+Number(state.gym)-1;
+    for(let i=end-age+1;i<end;i++){
+      if(!paused.has(order[Math.floor(i/9)]+':G'+(i%9+1)))return age;
+    }
+    return 1;
+  }
+
+  function awaitingRestoration(state,buff){
+    if(buff.classSourceKind!=='primary'||!buff.classInstanceId)return false;
+    const matches=overlay=>overlay?.originals?.[buff.sourcePlayerId]?.trainerClassInstanceId===buff.classInstanceId;
+    return matches(state.identityCrisis)||(state.victoryRoadIdentityCrisis||[]).some(row=>row.status==='active'&&matches(row));
+  }
+
   // Old payments stored one grant per roster instance. Duplicate copies of a
   // species contribute only their largest surviving amount from the latest Gym.
   function legacyHistory(state,records,playerId,source){
@@ -39,7 +59,7 @@
     const participants=battleState===state?records:[...(battleState.pokemonRecords||[]),...teams.rentals(battleState)];
     const sources=[],legacy=[];
     for(const p of records){
-      const remove=(p.effectBuffs||[]).flatMap((buff,index)=>isBonus(buff)?[{buff,index}]:[]);
+      const remove=(p.effectBuffs||[]).flatMap((buff,index)=>isBonus(buff)&&!awaitingRestoration(state,buff)?[{buff,index}]:[]);
       if(remove.length)legacy.push({pokemonId:p.id,remove,add:[],hadBuffs:true,...(rentals.includes(p)?{rental:true}:{})});
     }
     for(const player of state.players||[]){
@@ -52,7 +72,7 @@
         const brought=perks.registeredPartyIds(battleState,state.series,state.gym,player.id,archive);
         if(!brought)throw Error('Restore the locked Battle Party before settling Elite Conditioning.');
         const bySpecies={};
-        const age=prior?ageOf(state,prior):Infinity;
+        const age=streakAge(state,prior,source.record);
         for(const p of participants){
           if(p.trainerId!==player.id||!eligible(p)||!brought.includes(p.id))continue;
           const key=species(p);if(!key)throw Error('Restore the species of each Elite Conditioning participant.');

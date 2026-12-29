@@ -108,3 +108,93 @@ test('Historical payment receipts can still reverse an exact attached grant',()=
  assert.equal(caps(paid).total,560);
  assert.deepEqual(elite.apply(JSON.parse(JSON.stringify(paid)),[old],true),before);
 });
+
+for(const oldSave of [false,true])test('Temporary replacement pauses only the Ace streak across Series, legacy save: '+oldSave,()=>{
+ const replacement=require('../modifier-identity-crisis'),levels=require('../perk-party-levels');
+ const reload=value=>JSON.parse(JSON.stringify(value));
+ let s=fixture();
+ s.seriesOrder=['Kanto','Paldea','Johto'];
+ s.players[0].perks=['Pokerus','Homegrown'];
+ const ids=['first','bench','third'];
+ s.pokemonRecords.push({...s.pokemonRecords[2],id:'third',name:'Abra'});
+ const payLevels=()=>{s=levels.apply(s,levels.plan(s,null,'now'));};
+ advance(s,6,['first']);advance(s,7,ids);payLevels();
+ advance(s,8,ids);payLevels();
+ if(oldSave)s.pokemonRecords[0].effectBuffs.push({...legacy('old',50),gym:8});
+ else s=settle(s);
+ assert.equal(caps(s).total,560);
+ const source={id:'swap'};
+ advance(s,9,['second','bench','third']);
+ s=replacement.replaceClasses(s,s,source,[{playerId:'a',className:'Ranger'}],'swap').state;
+ assert.equal(caps(s).total,510);
+ payLevels();s=reload(settle(s));
+ assert.deepEqual(s.pokemonRecords[0].effectBuffs.filter(levels.isPartyLevel),[]);
+ assert.equal(s.pokemonRecords[2].effectBuffs.filter(levels.isPartyLevel).length,4);
+ replacement.settle({state:s},source,{});
+ s=reload(advance(s,1,['second','bench','third'],'Paldea'));
+ assert.equal(caps(s,s.pokemonRecords[1]).total,560);
+ payLevels();
+ assert.deepEqual(s.pokemonRecords[1].effectBuffs.map(b=>b.perkId),['pokerus','pokerus','homegrown']);
+ const patch=elite.plan(s,null),paid=reload(elite.apply(s,patch));
+ assert.equal(history(paid).bySpecies.pikachu,100);
+ assert.equal(elite.plan(paid,null),null);
+ assert.deepEqual(elite.apply(paid,reload(patch),true),s);
+ const missed=settle(advance(paid,3,['first'],'Paldea'));
+ assert.equal(history(missed).bySpecies.pikachu,50);
+});
+
+test('Only distinct replacement Gyms inside the current streak gap are skipped',()=>{
+ let s=settle(advance(fixture(),8,['first']));
+ s.classStateByPlayerId.a.pausedGymKeys=['Kanto:G5','Kanto:G9','Kanto:G9','Johto:G1','Johto:G6'];
+ const restored=settle(advance(s,2,['second'],'Johto'));
+ assert.equal(history(restored).bySpecies.pikachu,100);
+ assert.equal(history(settle(advance(s,3,['first'],'Johto'))).bySpecies.pikachu,50);
+ delete restored.players[0].trainerClass;
+ assert.equal(caps(restored).total,510);
+});
+
+test('Nine Series keep party Levels separate from each new Ace instance through swaps and ownership changes',()=>{
+ const classes=require('../class-lifecycle'),replacement=require('../modifier-identity-crisis');
+ const levels=require('../perk-party-levels'),reload=value=>JSON.parse(JSON.stringify(value));
+ const order=['Paldea','Kanto','Galar','Johto','Alola','Hoenn','Kalos','Sinnoh','Unova'];
+ let s=fixture(),age=9,streak=0,consecutive=0;
+ s.players[0].perks=['Pokerus','Homegrown'];
+ s.pokemonRecords.push({...s.pokemonRecords[2],id:'third',name:'Abra'});
+ s.battleTeams={};s.seriesOrder=[];
+ for(const series of order){
+  s.seriesOrder.push(series);
+  for(let gym=1;gym<=9;gym++){
+   const key=series+':G'+gym,swap=gym===9;
+   const member=gym%2?'first':'second',other=member==='first'?'second':'first';
+   const ids=[member,'bench','third'];
+   advance(s,gym,ids,series);
+   s.currentPhase='start';
+   if(age===9){
+    if(s.classStateByPlayerId.a.obtainedAt)assert.equal(classes.inspect(s,'a').status,'expiration-due',key);
+    s.players[0].trainerClassInstanceId=key;
+    s.classStateByPlayerId.a={className:'Ace Trainer',instanceId:key,lifetimeGyms:9,obtainedAt:key,obtainedSeries:series,obtainedGym:gym,obtainedPhase:'start'};
+    age=0;streak=0;
+   }
+   assert.equal(classes.inspect(s,'a').completedGyms,age,key);
+   const source={id:'swap-'+key};
+   if(swap)s=replacement.replaceClasses(s,s,source,[{playerId:'a',className:'Ranger'}],key).state;
+   else {age++;streak+=50;}
+   s.currentPhase='battle-results';
+   s.battleTeams[key].b={locked:true,lockedSlots:[{pokemonRecordId:other}]};
+   for(const p of s.pokemonRecords)p.trainerId=p.id===other?'b':'a';
+   const plan=levels.plan(s,null,key),paid=reload(levels.apply(s,plan));
+   assert.deepEqual(levels.apply(paid,reload(plan),true),s,key);
+   s=reload(settle(paid));
+   assert.equal(elite.capacity(s,s.pokemonRecords.find(p=>p.id===member)),swap?0:streak,key);
+   assert.equal(elite.capacity(s,s.pokemonRecords.find(p=>p.id===other)),0,key);
+   assert.equal(s.pokemonRecords.find(p=>p.id===other).effectBuffs?.length||0,0,key);
+   // Gym 9 and the next Gym 1 repeat all three IDs. Only two repeat within a Series.
+   consecutive++;
+   const grants=s.pokemonRecords[2].effectBuffs;
+   assert.equal(grants.filter(b=>b.perkId==='pokerus').length,consecutive,key);
+   assert.equal(grants.filter(b=>b.perkId==='homegrown').length,s.seriesOrder.length-1,key);
+   if(swap)replacement.settle({state:s},source,{});
+   s=reload(s);
+  }
+ }
+});
