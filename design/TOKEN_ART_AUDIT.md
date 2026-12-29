@@ -1,12 +1,12 @@
 # Fifty Token illustrations
 
-**Art review · 6 of 50 approved · Extra Encounter in review**
+**Art review · 7 of 50 approved · Repel in review**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
 Keep square source paintings. Show every candidate through the circular Token frame at portrait size and at 108, 42 and 34 px. Keep the rim separate from the painting. When a person helps tell the story, draw from the approved cast. A familiar sleeve or hand can be enough.
 
-Let the effect decide how big the picture feels. Give each image one thing players can pick out at a glance. Keep a second detail for anyone who opens it. Use the cast when a face makes the joke or carries the emotion. Leave lettering, timing marks and interface elements out of the painting.
+Let the effect decide how big the picture feels. Give each image one thing players can pick out at a glance. Keep a second detail for anyone who opens it. Use the cast when a face makes the joke or carries the emotion. When Pokémon appear, use recognizable species and keep the encounter in focus. Leave lettering, timing marks and interface elements out of the painting.
 
 ## 01–05 · Candy
 
@@ -22,7 +22,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 
 | # | Token | Feeling | The picture |
 |---|---|---|---|
-| 06 | Extra Encounter | A second wind | The Youngster is halfway over the stile on the way home when another pair of ears pops out of the grass. Catch her twisting back, one sneaker still in the air. |
+| 06 | [Extra Encounter](../assets/tokens/extra-encounter-token.png) | Double take | **Approved · B, Double surprise.** Nidorino bursts out of sunlit grass with Gengar grinning just behind it. Both face the viewer. |
 | 07 | [Reroll](../assets/tokens/reroll-token.png) | Suspense | **Approved · circular study B.** The engraved gold coin flips close to the lens. The Gambler’s softly focused hand waits above green felt, with her red cuff, gold buttons and two cards still visible. |
 | 08 | Repel | Fussy satisfaction | An ankle-high view down a trail. A shining crescent of spray crosses the dirt and five different sets of little tracks turn abruptly back into the grass. Keep their makers hidden. |
 | 09 | Quick Ball | Outrageous nerve | The Rival releases his own catch behind his back in a stream of red light. With his throwing arm already extended, a yellow-blue streak cuts across another Trainer’s outstretched hands and reaches their catch first. |
