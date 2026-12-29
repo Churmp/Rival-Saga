@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 7 of 50 approved · Repel in review**
+**Art review · 8 of 50 approved · Quick Ball in review**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -24,7 +24,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 |---|---|---|---|
 | 06 | [Extra Encounter](../assets/tokens/extra-encounter-token.png) | Double take | **Approved · B, Double surprise.** Nidorino bursts out of sunlit grass with Gengar grinning just behind it. Both face the viewer. |
 | 07 | [Reroll](../assets/tokens/reroll-token.png) | Suspense | **Approved · circular study B.** The engraved gold coin flips close to the lens. The Gambler’s softly focused hand waits above green felt, with her red cuff, gold buttons and two cards still visible. |
-| 08 | Repel | Fussy satisfaction | An ankle-high view down a trail. A shining crescent of spray crosses the dirt and five different sets of little tracks turn abruptly back into the grass. Keep their makers hidden. |
+| 08 | [Repel](../assets/tokens/repel-token.png) | Fussy satisfaction | **Approved · B2, Liquid window.** The female Ranger sprays a yellow can with a bright blue liquid window. Two dust puffs disappear down the sunlit trail. |
 | 09 | Quick Ball | Outrageous nerve | The Rival releases his own catch behind his back in a stream of red light. With his throwing arm already extended, a yellow-blue streak cuts across another Trainer’s outstretched hands and reaches their catch first. |
 | 10 | Honey | Innocent delight | A Teddiursa at a honey tree comes nose to nose with a second, identical Teddiursa around the trunk. A sticky thread joins their noses. The first one is very much still there. |
 | 11 | Beast Ball | Precision | Freeze the instant a brilliant blue Ice Punch takes shape inside a Beast Ball. Faceted ice knuckles punch through the condensation on the shell. A specific move, caught in the act. |
