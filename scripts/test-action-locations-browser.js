@@ -203,6 +203,16 @@ async function openRouteGame(marker) {
   const payload = await created.json();
   if (!created.ok) throw new Error(`Could not create V2 Route test game: ${created.status}`);
   const initialFixture = routeFixture(marker);
+  if (marker==='MVP-CINEMA') {
+    const names=['Garchomp','Dragonite','Metagross','Gengar','Tyranitar','Lapras','Scizor','Arcanine','Milotic','Lucario','Heracross','Flygon'];
+    initialFixture.pokemonRecords=names.map((name,i)=>({id:'mvp-mon-'+i,name,currentSpecies:name,trainerId:i<6?'gold':'red',status:'Active',rosterType:'Active',firstCaughtSeries:'Kanto',firstCaughtGym:1}));
+    initialFixture.players.forEach(p=>{p.pokemonIds=initialFixture.pokemonRecords.filter(mon=>mon.trainerId===p.id).map(mon=>mon.id);});
+    initialFixture.battleTeams={};
+    const entries=initialFixture.pokemonRecords.map((mon,i)=>({pokemonId:mon.id,pokemonName:mon.name,kos:[4,2,1,0,0,1,3,2,1,0,0,0][i],deaths:[0,0,1,1,1,1,1,1,1,1,1,1][i]}));
+    initialFixture.battleRecords=[{id:'mvp-test-battle',series:'Kanto',gym:2,battleLabel:'Gym 2 Rival Battle',player1Id:'gold',player2Id:'red',winnerId:'gold',player1Differential:2,player2Differential:-2,player1Pokemon:entries.slice(0,6),player2Pokemon:entries.slice(6),player1Roster:entries.slice(0,6),player2Roster:entries.slice(6)}];
+    initialFixture.mvpFilters={search:'',trainer:'all',series:'all',gym:'all',status:'all',sort:'score'};
+    initialFixture.mvpBattleView={series:'Kanto',gym:3,pokemonId:''};
+  }
   if (marker==='ADAPTIVE-LOADOUT') {
     // Seed the owned roster before first save. A browser snapshot cannot
     // replace the room's Trainers and Pokémon after the game has loaded.
@@ -368,6 +378,139 @@ after(async () => {
 const runtimeErrors = [];
 beforeEach(() => { runtimeErrors.length = 0; });
 afterEach(() => { assert.deepEqual(runtimeErrors, [], 'Scenario must not produce browser errors'); });
+
+test('MVP cinematic race, ranking scopes and performance viewer',async()=>{
+  await openRouteGame('MVP-CINEMA');
+  await evaluate(`document.querySelector('[data-page="mvpRace"]').click()`);
+  await waitUntil(`document.querySelector('#mvpRaceView').offsetWidth>0`);
+  const renderedIds=()=>evaluate(`Array.from(document.querySelectorAll('#mvpCardGrid .mvp-card'),el=>el.dataset.mvpPokemonId)`);
+  const expectedIds=()=>evaluate(`filteredPokemonRecords().map(p=>p.id)`);
+  assert.deepEqual(await renderedIds(),await expectedIds());
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),10);
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-contender').length`),2);
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature .mvp-trainer-portrait').length`),10);
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-contender .mvp-trainer-portrait').length`),0);
+  assert.ok(await evaluate(`[...document.querySelectorAll('.mvp-feature .mvp-trainer-portrait')].every(p=>p.title===pokemonOwner(state.pokemonRecords.find(mon=>mon.id===p.closest('.mvp-card').dataset.mvpPokemonId)).name)`));
+  await evaluate(`TrainerCoinUI.loadPortraits(currentBackendGameId(),Object.fromEntries(state.players.map(p=>[playerOwnerProfileId(p),'/assets/trainer-identities/ace-trainer-male/portrait.png'])));renderMvpRace()`);
+  assert.equal(await evaluate(`(async()=>{const imgs=[...document.querySelectorAll('.mvp-trainer-portrait img')];await Promise.all(imgs.map(img=>img.decode()));return imgs.length})()`),10);
+  assert.equal(await evaluate(`document.querySelectorAll('#mvpRaceView details[open]').length`),0);
+  assert.match(await evaluate(`getComputedStyle(document.querySelector('#mvpRaceView')).backgroundImage`),/hoenn\/gym-09.webp/);
+  assert.equal(await evaluate(`(async()=>{const img=new Image();img.src='/assets/team-arenas/hoenn/gym-09.webp';await img.decode();return img.naturalWidth>0})()`),true);
+  assert.deepEqual(await evaluate(`(async()=>{const imgs=[...document.querySelectorAll('.mvp-feature .mvp-card-avatar img')];await Promise.all(imgs.map(img=>img.decode()));return imgs.map(img=>img.naturalWidth>0)})()`),Array(10).fill(true));
+  for(const width of [2560,1600,1280,900,650,390]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    await evaluate(`window.scrollTo(0,0)`);
+    const edges=await evaluate(`(()=>{const r=document.querySelector('#mvpRaceView').getBoundingClientRect(),h=document.querySelector('#gameClientHeader').getBoundingClientRect();return [r.left,innerWidth-r.right,r.top-h.bottom]})()`);
+    assert.ok(edges.every(v=>Math.abs(v)<=1),JSON.stringify({width,edges}));
+    const overflow=await evaluate(`[...document.querySelectorAll('#mvpRaceView,#mvpCardGrid,.mvp-card,.mvp-toolbar')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.className)`);
+    assert.deepEqual(overflow,[],JSON.stringify({width,overflow}));
+    const spriteOverflow=await evaluate(`[...document.querySelectorAll('.mvp-card-avatar img')].filter(img=>{const r=img.getBoundingClientRect(),p=img.parentElement.getBoundingClientRect();return r.width>p.width+1||r.height>p.height+1||r.top<p.top-1||r.bottom>p.bottom+1}).map(img=>img.src)`);
+    assert.deepEqual(spriteOverflow,[],JSON.stringify({width,spriteOverflow}));
+    assert.ok(await evaluate(`[...document.querySelectorAll('.mvp-feature')].every(el=>el.querySelector('.mvp-card-avatar').getBoundingClientRect().bottom<=el.querySelector('.mvp-card-main').getBoundingClientRect().top)`));
+    assert.ok(await evaluate(`[...document.querySelectorAll('.mvp-feature')].every(el=>{const a=el.querySelector('.mvp-card-avatar').getBoundingClientRect(),p=el.querySelector('.mvp-trainer-portrait').getBoundingClientRect();return a.right<=p.left+1&&p.right<=el.getBoundingClientRect().right+1})`));
+    assert.equal(await evaluate(`[...document.querySelectorAll('.mvp-card,.mvp-card-stats span')].every(el=>getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)')`),true);
+    if(process.env.MVP_SCREEN){
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(os.tmpdir(),'rival-mvp-'+width+'.png'),Buffer.from(shot.data,'base64'));
+    }
+  }
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  await evaluate(`document.querySelector('.mvp-feature').click()`);
+  assert.equal(await evaluate(`document.querySelector('#mvpBattleViewer').open`),true);
+  assert.equal(await evaluate(`state.mvpBattleView.pokemonId`),'mvp-mon-0');
+  assert.equal(await evaluate(`state.mvpBattleView.gym`),2);
+  assert.match(await evaluate(`document.querySelector('#mvpBattleSummary').textContent`),/Garchomp/);
+  assert.match(await evaluate(`document.querySelector('#mvpBattleDetails').textContent`),/4 KO/);
+  if(process.env.MVP_SCREEN){
+    const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(path.join(os.tmpdir(),'rival-mvp-history.png'),Buffer.from(shot.data,'base64'));
+  }
+  await evaluate(`document.querySelector('#mvpBattleViewer summary').click();state.mvpFilters.sort='kills';renderMvpRace()`);
+  assert.deepEqual(await renderedIds(),await expectedIds());
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),0);
+  await evaluate(`state.mvpFilters.sort='score';state.mvpFilters.search='Garchomp';renderMvpRace()`);
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),1);
+  assert.deepEqual(await renderedIds(),['mvp-mon-0']);
+  await evaluate(`state.mvpFilters.search='not a pokemon';renderMvpRace()`);
+  assert.match(await evaluate(`document.querySelector('#mvpCardGrid').textContent`),/No Pokemon match/);
+  await evaluate(`state.mvpFilters.search='';state.mvpFilters.gym='1';renderMvpRace()`);
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),0);
+  assert.match(await evaluate(`document.querySelector('#mvpRaceContext').textContent`),/No battle statistics/);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+});
+
+test('Standings stage, points ties, lap rollover and narrow layout',async()=>{
+  await openRouteGame('STANDINGS-UI');
+  await evaluate(`document.querySelector('[data-page="leaderboard"]').click()`);
+  await waitUntil(`document.querySelector('#leaderboardView').offsetWidth>0`);
+  await evaluate(`(() => {
+    const template=structuredClone(state.players[0]);
+    state.players=Array.from({length:5},(_,i)=>({...structuredClone(template),id:"qa-standings-"+i,name:["Alex","Jordan with a long Trainer name","Casey","Morgan","Riley"][i],seriesPerformance:[{sagaPoints:[124,100,89,50,0][i],record:["20-2","18-4","15-7","8-12","0-0"][i],placement:i+1}]}));
+    renderLeaderboard();
+  })()`);
+  assert.match(await evaluate(`getComputedStyle(document.querySelector('#leaderboardView')).backgroundImage`),/hall-of-champions.webp/);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelector('#leaderboardView').querySelectorAll('.standings-stage,.standings-feature,.standings-race,.leaderboard-panel')).map(el=>{const css=getComputedStyle(el);return {class:el.className,background:css.backgroundImage,color:css.backgroundColor,shadow:css.boxShadow}}).filter(el=>el.background!=='none'||el.color!=='rgba(0, 0, 0, 0)'||el.shadow!=='none')`),[]);
+  assert.deepEqual(await evaluate(`(async()=>{const image=new Image();image.src='/assets/standings/hall-of-champions.webp';await image.decode();return [image.naturalWidth,image.naturalHeight]})()`),[1881,836]);
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.race-track')).height`),'9px');
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.standings-feature-score strong'),el=>el.textContent)`),['124','100','89']);
+  const podiumType=await evaluate(`Array.from(document.querySelectorAll('.standings-feature'),el=>Array.from(el.querySelectorAll('.standings-feature-name strong,.standings-feature-name span,.standings-feature-score span,.standings-feature-record'),label=>{const css=getComputedStyle(label);return {edge:css.webkitTextStrokeColor,width:parseFloat(css.webkitTextStrokeWidth),order:css.paintOrder,shadow:css.textShadow}}))`);
+  assert.equal(new Set(podiumType.map(labels=>labels[0].edge)).size,3);
+  assert.ok(podiumType.every(labels=>labels.length===4&&labels.every(label=>label.edge===labels[0].edge&&label.width>=1&&label.order.startsWith('stroke')&&label.shadow!=='none')));
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.race-track'),el=>el.getAttribute('aria-valuenow'))`),['24','0','89','50','0']);
+  assert.equal(await evaluate(`document.querySelectorAll('#seriesLeaderboardBody tr').length`),5);
+  assert.equal(await evaluate(`document.querySelectorAll('#seriesLeaderboardHead .standings-current-series').length`),1);
+  for (const width of [2560,1600,1280,900,650,390]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    await evaluate(`window.scrollTo(0,0)`);
+    const edges=await evaluate(`(()=>{const root=document.querySelector('#leaderboardView'),r=root.getBoundingClientRect(),header=document.querySelector('#gameClientHeader').getBoundingClientRect(),layout=getComputedStyle(document.querySelector('.layout')),frame=getComputedStyle(root.closest('.workbench'));return {left:r.left,right:innerWidth-r.right,top:r.top-header.bottom,minHeight:parseFloat(getComputedStyle(root).minHeight),viewport:innerHeight,header:header.height,padding:[layout.paddingLeft,layout.paddingTop,layout.paddingRight,layout.paddingBottom],border:frame.borderTopWidth,radius:frame.borderTopLeftRadius}})()`);
+    assert.ok(Math.abs(edges.left)<=1&&Math.abs(edges.right)<=1&&Math.abs(edges.top)<=1,JSON.stringify({width,edges}));
+    assert.deepEqual(edges.padding,['0px','0px','0px','0px']);
+    assert.equal(edges.border,'0px');assert.equal(edges.radius,'0px');
+    assert.ok(edges.minHeight>=edges.viewport-edges.header-1);
+    const medals=await evaluate(`Array.from(document.querySelectorAll('.standings-feature'),el=>{const portrait=el.querySelector('.race-avatar'),p=portrait.getBoundingClientRect();return {width:p.width,y:p.y,x:p.x,shadow:getComputedStyle(portrait).boxShadow,color:getComputedStyle(portrait).color}})`);
+    assert.ok(medals[0].width>medals[1].width&&medals[1].width===medals[2].width);
+    assert.equal(new Set(medals.map(m=>m.color)).size,3);
+    assert.ok(medals.every(m=>m.shadow!=='none'));
+    if(width>620) {
+      assert.ok(medals[1].x<medals[0].x&&medals[0].x<medals[2].x);
+      assert.ok(medals[0].y<medals[1].y&&medals[0].y<medals[2].y);
+    }
+    const dimensions=await evaluate(`Array.from(document.querySelectorAll('.standings-stage,.standings-feature,.race-lane,.standings-race,.leaderboard-panel'),el=>({class:el.className,scroll:el.scrollWidth,client:el.clientWidth})).filter(el=>el.scroll>el.client+2)`);
+    assert.deepEqual(dimensions,[],JSON.stringify({width,dimensions}));
+    if(process.env.STANDINGS_SCREEN) {
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(os.tmpdir(),'rival-standings-'+width+'.png'),Buffer.from(shot.data,'base64'));
+      if(width===1600||width===390) {
+        await evaluate(`document.querySelector('#leaderboardView .leaderboard-panel').scrollIntoView({block:'end'})`);
+        const detail=await cdp.send('Page.captureScreenshot',{format:'png'});
+        fs.writeFileSync(path.join(os.tmpdir(),'rival-standings-series-'+width+'.png'),Buffer.from(detail.data,'base64'));
+      }
+    }
+  }
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  // Exercise the equipped-portrait path as well as the initials in the fixture.
+  await evaluate(`(() => {
+    TrainerCoinUI.loadPortraits(currentBackendGameId(),Object.fromEntries(state.players.map(p=>[playerOwnerProfileId(p),'/assets/trainer-identities/ace-trainer-male/portrait.png'])));
+    renderLeaderboard();
+  })()`);
+  assert.deepEqual(await evaluate(`(async()=>{const images=[...document.querySelectorAll('.standings-feature .race-avatar img')];await Promise.all(images.map(img=>img.decode()));return images.map(img=>img.naturalWidth>0&&getComputedStyle(img).objectFit==='cover')})()`),[true,true,true]);
+  if(process.env.STANDINGS_SCREEN) {
+    await evaluate(`window.scrollTo(0,0)`);
+    const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(path.join(os.tmpdir(),'rival-standings-portraits.png'),Buffer.from(shot.data,'base64'));
+  }
+  await evaluate(`document.body.classList.add('live-referee-docked-left')`);
+  try {assert.ok(await evaluate(`parseFloat(getComputedStyle(document.querySelector('.layout')).paddingLeft)>100`));}
+  finally {await evaluate(`document.body.classList.remove('live-referee-docked-left')`);}
+  await evaluate(`state.players[1].seriesPerformance=structuredClone(state.players[0].seriesPerformance);renderLeaderboard()`);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.standings-feature-rank > span'),el=>el.textContent)`),['#1','#1','#3']);
+  assert.equal(await evaluate(`document.querySelectorAll('.standings-feature-name span').length`),3);
+  assert.equal(await evaluate(`document.querySelector('.standings-feature-name span').textContent`),'Tied lead');
+  assert.equal(await evaluate(`new Set(Array.from(document.querySelectorAll('.standings-place-1.standings-feature .race-avatar'),el=>el.getBoundingClientRect().width)).size`),1);
+  await evaluate(`state.players.forEach(p=>p.seriesPerformance=[{sagaPoints:0,record:"0-0"}]);renderLeaderboard()`);
+  assert.equal(await evaluate(`document.querySelectorAll('.standings-place-1.standings-feature').length`),5);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+});
 
 test('Abilities sheet · private statuses, grouping, keyboard, filters and narrow layout',async()=>{
   const marker='ABILITIES-EM',gameId=await openRouteGame(marker);

@@ -57389,17 +57389,23 @@ function filteredPokemonRecords() {
   return records;
 }
 
-function renderMvpPokemonCard(pokemon, index) {
+function renderMvpPokemonCard(pokemon, index, featured = false) {
   const owner = pokemonOwner(pokemon);
+  const portrait = featured && owner ? TrainerCoinUI.portrait(owner) : "";
+  const pokemonArt = `<div class="mvp-card-avatar${pokemonSpriteClassSuffix(pokemon)}">${renderPokemonSpriteContent(pokemon, { loading: featured ? "eager" : "lazy" })}</div>`;
+  const trainerArt = `<div class="mvp-trainer-portrait" title="${escapeHtml(owner?.name || "Unknown Trainer")}">${portrait
+    ? `<img src="${escapeHtml(portrait)}" alt="" decoding="async">`
+    : `<span>${escapeHtml(owner?.name?.slice(0, 1).toUpperCase() || "?")}</span>`}</div>`;
   const score = calculateMvpScore(pokemon);
   const recordText = `${pokemon.battlesWon}-${pokemon.battlesLost}`;
   const card = document.createElement("button");
   card.type = "button";
-  card.className = "mvp-card";
+  card.className = `mvp-card${featured ? ` mvp-feature mvp-place-${index + 1}` : " mvp-contender"}`;
+  card.title = "View Pokemon performance";
   card.dataset.mvpPokemonId = pokemon.id;
   card.innerHTML = `
     <div class="mvp-rank-badge">#${index + 1}</div>
-    <div class="mvp-card-avatar${pokemonSpriteClassSuffix(pokemon)}">${battlePokemonAvatar(pokemon)}</div>
+    ${featured ? `<div class="mvp-feature-pair">${pokemonArt}${trainerArt}</div>` : pokemonArt}
     <div class="mvp-card-main">
       <strong>${escapeHtml(pokemon.name)}</strong>
       <span>${escapeHtml(owner?.name || "Unknown")} - ${escapeHtml(pokemon.status || "Unknown")}</span>
@@ -57410,8 +57416,7 @@ function renderMvpPokemonCard(pokemon, index) {
       <span>MVP</span>
     </div>
     <div class="mvp-card-stats">
-      <span><b>${pokemon.kills}</b>KOs</span>
-      <span><b>${pokemon.deaths}</b>Deaths</span>
+      <span><b>${pokemon.kills}/${pokemon.deaths}</b>KOs / Deaths</span>
       <span><b>${recordText}</b>Record</span>
       <span><b>${pokemon.gymsBrought}/${pokemon.gymsOnRoster}</b>Brought</span>
     </div>
@@ -57501,7 +57506,7 @@ function renderMvpBattleViewer() {
   const records = currentGymBattleRecords(series, gym);
   const ids = battlePokemonIdsForRecords(records);
   const options = pokemonWithDerivedStats({ series, gym })
-    .filter((pokemon) => ids.has(pokemon.id))
+    .filter((pokemon) => ids.has(pokemon.id) || pokemon.id === view.pokemonId)
     .sort(SagaPokemonMvpStats.compareByMvp);
   const currentId = options.some((pokemon) => pokemon.id === view.pokemonId) ? view.pokemonId : options[0]?.id || "";
   view.pokemonId = currentId;
@@ -57577,11 +57582,33 @@ function renderMvpRace() {
   els.mvpStatusFilter.value = filters.status || "all";
   els.mvpSort.value = filters.sort || "score";
   const records = filteredPokemonRecords();
+  const hasPerformance = records.some(pokemon => pokemon.gymsOnRoster || pokemon.kills || pokemon.deaths || pokemon.battlesWon || pokemon.battlesLost);
+  const featuredCount = (filters.sort || "score") === "score" && hasPerformance ? Math.min(10, records.length) : 0;
+  document.querySelector("#mvpRaceContext").textContent = `${records.length} Pokemon${records.length && !hasPerformance ? " · No battle statistics yet" : ""}`;
   if (els.mvpCardGrid) {
     if (!records.length) {
       els.mvpCardGrid.innerHTML = `<p class="empty-state compact">No Pokemon match these filters.</p>`;
     } else {
-      els.mvpCardGrid.replaceChildren(...records.map((pokemon, index) => renderMvpPokemonCard(pokemon, index)));
+      const groups = [];
+      if (featuredCount) {
+        const heading = document.createElement("h3");
+        heading.className = "mvp-rankings-heading mvp-featured-heading";
+        heading.textContent = `Top ${featuredCount}`;
+        const featured = document.createElement("div");
+        featured.className = `mvp-featured-grid mvp-featured-${featuredCount}`;
+        featured.append(...records.slice(0, featuredCount).map((pokemon, index) => renderMvpPokemonCard(pokemon, index, true)));
+        groups.push(heading, featured);
+      }
+      if (records.length > featuredCount) {
+        const heading = document.createElement("h3");
+        heading.className = "mvp-rankings-heading";
+        heading.textContent = featuredCount ? "Contenders" : "Rankings";
+        const contenders = document.createElement("div");
+        contenders.className = "mvp-contender-grid";
+        contenders.append(...records.slice(featuredCount).map((pokemon, index) => renderMvpPokemonCard(pokemon, featuredCount + index)));
+        groups.push(heading, contenders);
+      }
+      els.mvpCardGrid.replaceChildren(...groups);
     }
   }
   if (els.mvpTableBody && !records.length) {
@@ -62826,37 +62853,45 @@ function saveBattleRecord(event, { skipPendingGuard = false } = {}) {
 
 function renderLeaderboard() {
   const rows = leaderboardRows();
-  els.leaderboardStandings.replaceChildren(...rows.map((row) => {
+  const leader = rows[0];
+  const leaders = rows.filter(row => row.rank === 1);
+  const name = row => escapeHtml(row.player.name);
+  const avatarMarkup = row => {
+    const portrait = TrainerCoinUI.portrait(row.player);
+    return `<div class="race-avatar${portrait ? " has-image" : ""}">${portrait
+      ? `<img src="${escapeHtml(portrait)}" alt="" decoding="async">`
+      : `<span>${escapeHtml(row.player.name.slice(0, 1).toUpperCase())}</span>`}</div>`;
+  };
+  const gapLabel = row => row.rank === 1
+    ? (leaders.length > 1 ? "Tied lead" : "Leader")
+    : row.totalSagaPoints === leader.totalSagaPoints ? "Level on SP" : `${leader.totalSagaPoints - row.totalSagaPoints} SP behind`;
+  document.querySelector("#standingsContext").textContent = `${state.series} · Gym ${state.gym} of 9 · ${rows.length} ${rows.length === 1 ? "Trainer" : "Trainers"}`;
+  const podium = document.querySelector("#standingsPodium");
+  const featured = rows.filter(row => row.rank <= 3);
+  podium.classList.toggle("standings-podium-clear", featured.length === 3 && featured.every((row, index) => row.rank === index + 1));
+  podium.innerHTML = featured.length ? featured.map(row => `
+    <article class="standings-feature standings-place-${row.rank}">
+      <div class="standings-feature-rank"><span>#${row.rank}</span>${rows.filter(entry => entry.rank === row.rank).length > 1 ? "Tied" : ["", "First place", "Second place", "Third place"][row.rank]}</div>
+      ${avatarMarkup(row)}
+      <div class="standings-feature-name"><strong>${name(row)}</strong><span>${gapLabel(row)}</span></div>
+      <div class="standings-feature-score"><strong>${row.totalSagaPoints}</strong><span>SP</span></div>
+      <div class="standings-feature-record">${formatRecord(row.overallRecord)} record <span>·</span> ${formatWinPct(row.overallRecord)} win rate</div>
+    </article>`).join("") : `<p class="standings-empty">No Trainers have entered the league yet.</p>`;
+
+  els.leaderboardStandings.replaceChildren(...rows.map(row => {
     const lane = document.createElement("article");
     const lap = sagaLapProgress(row.totalSagaPoints);
     const perk = perkCheckpointProgress(row.player);
-    const progress = row.totalSagaPoints > 0
-      ? Math.max(2, Math.min(100, Math.round(lap.lapProgress || 0)))
-      : 0;
+    const progress = Math.max(0, Math.min(100, lap.lapProgress));
     const lapAccent = lap.lap % 3 === 1 ? "var(--gold)" : lap.lap % 3 === 2 ? "var(--danger)" : "var(--brand)";
-    const checkpoints = Array.from({ length: 10 }, (_, index) => (index + 1) * 10)
-      .map((point) => `<span class="race-checkpoint" style="left:${point}%"><i></i><b>${point}</b></span>`)
-      .join("");
-    lane.className = `race-lane${lap.lap ? " race-lane-lapped" : ""}`;
-    const portrait = TrainerCoinUI.portrait(row.player);
-    const avatar = portrait
-      ? `<img src="${escapeHtml(portrait)}" alt="">`
-      : `<span>${row.player.name.slice(0, 1).toUpperCase()}</span>`;
+    lane.className = `race-lane standings-place-${row.rank}${lap.lap ? " race-lane-lapped" : ""}`;
     lane.style.setProperty("--race-progress", `${progress}%`);
     lane.style.setProperty("--lap-accent", lapAccent);
     lane.innerHTML = `
-      <div class="race-rank">${row.rank}</div>
-      <div class="race-track">
-        <div class="race-checkpoints" aria-hidden="true">${checkpoints}</div>
-        <div class="race-fill"></div>
-        <div class="race-marker">
-          <div class="race-avatar${portrait ? " has-image" : ""}">${avatar}</div>
-          <div>
-            <strong>${row.player.name}</strong>
-            <span>${row.totalSagaPoints} SP</span>
-            ${lap.lap ? `<em>${lap.lap * 100}+ Club Â· Lap ${lap.lap + 1}</em>` : ""}
-          </div>
-        </div>
+      <div class="standings-racer"><div class="race-rank">${row.rank}</div>${avatarMarkup(row)}<div><strong>${name(row)}</strong><span>${gapLabel(row)}</span></div></div>
+      <div class="standings-lap">
+        <div class="standings-lap-label"><strong>${row.totalSagaPoints} <small>SP</small></strong><span>Lap ${lap.lap + 1} · ${lap.lapProgress}/100</span></div>
+        <div class="race-track" role="progressbar" aria-label="${name(row)} lap ${lap.lap + 1} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><div class="race-fill"></div></div>
       </div>
       <div class="race-stats">
         <span><b>${formatRecord(row.overallRecord)}</b> Record</span>
@@ -62864,33 +62899,32 @@ function renderLeaderboard() {
         <span><b>${row.averagePlacement ? row.averagePlacement.toFixed(1) : "--"}</b> Avg Place</span>
         <span><b>${perk.anchor} SP</b> Last Perk Threshold</span>
         <span><b>${perk.pointsUntilNext || "Ready"}</b> ${perk.pointsUntilNext ? "SP to Next" : "Next Perk"}</span>
-      </div>
-    `;
+      </div>`;
     return lane;
   }));
 
   const head = document.createElement("tr");
   head.innerHTML = `
-    <th>Trainer</th>
-    <th>Total SP</th>
-    <th>Overall Record</th>
-    <th>Avg Place</th>
-    ${seriesNames.map((name) => `<th>${name}</th>`).join("")}
+    <th scope="col">Trainer</th>
+    <th scope="col">Total SP</th>
+    <th scope="col">Overall Record</th>
+    <th scope="col">Avg Place</th>
+    ${seriesNames.map(series => `<th scope="col"${series === state.series ? ' class="standings-current-series"' : ''}>${escapeHtml(series)}${series === state.series ? '<small>Current</small>' : ''}</th>`).join("")}
   `;
   els.seriesLeaderboardHead.replaceChildren(head);
 
-  els.seriesLeaderboardBody.replaceChildren(...rows.map((row) => {
+  els.seriesLeaderboardBody.replaceChildren(...rows.map(row => {
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><strong>${row.player.name}</strong></td>
+      <th scope="row"><strong>${name(row)}</strong></th>
       <td>${row.totalSagaPoints}</td>
       <td>${formatRecord(row.overallRecord)}</td>
       <td>${row.averagePlacement ? row.averagePlacement.toFixed(1) : "--"}</td>
-      ${row.seriesEntries.map((entry) => `
-        <td>
+      ${row.seriesEntries.map((entry, index) => `
+        <td${seriesNames[index] === state.series ? ' class="standings-current-series"' : ''}>
           <div class="series-cell">
             <strong>${entry.sagaPoints || 0} SP</strong>
-            <span>${entry.record || "0-0"}</span>
+            <span>${escapeHtml(entry.record || "0-0")}</span>
             <span>${entry.placement ? `#${entry.placement}` : "--"}</span>
           </div>
         </td>
@@ -72679,8 +72713,24 @@ function bindEvents() {
     state.mvpBattleView.pokemonId = card.dataset.mvpPokemonId || "";
     if (state.mvpFilters.series && state.mvpFilters.series !== "all") state.mvpBattleView.series = state.mvpFilters.series;
     if (state.mvpFilters.gym && state.mvpFilters.gym !== "all") state.mvpBattleView.gym = Number(state.mvpFilters.gym);
+    // Prefer the selected Pokemon's latest recorded Gym within the ranking scope
+    // when it has no history in the viewer's current Gym.
+    const view = state.mvpBattleView;
+    const includesPokemon = record => battlePokemonEntryForRecord(record.familyBusinessOriginal ? {...record, ...record.familyBusinessOriginal} : record, view.pokemonId);
+    if (!currentGymBattleRecords(view.series, view.gym).some(includesPokemon)) {
+      const latest = state.battleRecords.filter(record => !record.undone
+        && (!state.mvpFilters.series || state.mvpFilters.series === "all" || record.series === state.mvpFilters.series)
+        && (!state.mvpFilters.gym || state.mvpFilters.gym === "all" || Number(record.gym) === Number(state.mvpFilters.gym))
+        && includesPokemon(record))
+        .sort((a,b) => seriesNames.indexOf(b.series) - seriesNames.indexOf(a.series) || Number(b.gym) - Number(a.gym))[0];
+      if (latest) { view.series = latest.series; view.gym = Number(latest.gym); }
+    }
+    const viewer = document.querySelector("#mvpBattleViewer");
+    viewer.open = true;
     saveState();
     renderMvpRace();
+    viewer.querySelector("summary").focus({ preventScroll: true });
+    viewer.scrollIntoView({ block: "start" });
   });
   els.mvpBattleSeries?.addEventListener("change", () => {
     state.mvpBattleView ||= { series: state.series, gym: Number(state.gym), pokemonId: "" };
