@@ -30797,12 +30797,15 @@ function reviewLiveTrade(trade, from, to) {
       return {unavailable,closed:true,reason:'The original Pokémon or form is unavailable. Decline this offer to start again.'};
   }
   const held = provisionalDeclarationRuntime.pendingTradeTargets(state);
+  const teams = state.battleTeams?.[currentPhaseKey()];
+  const locked = teams?.[from.id]?.locked || teams?.[to.id]?.locked;
   for (const [side,owner] of [[trade,from],[trade.requested || {},to]]) {
     const amount = Number(side.moneyAmount || side.money?.amount || 0);
     if (amount > 0 && amount > Number(owner.balance || 0)) unavailable.set(side,'Insufficient funds');
     for (const row of side.pokemon || []) {
       if (!row.pokemonRecordId || !resolveTransactionPokemonEntry(row,owner.id)) unavailable.set(row,'Off roster');
       else if (held.pokemon.has(row.pokemonRecordId)) unavailable.set(row,'Reserved');
+      else if (locked) unavailable.set(row,'Team locked');
     }
     for (const [key,type,id] of [['items','ITEM','itemId'],['tokens','TOKEN','tokenRecordId'],['tms','TM','moveId']]) {
       for (const row of side[key] || []) {
@@ -30813,6 +30816,9 @@ function reviewLiveTrade(trade, from, to) {
     }
   }
   const waiting = unavailable.size && [...unavailable.values()].every(reason=>reason==='Reserved');
+  if (locked && [...unavailable.values()].includes('Team locked')) {
+    return { unavailable, reason: 'Team Lock prevents Pokémon trades. Decline or counter without Pokémon.' };
+  }
   return { unavailable, reason: waiting ? 'Wait for the pending effect to resolve, or counter with other resources.'
     : unavailable.size ? 'The offer has changed. Decline or make a counter offer.' : '' };
 }
@@ -30874,14 +30880,22 @@ function liveTradeSideMarkup(player, side) {
 }
 function liveTradeTermsMarkup(trade, unavailable) {
   const badge = row => unavailable?.has(row) ? ' <small class="live-trade-unavailable">'+escapeHtml(unavailable.get(row))+'</small>' : '';
+  const resourceName = (key, row, name) => {
+    const original = escapeHtml(row[name] || 'Resource');
+    if (key !== 'pokemon' || trade.status !== 'pendingAcceptance' || !row.pokemonRecordId) return original;
+    const pokemon = resolveTransactionPokemonEntry(row, row.fromPlayerId);
+    const species = pokemon?.currentSpecies || pokemon?.name;
+    if (!species || species === row.displayName) return original;
+    return escapeHtml(species) + ' <small class="trade-form-change">Offered as ' + original + '</small>';
+  };
   if(trade.secondChance)return '<h3>Second Chance · Route '+Number(trade.secondChance.routeNumber)+'</h3><p>Draw a different result and choose one to keep. If you draw Infestation, you lose the entire encounter.</p>';
   if(trade.helpingHand)return '<h3>Helping Hand</h3><p>Accept one extra Action for this Action Phase. It cannot be traded or saved for later.</p>';
   const side = (value, label) => {
     const amount=value.moneyAmount || value.money?.amount || 0;
-    const money=amount?'<div class="live-trade-payment"><span>Money'+badge(value)+'</span><strong>'+formatMoney(amount)+'</strong></div>':'';
+    const money=amount?'<div class="live-trade-payment"><span>Money'+badge(value)+'</span><strong>$'+formatMoney(amount)+'</strong></div>':'';
     const resources=[['pokemon','Pokémon','displayName'],['items','Items','itemName'],['tms','TMs','moveName'],['tokens','Tokens','tokenName']]
       .map(([key,title,name])=>value[key]?.length?'<h3>'+title+'</h3><ul>'+value[key].map(row=>
-        '<li>'+escapeHtml(row[name]||'Resource')+badge(row)+(key==='pokemon'?tradeLoanNotice(row.pokemonRecordId):'')+'</li>'
+        '<li>'+resourceName(key,row,name)+badge(row)+(key==='pokemon'?tradeLoanNotice(row.pokemonRecordId):'')+'</li>'
       ).join('')+'</ul>':'').join('');
     return '<section><h3>'+escapeHtml(label)+'</h3>'+(money+resources||'<span>Nothing</span>')+'</section>';
   };
@@ -34745,7 +34759,7 @@ function renderLiveRefereePanel() {
 function wireLiveTradeUi() {
   const form=els.liveRefereePanel.querySelector('.live-referee-deal-screen[data-live-transaction-form]');if(!form)return;
   if(form.hasAttribute('data-seasonal-counter'))return;
-  const summary=()=>{const side=id=>{const node=form.querySelector('[data-trade-side="'+id+'"]');return node.querySelectorAll('[data-live-transaction-resource]:checked').length+' selected · '+formatMoney(Number(node.querySelector('input[type="number"]').value||0));};form.querySelector('[data-trade-selection-summary]').textContent='Give: '+side('offered')+' / Request: '+side('requested');};
+  const summary=()=>{const side=id=>{const node=form.querySelector('[data-trade-side="'+id+'"]');return node.querySelectorAll('[data-live-transaction-resource]:checked').length+' selected · $'+formatMoney(Number(node.querySelector('input[type="number"]').value||0));};form.querySelector('[data-trade-selection-summary]').textContent='Give: '+side('offered')+' / Request: '+side('requested');};
   const wire=panel=>{let category=panel.querySelector('[data-trade-category]')?.dataset.tradeCategory||'pokemon';const update=()=>{const query=panel.querySelector('[data-trade-search]').value.toLowerCase().trim();panel.querySelectorAll('[data-trade-category]').forEach(group=>{group.hidden=group.dataset.tradeCategory!==category;group.querySelectorAll('[data-trade-search-name]').forEach(row=>row.hidden=!row.dataset.tradeSearchName.includes(query));});panel.querySelectorAll('[data-trade-filter]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.tradeFilter===category));button.disabled=!panel.querySelector('[data-trade-category="'+button.dataset.tradeFilter+'"]');});summary();};panel.querySelectorAll('[data-trade-filter]').forEach(button=>button.addEventListener('click',()=>{category=button.dataset.tradeFilter;update();}));panel.addEventListener('input',update);panel.addEventListener('change',update);update();};
   form.querySelectorAll('[data-trade-side]').forEach(wire);
   form.querySelector('[data-live-transaction-field="toPlayerId"]').addEventListener('change',event=>{const player=state.players.find(p=>p.id===event.target.value),old=form.querySelector('[data-trade-side="requested"]');old.outerHTML=liveTradeSideMarkup(player,'requested');wire(form.querySelector('[data-trade-side="requested"]'));});
