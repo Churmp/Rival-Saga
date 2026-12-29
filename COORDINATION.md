@@ -12,7 +12,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
 | Shared client · Dec 29 | C31 Devolve expiry and Teleport prompt are live on 4173. Started at 10:10 AM local after confirming the port was idle. | Health passed. Served HTML, app.js and referee-lifecycle.js matched the checkout. Refresh older tabs after saving. |
-| Trainer art Dec 29 | [Class art audit](design/ART_DIRECTION.md) and trainer lineup | Verified revised Veteran and Warden row. Winstrate Family, Youngster and optional Mechanic revision await approval. No restart. |
+| Trainer art Dec 29 | [Class art audit](design/ART_DIRECTION.md) and trainer lineup | Checked Youngster’s League ticket at lineup size. Winstrate Family, Youngster and optional Mechanic revision await approval. No restart. |
 | VR and five-Trainer campaign runs | Before every automated playtest use `npm.cmd run playtest:latest -- vr` or `npm.cmd run playtest:latest -- campaign` with the desired test pattern. | Log the fetched main SHA. See AGENTS.md for pending scenarios and GitHub fallback. |
 | Pre-Gym Control Dec 28 | Opening priority, ordinary timing, server declarations, Live Referee | Ordered Control, passes and response blocking passed HTTP tests. Chrome on Frick copies verified both Tokens and Roster Juggle. Restarted 4175. Refresh client. |
 | Class preparation Dec 28 | Class window, rebrand, opening flow and read compatibility | 356 focused cases and two Chrome scenarios passed including updated HTTP regression. Frick copy advanced to Action. Restarted 4175, refresh client. |
