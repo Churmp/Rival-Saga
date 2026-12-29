@@ -21784,6 +21784,7 @@ const tokenImageRegistry = Object.freeze({
   "quick-ball": "assets/tokens/quick-ball-token.png",
   "quick-ball-token": "assets/tokens/quick-ball-token.png",
   "rage-candy-bar": "assets/tokens/rage-candy-bar.png",
+  "rare-candy": "assets/tokens/rare-candy.png",
   "rebrand": "assets/tokens/rebrand.png",
   "rebrand-token": "assets/tokens/rebrand.png",
   "repel": "assets/tokens/repel-token.png",
