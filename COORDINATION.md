@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| Shared client · Dec 29 | Reconciling the local campaign, Referee, UI and trainer art changes with C30 on main. | Publishing from this checkout. Preserve both campaign registrations and the newer Teleport history. |
+| Shared client · Dec 29 | Local work through C29 reconciled with C30 on main. Use the shared 4173 client for development. | Health, HTML and all 173 local script and stylesheet references matched the checkout. Refresh older tabs. |
 | Trainer art Dec 29 | [Class art audit](design/ART_DIRECTION.md) and trainer lineup | Checked the corrected skis and Stationmasters in the lineup. Veteran and Warden await review. No server restart. |
 | VR and five-Trainer campaign runs | Before every automated playtest use `npm.cmd run playtest:latest -- vr` or `npm.cmd run playtest:latest -- campaign` with the desired test pattern. | Log the fetched main SHA. See AGENTS.md for pending scenarios and GitHub fallback. |
 | Pre-Gym Control Dec 28 | Opening priority, ordinary timing, server declarations, Live Referee | Ordered Control, passes and response blocking passed HTTP tests. Chrome on Frick copies verified both Tokens and Roster Juggle. Restarted 4175. Refresh client. |
@@ -21,7 +21,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 | Shopping sync Dec 28 | Pandaemonium client normalization, app.js, index and P3 browser regression | Chrome on a Frick copy saved and reloaded Shopping. All three V4-PANDA cases passed. Refresh only, no restart. |
 | Direct Bans Dec 28 | Ban List, Pandaemonium, Lobbyist, Events and Victory Road | 5 Chrome cases, 23 legacy and 655 regression cases passed including corrected fixture reruns. New server on 4175. Windows denied restarting 4174. Older servers require restart. |
 | Momentum rosters Dec 28 | app.js Momentum choices, Road CSS and index cache keys | 23 tests and Chrome checks on copies passed. See VICTORY_ROAD_UI_STATUS.md. Refresh only, no restart. |
-| Campaign QA · Dec 28, 2026 | C29 passed. Class redirect saves, Action entry cooldowns, Teleport queue and correction, Referee wording. | Five-Trainer run plus 7 browser and 119 focused tests passed. C1–C28 retained. Restart older servers and refresh clients before manual QA. |
+| Campaign QA · Dec 29, 2026 | C30 passed on freshly fetched 132b96be without overlays. See [campaign status](IMPLEMENTATION_STATUS.md). | C1–C29 retained. Use the isolated launcher for future campaigns. |
 | Shiny reveal Dec 28 | Victory Road showClaims, confirmation, UI assets and index cache keys | Verified collection, reveal, reload, undo, mobile and ordinary rolls on copies. See VICTORY_ROAD_UI_STATUS.md for preview limits. Refresh only, no restart. |
 | Road handoff Dec 28 | Victory Road stage and private progress, host queue, app.js Momentum panel, index and Road CSS | 31 tests and current/legacy response browser replays passed on copies. Both servers restarted at the Perk handoff. Refresh saved tabs. |
 | Victory Road UI · Dec 28, 2026 | Subsequent wheel edits observed in `app.js`, `index.html` and `victory-road-ui.js` | See [UI verification](VICTORY_ROAD_UI_STATUS.md). C21 predates these edits. Check the relevant player flow if shared spin or handoff behavior changes. |
@@ -29,13 +29,15 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 ## Working together
 
+All chats follow the [shared client and Git rules](AGENTS.md#shared-live-client-and-github-main). Fetch before editing, publish each verified change and confirm it reached main. Report unsynced work and any restart needed before handing off.
+
 1. Read the relevant row and check the working tree. For overlapping work, name the functions or screen you will edit. Coordinate incompatible changes before proceeding. Independent work can continue.
 2. Re-read shared sections immediately before patching. Preserve other edits, including script versions in `index.html`. Stage only your work unless the user requests a workspace checkpoint.
 3. At handoff record what passed, what remains open and whether the running server needs a restart. Reuse existing evidence unless a dependency changed. Test the affected interaction when tracks meet.
 
 ## Local server and recovery
 
-Last verified restart on Dec 28, 2026 was 8:36 PM local on port 4173 and 8:37 PM on port 4174, after the Perk checkpoint. Both served the same three games with matching versions, timestamps and 54 account IDs before and after restart. Treat both as live. Use an isolated data directory and a different port for disposable tests. Both passed health and home page checks in fresh Chrome sessions with 172 successful script responses each and no console errors. Update this note on the next restart.
+On Dec 29, 2026 the shared development server started on [port 4173](http://127.0.0.1:4173/) at 9:46 AM local. No listener was present on 4173, 4174 or 4175 before startup. Use one shared development server. Keep automated tests on disposable servers with isolated data.
 
 - The usual play server is [port 4173](http://127.0.0.1:4173/). Check the listener before restarting. Leave other ports and temporary test servers alone.
 - Backend changes need a fresh process. Wait for saves to finish. After restart check [health](http://127.0.0.1:4173/api/health), the served page and the changed behavior where relevant. Refresh existing tabs after a successful save. A healthy server alone does not verify gameplay.

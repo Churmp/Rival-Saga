@@ -91,6 +91,14 @@ Contract declarations, resolver names, and passing infrastructure tests are not 
 
 ## Bounded Development Workflow
 
+### Shared live client and GitHub main
+
+- All development chats use the same shared checkout on `main` and the client at `http://127.0.0.1:4173/`. Before editing, fetch `origin/main`, check status and [Shared coordination](COORDINATION.md), then fast-forward if safe. Preserve concurrent edits. Never discard another chat's changes to make a pull succeed.
+- After each coherent, verified project change, commit the relevant files or hunks and push to `origin/main`. Fetch again and confirm the published commit is present. If main advanced, integrate the incoming changes safely and verify the affected paths before retrying. Never force-push. Report any remaining divergence.
+- Keep runtime saves, accounts, credentials, dependencies and local test artifacts out of Git. After backend changes, coordinate a restart of the shared server when live saves are idle, check health and verify the served client. Report if a restart or browser refresh is still needed. Keep the isolated automated playtests and private Tailscale workflow separate.
+
+### Checkpoints
+
 - Read [Shared coordination](COORDINATION.md) at the start of a work batch and recheck it before editing shared files. Record your scope when work overlaps another track. Update your own row at handoff with verification, remaining dependencies and any required server restart. Keep detailed evidence in the owning plan or status file.
 - Start with the current batch and acceptance checklist in [Token migration plan](TOKEN_MIGRATION_PLAN.md), not the full chronological work history. Reuse this batch/checklist approach for other systems.
 - Complete a mechanic or closely related family through implementation and its agreed verification. Do not stop after every helper or additional test; stop at meaningful checkpoints, blockers, or required user decisions.

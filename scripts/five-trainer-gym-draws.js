@@ -29,9 +29,11 @@ const previewDraws=new Map(['partial-preview','hidden-information','short-match'
 const pressure='five-trainer-pressure';
 const spotlight='five-trainer-spotlight';
 const returns='five-trainer-returns';
-const interventionRooms=[interference,donors,finance,recovery,interruptions,disruption,pressure,spotlight,returns,...previewDraws.keys()];
+const handover='five-trainer-handover';
+const interventionRooms=[interference,donors,finance,recovery,interruptions,disruption,pressure,spotlight,returns,handover,...previewDraws.keys()];
 momentumDraws.set(returns,6.5/9);
 momentumDraws.set(spotlight,6.5/9);
+momentumDraws.set(handover,6.5/9);
 momentumDraws.set(pressure,6.5/9);
 for(const marker of previewDraws.keys())momentumDraws.set(marker,6.5/9);
 momentumDraws.set(disruption,6.5/9);

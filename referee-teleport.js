@@ -214,9 +214,11 @@ function settleOne(game, patch, now) {
     (state.liveTable ||= {}).currentPendingEventId = id;
     record.status = "awaitingReturnResolution";
   }
+  const label = original.payload.tokenName || "Delayed effect";
   const log = { id: `referee-teleport-return-log:${record.id}`, action: "token", category: "tokens", type: "teleport-return",
     delayedEffectId: record.id,
-    title: reason ? "Delayed effect had no effect" : "Delayed declaration returned", item: reason || `${original.title} is ready for responses.`,
+    title: reason ? `${label} ended without effect` : `${label} returned after Teleport`,
+    item: reason || `${label} is ready for responses.`,
     summary: reason || "Original targets preserved. No additional Token is spent.", linkedEventId: original.id,
     playerIds: [original.actorPlayerId], timestamp: now, undoable: false };
   if (state.log?.some(row => row.id === log.id && row.undone)) log.id += `:again:${now}`;

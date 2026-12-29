@@ -3593,6 +3593,8 @@ test('[C10] Interrupted defenses, copied theft, temporary Classes and exact rost
 test('[C9] Hostile Events, multiple Modifiers, contested theft and forced roster changes',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-chaos')}));
 
+test('[C30] Teleport across ownership, expired Actor and temporary Mystic through Gym 4',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-handover')}));
 test('[C29] Exhausted reactions, overlapping Counterspell cooldowns and simultaneous Teleport returns',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-returns')}));
 test('[C28] Spotlight takeover, Mystic emergency funds and competing responses through Gym 4',

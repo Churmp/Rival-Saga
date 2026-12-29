@@ -332,6 +332,14 @@ Run `node --test --test-name-pattern='\[C29\]' scripts/test-token-browser.js` wi
 - Use Derek Magician and Mystic to delay another Cold Wave and a Steal. Finish Gym 3 and verify protected identities and roster sizes through Roster Roulette. The final Gym 4 opening pass should finish both cooldowns and open only Cold Wave before another save.
 - Check the returning Trainer, effect, target, original Gym and Class suppression in the Referee. Answer each return with Immunity and complete the first Center visit. [Teleport regressions](../scripts/test-referee-teleport.js) cover blocked destination commits, retries, correction and reopening the queue without a second charge.
 
+## Returning effects across Class and ownership changes — C30
+
+Run `npm.cmd run playtest:latest -- campaign "\[C30\]"` from the project root. Require one matching test and record the fetched SHA. The [campaign](../scripts/campaign-handover.js) starts after two seeded Gyms and uses controlled draws, signed-in seats and ordinary server commands. Report the ten scheduled matches without simulating combat.
+
+- Delay Gold’s Steal with Mystic. Let Green take the same Abra. Use Derek Magician to delay Cold Wave. A separate Cold Wave suppresses Red’s Sage while Double Major’s Actor can still copy Green’s Stick-Up. Gold delays that paid copy.
+- Finish the Gym, including Victory Road, and confirm Identity Crisis replaces Sage with Mystic. Check the last opening pass before a browser save. The lost Steal target must end without replacement, then Cold Wave must open on Red. Resolve it against temporary Mystic.
+- Check the copied Stick-Up opens immediately despite Actor having expired. Reject early Center visits. Verify the selected Air Balloon transfers once, Red pays only at declaration, all three returns have distinct history and Red sees the Item after reconnect. Finish the first Center visit.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.
