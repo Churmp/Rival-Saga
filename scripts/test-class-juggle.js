@@ -17,6 +17,23 @@ function fixture(){
 }
 const send=(g,c,user='alice')=>require('../player-team-commands').execute(g,user,c,now);
 const cmd=(g,ability)=>({command:'juggle',ability,requestId:ability,playerId:'a',pokemonIds:['p0','p1'],expectedVersion:g.version});
+test('Pre-Gym Roster Juggle consumes priority once while Catch Juggle waits for Actions',()=>{
+ const g=fixture(),s=g.state,gymKey='Kanto:G3';
+ s.phase=s.currentPhase='start';s.phaseState[gymKey]={currentPhase:'start',flowState:'preGym'};
+ s.classWindow={gymKey,status:'complete'};
+ s.openingFlow={gymKey,stage:'pre-gym',currentPlayerId:'b'};
+ g.openingFlowLedger={gymKey,stage:'pre-gym',order:['b','a','c'],cursor:0};
+ const c=cmd(g,'roster-juggle');
+ assert.equal(send(g,c).ok,false);
+ s.openingFlow.currentPlayerId='a';g.openingFlowLedger.cursor=1;
+ assert.equal(send(g,cmd(g,'catch-juggle')).ok,false);
+ const r=send(g,c);
+ assert.ok(r.ok,r.error);
+ assert.equal(r.game.state.openingFlow.currentPlayerId,'c');
+ assert.equal(r.game.openingFlowLedger.consecutivePasses,0);
+ assert.ok(send(reload(r.game),c).duplicate);
+ assert.equal(g.openingFlowLedger.cursor,1);
+});
 function undo(g,id){
   const r=require('../undo-commands').execute(g,'host',{command:'undo',requestId:'undo:'+id,decisionId:id,expectedVersion:g.version},now);
   assert.ok(r.ok,r.error);return reload(r.game);

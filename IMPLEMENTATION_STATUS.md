@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Ordered pre-Gym Control, December 28
+
+Only the current Trainer can declare ordinary Control effects in Gym Start Preparation. Confirming a declaration resets consecutive passes. Pending response chains block further declarations and passes. HTTP tests cover Payday and Safeguard, out-of-turn rejection, response resolution, wrapping and entry into Action. Separate cases cover Roster Juggle and Substitute Doll. Chrome checks on copies of Frick covered host-controlled Payday and Safeguard confirmation with test inventory and the actual Roster Juggle picker.
+
 ### Class preparation, December 28
 
 Pre-Gym preparation skips unchanged Classes without available free rerolls. Confirming a wheel advances after required on-obtain choices. Older all-Keep windows complete on load. Required rolls, available Gym 1 and 5 rerolls and separate pre-Gym turns remain. A Frick copy reloaded without Class prompts in Chrome and in-memory passes reached Action with five age-2 Classes. Host confirmation, linked Ace Trainer choices, HTTP undo and aging passed.

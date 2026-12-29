@@ -248,7 +248,7 @@ test("[PD-RUNTIME-011] active situations and required-choice blockers close ever
   assert.equal(requiredChoice.reason, "A required choice is still open.");
 });
 
-test("[PD-RUNTIME-012] Gym Start preparation, Gym Start, Team Preview and unfinished payout exclude freely declared Roots", () => {
+test("[PD-RUNTIME-012] Unordered preparation, Gym Start, Team Preview and unfinished payout exclude freely declared Roots", () => {
   const preparation = ordinaryTiming(setPhase(actionState(), "start", "preGym"));
   assert.equal(preparation.open, false);
   assert.equal(ordinaryTiming(setPhase(actionState(), "start", "gymStart")).open, false);
@@ -258,13 +258,20 @@ test("[PD-RUNTIME-012] Gym Start preparation, Gym Start, Team Preview and unfini
 });
 
 test("[PD-RUNTIME-013] Restrict is declared through every materially distinct ordinary Control context", () => {
+  const pre=setPhase(actionState(),"start","preGym");
+  pre.openingFlow={gymKey:'Kanto:G1',stage:'pre-gym',currentPlayerId:'austin'};
+  pre.classWindow={gymKey:'Kanto:G1',status:'complete'};
+  assert.equal(ordinaryTiming(pre,{playerId:'steevee'}).open,false);
+  assert.equal(ordinaryTiming(pre).open,false);
   const expected = [
+    runtime.ORDINARY_CONTROL_CONTEXTS.GYM_START_PREPARATION,
     runtime.ORDINARY_CONTROL_CONTEXTS.ACTION_OPEN,
     runtime.ORDINARY_CONTROL_CONTEXTS.TEAM_BUILDING,
     runtime.ORDINARY_CONTROL_CONTEXTS.SHOP
   ];
   assert.deepEqual(tokenContract.definitionFor("restrict-token").legalControlContexts, expected);
   const states = [
+    ordinaryTiming(pre,{playerId:"austin"}),
     ordinaryTiming(setPhase(actionState(), "action", "action")),
     ordinaryTiming(setPhase(actionState(), "battle", "teamBuild")),
     ordinaryTiming(setPhase(actionState(), "shop", "shopping"))

@@ -325,6 +325,13 @@
 
   function ordinaryRootContext(state, {playerId, serverLockedTeams, flowState = flowStateFor(state)} = {}) {
     const phase = phaseFor(state);
+    if (phase === "start" && flowState === "preGym" && state.openingFlow?.stage === "pre-gym"
+      && state.openingFlow.gymKey === state.series + ":G" + state.gym
+      && state.classWindow?.gymKey === state.openingFlow.gymKey && state.classWindow.status === "complete"
+      && playerId && state.openingFlow.currentPlayerId === playerId
+      && !(state.classAcquisitions || []).some(row => row.status !== "completed")) {
+      return ORDINARY_CONTROL_CONTEXTS.GYM_START_PREPARATION;
+    }
     // Shopping is entered only after the authoritative Victory Road boundary.
     // The completed team's lock remains on record throughout the outgoing Gym.
     if (phase === "shop") return flowState === "shopping" ? ORDINARY_CONTROL_CONTEXTS.SHOP : null;
@@ -384,7 +391,10 @@
       };
     }
 
-    if (context === ORDINARY_CONTROL_CONTEXTS.TEAM_BUILDING || context === ORDINARY_CONTROL_CONTEXTS.SHOP) {
+    if (phase === "start" && state.openingFlow?.stage === "pre-gym" && !context) {
+      return { open:false, reason:"Wait for your pre-Gym Control turn after Class preparation.", phase, flowState, decision };
+    }
+    if (context === ORDINARY_CONTROL_CONTEXTS.GYM_START_PREPARATION || context === ORDINARY_CONTROL_CONTEXTS.TEAM_BUILDING || context === ORDINARY_CONTROL_CONTEXTS.SHOP) {
       return {
         open: true,
         reason: "",

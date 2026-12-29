@@ -60,6 +60,7 @@ function open(game,{playerId,perkId,assignmentId,className,pass},now){
     return;
   }
   const name=names[perkId],change=className?'change to '+className:'roll a new primary Class';
+  if(perkId==='promotion')require('./opening-flow-commands').recordControl(game,playerId);
   declaration.publishInSourceWindow(game,d,null,{title:name,tokenId:perkId,tokenName:name,logType:'class-perk-declaration',
     undoType,trainerTargetId:playerId,payload:{perkId,assignmentId,className},
     message:'Respond before '+(player.name||'the Trainer')+' can '+change+'.',summary:'Declared '+name+' to '+change+'.'},now);

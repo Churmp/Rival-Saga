@@ -5,11 +5,12 @@ const priority=require('./referee-priority');
 function requireOrdinaryWindow(game,playerId){
   const window=timing.ordinaryControlTimingStatus(game.state,{playerId,serverLockedTeams:game.serverLockedTeams,
     isBlocking:require('./interaction-situation-lifecycle').isBlocking});
-  if(!window.open)throw Error(window.reason+' Use this effect during Actions, Team Building before Team Lock, or Shopping after Victory Road.');
+  if(!window.open)throw Error(window.reason+' Use this effect on your pre-Gym turn, during Actions, Team Building before Team Lock, or Shopping after Victory Road.');
 }
 function publish(game,source,target,definition,now){
   requireOrdinaryWindow(game,source.playerId);
   publishInSourceWindow(game,source,target,definition,now);
+  require('./opening-flow-commands').recordControl(game,source.playerId);
 }
 // Triggers and explicitly timed Roots arrive here after their own timing check.
 function publishInSourceWindow(game,source,target,{title,tokenId,tokenName,logType,undoType,payload,message,summary,trainerTargetId,sourceType='perk-activation',sourceOwnsUndo=false},now){

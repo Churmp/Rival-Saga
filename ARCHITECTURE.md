@@ -2637,7 +2637,7 @@ Action visits still own the committed Action cost, but turn ownership no longer 
 
 Ordinary Action Control Timing remains open while the current Action player is choosing a destination. An Action starts for Control-locking purposes only when the destination is authoritatively confirmed. That server reservation closes Control Timing for the entire location operation; completion or release of an unstarted reservation reopens it without advancing the interrupted Action.
 
-`ordinaryControlTimingStatus()` is the shared non-response gate outside that race. It opens ordinary Control during idle Action decisions, Team Building, Shopping, and after Battle Payout has a terminal result. It fails closed for active interactions, required repairs/choices, Team Lock, Sabotage, Team Preview, Rival Battles, and unfinished payout. Phase-specific Sabotage or Team Preview effects use their own contract permissions and cannot leak through this gate.
+`ordinaryControlTimingStatus()` is the shared non-response gate outside that race. It opens ordinary Control for the current pre-Gym priority holder after Class preparation, during idle Action decisions, Team Building, Shopping, and after Battle Payout has a terminal result. It fails closed for active interactions, required repairs/choices, Team Lock, Sabotage, Team Preview, Rival Battles, and unfinished payout. Phase-specific Sabotage or Team Preview effects use their own contract permissions and cannot leak through this gate.
 
 The declaration lifecycle is deliberately split into five stages:
 

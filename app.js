@@ -20528,6 +20528,10 @@ async function confirmProvisionalDeclaration(form) {
   const original = currentProvisionalDeclaration();
   const gameId = currentBackendGameId(), epoch = backendSync.saveIdentityEpoch;
   const draftSelections = provisionalDraftFromLiveRefereeState(original);
+  const definition = globalThis.rivalSagaTokenEffectContract.definitionFor(original?.payload?.effectContractId);
+  if (definition?.selfOnly && definition.targetScope === 'singlePlayer') {
+    draftSelections.targetPlayerId = original.payload.declaringPlayerId;
+  }
   // Confirm already carries the final selections. Drain an existing draft write,
   // but do not save the same draft and download the full game again first.
   if (provisionalDeclarationDraftTimer) clearTimeout(provisionalDeclarationDraftTimer);
@@ -33677,6 +33681,33 @@ function openingProcedureMarkup(opening,prompt) {
         (guardian?(presence?'Waiting for the owner’s Presence choice.':'Waiting for the Guardian Angel choice.'):`Waiting for ${smog.waiting.map(livePlayerName).join(', ')}.`),body:body.join(''),choices:liveRefereeNavActionsMarkup(choices,{compact:true})});
     }
     queueOpeningStep(opening);
+    if (opening.stage==='pre-gym' && player) {
+      if (canPass && globalThis.SagaJuggleUI?.isOpen()) return globalThis.SagaJuggleUI.render();
+      if (canPass && sharedRewardPicker.isOpen()) return sharedRewardPicker.render();
+      const count=state.players.length;
+      const passes=opening.consecutivePasses ?? 0;
+      const legal=canPass && ordinaryControlTimingStatusForState(state,false,player.id).open;
+      const effects=legal && (liveRefereeAvailableTokenGroups(prompt,player.id).groups.some(group =>
+        group.definition?.usesControlTiming && group.definition.legalControlContexts?.includes('gymStartPreparationControl'))
+        || perkDeclarationOptions(player.id).length || inventoryControlOptions(player.id).length || availablePromotion(player.id));
+      return liveRefereeGameScreenMarkup({
+        situation:'Pre-Gym Control',
+        detail:player.name+' has priority. '+passes+' of '+count+' consecutive passes.',
+        body:'<p>'+(canPass
+          ? 'Declare one eligible effect or pass. You can also use available abilities from your player sheet.'
+          :'Waiting for '+escapeHtml(player.name)+' to declare an effect or pass.')+
+          ' A declaration resets the count. Action begins when everyone passes in a row.</p>'+
+          '<details><summary>Gym rules</summary>'+gymSummaryMarkup(opening)+'</details>',
+        choices:liveRefereeNavActionsMarkup([
+          ...(effects?[liveRefereeChoiceButtonMarkup({label:'Declare effect',screen:'declareEffects',variant:'primary'})]:[]),
+          ...(legal ? [globalThis.SagaJuggleUI?.launchButton(),sharedRewardPicker.launch(),
+            renderShardFusionWicked(player.id),...window.SagaPlayerSheet.reminderButtons(prompt,true)] : []),
+          liveRefereeChoiceButtonMarkup({label:passes+1===count?'Pass and begin Action':'Pass',
+            attrs:'data-opening-flow="pass" data-opening-player="'+escapeHtml(player.id)+'"',variant:effects?'ghost':'primary',disabled:!canPass}),
+          ...smogCorrections,liveRefereeChoiceButtonMarkup({label:'History',screen:'history'})
+        ].filter(Boolean),{compact:true})
+      });
+    }
     const latest=opening.stage==='modifiers' && opening.modifiers.at(-1);
     return liveRefereeGameScreenMarkup({ situation: latest ? 'Modifier revealed · '+latest.name :
         opening.stage==='setup'&&opening.events.length?'Gym Events':labels[opening.stage],
@@ -33892,7 +33923,7 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
   if (!opening && !starter && classWindow?.status==='complete' && !prompt.pendingEvent
     && state.gymOpening?.gymKey!==currentPhaseKey() && ['play','host'].includes(liveRefereeCurrentScreen())
     && !(state.classAcquisitions||[]).some(row=>row.status!=='completed')) queueOpeningStep(null);
-  if (opening && opening.stage !== 'complete' && !prompt.pendingEvent
+  if (opening && opening.stage !== 'complete' && !prompt.pendingEvent && !currentProvisionalDeclaration()
     && !(state.classAcquisitions || []).some(row => row.status !== 'completed')
     && ['play','host'].includes(liveRefereeCurrentScreen())) {
     return currentGymEventTask(prompt) ? eventRefereeLink(prompt) : openingProcedureMarkup(opening,prompt);
@@ -50752,8 +50783,8 @@ function playerAgendaTask(prompt) {
     }
     if (opening?.currentPlayerId && opening.stage==='pre-gym')
       return owns(opening.currentPlayerId)
-        ? task('Review','Finish your pre-Gym choices','Review the Gym rules, then choose Done to pass to the next Trainer.','live',true)
-        : task('Waiting','Pre-Gym choices',livePlayerName(opening.currentPlayerId)+' is reviewing this Gym.');
+        ? task('Control','Your pre-Gym turn','Declare a Control effect or pass. A declaration resets consecutive passes.','live',true)
+        : task('Waiting','Pre-Gym Control',livePlayerName(opening.currentPlayerId)+' has priority.');
     if (opening?.currentPlayerId && opening.stage!=='complete')
       return decision(owns(opening.currentPlayerId),'Gym opening','Review the current step in Live Referee.');
   }

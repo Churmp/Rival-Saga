@@ -69,6 +69,7 @@ function execute(game,user,c,now=new Date().toISOString(),copy){
     const cost=rock?{trailPayment:require('./class-trail-counters').spend(s,c.playerId,3,id),...slideUse}:
       {spent:spend(s,c.playerId,['Blue','Green'],copySource)};
     const fee=payday.commit(next,{payerId:c.playerId,affectedPlayerId:pokemon.trainerId,sourceEffectId:id,paymentId:id+':payday'},now);
+    if(!rock)require('./opening-flow-commands').recordControl(next,c.playerId);
     referee.publishInSourceWindow(next,{activityId:id,playerId:c.playerId},pokemon,{title:name+' · Wicked Blow',tokenName:'Wicked Blow',tokenId:'wicked-blow',
       sourceType:'class-activation',payload:{classAbility:ability,declaringPlayerId:c.playerId},logType:ability,undoType,
       ...(rock?{summary:'Rock Slide · Spent 3 Trail Counters to declare Wicked Blow on '+pokemon.name+'.'}:{})},now);

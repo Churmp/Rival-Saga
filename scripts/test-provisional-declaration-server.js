@@ -318,6 +318,46 @@ function lingeringCostState(balance = 1000) {
   return state;
 }
 
+for (const [tokenId,tokenName] of [['payday','Payday'],['safeguard','Safeguard']]) test('Ordered pre-Gym Control '+tokenName+' interrupts consecutive passes',async()=>{
+  const id='ordered-'+tokenId,state=baseState({tokenId,tokenName}),gymKey='Kanto:G1';
+  const order=['austin','steevee','gold'];
+  Object.assign(state,{currentPhase:'start',phase:'start',phaseState:{[gymKey]:{currentPhase:'start',flowState:'preGym'}},
+    testingTools:{freeMode:true},classWindow:{gymKey,status:'complete'},
+    openingFlow:{id:'test',gymKey,stage:'pre-gym',currentPlayerId:'austin'}});
+  const game=seedGame(id,state),file=path.join(gamesDir,id+'.json'),read=()=>JSON.parse(fs.readFileSync(file,'utf8'));
+  game.openingFlowLedger={...state.openingFlow,order,cursor:0,receipts:[],history:[],generation:{instances:[]},modifierLoad:0,events:[]};
+  fs.writeFileSync(file,JSON.stringify(game));
+  const url='/api/games/'+id;
+  const post=(route,body)=>request(url+'/'+route,{method:'POST',body:{expectedVersion:read().version,...body}});
+  const pass=playerId=>post('opening-flow',{command:'pass',gymKey,playerId,requestId:'pass-'+read().version});
+  const check=(r,status=200)=>assert.equal(r.response.status,status,JSON.stringify(r.payload).slice(0,260));
+  const options={effectContractId:tokenId,draftSelections:{targetPlayerId:'steevee'}};
+  check(await claim(id,1,options),409);
+  check(await pass('austin'));
+  const result=await claim(id,read().version,options);
+  check(result,201);
+  const activityId=result.payload.activity.id;
+  assert.equal(read().state.openingFlow.currentPlayerId,'steevee');
+  check(await pass('steevee'),409);
+  check(await post('provisional-declarations/'+activityId+'/confirm',{expectedDeclarationRevision:1,declaringPlayerId:'steevee',draftSelections:options.draftSelections}));
+  assert.equal(read().state.openingFlow.currentPlayerId,'gold');
+  assert.equal(read().state.openingFlow.consecutivePasses,0);
+  check(await pass('gold'),409);
+  const priority=require('../referee-priority');
+  for(let i=0;i<3;i++){
+    const saved=read(),activity=saved.state.interactionEvents.find(row=>row.id===activityId),step=priority.currentInteractionPromptStep(activity);
+    const playerId=priority.ensureInteractionPromptPriority(activity,step,saved.state).currentPriorityPlayerId;
+    check(await post('referee/pass',{requestId:'response-'+i,activityId,promptId:step.id,playerId}));
+  }
+  check(await post('referee/resolve',{requestId:'resolve',activityId,promptId:'event:'+activityId,playerId:'steevee'}));
+  assert.equal(read().state.tokenConsumptions.length,1);
+  for(const playerId of ['gold','austin','steevee']){
+    assert.equal(read().state.openingFlow.currentPlayerId,playerId);
+    check(await pass(playerId));
+  }
+  assert.equal(read().state.currentPhase,'action');
+});
+
 function seedGame(id, state = baseState()) {
   const game = {
     id,
