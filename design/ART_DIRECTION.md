@@ -10,7 +10,7 @@ Show this saved PNG when Steven asks to see the cast. Update it in place when a 
 
 ## Current review
 
-The Class audit has 26 approved pairs. [Painter](icon-studies/35-painters.png) and [Forecaster](icon-studies/36-forecasters.png) are in review. [Compare both with Mechanic](painter-forecaster-review.png). Review two classes per batch against an approved pair. Chibi production is paused until the UI placement audit.
+The Class audit has 28 approved pairs. [Plasma Grunt](icon-studies/37-plasma-grunts.png) and [Professor](icon-studies/38-professors.png) are in review. [Compare both with Mechanic](plasma-professor-review.png). Review two classes per batch against an approved pair. Chibi production is paused until the UI placement audit.
 
 The [approved Dragon Tamers](icon-studies/21a-dragon-tamers.png) have distinct Poké Balls. Hers has emerald scales and a ruby button. His has a burgundy and navy shell with gold fangs. Keep a single brass adjuster on his satchel strap.
 
@@ -191,10 +191,10 @@ The [coin catalog](../trainer-coin-catalog.js) contains 43 Class pairs with 688 
 | Medic | <img src="../assets/trainer-identities/medic-female/portrait.png" width="84" alt="Medic Female"> | <img src="../assets/trainer-identities/medic-male/portrait.png" width="84" alt="Medic Male"> | [Both approved · B](icon-studies/32b-medics.png) |
 | Mystic | <img src="../assets/trainer-identities/mystic-female/portrait.png" width="84" alt="Mystic Female"> | <img src="../assets/trainer-identities/mystic-male/portrait.png" width="84" alt="Mystic Male"> | [Both approved](icon-studies/33c-mystics.png) |
 | Ninja | <img src="../assets/trainer-identities/ninja-female/portrait.png" width="84" alt="Ninja Female"> | <img src="../assets/trainer-identities/ninja-male/portrait.png" width="84" alt="Ninja Male"> | [Both approved](icon-studies/34-ninjas.png) |
-| Painter | <img src="../assets/trainer-identities/painter-female/portrait.png" width="84" alt="Painter Female"> | <img src="../assets/trainer-identities/painter-male/portrait.png" width="84" alt="Painter Male"> | [Standing pair in review](icon-studies/35-painters.png) |
-| Forecaster | <img src="../assets/trainer-identities/parasol-lady-female/portrait.png" width="84" alt="Forecaster Female"> | <img src="../assets/trainer-identities/parasol-lady-male/portrait.png" width="84" alt="Forecaster Male"> | [Standing pair in review](icon-studies/36-forecasters.png) |
-| Plasma Grunt | <img src="../assets/trainer-identities/plasma-grunt-female/portrait.png" width="84" alt="Plasma Grunt Female"> | <img src="../assets/trainer-identities/plasma-grunt-male/portrait.png" width="84" alt="Plasma Grunt Male"> | Pending |
-| Professor | <img src="../assets/trainer-identities/professor-female/portrait.png" width="84" alt="Professor Female"> | <img src="../assets/trainer-identities/professor-male/portrait.png" width="84" alt="Professor Male"> | Pending |
+| Painter | <img src="../assets/trainer-identities/painter-female/portrait.png" width="84" alt="Painter Female"> | <img src="../assets/trainer-identities/painter-male/portrait.png" width="84" alt="Painter Male"> | [Both approved](icon-studies/35-painters.png) |
+| Forecaster | <img src="../assets/trainer-identities/parasol-lady-female/portrait.png" width="84" alt="Forecaster Female"> | <img src="../assets/trainer-identities/parasol-lady-male/portrait.png" width="84" alt="Forecaster Male"> | [Both approved](icon-studies/36-forecasters.png) |
+| Plasma Grunt | <img src="../assets/trainer-identities/plasma-grunt-female/portrait.png" width="84" alt="Plasma Grunt Female"> | <img src="../assets/trainer-identities/plasma-grunt-male/portrait.png" width="84" alt="Plasma Grunt Male"> | [Standing pair in review](icon-studies/37-plasma-grunts.png) |
+| Professor | <img src="../assets/trainer-identities/professor-female/portrait.png" width="84" alt="Professor Female"> | <img src="../assets/trainer-identities/professor-male/portrait.png" width="84" alt="Professor Male"> | [Standing pair in review](icon-studies/38-professors.png) |
 | Ranger | <img src="../assets/trainer-identities/ranger-female/portrait.png" width="84" alt="Ranger Female"> | <img src="../assets/trainer-identities/ranger-male/portrait.png" width="84" alt="Ranger Male"> | Pending |
 | Rich Kid | <img src="../assets/trainer-identities/rich-kid-female/portrait.png" width="84" alt="Rich Kid Female"> | <img src="../assets/trainer-identities/rich-kid-male/portrait.png" width="84" alt="Rich Kid Male"> | Pending |
 | Rocket Grunt | <img src="../assets/trainer-identities/rocket-grunt-female/portrait.png" width="84" alt="Rocket Grunt Female"> | <img src="../assets/trainer-identities/rocket-grunt-male/portrait.png" width="84" alt="Rocket Grunt Male"> | Pending |
