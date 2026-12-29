@@ -103,6 +103,20 @@ function refreshTradeRosters(state, trade) {
     if (!hasIds) delete player.pokemonIds;
   }
 }
+function promiseText(value) {
+  if (typeof value !== "string") return "";
+  const text = value.trim().slice(0, 2000).trimEnd();
+  return text === "[object Object]" ? "" : text;
+}
+function serviceDescription(service) {
+  return promiseText(typeof service === "string" ? service : service?.description);
+}
+function requireTradeContent(trade, offered, requested) {
+  if (offered.amount || offered.selected.length || requested.amount || requested.selected.length ||
+      trade.seasonal || promiseText(trade.notes) || promiseText(trade.promiseText) ||
+      trade.services?.some(serviceDescription)) return;
+  throw Error("Add resources or a promise before offering a trade.");
+}
 function execute(game, userId, c, now = new Date().toISOString(), copySource) {
   const fail = (status, error) => ({ ok: false, status, error });
   if (!userId) return fail(401, "Sign in to trade.");
@@ -164,12 +178,12 @@ function execute(game, userId, c, now = new Date().toISOString(), copySource) {
       const eventOrder = Math.max(Number(s.eventOrderCounter || 0), ...(s.transactions || []).map(t => Number(t.eventOrder || 0))) + 1;
       s.eventOrderCounter = eventOrder;
       trade = { id: `transaction-${randomUUID()}`, type: "trade", fromPlayerId: c.playerId, toPlayerId: draft.toPlayerId,
-        linkedEventId: activity?.id || "", promptId: draft.promptId || "", notes: String(draft.notes || draft.promiseText || "").slice(0, 2000),
+        linkedEventId: activity?.id || "", promptId: draft.promptId || "", notes: promiseText(draft.notes) || promiseText(draft.promiseText),
         counterOf: parent?.id || "", requested: clone(draft.requested || {}),
         moneyAmount: Number(draft.moneyAmount ?? draft.money?.amount ?? 0), services: [],
         series: s.series, gym: Number(s.gym), phase: require("./provisional-declaration-runtime.js").phaseFor(s), eventOrder, createdAt: now, submittedByPlayerId: c.playerId };
       for (const kind of Object.keys(groups)) trade[kind] = draft[kind] || [];
-      if (Array.isArray(draft.services)) trade.services = draft.services.map(service => ({ description: String(service.description || service).slice(0, 2000) }));
+      if (Array.isArray(draft.services)) trade.services = draft.services.map(serviceDescription).filter(Boolean).map(description => ({ description }));
       const chosen = plan(next, trade), requested = plan(next, requestedTrade(trade));
       if (parent?.seasonal) {
         const origin = seasonalOrigin(s,parent);
@@ -188,7 +202,7 @@ function execute(game, userId, c, now = new Date().toISOString(), copySource) {
       }
       trade.requested = canonicalSide(requested, trade.toPlayerId, trade.fromPlayerId);
       for (const [kind, [idKey, nameKey]] of Object.entries(groups)) trade[kind] = chosen.selected.filter(row => row.kind === kind).map(row => ({ [idKey]: row.id, [nameKey]: row.name, fromPlayerId: trade.fromPlayerId, toPlayerId: trade.toPlayerId }));
-      if (!chosen.amount && !chosen.selected.length && !requested.amount && !requested.selected.length && !trade.notes && !trade.services.length) throw Error("Add resources or a promise before offering a trade.");
+      requireTradeContent(trade, chosen, requested);
       trade.money = { amount: chosen.amount, appliedAutomatically: false, ledgerEntryIds: [] };
       trade.status = "pendingAcceptance";
       before = checkpoint(s, trade);
@@ -207,6 +221,7 @@ function execute(game, userId, c, now = new Date().toISOString(), copySource) {
         if (trade.series !== s.series || Number(trade.gym) !== Number(s.gym)) throw Error("This offer belongs to an earlier Gym. Decline it and make a new offer.");
         windowFor(s, trade.linkedEventId);
         const offered = plan(next, trade), requested = plan(next, requestedTrade(trade)), ledgerIds = [], acquired = [];
+        requireTradeContent(trade, offered, requested);
         if (trade.seasonal) {
           const origin = seasonalOrigin(s,trade);
           require('./class-seasonal').service(next,origin,origin.seasonal,true,
