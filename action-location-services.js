@@ -399,7 +399,7 @@ function renderFrontierVisit(location, player, passId = '') {
       <h3>Choose one Pokémon</h3>
       <p>Confirm to give it Battle Ready (−1 Badge this Gym) and reveal ${count} training offers.</p>
       <input type="hidden" id="frontierReadyPokemon" value="">
-      <div class="frontier-choice-grid">${roster.map(p=>`<button type="button" class="ghost-button frontier-choice" data-frontier-pokemon="${escapeHtml(p.id)}" aria-pressed="false">${p.spriteUrl?`<img src="${escapeHtml(p.spriteUrl)}" alt="">`:""}<strong>${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,copies))}</strong></button>`).join('')}</div>
+      <div class="frontier-choice-grid">${roster.map(p=>`<button type="button" class="ghost-button frontier-choice" data-frontier-pokemon="${escapeHtml(p.id)}" aria-pressed="false"><span class="visit-portrait" aria-hidden="true">${renderPokemonSpriteContent(p)}</span><strong>${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,copies))}</strong></button>`).join('')}</div>
       ${roster.length ? passSelector : '<p role="status">You need an eligible Pokémon on your Active Roster to train here.</p>'}
       <button class="buy-button" ${session?'data-frontier-ready':'data-modern-start="battle-tent"'} data-frontier-confirm disabled>Confirm <span data-frontier-target>Pokémon</span> · ${session?'Apply Battle Ready & Reveal Offers':actionPaymentLabel(cost)}</button>
     </section>`;

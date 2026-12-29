@@ -78,7 +78,7 @@ function renderRangerRentals(player) {
     <h3>${rental ? `${escapeHtml(rental.pokemon.name)} is ready for Teambuilder` : personal ? "This Gym’s Rental Pool" : "This Gym’s shared Rental Pool"}</h3>
     <p>Rent one Pokémon per Gym. Build its set with your normal Moves, Abilities, Items and Badges. Rentals return at Gym end and never enter your collection.</p>
     <div class="action-training-offers">${options.map(option => `<article class="action-training-offer">
-      <div class="opponent-pokemon-avatar ranger-rental-portrait"><span>${escapeHtml(pokemonSpriteInitial(option.name))}</span><img src="${escapeHtml(pokemonDbSpriteUrlForLookup(getPokemonSpriteLookupKey(option.name)))}" alt="" loading="lazy" onload="this.previousElementSibling.hidden=true" onerror="this.hidden=true"></div><h3>${escapeHtml(option.name)}</h3>
+      <div class="visit-portrait ranger-rental-portrait" aria-hidden="true">${renderPokemonSpriteContent(option)}</div><h3>${escapeHtml(option.name)}</h3>
       <p>${escapeHtml(getPokemonBattleTierLabel(option.name))} · ${option===personal ? "Rental Scout · " : ""}This Gym only</p>
       <button class="buy-button" data-ranger-rental="${escapeHtml(option.id)}" ${rental || Math.max(0,player.balance || 0) < rangerRentalPrice(state.gym, player.id) ? "disabled" : ""}>${rental?.optionId === option.id ? "Rented" : rental ? "Rental used this Gym" : rangerRentalPrice(state.gym, player.id) === 0 ? "Rent free" : "Rent · $" + formatMoney(rangerRentalPrice(state.gym, player.id))}</button>
     </article>`).join("")}</div></section>`;

@@ -42298,6 +42298,7 @@ function renderPokemonCenterDetails(location, player, passId = '') {
     <div class="action-visit-stats"><span>Center Credit <strong>$${formatMoney(quote.centerCredit || 0)}</strong></span><span>Free Treatment <strong>${free ? "Available" : session ? "Used" : "Included"}</strong></span></div>
     <p class="gc-rule-note">${platinum ? 'Platinum covers all eligible Curse and Restrict treatments.' : treatment + ' per visit. Extra treatments cost $' + formatMoney(quote.paidTreatmentPrice || 2000) + ' before credits and modifiers.'}</p>
     ${session ? "" : `${facilityStartControls("pokemon-center",player)}`}
+    <div class="center-treatments">
     ${["curse", "restrict"].map((type) => {
       const targets = playerStatusTargets(player, type === "curse" ? /curse|cursed/i : /restrict|restricted/i, type);
       const label = type === "curse" ? "Curse" : "Restrict";
@@ -42315,7 +42316,8 @@ function renderPokemonCenterDetails(location, player, passId = '') {
     <section class="location-services"><h3>Emergency Immunity</h3>
       <p class="gc-rule-note">Expires at Gym end. Each paid purchase raises the base price by $2,000 this visit.</p>
       <button class="ghost-button" data-pokemon-center-immunity ${session && !immunity.short ? "" : "disabled"}>${platinum && !quote.platinumImmunityUsed ? 'Claim Free Immunity' : 'Buy · ' + immunity.label}</button>
-    </section>`;
+    </section>
+    </div>`;
 }
 
 function placePokemonInDragonsDen(pokemonId, improvementType = "move-or-ability", { skipPendingGuard = false } = {}) {
@@ -49312,7 +49314,14 @@ function renderActionServicePreparation(destinationId, player, passId = '') {
     return connectedUndoRoom() ? SagaModifierActionRules.actionPrice(state,base).finalPrice : base;
   };
   const sacrificeValue = p => passId ? SagaVendingRules.graveyardValue(pokemonReleaseValue(p),upgrade) : graveyardSacrificeValue(p,player.id);
-  if (destinationId === "graveyard") return '<h3>Eligible sacrifices</h3><div class="action-preview-roster">'+sortPokemonLikePlayerSheet(currentGraveyardSacrificePool(player.id)).map(p=>'<article class="action-preview-pokemon"><div class="pokemon-avatar">'+renderPokemonSpriteContent(p)+'</div><div><strong>'+escapeHtml(p.name)+'</strong><span>Destroy Value · $'+formatMoney(sacrificeValue(p))+'</span></div></article>').join('')+'</div>';
+  if (destinationId === "graveyard") {
+    const pool = sortPokemonLikePlayerSheet(currentGraveyardSacrificePool(player.id));
+    if (!pool.length) return '<p class="gc-rule-note">No eligible sacrifices on your Active Roster.</p>';
+    return '<h3>Eligible sacrifices</h3><div class="action-preview-roster">' + pool.map(p =>
+      '<article class="action-preview-pokemon"><div class="pokemon-avatar">' + renderPokemonSpriteContent(p) +
+      '</div><div><strong>' + escapeHtml(p.name) + '</strong><span>Destroy Value · $' + formatMoney(sacrificeValue(p)) + '</span></div></article>'
+    ).join('') + '</div>';
+  }
   const sections = destinationId === "ranger-base" ? [
     ...(currentGymFacilityModifier('ranger-mobilization') ? [["Ranger Mobilization","Your first Field Service is free, including a rental. Prices below apply after that."]] : []),
     ["Field Permits", rangerFieldPermits.map(offer=>offer.name+" · $"+formatMoney(permitPrice(offer.price))).join(" / ")],
@@ -49439,6 +49448,20 @@ function renderLastVisit(destinationId, player) {
     <span>${escapeHtml(result)}${expired ? ' · $'+formatMoney(expired)+' unused credit expired' : ''}</span></div>`;
 }
 
+// Decorative wayfinding marks. The adjacent title supplies the accessible name.
+function actionLocationMark(id) {
+  const path = {
+    "battle-tent": "M5 28h22M9 25l2-11 5-10 5 10 2 11M13 25l3-9 3 9M6 14l10 4 10-4",
+    "department-store": "M5 13h22l-3-8H8zM7 13v14h18V13M12 13V6m8 7V6m-8 21v-8h8v8",
+    gamecorner: "M4 8l20-4 4 20-20 4zM10 12h1m10-2h1m-7 6h2m-7 6h1m10-2h1",
+    graveyard: "M4 28h24M8 28V13a8 8 0 0 1 16 0v15M16 10v12m-4-8h8M5 24l3 4m19-4-3 4",
+    "ranger-base": "M16 3l11 5v8q-1 9-11 13Q6 25 5 16V8zM11 21l3-7 7-3-3 7z",
+    "pokemon-center": "M12 5h8v7h7v8h-7v7h-8v-7H5v-8h7z",
+    "bulletin-board": "M7 5h18v22H7zM11 11l2 2 5-5M11 18h10m-10 4h7"
+  }[id];
+  return path ? '<svg class="visit-mark" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>' : "";
+}
+
 function renderCurrentRuleLocation(destinationId, player) {
   const config = currentRuleLocationConfig(destinationId);
   const location = actionLocationById(destinationId);
@@ -49448,7 +49471,7 @@ function renderCurrentRuleLocation(destinationId, player) {
     || pendingHostSession?.hunt?.status === 'playing' && pendingHostSession?.hunt?.stage === 'choice';
   if (!access.allowed && !hostConfirmationView) {
     const ownPlayer = state.players.find((entry) => playerOwnerProfileId(entry) === siteShellState.authenticatedUserId && currentProfileCanControlPlayer(entry));
-    return `<div class="stage-edge"></div><div class="action-visit-workspace"><header><h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${escapeHtml(location.name)}</h1></header>${renderPrivatePrepLock(access, { surfaceLabel: location.name })}${ownPlayer ? `<button class="buy-button" data-action-own-trainer="${escapeHtml(ownPlayer.id)}">Return to ${escapeHtml(ownPlayer.name)}’s Actions</button>` : ""}</div>`;
+    return `<div class="stage-edge"></div><div class="action-visit-workspace"><header><h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${actionLocationMark(destinationId)}${escapeHtml(v2ActionDestinationDefinition(destinationId).label || location.name)}</h1></header>${renderPrivatePrepLock(access, { surfaceLabel: location.name })}${ownPlayer ? `<button class="buy-button" data-action-own-trainer="${escapeHtml(ownPlayer.id)}">Return to ${escapeHtml(ownPlayer.name)}’s Actions</button>` : ""}</div>`;
   }
   const session = config.session(player.id);
   const operation = currentActionOperation();
@@ -49457,7 +49480,7 @@ function renderCurrentRuleLocation(destinationId, player) {
   const step = ownsOperation ? actionVisitStep(operation,session) : "";
   const cost = destinationId === "bulletin-board" && bulletinFreeVisitSource(player.id) ? 0 : 1;
   const previewHint = {
-    "battle-tent":"Pick a Pokémon to preview your choice. Only Confirm starts training.",
+    "battle-tent":"Choose a training partner. You can change your pick until you confirm.",
     "department-store":"Browse the regular catalog for free. Start Visit unlocks purchases, sales, Clearance and the Token Counter.",
     "graveyard":destinationId==="graveyard" ? `Check Destroy Values before starting. Every $${formatMoney(SagaPerkRuntime.graveyardRiteTerms(state,player.id).threshold)} in sacrifices earns one Rite.` : "",
     "gamecorner":"Compare base entry fees below. House Credit pays first, then cash. You can play each game once per visit.",
@@ -49475,7 +49498,7 @@ function renderCurrentRuleLocation(destinationId, player) {
     ${!session ? `<button class="ghost-button" type="button" data-action-preview-back="${escapeHtml(destinationId)}" aria-label="Back to ${escapeHtml(location.name)} landing">← Back</button>` : ""}
     <header class="action-visit-heading">${ownsOperation && destinationId === "department-store" ? actionVisitFinishButton(operation,step,true) : ""}
       <p class="eyebrow">${escapeHtml(player.name)} · ${ownsOperation ? actionVisitPayment(operation) : session?.confirmed ? "Quests confirmed" : session ? "Current visit" : "Free preview · No Action spent"}</p>
-      <h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${escapeHtml(location.name)}</h1>
+      <h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${actionLocationMark(destinationId)}${escapeHtml(v2ActionDestinationDefinition(destinationId).label || location.name)}</h1>
       ${!session || session.confirmed ? renderLastVisit(destinationId,player) : ""}
       ${session ? "" : `<p>${escapeHtml(previewHint || v2ActionDestinationInstruction(destinationId, location.summary))}</p>`}
     </header>
@@ -50211,14 +50234,14 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
     const sync = () => { [...grid.children].forEach((button,index) => { const option=select.options[index]; button.setAttribute('aria-pressed', String(option.selected)); button.disabled=select.matches(':disabled') || option.disabled || Boolean(option.parentElement?.disabled); }); };
     for (const option of select.options) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost-button action-choice-card'; button.textContent = option.textContent;
-      if(select.closest('.temp-action-workspace')) {
-        const pokemon=state.pokemonRecords.find(p=>p.id===option.value);
+      if (select.closest('.temp-action-workspace, .action-visit-controls')) {
+        const pokemon = roster[ranks.get(option.value)];
         if(pokemon) {
-          button.classList.add('temp-pokemon-choice');
+          button.classList.add(select.closest('.temp-action-workspace') ? 'temp-pokemon-choice' : 'visit-pokemon-choice');
           const loan = select.matches('[data-temp-own], [data-temp-rival]') ? tradeLoanNotice(pokemon.id) : '';
-          button.innerHTML=`<span class="temp-pokemon-sprite" aria-hidden="true">${renderPokemonSpriteContent(pokemon)}</span><span>${escapeHtml(option.textContent)}${loan}</span>`;
+          button.innerHTML=`<span class="temp-pokemon-sprite visit-portrait" aria-hidden="true">${renderPokemonSpriteContent(pokemon)}</span><span>${escapeHtml(option.textContent)}${loan}</span>`;
         }
-        if(!option.value)button.classList.add('temp-choice-placeholder');
+        if (!option.value && select.closest('.temp-action-workspace')) button.classList.add('temp-choice-placeholder');
       }
       button.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); if(select.multiple) option.selected=!option.selected; else select.value=option.value; sync(); select.dispatchEvent(new Event('input',{bubbles:true})); select.dispatchEvent(new Event('change',{bubbles:true})); });
       grid.append(button);

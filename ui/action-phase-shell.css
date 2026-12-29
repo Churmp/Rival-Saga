@@ -515,3 +515,257 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
     padding: 16px;
   }
 }
+
+/* Destination interiors keep the focal point of each landscape to the right. */
+.v2-action-phase-screen .v2-action-destination-stage {
+  --visit-light: var(--v2-action-destination-edge, var(--gold));
+  --visit-width: 710px;
+  --visit-gutter: clamp(16px, 2.4vw, 48px);
+}
+.v2-action-phase-screen .v2-action-destination-stage:has(> .action-visit-workspace .action-visit-controls) { display: flex; }
+.v2-action-phase-screen .stage-battle-tent { --visit-light: #91caff; --visit-width: 680px; }
+.v2-action-phase-screen .stage-department-store { --visit-light: #edbd73; --visit-width: 840px; }
+.v2-action-phase-screen .stage-game-corner { --visit-light: #fa86b6; --visit-width: 750px; }
+.v2-action-phase-screen .stage-graveyard { --visit-light: #b7a3ff; }
+.v2-action-phase-screen .stage-ranger-base { --visit-light: #91d7a5; --visit-width: 770px; }
+.v2-action-phase-screen .stage-pokemon-center { --visit-light: #ff9d93; }
+.v2-action-phase-screen .stage-bulletin-board { --visit-light: #f4d389; --visit-width: 660px; }
+.v2-action-phase-screen .v2-action-destination-stage > .action-visit-workspace:has(.action-visit-controls) {
+  box-sizing: border-box;
+  width: min(var(--visit-width), max(59vw, 630px));
+  max-width: calc(100% - 2 * var(--visit-gutter));
+  margin: 0 auto 0 var(--visit-gutter);
+  align-self: center;
+  max-height: calc(100% - min(6vh, 48px));
+  overscroll-behavior: contain;
+  container-type: inline-size;
+}
+.v2-action-phase-screen .action-visit-workspace:has(.action-visit-controls) {
+  --visit-inset: clamp(16px, 1.5vw, 24px);
+  --visit-tint: color-mix(in srgb, var(--visit-light) 12%, transparent);
+  padding: var(--visit-inset);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse 85% 180px at 5% 0, var(--visit-tint), transparent),
+    linear-gradient(115deg, color-mix(in srgb, var(--surface) 96%, transparent), color-mix(in srgb, var(--surface) 84%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--visit-light) 60%, transparent), var(--shadow-strong);
+  color: var(--ink);
+}
+.v2-action-phase-screen .action-visit-heading h1 {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: clamp(26px, 2.2vw, 36px);
+}
+.visit-mark {
+  width: 1.16em;
+  height: 1.16em;
+  flex: none;
+  color: var(--visit-light);
+  filter: drop-shadow(0 0 9px var(--visit-tint));
+}
+.v2-action-phase-screen .action-visit-heading .eyebrow {
+  color: color-mix(in srgb, var(--visit-light) 80%, var(--ink));
+  opacity: 1;
+  margin: 2px 0 9px;
+}
+.v2-action-phase-screen .action-visit-heading { margin: 0 0 12px; }
+.v2-action-phase-screen .action-visit-heading p:last-child { margin: 6px 0; line-height: 1.45; }
+.v2-action-phase-screen .action-visit-controls :is(.location-services, .action-visit-feature) {
+  margin: 10px 0;
+  padding: 14px;
+  border-radius: 14px;
+  min-width: 0;
+}
+.v2-action-phase-screen .action-visit-controls :is(h2,h3) { margin: 0 0 6px; }
+.v2-action-phase-screen .action-visit-controls p { line-height: 1.42; margin: 6px 0 10px; }
+.v2-action-phase-screen .action-visit-controls p:last-child { margin-bottom: 0; }
+.v2-action-phase-screen .action-visit-controls .action-training-offers { gap: 10px; }
+.v2-action-phase-screen .action-visit-controls .action-training-offer {
+  padding: 14px; min-width: 0; overflow-wrap: anywhere;
+}
+.v2-action-phase-screen .action-visit-controls button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.v2-action-phase-screen .action-visit-controls button:focus-visible { outline: 2px solid var(--visit-light); outline-offset: 2px; }
+
+/* Use bounded tracks even for a roster with only one eligible choice. */
+.action-visit-controls :is(.frontier-choice-grid, .action-choice-grid:has(.visit-pokemon-choice), .action-preview-roster) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(105px, 100%), 136px));
+  justify-content: center;
+  gap: 9px;
+  padding: 5px;
+  margin: 10px 0;
+  max-height: min(42dvh, 400px);
+  overflow: auto;
+}
+.action-visit-controls :is(.frontier-choice, .visit-pokemon-choice, .action-preview-pokemon) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 9px 6px;
+  min-width: 0;
+  min-height: 108px;
+  font-size: 14px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 32%, var(--visit-tint), transparent 66%), var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--visit-light) 17%, transparent);
+}
+.action-visit-controls :is(.frontier-choice, .visit-pokemon-choice)[hidden] { display: none; }
+.action-visit-controls :is(.frontier-choice, .visit-pokemon-choice):is(:hover, [aria-pressed=true]) {
+  outline: none;
+  background: linear-gradient(155deg, var(--visit-tint), transparent), var(--surface-2);
+  box-shadow: inset 0 0 0 2px var(--visit-light), 0 0 12px var(--visit-tint);
+}
+.action-visit-controls :is(.frontier-choice, .visit-pokemon-choice)[aria-pressed=true]::after {
+  content: "✓" / "";
+  position: absolute;
+  right: 6px; top: 6px;
+  width: 18px; height: 18px;
+  color: var(--surface);
+  background: var(--visit-light);
+  border-radius: 50%;
+  font-weight: 950;
+}
+.action-visit-controls :is(.visit-portrait,.action-preview-pokemon .pokemon-avatar) {
+  display: grid;
+  place-items: center;
+  width: 72px; height: 68px;
+  margin: 0 auto;
+  background: none;
+}
+.action-visit-controls :is(.visit-portrait,.action-preview-pokemon .pokemon-avatar) img {
+  width: 100%; height: 68px; object-fit: contain;
+  filter: drop-shadow(0 4px 5px var(--visit-tint));
+}
+.action-visit-controls .action-training-offer:has(.ranger-rental-portrait) {
+  flex: 0 1 178px;
+  text-align: center;
+}
+.action-training-offers:has(.ranger-rental-portrait) { justify-content: center; }
+
+/* Shop shelves, arcade tables, field permits, treatment counters and quest slips. */
+.stage-department-store .department-shop-products { grid-template-columns: repeat(auto-fit, minmax(min(195px,100%),1fr)); gap: 10px; }
+.stage-department-store .department-shop-header { flex-wrap: wrap; gap: 10px; }
+.stage-department-store .department-shop-header .action-visit-stats,
+.stage-pokemon-center .action-visit-stats {
+  padding: 10px 16px;
+  background: var(--visit-tint);
+  border-radius: 12px;
+}
+.stage-game-corner .action-visit-controls > .action-visit-feature { box-shadow: inset 3px 0 var(--visit-light); }
+.stage-ranger-base .action-visit-controls > .action-visit-feature { border-inline-start: 3px solid var(--visit-light); }
+.stage-pokemon-center .action-visit-controls .location-services h3::before { content: "+ " / ""; color: var(--visit-light); }
+.stage-bulletin-board .action-visit-controls .location-service-card {
+  border-inline-start: 3px solid var(--visit-light);
+  padding: 12px;
+  background: linear-gradient(105deg, var(--visit-tint), transparent);
+}
+.stage-bulletin-board .action-visit-controls .location-service-card + .location-service-card { border-top: 1px dashed var(--visit-light); }
+.v2-action-phase-screen .stage-graveyard .graveyard-layout {
+  width: min(960px, 92%);
+  margin-left: var(--visit-gutter);
+  gap: 14px;
+}
+.stage-graveyard .graveyard-progress dt { color: var(--visit-light); }
+.stage-graveyard .action-preview-pokemon span { font-size: 12px; }
+@container (min-width: 540px) {
+  .action-visit-workspace:has(> [data-action-preview-back]) .action-visit-controls:is([data-visit-location=gamecorner],[data-visit-location=ranger-base]) {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 10px;
+  }
+  .action-visit-workspace:has(> [data-action-preview-back]) .action-visit-controls > :not(.action-visit-feature) { grid-column: 1/-1; }
+  .action-visit-workspace:has(> [data-action-preview-back]) .action-visit-controls > .action-visit-feature { margin: 0; }
+}
+@media (max-width: 760px), (max-height: 610px) {
+  .v2-action-phase-screen .v2-action-destination-stage > .action-visit-workspace:has(.action-visit-controls) {
+    top: 0; width: 100%; max-width: 100%; max-height: 100%; margin: 0;
+  }
+  .v2-action-phase-screen .stage-graveyard .graveyard-layout { width: 100%; margin: 0; }
+}
+@container (max-width: 440px) {
+  .action-visit-controls :is(.frontier-choice-grid,.action-choice-grid:has(.visit-pokemon-choice),.action-preview-roster) {
+    grid-template-columns: repeat(2, minmax(0,136px));
+  }
+  .action-visit-heading h1 { clear: both; font-size: 25px; }
+  .action-visit-controls .location-service-card { flex-wrap: wrap; }
+}
+
+/* A trail list and a separately scrollable encounter field. */
+.v2-action-phase-screen .v2-route-browser {
+  height: 100%; min-height: 0;
+  width: min(100%, 1150px);
+  margin-inline: clamp(0px, 1.5vw, 24px) auto;
+  max-width: 97%;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+  box-sizing: border-box;
+}
+.v2-action-phase-screen .v2-route-browser-homebar {
+  padding: 6px 14px;
+  border-radius: 14px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+.v2-action-phase-screen .v2-route-browser-layout { min-height: 0; gap: 12px; }
+.v2-action-phase-screen .v2-route-browser-menu { min-height: 0; overflow: auto; }
+.v2-action-phase-screen .v2-route-browser-previews {
+  min-height: 0;
+  grid-template-rows: minmax(0,1fr);
+}
+.v2-action-phase-screen .v2-route-browser-preview {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(14px, 1.6vw, 22px);
+  --route-slot-size: clamp(54px, 5vw, 76px);
+  --route-slot-gap: 10px;
+}
+.v2-action-phase-screen .v2-route-preview-copy h3 { font-size: clamp(28px, 4vw, 54px); }
+.v2-action-phase-screen .v2-route-preview-slots { margin: 20px 0 12px; }
+.v2-action-phase-screen .v2-route-preview-slot { padding-block: 6px 10px; }
+@media (max-width: 960px) {
+  .v2-action-phase-screen .v2-route-browser-layout {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto minmax(0,1fr);
+  }
+  .v2-action-phase-screen .v2-route-browser-menu { display: flex; overflow-x: auto; }
+  .v2-action-phase-screen .v2-route-menu-item { flex: 0 0 150px; }
+  .v2-action-phase-screen .v2-route-browser { padding: 4px 0; margin: 0; max-width: 100%; }
+}
+@container (max-width: 440px) {
+  .action-visit-controls .frontier-choice { min-height: 86px; gap: 2px; padding: 5px; }
+  .action-visit-controls .frontier-choice .visit-portrait, .action-visit-controls .frontier-choice .visit-portrait img { width: 54px; height: 54px; }
+  .action-visit-controls .frontier-choice-grid { gap: 6px; margin: 6px 0; }
+  .action-visit-controls .action-visit-feature:has(.frontier-choice-grid) { padding: 10px; }
+}
+@container (min-width: 540px) {
+  .center-treatments {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+  }
+  .v2-action-phase-screen .action-visit-controls .center-treatments > .location-services { margin: 0; }
+}
+@container (max-width: 440px) {
+  .stage-battle-tent .action-visit-heading h1 + p:last-child { display: none; }
+  .stage-battle-tent .action-guide-toggle { margin: 0; }
+  .stage-battle-tent .action-visit-controls .action-visit-feature { margin: 6px 0; }
+  .stage-battle-tent [data-frontier-confirm] { width: 100%; padding-inline: 4px; font-size: 14px; }
+}
+
+/* Reserve the fifth slot only when the bonus destination is available. */
+@media (min-width: 1101px) {
+  .action-nav:not([data-v2-action-destination-bonus-granted="true"]) .s5 { grid-column: 2 / span 2; }
+  .action-nav:not([data-v2-action-destination-bonus-granted="true"]) .s6 { grid-column: 4 / span 2; }
+  .action-nav:not([data-v2-action-destination-bonus-granted="true"]) .s7 { grid-column: 6 / span 2; }
+  .action-nav:not([data-v2-action-destination-bonus-granted="true"]) .s8 { grid-column: 8 / span 2; }
+}

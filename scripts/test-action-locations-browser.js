@@ -5476,6 +5476,55 @@ test("Ability access: Haze suppresses legacy buffs through save and reload", asy
   assert.deepEqual(runtimeErrors,[]);
 });
 
+test('Frontier artwork stays centered and local without saved sprite URLs', async () => {
+  await openRouteGame('FRONTIER-ART');
+  await cdp.send('Network.enable');
+  try {
+    await cdp.send('Network.setBlockedURLs', { urls: ['https://*'] });
+    await evaluate(`(() => {
+      state.activePlayerId = 'gold';
+      state.testingTools.ignoreTurnOrder = true;
+      const base = state.pokemonRecords.find(x => x.trainerId === 'gold');
+      state.pokemonRecords = ['Aron', 'Lotad', 'Electrike', 'Treecko'].map((name, i) =>
+        ({ ...base, id: 'art'+i, name, currentSpecies: name, chosenSpriteKey: '', spriteUrl: '' }));
+      activePlayer().pokemonIds = state.pokemonRecords.map(x => x.id);
+      render();
+      document.querySelector('[data-v2-action-destination-select="battle-tent"]').click();
+      document.querySelector('.hero-copy .cta').click();
+      document.querySelector('[data-frontier-pokemon=art3]').click();
+      return true;
+    })()`);
+    await waitUntil(`[...document.querySelectorAll('.frontier-choice img')].every(i => i.complete)`);
+    for (const width of [1872, 390, 320]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: width === 1872 ? 970 : 844, deviceScaleFactor: 1, mobile: false });
+      await delay(150);
+      const layout = await evaluate(`(() => {
+        const confirm = document.querySelector('[data-frontier-confirm]');
+        const cards = [...document.querySelectorAll('.frontier-choice')];
+        return {
+          count: cards.length,
+          visible: !confirm.disabled && confirm.getBoundingClientRect().bottom <= innerHeight,
+          selected: document.querySelector('[data-frontier-pokemon=art3] img').src,
+          aligned: cards.every(card => {
+            const image = card.querySelector('img');
+            const box = card.getBoundingClientRect(), art = image.getBoundingClientRect();
+            return image.naturalWidth > 0 && image.src.startsWith(location.origin + '/assets/')
+              && box.width <= 140 && Math.abs(box.left + box.width/2 - art.left - art.width/2) < 2
+              && art.bottom <= card.querySelector('strong').getBoundingClientRect().top + 1;
+          })
+        };
+      })()`);
+      assert.equal(layout.count, 4);
+      assert.match(layout.selected, /\/252\.webp/);
+      assert.ok(layout.aligned && layout.visible, JSON.stringify({ width, ...layout }));
+    }
+  } finally {
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+    await cdp.send('Network.setBlockedURLs', { urls: [] });
+    await cdp.send('Network.disable');
+  }
+});
+
 test('Action navigation opens and returns from every standard preview by pointer and keyboard', async () => {
   await openRouteGame('STAGE-PREVIEW');
   const destinations = ['routes','battle-tent','department-store','gamecorner','graveyard','ranger-base','pokemon-center','bulletin-board'];
