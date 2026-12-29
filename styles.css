@@ -5624,6 +5624,16 @@ body.site-game-active .workbench:has(.v2-action-phase-view:not(.hidden)) {
   color: var(--muted);
 }
 
+.evolution-limit-note {
+  grid-column: 1 / -1;
+  padding: .65rem .85rem;
+  color: var(--contrast-surface-ink);
+  background: var(--contrast-surface);
+  border-inline-start: 3px solid var(--brand);
+  border-radius: .5rem;
+  line-height: 1.45;
+}
+
 .evolution-option:is(:hover, :focus-visible) {
   border-color: var(--brand);
   background: color-mix(in srgb, var(--brand) 12%, var(--contrast-surface));

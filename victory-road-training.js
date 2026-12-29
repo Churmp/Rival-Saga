@@ -151,6 +151,10 @@ function snapshotConflict(game,next,options={}){
  const pokemonIds=new Set(grants.flatMap(g=>g.trainingPatch.after.map(p=>p.id)));
  const statusIds=new Set(grants.flatMap(g=>g.trainingPatch.afterStatuses.map(s=>s.id)));
  const view=s=>({pokemon:(s.pokemonRecords||[]).filter(p=>pokemonIds.has(p.id)).map(p=>({id:p.id,effectBuffs:p.effectBuffs||[]})),statuses:(s.lingeringStatuses||[]).filter(s=>statusIds.has(s.id))});
- return equal(view(game.state),view(next))?'':'Victory Road development must use authoritative gameplay commands.';
+ // A Referee reversal restores the exact pre-effect development, which can
+ // differ from both the current buffs and the original Victory Road grant.
+ const before=options.refereeUndo?.changes?.find(change=>change.key==='pokemonRecords'&&change.existed)?.before;
+ const expected=before?{...game.state,pokemonRecords:before}:game.state;
+ return equal(view(expected),view(next))?'':'Victory Road development must use authoritative gameplay commands.';
 }
 module.exports={supported,candidates,apply,reason,reverse,snapshotConflict};

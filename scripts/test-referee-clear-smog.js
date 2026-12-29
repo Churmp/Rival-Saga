@@ -18,6 +18,23 @@ function fixture(protectedTarget = false, completePriority = true) {
   return completePriority ? passAll(game) : game;
 }
 const input = game => ({ requestId: "smog", activityId: "root", promptId: "event:root", playerId: "a", expectedVersion: game.version });
+test("[C40] Clear Smog can restore only the recorded pre-resolution Victory Road development on undo", () => {
+  const game = fixture(), training = require("../victory-road-training");
+  const pokemon = game.state.pokemonRecords[0];
+  Object.assign(pokemon.effectBuffs[0], { sourceType: "victory-road", duration: "permanent" });
+  game.victoryRoad = { grants: [{ trainingPatch: { after: [structuredClone(pokemon)], afterStatuses: [] } }] };
+  const saved = JSON.parse(JSON.stringify(root.apply(game, input(game)).game));
+  const decision = saved.undoFoundation.decisions.at(-1);
+  assert.equal(undo.reason(saved, decision), "");
+  assert.equal(saved.state.pokemonRecords[0].effectBuffs[0].status, "removed");
+  const reversed = structuredClone(saved);
+  undo.reverse(reversed, decision);
+  assert.deepEqual(reversed.state.pokemonRecords[0].effectBuffs, pokemon.effectBuffs);
+  assert.match(training.snapshotConflict(saved, reversed.state), /development/);
+  assert.equal(training.snapshotConflict(saved, reversed.state, { refereeUndo: decision }), "");
+  reversed.state.pokemonRecords[0].effectBuffs[0].amount++;
+  assert.match(training.snapshotConflict(saved, reversed.state, { refereeUndo: decision }), /development/);
+});
 test("[B3.1-SERVER] temporary-only target keeps development and Substitute", () => {
   const game = fixture(true), pokemon = game.state.pokemonRecords[0];
   pokemon.effectBuffs[0].duration = "gym";

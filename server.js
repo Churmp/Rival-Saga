@@ -2639,6 +2639,7 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     if (flowConflict) return sendJson(res, 409, { error: flowConflict, currentVersion: game.version });
     const classUndoDecision=(game.undoFoundation?.decisions||[]).find(d=>d.id===body.decisionId&&d.type==='undoRebrandDecision');
     const rewardConflict = victoryRoadLedger.snapshotConflict(game, result.game.state, {allowInsuranceUsageUndo:true,allowGuardianUsageUndo:true,
+      refereeUndo:!result.duplicate && ["undo","undo-referee-use"].includes(body.command) && rootDecision?.type==="undoRefereeResolution" ? rootDecision : null,
       gymEndModifierUndo,undoDecision,
       classlessUndoPlayerIds:boundaryDecision?.resumedClassChoices?.playerIds,
       classDecisionUndoPlayerId:classUndoDecision?.playerId,

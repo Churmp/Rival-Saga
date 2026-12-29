@@ -36336,8 +36336,18 @@ async function evolutionOptionsForPokemon(pokemon) {
   await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
   let options = localEvolutionOptions(pokemon.name);
   if (!options.length && !connectedUndoRoom()) options = await fetchEvolutionOptions(pokemon.name);
-  return options.filter((option) => pokemonEvolutionAllowedBySeriesLock(pokemon, option.label || option.name)
-    && !window.SagaTeamFormRules.evolutionCeilingReason(state,pokemon,pokemonSagaTier(option.label || option.name)));
+  const available = [], aboveCeiling = [];
+  let ceilingReason = "";
+  for (const option of options) {
+    const name = option.label || option.name;
+    if (!pokemonEvolutionAllowedBySeriesLock(pokemon, name)) continue;
+    const reason = window.SagaTeamFormRules.evolutionCeilingReason(state, pokemon, pokemonSagaTier(name));
+    if (reason) {
+      aboveCeiling.push(name);
+      ceilingReason = reason;
+    } else available.push(option);
+  }
+  return { available, aboveCeiling, ceilingReason };
 }
 
 async function addPokemonFromSheet() {
@@ -36622,6 +36632,9 @@ function manualEvolvePokemon() {
 }
 
 function evolutionTeamNotice(pokemon) {
+  if (pokemon.temporarySpeciesOverlay?.status === 'active') {
+    return `${pokemon.name} is temporarily ${pokemon.temporarySpeciesOverlay.speciesName}. Wait for Devolve to end before evolving.`;
+  }
   const playerId=pokemon.trainerId;
   const matches=slot=>slot?.pokemonRecordId===pokemon.id||slot?.rosterInstanceId===pokemon.id;
   const team=state.battleTeams?.[currentPhaseKey()]?.[playerId];
@@ -36648,12 +36661,10 @@ async function openEvolutionFlow(pokemon) {
     return;
   }
   try {
-    const options = await evolutionOptionsForPokemon(pokemon);
+    const { available: options, aboveCeiling, ceilingReason } = await evolutionOptionsForPokemon(pokemon);
     if (evolutionTargetId !== pokemon.id) return;
     if (!options.length) {
-      const blocked = localEvolutionOptions(pokemon.name).map(option =>
-        window.SagaTeamFormRules.evolutionCeilingReason(state,pokemon,pokemonSagaTier(option.label))).find(Boolean);
-      els.evolutionPrompt.textContent = blocked || (activeSeriesEvolutionLock(pokemon)
+      els.evolutionPrompt.textContent = ceilingReason || (activeSeriesEvolutionLock(pokemon)
         ? "No further evolution is available on this branch."
         : "No further evolutions found.");
       return;
@@ -36671,6 +36682,12 @@ async function openEvolutionFlow(pokemon) {
       button.innerHTML = `${renderPokemonSpriteContent({name:option.label})}<strong>${escapeHtml(option.label)}</strong>${tier ? `<small>${escapeHtml(tier)}</small>` : ""}`;
       return button;
     });
+    if (aboveCeiling.length) {
+      const note = document.createElement("small");
+      note.className = "evolution-limit-note";
+      note.textContent = ceilingReason + " Unavailable · " + aboveCeiling.join(", ");
+      optionCards.push(note);
+    }
     els.evolutionOptions.replaceChildren(...optionCards);
   } catch {
     if (evolutionTargetId !== pokemon.id) return;

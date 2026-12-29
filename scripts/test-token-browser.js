@@ -3564,6 +3564,12 @@ test('[C12-PICKER] Evolution cards show Battle Tiers and explain exact-copy ceil
    maximumEvolutionTier:'LC',series:game.state.series,gym:game.state.gym,status:'active',
    expiresAtBoundary:'series-transition',removable:false,suppressible:false};
  (game.state.lingeringStatuses||=[]).push(ceiling);
+ game.state.pokemonRecords.push({...eevee,id:'partial-choice'},
+   {...eevee,id:'devolved-choice',name:'Flareon',currentSpecies:'Flareon',
+     temporarySpeciesOverlay:{status:'active',speciesName:'Eevee',originalSpeciesName:'Flareon',sourceStatusId:'devolved'}});
+ game.state.lingeringStatuses.push(...['Great','Safari Elite'].map((maximumEvolutionTier,i)=>({
+   ...ceiling,id:'past-'+i,targetPokemonId:'partial-choice',targetRosterInstanceId:'partial-choice',maximumEvolutionTier
+ })));
  store.write(file,game);
  await enableFixtureHost(gameId);
  assert.deepEqual(await evaluate("state.lingeringStatuses.find(s=>s.id==='ceiling')"),ceiling);
@@ -3578,6 +3584,15 @@ test('[C12-PICKER] Evolution cards show Battle Tiers and explain exact-copy ceil
  await evaluate("closeEvolutionModal();openEvolutionFlow(findPokemonRecord('ceiling-choice'))");
  assert.equal(await evaluate('els.evolutionOptions.children.length'),0);
  assert.match(await evaluate('els.evolutionPrompt.textContent'),/Evolutionary Ceiling.*LC/);
+ await evaluate("closeEvolutionModal();openEvolutionFlow(findPokemonRecord('partial-choice'))");
+ assert.deepEqual(await evaluate("Array.from(els.evolutionOptions.querySelectorAll('button'),b=>b.dataset.name).sort()"),
+   ['Flareon','Glaceon','Jolteon','Leafeon']);
+ const note=await evaluate("els.evolutionOptions.querySelector('.evolution-limit-note')?.textContent");
+ for(const label of ['Safari Elite','Espeon','Vaporeon','Umbreon','Sylveon'])assert.ok(note?.includes(label),note);
+ fs.writeFileSync(path.join(os.tmpdir(),'c29-c40-partial.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+ await evaluate("closeEvolutionModal();openEvolutionFlow(findPokemonRecord('devolved-choice'))");
+ assert.equal(await evaluate('els.evolutionOptions.children.length'),0);
+ assert.match(await evaluate('els.evolutionPrompt.textContent'),/Wait for Devolve/);
  await evaluate('closeEvolutionModal()');
  assertNoNewBrowserErrors(errorStart);
 });
