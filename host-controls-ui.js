@@ -71,7 +71,7 @@ window.RivalSagaHostControls = (() => {
   function acceptRoad(stage) {
     if (!canOpen() || !stage || stage.version < backendSync.version || tokenScenarioSandboxActive()) return;
     if (road?.key === identity() && stage.version <= road.version) return;
-    road = {key:identity(), version:stage.version, turn:stage.queue?.[0]};
+    road = {key:identity(), version:stage.version, turn:stage.queue?.[0], handoff:stage.handoff};
     renderControl();
   }
   function decisionQueue() {
@@ -114,7 +114,12 @@ window.RivalSagaHostControls = (() => {
       return make([owner || (starter && starter.playerIds[starter.rolls.length]) ||
         (opening?.stage !== "complete" && opening?.currentPlayerId)], "Gym opening");
     }
-    if (flow === "victoryRoad") return make([road?.key === identity() && road.version >= backendSync.version ? road.turn : currentPrivateGameplayView()?.victoryRoadTurn], "Victory Road", "victoryRoad");
+    if (flow === "victoryRoad") {
+      const latest=road?.key === identity() && road.version >= backendSync.version;
+      const end=latest ? road.handoff : currentPrivateGameplayView()?.victoryRoadHandoff;
+      if(end?.next==='momentum')return make(end.pending,"Momentum Wheel","victoryRoad");
+      return make([latest ? road.turn : currentPrivateGameplayView()?.victoryRoadTurn], "Victory Road", "victoryRoad");
+    }
     if (flow === "teamBuild" || flow === "teamLock") {
       const teams = currentPhaseTeams();
       const {required,ready} = flow === "teamBuild" && teamReadyWindow()

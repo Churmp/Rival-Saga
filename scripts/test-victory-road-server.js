@@ -360,10 +360,44 @@ test("legacy saves cannot forge/erase the ledger, undo its source results or adv
   assert.deepEqual(saved("vr-snapshot").victoryRoad, original.victoryRoad);
 });
 
+test('Champion’s Path survives HTTP retries and only delivers the comparison to its owner',async()=>{
+  const id='vr-champion';
+  seed(id,g=>{
+    g.state.players[0].perks=['Champion’s Path'];
+    g.state.pokemonRecords=['Abra','Pikachu','Lucario'].map(name=>({
+      id:name,name,trainerId:'trainer-0',status:'Active',rosterType:'Active',naturalTier:'Safari',effectBuffs:[]
+    }));
+  });
+  const started=await start(id);
+  assert.equal(started.response.status,201,JSON.stringify(started.payload));
+  assert.equal(started.payload.roll.championPending,true);
+  const route='/api/games/'+id+'/victory-road',url=route+'?playerId=trainer-0';
+  const owner=(await request(url)).payload;
+  assert.equal(owner.championPaths[0].gates.length,2);
+  assert.equal(owner.spinChoices.length,0);
+  const choose={command:'reveal-path',playerId:'trainer-0',rollId:started.payload.roll.id,spinStage:'gate',requestId:'reveal',expectedVersion:2};
+  assert.equal((await request(route,{method:'POST',user:'host',body:choose})).response.status,403);
+  const reveal=await request(route,{method:'POST',body:choose});
+  assert.ok(reveal.response.ok,JSON.stringify(reveal.payload).slice(0,300));
+  assert.equal((await request(route,{method:'POST',body:choose})).payload.duplicate,true);
+  const after=(await request(url)).payload;
+  assert.ok(after.championPaths[0].gates.every(g=>g.options.length===1));
+  assert.equal((await start(id)).payload.roll.championPath,undefined);
+  const host=(await request(url,{user:'host'})).payload;
+  assert.equal(host.championPaths[0].gates,undefined);
+  assert.equal(host.rolls[0].championPath,undefined);
+  assert.equal((await request(url,{user:'bob'})).response.status,403);
+});
+
 test("unlinked local demos retain access and readback does not return other trainers' rolls", async () => {
   seed("vr-local", game => { game.members = []; game.state.players.forEach(player => { delete player.siteUserId; }); });
   assert.equal((await start("vr-local", {}, "")).response.status, 201);
-  assert.equal((await start("vr-local", { playerId: "trainer-1", requestId: "bob-roll", expectedVersion: 2 }, "")).response.status, 201);
+  const second={playerId:'trainer-1',requestId:'bob-roll',expectedVersion:2};
+  assert.equal((await start('vr-local',second,'')).response.status,409);
+  const game=saved('vr-local');
+  Object.assign(game.victoryRoad.rolls[0],{stage:'completed',rewardStatus:'completed',shinyStatus:'completed'});
+  fs.writeFileSync(path.join(gamesDir,'vr-local.json'),JSON.stringify(game));
+  assert.equal((await start('vr-local',second,'')).response.status,201);
   const info = await request("/api/games/vr-local/victory-road?playerId=trainer-1", { user: "" });
   assert.equal(info.payload.rolls.length, 1);
   assert.equal(info.payload.rolls[0].playerId, "trainer-1");

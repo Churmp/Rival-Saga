@@ -11,9 +11,9 @@ function execute(game,userId,c,now){
  const ids=[c.playerId,c.requestId];
  if(!['start','confirm'].includes(c.command))ids.push(c.questId);
  if((!choice&&!['start','confirm','reroll','discard',...require('./perk-lucky-break').questCommands].includes(c.command))||
-   Object.keys(c).some(k=>!['command','playerId','questId','requestId','expectedVersion','clientId',...(choice?['values']:[])].includes(k))||
+   Object.keys(c).some(k=>!['command','playerId','questId','requestId','expectedVersion','clientId',...(c.command==='reroll'?['tokenId']:[]),...(choice?['values']:[])].includes(k))||
    !ids.every(v=>typeof v==='string'&&v.length>0&&v.length<=160))return fail(400,'Invalid quest command.');
- const fingerprint=JSON.stringify([c.command,c.playerId,c.questId,...(choice?[c.values]:[])]);
+ const fingerprint=JSON.stringify([c.command,c.playerId,c.questId,...(c.tokenId!==undefined?[c.tokenId]:[]),...(choice?[c.values]:[])]);
  const receipt=game.bulletinReceipts?.find(r=>r.id===c.requestId&&r.userId===userId);
  if(receipt)return receipt.fingerprint===fingerprint?{ok:true,duplicate:true,game}:fail(409,'Request ID already used.');
  if(!Number.isInteger(c.expectedVersion)||c.expectedVersion!==game.version)return fail(409,'Reload before updating quests.');

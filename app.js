@@ -20063,7 +20063,7 @@ function hydrateLiveRefereeFromProvisionalDeclaration(activity = currentProvisio
 
 function acceptPrivateClassUpdates(payload) {
   const current=currentPrivateGameplayView(),changes={};
-  for(const key of ['forecastTakeovers','luckyForecast','acquisitionBonus','luckyShards','secondaryClassView','luckyPerkOffers','luckyLegacyOffers','luckyQuestOffers','luckyRiteOffers','luckyFind','luckyTricks','darkSage','classPerks','painterCopyOffersForOwner','beginnersGritOptions','betSlipOptions','doubleGrave','routeScreech']){
+  for(const key of ['forecastTakeovers','luckyForecast','acquisitionBonus','luckyShards','secondaryClassView','luckyPerkOffers','luckyLegacyOffers','luckyQuestOffers','luckyRiteOffers','luckyFind','luckyModifier','luckyTricks','darkSage','classPerks','painterCopyOffersForOwner','beginnersGritOptions','betSlipOptions','doubleGrave','routeScreech']){
     if(Object.hasOwn(payload,key)&&JSON.stringify(current?.[key])!==JSON.stringify(payload[key]))changes[key]=payload[key];
   }
   const update=payload.effectStatus;
@@ -20124,7 +20124,7 @@ function scheduleRefereeCompletion() {
   if(activity?.luckyTrick||activity?.payload?.protocolPending)return;
   if (['class-school-of-fish','class-cold-storage','youngster-partner-replacement','stance-choice'].includes(activity?.sourceType)) return;
   if (['black-market-crash','pandaemonium-ballot','format-replacement','format-team-choice'].includes(activity?.sourceType)) return;
-if (!serverOwnsRefereeActivity(activity) || activity.status !== 'open' || ['emergency-exit','iron-barbs','vulture-choice','trade-school','trade-fighting-draw','acquisition-bonus','shard-choice','rescue-shelter-choice','tax-collector'].includes(activity.sourceType) || (activity.payload?.retirementPending||activity.payload?.massPaymentOwner||activity.payload?.careerPending||activity.payload?.presencePending||activity.payload?.perkShufflePending||activity.payload?.taxPending||activity.payload?.backupSavePending||activity.payload?.insurancePending||activity.payload?.guardianPending||activity.payload?.perkRedirectPending||activity.payload?.chairsPending||activity.payload?.roulettePending||activity.payload?.waiverPending)) return;
+if (!serverOwnsRefereeActivity(activity) || activity.status !== 'open' || ['emergency-exit','iron-barbs','vulture-choice','trade-school','trade-fighting-draw','acquisition-bonus','shard-choice','lucky-modifier','rescue-shelter-choice','tax-collector'].includes(activity.sourceType) || (activity.payload?.retirementPending||activity.payload?.massPaymentOwner||activity.payload?.careerPending||activity.payload?.presencePending||activity.payload?.perkShufflePending||activity.payload?.taxPending||activity.payload?.backupSavePending||activity.payload?.insurancePending||activity.payload?.guardianPending||activity.payload?.perkRedirectPending||activity.payload?.chairsPending||activity.payload?.roulettePending||activity.payload?.waiverPending)) return;
   const step = currentInteractionPromptStep(activity);
   if (!currentInteractionPromptPriority(activity, step, state)?.complete) return;
   const gameId = currentBackendGameId();
@@ -20357,6 +20357,7 @@ async function readAuthoritativeTimingResponse(response, { isCurrent = () => tru
       delete payload.luckyRiteOffers;
       delete payload.luckyTricks;
       delete payload.luckyFind;
+      delete payload.luckyModifier;
       delete payload.classPerks;
       delete payload.darkSage;
     }
@@ -25530,9 +25531,9 @@ function getCurrentLivePrompt(targetState = state) {
       phase,gameflowMode:flowMode,currentActorPlayerId:owner,activePlayerIds:[owner],requiredPlayerIds:[owner],waitingOnPlayerIds:[owner],passedPlayerIds:[],respondedPlayerIds:[],
       priorityOrderPlayerIds:[],currentPriorityPlayerId:'',priorityComplete:false,currentPendingEventId:pendingEvent.id,currentPromptId:'event:'+pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false};
   }
-  if(['trade-school','trade-fighting-draw','acquisition-bonus','shard-choice','vulture-choice','rescue-shelter-choice'].includes(pendingEvent?.sourceType)){
-    const school=pendingEvent.sourceType==='trade-school',draw=['trade-fighting-draw','acquisition-bonus','shard-choice'].includes(pendingEvent.sourceType),owner=school||draw?pendingEvent.actorPlayerId:pendingEvent.payload.playerId;
-    return {id:'live-'+pendingEvent.id,type:'required-choice',statusLabel:draw?pendingEvent.title+' choice':school?'Trade School choice':'Release response',title:pendingEvent.title,body:pendingEvent.sourceType==='shard-choice'?'Review your Shards.':draw?'Choose the current bonus Pokémon.':school?'Choose a traded Pokémon for +2 Levels or pass.':pendingEvent.payload.professorClaim?'Decide whether to pay Professor $1,000.':'Choose a recovery effect or pass.',
+  if(['trade-school','trade-fighting-draw','acquisition-bonus','shard-choice','lucky-modifier','vulture-choice','rescue-shelter-choice'].includes(pendingEvent?.sourceType)){
+    const school=pendingEvent.sourceType==='trade-school',draw=['trade-fighting-draw','acquisition-bonus','shard-choice','lucky-modifier'].includes(pendingEvent.sourceType),owner=school||draw?pendingEvent.actorPlayerId:pendingEvent.payload.playerId;
+    return {id:'live-'+pendingEvent.id,type:'required-choice',statusLabel:draw?pendingEvent.title+' choice':school?'Trade School choice':'Release response',title:pendingEvent.title,body:pendingEvent.sourceType==='lucky-modifier'?'Choose your reward.':pendingEvent.sourceType==='shard-choice'?'Review your Shards.':draw?'Choose the current bonus Pokémon.':school?'Choose a traded Pokémon for +2 Levels or pass.':pendingEvent.payload.professorClaim?'Decide whether to pay Professor $1,000.':'Choose a recovery effect or pass.',
       phase,gameflowMode:flowMode,currentActorPlayerId:owner,activePlayerIds:[owner],requiredPlayerIds:[owner],waitingOnPlayerIds:[owner],passedPlayerIds:[],respondedPlayerIds:[],
       priorityOrderPlayerIds:[],currentPriorityPlayerId:'',priorityComplete:false,currentPendingEventId:pendingEvent.id,currentPromptId:'event:'+pendingEvent.id,pendingEvent,responsesAllowed:false,canAdvance:false};
   }
@@ -31618,18 +31619,18 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
   const grave=currentPrivateGameplayView()?.doubleGrave;
   if(!prompt.pendingEvent&&grave?.count){
     const claims=grave.claims.flatMap(row=>{
-      const button=(command,label,variant='ghost',index)=>liveRefereeChoiceButtonMarkup({
+      const button=(command,label,variant='ghost',index,tokenId)=>liveRefereeChoiceButtonMarkup({
         label,variant,attrs:'data-route-screech="'+command+'" data-screech-player="'+escapeHtml(row.playerId)+
           '" data-screech-details="'+escapeHtml(JSON.stringify({graveSpinId:row.graveSpinId,revision:row.revision,index,
-            ...(command==='grave-reroll'?{tokenId:row.rerollTokenId}:{})}))+'"'
+            ...(command==='grave-reroll'?{tokenId}:{})}))+'"'
       });
       if(row.comparison)return [
         button('grave-keep-original','Keep original · '+row.names[row.comparison.index]),
         button('grave-keep-reroll','Keep reroll · '+row.comparison.name,'primary')
       ];
       return [button('collect-double-grave','Collect roll '+row.number+' · '+row.names.join(' + '),'primary'),
-        ...(row.rerollTokenId?row.names.map((name,i)=>button('grave-reroll','Use Reroll Token · Roll '+row.number+
-          (row.names.length>1?' · Option '+(i+1):'')+' · '+name,'ghost',i)):[]),
+        ...(row.rerollTokenId?row.rerollSources.flatMap(t=>row.names.map((name,i)=>button('grave-reroll',t.label+' · Roll '+row.number+
+          (row.names.length>1?' · Option '+(i+1):'')+' · '+name,'ghost',i,t.id))):[]),
         ...(row.canUseLuckyBreak?row.names.map((name,i)=>button('grave-lucky','Lucky Break · Roll '+row.number+
           (row.names.length>1?' · Option '+(i+1):'')+' · '+name,'ghost',i)):[])];
     });
@@ -33563,6 +33564,10 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
     const tax=taxCollectorScreen();if(tax)return tax;
     const find=currentLuckyFind();if(find)return luckyFindScreen(find);
     const sage=darkSageScreen();if(sage)return sage;
+  }
+  if(prompt.pendingEvent?.sourceType==='lucky-modifier'&&!['host','history'].includes(liveRefereeCurrentScreen())){
+    const offer=currentPrivateGameplayView()?.luckyModifier;
+    return luckyFindScreen(offer||{title:prompt.pendingEvent.title,playerId:prompt.pendingEvent.actorPlayerId},true);
   }
   if(prompt.pendingEvent?.sourceType==='shard-choice'&&!['host','history'].includes(liveRefereeCurrentScreen()))return luckyShardScreen(prompt.pendingEvent);
   if(prompt.pendingEvent?.sourceType==='acquisition-bonus' && prompt.pendingEvent.payload?.openingEvent &&
@@ -37061,28 +37066,30 @@ function currentLuckyFind(){
   const find=currentPrivateGameplayView()?.luckyFind;
   if(find?.gymKey===state.openingFlow.gymKey)return find;
 }
-function luckyFindScreen(find){
+function luckyFindScreen(find,modifier=false){
+  const noun=modifier?'reward':'Item';
   if(!find.first)return liveRefereeGameScreenMarkup({situation:find.title,
-    detail:'Waiting for '+livePlayerName(find.playerId)+' to choose an Item.'});
+    detail:'Waiting for '+livePlayerName(find.playerId)+' to choose a reward.'});
   const card=(item,label)=>`<article class="token-choice-summary">
     <small>${label} · ${escapeHtml(item.tier)}</small><h4>${escapeHtml(item.name)}</h4>
     ${item.description?'<p>'+escapeHtml(item.description)+'</p>':''}</article>`;
-  const action=(key,label)=>liveRefereeChoiceButtonMarkup({label,variant:'primary',attrs:'data-lucky-find="'+key+'"'});
-  const buttons=[action('first',find.reroll?'Keep first Item':'Take Item')];
+  const action=(key,label)=>liveRefereeChoiceButtonMarkup({label,variant:'primary',attrs:(modifier?'data-modifier-award ':'')+'data-lucky-find="'+key+'"'});
+  const buttons=[action('first',find.reroll?'Keep first '+noun:'Take '+noun)];
   if(find.reroll)buttons.push(action('reroll','Keep reroll'));
   else if(find.canCompare)buttons.push(action('compare','Use Lucky Break'));
   return liveRefereeGameScreenMarkup({situation:find.title,
-    detail:find.reroll?'Keep one Item. Lucky Break is spent.':find.canCompare?
-      'Take this Item or spend Lucky Break to compare a second roll.':'Take your Gym Start Item.',
+    detail:find.reroll?'Keep one '+noun+'. Lucky Break is spent.':find.canCompare?
+      'Take this '+noun+' or spend Lucky Break to compare a second roll.':'Take your '+noun+'.',
     body:liveRefereePickerScrollMarkup('<div class="open-forecast-grid">'+card(find.first,'First roll')+
-      (find.reroll?card(find.reroll,'Reroll'):'')+'</div>','Item choices'),
+      (find.reroll?card(find.reroll,'Reroll'):'')+'</div>',noun+' choices'),
     choices:liveRefereeNavActionsMarkup(buttons,{compact:true})});
 }
 document.addEventListener('click',event=>{
   const button=event.target.closest?.('[data-lucky-find]');
   if(!button||button.disabled)return;
-  const find=currentLuckyFind();
-  if(find?.id)void sendPerkCommand('lucky-find',find.playerId,{action:button.dataset.luckyFind,findId:find.id});
+  const modifier=button.hasAttribute('data-modifier-award');
+  const find=modifier?currentPrivateGameplayView()?.luckyModifier:currentLuckyFind();
+  if(find?.id)void sendPerkCommand(modifier?'lucky-modifier':'lucky-find',find.playerId,{action:button.dataset.luckyFind,findId:find.id});
 });
 
 async function sendPerkCommand(command, playerId, selection = {}) {
@@ -42579,7 +42586,15 @@ function chooseLuckyQuest(command,questId){
 function renderBulletinBoardDetails(location, player) {
   const session = currentBulletinSession(player.id);
   const canTake = !session;
-  const rerollTokenCount = (player.inventory || []).filter(isRerollToken).length;
+  const tokens=(player.inventory||[]).filter(t=>isRerollToken(t)&&!t.reserved&&!t.consumed&&
+    tokenInventoryRuntime.itemAvailability(t,{state,playerId:player.id,series:state.series,gym:state.gym,phase:'action'}).ok);
+  const funding=connectedUndoRoom()?SagaPerkRuntime.rerollSources(state,player.id,tokens):tokens.slice(0,1).map(t=>({id:t.id,label:'Use Reroll Token'}));
+  const questRerolls=quest=>{
+    const sources=session.freeRerollUsed?funding:[{label:'Free Reroll'}];
+    return sources.length?sources.map(t=>`<button class="ghost-button" type="button" data-bulletin-reroll-quest="${escapeHtml(quest.id)}"
+      ${t.id?'data-reroll-source="'+escapeHtml(t.id)+'"':''}${bulletinQuestStatusLabel(quest)!=='Active'?' disabled':''}>${escapeHtml(t.label)}</button>`).join(''):
+      '<button class="ghost-button" disabled>Reroll unavailable</button>';
+  };
   const luckyQuests=session?.luckyQuestIds?.length&&currentProfileCanControlPlayer(player)&&SagaLuckyBreak.availableForPlayer(state,player.id)?session.luckyQuestIds:[];
   const bulletinEvidence = session?.confirmed && SagaBulletin.evidence(state, session);
   const questCounts = session?.quests?.reduce((counts, quest) => {
@@ -42615,7 +42630,7 @@ function renderBulletinBoardDetails(location, player) {
             </div>
             <div class="button-row compact">
               ${luckyQuests.includes(quest.id)?`<button type="button" class="ghost-button" data-bulletin-lucky="lucky-quest" data-quest-id="${escapeHtml(quest.id)}">Lucky Break</button>`:''}
-              ${session.questLogSelectionPending ? `<button class="ghost-button" data-bulletin-discard-quest="${escapeHtml(quest.id)}">Leave This Quest</button>` : `<button class="ghost-button" type="button" data-bulletin-reroll-quest="${escapeHtml(quest.id)}"${bulletinQuestStatusLabel(quest) !== "Active" || session.freeRerollUsed && !rerollTokenCount ? " disabled" : ""}>${session.freeRerollUsed ? rerollTokenCount ? `Reroll (${rerollTokenCount})` : "Reroll Token required" : "Free Reroll"}</button>`}
+              ${session.questLogSelectionPending ? `<button class="ghost-button" data-bulletin-discard-quest="${escapeHtml(quest.id)}">Leave This Quest</button>` : questRerolls(quest)}
             </div>
           </article>
         `).join("")}
@@ -43016,8 +43031,8 @@ function confirmBulletinQuests({ skipPendingGuard = false } = {}) {
   render();
 }
 
-function rerollBulletinQuest(questId) {
-  if(connectedUndoRoom())return sendBulletinCommand('reroll',activePlayer().id,{questId});
+function rerollBulletinQuest(questId,tokenId) {
+  if(connectedUndoRoom())return sendBulletinCommand('reroll',activePlayer().id,{questId,tokenId});
   const player = activePlayer();
   if (!requirePrivatePrepAccess(player, "Bulletin Board")) return;
   const session = currentBulletinSession(player.id);
@@ -46862,7 +46877,9 @@ function getEncounterCapabilitiesForPlayer(result, playerId) {
   const { route } = v2FindResult(routeState, result?.resultId);
   const unresolved = Boolean(result && result.status === "unresolved");
   const routeView = route ? getRouteViewForPlayer(routeState, route.routeNumber, playerId) : null;
-  const rerollTokens = v2RouteInventoryTokens(player, V2_ROUTE_TOKEN_IDS.reroll);
+  const inventory=v2RouteInventoryTokens(player,V2_ROUTE_TOKEN_IDS.reroll);
+  const rerollTokens=connectedUndoRoom()?SagaPerkRuntime.rerollSources(state,playerId,inventory.filter(t=>!t.reserved&&!t.consumed&&
+    tokenInventoryRuntime.itemAvailability(t,{...tokenInventoryRuntimeContext(),state,playerId}).ok)):inventory;
   const duplicate = unresolved && v2ResultIsDuplicateForPlayer(result, playerId);
   return {
     canAcquire: unresolved && !result.luckyBreak?.pending && !result.dejaVu && result.premiumSelection?.status!=='choosing',
@@ -46870,6 +46887,7 @@ function getEncounterCapabilitiesForPlayer(result, playerId) {
     personalDuplicateRerollReason: duplicate ? "" : "Encounter is not a duplicate for this player.",
     canUseRerollToken: unresolved && !result.luckyBreak?.pending && !result.encounterExpert && !result.dejaVu && !result.premiumSelection && !result.bugNet?.forced && rerollTokens.length > 0
       && !controlTokenEffects.tokenActivationBlocked(state,playerId),
+    rerollSources:rerollTokens.slice(0,connectedUndoRoom()?2:1),
     rerollTokenInventoryIds: rerollTokens.map((token) => token.id),
     rerollTokenBlockReason: !unresolved ? "Encounter is already resolved." : rerollTokens.length ? "" : "No Reroll Token available.",
     canUseMasterBall: false,
@@ -48182,7 +48200,7 @@ function renderV2RouteResultPanel(action, result, player) {
         ${renderEncounterExpert(player,result.opportunityId)}
         ${renderTypeCollector(player,result.opportunityId)}
         ${!result.premiumSelection&&!result.secondChance&&!result.dejaVu&&!result.encounterExpert&&!result.bugNet?.forced&&connectedUndoRoom()&&capabilities.canAcquire&&window.SagaClassAbilitySource.forAbility(state,player.id,'fisherman.catch-and-release',controlTokenEffects)?.record&&(revision?.types||[]).some(t=>['Water','Ice'].includes(t))?`<button class="ghost-button" type="button" data-v2-fisherman-reroll="${escapeHtml(action.actionId)}">Catch And Release · Reroll</button>`:''}
-        ${capabilities.canUseRerollToken ? `<button class="ghost-button" type="button" data-v2-route-reroll-token="${escapeHtml(action.actionId)}" data-v2-token-id="${escapeHtml(capabilities.rerollTokenInventoryIds[0] || "")}">Use Reroll Token</button>` : ""}
+        ${capabilities.canUseRerollToken ? capabilities.rerollSources.map(t=>`<button class="ghost-button" type="button" data-v2-route-reroll-token="${escapeHtml(action.actionId)}" data-v2-token-id="${escapeHtml(t.id)}">${escapeHtml(t.label||'Use Reroll Token')}</button>`).join('') : ""}
         ${renderPremiumSelection(player,result)}`:''}
         ${(()=>{const family=currentPrivateGameplayView()?.familyVisitOptions?.find(row=>row.playerId===player.id && row.opportunityId===action.opportunityId && row.options);return family?renderFamilyVisitChoices(family):'';})()}
         ${renderSailorPassage(player,result)}
@@ -49165,7 +49183,7 @@ function handleCurrentRuleLocationClick(event) {
     pokemonCenterCleanse: pokemonCenterCleanseCurse, pokemonCenterRestrict: pokemonCenterTreatRestrict,
     pokemonCenterRestore: pokemonCenterRestorePokemon, pokemonCenterImmunity: pokemonCenterBuyEmergencyImmunity,
     bulletinConfirmQuests: confirmBulletinQuests,
-    bulletinRerollQuest: () => rerollBulletinQuest(data.bulletinRerollQuest),
+    bulletinRerollQuest: () => rerollBulletinQuest(data.bulletinRerollQuest,data.rerollSource),
     actionVisitFinish: finishCurrentActionOperation
   };
   for (const [key, handler] of Object.entries(handlers)) {
@@ -50580,6 +50598,11 @@ function playerAgendaTask(prompt) {
   if (flow==='marketWatcher' && pendingMarketWatcher())
     return decision(state.players.some(p=>controls(p) && SagaPerkRuntime.marketWatcherOffers(state,p.id).length),
       'Review Market Watcher','Choose a product or pass before Gym End.','shop');
+  if(flow==='victoryRoad'){
+    const end=currentPrivateGameplayView()?.victoryRoadHandoff;
+    if(end?.next==='momentum')return task('Reward','Momentum Wheel',end.pending.map(id=>livePlayerName(id)).join(', ')+' must finish before Shopping.','victoryRoad',end.pending.some(owns)||currentUserCanUndo());
+    if(end?.next==='shopping')return task('Ready','Shopping is next','The host can open Shopping from Victory Road.','victoryRoad',currentUserCanUndo());
+  }
   if (flow==='victoryRoad' && player) {
     const turn=currentPrivateGameplayView()?.victoryRoadTurn;
     if(turn && turn!==player.id)return task('Watching',livePlayerName(turn)+' is up','Watch their spin or explore the Gates while you wait.','victoryRoad');
@@ -56723,13 +56746,21 @@ function renderBattleDrafts(playerId){
   const offers=(currentPrivateGameplayView()?.battleDrafts?.offers||[]).filter(row=>row.playerId===playerId);
   return offers.map(offer=>{
     const option=offer.assignment?.option||offer.choices[0];
+    if(offer.lucky?.waiting)return '<p>Finish the Lucky Break comparison before choosing this batch.</p>';
+    if(offer.lucky?.waiting)return `<section class="action-visit-feature"><h3>${escapeHtml(offer.label)}</h3><p>Finish comparing the other batch first.</p></section>`;
+    if(offer.lucky?.challenger)return `<section class="action-visit-feature" data-battle-draft="${offer.modifierId}" data-draft-batch="${offer.batchIndex||0}" data-draft-player="${escapeHtml(playerId)}">
+      <h3>Lucky Break · ${escapeHtml(offer.label)}</h3><p>Keep one complete batch, then choose your reward.</p>
+      <div class="action-training-offers">${['original','reroll'].map((key,i)=>
+        '<article><strong>'+(i?'New batch':'Original batch')+'</strong><p>'+escapeHtml(i?offer.lucky.challenger:offer.lucky.original)+'</p>'+
+        '<button type="button" class="buy-button" data-draft-command="keep-team-'+key+'">'+(i?'Keep new batch':'Keep original')+'</button></article>').join('')}</div></section>`;
     return `<form class="action-visit-feature" data-battle-draft="${offer.modifierId}" data-draft-batch="${offer.batchIndex||0}" data-draft-player="${escapeHtml(playerId)}">
       <h3>${escapeHtml(offer.label)}</h3>
       ${offer.choices.length?`<label>${offer.modifierId==='ability-draft'?'Ability':'Move'} <select name="optionId">
         ${offer.choices.map(name=>`<option value="${escapeHtml(name)}" ${name===option?'selected':''}>${escapeHtml(name)}</option>`).join('')}</select></label>
         <label>Pokémon <select name="pokemonId">${battleDraftTargets(offer,option,offer.assignment?.pokemonId)}</select></label>
         <button class="buy-button" type="submit" data-draft-assign>${offer.assignment?'Update choice':'Save choice'}</button>
-        ${offer.canReroll&&offer.rerollTokens?.length?`<button type="button" class="ghost-button" data-draft-command="reroll" data-draft-token="${escapeHtml(offer.rerollTokens[0].id)}">Reroll all five · 1 Token</button>`:''}
+        ${offer.lucky?.canCompare?'<button type="button" class="ghost-button" data-draft-command="lucky-team">Lucky Break · Compare batches</button>':''}
+        ${offer.canReroll&&offer.rerollTokens?.length?offer.rerollTokens.map(t=>`<button type="button" class="ghost-button" data-draft-command="reroll" data-draft-token="${escapeHtml(t.id)}">Reroll all five · ${escapeHtml(t.label||'1 Token')}</button>`).join(''):''}
         ${offer.assignment?'<button type="button" class="ghost-button" data-draft-command="undo-choice">Reopen choice</button>':''}`:
         '<button class="buy-button" type="button" data-draft-command="draw">Draw five options</button>'}</form>`;
   }).join('');
@@ -61367,6 +61398,183 @@ function resolveRevengePostPayoutProcedureFromForm(form) {
   return true;
 }
 
+let roadReadiness;
+async function acceptRoadProgress(stage) {
+  if(!stage || stage.version<backendSync.version)return;
+  let end=stage.handoff;
+  if(end===undefined && stage.queue?.length===0 && currentLiveRefereeFlowState()==='victoryRoad'){
+    // Older processes can still report the host's Shopping gate once per revision.
+    const gameId=currentBackendGameId(), epoch=backendSync.saveIdentityEpoch;
+    const rewards=finalizedGymResult()?.momentumRewards||[];
+    const pending=rewards.filter(r=>r.kind==='momentum-wheel'&&r.status==='pending').map(r=>r.playerId);
+    if(pending.length)end={next:'momentum',pending,review:true};
+    if(window.RivalSagaHostControls.canOpen()&&!tokenScenarioSandboxActive()){
+      const key=JSON.stringify([gameId,epoch,siteShellState.authenticatedUserId,stage.version]);
+      if(roadReadiness?.key!==key){
+        const request=backendFetch('/api/games/'+encodeURIComponent(gameId)+'/gym-payment',{deferVersionForRefereeUpdate:true})
+          .then(r=>r.ok?r.json():null).catch(()=>null);
+        roadReadiness={key,request};
+      }
+      const status=await roadReadiness.request;
+      if(roadReadiness?.key!==key || gameId!==currentBackendGameId() || epoch!==backendSync.saveIdentityEpoch ||
+          stage.version<backendSync.version || state.activePage!=='victoryRoad')return;
+      if(status?.version===stage.version){
+        if(!status.shop)end={next:'shopping',pending:[]};
+        else if(status.shop.includes('Momentum Wheel') && pending.length===1)end={next:'momentum',pending};
+        else if(!status.shop.includes('Momentum Wheel'))end={next:status.shop.includes('Battle tab')?'battle':'interaction',pending:[]};
+      }
+    }
+  }
+  window.RivalSagaHostControls.acceptRoad?.({...stage,handoff:end?.review?null:end});
+  renderRoadHandoff(end);
+}
+
+function renderRoadHandoff(end) {
+  const root=document.getElementById('roadHandoff');
+  if(!root)return;
+  const host=window.RivalSagaHostControls.canOpen()&&!tokenScenarioSandboxActive();
+  const names=(end?.pending||[]).map(id=>state.players.find(p=>p.id===id)).filter(Boolean);
+  const current=names.find(p=>p.id===state.activePlayerId && currentProfileCanControlPlayer(p));
+  const esc=escapeHtml;
+  root.hidden=!end || state.activePage!=='victoryRoad' || currentLiveRefereeFlowState()!=='victoryRoad';
+  const panel=document.getElementById('momentumWheelPanel');
+  if(root.hidden || !['momentum','shopping','battle'].includes(end.next)){
+    panel.hidden=true;
+    delete panel.dataset.wheelKey;
+    panel.replaceChildren();
+  }
+  if(root.hidden)return;
+  const button=(label,attr)=>'<button type="button" class="buy-button" '+attr+'>'+esc(label)+'</button>';
+  let title,detail,actions='';
+  if(end.next==='momentum'){
+    title='Momentum Wheel';
+    const waiting=names.map(p=>p.name).join(', ');
+    detail=current?'Finish your Momentum Wheel reward to unlock Shopping.':
+      'Waiting for '+waiting+' to spin and collect before Shopping.';
+    if(end.review)detail='Review earned wheels for '+waiting+'. Once collected, use Shopping in the top bar.';
+    else if(current && names.length>1)detail+=' Also pending: '+names.filter(p=>p!==current).map(p=>p.name).join(', ')+'.';
+    if(!current)actions=names.map(p=>host ?
+      button('Play as '+p.name,'data-host-seat="'+esc(p.id)+'"'+(end.review?'':' data-jump')) :
+      currentProfileCanControlPlayer(p)?button('Open my wheel','data-road-player="'+esc(p.id)+'"'):'').join('');
+  }else if(end.next==='shopping'){
+    title='Shopping is next';
+    detail=host?'All Victory Road rolls and earned Momentum rewards are complete. Open Shopping for the table.':'All rewards are complete. Waiting for the host to open Shopping.';
+    if(host)actions=button('Advance to Shopping','data-road-shop');
+  }else{
+    const battle=end.next==='battle';
+    title=battle?'Finish Battle rewards':'Resolve the pending interaction';
+    detail='Complete this step before Shopping.';
+    actions=button(battle?'Open Battle':'Open Live Referee',battle?'data-road-battle':'data-road-referee');
+  }
+  const summary=root.querySelector('[data-road-summary]');
+  const html='<span class="eyebrow">Victory Road &nbsp; / &nbsp; All rolls complete</span><h2>'+esc(title)+'</h2><p>'+esc(detail)+'</p><div class="button-row">'+actions+'</div>';
+  if(summary.dataset.markup!==html){summary.innerHTML=html;summary.dataset.markup=html;}
+  if(end.next!=='interaction')void renderMomentumWheel(state.activePlayerId);
+}
+
+document.addEventListener('click',event=>{
+  const button=event.target.closest?.('#roadHandoff button');
+  if(!button)return;
+  if(button.hasAttribute('data-road-shop') && window.RivalSagaHostControls.canOpen() && nextPhaseTarget().phase==='shop')openPhaseAdvanceConfirm();
+  if(button.hasAttribute('data-road-referee'))openCurrentRefereeDecision();
+  if(button.hasAttribute('data-road-battle'))openGlobalGameDestination('battlePhase');
+  if(button.dataset.roadPlayer && currentProfileCanControlPlayer(state.players.find(p=>p.id===button.dataset.roadPlayer)) && switchActivePlayer(button.dataset.roadPlayer)){
+    saveClientUiState();
+    render();
+  }
+});
+
+function bindMomentumRosters(form,wheel,injections,option) {
+  const root=form.querySelector('[data-momentum-rosters]');
+  if (!root) return null;
+  const smog=Boolean(wheel.smogOptions), restriction=Boolean(wheel.groups);
+  const records=new Map(state.pokemonRecords.map(p=>[p.id,p]));
+  const dex=new Map(pokemonSpeciesNameOptions().map(row=>[pokemonRuleKey(row.displayName),Number(row.dex)]));
+  const claim=form.querySelector('.buy-button');
+  const chosen=new Set();
+  let groups=[],active=0;
+  const selected=()=>groups.flatMap(group=>group.rows.filter(row=>chosen.has(row.id)));
+  function reset() {
+    chosen.clear();
+    active=0;
+    const options=wheel.smogOptions||wheel.groups?.flatMap(group=>group.options)||
+      injections.find(item=>item.id===form.elements.injection.value)?.options||[];
+    groups=state.players.map(player=>{
+      const rows=options.map(item=>{
+        const id=item.pokemonId||item.id,pokemon=records.get(id);
+        if (pokemon?.trainerId!==player.id) return null;
+        return {id,name:pokemon.currentSpecies||pokemon.name,trainer:player.name,moves:item.moves,
+          useful:smog&&rivalSagaControlTokenEffects.hasClearSmogTarget(state,pokemon)};
+      }).filter(Boolean).sort((a,b)=>Number(b.useful)-Number(a.useful));
+      return {name:player.name,rows,count:rows.filter(row=>row.useful).length};
+    }).filter(group=>group.rows.length).sort((a,b)=>b.count-a.count);
+    const empty=smog&&!groups.some(group=>group.count);
+    const help=empty?'No eligible Pokémon have removable permanent buffs. Clear Smog will have no effect.':
+      smog?'Choose up to two Pokémon across Trainers. Clear Smog removes eligible permanent buffs.':
+      restriction?'Pick one Pokémon per Trainer. Each species will be restricted league-wide for the next two Gyms.':
+      groups.length?'Choose a Pokémon, then pick its customization.':'No Pokémon qualify for an injection.';
+    root.innerHTML=`<p>${help}</p>
+      ${empty&&groups.length?'<details><summary>Inspect Trainer rosters</summary>':''}
+      <div class="momentum-tabs" role="group" aria-label="Trainer rosters"></div>
+      ${groups.length?'<input type="search" placeholder="Search this roster" aria-label="Search this roster">':''}
+      <div class="vr-shiny-grid"></div>
+      ${empty&&groups.length?'</details>':''}
+      <div class="momentum-picks" aria-live="polite"></div>`;
+    root.querySelector('input')?.addEventListener('input',drawGrid);
+    draw();
+  }
+  function drawGrid() {
+    const query=root.querySelector('input')?.value.trim().toLowerCase()||'';
+    const rows=groups[active]?.rows.filter(row=>row.name.toLowerCase().includes(query))||[];
+    root.querySelector('.vr-shiny-grid').innerHTML=rows.map(row=>{
+      const number=dex.get(pokemonRuleKey(row.name));
+      const sprite=renderPokemonSpriteContent({name:row.name,spriteUrl:number?'assets/dex-artwork/'+number+'.webp':''});
+      return `<button type="button" class="vr-roster-choice" data-target="${escapeHtml(row.id)}" data-useful="${row.useful}"
+        aria-pressed="${chosen.has(row.id)}" ${smog&&chosen.size===2&&!chosen.has(row.id)?'disabled':''}>
+        ${sprite}<span>${escapeHtml(row.name)}${smog?`<small>${row.useful?'Removable buffs':'No removable buffs'}</small>`:''}</span></button>`;
+    }).join('')||(query?'<span>No matches</span>':'');
+  }
+  function draw() {
+    const picks=selected();
+    root.querySelector('.momentum-tabs').innerHTML=groups.map((group,i)=>
+      `<button type="button" data-trainer="${i}" aria-pressed="${i===active}">${escapeHtml(group.name)}
+      ${smog?` · ${group.count} buffed`:''}${group.rows.some(row=>chosen.has(row.id))?' ✓':''}</button>`).join('');
+    drawGrid();
+    const summary=root.querySelector('.momentum-picks');
+    if (smog||restriction) {
+      summary.innerHTML=`${smog&&!groups.some(group=>group.count)&&!picks.length?'':picks.length+' / '+(smog?2:groups.length)+' selected'}
+        ${picks.map(row=>`<button type="button" data-remove="${escapeHtml(row.id)}">Remove ${escapeHtml(row.name)} · ${escapeHtml(row.trainer)} ×</button>`).join('')}`;
+      claim.disabled=restriction&&picks.length!==wheel.groups.length;
+      if (smog) claim.textContent=!picks.length?'Finish without clearing buffs':picks.some(row=>row.useful)?'Apply Clear Smog':'Confirm · No buffs to clear';
+    } else {
+      claim.disabled=!picks.length;
+      summary.innerHTML=picks.length?`<label>Customization<select name="customization" required>${picks[0].moves.map(name=>option({id:name,name})).join('')}</select></label>`:'';
+    }
+  }
+  root.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if (!button||form.hasAttribute('aria-busy')) return;
+    const {trainer,target,remove}=button.dataset;
+    if (trainer!==undefined) {
+      if (+trainer===active) return;
+      active=+trainer;
+      root.querySelector('input').value='';
+      if (!smog&&!restriction) chosen.clear();
+    } else if (remove) chosen.delete(remove);
+    else if (target) {
+      if (!chosen.delete(target)) {
+        if (!smog) groups[active].rows.forEach(row=>chosen.delete(row.id));
+        chosen.add(target);
+      }
+    }
+    draw();
+    if (!remove) root.querySelector(trainer!==undefined?'.momentum-tabs [aria-pressed=true]':'[data-target="'+CSS.escape(target)+'"]')?.focus({preventScroll:true});
+  });
+  form.elements.injection?.addEventListener('change',reset);
+  reset();
+  return ()=>wheel.injections&&chosen.size?[form.elements.injection.value,...chosen,form.elements.customization.value]:[...chosen];
+}
+
 async function renderMomentumWheel(playerId) {
   const panel=document.getElementById('momentumWheelPanel');
   if (!panel) return;
@@ -61394,11 +61602,7 @@ async function renderMomentumWheel(playerId) {
     const select=`<label>${wheel.tier?`${escapeHtml(wheel.tier)} Pokémon`:'Choose '+wheel.count+' different Tokens'}
       <select name="choice" ${wheel.count>1?`multiple size="${Math.min(7,options.length)}"`:''} required>${wheel.count===1?'<option value="">Choose a Pokémon</option>':''}${options.map(option).join('')}</select></label>`;
     const injection=wheel.injections?.filter(row=>row.options.length)||[];
-    const restrictionChoices=wheel.groups?`<p>Each selected species is restricted league-wide for the next two Gyms.</p>${wheel.groups.map(group=>
-      `<label>${escapeHtml(group.name)} <select data-momentum-restriction required><option value="">Choose a Pokémon</option>${group.options.map(option).join('')}</select></label>`).join('')}`:'';
-    const smogChoices=wheel.smogOptions?.length?`<p>Remove eligible permanent development from up to two Pokémon.</p>
-      ${['First Pokémon','Second Pokémon'].map(label=>`<label>${label} <select data-momentum-smog>
-        <option value="">Skip</option>${wheel.smogOptions.map(option).join('')}</select></label>`).join('')}`:'';
+    const rosterChoices=wheel.injections||wheel.groups||wheel.smogOptions;
     panel.innerHTML=`<h3 id="momentumWheelTitle">Momentum Wheel</h3>
       <section class="vr-claim">${wheel.outcome?`<h4>${escapeHtml(wheel.outcome.name)}</h4>`:''}
       ${wheel.completed?`<p>Received ${escapeHtml(wheel.summary)}.</p>`:wheel.blocked?`<p>${escapeHtml(wheel.blocked)}</p>`:
@@ -61407,9 +61611,10 @@ async function renderMomentumWheel(playerId) {
         <div class="vr-claim-actions vr-batch-actions"><button data-momentum-lucky="keep-original">Keep original</button>
           <button data-momentum-lucky="keep-reroll">Keep reroll</button></div></form>`:
       !wheel.outcome?`<details><summary>Nine equally likely results</summary><p>${wheel.slices.map(escapeHtml).join(' · ')}</p></details><form><button class="buy-button">Spin Momentum Wheel</button></form>`:
-      `<form>${wheel.injections?`<label>Injection <select name="injection">${injection.map(option).join('')}</select></label><label>Pokémon <select name="pokemon" required></select></label><label>Customization <select name="customization" required></select></label>`:wheel.groups?restrictionChoices:wheel.smogOptions?smogChoices:wheel.count?select:''}
+      `<form>${wheel.injections&&injection.length?`<label>Injection <select name="injection">${injection.map(option).join('')}</select></label>`:''}
+       ${rosterChoices?'<div data-momentum-rosters></div>':wheel.count?select:''}
        <button class="buy-button" ${wheel.injections&&!injection.length||wheel.count&&!options.length?'disabled':''}>Collect reward</button>
-       ${wheel.reroll?'<button class="ghost-button" data-momentum-reroll formnovalidate>Use Reroll Token</button>':''}
+       ${wheel.rerollSources?.map(t=>'<button class="ghost-button" data-momentum-reroll="'+escapeHtml(t.id)+'" formnovalidate>'+escapeHtml(t.label)+'</button>').join('')||''}
        ${wheel.canUseLuckyBreak?'<button class="ghost-button" data-momentum-lucky="use-lucky-break" formnovalidate>Use Lucky Break</button>':''}
        ${wheel.flockAvailable?'<button class="buy-button" data-flock-bonus hidden>Collect with Flock Bonus</button>':''}</form>`}
       <p role="status" data-momentum-message></p></section>`;
@@ -61423,26 +61628,17 @@ async function renderMomentumWheel(playerId) {
       fields.choice.addEventListener("change",updateFlock);
       updateFlock();
     }
-    if (wheel.injections&&injection.length) {
-      const selected=()=>injection.find(row=>row.id===fields.injection.value).options;
-      const updateCustomization=()=>{fields.customization.innerHTML=selected().find(row=>row.pokemonId===fields.pokemon.value).moves.map(name=>option({id:name,name})).join('');};
-      const updatePokemon=()=>{fields.pokemon.innerHTML=selected().map(row=>option({id:row.pokemonId,name:row.name})).join('');updateCustomization();};
-      fields.injection.addEventListener('change',updatePokemon);
-      fields.pokemon.addEventListener('change',updateCustomization);
-      updatePokemon();
-    }
+    const rosterValues=bindMomentumRosters(form,wheel,injection,option);
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       const button=event.submitter||form.querySelector('.buy-button');
       if (!current()||!button||button.disabled||form.hasAttribute('aria-busy')) return;
       const message=panel.querySelector('[data-momentum-message]');
-      const choices=fields.injection?[fields.injection.value,fields.pokemon.value,fields.customization.value]:wheel.groups?
-        Array.from(form.querySelectorAll('[data-momentum-restriction]'),row=>row.value):
-        wheel.smogOptions?Array.from(form.querySelectorAll('[data-momentum-smog]'),row=>row.value).filter(Boolean):
+      const choices=rosterValues?rosterValues():
         Array.from(fields.choice?.selectedOptions||[],row=>row.value);
       const command=button.hasAttribute('data-momentum-reroll')?'reroll':button.dataset.momentumLucky||(wheel.outcome?'claim':'spin');
       const useFlockBonus=Boolean(flockButton&&event.submitter===flockButton);
-      const reroll=command==='reroll'?wheel.reroll:undefined;
+      const reroll=command==='reroll'?{...wheel.reroll,tokenId:button.dataset.momentumReroll}:undefined;
       const choiceKey=JSON.stringify([command,reroll?null:choices,useFlockBonus,reroll]),retry=form.momentumRetry;
       const requestId=retry?.choiceKey===choiceKey?retry.requestId:crypto.randomUUID();
       form.momentumRetry={choiceKey,requestId};
@@ -61481,7 +61677,8 @@ function victoryRoadHostTools(leader){
 function renderVictoryRoadPage() {
   renderPandaemoniumRoad();
   const vrPlayerId=state.activePlayerId,vrGameId=currentBackendGameId(),vrEpoch=backendSync.saveIdentityEpoch;
-  void renderMomentumWheel(vrPlayerId);
+  const handoff=document.getElementById('roadHandoff');
+  handoff?.remove();
   window.VictoryRoadUI?.render(document.getElementById("victoryRoadPanel"), state, vrPlayerId,backendSync.enabled?{
     scholarGate:perkDestinationControl(activePlayer(),'road-scholar'),gameId:vrGameId, isVisible:()=>state.activePage==='victoryRoad'&&vrGameId===currentBackendGameId()&&vrPlayerId===state.activePlayerId,
     hostTools:victoryRoadHostTools, spinScope:JSON.stringify([vrGameId,vrEpoch,siteShellState.authenticatedUserId,window.RivalSagaHostControls.currentControl()?.id]),
@@ -61500,7 +61697,7 @@ function renderVictoryRoadPage() {
       const info=await response.json();
       if(vrGameId!==currentBackendGameId()||vrEpoch!==backendSync.saveIdentityEpoch||vrPlayerId!==state.activePlayerId)return null;
       if(!response.ok)throw Error(info.error||'Unable to read league spins.');
-      window.RivalSagaHostControls.acceptRoad?.(info);
+      void acceptRoadProgress(info);
       return info;
     },
     canCorrect:currentUserCanUndo(),onGateChanged:()=>renderGymResultsPreview(),
@@ -61511,7 +61708,7 @@ function renderVictoryRoadPage() {
     const info=await response.json();
     if(vrGameId!==currentBackendGameId()||vrEpoch!==backendSync.saveIdentityEpoch||vrPlayerId!==state.activePlayerId)return null;
     if(!response.ok)throw Error(info.error||'Unable to read saved rolls.');
-    window.RivalSagaHostControls.acceptRoad?.(info.publicStage);
+    void acceptRoadProgress(info.publicStage);
     return info;
   },onCommand:async(command)=>{
     const current=()=>vrGameId===currentBackendGameId()&&vrEpoch===backendSync.saveIdentityEpoch&&vrPlayerId===state.activePlayerId;
@@ -61522,9 +61719,14 @@ function renderVictoryRoadPage() {
       backendSync.version = Math.max(Number(backendSync.version || 0), Number(payload.version || 0));
       backendSync.lastSavedAt = payload.updatedAt || backendSync.lastSavedAt;
     } else if(payload.duplicate)await loadBackendState({renderAfter:false});else applyAuthoritativeTimingPayload(payload,{renderAfter:false});
-    void renderMomentumWheel(vrPlayerId);
-    if(command.command==='reroll-spin'){state.liveRefereeCollapsed=false;renderLiveRefereePanel();}
+    renderRoadHandoff(currentPrivateGameplayView()?.victoryRoadHandoff);
+    if(['reroll-spin','reroll-path'].includes(command.command)){state.liveRefereeCollapsed=false;renderLiveRefereePanel();}
   }}:{});
+  if(handoff){
+    const panel=document.getElementById('victoryRoadPanel');
+    (panel.querySelector('.victory-road-hero')||panel).after(handoff);
+    renderRoadHandoff(currentPrivateGameplayView()?.victoryRoadHandoff);
+  }
 }
 
 document.addEventListener('click',event=>{
@@ -71028,7 +71230,7 @@ function bindEvents() {
     const rerollButton = event.target.closest("[data-bulletin-reroll-quest]");
     if (rerollButton) {
       event.stopPropagation();
-      rerollBulletinQuest(rerollButton.dataset.bulletinRerollQuest);
+      rerollBulletinQuest(rerollButton.dataset.bulletinRerollQuest,rerollButton.dataset.rerollSource);
       return;
     }
   });
@@ -72660,8 +72862,9 @@ function renderClassWheelStep(session,progress,upcoming) {
     const left=SagaScreech.allowance(state,p.id);
     return left.ordinary>0?wheelButton('screech',p.id,'Screech · '+left.ordinary+' left')+(left.improved>0&&SagaClassAbilitySource.forAbility(state,p.id,'guitarist.improved-screech')?wheelButton('improved-screech',p.id,'Improved Screech · '+left.improved+' left this Series'):''):'';
   }).join(''):'';
-  const rerolls = (actor?.inventory || []).filter(item => tokenEffectMetadataByName(item.name)?.id === 'reroll-token'
-    && tokenInventoryRuntime.itemAvailability(item, tokenInventoryRuntimeContext()).ok);
+  const rerolls=SagaPerkRuntime.rerollSources(state,actor?.id,(actor?.inventory||[]).filter(item=>
+    tokenEffectMetadataByName(item.name)?.id==='reroll-token'&&!item.reserved&&!item.consumed&&
+    tokenInventoryRuntime.itemAvailability(item,{...tokenInventoryRuntimeContext(),state,playerId:actor.id}).ok));
   return `<section class="live-referee-game-screen live-referee-effect-screen rebrand-wheel" tabindex="0">
     <div class="live-referee-effect-heading"><span class="eyebrow">${session.sourceKind === 'class-return' ? 'Class selection after Martyrdom' : session.tokenId === 'imposter' ? 'Imposter' : session.tokenId === 'promotion' ? 'Promotion' : session.tokenId === 'class-change' ? 'Class Change' : 'Rebrand'}${progress}</span><h2>${escapeHtml(livePlayerName(session.targetPlayerId))} changes Class</h2>
       ${session.previousClass?`<small>Current Class · ${escapeHtml(session.previousClass)}</small>`:''}
@@ -72672,7 +72875,7 @@ function renderClassWheelStep(session,progress,upcoming) {
     ${canAct ? `<div class="button-row">${result
       ? `<button type="button" class="buy-button live-referee-choice-button" data-rebrand-command="lock" data-rebrand-session="${escapeHtml(session.id)}">Keep ${escapeHtml(result)}</button>
          ${freeChoice ? freeButton(false) : ""}
-         ${rerolls.length ? `<button type="button" class="ghost-button live-referee-choice-button" data-rebrand-command="reroll" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-token="${escapeHtml(rerolls[0].id)}">Use Reroll Token</button>` : ''}`
+         ${rerolls.map(t=>`<button type="button" class="ghost-button live-referee-choice-button" data-rebrand-command="reroll" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-token="${escapeHtml(t.id)}">${escapeHtml(t.label)}</button>`).join('')}`
       : `<button type="button" class="buy-button live-referee-choice-button" data-rebrand-command="roll" data-rebrand-session="${escapeHtml(session.id)}">Roll Class</button>`}</div>` : delegatedWheel && canHostConfirmRebrand() ? liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Host',screen:'host'})],{compact:true}) : result && canHostConfirmRebrand() ? `<div class="button-row"><button type="button" class="buy-button live-referee-choice-button" data-rebrand-command="lock" data-rebrand-session="${escapeHtml(session.id)}">Confirm ${escapeHtml(result)} · Host</button></div>` : ''}
   </section>`;
 }
@@ -73422,11 +73625,22 @@ function renderFormatReplacement(event){
  const reward=(event.id?cached.replacements?.find(r=>r.id===event.id):cached.replacements?.find(r=>!['completed','responding'].includes(r.status))||cached.replacements?.at(-1));
  if(!reward)return liveRefereeGameScreenMarkup({situation:'Replacement Format',detail:cached.error||'This reward is no longer pending.',body:'',choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Back',screen:'play'})],{compact:true})});
  const buttons=[];
+ const luckyFormatButton=(label,command,index)=>liveRefereeChoiceButtonMarkup({label,attrs:'data-format-replacement-command="'+command+'" data-format-replacement-id="'+escapeHtml(reward.id)+'" data-format-index="'+index+'"',variant:'primary'});
+ const comparing=reward.luckyResults?.findIndex(row=>row?.challenger)??-1;
+ if(comparing>=0){
+   const row=reward.luckyResults[comparing];
+   return liveRefereeGameScreenMarkup({situation:'Lucky Break',detail:'Keep one Format. Confirm the reward afterward.',
+     choices:liveRefereeNavActionsMarkup([luckyFormatButton('Original · '+row.original,'keep-team-original',comparing),
+       luckyFormatButton('New · '+row.challenger,'keep-team-reroll',comparing)],{compact:true})});
+ }
  if(reward.status==='review')buttons.push(routeScreechButtons());
+ reward.luckyResults?.forEach((row,i)=>{
+   if(row?.canCompare)buttons.push(luckyFormatButton('Lucky Break · '+(i?reward.additionalNames[i-1]:reward.resultName),'lucky-team',i));
+ });
  if(reward.canRecheck)buttons.push(liveRefereeChoiceButtonMarkup({label:'Replace Format',attrs:'data-format-replacement-command="recheck-format" data-format-replacement-id="'+escapeHtml(reward.id)+'"',variant:'primary'}));
  if(reward.canDraw)buttons.push(liveRefereeChoiceButtonMarkup({label:'Roll replacement',attrs:'data-format-replacement-command="draw-format-spin" data-format-replacement-id="'+escapeHtml(reward.id)+'"',variant:'primary'}));
  if(reward.canAccept)buttons.push(liveRefereeChoiceButtonMarkup({label:'Accept result',attrs:'data-format-replacement-command="accept-format-spin" data-format-replacement-id="'+escapeHtml(reward.id)+'"',variant:'primary'}));
- if(reward.canReroll&&reward.rerollTokens?.length)buttons.push(liveRefereeChoiceButtonMarkup({label:'Use Reroll',attrs:'data-format-replacement-command="reroll-format-spin" data-format-replacement-id="'+escapeHtml(reward.id)+'" data-format-token="'+escapeHtml(reward.rerollTokens[0].id)+'"'}));
+ if(reward.canReroll)for(const t of reward.rerollTokens||[])buttons.push(liveRefereeChoiceButtonMarkup({label:t.label||'Use Reroll',attrs:'data-format-replacement-command="reroll-format-spin" data-format-replacement-id="'+escapeHtml(reward.id)+'" data-format-token="'+escapeHtml(t.id)+'"'}));
  if(reward.canCollect)buttons.push(liveRefereeChoiceButtonMarkup({label:'Collect format',attrs:'data-format-replacement-command="collect-format" data-format-replacement-id="'+escapeHtml(reward.id)+'"',variant:'primary'}));
  if(reward.canUndoCollection)buttons.push(liveRefereeChoiceButtonMarkup({label:'Undo collection',attrs:'data-format-replacement-command="undo-format-collection" data-format-replacement-id="'+escapeHtml(reward.id)+'"'}));
  if(reward.status==='completed')buttons.push(liveRefereeChoiceButtonMarkup({label:'Done',screen:'play',variant:'primary'}));
@@ -73442,7 +73656,7 @@ async function sendFormatReplacementCommand(command){
   sessionStorage.removeItem(key);formatReplacementViews.clear();liveRefereeSetScreen('format-replacement');
  }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);}finally{formatReplacementFlights.delete(key);}
 }
-document.addEventListener('click',event=>{const button=event.target.closest?.('[data-format-replacement-command]');if(!button)return;button.disabled=true;sendFormatReplacementCommand({command:button.dataset.formatReplacementCommand,...(button.dataset.formatReplacementCommand==='recheck-format'?{rollId:button.dataset.formatReplacementId}:{replacementId:button.dataset.formatReplacementId}),...(button.dataset.formatToken?{tokenId:button.dataset.formatToken}:{})});});
+document.addEventListener('click',event=>{const button=event.target.closest?.('[data-format-replacement-command]');if(!button)return;button.disabled=true;sendFormatReplacementCommand({command:button.dataset.formatReplacementCommand,...(button.dataset.formatReplacementCommand==='recheck-format'?{rollId:button.dataset.formatReplacementId}:{replacementId:button.dataset.formatReplacementId}),...(button.dataset.formatIndex!==undefined?{batchIndex:Number(button.dataset.formatIndex)}:{}),...(button.dataset.formatToken?{tokenId:button.dataset.formatToken}:{})});});
 
 const formatTeamViews=new Map(),formatTeamLoads=new Set(),formatTeamDrafts=new Map();
 const openLeadDrafts=new Map();

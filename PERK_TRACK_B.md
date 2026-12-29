@@ -5,6 +5,8 @@
 
 **December 28, 2026.** All 18 original Track B candidates are connected. The [live backlog](PERK_BACKLOG_AUDIT.md) lists remaining review candidates.
 
+The [Perk acceptance audit](PERK_ACCEPTANCE_AUDIT.md) includes a connected Move Maniac case that equips Earthquake on two compatible Pokémon without TMs, then locks and reloads the party.
+
 ## Audit findings
 
 - Checked the [catalog](team-access-context.js), [offer filter](perk-acquisition.js), [reviewed bindings](EFFECT_MATRIX_AUDIT.md), [Presence inventory](PRESENCE_SOURCE_AUDIT.md), source names and IDs, and focused test references. An offer flag describes pool eligibility only. In particular, unbound candidates can still appear in normal draws if other eligibility checks pass. The audit leaves the pools unchanged.

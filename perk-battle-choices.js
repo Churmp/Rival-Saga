@@ -68,7 +68,9 @@
   }
   function slotChosen(state, playerId, build) {
     const team=state.battleTeams?.[key(state)]?.[playerId];
-    return Boolean(build?.flexSlot || build?.equipmentManager || team?.flexConfiguration || team?.equipmentConfiguration) ||
+    // Packing a sparse draft would change which Pokémon earns the displayed slot benefit.
+    return perks.has(state,playerId,'ace-slot') || perks.has(state,playerId,'sixth-man') ||
+      Boolean(build?.flexSlot || build?.equipmentManager || team?.flexConfiguration || team?.equipmentConfiguration) ||
       Boolean(state.badgeOfferings?.[JSON.stringify([state.series,Number(state.gym),playerId])]) ||
       slotPerks.some(id => choice(state, playerId, id)) || testing.active(state,playerId).length>0;
   }

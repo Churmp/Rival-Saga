@@ -25,6 +25,12 @@ function read(game,ref,{allowLuckyBatch=false,allowLuckySpin=false}={}) {
  if(ref.stage==='candy'&&(roll.sliceId!=='candy-jar'||roll.stage!=='reward-pending'||!require('./victory-road-candy').valid(roll.candyBatch)))throw Error('No saved Candy batch is pending.');
  const eventType=ref.stage==='token-draft'?'victory-road-token-draft-drawn':ref.stage==='pokemon'?'victory-road-pokemon-drawn':ref.stage==='candy'?'victory-road-candies-drawn':ref.stage==='gate'?'victory-road-started':'victory-road-slice-selected';
  if(!(ledger.events||[]).some(e=>e.type===eventType&&e.rollId===roll.id&&e.playerId===roll.playerId))throw Error('The spin has no authoritative selection receipt.');
+ if(roll.championPath||ref.pathStep){
+  const path=roll.championPath;
+  if(!path||ref.stage!=='gate'||path.step!==ref.pathStep)throw Error('Use the current Champion’s Path decision.');
+  return {roll,ownerPlayerId:roll.playerId,revision:path.revision,identity:{rollId:roll.id,stage:'gate',pathStep:path.step,playerId:roll.playerId}};
+ }
+ if(roll.championSelected&&['gate','slice'].includes(ref.stage))throw Error('Champion’s Path has already committed this landing.');
  if(ref.stage==='slice'&&roll.gateId==='token')require('./victory-road-token-wheel').validate(roll);
  if(ref.stage==='gate'&&roll.stage!=='gate-selected'||ref.stage==='slice'&&roll.stage!=='reward-pending')throw Error('This spin is no longer pending.');
  if(!require('./victory-road-mortgage').isReplacement(game,roll)&&!runtime.gatePool(roll.placement,game.state).some(g=>g.id===roll.gateId))throw Error('The saved Gate is not legal for this placement.');
@@ -36,6 +42,7 @@ function read(game,ref,{allowLuckyBatch=false,allowLuckySpin=false}={}) {
 function canReroll(game,value,actorId){return actorId===value.ownerPlayerId&&!(value.roll.choiceEventId&&value.identity.stage==='gate');}
 function replace(game,ref,value,{result,random,eligibility,optionIndex,now=new Date().toISOString()}={}) {
  const roll=value.roll;
+ if(ref.pathStep)return require('./perk-champions-path').replace(game,roll,optionIndex,result,random);
  if(ref.stage==='slice'&&require('./victory-road-mortgage').isReplacement(game,roll)&&roll.gateId==='token'&&roll.sliceId==='normal-token-combined'){
   // Older saves retained only the space ID. Its resolved undo record owns
   // the exact Token that was drawn on that space for this revision.

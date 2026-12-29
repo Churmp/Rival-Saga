@@ -6,7 +6,7 @@ const perks = require('./perk-runtime');
 const fame = require('./class-protagonist-fame');
 const draws = require('./trade-fighting-draw');
 const bonuses = require('./class-bonus-choice');
-const bonusEvent=e=>e?.sourceType===draws.type||e?.sourceType===bonuses.type||e?.sourceType==='shard-choice';
+const bonusEvent=e=>e?.sourceType===draws.type||e?.sourceType===bonuses.type||e?.sourceType==='lucky-modifier'||e?.sourceType==='shard-choice';
 const { syncOwnershipLists } = require("./team-rule-context.js");
 const groups = { pokemon: ["pokemonRecordId", "displayName"], items: ["itemId", "itemName"], tms: ["moveId", "moveName"], tokens: ["tokenRecordId", "tokenName"] };
 const clone = value => structuredClone(value);
@@ -363,7 +363,8 @@ function activityConflict(game, activity) {
   const savedDraw=game.state.interactionEvents?.find(e=>e.id===activity.id&&bonusEvent(e));
   if((savedDraw||bonusEvent(activity))&&(!savedDraw||savedDraw.sourceType!==activity.sourceType||savedDraw.status!==activity.status||
     savedDraw.actorPlayerId!==activity.actorPlayerId||!equal(savedDraw.payload,activity.payload)))
-    return (savedDraw||activity).sourceType==='shard-choice'?'Resolve Shards through the Live Referee.':'Resolve Fighting Draw through the Live Referee.';
+    return (savedDraw||activity).sourceType==='lucky-modifier'?'Choose the Modifier reward through the Live Referee.':
+      (savedDraw||activity).sourceType==='shard-choice'?'Resolve Shards through the Live Referee.':'Resolve Fighting Draw through the Live Referee.';
   if(activity.sourceType==='tax-collector')return 'Resolve Tax Collector in the Live Referee.';
   const coldWaveConflict = require("./cold-wave-guard.js").activityConflict(game, activity);
   if (coldWaveConflict) return coldWaveConflict;
@@ -391,7 +392,8 @@ function snapshotConflict(game, incoming) {
   if (!s.players?.length) return ""; // Existing initial import boundary.
   try {
     const drawsFor=state=>(state.interactionEvents||[]).filter(bonusEvent).map(e=>[e.id,e.sourceType,e.status,e.actorPlayerId,e.payload]);
-    if(!equal(drawsFor(s),drawsFor(incoming)))return (s.interactionEvents||[]).some(e=>e.sourceType==='shard-choice')?
+    if(!equal(drawsFor(s),drawsFor(incoming)))return (s.interactionEvents||[]).some(e=>e.sourceType==='lucky-modifier')?
+      'Choose the Modifier reward through the Live Referee.':(s.interactionEvents||[]).some(e=>e.sourceType==='shard-choice')?
       'Resolve Shards through the Live Referee.':'Resolve Fighting Draw through the Live Referee.';
     const schools=state=>(state.interactionEvents||[]).filter(e=>e.sourceType==='trade-school').map(e=>[e.id,e.status,e.actorPlayerId,e.payload]);
     if(!equal(schools(s),schools(incoming)))return 'Resolve Trade School through the trade controls.';

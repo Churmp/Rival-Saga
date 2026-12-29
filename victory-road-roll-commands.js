@@ -3,20 +3,34 @@ const authority=require('./room-authority'),windows=require('./post-roll-window'
 const scholar=require('./perk-road-scholar');
 const batch=require('./victory-road-lucky-batch');
 const spin=require('./victory-road-lucky-spin');
-const spinCommands=new Set([...spin.commands,...batch.commands,'reopen-festival-gates','pay-road-toll','undo-road-toll','next-token-spin','undo-token-spin','prepare-token-wheel','load-token-wheel','undo-token-load','draw-reward','choose-road-scholar','use-scholar-lucky','choose-scholar-lucky','undo-scholar-lucky','reopen-road-scholar','reroll-spin','accept-spin','select-reroll-option']);
+const path=require('./perk-champions-path');
+const spinCommands=new Set([...path.commands,...spin.commands,...batch.commands,'reopen-festival-gates','pay-road-toll','undo-road-toll','next-token-spin','undo-token-spin','prepare-token-wheel','load-token-wheel','undo-token-load','draw-reward','choose-road-scholar','use-scholar-lucky','choose-scholar-lucky','undo-scholar-lucky','reopen-road-scholar','reroll-spin','accept-spin','select-reroll-option']);
 const isSpinCommand=command=>spinCommands.has(command);
 function execute(game,userId,c,now,rng) {
  const fail=(reason,status=409)=>({ok:false,status,reason});
  if(!userId)return fail('Sign in to resolve this spin.',401);
  if(!isSpinCommand(c.command)||!['gate','slice','candy','pokemon','token-draft'].includes(c.spinStage)||Object.keys(c).some(k=>!['command','playerId','rollId','spinStage','tokenId','requestId','expectedVersion','clientId','optionIndex'].includes(k))||![c.playerId,c.rollId,c.requestId].every(x=>typeof x==='string'&&x.length>0&&x.length<=300))return fail('Invalid spin command.',400);
  const owner=authority.gameplayTrainerIds(game,userId).includes(c.playerId),host=authority.ownerId(game)===userId;
- if(['undo-spin-lucky','undo-batch-lucky','undo-scholar-lucky','reopen-road-scholar','reopen-festival-gates','undo-road-toll'].includes(c.command)&&!host)return fail('Only the host can reverse this Gate decision.',403);
- if(!owner&&!(host&&['undo-spin-lucky','undo-batch-lucky','undo-scholar-lucky','reopen-road-scholar','reopen-festival-gates','undo-road-toll','accept-spin','undo-token-load','undo-token-spin'].includes(c.command)))return fail('Only the Trainer may reroll; the host may confirm a saved result.',403);
+ if(['undo-path','undo-spin-lucky','undo-batch-lucky','undo-scholar-lucky','reopen-road-scholar','reopen-festival-gates','undo-road-toll'].includes(c.command)&&!host)return fail('Only the host can reverse this Gate decision.',403);
+ if(!owner&&!(host&&['undo-path','undo-spin-lucky','undo-batch-lucky','undo-scholar-lucky','reopen-road-scholar','reopen-festival-gates','undo-road-toll','accept-spin','undo-token-load','undo-token-spin'].includes(c.command)))return fail('Only the Trainer may reroll; the host may confirm a saved result.',403);
  const identity=JSON.stringify([c.command,c.playerId,c.rollId,c.spinStage,c.tokenId||'',...(c.optionIndex!==undefined?[c.optionIndex]:[])]);
  const prior=game.victoryRoad?.spinReceipts?.find(r=>r.requestId===c.requestId);
  if(prior)return prior.identity===identity&&prior.userId===userId?{ok:true,duplicate:true,game}:fail('Spin request identity changed.');
  if(c.expectedVersion!==game.version)return fail('The game changed. Refresh this spin.');
  try {
+  if(path.commands.includes(c.command)){
+   const roll=game.victoryRoad?.rolls.find(r=>r.id===c.rollId&&r.playerId===c.playerId);
+   if(!roll)throw Error('Choose your own Victory Road roll.');
+   const queue=require('./victory-road-entitlements').sequence(game);
+   if(c.command!=='undo-path'&&queue?.length&&queue[0]!==c.playerId)throw Error('Wait for your Victory Road turn.');
+   if(roll.championPath)source.read(game,path.ref(roll));
+   else if(!require('./victory-road-runtime').qualification(game.state,c.playerId).ready||roll.resultId!==require('./victory-road-runtime').qualification(game.state,c.playerId).resultId)throw Error('Victory Road has closed.');
+   const blocked=require('./post-payout-boundary').entryReason(game);
+   if(blocked||(game.state.interactionEvents||[]).some(require('./interaction-situation-lifecycle').isBlocking))throw Error(blocked||'Finish the pending response chain first.');
+   const next=path.execute(game,roll,c,now,rng);
+   next.victoryRoad={...next.victoryRoad,spinReceipts:[...(next.victoryRoad.spinReceipts||[]),{requestId:c.requestId,userId,identity,at:now}]};
+   return {ok:true,game:next};
+  }
   const luckyBatch=batch.commands.includes(c.command),luckySpin=spin.commands.includes(c.command);
   const ref={kind:'victory-road',rollId:c.rollId,stage:c.spinStage},value=['next-token-spin','undo-token-spin'].includes(c.command)?(()=>{const roll=require('./victory-road-token-cascade').current(game,c.rollId);return {roll,ownerPlayerId:roll.playerId};})():source.read(game,ref,{allowLuckyBatch:luckyBatch,allowLuckySpin:luckySpin});
   if(value.ownerPlayerId!==c.playerId)throw Error('This spin belongs to another Trainer.');
@@ -97,9 +111,9 @@ function execute(game,userId,c,now,rng) {
    if(c.spinStage==='token-draft'&&c.optionIndex!==undefined)throw Error('Token Draft rerolls the whole batch.');
    if(c.spinStage==='pokemon'){require('./victory-road-single-reroll').pool(game.state,value.roll,c.optionIndex);}
    if(require('./token-control-effects').tokenActivationBlocked(game.state,c.playerId))throw Error('Embargo prevents Reroll Token use.');
-   const copies=game.state.players.flatMap(p=>(p.inventory||[]).filter(i=>i.id===c.tokenId).map(item=>({playerId:p.id,item})));
-   if(copies.length!==1||copies[0].playerId!==c.playerId||require('./token-effect-contract').inventoryDefinitionFor(copies[0].item)?.id!=='reroll-token')throw Error('Choose an available Reroll Token you own.');
-   next=require('./referee-route-reroll').declare(game,{playerId:c.playerId,victoryRoadRollId:c.rollId,spinStage:c.spinStage,optionIndex:c.optionIndex},copies[0].item,now);
+   const token=c.tokenId&&require('./referee-route-reroll').availableToken(game.state,c.playerId,c.tokenId);
+   if(!token)throw Error('Choose an available Reroll Token you own.');
+   next=require('./referee-route-reroll').declare(game,{playerId:c.playerId,victoryRoadRollId:c.rollId,spinStage:c.spinStage,optionIndex:c.optionIndex},token,now);
   }else {
    if(c.spinStage==='slice'&&require('./victory-road-game-master').supported(value.roll)){
     const conflict=require('./victory-road-game-master').reservationReason(game,value.roll);if(conflict)throw Error(conflict);
@@ -118,6 +132,7 @@ function execute(game,userId,c,now,rng) {
 function hostCanConfirm(game,userId,playerId) {
  if(!userId||authority.ownerId(game)!==userId)return false;
  return (game.victoryRoad?.rolls||[]).some(r=>{
+  if(r.playerId===playerId && (r.championPath||path.reversible(game,r)))return true;
   if(r.playerId===playerId && scholar.canReopen(game,r))return true;
   if(r.playerId===playerId&&r.luckySpin&&spin.view(game,r,r.luckySpin.stage,false,true).canUndoSpinLucky)return true;
   if(r.playerId===playerId&&r.luckyBatch&&batch.view(game,r,r.luckyBatch.stage,false,true).canUndoBatchLucky)return true;

@@ -349,6 +349,6 @@ module.exports = {
     modes:['optional-trigger'],phases:['marketWatcher'],trigger:'Review a qualifying settled order at Shop close',
     operations:['purchase'],surfaces:['shop'],
     links:{eligibility:'perk-runtime.js#marketWatcherOffers',resolution:'shop-commands.js#execute',
-      undo:'shop-commands.js#reverse'},tests:['scripts/test-token-browser.js']
+      undo:'shop-commands.js#reverse'},tests:['scripts/test-perk-black-market.js','scripts/test-token-browser.js']
   },
 };

@@ -234,11 +234,12 @@ function execute(game, userId, command, now = new Date().toISOString(), acquisit
       if (command.command === "reroll") {
         if (effects.tokenActivationBlocked(state, actor.id)) throw Error("Embargo prevents Reroll Token use.");
         const matches = state.players.flatMap(p => (p.inventory || []).filter(i => i.id === command.tokenId).map(item => ({ playerId: p.id, item })));
-        const item = matches[0]?.item;
-        if (matches.length !== 1 || matches[0].playerId !== actor.id || contract.inventoryDefinitionFor(item)?.id !== "reroll-token"
-          || item.reserved || item.consumed || item.status === "unavailable") throw Error("Choose one exact available Reroll Token owned by the Rebrand user.");
+        const free=command.tokenId===require('./perk-runtime').rerollKey;
+        const item = free?{id:command.tokenId}:matches[0]?.item;
+        if (!free&&(matches.length !== 1 || matches[0].playerId !== actor.id || contract.inventoryDefinitionFor(item)?.id !== "reroll-token"
+          || item.reserved || item.consumed || item.status === "unavailable")) throw Error("Choose one exact available Reroll Token owned by the Rebrand user.");
         const context = { series: state.series, gym: state.gym, phase: session.phase, seriesOrder: state.seriesOrder || [] };
-        const availability = require("./token-inventory-runtime.js").itemAvailability(item, {...context,state,playerId:actor.id});
+        const availability = free?{ok:true}:require("./token-inventory-runtime.js").itemAvailability(item, {...context,state,playerId:actor.id});
         if (!availability.ok) throw Error(availability.reason);
         const declared=require('./referee-route-reroll').declare(game,command,item,now);
         const activity=declared.state.interactionEvents[0];

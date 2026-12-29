@@ -60,7 +60,7 @@ function view(game,userId,playerId) {
   const blocked=claimBlock(game,spin)||reason(game,entitlement);
   const token=spin&&!spin.completedAt&&!blocked&&!lucky.pending(spin)&&require('./referee-route-reroll').availableToken(game.state,playerId);
   return {entitlementId:entitlement.id,version:game.version,blocked,slices:slices.map(row=>row.name),
-    ...(token?{reroll:{tokenId:token.id,momentumSpinId:spin.id,revision:spin.rerollRevision??1}}:{}),
+    ...(token?{rerollSources:require('./referee-route-reroll').sources(game.state,playerId),reroll:{tokenId:token.id,momentumSpinId:spin.id,revision:spin.rerollRevision??1}}:{}),
     ...(spin?{outcome,summary:spin.summary,completed:Boolean(spin.completedAt),
       ...(!spin.completedAt&&!blocked?lucky.view(game,spin,slices):{}),
       ...(!spin.completedAt&&!blocked&&!lucky.pending(spin)?rewards.view(game.state,spin):{}),

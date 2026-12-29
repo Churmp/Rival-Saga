@@ -13,7 +13,7 @@ function options(game,playerId){
   const review=require('./rebrand-save-guard').pending(game);
   const choices=rolls.pendingRolls(game,playerId).filter(row=>!review || (row.sessionId && game.rebrandOrigins?.[row.sessionId])).map(row=>({...row,
     key:createHash('sha256').update(JSON.stringify([state.series,state.gym,row])).digest('hex')}));
-  if(choices.length)return {playerId,tokenId:token.id,rolls:choices};
+  if(choices.length)return {playerId,tokenId:token.id,rolls:choices,rerollSources:require('./referee-route-reroll').sources(state,playerId)};
 }
 
 function execute(game,userId,input,now=new Date().toISOString()){
@@ -30,8 +30,8 @@ function execute(game,userId,input,now=new Date().toISOString()){
   try{
     const offer=options(game,playerId);
     const row=offer?.rolls.find(r=>r.key===rollKey);
-    if(!row || offer.tokenId!==tokenId)return fail('This House Odds roll or Token is no longer available.');
-    const token=game.state.players.find(p=>p.id===playerId).inventory.find(t=>t.id===tokenId);
+    if(!row || !offer.rerollSources.some(r=>r.id===tokenId))return fail('This House Odds roll or Token is no longer available.');
+    const token=availableToken(game.state,playerId,tokenId);
     const command={playerId,actionId:row.actionId,sessionId:row.sessionId,formatReplacementId:row.replacementId,
       victoryRoadRollId:row.rollId,spinStage:row.spinStage,optionIndex:row.optionIndex};
     if(row.draftSourceId)command.battleDraft={kind:'battle-draft',sourceId:row.draftSourceId,modifierId:row.draftModifierId,playerId:row.draftPlayerId};

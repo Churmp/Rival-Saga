@@ -42,7 +42,7 @@ function rite(trigger,operation) {
   },['scripts/test-graveyard-commands.js',browser]);
 }
 
-module.exports={
+module.exports=require('./perk-browser-evidence').withBrowserTests({
   'perk:encounter-pro':route('Choose one Route visit per Gym for an additional encounter, including a Route Pass visit',
     ['grant-encounter'],{eligibility:'perk-runtime.js#encounterProAvailable',
       resolution:'route-action-commands.js#execute',undo:'route-start-undo.js#reverse'},
@@ -100,4 +100,4 @@ module.exports={
       resolution:'shop-checkout.js#withRegularDiscount',usage:'shop-checkout.js#departmentPrice',undo:'undo-commands.js#execute'},
     ['scripts/test-department-store-commands.js','scripts/test-momentum-entitlements.js','scripts/test-class-c-breeder-shop.js'],
     {modes:['manual'],phases:['action','shopping','marketWatcher'],surfaces:['actions','shop']})
-};
+});

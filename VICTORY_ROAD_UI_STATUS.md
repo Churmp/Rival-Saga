@@ -3,6 +3,22 @@
 
 # Victory Road production UI
 
+## Momentum roster choices
+
+Clear Smog ranks legal targets using the shared removal check. Empty rolls offer inspection and explicit completion. Restriction Order keeps one pick per eligible Trainer and Injection uses the recipient's roster. Species acquisition remains separate. Chrome on isolated Frick copies covered an empty roll through Shopping and reload, mobile search, two buffed rosters, five Restriction Order picks and Injection collection. The Momentum Wheel and Flock Bonus suites passed 23 tests. No change to odds or resolution.
+
+## Momentum and Shopping handoff
+
+After the final roll, show pending Momentum owners, the controlled Trainer's private wheel and the host's Shopping confirmation when clear. The stage exposes only next destination and pending Trainer IDs. The host picker also uses this list. A running older server can use the host payment check once per version. Multiple earned wheels on that fallback require manual review until restart.
+
+Dec 28. Four stage checks and 27 Momentum, delivery and completion tests passed. Isolated Frick replays covered manual control, automatic handoff, spin, controlled Cash result, collection, reload and Shopping confirmation. The legacy response replay also reached confirmation. The live save was unchanged.
+
+## Cosmetic Shiny reveal
+
+Full rolls show the bonus only after the main reward is collected. The saved pending choice survives reload. The celebration follows a matching confirmed award. The current color treatments approximate Sandile, Electrike, Wurmple and Mudkip using local artwork. Other species retain their regular art with the Shiny unlock label until dedicated colors are available.
+
+Dec 28, 2026. Isolated five-seat Chrome replay covered Insurance Policy collection, reveal, reload, selection, confirmation, saved individual identity and independent Shiny undo. A 390px reduced-motion replay completed and an ordinary roll skipped the reveal. The completion, rewards and Sanctuary suites passed 17 tests. Frontend refresh only.
+
 ## Live wheel presentation
 
 The active stage uses one of the existing Trainer landscapes per Gate, with Coronet Peak before the reveal. The wheel scales with available screen space. The League & rewards popover contains turn order, watching, receipts and refresh. Gate odds open separately. Required reward forms remain on the page. Skip, reduced motion and saved results use the same landing. The VR-HOST test checks the landscape and league popover.

@@ -1,6 +1,6 @@
 "use strict";
 
-// A versioned room save can round-trip resources, never authorize a change.
+// A versioned room save may only round-trip resources or reproduce exact server rewards.
 // Commands (including host repairs and undo) persist their own server results.
 const { isDeepStrictEqual: equal } = require("node:util");
 const { regions } = require("./gym-payment-calculation");
@@ -78,7 +78,39 @@ function actionConflict(state, incoming) {
   return "";
 }
 
-function snapshotConflict(game, incoming, userId) {
+// The free-mode Referee advances from Pre-Gym without a weighted opening command.
+// Calculate the only permitted delta from the persisted room, including grant caps.
+function openingRewards(game, incoming, userId) {
+  const { state } = game;
+  if (!state.testingTools?.freeMode || !userId || ownerId(game) !== userId ||
+      state.series !== incoming.series || state.gym !== incoming.gym ||
+      timing.phaseStateRecord(state)?.flowState !== "preGym") return null;
+  const grants = require("./opening-flow-commands").normalGymStartGrants(state, incoming);
+  if (!grants) return null;
+  const step = timing.phaseStateRecord(incoming)?.phaseHistory?.at(-1);
+  if (step?.flowState !== "gymStart" || !Number.isFinite(Date.parse(step.enteredAt))) return null;
+  const perks = require("./perk-runtime");
+  const payments = perks.eliteSponsorPayments(state, step.enteredAt);
+  if (!payments.length && !grants.length) return null;
+  const previous = new Set((state.log || []).map(row => row.id));
+  const fresh = (incoming.log || []).filter(row => row.undoable && !row.undone && !previous.has(row.id));
+  const entry = fresh[0];
+  if (fresh.length !== 1 || !entry.id || entry.type !== "gameflow-advance" || entry.undoData?.actionType !== "undoPhaseAdvance" ||
+      !equal(entry.sponsorPaymentIds ?? [], payments.map(row => row.id)) ||
+      !equal(entry.perkGrants ?? [], grants.map(({ playerId, item }) => ({ playerId, perkId: item.sourceId, inventoryId: item.id })))) return null;
+  if (game.undoFoundation?.decisions?.some(row => row.id === entry.id ||
+      (row.type === "undoRefereeBoundary" && row.series === state.series && row.gym === state.gym &&
+       row.status !== "undone" && timing.phaseStateRecord(row.expected)?.flowState === "gymStart"))) return null;
+  const expected = { ...state, players: state.players.map(player => ({ ...player })) };
+  perks.applyEliteSponsorPayments(expected, payments);
+  for (const { playerId, item } of grants) {
+    const player = expected.players.find(p => p.id === playerId);
+    player.inventory = [...(player.inventory || []), item];
+  }
+  return { expected, entryId: entry.id };
+}
+
+function snapshotConflict(game, incoming, userId, boundary = {}) {
   const state = game.state;
   if (!state?.players?.length || !linked(game)) return "";
   // post-payout-boundary has already verified payout, gates and pending rewards.
@@ -96,7 +128,10 @@ function snapshotConflict(game, incoming, userId) {
   const lists = { players: state.players.map(({ id }) => ({ id })), pokemonRecords: state.pokemonRecords };
   require("./team-rule-context").syncOwnershipLists(lists);
   const derived = new Map(lists.players.map(row => [row.id, row]));
-  for (const old of state.players) {
+  const opening = openingRewards(game, incoming, userId);
+  const resources = opening?.expected ?? state;
+  if (opening) boundary.rewardEntryId = opening.entryId;
+  for (const old of resources.players) {
     const next = players.get(old.id);
     if (!next) return "Trainer identities must be preserved.";
     for (const key of ["pokemon", "pokemonIds"]) {
@@ -114,7 +149,7 @@ function snapshotConflict(game, incoming, userId) {
     if (!equal(expected, levels(next))) return "Shop levels require a server command.";
     if (!equal(performance(old), performance(next))) return "Series results require a server command.";
   }
-  if (!equal(state.moneyLedger ?? [], incoming.moneyLedger ?? [])) return "Money history requires a server transaction.";
+  if (!equal(resources.moneyLedger ?? [], incoming.moneyLedger ?? [])) return "Money history requires a server transaction.";
   if (!equal(trackers(state), trackers(incoming))) return "Series rewards and discounts require a server command.";
   // Roster commands also validate exact identities, acquisition history and species.
   const records = new Map((incoming.pokemonRecords || []).map(p => [p.id, p]));

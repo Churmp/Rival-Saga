@@ -88,6 +88,7 @@ function project(game, userId = "") {
   const view = {
     victoryRoadTasks:victoryRoadTasks(game,controlled,victoryOrder),
     victoryRoadTurn:victoryOrder?.[0]||null,
+    victoryRoadHandoff:require('./victory-road-stage').handoff(game,victoryOrder),
     shopOrderBook:{
       hasOrders:authority.ownerId(game)===userId&&Boolean(userId)&&Object.keys(shopOrders).length>0,
       byPlayer:Object.fromEntries(controlled.map(id=>[id,shopOrders[id]||[]]))
@@ -140,6 +141,7 @@ function project(game, userId = "") {
     betSlipOptions: controlled.map(id=>require('./class-bet-slip').view(game,id)).filter(Boolean),
     familyBusinessOptions: require('./class-family-business-command').project(game,userId),
     luckyShards:require('./perk-lucky-shards').view(game,userId),
+    luckyModifier:require('./perk-lucky-modifier').view(game,userId),
     luckyFind:require('./perk-lucky-find').view(game,userId),
     classPerks:require('./perk-class-change').view(game,authority.gameplayTrainerIds(game,userId)),
     darkSage:require('./perk-dark-sage').view(game,userId),

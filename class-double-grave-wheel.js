@@ -49,7 +49,7 @@ function view(game,controlled){
   return {count:spins.length,claims:spins.filter(row=>controlled.includes(row.owner)).map(row=>({
     playerId:row.owner,graveSpinId:row.id,revision:row.revision,number:row.position+1,
     ...(!comparing(row)&&!game.state.interactionEvents?.some(isBlocking)?
-      {rerollTokenId:require('./referee-route-reroll').availableToken(game.state,row.owner)?.id}:{}),
+      {rerollSources:require('./referee-route-reroll').sources(game.state,row.owner),rerollTokenId:require('./referee-route-reroll').availableToken(game.state,row.owner)?.id}:{}),
     names:[row.result,...row.additional].map(id=>describe(id).name),
     ...(comparing(row)?{comparison:{index:row.luckyBreak.index,name:describe(row.luckyBreak.result).name}}:
       row.luckyEligible&&!row.luckyBreak&&lucky.availableForPlayer(game.state,row.owner)?{canUseLuckyBreak:true}:{})

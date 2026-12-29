@@ -253,7 +253,8 @@
       const rolls=(info?.rolls||[]).filter(r=>r.resultId===info.qualification.resultId);
       const extras=(info?.entitlements||[]).filter(e=>e.source==='extra'&&e.status==='earned'&&!rolls.some(r=>r.id===e.id)).length;
       const base=rolls.find(r=>r.source==='base');
-      const response=info?.spinChoices?.some(s=>s.status==='responding');
+      const path=info?.championPaths?.find(p=>p.pending);
+      const response=path?.busy||info?.spinChoices?.some(s=>s.status==='responding');
       const pending=rolls.some(r=>r.rewardStatus!=='completed'||r.shinyStatus==='pending'||r.tokenQueue?.remaining>0||r.tokenQueue?.activeRollId)||Boolean(info?.perkRewardOffers?.length);
       const shinyPending=rolls.some(r=>r.rewardStatus==='completed'&&r.shinyStatus==='pending');
       const choice=info?.spinChoices?.find(s=>s.status==='decision'||s.needsTarget);
@@ -262,6 +263,7 @@
       let title='Loading your saved rewards…',detail='',referee=false,step=0;
       if(info){
         if(response){title='Responses are in progress';detail='Use the Live Referee to respond or follow the next player’s decision.';referee=true;step=1;}
+        else if(path){title='Champion’s Path';detail=!path.gates?'Waiting for the Trainer’s private choice.':path.comparison?'Keep one Lucky Break result.':path.ready?'Choose one landing to resolve.':'Review both paths before revealing the rewards.';step=path.ready?1:0;}
         else if(choice){title=choice.needsTarget?'Choose the result to replace':choice.stage==='gate'?'Choose your Gate result':'Choose your reward result';detail='Your roll is saved. Review it before continuing.';step=choice.stage==='gate'?0:1;}
         else if(drawReady){title='Discover your reward';detail='Your Gate is saved. Spin its reward wheel below.';step=1;}
         else if(shinyPending){title='Choose your Shiny bonus';detail='Your reward is collected. Select an eligible Pokémon for its cosmetic bonus.';step=2;}
@@ -313,7 +315,7 @@
       const current=info?.spinChoices?.find(s=>s.rollId===spin?.rollId);
       const show=watchId||current&&['gate','slice'].includes(current.stage)&&(current.stage==='gate'||current.status!=='accepted');
       const gateChoice=info?.eventGateChoice || state.victoryRoadChoice;
-      const preview=leader && !leader.spin && !watchId && !(gateChoice && gateChoice.resultId===info?.qualification.resultId) && leader.placement;
+      const preview=!info?.championPaths?.some(p=>p.pending) && leader && !leader.spin && !watchId && !(gateChoice && gateChoice.resultId===info?.qualification.resultId) && leader.placement;
       if(preview){
         displayed='';
         const pool=root.VictoryRoadRuntime.gatePool(leader.placement,state).map(row=>({...row,name:row.name.replace(/ Gate$/,'')}));

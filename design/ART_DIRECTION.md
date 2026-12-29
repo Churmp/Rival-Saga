@@ -10,7 +10,9 @@ Show this saved PNG when Steven asks to see the cast. Update it in place when a 
 
 ## Current review
 
-The Class audit is paused after 12 approved pairs. Dragon Tamer stays on hold. The [12 existing Famous Trainer portraits](famous-trainers.png) are the source for a separate [Legendary Trainer review](legendary-trainers/lineup.png). Eleven standing studies are ready. Leaf has four chibi studies and still needs a regular full-body model. The new illustrations await review.
+The Class audit is paused after 12 approved pairs. Dragon Tamer stays on hold. All [12 Legendary Trainers](legendary-trainers/lineup.png) now have a standing illustration corresponding to their [portraits](famous-trainers.png). Use [restyled Leaf](legendary-trainers/leaf-restyled.png) at [96% beside Red and Blue](legendary-trainers/kanto-scale.html). Keep the source at full resolution.
+
+One standing pose per Trainer is enough for now. Reuse it with a close crop for the Victory Road wheel study. Wait for a specific scene that needs a different pose before commissioning more. Other placements remain open.
 
 ## Portrait and reaction study
 
@@ -18,20 +20,26 @@ Approved direction. The equipped portrait selects the recurring character. All f
 
 ### Reaction library in review
 
-Compare [Leaf and Cyrus](legendary-trainers/reactions.png) in the [review page](legendary-trainers/studio.html). Start with four reactions. Use 96 px when the expression matters. At 64 px, rely on silhouette and accompanying text.
+All eight revised Cyrus chibis are approved as personality and pose references. Use [Ready, Success, Thinking and Setback](legendary-trainers/cyrus-cold.png) and [Surprise, Command, Block and Plan](legendary-trainers/cyrus-extra.png).
 
-| Reaction | When to show it |
+Plan eight chibis for every recurring portrait character as a separate development pass. Compare [Leaf and Cyrus](legendary-trainers/reactions-v2.png) in the [interactive review](legendary-trainers/studio.html). The party selection demo uses sample names and local switches. Test Thinking and Ready first at small sizes before expanding the set.
+
+| Pose | When to show it |
 | --- | --- |
-| Ready | The player has a meaningful decision to make or a challenge is about to begin. |
-| Success | A reward, acquisition or win is confirmed. |
-| Surprise | A rare or unexpected result is revealed. |
-| Setback | A failed attempt, loss or block is confirmed. |
+| Thinking | A participant still owes a choice. Label this Choosing. |
+| Ready | The participant has locked in a choice. |
+| Success | A win or reward is confirmed. |
+| Setback | An attempt fails or a loss is confirmed. |
+| Surprise | A rare result is revealed. |
+| Command | The Trainer declares an action. |
+| Block | The Trainer stops an effect. |
+| Plan | A setup or strategy becomes public. |
 
-Show one reaction per meaningful moment. Skip routine updates. Keep mischief, frustration and prop jokes optional. Let a reserved Trainer convey the same outcome differently from an exuberant one. Avoid reactions that reveal private information to other players.
+Keep Thinking and Ready visible during group decisions only where individual readiness is already public. Retain player names and text. Preserve count-only prompts. Show other reactions once per meaningful moment. At 64 px rely on silhouette and text. Review expressions at 96 px. Keep Cyrus controlled and severe, with a sinister grin reserved for success or strategy. Retire his first reaction sheet.
 
 ### Victory Road study
 
-The [alternate poses](legendary-trainers/summit.png) show Cynthia, Steven, N and Cyrus. Compare [full figure](legendary-trainers/victory-road.png) and [close crop](legendary-trainers/close-n.png) over the test game's wheel. The player name stays fixed as the portrait changes. Prefer one reusable full-size cutout for wide stages. Fall back to the equipped portrait where art or space is unavailable. The [Leaf](legendary-trainers/leaf-reactions.png) and [Cyrus](legendary-trainers/cyrus-reactions.png) sheets and Victory Road study are standalone concepts.
+The [alternate poses](legendary-trainers/summit.png) show Cynthia, Steven, N and Cyrus. Compare [full figure](legendary-trainers/victory-road.png) and [close crop](legendary-trainers/close-n.png) over the test game's wheel. The player name stays fixed as the portrait changes. Default to the close crop. Keep one reusable full-size cutout for wide stages. Fall back to the equipped portrait where art or space is unavailable. The [Leaf](legendary-trainers/leaf-reactions.png) and [Cyrus](legendary-trainers/cyrus-cold.png) sheets and Victory Road study are standalone concepts.
 
 For a specific action like releasing a fish, keep the fish and water in the effect scene. Use the equipped Trainer's reaction beside the scene. When a matching reaction is unavailable, show the equipped portrait. Leave room for bespoke character art where a pose is essential.
 

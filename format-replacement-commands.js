@@ -88,12 +88,15 @@ function view(game,userId){
   const replacements=(game.formatReplacementLedger?.records||[]).filter(r=>r.status!=='undone').map(r=>({
     id:r.id,sourceRollId:r.sourceRollId,playerId:r.playerId,status:r.status,
     coveredSeries:r.coveredSeries,coveredGym:r.coveredGym,
+    ...(controlled.includes(r.playerId)&&r.status==='review'?{luckyResults:[0,...(r.additionalFormats||[])].map((_,index)=>
+      require('./perk-lucky-team').view(game,{kind:'format-replacement',replacementId:r.id},r,index)).map(x=>x||null)}:{}),
     additionalNames:(r.additionalFormats||[]).map(id=>require('./victory-road-runtime').gateById('format').slices.find(s=>s.id===id)?.name),
     sliceId:r.acceptedSliceId||r.draws?.at(-1)?.result||'',
     resultName:require('./victory-road-runtime').gateById('format').slices.find(s=>s.id===(r.acceptedSliceId||r.draws?.at(-1)?.result))?.name||'Format reward',
     resultDescription:(require('./victory-road-runtime').gateById('format').slices.find(s=>s.id===(r.acceptedSliceId||r.draws?.at(-1)?.result))?.description||'').replace(/next Gym/g,'current Gym'),
-    canDraw:controlled.includes(r.playerId)&&r.status==='awaitingReplacement',canAccept:(host||controlled.includes(r.playerId))&&r.status==='review',canReroll:controlled.includes(r.playerId)&&r.status==='review',
-    rerollTokens:controlled.includes(r.playerId)?(game.state.players.find(p=>p.id===r.playerId)?.inventory||[]).filter(t=>t.tokenDefinitionId==='reroll-token'||t.name==='Reroll').map(t=>({id:t.id})):[],
+    canDraw:controlled.includes(r.playerId)&&r.status==='awaitingReplacement',canAccept:(host||controlled.includes(r.playerId))&&r.status==='review'&&!require('./perk-lucky-team').pending(game,{kind:'format-replacement',replacementId:r.id}),
+    canReroll:controlled.includes(r.playerId)&&r.status==='review'&&!require('./perk-lucky-team').pending(game,{kind:'format-replacement',replacementId:r.id}),
+    rerollTokens:controlled.includes(r.playerId)?require('./referee-route-reroll').sources(game.state,r.playerId):[],
     isRecipient:controlled.includes(r.playerId),canUndo:host&&r.status==='awaitingReplacement',
     canCollect:(host||controlled.includes(r.playerId))&&r.status==='accepted'&&require('./format-replacement-collection').supported(r.acceptedSliceId),
     canUndoCollection:host&&r.status==='completed'&&Boolean(r.collection)

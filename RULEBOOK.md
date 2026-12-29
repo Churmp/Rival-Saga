@@ -585,6 +585,8 @@ Apply income modifiers to total actual proceeds. Advance Payment halves that sum
 
 **C11 approval.** Champion’s Path compares complete Gate and reward landings. Show public descriptions, known amounts, costs and conditions privately to the owner. Defer subsequent draws, drafts, Class rolls, choices and hostile responses until the selected reward reaches its ordinary resolution step. Use one independent cosmetic Shiny check. Apply Road Scholar to every qualifying Gate, including replacements.
 
+Reveal both paths’ Gates before showing any reward. The owner may Load each Token wheel under its ordinary limits before the landings appear. Charge only the Loads on the selected landing’s wheel. With Victory Road Festival, generate two independent pairs of personal Gates. The two Gates within each pair must be distinct. Preview every Gate’s reward and choose one landing overall.
+
 Before commitment, a legal Reroll or Lucky Break can affect one pending Gate or one pending reward within one alternative. Changing a Gate regenerates its dependent reward options. Changing a reward preserves its Gate and untouched options. Keep the other alternative fixed. Never reroll the entire pair together. Respect closed stages, locked positions and source restrictions. No discarded landing consumes or refills a wheel space.
 
 ## Reroll Perk

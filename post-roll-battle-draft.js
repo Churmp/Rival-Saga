@@ -21,7 +21,12 @@ function replace(game,ref,value,{result,additional,draw}={}){
  const valid=batch=>Array.isArray(batch)&&batch.length===count&&new Set(batch).size===count&&batch.every(name=>pool.includes(name));
  if(!valid(offers)||additional!==undefined&&!valid(additional))
   throw Error('The saved draft replacement is invalid.');
- game.battleDraftLedger={...game.battleDraftLedger,[ref.sourceId]:{...current.record,
+ const stamps={...current.record.luckyEligible};
+ const stamp=require('./perk-lucky-break').offerEligibility(game.state,ref.playerId).luckyEligible;
+ if(stamp)stamps[ref.playerId]=stamp;else delete stamps[ref.playerId];
+ game.battleDraftLedger={...game.battleDraftLedger,[ref.sourceId]:{...current.record,...(current.record.luckyEligible||stamp?{luckyEligible:stamps}:{}),
+  ...(additional&&stamp?{additionalLucky:{...current.record.additionalLucky,[ref.playerId]:[
+    ...(current.record.additionalBatches?.[ref.playerId]||[]).map((_,i)=>current.record.additionalLucky?.[ref.playerId]?.[i]||null),stamp]}}:{}),
   ...(additional?{additionalBatches:{...current.record.additionalBatches,[ref.playerId]:[...(current.record.additionalBatches?.[ref.playerId]||[]),[...additional]]}}:{}),
   offers:{...current.record.offers,[ref.playerId]:[...offers]},revisions:{...current.record.revisions,[ref.playerId]:current.revision+1}}};
 }

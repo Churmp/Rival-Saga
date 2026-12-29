@@ -29,6 +29,19 @@
     }
     return elapsed>=0 && elapsed<2;
   }
+  const rerollKey='perk-declaration:reroll';
+  function rerollRemaining(state,playerId){
+    if(!has(state,playerId,'reroll'))return 0;
+    const used=(state.tokenConsumptions||[]).filter(r=>r.isVirtualActivation&&r.fundingPerk==='reroll'&&
+      r.playerId===playerId&&r.perkSeries===state.series&&Number(r.perkGym)===Number(state.gym)&&r.status!=='refunded').length;
+    return Math.max(0,3-used);
+  }
+  function rerollSources(state,playerId,inventory){
+    if(!playerId||effects().tokenActivationBlocked(state,playerId))return [];
+    const uses=rerollRemaining(state,playerId);
+    return [...(uses?[{id:rerollKey,label:'Free Reroll · '+uses+' left'}]:[]),
+      ...(inventory?.length?[{id:inventory[0].id,label:'Use Reroll Token'}]:[])];
+  }
   const goatedId='call-of-the-goated';
   function linkedAssignment(state,pokemonId){
     if(!pokemonId)return;
@@ -645,5 +658,5 @@
     }
     return {count:Math.min(3,declarations.size),awarded};
   }
-return Object.freeze({goatedId,linkedAssignment,obtainableRows,overextensionProgress,grudgeResult,beastInADream,dreamDeclarations,recoverConsumables,sellMechanicUses,recordedKoCount,lockedBattleSpecies,registeredPartyIds,mirrorLabel,marketWatcherOffers,tradeSchoolOffers,chooseTradeSchool,tradeSchoolPending,tradeSchoolEvent,middlemanAwards,directsNegativeEffect,beatdownMatchStarted,beatdownTargets,teamBuildingTotals,rivalUpsetAwards,effectiveBadgePoints,gymBadgeAwards,gymMomentumAwards,gymResultPerks,baseRivalWinCash,eliteSponsorPayments,applyEliteSponsorPayments,rivalBattleCash,billTransferAvailable,legacyOfferLimit,gymStartPerks,gymStartInventoryGrants,identityKey:key,firstPass,activeAssignment,sources,effectiveSources,has,encounterProAvailable,backupSaveAvailable,reserveSwapLimit,graveyardRiteTerms,ownedForOffer,facilityPasses,selectFacilityPass,frontierPasses,routePasses,selectRoutePass,smogStockpiles,moveFormatUses,spendConsumable,spendVisitPass:spendConsumable,recordCrystalAppearance,offerTier,requiredOfferTier,completeOfferRefresh,slotAssignments});
+return Object.freeze({rerollKey,rerollRemaining,rerollSources,goatedId,linkedAssignment,obtainableRows,overextensionProgress,grudgeResult,beastInADream,dreamDeclarations,recoverConsumables,sellMechanicUses,recordedKoCount,lockedBattleSpecies,registeredPartyIds,mirrorLabel,marketWatcherOffers,tradeSchoolOffers,chooseTradeSchool,tradeSchoolPending,tradeSchoolEvent,middlemanAwards,directsNegativeEffect,beatdownMatchStarted,beatdownTargets,teamBuildingTotals,rivalUpsetAwards,effectiveBadgePoints,gymBadgeAwards,gymMomentumAwards,gymResultPerks,baseRivalWinCash,eliteSponsorPayments,applyEliteSponsorPayments,rivalBattleCash,billTransferAvailable,legacyOfferLimit,gymStartPerks,gymStartInventoryGrants,identityKey:key,firstPass,activeAssignment,sources,effectiveSources,has,encounterProAvailable,backupSaveAvailable,reserveSwapLimit,graveyardRiteTerms,ownedForOffer,facilityPasses,selectFacilityPass,frontierPasses,routePasses,selectRoutePass,smogStockpiles,moveFormatUses,spendConsumable,spendVisitPass:spendConsumable,recordCrystalAppearance,offerTier,requiredOfferTier,completeOfferRefresh,slotAssignments});
 });

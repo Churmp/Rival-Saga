@@ -1342,6 +1342,7 @@ omittedDeliveryKeys.add('identityCrisisSeed');
 omittedDeliveryKeys.add('modifierRouletteReplay');
 omittedDeliveryKeys.add('doubleMajor');
 omittedDeliveryKeys.add('doubleMajorSeed');
+omittedDeliveryKeys.add('luckyModifierAwards');
 omittedDeliveryKeys.add('battleDraftLedger');
 omittedDeliveryKeys.add('gymBattleDraftAssignments');
 omittedDeliveryKeys.add('juggleReplay');
@@ -1359,6 +1360,7 @@ function sendJson(res, status, payload) {
       payload={...payload,effectStatus:require('./effect-delivery').project(deliveryGame,viewerId),
         luckyTricks:require('./class-dirty-trick').luckyView(deliveryGame,roomAuthority.controlledTrainerIds(deliveryGame,viewerId)),
         luckyShards:require('./perk-lucky-shards').view(deliveryGame,viewerId),
+        luckyModifier:require('./perk-lucky-modifier').view(deliveryGame,viewerId),
         luckyFind:require('./perk-lucky-find').view(deliveryGame,viewerId),
         classPerks:require('./perk-class-change').view(deliveryGame,roomAuthority.gameplayTrainerIds(deliveryGame,viewerId)),
         darkSage:require('./perk-dark-sage').view(deliveryGame,viewerId),
@@ -3141,7 +3143,7 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     if(!userId)return sendError(res,401,'Sign in to view Format replacements.');
     if(!roomAuthority.members(game).some(m=>m.userId===userId)&&!roomAuthority.controlledTrainerIds(game,userId).length)return sendError(res,403,'Join this game to view Format replacements.');
     if(req.method==='GET')return sendJson(res,200,{version:game.version,replacements:api.view(game,userId)});
-    const body=await readBody(req),commandApi=['collect-format','undo-format-collection'].includes(body.command)?require('./format-replacement-collection'):['draw-format-spin','accept-format-spin','reroll-format-spin'].includes(body.command)?require('./format-replacement-spin-commands'):api,result=commandApi.execute(game,userId,body,nowIso());
+    const body=await readBody(req),commandApi=['collect-format','undo-format-collection'].includes(body.command)?require('./format-replacement-collection'):['draw-format-spin','accept-format-spin','reroll-format-spin',...require('./perk-lucky-team').commands].includes(body.command)?require('./format-replacement-spin-commands'):api,result=commandApi.execute(game,userId,body,nowIso());
     if(!result.ok)return sendJson(res,result.status,{error:result.reason,currentVersion:game.version});
     if(result.duplicate||result.unchanged)return sendJson(res,200,{ok:true,duplicate:result.duplicate||false,unchanged:result.unchanged||false,version:game.version,replacements:api.view(game,userId)});
     result.game.version=game.version;
@@ -3198,15 +3200,17 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
         discoveryChoices:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&require('./victory-road-discovery').supported(r)&&(!r.gateAcceptedAt||r.sliceAcceptedAt)&&roomAuthority.controlledTrainerIds(game,rewardUserId).includes(playerId)).map(r=>({rollId:r.id,sliceId:r.sliceId,completed:r.rewardStatus==='completed',active:r.discoveryActive,canUndo:roomAuthority.ownerId(game)===rewardUserId,routes:require('./victory-road-discovery').routes(game.state,playerId).filter(route=>r.sliceId!=='deep-expedition'||require('./victory-road-route-choices').routes(game.state,playerId).some(allowed=>allowed.routeId===route.routeId)),candidates:r.discoveryActive?require('./victory-road-discovery').candidates(game.state,r).map(row=>({...row,canUseFlock:r.rewardStatus!=='completed'&&require('./class-flock-bonus').available(game,playerId)&&require('./class-typed-acquisition-pool').matchesType(row.name,'Flying')})):[]})),
         perkRewardOffers:(game.state.perkSystem?.pendingRolls||[]).filter(r=>r.playerId===playerId&&r.victoryRoadSourceId&&!r.claimed).map(r=>({rollId:r.rollId,sourceId:r.victoryRoadSourceId,choices:r.choices})),
         trainingChoices:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&require('./victory-road-training').supported(r)&&(!r.gateAcceptedAt||r.sliceAcceptedAt)).map(r=>({rollId:r.id,gateId:r.gateId,sliceId:r.sliceId,riskMode:r.riskMode,migration:r.sliceId==="migration"?require("./victory-road-migration").view(game,r):null,allIn:r.sliceId==='all-in'?require('./victory-road-all-in-command').view(game,r,rewardUserId):null,mortgageCanUndo:r.sliceId==='mortgage-the-future'&&roomAuthority.ownerId(game)===rewardUserId&&Boolean(game.victoryRoad.mortgagePatches?.[r.id])&&!require('./victory-road-mortgage').reason(game,game.victoryRoad.mortgagePatches[r.id]),placement:r.placement,...(require('./victory-road-dirty-tricks').payment(game,r,rewardUserId)?{dirtyTricks:true}:{}),responsePending:Boolean(r.hostileResponse&&r.rewardStatus!=='completed'),pokemonBatch:r.pokemonBatch,pokemonAcceptedAt:r.pokemonAcceptedAt,completed:r.rewardStatus==='completed',canUndo:!r.hostileResponse&&roomAuthority.ownerId(game)===rewardUserId,...(['new-tricks','forced-trade','roster-roulette'].includes(r.sliceId)?(()=>{try{return {candidates:require(r.sliceId==='roster-roulette'?'./victory-road-roster-roulette':r.sliceId==='forced-trade'?'./victory-road-forced-trade':'./victory-road-new-tricks').candidates(game,r)}}catch(error){return {candidates:[],unavailableReason:error.message}}})():{candidates:r.sliceId==='mortgage-the-future'?require('./victory-road-mortgage').options(game,r):require('./victory-road-training').candidates(game.state,playerId,r.sliceId,r.gateId)})})),
-        spinChoices:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId&&(!r.riskMode||r.riskMode==='draft')&&(r.stage==='gate-selected'||r.rewardStatus==='pending'&&(r.pokemonBatch||r.candyBatch||r.gateAcceptedAt))).map(r=>{
+        championPaths:(game.victoryRoad?.rolls||[]).filter(r=>r.playerId===playerId&&r.resultId===qualification.resultId)
+          .flatMap(r=>require('./perk-champions-path').view(game,r,roomAuthority.gameplayTrainerIds(game,rewardUserId).includes(playerId),roomAuthority.ownerId(game)===rewardUserId)),
+        spinChoices:(game.victoryRoad?.rolls||[]).filter(r=>!r.championPath&&(!r.championSelected||r.pokemonBatch||r.candyBatch||r.tokenDraft)&&r.playerId===playerId&&r.resultId===qualification.resultId&&(!r.riskMode||r.riskMode==='draft')&&(r.stage==='gate-selected'||r.rewardStatus==='pending'&&(r.pokemonBatch||r.candyBatch||r.gateAcceptedAt))).map(r=>{
           const stage=r.tokenDraft?'token-draft':r.pokemonBatch?'pokemon':r.candyBatch?'candy':r.stage==='gate-selected'?'gate':'slice';
           const window=(game.postRollWindows||[]).find(w=>w.source?.kind==='victory-road'&&w.source.rollId===r.id&&w.source.stage===stage);
           const owner=roomAuthority.gameplayTrainerIds(game,rewardUserId).includes(playerId);
-          const token=(game.state.players.find(p=>p.id===playerId)?.inventory||[]).find(i=>require('./token-effect-contract').inventoryDefinitionFor(i)?.id==='reroll-token'&&!i.reserved&&!i.consumed&&require('./token-inventory-runtime').itemAvailability(i,{state:game.state,playerId,series:game.state.series,gym:game.state.gym,phase:'battle-results'}).ok);
+          const rerollSources=owner?require('./referee-route-reroll').sources(game.state,playerId):[];
           const pending=game.state.interactionEvents?.find(e=>e.id===window?.pendingEffectId);
           return {...require('./victory-road-lucky-spin').view(game,r,stage,owner,roomAuthority.ownerId(game)===rewardUserId),
             ...require('./victory-road-lucky-batch').view(game,r,stage,owner,roomAuthority.ownerId(game)===rewardUserId),
-            ...require('./perk-road-scholar').view(game,r,owner,roomAuthority.ownerId(game)===rewardUserId),breachedGateId:stage==='gate'?r.breachedGateId:undefined,canReopenFestival:stage==='gate'&&Boolean(r.personalGateIds&&r.gateAcceptedAt&&!r.tokenWheel)&&roomAuthority.ownerId(game)===rewardUserId,personalGateIds:stage==='gate'&&!r.gateAcceptedAt?r.personalGateIds:undefined,festivalOwner:owner,canPayRoadToll:stage==='gate'&&owner&&require('./victory-road-toll').available(game,r),canUndoRoadToll:stage==='gate'&&roomAuthority.ownerId(game)===rewardUserId&&require('./victory-road-toll').reversible(game,r),mortgageToken:Boolean(r.mortgageParentId&&r.sliceId==="normal-token-combined"),tokenDraft:r.tokenDraft,tokenWheel:r.tokenWheel,canUndoLoad:roomAuthority.ownerId(game)===rewardUserId,needsTarget:owner&&stage==='pokemon'&&window?.status==='responding'&&pending?.payload?.optionIndex===undefined,rollId:r.id,gateId:r.gateId,sliceId:r.sliceId,canDraw:owner,stage,pokemonBatch:r.pokemonBatch,candyBatch:r.candyBatch,status:r.choiceEventId&&stage==='gate'?'accepted':window?.status||'decision',tokenId:owner&&!require('./token-control-effects').tokenActivationBlocked(game.state,playerId)?token?.id||'':''};
+            ...require('./perk-road-scholar').view(game,r,owner,roomAuthority.ownerId(game)===rewardUserId),breachedGateId:stage==='gate'?r.breachedGateId:undefined,canReopenFestival:stage==='gate'&&Boolean(r.personalGateIds&&r.gateAcceptedAt&&!r.tokenWheel)&&roomAuthority.ownerId(game)===rewardUserId,personalGateIds:stage==='gate'&&!r.gateAcceptedAt?r.personalGateIds:undefined,festivalOwner:owner,canPayRoadToll:stage==='gate'&&owner&&require('./victory-road-toll').available(game,r),canUndoRoadToll:stage==='gate'&&roomAuthority.ownerId(game)===rewardUserId&&require('./victory-road-toll').reversible(game,r),mortgageToken:Boolean(r.mortgageParentId&&r.sliceId==="normal-token-combined"),tokenDraft:r.tokenDraft,tokenWheel:r.tokenWheel,canUndoLoad:roomAuthority.ownerId(game)===rewardUserId,needsTarget:owner&&stage==='pokemon'&&window?.status==='responding'&&pending?.payload?.optionIndex===undefined,rollId:r.id,gateId:r.gateId,sliceId:r.sliceId,canDraw:owner,stage,pokemonBatch:r.pokemonBatch,candyBatch:r.candyBatch,status:r.choiceEventId&&stage==='gate'?'accepted':window?.status||'decision',rerollSources,tokenId:rerollSources[0]?.id||''};
         }),
         rolls: (game.victoryRoad?.rolls || []).filter(roll => roll.playerId === playerId).map(r=>({...require('./perk-road-scholar').publicRoll(r),tokenContractOffers:r.gateId==='token'&&r.sliceId==='token-contract'&&r.sliceAcceptedAt?require('./victory-road-token-contract').pool():undefined,tokenDraftOffers:r.tokenDraft?.map(id=>({id,name:require('./token-shop-data').find(t=>t.id===id)?.name||'Unavailable Token'}))}))
       });
@@ -3220,7 +3224,7 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
       requireLivePool: !draftEnabled
     });
     if (!result.ok) return sendJson(res, result.status, { error: result.reason, currentVersion: game.version });
-    if (result.duplicate) return sendJson(res, 200, { ok: true, duplicate: true, roll: result.roll, version: game.version });
+    if (result.duplicate) return sendJson(res, 200, { ok: true, duplicate: true, roll: require('./perk-road-scholar').publicRoll(result.roll), version: game.version });
     trainerControl.recordDecision(game, rewardUserId, result.roll.playerId, "started Victory Road", nowIso());
     if(roomAuthority.controlledTrainerIds(game,rewardUserId).includes(result.roll.playerId))recordPainterDecision(game,body,result.roll.playerId);
     game.victoryRoad = result.ledger;
@@ -3228,7 +3232,7 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     game.updatedAt = nowIso();
     writeGame(game);
     broadcast(game.id, { type: "state-updated", gameId, version: game.version, updatedAt: game.updatedAt, clientId: body.clientId || "" });
-    return sendJson(res, 201, { ok: true, roll: result.roll, version: game.version });
+    return sendJson(res, 201, { ok: true, roll: require('./perk-road-scholar').publicRoll(result.roll), version: game.version });
   }
 
   const destinationCommitMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/action-destination-commits$/);
@@ -4137,7 +4141,8 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     if (body.commitType === "token-scenario" && !sandboxSessionId) {
       return sendJson(res, 400, { error: "sandboxSessionId is required for a Token scenario commit" });
     }
-    const resourceConflict = require("./resource-save-guard").snapshotConflict(game, body.state, requestAuthenticatedUser(req)?.id);
+    const resourceBoundary = {};
+    const resourceConflict = require("./resource-save-guard").snapshotConflict(game, body.state, requestAuthenticatedUser(req)?.id, resourceBoundary);
     if (resourceConflict) return sendError(res, 409, resourceConflict);
     try{
       if(require('./opening-class-presence').preflight(game,body.state,nowIso())){
@@ -4252,6 +4257,10 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     catch(error){return sendError(res,409,error.message);}
     require("./undo-commands.js").capture(beforeUndoCapture, game, { tokenLifecycle, resumedClassChoices });
     const capturedChoice=game.undoFoundation?.decisions?.at(-1);
+    if (resourceBoundary.rewardEntryId && (capturedChoice?.id !== resourceBoundary.rewardEntryId ||
+        capturedChoice.type !== "undoRefereeBoundary" || capturedChoice.status !== "available")) {
+      return sendError(res, 409, "Save Gym Start separately so its Perk rewards can be undone with it.");
+    }
     if(capturedChoice&&capturedChoice.type!=='undoRefereeBoundary'&&capturedChoice.id!==beforeUndoCapture.undoFoundation?.decisions?.at(-1)?.id&&
        roomAuthority.controlledTrainerIds(game,requestAuthenticatedUser(req)?.id).includes(capturedChoice.playerId))
       recordPainterDecision(game,body,capturedChoice.playerId,capturedChoice.id);

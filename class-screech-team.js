@@ -52,4 +52,4 @@ function capture(ref,before,after){
   const sourceId=ref.sourceId;
   return {battleDraft:{sourceId,before:structuredClone(before.battleDraftLedger[sourceId]),after:structuredClone(after.battleDraftLedger[sourceId])}};
 }
-module.exports={read,offers,draw,original,capture,label,equal};
+module.exports={read,offers,draw,describe,original,capture,label,equal};

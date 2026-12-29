@@ -160,6 +160,22 @@ test('Sixth Man follows the sixth submitted party slot only during Battle',()=>{
  assert.equal(levels().p0,100);
  assert.ok(state.pokemonRecords.every(p=>p.effectBuffs.length===0));
 });
+test('Sparse numbered drafts preserve Sixth Man and never move a later member into Ace Slot',()=>{
+  const state={series:'Kanto',gym:1,currentPhase:'battle',players:[{id:'a',perks:['Sixth Man'],inventory:[]}],
+    pokemonRecords:[{id:'six',name:'Gible',trainerId:'a'},{id:'later',name:'Ivysaur',trainerId:'a'}]};
+  const build={id:'sparse',slots:[{},{},{},{},{},{pokemonRecordId:'six',slotIndex:1,ability:'Sand Veil',moves:['Tackle']}]};
+  const lock=()=>rules.buildLockedTeam(JSON.parse(JSON.stringify(state)),'a',build,new Date().toISOString());
+  const result=lock();
+  assert.equal(result.ok,true,result.error);
+  assert.equal(result.team.lockedSlots[5].setSnapshot.level,102);
+  assert.equal(result.team.lockedSlots[0].pokemonRecordId,'');
+  state.players[0].perks=['Ace Slot'];
+  build.slots=[{},{pokemonRecordId:'later',slotIndex:0,ability:'Overgrow',moves:['Tackle']}];
+  assert.equal(lock().ok,false);
+  build.slots.reverse();
+  assert.equal(lock().ok,true);
+});
+
 test('Ace Slot pays one fewer Badge only for the first submitted Pokémon',()=>{
  const state={series:'Kanto',gym:1,currentPhase:'battle',players:[{id:'a',inventory:[],perks:['Ace Slot'],badgePoints:0}],
    pokemonRecords:[{id:'ace',trainerId:'a',name:'Ivysaur'},{id:'other',trainerId:'a',name:'Gible'}]};

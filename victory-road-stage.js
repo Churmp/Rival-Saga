@@ -35,6 +35,23 @@ function spin(game, roll) {
     chosen:stage === 'gate' && Boolean(roll.choiceEventId || roll.personalGateIds),
     accepted:Boolean(roll[stage === 'gate' ? 'gateAcceptedAt' : 'sliceAcceptedAt'])};
 }
+// Only turn ownership and the next destination are public. The wheel's
+// result and legal choices still come from its controller-only endpoint.
+function handoff(game,queue) {
+  if(!queue || queue.length)return null;
+  const state=game.state, phase=state.phaseState?.[state.series+':G'+Number(state.gym)];
+  if(phase?.flowState!=='victoryRoad'||phase.currentPhase!=='battle-results')return null;
+  const boundary=require('./post-payout-boundary');
+  const result=boundary.currentResult(game);
+  if(!result?.finalizedAt)return null;
+  const wheels=(result.momentumRewards||[]).filter(r=>r.kind==='momentum-wheel' &&
+    r.sourcePaymentId===result.paymentId && r.status==='pending');
+  const pending=wheels.filter(r=>!require('./momentum-wheel').completed(game,result,r)).map(r=>r.playerId);
+  const blocked=boundary.victoryRoadCompletionReason(game);
+  const next=blocked?'interaction':pending.length?'momentum':boundary.shopReason(game)?'battle':'shopping';
+  return {next,pending};
+}
+
 function view(game) {
   const queue=entitlements.sequence(game);
   const players = (game.state.players || []).map(player => {
@@ -49,6 +66,6 @@ function view(game) {
       spin:latest ? spin(game, latest) : null};
   });
   if(queue)players.sort((a,b)=>a.placement-b.placement);
-  return {version:game.version, players,queue};
+  return {version:game.version, players,queue,handoff:handoff(game,queue)};
 }
-module.exports = {spin, view};
+module.exports = {spin, view, handoff};

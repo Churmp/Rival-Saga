@@ -78,7 +78,28 @@ test('Draft discard, free and paid rerolls undo with retained replacement and ex
  const first=g.state.bulletinBoardSessions[0].quests[0].id;assert.equal(run('reroll',first).status,409);r=run('discard',first);assert.equal(r.ok,true,r.error);g=r.game;assert.equal(g.state.bulletinBoardSessions[0].quests.length,3);
  const original=g.state.bulletinBoardSessions[0].quests[0].id;r=run('reroll',original);assert.equal(r.ok,true,r.error);g=r.game;const replacement=structuredClone(g.state.bulletinBoardSessions[0].quests[0]);assert.equal(g.state.players[0].inventory.length,1);
  const undoLast=()=>{const d=g.undoFoundation.decisions.filter(d=>d.status==='available').at(-1),r=undo.execute(JSON.parse(JSON.stringify(g)),'host',{command:'undo',decisionId:d.id,requestId:'undo'+g.version,expectedVersion:g.version},'later');assert.equal(r.ok,true,r.error);g=r.game;};undoLast();r=run('reroll',original);assert.equal(r.ok,true,r.error);g=r.game;assert.deepEqual(g.state.bulletinBoardSessions[0].quests[0],replacement);
- r=run('reroll',replacement.id);assert.equal(r.ok,true,r.error);g=r.game;assert.equal(g.state.players[0].inventory.length,0);undoLast();assert.equal(g.state.players[0].inventory[0].id,'reroll-owned');
+ r=run('reroll',replacement.id);assert.equal(r.ok,true,r.error);g=r.game;assert.equal(g.state.players[0].inventory.length,0);
+ const settle=()=>{
+   assert.deepEqual(g.state.bulletinBoardSessions[0].quests[0],replacement);
+   g=require('./referee-response-fixture').passAll(JSON.parse(JSON.stringify(g)));
+   const event=g.state.interactionEvents[0];
+   const resolved=require('../referee-resolution-command').apply(g,{requestId:'resolve-'+g.version,expectedVersion:g.version,activityId:event.id,promptId:'event:'+event.id,playerId:'a'},'later');
+   assert.ok(resolved.ok,resolved.error);g=resolved.game;
+   const next=g.state.bulletinBoardSessions[0].quests[0];
+   assert.notEqual(next.id,replacement.id);
+   const reversed=undo.execute(g,'host',{command:'undo-referee-use',decisionId:g.undoFoundation.decisions.at(-1).id,requestId:'undo-ref-'+g.version,expectedVersion:g.version},'later');
+   assert.ok(reversed.ok,reversed.error);g=reversed.game;
+   assert.equal(g.postRollWindows.some(w=>w.source.kind==='bulletin'&&w.status==='decision'),false);
+   assert.deepEqual(g.state.bulletinBoardSessions[0].quests[0],replacement);
+   assert.equal(g.state.players[0].inventory[0].id,'reroll-owned');
+   return next;
+ };
+ const paid=settle();
+ g.state.players[0].perks.push('Reroll');
+ r=run('reroll',replacement.id);assert.ok(r.ok,r.error);g=r.game;
+ assert.equal(require('../perk-runtime').rerollRemaining(g.state,'a'),2);
+ assert.deepEqual(settle(),paid);
+ assert.equal(require('../perk-runtime').rerollRemaining(g.state,'a'),3);
 });
 
 test('Confirmation finishes the Action but keeps quests active, undoes and blocks forged saves',()=>{

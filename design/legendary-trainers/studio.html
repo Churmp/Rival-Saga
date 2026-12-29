@@ -21,9 +21,15 @@ button:hover,button:focus-visible{outline:2px solid #fcecbe;outline-offset:1px}
 .cell b{font-size:clamp(14px,2vw,21px)}
 .cell small{display:block;color:#c5d3ec;font-size:13px}
 .chibi{width:min(100%,var(--size,200px));aspect-ratio:1;margin:6px auto;background-size:200% 200%;background-repeat:no-repeat;filter:drop-shadow(0 4px 5px #0005)}
-.cell:nth-child(4n+2) .chibi{background-position:100% 0}
-.cell:nth-child(4n+3) .chibi{background-position:0 100%}
-.cell:nth-child(4n+4) .chibi{background-position:100% 100%}
+.party{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 24px;border-radius:22px;background:linear-gradient(110deg,#334567,#1b2439 66%);max-width:1100px;margin:20px auto}
+.party header{margin-right:auto}
+.party strong{display:block;font-size:24px}
+.party button{display:flex;align-items:center;text-align:left;border-radius:18px;padding:2px 16px 2px 0;background:#131c30;color:white}
+.party button[aria-pressed=true]{border-color:#89e4cd}
+.party small{display:block;color:#ffda89}
+.party [aria-pressed=true] small{color:#89e4cd}
+.party .chibi{width:88px}
+@media(max-width:780px){.party header{width:100%}.party{padding:12px;gap:6px}.party button{flex:1;padding-right:6px}.party .chibi{width:56px}}
 .stage{container-type:inline-size;position:relative;overflow:hidden;aspect-ratio:1600/680;background:url(stage-wheel.png) center 81% / 100% auto no-repeat;border-radius:20px}
 .stage:after{content:"";position:absolute;inset:0 0 auto;height:1.2%;background:linear-gradient(#101625,transparent);pointer-events:none}
 .model{position:absolute;left:55%;bottom:7%;height:87%;transform:translateX(-50%);filter:drop-shadow(0 1cqw 1cqw #0009)}
@@ -39,8 +45,11 @@ footer{font-size:14px;color:#a9b9d4;margin:16px 0}
 </style>
 <main>
   <div class="kicker">Rival Saga &nbsp; / &nbsp; Art review</div>
-  <h1>Four reactions, two personalities</h1>
-  <p>Leaf and Cyrus respond to the same moments. Compare their expressions at the size of a small pop-up.</p>
+  <h1>Eight poses, two personalities</h1>
+  <p>Try clicking either player to simulate locking in a party or returning to selection.</p>
+  <section class="party">
+    <header><div class="kicker">Live referee &nbsp; / &nbsp; Party selection</div><strong aria-live="polite"></strong></header>
+  </section>
   <div class="controls" id="sizes" role="group" aria-label="Reaction size"></div>
   <div class="board"></div>
   <div class="kicker">Victory Road &nbsp; / &nbsp; Layout study</div>
@@ -61,12 +70,41 @@ footer{font-size:14px;color:#a9b9d4;margin:16px 0}
 </main>
 <script>
   const board = document.querySelector('.board');
-  for (const trainer of ['Leaf', 'Cyrus']) {
-    for (const reaction of ['Ready', 'Success', 'Surprise', 'Setback']) {
+  const poses = ['Thinking','Ready','Success','Setback','Surprise','Command','Block','Plan'];
+  const sheets = {
+    Leaf: ['leaf-reactions','leaf-extra',[4,0,1,3,2,5,6,7]],
+    Cyrus: ['cyrus-cold','cyrus-extra',[2,0,1,3,4,5,6,7]]
+  };
+  function paint(element, trainer, pose) {
+    const source = sheets[trainer];
+    const tile = source[2][poses.indexOf(pose)];
+    element.style.backgroundImage = 'url(' + source[Math.floor(tile / 4)] + '.png)';
+    element.style.backgroundPosition = (tile % 2 * 100) + '% ' + (tile % 4 > 1 ? 100 : 0) + '%';
+  }
+  const party = document.querySelector('.party');
+  const players = [{name:'Mia', trainer:'Leaf', ready:true},{name:'Kai', trainer:'Cyrus', ready:false}];
+  function updateParty() {
+    const waiting = players.filter(p => !p.ready).map(p => p.name);
+    party.querySelector('strong').textContent = waiting.length ? 'Waiting on ' + waiting.join(' and ') : 'Everyone is ready';
+    for (const player of players) {
+      player.button.setAttribute('aria-pressed', String(player.ready));
+      player.button.querySelector('small').textContent = player.ready ? '✓ Ready' : 'Choosing';
+      paint(player.button.firstChild, player.trainer, player.ready ? 'Ready' : 'Thinking');
+    }
+  }
+  for (const player of players) {
+    const button = player.button = document.createElement('button');
+    button.innerHTML = '<span class="chibi"></span><b>' + player.name + '<small></small></b>';
+    button.onclick = () => { player.ready = !player.ready; updateParty(); };
+    party.append(button);
+  }
+  updateParty();
+  for (const offset of [0,4]) for (const trainer of Object.keys(sheets)) {
+    for (const reaction of poses.slice(offset,offset+4)) {
       const cell = document.createElement('div');
       cell.className = 'cell';
       cell.innerHTML = '<b>' + reaction + '</b><div class="chibi"></div><small>' + trainer + '</small>';
-      cell.querySelector('.chibi').style.backgroundImage = 'url(' + trainer.toLowerCase() + '-reactions.png)';
+      paint(cell.querySelector('.chibi'), trainer, reaction);
       board.append(cell);
     }
   }
@@ -93,6 +131,6 @@ footer{font-size:14px;color:#a9b9d4;margin:16px 0}
     model.style.width = 'auto';
     model.style.aspectRatio = width + ' / 1024';
   });
-  choices('frames', ['Full figure', 'Close crop'], index => stage.classList.toggle('crop', index === 1));
+  choices('frames', ['Close crop', 'Full figure'], index => stage.classList.toggle('crop', index === 0));
 </script>
 </html>

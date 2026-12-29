@@ -209,13 +209,19 @@ test('private Route picker, declaration, reroll and host undo through the HTTP g
 });
 
 test('House Odds window fixture() undo and replay',()=>require('./house-odds-fixture')(fixture()));
-test('House Odds respects Immunity on the original Route and restores the decision',()=>{
+for(const free of [true,false])test('House Odds respects Immunity on the original Route, free funding '+free,()=>{
   const g=fixture(),now='now';
   g.version=1;g.members=[{userId:'host',role:'owner'},{userId:'gambler'}];
   g.state.players[0].inventory=[{id:'answer',name:'Immunity',type:'TOKEN',tokenDefinitionId:'immunity'}];
   Object.assign(g.state.players[1],{trainerClass:'Gambler',siteUserId:'gambler',inventory:[{id:'rr',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'}]});
-  const api=require('../class-house-odds'),rollKey=api.options(g,'b').rolls[0].key;
-  const opened=api.execute(g,'gambler',{requestId:'play',playerId:'b',expectedVersion:1,tokenId:'rr',rollKey},now);
+  const perk=require('../perk-runtime');
+  if(free){
+    g.state.players[1].perks=['Reroll'];
+    g.state.lingeringStatuses=[{type:'token-freeze',series:g.state.series,gym:g.state.gym,status:'active',payload:{resourceId:'rr'}}];
+  }
+  const api=require('../class-house-odds'),offer=api.options(g,'b'),rollKey=offer.rolls[0].key;
+  assert.deepEqual(offer.rerollSources.map(t=>t.id),[free?perk.rerollKey:'rr']);
+  const opened=api.execute(g,'gambler',{requestId:'play',playerId:'b',expectedVersion:1,tokenId:offer.tokenId,rollKey},now);
   assert.ok(opened.ok,opened.error);
   const event=opened.game.state.interactionEvents[0],send=require('../referee-response-command').apply(opened.game,{
     playerId:'a',requestId:'react',activityId:event.id,promptId:'event:'+event.id,inventoryRecordId:'answer',expectedVersion:opened.game.version},now);
@@ -226,6 +232,10 @@ test('House Odds respects Immunity on the original Route and restores the decisi
   assert.ok(result.ok,result.error);assert.equal(result.game.state.interactionEvents[0].resolution,'negated');
   assert.equal(result.game.postRollWindows[0].revision,1);assert.equal(result.game.postRollWindows[0].status,'decision');
   assert.equal(result.game.postRollWindows[0].ownerPlayerId,'a');
+  if(free){
+    assert.equal(perk.rerollRemaining(result.game.state,'b'),2);
+    assert.equal(result.game.state.players[1].inventory[0].id,'rr');
+  }
 });
 test('House Odds closes on Class loss, Token Embargo and ineligible Route results',()=>{
   const g=fixture(),player=g.state.players[1],api=require('../class-house-odds');
@@ -233,6 +243,7 @@ test('House Odds closes on Class loss, Token Embargo and ineligible Route result
   assert.ok(api.options(g,'b'));
   player.trainerClass='Sage';assert.equal(api.options(g,'b'),undefined);
   player.trainerClass='Gambler';
+  player.perks=['Reroll'];
   g.state.modifierInstances=[{id:'block',modifierId:'token-embargo',gymKey:'Kanto:G1',status:'active'}];
   assert.equal(api.options(g,'b'),undefined);
   g.state.modifierInstances=[];

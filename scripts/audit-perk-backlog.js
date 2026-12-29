@@ -19,12 +19,12 @@ const batches=[
 ];
 const held=new Set(['tax-collector','career-counselor']);
 // Audited partial implementations. A binding removes the entry from this queue.
-const partial=new Set(['lucky-break']);
+const partial=new Set();
 const evidence=new Map([
   ['black-market','[Unit discount and shared use](scripts/test-perk-black-market.js)'],
   ['heist','[Payout and protection checks](scripts/test-perk-heist.js)'],
-  ['champion-s-path','[Ruling approved](RULEBOOK.md#champions-path), implementation pending'],
-  ['reroll','[Three free uses](RULEBOOK.md#reroll-perk) pending. Existing Token and source-specific rerolls are independent.'],
+  ['champion-s-path','[Private Gate and landing choices](scripts/test-perk-champions-path.js)'],
+  ['reroll','[Shared free Reroll funding](referee-route-reroll.js)'],
   ['roid-rage','[Ruling approved](RULEBOOK.md#roid-rage), implementation pending'],
   ['substitute-doll','[Ruling approved](RULEBOOK.md#substitute-doll), implementation pending'],
   ['the-move-deleter','[Team Building activation](perk-token-access.js)'],
@@ -34,7 +34,6 @@ const evidence=new Map([
   ['token-freeze','[Inventory control](perk-inventory-control.js)'],
   ['terminator','[Inventory control](perk-inventory-control.js)'],
   ['the-greater-reset','[Global Clear Smog](perk-greater-reset.js)'],
-  ['lucky-break','[Routes, Class wheels, Victory Road, Momentum, Perk Offers, Battle Box retrievals, Dark Sage, Bulletin and Graveyard](PERK_IMPLEMENTATION_PLAN.md) implemented, other random sources pending'],
   ['herbalist','[Ruling approved](RULEBOOK.md#herbalist), implementation pending'],
   ['max-guard','[Crystal Safeguard](RULEBOOK.md#max-guard-and-quick-guard), implementation pending'],
   ['quick-guard','[Crystal Immunity response](RULEBOOK.md#max-guard-and-quick-guard), implementation pending'],

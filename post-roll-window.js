@@ -4,6 +4,7 @@
 // returned game with their normal version/receipt/undo machinery. Not a route.
 const equal=require('node:util').isDeepStrictEqual;
 const adapters={route:require('./post-roll-route'),rebrand:require('./post-roll-rebrand'),'victory-road':require('./post-roll-victory-road'),'format-replacement':require('./post-roll-format-replacement')};
+adapters.bulletin=require('./post-roll-bulletin');
 adapters['battle-draft']=require('./post-roll-battle-draft');
 adapters['momentum-wheel']=require('./post-roll-momentum');
 adapters['double-grave']=require('./class-double-grave-wheel');

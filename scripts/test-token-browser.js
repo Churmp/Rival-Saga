@@ -581,6 +581,7 @@ require('node:test').test('[MASTER-CITY] carried City access uses the production
 require('node:test').test('[TUNNEL-CAP] production Ranger trigger and location restriction survive reload',async()=>{
  const marker='tunnel-cap',errors=browserErrors.length;
  const fixture={...controlStateFixture(marker),gym:5,currentPhase:'action',phaseState:{'Kanto:G5':{currentPhase:'action'}}};
+ for(const p of fixture.players)p.shopLevels={items:4,tms:4,tokens:0};
  const owner='steevee';
  const gym=require('../provisional-declaration-runtime').actionGymState(fixture,{create:true});gym.turnOrderPlayerIds=fixture.players.map(p=>p.id);
  for(const player of fixture.players)gym.playerVisits[player.id]=[1,2,3].map(n=>({id:player.id+n,playerId:player.id,locationId:'routes',actionCost:1}));
@@ -706,26 +707,27 @@ test('[V4-CHAOS7] Migration production Route selection, normal encounter, reload
  r=L.select(g,{playerId,rollId:r.roll.id,expectedVersion:g.version,requestId:'select'},{now:'now',eligibility:()=>true,random:()=>draw(R.slicePool('chaos',4),'migration')});assert.equal(r.ok,true,r.reason);g.victoryRoad=r.ledger;g.victoryRoad.rolls[0].gateAcceptedAt='now';store.write(file,g);
  const beforeCount=g.state.pokemonRecords.filter(p=>p.trainerId===playerId&&p.rosterType==='Active').length;
  g.state.players.find(p=>p.id===playerId).inventory.push({id:'migration-reroll',name:'Reroll Token',canonicalId:'reroll-token',type:'TOKEN'});store.write(file,g);
- await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePage="battlePhase";render();document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-vr-command=accept-spin][data-spin-stage=slice]")');await evaluate('document.querySelector("[data-vr-command=accept-spin][data-spin-stage=slice]").click()');
+ await evaluate('loadBackendState({renderAfter:false})');await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-vr-command=accept-spin][data-spin-stage=slice]")');await evaluate('document.querySelector("[data-vr-command=accept-spin][data-spin-stage=slice]").click()');
  await waitUntil('!!document.querySelector("[data-migration-command=begin-migration]")');await evaluate('document.querySelector("[data-migration-command=begin-migration]").click()');
  await waitUntil('!!document.querySelector("[data-migration-route]")');await evaluate('document.querySelector("[data-migration-route]").click()');await waitUntil('!!document.querySelector("[data-migration-draw]")');
  await evaluate('document.querySelector("[data-migration-draw]").click()');await waitUntil('!!document.querySelector("[data-v2-route-acquire]") || !!document.querySelector("[data-migration-message]")?.textContent');assert.equal(await evaluate('document.querySelector("[data-migration-message]")?.textContent||""'),'');
  await evaluate('document.querySelector("[data-v2-route-acquire]").scrollIntoView({block:"center"})');const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/v4-chaos7-encounter.png'),Buffer.from(shot.data,'base64'));
  await evaluate('document.querySelector("[data-v2-route-reroll-token]").click()');await waitUntil('state.interactionEvents.some(e=>e.status==="open")');
  await evaluate("(async()=>{for(let i=0;i<100;i++){const a=state.interactionEvents.find(e=>e.status==='open');if(!a)return;const s=currentInteractionPromptStep(a),p=currentInteractionPromptPriority(a,s,state);if(p.complete){scheduleRefereeCompletion();await new Promise(r=>setTimeout(r,50));continue;}await sendRefereeCommand('pass',{activityId:a.id,promptId:s.id,playerId:p.currentPriorityPlayerId});}throw Error('Reroll did not resolve');})()");
- await evaluate('loadBackendState({renderAfter:false})');await evaluate('render();document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-v2-route-acquire]")');
+ await evaluate('loadBackendState({renderAfter:false})');await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-v2-route-acquire]")');
  await evaluate('document.querySelector("[data-v2-route-acquire]").click()');await waitUntil('!!document.querySelector("[data-migration-command=finish-migration]")');
  await evaluate('document.querySelector("[data-migration-command=finish-migration]").click()');await waitUntil('!!document.querySelector("[data-migration-status=completed]")');
  await reloadProduction(marker);let saved=store.read(file);assert.equal(saved.victoryRoad.rolls[0].rewardStatus,'completed');assert.equal(saved.state.pokemonRecords.filter(p=>p.trainerId===playerId&&p.rosterType==='Active').length,beforeCount+1);
  assert.equal(saved.state.players.find(p=>p.id===playerId).inventory.filter(t=>t.id==='migration-reroll').length,0);
  for(const type of ['undoRouteAcquisition','undoRefereeResolution','undoRouteStart']){
+  await evaluate('loadBackendState({renderAfter:false})');
   saved=store.read(file);const decision=type==='undoRefereeResolution'?saved.undoFoundation.decisions.findLast(d=>d.status==='available'&&d.postRollPrivate):saved.undoFoundation.decisions.findLast(d=>d.status==='available'&&d.type===type);
   assert.ok(decision,'Missing '+type);await evaluate('sendUndoCommand('+JSON.stringify(type==='undoRefereeResolution'?'undo-referee-use':'undo')+','+JSON.stringify(decision.id)+')');
   if(type==='undoRefereeResolution'&&store.read(file).undoFoundation.decisions.find(d=>d.id===decision.id)?.status!=='undone'){
    const current=store.read(file).state,paths=[];function diff(a,b,p){if(require('node:util').isDeepStrictEqual(a,b))return;if(!a||!b||typeof a!=='object'||typeof b!=='object'){paths.push(p);return;}for(const k of new Set([...Object.keys(a),...Object.keys(b)]))diff(a[k],b[k],p+'.'+k);}diff(decision.expected,current,'state');throw Error('Reroll dependency differences: '+paths.slice(0,70).join(', '));
   }
  }
- await evaluate('loadBackendState({renderAfter:false});');await evaluate('state.activePage="battlePhase";render();document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-migration-command=undo-migration]")');await evaluate('document.querySelector("[data-migration-command=undo-migration]").click()');await waitUntil('!!document.querySelector("[data-migration-command=begin-migration]")');
+ await evaluate('loadBackendState({renderAfter:false});');await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-migration-command=undo-migration]")');await evaluate('document.querySelector("[data-migration-command=undo-migration]").click()');await waitUntil('!!document.querySelector("[data-migration-command=begin-migration]")');
  assert.equal(store.read(file).state.pokemonRecords.filter(p=>p.trainerId===playerId&&p.rosterType==='Active').length,beforeCount);assertNoNewBrowserErrors(errorStart);
 });
 
@@ -1240,15 +1242,15 @@ test('[V3-GATE] saved Gate controls declare a Reroll and render its Live Referee
  g.state.gymResults=[{id:'v3-result',key:`${g.state.series}:G${g.state.gym}`,finalizedAt:'now',placements:g.state.players.map((p,i)=>({playerId:p.id,rank:p.id===playerId?1:i+2}))}];
  g.state.players.find(p=>p.id===playerId).inventory.push({id:'v3-reroll',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'});
  const started=require('../victory-road-ledger').start(g,{playerId,expectedVersion:g.version,requestId:'start'},{now:'now',random:()=>.7});assert.equal(started.ok,true,started.reason);g.victoryRoad=started.ledger;store.write(file,g);
- await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePage="battlePhase";render();document.querySelector("[data-vr-saved]").click()');
+ await evaluate('loadBackendState({renderAfter:false})');await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');
  await waitUntil('!!document.querySelector("[data-vr-command=reroll-spin]")');await evaluate('document.querySelector("[data-vr-command=reroll-spin]").click()');
  await waitUntil('state.interactionEvents.some(e=>e.payload?.victoryRoadRollId)');
- await evaluate('renderGymResultsPreview();document.querySelector("[data-vr-saved]").click()');
+ await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');
  await waitUntil('document.querySelector("[data-vr-spins]").textContent.includes("Resolve responses")');
  await evaluate('state.liveRefereeCollapsed=false;renderLiveRefereePanel()');
  assert.match(await evaluate('document.getElementById("liveRefereePanel").textContent'),/Reroll/);
  assert.equal(store.read(file).state.tokenConsumptions.filter(c=>c.tokenDefinitionId==='reroll-token').length,1);
- await reloadProduction(marker);await evaluate('renderGymResultsPreview();document.querySelector("[data-vr-saved]").click()');
+ await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');
  await waitUntil('document.querySelector("[data-vr-spins]").textContent.includes("Resolve responses")');assert.equal(await evaluate('!!document.querySelector("[data-vr-command=accept-spin]")'),false);
  for(let n=0;n<6;n++){
   if(await evaluate('state.interactionEvents.find(e=>e.payload?.victoryRoadRollId)?.status!=="open"'))break;
@@ -1260,7 +1262,7 @@ test('[V3-GATE] saved Gate controls declare a Reroll and render its Live Referee
   await waitUntil(`state.interactionEvents.find(e=>e.payload?.victoryRoadRollId).responses.length>${before}`);
  }
  await waitUntil('state.interactionEvents.find(e=>e.payload?.victoryRoadRollId)?.status==="resolved"');
- await evaluate('renderGymResultsPreview();document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-vr-command=accept-spin]")');
+ await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-vr-command=accept-spin]")');
  await evaluate('document.querySelector("[data-vr-command=accept-spin]").click()');
  await waitUntil('document.querySelector("[data-vr-spins]").textContent.includes("Gate accepted")');
  assert.equal(store.read(file).victoryRoad.rolls[0].gateRevision,2);assert.equal(store.read(file).postRollWindows[0].status,'accepted');assertNoNewBrowserErrors(errorStart);
@@ -2415,13 +2417,17 @@ test('[M16-LEGACY] Begin Gym Start and resume a weighted opening after reload',a
  assert.equal(settled.state.players[0].inventory.filter(row=>row.sourceId==='dreamer').length,1);
  await showGymSetup("events");
  await evaluate("document.querySelector('[data-opening-profile=weighted]').click()");
- await waitUntil("state.openingFlow?.stage==='gym-start'&&!gymOpeningBusy");
+ // Weighted opening automatically advances to the next real choice.
+ await waitUntil("!!state.openingFlow&&!gymOpeningBusy");
+ const stage=store.read(file).openingFlowLedger.stage;
+ assert.ok(['gym-start','modifiers','events','setup','pre-gym','complete'].includes(stage));
  await reloadProduction(marker);await waitUntil('backendSync.hydrated');await evaluate('loadBackendState({renderAfter:true})');
- await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('host');document.querySelector('[data-opening-flow=advance]').click()");
- await waitUntil("state.openingFlow?.stage==='modifiers'&&!gymOpeningBusy");
+ assert.equal(await evaluate('state.openingFlow.stage'),stage);
  const resumed=store.read(file);
- assert.deepEqual(resumed.state.moneyLedger,settled.state.moneyLedger);
- assert.deepEqual(resumed.state.players[0].inventory,settled.state.players[0].inventory);
+ const sponsorRows=g=>g.state.moneyLedger.filter(row=>row.sourceType==='elite-sponsor');
+ const dreamerGrants=g=>g.state.players[0].inventory.filter(row=>row.sourceId==='dreamer');
+ assert.deepEqual(sponsorRows(resumed),sponsorRows(settled));
+ assert.deepEqual(dreamerGrants(resumed),dreamerGrants(settled));
  assertNoNewBrowserErrors(errorStart);
 });
 
@@ -3831,7 +3837,14 @@ test('[M4.1-M4.3-MODIFIERS] production economy modifiers apply, reload and remai
 async function exerciseBattleDrafts({saved,store,file,marker,ids,gym,gymKey,captureChoices}){
   const player=saved.state.players.find(row=>row.id===saved.state.activePlayerId),playerId=player.id;
   player.siteUserId=saved.members.find(row=>row.role==='owner').userId;player.badgePoints=40;
+  // Team Lock now waits for every Trainer. Only this seat is still preparing its draft.
   for(const trainer of saved.state.players)trainer.siteUserId=player.siteUserId;
+  (saved.state.battleTeams||={})[gymKey]=Object.fromEntries(saved.state.players.filter(p=>p.id!==playerId)
+    .map(p=>{
+      const pokemonRecordId='locked-draft-'+p.id;
+      saved.state.pokemonRecords.push({id:pokemonRecordId,name:'Pikachu',trainerId:p.id,status:'Active',rosterType:'Active'});
+      return [p.id,{playerId:p.id,locked:true,lockedSlots:[{pokemonRecordId,setSnapshot:{ability:'Static',moves:['Thunder Shock']}}]}];
+    }));
   (player.inventory||=[]).push(...ids.map(id=>({id:'draft-reroll-'+id,name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'})));
   const pokemonIds=['m1011-pikachu','m1012-pikachu'];
   saved.state.pokemonRecords.push(...pokemonIds.map(id=>({id,name:'Pikachu',trainerId:playerId,status:'Active',rosterType:'Active'})));
@@ -3866,7 +3879,8 @@ async function exerciseBattleDrafts({saved,store,file,marker,ids,gym,gymKey,capt
   }
   const stored=store.read(file),build=stored.state.teambuilder.buildsByPlayerId[playerId][0];
   assert.equal(stored.state.tokenConsumptions.filter(row=>row.playerId===playerId&&row.tokenId.startsWith('draft-reroll-')).length,2);
-  build.slots[0].ability=opts['ability-draft'];build.slots[1].moves=[opts['move-draft']];store.write(file,stored);
+  Object.assign(build.slots[0],{ability:opts['ability-draft'],moves:['Thunder Shock']});
+  Object.assign(build.slots[1],{ability:'Static',moves:[opts['move-draft']]});store.write(file,stored);
   await evaluate('loadBackendState({renderAfter:false})');
   assert.equal(await evaluate(`submitAndLockTeambuilderTeam(${JSON.stringify(playerId)})`),true);
   const locked=store.read(file).state.battleTeams[gymKey][playerId].lockedSlots;
@@ -3910,7 +3924,9 @@ test('[M15-CLASSES] Roulette replaces Identity Crisis with Classless Gym and cor
 test('[M15-DRAFTS] Roulette drafts reroll, reload and lock the chosen ability and move',async()=>{
   const marker='m15-roulette-drafts',gym=2,gymKey='Kanto:G2',errors=browserErrors.length;
   const ids=['ability-draft','move-draft'];
-  const gameId=await navigateProduction({...controlStateFixture(marker),perkSystem:{},gym,currentPhase:'action',
+  const fixture=controlStateFixture(marker);
+  for(const trainer of fixture.players)trainer.shopLevels={items:1,tms:1,tokens:0};
+  const gameId=await navigateProduction({...fixture,perkSystem:{},gym,currentPhase:'action',
     phaseState:{[gymKey]:{currentPhase:'action'}}},marker);
   await enableFixtureHost(gameId,{classWindow:{gymKey,status:'complete'}});
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),saved=store.read(file);
@@ -6813,6 +6829,65 @@ for(const linked of [false,true])test('[C7-RETIRE] Forced Retirement nominations
   assertNoNewBrowserErrors(start);
 });
 
+for(const wheel of [false,true])test('[LUCKY-TEAM] compare and keep a '+(wheel?'replacement Format':'Move draft')+' through production',async()=>{
+ const marker='lucky-team-'+wheel,errorStart=browserErrors.length,gameId=await navigateProduction(controlStateFixture(marker),marker);
+ await enableFixtureHost(gameId);await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+ if(wheel){
+ const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),g=store.read(file),ids=g.state.players.map(p=>p.id),f=require('./format-replacement-test-fixture'),raw=f.fixture();let prepared=require('../format-replacement-commands').execute(raw,'a',f.command(raw),'2026-11-30T20:00:00Z');assert.equal(prepared.ok,true,prepared.reason);
+ prepared=JSON.parse(JSON.stringify(prepared.game,(k,v)=>typeof v==='string'&&['a','b','c'].includes(v)?ids[['a','b','c'].indexOf(v)]:v));for(const k of ['victoryRoad','formatReplacementLedger','activity'])g[k]=prepared[k];
+ Object.assign(g.state,{series:'Kanto',gym:2,pokemonRecords:[],interactionEvents:prepared.state.interactionEvents,lingeringStatuses:prepared.state.lingeringStatuses,delayedEffects:prepared.state.delayedEffects,liveTable:prepared.state.liveTable,gymResults:prepared.state.gymResults,battleTeams:{},phaseState:{'Kanto:G2':{currentPhase:'battle',battlePhase:{substep:'teamPreparation'}}}});require('../team-rule-context').syncOwnershipLists(g.state);
+ g.state.players[0].perks=['Lucky Break'];store.write(file,g);
+ }else{
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),game=store.read(file),s=game.state;
+  Object.assign(s.players.find(p=>p.id==='gold'),{siteUserId:game.members[0].userId,perks:['Lucky Break'],inventory:[],badgePoints:30});
+  const gymKey='Kanto:G1';s.gym=1;s.series='Kanto';s.currentPhase='battle';s.phaseState={[gymKey]:{currentPhase:'battle',battlePhase:{substep:'teamPreparation'}}};
+  s.modifierInstances=[{id:'source',modifierId:'move-draft',gymKey,status:'active'}];store.write(file,game);
+ }
+ async function show(){
+  await evaluate('loadBackendState({renderAfter:false})');
+  if(wheel)return evaluate('state.liveRefereeCollapsed=false;liveRefereeQaSeat="";liveRefereeSetScreen("play")');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');await waitUntil('pokemonBuildDataReady()');
+  await evaluate("state.activePlayerId='gold';state.activePage='playerHub';state.activeView='teambuilder';render()");
+ }
+ const button=name=>'document.querySelector("[data-'+(wheel?'format-replacement':'draft')+'-command='+name+']")';
+ async function click(name){await waitUntil('!!'+button(name));await evaluate(button(name)+'.click()');}
+ await show();await click(wheel?'draw-format-spin':'draw');await click('lucky-team');
+ await waitUntil('!!'+button('keep-team-original'));await reloadProduction(marker);await show();
+ await click('keep-team-reroll');await waitUntil(wheel?'!!'+button('accept-format-spin'):'!!document.querySelector("[data-draft-assign]")');
+ assert.equal(await evaluate('!!'+button('lucky-team')),false);
+ if(wheel){
+   await evaluate('liveRefereeSetScreen("history")');
+   await waitUntil('!formatReplacementFlights.size&&!formatReplacementLoads.size');
+ }else await waitUntil('!gymOpeningBusy');
+ assertNoNewBrowserErrors(errorStart);
+});
+
+test('[LUCKY-MODIFIER] personal Token Drop stays private and pending until confirmed',async()=>{
+  const marker='lucky-modifier',errorStart=browserErrors.length,gameId=await navigateProduction(controlStateFixture(marker),marker);
+  await enableFixtureHost(gameId);await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),g=store.read(file);
+  const gymKey='Kanto:G1',player=g.state.players[0];
+  Object.assign(player,{siteUserId:g.members[0].userId,inventory:[],perks:['Lucky Break']});
+  Object.assign(g.state,{gym:1,series:'Kanto',currentPhase:'start',phaseState:{[gymKey]:{currentPhase:'start'}},testingTools:{freeMode:true}});
+  const r=require('../modifier-resource-grant-commands').execute(g,g.members[0].userId,{command:'apply',modifierId:'token-drop',gymKey,
+    requestId:marker,expectedVersion:g.version},{now:new Date().toISOString()});
+  assert.ok(r.ok,r.reason);store.write(file,r.game);
+  async function show(){
+    await evaluate('loadBackendState({renderAfter:false})');
+    await evaluate('state.liveRefereeCollapsed=false;liveRefereeQaSeat="";liveRefereeSetScreen("play")');
+  }
+  await show();
+  await waitUntil('!!document.querySelector("[data-modifier-award][data-lucky-find=compare]")');
+  await evaluate('document.querySelector("[data-modifier-award][data-lucky-find=compare]").click()');
+  await waitUntil('!!document.querySelector("[data-modifier-award][data-lucky-find=reroll]")');
+  await reloadProduction(marker);await show();
+  await waitUntil('!!document.querySelector("[data-modifier-award][data-lucky-find=reroll]")');
+  await evaluate('document.querySelector("[data-modifier-award][data-lucky-find=reroll]").click()');
+  await waitUntil('!perkCommandBusy&&!state.interactionEvents.some(e=>e.sourceType==="lucky-modifier")');
+  assert.equal(store.read(file).state.players[0].inventory.length,1);
+  assertNoNewBrowserErrors(errorStart);
+});
+
 async function finishBrowserResponses(activityId) {
   await evaluate(`(async()=>{
     for(let i=0;i<16;i++) {
@@ -8045,6 +8120,49 @@ for (const counter of ['', 'counterspell', 'brick-break']) test(`[REF-BROWSER-00
   assertNoNewBrowserErrors(errorStart);
 });
 
+for(const perk of ['Max Guard','Herbalist'])test('[PERK-ACCEPT] '+perk+' protects only the owner through resolution, reload and undo',async()=>{
+  const marker='perk-accept-'+perk.toLowerCase().replace(' ','-'),errors=browserErrors.length;
+  const fixture=controlStateFixture(marker),max=perk==='Max Guard',owner=max?'gold':'red';
+  const other=fixture.pokemonRecords.find(p=>p.id==='red-garchomp');
+  if(!max)fixture.pokemonRecords.push({...structuredClone(other),trainerId:'gold',id:'unprotected-garchomp'});
+  const id=await navigateProduction(fixture,marker);
+  await enableFixtureHost(id);
+  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  game.state.players.find(p=>p.id===owner).perks=[perk];
+  store.write(file,game);
+  const refresh=async()=>{await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:true})');};
+  await refresh();
+  const activity=max?await declareBrowserToken('steevee','steevee-incinerate-1','incinerate',{
+    incinerateCards:{gold:{resourceId:'gold-leftovers'},red:{resourceId:'red-recover'}}
+  }):await declareBrowserToken('gold','gold-iron-1','iron-ball-curse',{targetPokemonId:'red-garchomp',targetPlayerId:'red'});
+  await finishBrowserResponses(activity.id);
+  await refresh();
+  const done=store.read(file),s=done.state;
+  const owns=(state,id)=>state.players.some(p=>p.inventory.some(i=>i.id===id));
+  if(max){
+    assert.ok(owns(s,'gold-leftovers'));assert.ok(!owns(s,'red-recover'));
+    assert.ok(!s.lingeringStatuses.some(r=>r.type==='safeguard'));
+  }else{
+    const curse=s.lingeringStatuses.find(r=>r.isCurse);
+    assert.ok(curse);
+    const applies=id=>require('../token-control-effects').statusAffectsPokemon(curse,s.pokemonRecords.find(p=>p.id===id),
+      {state:s,series:s.series,gym:s.gym,phase:'action'});
+    assert.equal(applies('red-garchomp'),false);
+    assert.equal(applies('unprotected-garchomp'),true);
+  }
+  const decision=done.undoFoundation.decisions.findLast(d=>d.activityId===activity.id&&d.status==='available');
+  assert.ok(decision);
+  await evaluate(`sendUndoCommand('undo-referee-use',${JSON.stringify(decision.id)})`);
+  await refresh();
+  const restored=store.read(file).state;
+  assert.ok(owns(restored,max?'steevee-incinerate-1':'gold-iron-1'));
+  assert.ok(owns(restored,'red-recover')&&owns(restored,'gold-leftovers'));
+  assert.ok(!restored.lingeringStatuses.some(r=>r.isCurse));
+  assert.ok(require('../perk-runtime').has(restored,owner,perk));
+  assertNoNewBrowserErrors(errors);
+});
+
 test("[REF-BROWSER-006] Incinerate confirmation and exact destruction survive production controls and reload", async () => {
   const errorStart = browserErrors.length;
   const fixture = { ...controlStateFixture("referee-incinerate"), perkSystem: {} };
@@ -9207,6 +9325,32 @@ test(`[REF-B4-${caseLabel}-IMMUNITY] production response, species negation and r
   assertNoNewBrowserErrors(errorStart);
 });
 }
+test('[PERK-ACCEPT] Sticky Hold preserves ownership through Steal, reload and undo',async()=>{
+  const marker='sticky-hold-protection',errors=browserErrors.length;
+  const fixture=controlStateFixture(marker);
+  fixture.players.find(p=>p.id==='gold').inventory.push({id:'protected-steal',name:'Steal',type:'TOKEN',tokenDefinitionId:'steal-token'});
+  const id=await navigateProduction(fixture,marker);
+  await enableFixtureHost(id);await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  game.state.players.find(p=>p.id==='red').perks=['Sticky Hold'];
+  store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  const event=await declareBrowserToken('gold','protected-steal','steal-token',{targetPokemonId:'red-garchomp',targetPlayerId:'red'});
+  await finishBrowserResponses(event.id);
+  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:true})');
+  const s=store.read(file).state,gold=s.players.find(p=>p.id==='gold');
+  assert.equal(gold.balance,game.state.players.find(p=>p.id==='gold').balance);
+  assert.ok(!gold.inventory.some(t=>t.id==='protected-steal'));
+  assert.equal(s.pokemonRecords.find(p=>p.id==='red-garchomp').trainerId,'red');
+  assert.equal(s.interactionEvents.find(e=>e.id===event.id).resolution,'noEffect');
+  const decision=store.read(file).undoFoundation.decisions.findLast(d=>d.activityId===event.id&&d.status==='available');
+  await evaluate(`sendUndoCommand('undo-referee-use',${JSON.stringify(decision.id)})`);
+  const restored=store.read(file).state;
+  assert.equal(restored.players.find(p=>p.id==='gold').inventory.filter(t=>t.id==='protected-steal').length,1);
+  assert.equal(restored.pokemonRecords.find(p=>p.id==='red-garchomp').trainerId,'red');
+  assertNoNewBrowserErrors(errors);
+});
+
 test("[REF-B3-STEAL] production selection, server removal, refresh and undo", async () => {
   const errorStart = browserErrors.length, marker = "browser-022-steal-token";
   const fixture = { ...controlStateFixture(marker), perkSystem: {} };
@@ -9720,7 +9864,7 @@ test('[SELL-MECHANIC] selected sale funds a Shop order after reload and host und
  owner.balance=500;owner.perks=['The Sell Mechanic'];rival.perks=['Market Watcher'];
  owner.inventory=[{id:'sell-strength',name:'Strength',catalogId:'tm-strength',type:'TM',originalPrice:700}];
  store.write(file,game);
- const show=async id=>{await evaluate('loadBackendState({renderAfter:false})');await evaluate("state.activePlayerId="+JSON.stringify(id)+";state.activeShop='items';document.querySelector('[data-game-ribbon=shop]').click();renderShop(activePlayer())");};
+ const show=async id=>{await evaluate('loadBackendState({renderAfter:false})');await evaluate("switchActivePlayer("+JSON.stringify(id)+",{testingOverride:true});state.activeShop='items';document.querySelector('[data-game-ribbon=shop]').click();renderShop(activePlayer())");};
  await show('gold');assert.equal(await evaluate("!!document.querySelector('[data-shop-sale]')"),false);
  await show('steevee');await evaluate("document.querySelector('[data-shop-sale]').click();shopOrderEdits");
  await waitUntil("pendingShopOrderBook().steevee?.some(l=>l.shopType==='sale')");
@@ -10637,6 +10781,82 @@ test('[V4-TOKEN4] Token Contract spends credit on duplicates, reloads and revers
  await evaluate('document.querySelector("[data-vr-claims]").scrollIntoView({block:"center"})');const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/v4-token4-claim.png'),Buffer.from(shot.data,'base64'));
  await evaluate('document.querySelector("[data-vr-command=claim]").click()');await waitUntil('!!document.querySelector("[data-vr-command=undo-reward]")');const grant=store.read(file).victoryRoad.grants[0];assert.equal(grant.items.length,2);assert.equal(grant.contractCredit.spent,10000);assert.equal(grant.contractCredit.discarded,5000);assert.equal(store.read(file).state.players.find(p=>p.id===playerId).balance,g.state.players.find(p=>p.id===playerId).balance);assert.ok(grant.items.every(i=>i.catalogId==='restrict-token'));assert.notEqual(grant.items[0].id,grant.items[1].id);
  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-vr-command=undo-reward]")');await evaluate('document.querySelector("[data-vr-command=undo-reward]").click()');await waitUntil('!!document.querySelector("[data-vr-command=claim]")');assert.ok(grant.items.every(item=>!store.read(file).state.players.some(p=>p.inventory.some(i=>i.id===item.id))));assertNoNewBrowserErrors(errorStart);
+});
+
+test('[C11-PATH] Private Gates, Load preview, saved landing, correction and free funding',async()=>{
+ const marker='c11-path',errorStart=browserErrors.length;
+ const gameId=await navigateProduction(controlStateFixture(marker),marker);await enableFixtureHost(gameId);await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+ const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),g=store.read(file),playerId=g.state.activePlayerId;
+ g.state.phaseState[`${g.state.series}:G${g.state.gym}`]={currentPhase:'battle-results',flowState:'victoryRoad'};g.state.interactionEvents=[];g.state.lingeringStatuses=[];
+ g.state.gymResults=[{id:'v3-result',key:`${g.state.series}:G${g.state.gym}`,finalizedAt:'now',placements:g.state.players.map((p,i)=>({playerId:p.id,rank:p.id===playerId?1:i+2}))}];
+ for(const [i,name] of ['Abra','Pikachu','Lucario'].entries())g.state.pokemonRecords.push({id:'mastery-target-'+i,name,trainerId:playerId,status:'Active',rosterType:'Active',naturalTier:'Safari',effectBuffs:[]});
+ g.state.players.find(p=>p.id===playerId).inventory.push({id:'v3-reroll',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'});
+ g.state.perkSystem={assignments:['champion-s-path','reroll'].map(perkId=>({id:perkId,playerId,perkId,status:'active'})),pendingRolls:[]};
+ const trainer=g.state.players.find(p=>p.id===playerId);trainer.balance=10000;
+ const started=require('../victory-road-ledger').startTurn(g,{playerId,expectedVersion:g.version,requestId:'start'},{now:'now',random:()=>.45});
+ assert.ok(started.ok,started.reason);g.victoryRoad=started.ledger;store.write(file,g);
+ const open=async()=>{
+   await evaluate('loadBackendState({renderAfter:false})');
+   await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');
+ };
+ const click=async command=>{
+   const selector=JSON.stringify('[data-vr-command="'+command+'"]');
+   await waitUntil('!!document.querySelector('+selector+')');
+   await evaluate('document.querySelector('+selector+').click()');
+ };
+ await open();
+ await click('load-path');
+ await waitUntil('document.querySelector(".vr-path")?.textContent.includes("$2,500 if chosen")');
+ assert.equal(store.read(file).state.players.find(p=>p.id===playerId).balance,10000);
+ await click('reveal-path');
+ await waitUntil('document.querySelectorAll("[data-vr-command=choose-path]").length===2');
+ const clip=await evaluate(`(()=>{
+   const panel=document.querySelector('.vr-path');panel.scrollIntoView({block:'center'});
+   const {x,y,width,height}=panel.getBoundingClientRect();
+   return {x:x+scrollX,y:y+scrollY,width,height,scale:1};
+ })()`);
+ assert.ok(clip.width>0&&clip.height>0);
+ if(process.env.C11_SCREENSHOT){
+   const image=await cdp.send('Page.captureScreenshot',{format:'png',clip,captureBeyondViewport:true});
+   fs.writeFileSync(process.env.C11_SCREENSHOT,Buffer.from(image.data,'base64'));
+ }
+ const labels=await evaluate('Array.from(document.querySelectorAll("[data-vr-command=choose-path]"),b=>b.textContent)');
+ await reloadProduction(marker);await open();
+ await waitUntil('document.querySelectorAll("[data-vr-command=choose-path]").length===2');
+ assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-vr-command=choose-path]"),b=>b.textContent)'),labels);
+ await click('choose-path');
+ await waitUntil('!document.querySelector("[data-vr-command=choose-path]")');
+ assert.equal(store.read(file).state.players.find(p=>p.id===playerId).balance,7500);
+ await click('undo-path');
+ await waitUntil('document.querySelectorAll("[data-vr-command=choose-path]").length===2');
+ assert.equal(store.read(file).state.players.find(p=>p.id===playerId).balance,10000);
+ assert.match(await evaluate('document.querySelector(".vr-path").textContent'),/Free Reroll/);
+ assert.deepEqual(await evaluate('Array.from(document.querySelectorAll(".vr-path-actions summary"),el=>el.textContent)'),
+   ['Reroll Gate','Reroll reward','Reroll Gate','Reroll reward']);
+ await evaluate('document.querySelector(".vr-path-actions summary").click()');
+ await click('reroll-path');
+ await waitUntil('state.tokenConsumptions?.some(r=>r.fundingPerk==="reroll")');
+ const final=store.read(file);
+ assert.equal(require('../perk-runtime').rerollRemaining(final.state,playerId),2);
+ assert.ok(final.state.players.find(p=>p.id===playerId).inventory.some(i=>i.id==='v3-reroll'));
+ await reloadProduction(marker);await open();
+ await waitUntil('document.querySelector(".vr-path")?.textContent.includes("Waiting for Reroll")');
+ for(let n=0;n<6;n++){
+  if(await evaluate('state.interactionEvents.find(e=>e.payload?.victoryRoadRollId)?.status!=="open"'))break;
+  if(await evaluate('getCurrentLivePrompt().priorityComplete'))break;
+  await evaluate('liveRefereeQaSeat=getCurrentLivePrompt().currentPriorityPlayerId;state.liveRefereeSelectedPlayerId=liveRefereeQaSeat;state.liveRefereeScreen="play";state.liveRefereeCollapsed=false;renderLiveRefereePanel()');
+  const before=await evaluate('state.interactionEvents.find(e=>e.payload?.victoryRoadRollId).responses.length');
+  assert.equal(await evaluate('!!document.querySelector("[data-live-referee-no-response]")'),true,await evaluate('document.getElementById("liveRefereePanel").textContent'));
+  await evaluate('document.querySelector("[data-live-referee-no-response]").click()');
+  await waitUntil(`state.interactionEvents.find(e=>e.payload?.victoryRoadRollId).responses.length>${before}`);
+ }
+ await waitUntil('state.interactionEvents.find(e=>e.payload?.victoryRoadRollId)?.status!=="open"');
+ await open();
+ await waitUntil('document.querySelector(".vr-path")?.textContent.includes("2 left")');
+ const saved=store.read(file).victoryRoad.rolls[0].championPath;
+ assert.equal(saved.revision,2);
+ assert.deepEqual(saved.gates[1],final.victoryRoad.rolls[0].championPath.gates[1]);
+ assertNoNewBrowserErrors(errorStart);
 });
 
 test('[V4-TOKEN5] Double Spin completes two queued rewards across reload and reverses dependencies',async()=>{
@@ -14401,11 +14621,13 @@ test('Gym Start recurring inventory Perks persist through ordinary Referee reloa
   const marker='opening-perk-balls',fixture=controlStateFixture(marker),errorStart=browserErrors.length;
   fixture.currentPhase='start';fixture.phaseState={'Kanto:G1':{currentPhase:'start',flowState:'preGym'}};
   fixture.gym=1;fixture.series='Kanto';fixture.seriesChoiceRequired=false;
+  fixture.players[0].inventory=[];
   const id=await navigateProduction(fixture,marker);await enableFixtureHost(id);
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
-  game.state.players[0].perks=['Mr. Beast','Dreamer','Blockade','Foresight','Arena Trap','Invisibility Cloak','Family Business'];game.state.players[0].inventory=[];game.state.players[1].perks=['Elite Sponsor','Income Perk'];
+  game.state.players[0].perks=['Mr. Beast','Dreamer','Blockade','Foresight','Arena Trap','Invisibility Cloak','Family Business'];game.state.players[1].perks=['Elite Sponsor','Income Perk'];
+  store.write(file,game);
   const initialBalance=game.state.players[1].balance;
-  store.write(file,game);await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate('loadBackendState({renderAfter:true})');
   await evaluate('saveState({immediate:true,immediateBackend:true})');
   await evaluate('openPhaseAdvanceConfirm();confirmPhaseAdvance()');
   await waitUntil('currentLiveRefereeFlowState()==="gymStart"',10000);
@@ -14446,7 +14668,8 @@ test('[CLASS-LOAN] production borrow, close Shopping, repay, undo and advance Gy
 for(const [partyPerk,returning,partyBonus] of [['Fresh Rotation',3,2000],['Stubborn',6,2500]]) {
  test('Rival Battle Perk payout previews and persists '+partyPerk+' with Battle Pass and Hype Sponsor',async()=>{
   const marker='payout-'+partyPerk.replace(' ','-'),errorStart=browserErrors.length,fixture=controlStateFixture(marker);
-  Object.assign(fixture,{scoringResetVersion:1,perkSystem:{},gym:2,currentPhase:'battle-results',phaseState:{'Kanto:G2':{currentPhase:'battle-results',flowState:'gymPayout'}},battleRecords:[],gymResults:[]});
+  for(const p of fixture.players)p.shopLevels={items:1,tms:1,tokens:0};
+ Object.assign(fixture,{scoringResetVersion:1,perkSystem:{},gym:2,currentPhase:'battle-results',phaseState:{'Kanto:G2':{currentPhase:'battle-results',flowState:'gymPayout'}},battleRecords:[],gymResults:[]});
   const ids=fixture.players.map(p=>p.id);
   for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)
     fixture.battleRecords.push({id:'result-'+i+j,series:'Kanto',gym:2,player1Id:ids[i],player2Id:ids[j],winnerId:ids[i],player1Differential:6,player2Differential:-6,player1Pokemon:[],player2Pokemon:[]});
@@ -14488,6 +14711,7 @@ test('[CLASS-VETERAN] discount checkout, End-of-Gym EV growth and War Stories re
 });
 test('Locked party Perks appear in paid Gym Results after reload',async()=>{
  const marker='composition-payout',errorStart=browserErrors.length,fixture=controlStateFixture(marker);
+ for(const p of fixture.players)p.shopLevels={items:1,tms:1,tokens:0};
  Object.assign(fixture,{scoringResetVersion:1,perkSystem:{},gym:2,currentPhase:'battle-results',phaseState:{'Kanto:G2':{currentPhase:'battle-results',flowState:'gymPayout'}},battleRecords:[],gymResults:[]});
  const ids=fixture.players.map(p=>p.id);
  for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)
@@ -14507,8 +14731,9 @@ test('Locked party Perks appear in paid Gym Results after reload',async()=>{
  assertNoNewBrowserErrors(errorStart);
 });
 
-test('Iron Wall and Specialist Bonus change connected Teambuilder Levels after payment, reload and undo',async()=>{
+test('Iron Wall and Specialist Bonus with Homegrown and Pokerus change connected Teambuilder Levels after payment, reload and undo',async()=>{
  const marker='party-development-payout',errorStart=browserErrors.length,fixture=controlStateFixture(marker);
+ for(const p of fixture.players)p.shopLevels={items:1,tms:1,tokens:0};
  Object.assign(fixture,{scoringResetVersion:1,perkSystem:{},gym:2,currentPhase:'battle-results',phaseState:{'Kanto:G2':{currentPhase:'battle-results',flowState:'gymPayout'}},battleRecords:[],gymResults:[]});
  const ids=fixture.players.map(p=>p.id),names=['Bulbasaur','Oddish','Bellsprout','Chikorita','Pikachu'];
  const slots=names.map((selectedBattleSpecies,i)=>({selectedBattleSpecies,pokemonRecordId:'dev-party-'+i}));
@@ -14517,15 +14742,19 @@ test('Iron Wall and Specialist Bonus change connected Teambuilder Levels after p
      player1Pokemon:i===0?slots.map((slot,n)=>({pokemonId:slot.pokemonRecordId,kos:n===1?1:0})):[],player2Pokemon:[]});
  const id=await navigateProduction(fixture,marker);await enableFixtureHost(id);
  const file=path.join(server.dataDir,'games',id+'.json'),store=require('../game-record-store').createStore(),game=store.read(file),player=game.state.players[0];
- player.perks=['Specialist Bonus','Iron Wall'];
- game.state.battleTeams={'Kanto:G2':{[player.id]:{locked:true,lockedSlots:slots}}};
+ player.perks=['Specialist Bonus','Iron Wall','Homegrown','Pokerus'];
+ game.state.battleTeams={'Kanto:G1':{[player.id]:{locked:true,lockedSlots:slots.slice(0,3)}},
+   'Kanto:G2':{[player.id]:{locked:true,lockedSlots:slots}}};
  game.state.pokemonRecords.push(...slots.map(slot=>({id:slot.pokemonRecordId,name:slot.selectedBattleSpecies,trainerId:player.id,rosterType:'Active',status:'Active',effectBuffs:[]})));
  store.write(file,game);await evaluate('loadBackendState({renderAfter:true})');
  const levels=()=>evaluate("state.pokemonRecords.filter(p=>p.id.startsWith('dev-party-')).map(p=>teambuilderEffectiveLevelForPokemon(p))");
  assert.deepEqual(await levels(),[100,100,100,100,100]);
  await evaluate('finalizeGymResults()');await waitUntil('state.gymResults.some(r=>r.paymentId)&&!gymPaymentBusy',30000);
  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:true})');
- assert.deepEqual(await levels(),[103,101,103,103,102]);
+ assert.deepEqual(await levels(),[105,103,105,104,103]);
+ const attached=perkId=>store.read(file).state.pokemonRecords.filter(p=>p.effectBuffs?.some(b=>b.perkId===perkId)).map(p=>p.id);
+ assert.deepEqual(attached('homegrown'),slots.slice(0,3).map(s=>s.pokemonRecordId));
+ assert.deepEqual(attached('pokerus'),slots.map(s=>s.pokemonRecordId));
  await evaluate('sendGymPaymentCommand({command:"undo",paymentId:finalizedGymResult().paymentId})');
  await waitUntil('!finalizedGymResult()&&!gymPaymentBusy',30000);
  assert.deepEqual(await levels(),[100,100,100,100,100]);
@@ -14579,6 +14808,7 @@ await evaluate("ensurePokemonBuildDataLoaded()");await evaluate("renderTeambuild
 test('Close Game and Last Place Luck show their cash and Momentum before and after payment',async()=>{
  const marker='momentum-payout',errorStart=browserErrors.length,fixture=controlStateFixture(marker);
  while(fixture.players.length<4){const extra=structuredClone(fixture.players[0]);extra.id='fourth';extra.name='Fourth';extra.inventory=[];fixture.players.push(extra);}
+ for(const p of fixture.players)p.shopLevels={items:1,tms:1,tokens:0};
  Object.assign(fixture,{scoringResetVersion:1,perkSystem:{},gym:2,currentPhase:'battle-results',phaseState:{'Kanto:G2':{currentPhase:'battle-results',flowState:'gymPayout'}},battleRecords:[],gymResults:[]});
  const ids=fixture.players.map(p=>p.id);
  for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)
@@ -14603,6 +14833,7 @@ test('Close Game and Last Place Luck show their cash and Momentum before and aft
 });
 test('Fan Favorite matches the Saga KO leaderboard and stacks with Interest through preview, payment and reload',async()=>{
  const marker='fan-favorite-payout',errorStart=browserErrors.length,fixture=controlStateFixture(marker);
+ for(const p of fixture.players)p.shopLevels={items:1,tms:1,tokens:0};
  Object.assign(fixture,{scoringResetVersion:1,perkSystem:{},gym:2,currentPhase:'battle-results',phaseState:{'Kanto:G2':{currentPhase:'battle-results',flowState:'gymPayout'}},battleRecords:[],gymResults:[]});
  const ids=fixture.players.map(p=>p.id);
  for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)

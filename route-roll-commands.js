@@ -71,7 +71,8 @@ function execute(game, userId, command, now, copySource) {
     if(!(copySource||require('./class-ability-source').forAbility(state,player?.id,'fisherman.catch-and-release'))?.record
       ||!(revision?.types||[]).some(t=>['Water','Ice'].includes(t)))return fail(409,'Catch And Release requires an active Fisherman and a Water- or Ice-type encounter.');
   }
-  const token = command.command === "token-reroll" ? player?.inventory?.find(row => row.id === command.tokenId) : null;
+  const token = command.command === "token-reroll" ? command.tokenId===require('./perk-runtime').rerollKey
+    ? {id:command.tokenId,tokenDefinitionId:'reroll-token'} : player?.inventory?.find(row => row.id === command.tokenId) : null;
   const key = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   if (command.command === "token-reroll" && (!token || ![token.canonicalId, token.canonicalDefinitionId, token.tokenDefinitionId, token.name, token.id].some(value => ["reroll", "rerolltoken"].includes(key(value))))) return fail(409, "The exact Reroll Token is unavailable.");
   if ((state.interactionEvents || []).some(require('./interaction-situation-lifecycle').isBlocking)) return fail(409, "Finish the pending interaction first.");

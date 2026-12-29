@@ -34,7 +34,7 @@ function draw(game,id,{random,now=new Date().toISOString()}={}){
   const record=context(game,id);
   if(record.status!=='awaitingReplacement'||record.draws?.length)throw Error('This replacement already has a saved result.');
   const candidates=pool(game,record),result=drawResult(candidates,random);
-  const next={...game};save(next,{...record,status:'review',draws:[{result,at:now}],slicePool:candidates});return next;
+  const next={...game};save(next,{...record,...require('./perk-lucky-break').offerEligibility(game.state,record.playerId),status:'review',draws:[{result,at:now}],slicePool:candidates});return next;
 }
 function read(game,ref,{allowTerminal=false}={}){
   if(ref?.kind!=='format-replacement')throw Error('Select an exact Format replacement.');
@@ -49,6 +49,10 @@ function replace(game,ref,value,{result,additional,random,now=new Date().toISOSt
   if(result!==undefined&&!candidates.some(c=>c.id===result))throw Error('The saved replacement is no longer eligible.');
   if(additional!==undefined&&!candidates.some(c=>c.id===additional))throw Error('The extra Format is no longer eligible.');
   const chosen=result??drawResult(candidates,random);
-  save(game,{...current.record,...(additional!==undefined?{additionalFormats:[...(current.record.additionalFormats||[]),additional]}:{}),draws:[...current.record.draws,{result:chosen,at:now}],slicePool:candidates});
+  const {luckyEligible,...base}=current.record;
+  const stamp=require('./perk-lucky-break').offerEligibility(game.state,base.playerId);
+  save(game,{...base,...stamp,...(additional!==undefined&&stamp.luckyEligible?{additionalLucky:[
+    ...(current.record.additionalFormats||[]).map((_,i)=>current.record.additionalLucky?.[i]||null),stamp.luckyEligible]}:{}),
+    ...(additional!==undefined?{additionalFormats:[...(current.record.additionalFormats||[]),additional]}:{}),draws:[...current.record.draws,{result:chosen,at:now}],slicePool:candidates});
 }
 module.exports={context,pool,drawResult,draw,read,replace,canReroll:(game,value,actorId)=>actorId===value.ownerPlayerId};

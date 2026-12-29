@@ -96,7 +96,7 @@ function resolveCommand(game, userId, body, { now, draw = randomInt, selectedIns
   }
   if(body.modifierId==='open-enrollment'&&['choose','undo-choice'].includes(body.command))
     return require('./modifier-open-enrollment').execute(game,userId,body,now);
-  if(['ability-draft','move-draft'].includes(body.modifierId)&&['draw','choose','undo-choice','reroll'].includes(body.command))
+  if(['ability-draft','move-draft'].includes(body.modifierId)&&['draw','choose','undo-choice','reroll',...require('./perk-lucky-team').commands].includes(body.command))
     return require('./modifier-battle-drafts').execute(game,userId,body,now,draw);
   if(['ability-draft','move-draft'].includes(body.modifierId)){
     if(body.command==='apply'&&actionRules.active(game.state).some(row=>row.modifierId===body.modifierId.replace('-draft','-embargo')))

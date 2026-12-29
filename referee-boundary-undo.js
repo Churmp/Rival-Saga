@@ -65,10 +65,11 @@ function capture(before, after, entry, patch) {
   for (const {playerId,item} of grants) (expected.players.find(p=>p.id===playerId).inventory ||= []).push(item);
   // Rendering the newly opened Gym creates its empty Action navigation record.
   // Accept only that empty record, never visits, operations or changes to prior Gyms.
-  if((patch.victoryRoadIdentityCrisis&&!sameGym)||rewardOpening){
+  if((patch.victoryRoadIdentityCrisis&&!sameGym)||rewardOpening||gymStart){
     const actionKey=after.state.series+'-G'+Number(after.state.gym),row=after.state.actionPhaseState?.selections?.[actionKey];
     const ids=after.state.players.map(p=>p.id),order=row?.turnOrderPlayerIds;
-    if(row&&!expected.actionPhaseState?.selections?.[actionKey]&&Array.isArray(order)&&order.length===ids.length&&new Set(order).size===ids.length&&order.every(id=>ids.includes(id))
+    if(row&&!expected.actionPhaseState?.selections?.[actionKey]&&Array.isArray(order)&&
+      ((gymStart && order.length===0) || (order.length===ids.length&&new Set(order).size===ids.length&&order.every(id=>ids.includes(id))))
       &&equal(row,{series:after.state.series,gym:Number(after.state.gym),playerVisits:{},selectedLocationId:'',turnOrderPlayerIds:order,actionOperations:[],activeActionOperationId:'',destinationCommit:null})){
       expected.actionPhaseState={...expected.actionPhaseState,selections:{...expected.actionPhaseState?.selections,[actionKey]:structuredClone(row)}};
     }

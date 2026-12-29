@@ -37,7 +37,7 @@ const response={
   undo:'referee-resolution-undo.js#reverse'
 };
 
-module.exports={
+module.exports=require('./perk-browser-evidence').withBrowserTests({
   'perk:heist':{
     trigger:'After payout, steal up to $500 in available cash from each rival in player order',
     modes:['automatic'],phases:['gymPayout'],surfaces:['battle','referee'],operations:['lose-money','credit-money'],
@@ -245,4 +245,4 @@ module.exports={
       usage:'perk-team-rocket.js#open',resolution:'token-control-effects.js#resolveStealPokemon',
       lifecycle:'perk-team-rocket.js#undoDeclaration'},tests:['scripts/test-perk-team-rocket.js',browser]
   }
-};
+});

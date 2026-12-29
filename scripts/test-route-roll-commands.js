@@ -417,3 +417,32 @@ for(const pair of [true,false])test('Lucky Break · Infestation terminates the w
     assert.equal(v.result.luckyBreak,undefined);
   }
 });
+
+test('Free Reroll opens the ordinary chain and whole-use undo restores a charge without inventory',()=>{
+ const game=fixture(),perk=require('../perk-runtime');
+ game.state.perkSystem={assignments:[{id:'free',playerId:'a',perkId:'reroll',status:'active'}]};
+ const body={...input(),tokenId:perk.rerollKey};
+ const run=(g,b)=>commands.execute(g,'actor',b,'now');
+ assert.equal(commands.execute(game,'other',body,'now').ok,false);
+ const declared=run(game,body);assert.ok(declared.ok,declared.error);
+ assert.equal(perk.rerollRemaining(declared.game.state,'a'),2);
+ assert.equal(run(declared.game,body).duplicate,true);
+ assert.equal(resultOf(declared.game).currentRevision,1);
+ const resolved=settle(JSON.parse(JSON.stringify(declared.game)));
+ assert.equal(resultOf(resolved).currentRevision,2);
+ const decision=resolved.undoFoundation.decisions.at(-1);
+ const reversed=undo.execute(resolved,'host',{command:'undo-referee-use',decisionId:decision.id,requestId:'undo',expectedVersion:resolved.version},'later');
+ assert.ok(reversed.ok,reversed.error);
+ assert.equal(resultOf(reversed.game).currentRevision,1);
+ assert.deepEqual(reversed.game.state.players[0].inventory,game.state.players[0].inventory);
+ assert.equal(perk.rerollRemaining(reversed.game.state,'a'),3);
+ let current=resolved;
+ for(let i=1;i<=3;i++){
+   const result=run(current,{...body,requestId:'free-'+i,expectedVersion:current.version});
+   if(i===3){assert.equal(result.ok,false);break;}
+   assert.ok(result.ok,result.error);current=settle(result.game);
+ }
+ assert.equal(perk.rerollRemaining(current.state,'a'),0);
+ assert.equal(perk.rerollRemaining({...current.state,gym:2},'a'),3);
+ assert.deepEqual(current.state.players[0].inventory,game.state.players[0].inventory);
+});

@@ -147,6 +147,8 @@ function reason(game, decision) {
     const why=require('./perk-lucky-shards').reason(game,decision);
     if(why||decision.type==='undoLuckyShard')return why;
   }
+  if(decision.type==='undoLuckyModifier')return require('./perk-lucky-modifier').reason(game,decision);
+  if(decision.type==='undoLuckyTeam')return require('./perk-lucky-team').reason(game,decision);
   if (decision.type === 'undoLuckyFind')return require('./perk-lucky-find').reason(game,decision);
   if (decision.type === 'undoRefereeResolution'&&['comparing','done'].includes(game.liberationTacticsTriggers?.[decision.activityId]?.lucky?.stage))
     return 'Undo the Item choice and Lucky Break comparison first.';
@@ -409,6 +411,8 @@ function execute(game, userId, command, now) {
     } else if(decision.type==='undoActorTakeover'){require('./class-actor-response').reverse(next,decision);
     } else if(decision.type==='undoBeatdown'){require('./perk-beatdown').reverse(next,decision);
     } else if(decision.type==='undoLuckyShard'){require('./perk-lucky-shards').reverse(next,decision);
+    } else if(decision.type==='undoLuckyModifier'){require('./perk-lucky-modifier').reverse(next,decision);
+    } else if(decision.type==='undoLuckyTeam'){require('./perk-lucky-team').reverse(next,decision);
     } else if(decision.type==='undoLuckyFind'){require('./perk-lucky-find').reverse(next,decision);
     } else if(decision.type==='undoDarkSage'){require('./perk-dark-sage').reverse(next,decision);
     } else if(decision.type==='undoTaxCollector'){require('./perk-tax-collector').reverse(next,decision.patch);

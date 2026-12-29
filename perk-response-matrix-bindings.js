@@ -58,7 +58,16 @@ function classChange(imposter){
       lifecycle:'class-change.js#finalize',delivery:'perk-class-change.js#view',undo:'perk-class-change.js#reverse'},
     tests:['scripts/test-perk-class-change.js','scripts/test-token-browser.js']};
 }
-module.exports={
+module.exports=require('./perk-browser-evidence').withBrowserTests({
+  'perk:lucky-break':{
+    trigger:'Once per Gym the recipient may compare an eligible personal roll before accepting either result',
+    modes:['optional-trigger'],phases:[],surfaces:['sheet','referee'],operations:['compare-personal-roll'],
+    links:{eligibility:'perk-lucky-break.js#availableForPlayer',usage:'perk-lucky-break.js#spendWheel',
+      targets:'perk-lucky-break.js#offerEligibility',resolution:'perk-lucky-team.js#decide',
+      delivery:'perk-lucky-modifier.js#view',undo:'perk-lucky-break.js#restoreWheel'},
+    tests:['scripts/test-perk-lucky-team.js','scripts/test-perk-lucky-modifier.js','scripts/test-perk-lucky-spin.js',
+      'scripts/test-perk-lucky-batch.js','scripts/test-perk-lucky-find.js','scripts/test-perk-lucky-shards.js',
+      'scripts/test-perk-lucky-offer.js','scripts/test-class-screech.js','scripts/test-route-action-commands.js','scripts/test-token-browser.js']},
   'perk:champion-s-tribute':{
     trigger:'After required payout procedures, a winner may release an opposing brought Pokémon to teach a permanent Move',
     modes:['optional-trigger'],phases:['gymPayout'],surfaces:['sheet','referee'],operations:['release-pokemon','grant-move'],
@@ -73,6 +82,20 @@ module.exports={
       response:'referee-response-command.js#apply',resolution:'token-control-controller.js#resolveFoundationActivity',
       delivery:'perk-winner.js#view',lifecycle:'token-control-effects.js#speciesHasUnbanProtection',undo:'perk-winner.js#reverse'},
     tests:['scripts/test-perk-winner.js','scripts/test-token-browser.js']},
+  'perk:reroll':{
+    trigger:'Choose one free use or an inventory Token for an eligible pending result',
+    modes:['optional-trigger'],phases:[],surfaces:['referee','actions','team-builder','victory-road'],operations:['reroll-result'],
+    links:{eligibility:'referee-route-reroll.js#sources',usage:'perk-runtime.js#rerollRemaining',targets:'post-roll-window.js#open',
+      response:'referee-response-command.js#apply',resolution:'referee-route-reroll.js#finish',delivery:'perk-runtime.js#rerollSources',
+      lifecycle:'post-roll-window.js#finish',undo:'referee-resolution-undo.js#reverse'},
+    tests:['scripts/test-route-roll-commands.js','scripts/test-post-roll-window.js','scripts/test-bulletin-commands.js','scripts/test-token-browser.js']},
+  'perk:champion-s-path':{
+    trigger:'Compare two private Victory Road results and commit one landing',
+    modes:['required-choice'],phases:['victoryRoad'],surfaces:['victory-road'],operations:['choose-victory-road-result'],
+    links:{eligibility:'victory-road-ledger.js#start',usage:'perk-champions-path.js#start',targets:'perk-champions-path.js#target',
+      response:'referee-route-reroll.js#declare',resolution:'perk-champions-path.js#execute',delivery:'perk-champions-path.js#view',
+      lifecycle:'victory-road-entitlements.js#complete',undo:'perk-champions-path.js#undo'},
+    tests:['scripts/test-perk-champions-path.js','scripts/test-victory-road-server.js','scripts/test-token-browser.js']},
   'perk:call-of-the-goated':{
     trigger:'Choose one obtainable Pokémon and keep the exact link until Perk loss or a successful opposing Negative Effect',
     modes:['required-choice','passive'],phases:[],surfaces:['sheet','referee'],operations:['grant-pokemon','remove-pokemon'],
@@ -156,4 +179,4 @@ module.exports={
     links:{targets:'perk-overextension.js#confirm',usage:'perk-runtime.js#overextensionProgress',
       resolution:'perk-overextension.js#finish',undo:'referee-resolution-undo.js#reverse'},
     tests:['scripts/test-perk-overextension.js','scripts/test-token-browser.js']}
-};
+});

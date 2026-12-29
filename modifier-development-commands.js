@@ -102,6 +102,7 @@ function execute(game,userId,body,{now,random=Math.random,selectedInstanceId}={}
       instance={id:selected?.instanceId||`modifier:${body.gymKey}:${body.modifierId}`,modifierId:body.modifierId,gymKey:body.gymKey,series:state.series,gym:state.gym,
         ...(selected?{selectionId:selected.instanceId}:{}),source:selected?.source||'controlled-qa',status:'active',activationOrder:selected?.activationOrder||(state.modifierInstances||[]).length+1,rulesVersion:'2026-12-01',createdAt:now,parameters:{},grants:[],choices:[]};
       if(body.modifierId==='tm-giveaway')instance.grants=grantTms(s,instance,now,{random,saved:retained?.grants??[]});
+      if(body.modifierId==='tm-giveaway')require('./perk-lucky-modifier').queue(next,instance,now);
       if(body.modifierId==='badge-grant')grantBadges(s,instance);
       if(body.modifierId==='item-rental'){
         if(retained?.parameters.pool){if(retained.parameters.pool.some(row=>!itemPool().some(p=>p.id===row.id)))throw Error('The retained rental pool needs catalog reconciliation.');instance.parameters.pool=structuredClone(retained.parameters.pool);}
@@ -129,6 +130,7 @@ function execute(game,userId,body,{now,random=Math.random,selectedInstanceId}={}
       }
     } else {
       if(!instance)throw Error(`${definition.name} has no active instance to undo.`);
+      require('./perk-lucky-modifier').restore(next,instance.id);
       for(const grant of instance.grants||[]) {
         const player=s.players.find(row=>row.id===grant.playerId);if(body.modifierId==='badge-grant'&&Number(player?.badgePoints)!==grant.after)throw Error('Later Badge changes depend on this grant. Undo them first.');
         if(grant.inventoryId&&!player?.inventory?.some(item=>item.id===grant.inventoryId))throw Error('A granted resource was used or moved. Undo dependent actions first.');

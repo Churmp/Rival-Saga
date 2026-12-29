@@ -26710,3 +26710,22 @@ body.site-game-active:not(.live-referee-docked-bottom) .layout:has(#banlistView:
 .sage-choices select { min-width: 0; max-width: 100%; }
 .sage-flip b { padding: .2rem .55rem; background: var(--panel); border-radius: 1rem; }
 .sage-flip + .sage-flip { padding-top: .55rem; border-top: 1px solid var(--line); }
+
+.vr-path .vr-path-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.vr-path-pair article {
+  padding: 1rem;
+  margin-block: .6rem;
+  border-radius: 1rem;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--brand) 13%, transparent), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 15%, transparent);
+}
+.vr-path summary { cursor: pointer; font-size: .9rem; }
+.vr-path .vr-path-actions summary { font-weight: 650; text-decoration: underline; text-underline-offset: .22rem; }
+.vr-path .vr-path-actions[open] { flex-basis: 100%; }
+.vr-path .button-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .6rem; }
+.vr-path-reward { margin-block-start: .9rem; padding-inline-start: .8rem; border-inline-start: .18rem solid var(--brand); }

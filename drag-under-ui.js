@@ -28,7 +28,7 @@
       ).join('')+'</div>';
       return liveRefereeGameScreenMarkup({situation:'House Odds',detail:'Choose another trainer’s roll. They keep the new result if the reroll resolves.',
         body:liveRefereePickerScrollMarkup(body,'House Odds choices'),choices:liveRefereeNavActionsMarkup([
-          button('Back','data-drag-back'),button('Spend 1 Reroll Token','data-odds-confirm '+(selected?'':'disabled'),true)])});
+          button('Back','data-drag-back'),...c.rerollSources.map(t=>button(t.label,'data-odds-confirm="'+escapeHtml(t.id)+'" '+(selected?'':'disabled'),true))])});
     }
     const c=choice();
     if (!c || !draft) return '';
@@ -57,7 +57,7 @@
     else if(b.dataset.oddsRoll) Object.assign(draft,{tokenId:c.tokenId,rollKey:b.dataset.oddsRoll});
     else if(b.hasAttribute('data-odds-confirm')){
       b.disabled=true;
-      const {rollKey,tokenId}=draft;
+      const {rollKey}=draft,tokenId=b.dataset.oddsConfirm;
       if(await requestServerTeamChange('house-odds',c.playerId,'','',{rollKey,tokenId})) draft=null;
     }
     else if(b.hasAttribute('data-drag-roll')) draft={gameId:draft.gameId,playerId:draft.playerId,pokemonId:draft.pokemonId,...c.rolls[Number(b.dataset.dragRoll)]};

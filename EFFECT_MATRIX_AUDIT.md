@@ -13,14 +13,14 @@ See [EM1 findings and EM2 contract](EFFECT_MATRIX.md). This counts catalog recor
 | class | 230 | 230 | 0 | [class-copy-registry.js](class-copy-registry.js) |
 | event | 15 | 15 | 15 | [event-catalog.json](event-catalog.json) |
 | modifier | 148 | 148 | 148 | [modifier-catalog.json](modifier-catalog.json) |
-| perk | 167 | 150 | 167 | [team-access-context.js](team-access-context.js) |
+| perk | 167 | 153 | 167 | [team-access-context.js](team-access-context.js) |
 | temporary-action | 9 | 9 | 0 | [temporary-action-runtime.js](temporary-action-runtime.js) |
 | token | 50 | 50 | 0 | [token-notion-catalog.js](token-notion-catalog.js) |
 | victory-road | 124 | 124 | 124 | [victory-road-catalog.js](victory-road-catalog.js) |
 
-752 records, 735 reviewed bindings, 17 without an individual EM2 binding. Unbound records can already have working gameplay.
+752 records, 738 reviewed bindings, 14 without an individual EM2 binding. Unbound records can already have working gameplay.
 
-Definition snapshot (SHA-256) `3cad00866d40f268745c8dd7da865c4da8e8d22df1f8fc394628f5eb73ea6128`
+Definition snapshot (SHA-256) `96f92d936c1cca0749e59515007351075b520f6a924da2af24c80f84690b5db3`
 
 ## Migration findings
 
@@ -465,6 +465,7 @@ Phases describe the named checkpoint. A dash means source-specific or uncatalogu
 | perk:budget-build | automatic | gymPayout | credit-money | [perk-runtime.js](perk-runtime.js) · gymResultPerks |
 | perk:call-of-the-goated | required-choice, passive | — | grant-pokemon, remove-pokemon | [perk-goated.js](perk-goated.js) · grant |
 | perk:career-counselor | required-choice, automatic | preGym, gymStart, action, teamBuild, shopping, victoryRoad | choose-class | [perk-career-counselor.js](perk-career-counselor.js) · choose |
+| perk:champion-s-path | required-choice | victoryRoad | choose-victory-road-result | [perk-champions-path.js](perk-champions-path.js) · execute |
 | perk:champion-s-tribute | optional-trigger | gymPayout | release-pokemon, grant-move | [perk-tribute.js](perk-tribute.js) · resolve |
 | perk:clearance-hunter | passive | action | expand-clearance | [department-store-visit.js](department-store-visit.js) · start |
 | perk:close-game | automatic | gymPayout | credit-money, grant-momentum | [perk-runtime.js](perk-runtime.js) · gymMomentumAwards |
@@ -524,6 +525,7 @@ Phases describe the named checkpoint. A dash means source-specific or uncatalogu
 | perk:limit-testing | manual | teamBuild, teamLock | waive-tier-cap, waive-badge-cost, restrict-future-slot | [perk-commands.js](perk-commands.js) · execute |
 | perk:lobbyist | passive | gymStart | grant-ban-points | [event-ban-ballot.js](event-ban-ballot.js) · act |
 | perk:low-tier-menace | manual | rivalBattles | temporary-levels | [perk-battle-choices.js](perk-battle-choices.js) · record |
+| perk:lucky-break | optional-trigger | — | compare-personal-roll | [perk-lucky-team.js](perk-lucky-team.js) · decide |
 | perk:magician | response | — | replace-selected-target | [class-rookie-response.js](class-rookie-response.js) · redirect |
 | perk:market-watcher | optional-trigger | marketWatcher | purchase | [shop-commands.js](shop-commands.js) · execute |
 | perk:master-class | required-choice, passive | — | choose-ability, grant-class-ability | [perk-commands.js](perk-commands.js) · execute |
@@ -550,6 +552,7 @@ Phases describe the named checkpoint. A dash means source-specific or uncatalogu
 | perk:ranger-pass | manual | action | waive-action-cost, spend-perk-use | [ranger-visit.js](ranger-visit.js) · start |
 | perk:reinforcements | passive | action, teamBuild, teamLock | register-reserve | [team-rule-context.js](team-rule-context.js) · reserveRegistration |
 | perk:rental-scout | automatic | gymStart, action | expand-rental-offer | [ranger-visit.js](ranger-visit.js) · captureRentalScout |
+| perk:reroll | optional-trigger | — | reroll-result | [referee-route-reroll.js](referee-route-reroll.js) · finish |
 | perk:reserve-captain | passive | rivalBattles | increase-swap-limit | [perk-runtime.js](perk-runtime.js) · reserveSwapLimit |
 | perk:road-scholar | manual, automatic | victoryRoad | choose-gate, choose-reward | [perk-road-scholar.js](perk-road-scholar.js) · choose |
 | perk:roid-rage | manual | action, teamBuild, shopping | rage-enhancement | [token-control-effects.js](token-control-effects.js) · resolveRageCandyBar |
@@ -782,16 +785,16 @@ Missing links need classification. Some do not apply, others delegate to a sourc
 
 | Facet | Linked | Unclassified |
 | --- | ---: | ---: |
-| eligibility | 614 | 121 |
-| usage | 422 | 313 |
-| targets | 370 | 365 |
-| cost | 150 | 585 |
-| response | 155 | 580 |
-| protection | 138 | 597 |
-| resolution | 735 | 0 |
-| lifecycle | 390 | 345 |
-| delivery | 157 | 578 |
-| undo | 663 | 72 |
+| eligibility | 617 | 121 |
+| usage | 425 | 313 |
+| targets | 373 | 365 |
+| cost | 150 | 588 |
+| response | 157 | 581 |
+| protection | 138 | 600 |
+| resolution | 738 | 0 |
+| lifecycle | 392 | 346 |
+| delivery | 160 | 578 |
+| undo | 666 | 72 |
 
 ## Class inventory
 

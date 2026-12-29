@@ -95,3 +95,48 @@ test("empty browser defaults round-trip without admitting removal, conversion or
     assert.ok(snapshotConflict(game, changed, "host"));
   }
 });
+
+test("Free-mode Gym Start accepts only one exact reversible host grant and payment", () => {
+  const game = room(), { state } = game, perks = require("../perk-runtime");
+  state.testingTools = { freeMode: true };
+  state.currentPhase = "start";
+  state.phaseState["Kanto:G2"] = { currentPhase: "start", flowState: "preGym" };
+  state.players[0].perks = ["Dreamer", "Elite Sponsor", "Income Perk"];
+  const original = structuredClone(state), next = structuredClone(state);
+  const enteredAt = "2026-12-02T00:00:00Z";
+  Object.assign(next.phaseState["Kanto:G2"], { flowState: "gymStart", phaseHistory: [{ flowState: "gymStart", enteredAt }] });
+  const [{ item }] = require("../opening-flow-commands").normalGymStartGrants(state, next);
+  const payments = perks.eliteSponsorPayments(state, enteredAt);
+  perks.applyEliteSponsorPayments(next, payments);
+  next.players[0].inventory = [item];
+  next.log = [{ id: "opening", type: "gameflow-advance", undoable: true, undoData: { actionType: "undoPhaseAdvance" },
+    sponsorPaymentIds: payments.map(p => p.id), perkGrants: [{ playerId: "a", perkId: "dreamer", inventoryId: item.id }] }];
+  const boundary = {};
+  assert.equal(snapshotConflict(game, next, "host", boundary), "");
+  assert.equal(boundary.rewardEntryId, "opening");
+  assert.equal(next.players[0].balance, 1250);
+  assert.deepEqual(state, original);
+  assert.ok(snapshotConflict(game, next, "guest"));
+  for (const mutate of [
+    n => n.players[0].inventory.push(item),
+    n => n.players[0].inventory[0].sourceId = "blockade",
+    n => n.players[1].inventory = [item],
+    n => n.players[0].balance++,
+    n => n.moneyLedger[0].amount++,
+    n => n.log[0].perkGrants = [],
+    n => n.log.push({ id: "other", undoable: true }),
+    n => n.phaseState["Kanto:G2"].flowState = "preGym"
+  ]) {
+    const changed = structuredClone(next);
+    mutate(changed);
+    assert.ok(snapshotConflict(game, changed, "host"), String(mutate));
+  }
+  state.testingTools.freeMode = false;
+  assert.ok(snapshotConflict(game, next, "host"));
+  state.testingTools.freeMode = true;
+  const prior = { id: "prior", type: "undoRefereeBoundary", series: state.series, gym: state.gym, expected: next, status: "available" };
+  game.undoFoundation = { decisions: [prior] };
+  assert.ok(snapshotConflict(game, next, "host"));
+  prior.status = "undone";
+  assert.equal(snapshotConflict(game, next, "host"), "");
+});

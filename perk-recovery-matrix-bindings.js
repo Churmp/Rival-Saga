@@ -7,7 +7,7 @@ const releaseTests=[
   'scripts/test-token-browser.js'
 ];
 
-module.exports={
+module.exports=require('./perk-browser-evidence').withBrowserTests({
   'perk:sticky-hold':{
     trigger:'Check the affected owner before a supported theft or inventory removal',
     modes:['passive'],phases:[],surfaces:['referee','routes','actions','victory-road'],
@@ -54,4 +54,4 @@ module.exports={
     },
     tests:['scripts/test-perk-acquisition.js','scripts/test-perk-commands.js','scripts/test-action-locations-browser.js']
   }
-};
+});

@@ -65,7 +65,7 @@ function start(game, command, { random, now, requireLivePool = false }, enforceT
       }
     }
     const scholar=choice?{}:require('./perk-road-scholar').entry(game.state,command.playerId);
-    const roll = { ...scholar,...runtime.startRoll(game.state, entitlement, random,gate), ...(choice?{choiceEventId:choice.id,gateAcceptedAt:now}:{}), requestId: command.requestId, startedAt: now };
+    const roll = require("./perk-champions-path").start(game.state,{ ...scholar,...runtime.startRoll(game.state, entitlement, random,gate), ...(choice?{choiceEventId:choice.id,gateAcceptedAt:now}:{}), requestId: command.requestId, startedAt: now },random);
     const event = {
       id: `${roll.id}:started`, type: "victory-road-started", rollId: roll.id,
       playerId: roll.playerId, series: roll.series, gym: roll.gym,
@@ -139,6 +139,7 @@ function select(game,command,{eligibility,random,now}) {
   const roll=ledger?.rolls.find(r=>r.id===command.rollId&&r.playerId===command.playerId);
   if(!roll)return fail('Saved Victory Road result not found.');
   if(require('./victory-road-lucky-spin').pending(roll))return fail('Finish Lucky Break before drawing a reward.');
+  if(roll.championPath)return fail('Choose one Champion’s Path landing.');
   if(roll.roadScholar || require('./perk-road-scholar').matches(game,roll))return fail('Use the saved Road Scholar options.');
   const gateWindow=(game.postRollWindows||[]).find(w=>w.source?.kind==='victory-road'&&w.source.rollId===roll.id&&w.source.stage==='gate');
   if(gateWindow&&gateWindow.status!=='accepted')return fail('Accept the Gate after its response chain before drawing its reward.');

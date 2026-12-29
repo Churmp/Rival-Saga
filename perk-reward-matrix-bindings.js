@@ -48,7 +48,7 @@ const previous={targets:registered};
 const form={targets:'perk-runtime.js#lockedBattleSpecies'};
 const expiring={lifecycle:'perk-party-levels.js#lostWhenBenched'};
 
-module.exports={
+module.exports=require('./perk-browser-evidence').withBrowserTests({
   'perk:mr-beast':inventory('Grant a Beast Ball Token below the three-copy cap'),
   'perk:dreamer':inventory('Grant a Dream Ball Token below the three-copy cap'),
   'perk:blockade':inventory('Grant an Embargo Token below the three-copy cap'),
@@ -209,4 +209,4 @@ module.exports={
     links:{eligibility:'perk-runtime.js#has',resolution:'event-ban-ballot.js#act',
       delivery:'event-ban-ballot.js#view',undo:'event-ban-ballot.js#restart'},tests:[opening,browser]
   }
-};
+});

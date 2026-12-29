@@ -142,7 +142,8 @@ function view(game,roll,owner,host){
   return host && canReopen(game,roll)?{canReopenScholar:true}:{};
 }
 function publicRoll(roll){
-  const {roadScholar,scholarSource,luckyBatch,luckySpin,...visible}=roll;
+  const {roadScholar,scholarSource,luckyBatch,luckySpin,championPath,championUndo,...visible}=roll;
+  if(championPath)return {id:roll.id,playerId:roll.playerId,resultId:roll.resultId,stage:roll.stage,championPending:true};
   return visible;
 }
-module.exports={gate,source,entry,matches,pending,offer,lucky,choose,reopen,canReopen,view,publicRoll};
+module.exports={pool,drawOption,gate,source,entry,matches,pending,offer,lucky,choose,reopen,canReopen,view,publicRoll};

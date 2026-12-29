@@ -804,6 +804,7 @@ function applyMutation(game,{removeId,addModifierId,parameters={},instanceId,gra
     }
   }
   for(const grant of grantedItems||[])(state.players.find(player=>player.id===grant.playerId).inventory||=[]).push(grant.item);
+  if(grantedItems&&require('./perk-lucky-modifier').queue(game,added,now))patch.luckyGrantSource=added.id;
   if(patch.classes){
     rouletteClasses.write(state,patch.classes,'after');
     patch.classes.context=rouletteClasses.context(game);
@@ -881,6 +882,7 @@ function reverseMutation(game,patch){
     throw Error('Undo later Graveyard sacrifices before correcting this Gym Modifier change.');
   if(patch.actionUse&&wouldInvalidateAction(game.state,patch))
     throw Error('Undo or release the Action that used this Modifier’s allowance before correcting it.');
+  if(patch.luckyGrantSource)require('./perk-lucky-modifier').restore(game,patch.luckyGrantSource);
   if(patch.grantedItems?.some(grant=>!canRemoveGrantedItem(game.state,grant))){
     const resources=patch.grantedItems[0].item.type==='TM'?'TMs':'Tokens';
     throw Error(`Undo later uses or transfers of the granted ${resources} before correcting this Gym Modifier change.`);

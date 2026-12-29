@@ -17,6 +17,15 @@ function apply(game,c,now){
  const comparing=lucky.questCommands.includes(c.command);
  if(!comparing){
   if(v.luckyBreak?.stage==='comparing')throw Error('Keep a quest before continuing the draft.');
+  if(c.command==='reroll'&&v.freeRerollUsed){
+   const referee=require('./referee-route-reroll');
+   const token=referee.availableToken(s,p.id,c.tokenId);
+   if(!token)throw Error('An available Reroll is required.');
+   const wheel={kind:'bulletin',visitId:v.id,index,questId:c.questId,attempt:c.requestId};
+   Object.assign(game,referee.declare(game,c,token,now,{wheel}));
+   return;
+  }
+  if(c.tokenId!==undefined)throw Error('Use the Bulletin Board’s free reroll first.');
   delete v.luckyQuestIds;
  }
  if(comparing){
@@ -43,22 +52,12 @@ function apply(game,c,now){
   v.questLogSelectionPending=v.quests.length>3;
  }else{
   if(v.questLogSelectionPending)throw Error('Keep three quests before rerolling.');
-  let token=null;
-  if(v.freeRerollUsed){
-   if(require('./token-control-effects.js').tokenActivationBlocked(s,p.id))throw Error('Embargo prevents Reroll Tokens until Gym End.');
-   const contract=require('./token-effect-contract.js'),runtime=require('./token-inventory-runtime.js');
-   const tokenIndex=(p.inventory||[]).findIndex(i=>contract.inventoryDefinitionFor(i)?.id==='reroll-token'&&!i.reserved&&!i.consumed&&runtime.itemAvailability(i,{state:s,playerId:p.id,series:s.series,gym:s.gym,phase:'action',seriesOrder:s.seriesOrder||[]}).ok);
-   if(tokenIndex<0)throw Error('An available Reroll Token is required.');
-   token=p.inventory[tokenIndex];
-   if(!require('./modifier-token-holiday').retainDirect(s,p.id,token.id,'reroll-token',id))p.inventory.splice(tokenIndex,1);
-   (v.rerollTokensUsed||=[]).push({token:structuredClone(token),questId:c.questId,usedAt:now});
-  }
   const key=JSON.stringify([s.series,Number(s.gym),p.id,c.questId]),replay=game.bulletinRerollReplay||={};
   const titles=v.quests.map(q=>q.title);
   // A corrected Lucky Break choice can put the saved free or Token reroll in a different slot.
   const eligibleKey=titles.includes(replay[key]?.title)?JSON.stringify([key,titles]):key;
   const replacement=replay[eligibleKey]||=require('./bulletin-visit.js').rollQuest(titles);
-  v.quests[index]=structuredClone(replacement);if(!token)v.freeRerollUsed=true;
+  v.quests[index]=structuredClone(replacement);v.freeRerollUsed=true;
   lucky.offerQuests(s,v,[replacement]);
  }
  (s.log||=[]).unshift({id,playerId:p.id,player:p.name,action:'phase',category:'action',type:'bulletin-'+c.command,item:luckyMessage||(c.command==='confirm'?'Confirmed Bulletin quests':c.command==='discard'?'Left one Bulletin quest':'Rerolled a Bulletin quest'),series:s.series,gym:s.gym,phase:'action',timestamp:now,bulletinBoardSessionId:v.id,undoable:true,undoData:{actionType:'undoBulletinDraft',playerId:p.id}});

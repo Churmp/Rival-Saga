@@ -5,6 +5,10 @@
 
 ## Start here
 
+- [x] **[Active Perk acceptance audit](PERK_ACCEPTANCE_AUDIT.md)** links all 151 in-scope Perks to gameplay suites and browser scenarios. [Results and limits](IMPLEMENTATION_STATUS.md#perk-acceptance-audit) include Gym Start grant protection and sparse Team Lock corrections. Tax Collector remains assigned separately.
+
+- [x] **[C11 Reroll and Champion’s Path](PERK_TRACK_C.md#c11--random-results-and-rerolls)** use the [ordinary response window](referee-route-reroll.js) for free declarations. [Victory Road comparisons](perk-champions-path.js) preserve independent Gate pairs, Loads, Road Scholar and one committed landing. See `C11-PATH` in the [browser suite](scripts/test-token-browser.js).
+
 - [x] **[C9 Gym winner rewards](PERK_TRACK_C.md#c9--gym-winner-rewards)** connects Champion’s Tribute and Shadow Realm to confirmed payout, owner choices and Victory Road entry. [Winner checks](scripts/test-perk-winner.js) cover responses, recovery and ordered correction.
 
 - [x] **[C8 Class changes](PERK_TRACK_C.md#c8--trainer-class-manipulation)** connects Imposter and Promotion to primary Class acquisition. [Command checks](scripts/test-perk-class-change.js) and [signed-in browser cases](scripts/test-token-browser.js) cover responses, reload and undo. [Master Class](scripts/test-perk-master-class.js) grants one selected ability while owned.
@@ -14,7 +18,7 @@
 
 - [x] **[C10 economy](PERK_TRACK_C.md#c10--economy-and-transactions)** connects [Black Market](scripts/test-perk-black-market.js) to unit pricing and [Heist](scripts/test-perk-heist.js) to Battle Payout. Both have browser and undo evidence.
 
-- [ ] **[Track C](PERK_TRACK_C.md)** began with 32 candidates. C1–C6 now have connected Referee paths, tests and [matrix entries](perk-response-matrix-bindings.js). [C6 inventory tests](scripts/test-perk-inventory-control.js) cover Token Freeze and Terminator. [The Greater Reset](scripts/test-perk-greater-reset.js) completes C6 with global Clear Smog and scoped repair. [Declaration tests](scripts/test-provisional-declaration-server.js) [Current backlog](PERK_BACKLOG_AUDIT.md)
+- [x] **[Track C](PERK_TRACK_C.md)** has gameplay and browser evidence for all 32 candidates across C1–C11. [Referee scenarios](scripts/test-token-browser.js) include separate Max Guard, Herbalist and Sticky Hold cases. [Current backlog](PERK_BACKLOG_AUDIT.md)
 
 - [x] **B12 Fresh Blood.** [Team Lock and disclosure](scripts/test-perk-party-history.js) and [connected slot editor](scripts/test-action-locations-browser.js) passed.
 - [x] **B13 Old Reliable and B14 Cursed Blessing.** [Party history](scripts/test-perk-party-history.js), [Referee resolution](scripts/test-referee-species-resolution.js) and [payout](scripts/test-gym-payment.js) cover next-Gym protection and a single $2,000 award.
@@ -33,6 +37,7 @@
 
 - [x] **P3 Beast In A Dream, declarations.** Both Ball choices share one use. [Route commands](scripts/test-route-action-commands.js) cover Move and Ability grants, independent inventory, suppression, Tax Collector, Token Holiday, rerolls, Infestation, Family Reunion, retry and grouped undo.
 - [x] **P3 Beast In A Dream, final encounter.** [Connected and local browser checks](scripts/test-action-locations-browser.js) verify Ice Beam in Teambuilder with empty inventory and failed Huge Power recovery alongside an inventory Ball. [Server scenarios](scripts/test-route-action-commands.js) cover decline in debt, mixed recoveries, reuse on Extra Encounter and undo order.
+- [x] **P5 Lucky Break, remaining personal rolls.** [Team Building](scripts/test-perk-lucky-team.js) covers Move and Ability drafts, replacement Formats and extra Improved Screech results. [Modifier awards](scripts/test-perk-lucky-modifier.js) cover Token Drop and TM Giveaway in Gym Start and Roulette. [Browser checks](scripts/test-token-browser.js) cover Move Draft, a replacement Format and Token Drop across reload. The [matrix](perk-response-matrix-bindings.js) now connects the reviewed sources.
 - [x] **P5 Lucky Break, optional use.** [Chapter 8](RULEBOOK.md#lucky-break) and the [offer text](team-access-context.js) allow passing without spending the use. [Sequential trade rewards](scripts/test-class-fighting-draw-producers.js) cover passing on the first bonus and using the Perk on the second. Track new sources in the [roll coverage table](#roll-coverage).
 - [x] **Reroll Tokens on Momentum Wheel and Double Grave.** Both owners can declare an exact copy before collection. [Momentum](scripts/test-momentum-wheel.js) and [Double Grave](scripts/test-double-grave-wheel.js) exercise priority, reload, retry, correction, replay, Immunity and Improved Screech. [Connected browser](scripts/test-class-d-browser.js) covers declaration through collection with RIVAL_SAGA_GRAVE_SCREECH=reroll or RIVAL_SAGA_MOMENTUM_SCREECH_ONLY=1 plus RIVAL_SAGA_WHEEL_REROLL=1.
 - [x] **P5 Lucky Break, Route results.** [Single and Déjà Vu comparisons](scripts/test-route-roll-commands.js) preserve one unselected option, duplicate exclusions, owner privacy, one shared use, immediate Infestation, retry and exact replay. [Connected browser](scripts/test-token-browser.js) covers reload during comparison, one catch and grouped correction.
@@ -187,18 +192,20 @@ Lucky Break is optional. A successful Reroll Token replaces its target after res
 
 | Pending result | Lucky Break | Reroll Token |
 | --- | --- | --- |
+| Champion’s Path | One unlocked Gate or individual reward | [One pending position](perk-champions-path.js) |
 | Ordinary Route encounter | Recipient may compare | [Route declaration](route-roll-commands.js) |
 | Random Class acquisition, including Rebrand | Recipient chooses even when a rival controls the wheel | [Wheel controller](rebrand-acquisition.js) |
 | Victory Road Gate, reward slice and Token landing | Personal, unlocked results | [Eligible stages](victory-road-roll-commands.js) |
 | Token Draft, Token Vault, Protection Package, Cash Out and Candy Jar | Compare whole batches | [Whole batch](post-roll-victory-road.js) |
 | Discovery and Mastery Pokémon, including Swarm | One eligible slot | [Individual slot](victory-road-single-reroll.js) |
 | Momentum Wheel and Double Grave | One unclaimed spin or retained Curse | [Owner declaration](referee-route-reroll.js) |
-| Format replacements and Team Building Move or Ability drafts | Check separately from Victory Road rewards | [Replacement](post-roll-format-replacement.js) and [draft](modifier-battle-drafts.js) |
-| Bulletin Board quests | One offer | [Direct spend](bulletin-draft.js), response timing still to verify |
+| Format replacements and Team Building Move or Ability drafts | One retained Format or one whole five-option batch | [Replacement](post-roll-format-replacement.js) and [draft](modifier-battle-drafts.js) |
+| Bulletin Board quests | One offer | [One quest after the visit reroll](post-roll-bulletin.js) through the Referee |
 | Déjà Vu, Family Reunion, Explorer’s Luck, Find a Passage, Bug Net, Premium Selection, Fly and Second Chance | One eligible pending candidate from its source pool | Check each special draw separately from the ordinary encounter |
 | Road Scholar, normal and Victory Road Perk Offers, Random Retrieval, Old Friends, Family Visit and Graveyard offers | One eligible option | No matching owner declaration identified for these options |
 | Dark Sage, Dirty Trick, Open Forecast, Random Find, Artifact Find, Parlay, Family Business and Shards | Personal result with existing calls, slots and source restrictions | No matching owner declaration identified |
 | Fighting Draw, Flock Bonus, personal Pokémon awards, Rival Contest and Mystery Adoption | Follow recipient order, including separate bonuses after acquisition | No matching owner declaration identified |
+| Token Drop and TM Giveaway | One personal award before delivery, including after Modifier Roulette | No Token declaration inferred |
 | Screech replacement | Beneficiary may compare the retained result | Check the underlying source after replacement |
 | Cosmetic Shiny check, information reveals and shared league draws | Excluded, use preserved | No Token eligibility inferred from a Lucky Break exclusion |
 | Dragon Calling and Game Corner’s own results | Locked | Outside rerolls forbidden |

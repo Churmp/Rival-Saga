@@ -20,6 +20,7 @@ function createHandler(engine = acquisition.createEngine()) {
     if(command.command==='emergency-exit')return require('./perk-emergency-exit').execute(game,userId,command,now);
     if(command.command==='iron-barbs')return require('./perk-iron-barbs').execute(game,userId,command,now);
     if(command.command==='lucky-shards')return require('./perk-lucky-shards').execute(game,userId,command,now);
+    if(command.command==='lucky-modifier')return require('./perk-lucky-modifier').execute(game,userId,command,now);
     if(command.command==='lucky-find')return require('./perk-lucky-find').execute(game,userId,command,now);
     if(command.command==='dark-sage')return require('./perk-dark-sage').execute(game,userId,command,now);
     const marketActivation = command.command === 'activate-market-unban';

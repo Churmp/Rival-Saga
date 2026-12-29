@@ -3032,6 +3032,51 @@ test('Frontier Pass local offer excludes a rival legacy pass until ownership end
   assert.deepEqual(runtimeErrors, []);
 });
 
+for(const extra of [false,true])test(extra?'[PERK-ACCEPT] Extra Action spends the fourth visit with Reinforcements through reload and undo':'[PERK-ACCEPT] Route Regular debits the discounted price once through reload and undo',async()=>{
+  const marker=extra?'CONNECTED-FOURTH':'CONNECTED-REGULAR',destination=extra?'ranger-base':'routes';
+  const gameId=await prepareLocation(marker,destination);
+  await linkOwnerToGold(marker);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),read=()=>JSON.parse(fs.readFileSync(file));
+  const game=read(),s=game.state,p=s.players.find(p=>p.id==='gold');
+  p.perks=extra?['Extra Action','Reinforcements']:['Route Regular'];
+  if(extra){
+    const gym=require('../provisional-declaration-runtime').actionGymState(s,{create:true});
+    for(const t of s.players)gym.playerVisits[t.id]=[1,2,3].map(n=>({id:t.id+n,playerId:t.id,locationId:'routes',actionCost:1}));
+  }else {p.balance=1750;p.inventory=[];}
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate("loadBackendState()");
+  await evaluate(`v2SetSelectedActionDestination('${destination}');render();document.querySelector('[data-action-preview=${destination}]')?.click()`);
+  if(extra){
+    await evaluate("document.querySelector('[data-modern-start=ranger-base]').click()");
+    await waitUntil('!!modernActionSession("ranger-base","gold")&&!actionServiceInProgress');
+    const button="document.querySelector('[data-ranger-reserve-buy]')";
+    assert.deepEqual(await evaluate(`[${button}.disabled,${button}.textContent.trim()]`),[true,'Registered this Gym']);
+  }else{
+    await evaluate("purchaseV2ExtraEncounter()");
+    await waitUntil('activePlayer().balance===0');
+  }
+  await persistAndReload(gameId,marker);
+  const saved=read(),player=g=>g.state.players.find(p=>p.id==='gold');
+  if(extra){
+    assert.deepEqual(await evaluate("[actionUsedByPlayer('gold'),battleTeamSlotCount('gold')]"),[4,7]);
+    assert.equal(player(saved).balance,p.balance);
+    assert.ok(!saved.state.actionServiceSessions.some(v=>v.reserveRegistration));
+  }
+  else{
+    assert.equal(player(saved).balance,0);
+    assert.deepEqual(player(saved).inventory.map(i=>i.price),[1750]);
+    assert.equal(saved.state.moneyLedger[0].breakdown.routeRegularDiscount,750);
+  }
+  const decision=saved.undoFoundation.decisions.findLast(d=>d.status==='available');
+  await evaluate(`sendUndoCommand('undo',${JSON.stringify(decision.id)})`);
+  if(extra)assert.equal(await evaluate("actionUsedByPlayer('gold')"),3);
+  else{
+    assert.equal(player(read()).balance,1750);
+    assert.deepEqual(player(read()).inventory,[]);
+  }
+  assert.deepEqual(runtimeErrors,[]);
+});
+
 test('Route Regular browser quote and local purchase honor historical ownership at the affordability boundary', async () => {
   await prepareLocation('ROUTE-REGULAR-PRICE', 'routes');
   const result = await evaluate(`(() => {
@@ -5278,12 +5323,13 @@ test("League menu exposes Activity Log and opens the undo drawer", async () => {
     fs.writeFileSync(process.env.ACTION_LOG_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
   }
 });
-test('connected Lucky Break compares one Graveyard Rite after sacrifice, persists and restores the choice',async()=>{
-  const marker='RITE-LUCKY-ROOM',gameId=await prepareLocation(marker,'graveyard');
+for(const enhanced of [false,true])test(enhanced?'[PERK-ACCEPT] Undertaker and Grave Picker give two four-option Rites through reload':'connected Lucky Break compares one Graveyard Rite after sacrifice, persists and restores the choice',async()=>{
+  const marker=enhanced?'RITE-ENHANCED':'RITE-LUCKY-ROOM',gameId=await prepareLocation(marker,'graveyard');
   await linkOwnerToGold(marker);
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),seed=store.read(file);
   const s=seed.state,p=s.players.find(p=>p.id==='gold');
-  p.perks=['Lucky Break'];
+  p.perks=enhanced?['Lucky Break','Undertaker','Grave Picker']:['Lucky Break'];
+  const width=enhanced?4:3;
   for(let i=0;i<3;i++)s.pokemonRecords.push({id:'lucky-cost-'+i,name:'Rotom-Wash',trainerId:'gold',level:40,rosterType:'Active',status:'Active',log:[]});
   require('../team-rule-context').syncOwnershipLists(s,p.id);
   store.write(file,seed);
@@ -5293,9 +5339,10 @@ test('connected Lucky Break compares one Graveyard Rite after sacrifice, persist
   await evaluate('document.querySelector("[data-modern-start]").click()');
   await waitUntil('Boolean(modernActionSession("graveyard", "gold")) && !actionServiceInProgress');
   await evaluate("lockGraveyardSacrifices(['lucky-cost-0','lucky-cost-1','lucky-cost-2'])");
-  await waitUntil('document.querySelectorAll("[data-rite-lucky]").length===3');
+  await waitUntil('document.querySelectorAll("[data-rite-lucky]").length==='+width);
   const visit='modernActionSession("graveyard","gold")';
   const initial=await evaluate(visit);
+  assert.deepEqual(initial.rites.map(r=>r.options.length),enhanced?[4,4]:[3]);
   await evaluate('document.querySelectorAll("[data-rite-lucky]")[1].click()');
   const ready='Boolean(document.querySelector("[data-rite-lucky=keep-rite-reroll]"))';
   await waitUntil(ready);
@@ -5304,7 +5351,7 @@ test('connected Lucky Break compares one Graveyard Rite after sacrifice, persist
   await persistAndReload(gameId,marker);await open();await waitUntil(ready);
   assert.deepEqual(await evaluate('currentPrivateGameplayView().luckyRiteOffers[0].candidate'),candidate);
   await evaluate('document.querySelector("[data-rite-lucky=keep-rite-reroll]").click()');
-  await waitUntil('document.querySelectorAll("[data-draft-graveyard-rite]").length===3');
+  await waitUntil('document.querySelectorAll("[data-draft-graveyard-rite]").length==='+width);
   const saved=await evaluate(visit);
   initial.rites[0].options[1]=candidate;
   assert.deepEqual(saved.rites,initial.rites);assert.equal(saved.destroyValue,initial.destroyValue);
@@ -6103,12 +6150,13 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   assert.deepEqual(runtimeErrors, []);
 });
 
-test("Pokemon Center: free Restrict, repeat paid Curse treatments, progressive Immunity, refresh and undo", async () => {
-  const marker = "LOCATION-CENTER";
+for(const full of [false,true])test(full?"[PERK-ACCEPT] Full Service grants both free treatments, then charges, reloads and undoes":"Pokemon Center: free Restrict, repeat paid Curse treatments, progressive Immunity, refresh and undo", async () => {
+  const marker = full?"CENTER-FULL-ROOM":"LOCATION-CENTER";
   const gameId = await prepareLocation(marker, "pokemon-center");
   await linkOwnerToGold(marker);
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
   const seed=store.read(file);
+  if(full)seed.state.players.find(p=>p.id==='gold').perks=['Full Service'];
   seed.state.players.find(p=>p.id==='gold').nerfs=["Restricted", "Toxic Curse", "Flame Curse"];
   store.write(file,seed);
   await evaluate('loadBackendState()');
@@ -6124,7 +6172,7 @@ test("Pokemon Center: free Restrict, repeat paid Curse treatments, progressive I
     const session = activePokemonCenterSession("gold");
     return { balance: activePlayer().balance, nerfs: activePlayer().nerfs, count: session.emergencyImmunityCount, treatments: session.removedStatuses.length, free: session.removedStatuses.filter((entry) => entry.free).length };
   })()`);
-  assert.deepEqual(treated, { balance: 86000, nerfs: [], count: 2, treatments: 3, free: 1 });
+  assert.deepEqual(treated, { balance: full?88000:86000, nerfs: [], count: 2, treatments: 3, free: full?2:1 });
   assert.match(await evaluate("document.querySelector('.action-visit-progress strong').innerText"),/Emergency Immunity/);
   await persistAndReload(gameId, marker);
   assert.equal(await evaluate('activePokemonCenterSession("gold").emergencyImmunityCount'), 2);
@@ -6863,7 +6911,7 @@ async function prepareConnectedSlotEditor(marker,perks,names,slots,badgePoints=0
   await linkOwnerToGold(marker);
   const file=path.join(server.dataDir,'games',gameId+'.json'),game=JSON.parse(fs.readFileSync(file)),s=game.state;
   const player=s.players.find(p=>p.id==='gold');
-  if(['EQUIPMENT','EQUIPMENT-DUAL','SHOWBOAT-PAIRED','SHOWBOAT-DUAL','SHOWBOAT-FLEX','CONNECTED-SHOWBOAT','CONNECTED-GIMMICKS','CONNECTED-SPECIALISTS','FIELD-SPECIALIST','CONNECTED-ADAPTABLE','CONNECTED-LAWYER','CONNECTED-LAWYER-LIST','CONNECTED-LAWYER-CUSTOM','CONNECTED-LAWYER-MIN','CONNECTED-SLOT-PERKS','CONNECTED-LIMIT-TESTING'].includes(marker))s.players=[player];
+  if(['EQUIPMENT','EQUIPMENT-DUAL','SHOWBOAT-PAIRED','SHOWBOAT-DUAL','SHOWBOAT-FLEX','CONNECTED-SHOWBOAT','CONNECTED-GIMMICKS','CONNECTED-MOVE-MANIAC','CONNECTED-SIXTH','CONNECTED-SPECIALISTS','FIELD-SPECIALIST','CONNECTED-ADAPTABLE','CONNECTED-LAWYER','CONNECTED-LAWYER-LIST','CONNECTED-LAWYER-CUSTOM','CONNECTED-LAWYER-MIN','CONNECTED-SLOT-PERKS','CONNECTED-LIMIT-TESTING'].includes(marker))s.players=[player];
   if(marker==='CONNECTED-LAWYER-MIN')s.modifierInstances=['ability-clause','tier-diversity','type-diversity','tier-showcase'].map(modifierId=>({
     id:'source-'+modifierId,modifierId,gymKey:s.series+':G1',status:'active',contributesToLoad:true}));
   if(marker==='CONNECTED-LAWYER-LIST')s.modifierInstances=[{
@@ -6888,7 +6936,7 @@ async function prepareConnectedSlotEditor(marker,perks,names,slots,badgePoints=0
   require('../team-rule-context').syncOwnershipLists(s);
   s.teambuilder={activeBuildByPlayerId:{gold:'slot-draft'},buildsByPlayerId:{gold:[{id:'slot-draft',playerId:'gold',series:s.series,gym:1,
     slots}]}};
-  if(marker==='CONNECTED-GIMMICKS')player.inventory=[];
+  if(['CONNECTED-GIMMICKS','CONNECTED-MOVE-MANIAC'].includes(marker))player.inventory=[];
   if(marker.startsWith('EQUIPMENT'))player.inventory=[{id:'left',name:'Leftovers',type:'ITEM',quantity:1},{id:'scarf',name:'Choice Scarf',type:'ITEM',quantity:1}];
   if(['EQUIPMENT-DUAL','SHOWBOAT-DUAL','SHOWBOAT-FLEX','SHOWBOAT-PAIRED'].includes(marker)){
     const builds=s.teambuilder.buildsByPlayerId.gold;
@@ -7375,6 +7423,50 @@ test('Career Counselor keeps temporary Class offers private, reopens and restore
   assert.deepEqual(saved.modifierEffectLedger.instances.map(i=>i.careerSelections.gold.className),[primary[1],secondary[1]]);
   assert.equal(await evaluate("backendFetch('/api/games/'+backendSync.gameId+'/state').then(r=>r.json()).then(g=>JSON.stringify(g.state).includes('careerSelections'))"),false);
   assert.equal(saved.state.players.find(p=>p.id==='gold').trainerClassInstanceId,'old-gold');
+});
+
+test('[PERK-ACCEPT] Bill transfers one Legacy pair without Tickets and restores the use on undo',async()=>{
+  const marker='CONNECTED-BILL',gameId=await prepareLocation(marker,'department-store');
+  await linkOwnerToGold(marker);
+  const file=path.join(server.dataDir,'games',gameId+'.json'),read=()=>JSON.parse(fs.readFileSync(file));
+  const game=read(),owner=game.state.players.find(p=>p.id==='gold');
+  owner.perks=['Bill'];
+  owner.inventory=[];
+  game.state.pokemonRecords.push(...['battle-box','inactive'].map((legacyPool,i)=>({
+    id:'bill-'+i,trainerId:'gold',name:i?'Eevee':'Abra',status:'Active',rosterType:'Legacy',legacyPool
+  })));
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate("loadBackendState()");
+  // Persist the browser's full Pokémon records before the service takes its undo snapshot.
+  await evaluate("saveState({immediate:true,immediateBackend:true})");
+  await evaluate("ensureBackendStateSavedBeforeAuthoritativeMutation()");
+  await evaluate("document.querySelector('.action-nav [data-legacy-open]').click()");
+  await evaluate("document.querySelector('[data-legacy-command=start]:enabled').click()");
+  await waitUntil("!legacyAccessBusy&&!!document.querySelector('[data-use-bill]:enabled')");
+  await evaluate("document.querySelector('#legacyIncomingPokemon').value='bill-1';document.querySelector('#legacyOutgoingPokemon').value='bill-0';document.querySelector('[data-use-bill]').click()");
+  await waitUntil('!legacyAccessBusy');
+  await persistAndReload(gameId,marker);
+  const saved=read(),selection=saved.state.actionServiceSessions.find(v=>v.locationId==='legacy-access').selection;
+  assert.equal(selection.perkId,'bill');
+  assert.deepEqual(selection.tickets,[]);
+  const pools=s=>['bill-0','bill-1'].map(id=>{
+    const p=s.pokemonRecords.find(row=>row.id===id);
+    assert.equal(p.trainerId,'gold');
+    assert.equal(p.rosterType,'Legacy');
+    return p.legacyPool;
+  });
+  const available=s=>require('../perk-runtime').billTransferAvailable(s,'gold');
+  assert.deepEqual(pools(saved.state),['inactive','battle-box']);
+  assert.equal(available(saved.state),false);
+  const decision=saved.undoFoundation.decisions.findLast(d=>d.type==='undoLegacyService'&&d.status==='available');
+  await evaluate('loadBackendState({renderAfter:true})');
+  const error=await evaluate(`(async()=>{let message='';const prior=window.alert;
+    try{window.alert=m=>message=String(m);await sendUndoCommand('undo',${JSON.stringify(decision.id)});}
+    finally{window.alert=prior;}return message;})()`);
+  assert.equal(error,'');
+  const restored=read().state;
+  assert.deepEqual(pools(restored),pools(game.state));
+  assert.equal(available(restored),true);
 });
 
 test('Lucky Break · Old Friends compares one Battle Box choice, reloads and retrieves once',async()=>{
@@ -8107,6 +8199,34 @@ test('connected Badge Bandit owner selects a defeated Trainer and reloads the re
   assert.deepEqual(result,[0,1,3000,false]);assert.deepEqual(runtimeErrors,[]);
 });
 
+test('[PERK-ACCEPT] Move Maniac picks compatible moves without TMs through connected Team Lock and reload',async()=>{
+  const marker='CONNECTED-MOVE-MANIAC';
+  const {file,s}=await prepareConnectedSlotEditor(marker,['Move Maniac'],['Gible','Garchomp'],[
+    {pokemonRecordId:'Gible',assignedBadgePoints:1,ability:'Sand Veil',moves:['Sand Attack']},
+    {pokemonRecordId:'Garchomp',assignedBadgePoints:8,ability:'Sand Veil',moves:['Sand Attack']}
+  ],20);
+  for(const index of [0,1]){
+    const choose=await evaluate(`(()=>{
+      setSelectedTeamBuildSlotIndex(${index},'gold');
+      setTeambuilderInspector('gold',{mode:'moves',moveIndex:0,moveQuery:'Earthquake',moveQueryActive:true});
+      renderTeambuilder(activePlayer());
+      const move=els.teambuilderSlots.querySelector('[data-teambuilder-choose-move="Earthquake"]');
+      if(!move)return els.teambuilderSlots.textContent.slice(-300);
+      move.click();
+      return activeTeamBuildDraftForPlayer('gold').slots[${index}].moves[0];
+    })()`);
+    assert.equal(choose,'Earthquake');
+  }
+  await evaluate("renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-teambuilder-lock-team]').click()");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const saved=JSON.parse(fs.readFileSync(file)).state;
+  const slots=saved.battleTeams[s.series+':G1'].gold.lockedSlots.slice(0,2);
+  assert.deepEqual(slots.map(s=>s.setSnapshot.moves),[['Earthquake'],['Earthquake']]);
+  assert.deepEqual(saved.players[0].inventory,[]);
+  assert.ok(require('../perk-runtime').has(saved,'gold','move-maniac'));
+});
+
 test('Competitive Battler and Gimmick Guy equip temporary held Items through connected lock and reload',async()=>{
   const marker='CONNECTED-GIMMICKS';
   const {file,s}=await prepareConnectedSlotEditor(marker,['Competitive Battler','Gimmick Guy'],['Venusaur','Pikachu'],
@@ -8333,6 +8453,32 @@ test('offline Limit Testing binds the editor choice to Slot 2, persists it at lo
   assert.deepEqual(runtimeErrors,[]);
 });
 
+test('[PERK-ACCEPT] Low Tier Menace applies to a Reinforcements Reserve, reloads and undoes',async()=>{
+  const marker='CONNECTED-MENACE';
+  const {file}=await prepareConnectedSlotEditor(marker,['Low Tier Menace','Reinforcements'],['Gible'],[]);
+  const read=()=>JSON.parse(fs.readFileSync(file)),game=read(),s=game.state;
+  s.gym=5;
+  const key=s.series+':G5';
+  s.phaseState[key]={currentPhase:'battle',flowState:'teamBuild',battlePhase:{substep:'teamPreparation'}};
+  const lockedSlots=Array.from({length:7},(_,slotIndex)=>({slotIndex,pokemonRecordId:slotIndex===6?'Gible':'',
+    selectedBattleSpecies:slotIndex===6?'Gible':'',setSnapshot:slotIndex===6?{level:100}:{}}));
+  s.battleTeams[key]={gold:{locked:true,lockedSlots,reinforcementsReserve:true}};
+  fs.writeFileSync(file,JSON.stringify(game));
+  await evaluate('loadBackendState()');
+  await evaluate(`(()=>{renderPerkRollStatus(activePlayer());
+    const select=els.infoPerkStatus.querySelector('[data-menace-pokemon]');
+    select.value='Gible';select.onchange();els.infoPerkStatus.querySelector('[data-menace-confirm]').click();})()`);
+  await waitUntil("!perkCommandBusy&&!!SagaBattlePerkChoices.choice(state,'gold','low-tier-menace')");
+  await persistAndReload(game.id,marker);
+  const saved=read(),level=state=>state.battleTeams[key].gold.lockedSlots[6].setSnapshot.level;
+  assert.equal(level(saved.state),104);
+  assert.deepEqual(saved.state.pokemonRecords.find(p=>p.id==='Gible').effectBuffs||[],[]);
+  const decision=saved.undoFoundation.decisions.findLast(d=>d.status==='available'&&d.perkId==='low-tier-menace');
+  await evaluate(`sendUndoCommand('undo',${JSON.stringify(decision.id)})`);
+  assert.equal(level(read().state),100);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
 test('offline Low Tier Menace chooses the registered Reserve and restores its locked Level on undo',async()=>{
   await prepareLocation('OFFLINE-LOW-TIER-MENACE','routes');
   const observed=await evaluate(`(()=>{
@@ -8383,6 +8529,21 @@ test('offline Team Building chooses Wildcard and Limit Removal in the editor and
     return {undone,positions,locked,badges:p.badgePoints,slots:team.lockedSlots?.slice(0,3).map(s=>[s.pokemonRecordId,s.assignedBadgePoints,s.effectiveTierCap])};
   })()`);
   assert.deepEqual(observed,{undone:true,positions:[0,2],locked:true,badges:0,slots:[['Pikachu',0,'Safari'],['',0,'LC'],['Gengar',0,'Master Elite']]});
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('[PERK-ACCEPT] Ace Slot saves a Badge and Sixth Man locks only the sixth slot at +2',async()=>{
+  const marker='CONNECTED-SIXTH';
+  const slots=[{pokemonRecordId:'Ivysaur',ability:'Overgrow',moves:['Tackle']},{},{},{},{},
+    {pokemonRecordId:'Gible',ability:'Sand Veil',moves:['Sand Attack']}];
+  const {file,s}=await prepareConnectedSlotEditor(marker,['Ace Slot','Sixth Man'],['Ivysaur','Gible'],slots);
+  await evaluate("renderTeambuilder(activePlayer());els.teambuilderSlots.querySelector('[data-teambuilder-lock-team]').click()");
+  await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const saved=JSON.parse(fs.readFileSync(file)).state,locked=saved.battleTeams[s.series+':G1'].gold.lockedSlots;
+  assert.equal(saved.players[0].badgePoints,0);
+  assert.deepEqual(locked.map(p=>p.pokemonRecordId),['Ivysaur','','','','','Gible']);
+  assert.deepEqual([0,5].map(i=>[locked[i].pokemonRecordId,locked[i].setSnapshot.level]),[['Ivysaur',100],['Gible',102]]);
   assert.deepEqual(runtimeErrors,[]);
 });
 
@@ -8607,7 +8768,7 @@ test('Extra Action displays the fourth turn, stacks with Hunt and restores the t
     backendSync.enabled=false;
     const p=activePlayer(),gym=ensureActionPhaseGymState(),other=state.players.find(t=>t.id!==p.id);
     p.perks=['Extra Action'];gym.turnOrderPlayerIds=[other.id,p.id];
-    setPlayerActionVisitsForCurrentGym(p.id,3);setPlayerActionVisitsForCurrentGym(other.id,3);
+    for(const trainer of state.players)setPlayerActionVisitsForCurrentGym(trainer.id,3);
     const turn=provisionalDeclarationRuntime.actionDecisionContext(state);
     els.adminActionRepairPlayer.value=p.id;renderAdminActionRepairSummary();
     const summary=els.adminActionRepairSummary.textContent,max=els.adminSetActionsUsed.max;

@@ -75,6 +75,7 @@ function execute(game, userId, body, { now, random = Math.random, selectedInstan
   } else {
     if (!existing) return fail(`${definition.name} has no resolved grant to undo.`);
     instance = structuredClone(existing);
+    try { require('./perk-lucky-modifier').restore(next,instance.id); } catch(error) { return fail(error.message); }
     for (const grant of instance.grants) {
       const player = nextState.players.find(row => row.id === grant.playerId);
       const matches = nextState.players.flatMap(row => (row.inventory || []).filter(item => item.id === grant.inventoryId));
@@ -87,9 +88,10 @@ function execute(game, userId, body, { now, random = Math.random, selectedInstan
     }
     instance.status = 'undone'; instance.undoneAt = now;
   }
+  const deferred=body.command==='apply'&&require('./perk-lucky-modifier').queue(next,instance,now);
   const event = { id: `modifier-audit:${body.requestId}`, type: 'gym-modifier', command: body.command,
     instanceId: instance.id, modifierId: instance.modifierId, actorUserId: userId, timestamp: now,
-    item: body.command === 'apply' ? `${definition.name}: every Trainer received its grant.` : `Host undid ${definition.name}.` };
+    item: deferred ? definition.name+': personal rewards rolled.' : body.command === 'apply' ? `${definition.name}: every Trainer received its grant.` : `Host undid ${definition.name}.` };
   nextState.modifierInstances = [...(nextState.modifierInstances || []).filter(row => row.id !== instance.id), publicInstance(instance)];
   if(selected){
     const row=next.openingFlowLedger.generation.instances.find(i=>i.instanceId===selected.instanceId);

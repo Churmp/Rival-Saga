@@ -3,6 +3,8 @@
 
 # Perk Track C
 
+All 32 candidates have gameplay and browser references in the [acceptance audit](PERK_ACCEPTANCE_AUDIT.md). The [connected checks](scripts/test-token-browser.js) compare protected and exposed recipients for Max Guard and Herbalist and reverse a confirmed Steal that Sticky Hold rendered ineffective.
+
 The [opening audit](PERK_BACKLOG_AUDIT.md) began with 31 candidates. Adding Quick Guard brings Track C to 32. Tax Collector and 13 excluded identities stay outside this track. Preserve existing work, including Lucky Break’s connected sources. Check each source independently before adding a matrix binding.
 
 | Batch | Shared mechanic | Perks | Count |
@@ -184,8 +186,8 @@ Owner approved [C9 winner timing and eligibility](RULEBOOK.md#c9-gym-winner-rewa
 
 Owner approved [C11 shared result rules](RULEBOOK.md#c11-shared-result-rules). All 32 Track C rulings are approved. See the [implementation audit](PERK_BACKLOG_AUDIT.md) for outstanding work. Preserve existing Lucky Break integrations and source-specific exceptions.
 
-- **Reroll · Gold.** Three free uses per Gym under [ordinary post-roll rules](RULEBOOK.md#reroll-post-roll-timing--2026-11-18). Check independent inventory, confirmed costs, response windows, repeated use and source-specific units.
-- **[Champion’s Path](RULEBOOK.md#champions-path) · Gold.** Generate two independent complete Victory Road alternatives with normal placement odds. Respect Road Scholar, duplicates and private choice. Spend wheel resources only on accepted results.
-- **[Lucky Break](RULEBOOK.md#lucky-break) · Silver.** The beneficiary can compare one eligible pending result per Gym. Passing preserves the use. Respect exclusions, fixed inputs, batch size and existing choices.
+- [x] **[Reroll](scripts/test-route-roll-commands.js) · Gold.** Three free uses per Gym under [ordinary post-roll rules](RULEBOOK.md#reroll-post-roll-timing--2026-11-18). Check independent inventory, confirmed costs, response windows, repeated use and source-specific units.
+- [x] **[Champion’s Path](RULEBOOK.md#champions-path) · Gold.** [Private comparison tests](scripts/test-perk-champions-path.js) cover Festival pairs and chosen wheel costs. Generate two independent complete Victory Road alternatives with normal placement odds. Respect Road Scholar, duplicates and private choice. Spend wheel resources only on accepted results.
+- [x] **[Lucky Break](RULEBOOK.md#lucky-break) · Silver.** [Reviewed sources](PERK_IMPLEMENTATION_PLAN.md#roll-coverage) connected. The beneficiary can compare one eligible pending result per Gym. Passing preserves the use. Respect exclusions, fixed inputs, batch size and existing choices.
 
 Test one eligible Gate or reward replacement while preserving the other complete alternative. Verify no mixing, duplicate grants, rerolled cosmetic checks or reopened discarded choices. Check reload, retry, shared allowance and ordered correction.

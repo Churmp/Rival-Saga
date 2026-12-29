@@ -1,4 +1,5 @@
 'use strict';
+const luckyTeam=require('./perk-lucky-team');
 const {randomInt} = require('node:crypto');
 const authority = require('./room-authority');
 const timing = require('./provisional-declaration-runtime');
@@ -66,7 +67,7 @@ function execute(game,userId,body,now,draw=randomInt) {
   if(!userId)return fail('Sign in to use your draft.',401);
   const {playerId,modifierId,command,requestId,pokemonId,optionId}=body;
   if(!authority.controlledTrainerIds(game,userId).includes(playerId))return fail('This Trainer is not assigned to your account.',403);
-  if(!supported(modifierId)||!['draw','choose','undo-choice','reroll'].includes(command)||!validId(requestId)||
+  if(!supported(modifierId)||!['draw','choose','undo-choice','reroll',...luckyTeam.commands].includes(command)||!validId(requestId)||
     command==='choose'&&((pokemonId!=null&&pokemonId!==''&&!validId(pokemonId))||!validId(optionId)))return fail('Invalid draft choice.',400);
   const state=game.state,gym=gymKey(state),modifier=roster.gymPartyModifier(state,modifierId);
   const {kind}=definitions[modifierId];
@@ -81,8 +82,19 @@ function execute(game,userId,body,now,draw=randomInt) {
   if(embargoed(state,kind))return fail('The matching Embargo suppresses this draft.');
   if(body.expectedVersion!==game.version||!available(game,playerId))return fail('Use this draft during Team Building before locking your team.');
   const ref={kind:'battle-draft',sourceId:modifier.id,modifierId,playerId};
+  if(luckyTeam.commands.includes(command)){
+    if(Object.keys(body).some(k=>!['playerId','modifierId','gymKey','command','expectedVersion','clientId','requestId','batchIndex'].includes(k)))return fail('Select only the pending batch.',400);
+    if((state.interactionEvents||[]).some(require('./interaction-situation-lifecycle').isBlocking))return fail('Finish pending responses first.');
+    try{
+      const next=luckyTeam.decide(game,ref,batch,command,now,draw),saved=next.battleDraftLedger[modifier.id];
+      next.battleDraftLedger={...next.battleDraftLedger,[modifier.id]:{...saved,receipts:[...saved.receipts,{userId,requestId,fingerprint}]}};
+      return {ok:true,game:next};
+    }catch(error){return fail(error.message);}
+  }
+  if(luckyTeam.pending(game,ref))return fail('Finish Lucky Break before changing your draft.');
   if(command==='reroll'){
-    const token=state.players.find(p=>p.id===playerId)?.inventory?.find(t=>t.id===body.tokenId);
+    const token=body.tokenId===require('./perk-runtime').rerollKey?{id:body.tokenId,tokenDefinitionId:'reroll-token'}:
+      state.players.find(p=>p.id===playerId)?.inventory?.find(t=>t.id===body.tokenId);
     if(!token||require('./token-effect-contract').inventoryDefinitionFor(token)?.id!=='reroll-token')return fail('Choose an owned Reroll Token.');
     try{
       const next=require('./referee-route-reroll').declare(game,{playerId,battleDraft:ref},token,now);
@@ -113,7 +125,8 @@ function execute(game,userId,body,now,draw=randomInt) {
       sealed={...sealed,[playerId]:true};
     }
   }
-  const updated={...record,offers,pools,sealed,receipts:[...record.receipts,{userId,requestId,fingerprint}]};
+  const stamp=command==='draw'&&require('./perk-lucky-break').offerEligibility(state,playerId).luckyEligible;
+  const updated={...record,offers,pools,sealed,...(stamp?{luckyEligible:{...record.luckyEligible,[playerId]:stamp}}:{}),receipts:[...record.receipts,{userId,requestId,fingerprint}]};
   const action={draw:'drew offers',choose:'saved a choice','undo-choice':'reopened a choice'}[command];
   const entry={id:`battle-draft:${modifier.id}:${playerId}:${requestId}`,type:'gym-modifier',action:'battle',category:'battle',
     modifierId,playerId,actorUserId:userId,series:state.series,gym:state.gym,phase:'battle',timestamp:now,item:definitions[modifierId].label+(extras.length?' · Batch '+(batch+1):'')+' · '+action};
@@ -153,14 +166,14 @@ function project(game,userId) {
     return batches.map((batch,batchIndex)=>{
       const choices=batch.map(name=>canonicalOption(kind,name)).filter(Boolean);
       const targets=choices.length?eligible.map(({pokemonId,name,pool})=>({pokemonId,name,options:choices.filter(option=>pool.includes(option))})).filter(row=>row.options.length):[];
-      const canReroll=Boolean(!batchIndex&&choices.length&&record?.pools?.[playerId]?.length&&!record.sealed?.[playerId]&&
+      const lucky=choices.length&&record.pools?.[playerId]?.length&&!(state.interactionEvents||[]).some(require('./interaction-situation-lifecycle').isBlocking)
+        ?luckyTeam.view(game,{kind:'battle-draft',sourceId:source.id,modifierId:source.modifierId,playerId},record,batchIndex):null;
+      const canReroll=Boolean(!lucky?.challenger&&!lucky?.waiting&&!batchIndex&&choices.length&&record?.pools?.[playerId]?.length&&!record.sealed?.[playerId]&&
         !(state.interactionEvents||[]).some(require('./interaction-situation-lifecycle').isBlocking)&&!require('./token-control-effects').tokenActivationBlocked(state,playerId));
-      const rerollTokens=canReroll?(state.players.find(p=>p.id===playerId)?.inventory||[]).filter(t=>
-        require('./token-effect-contract').inventoryDefinitionFor(t)?.id==='reroll-token'&&!t.reserved&&!t.consumed&&
-        require('./token-inventory-runtime').itemAvailability(t,{state,playerId,series:state.series,gym:state.gym,phase:timing.phaseFor(state)}).ok).map(t=>({id:t.id})):[];
+      const rerollTokens=canReroll?require('./referee-route-reroll').sources(state,playerId):[];
       return {playerId,modifierId:source.modifierId,...(batches.length>1?{batchIndex}:{}),
         label:batches.length>1?label+' · Batch '+(batchIndex+1)+' of '+batches.length:label,
-        choices,targets,canReroll,rerollTokens,assignment:assignments.find(row=>row.playerId===playerId&&row.sourceId===source.id&&(row.batchIndex||0)===batchIndex)};
+        ...(lucky?{lucky}:{}),choices,targets,canReroll,rerollTokens,assignment:assignments.find(row=>row.playerId===playerId&&row.sourceId===source.id&&(row.batchIndex||0)===batchIndex)};
     });
   }));
   return {offers,assignments};

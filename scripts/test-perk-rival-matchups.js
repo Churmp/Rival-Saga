@@ -12,8 +12,12 @@ function setup(){
   g.state.battleSchedules={[gymId]:{generatedBattles:[{id:'one',player1Id:'a',player2Id:'b',status:'Not Started'}]}};
   return g;
 }
-function preview(hidden=false){
+function preview(hidden=false,privateId){
   let g=setup();
+  if(privateId){
+    g.state.pokemonRecords.find(p=>p.id==='b2').id=privateId;
+    g.state.teambuilder.buildsByPlayerId.b[0].slots[1].pokemonRecordId=privateId;
+  }
   if(hidden)g.state.modifierInstances=[{modifierId:'hidden-information',id:'hidden',status:'active',gymKey:gymId}];
   for(const id of ['a','b'])g=ok(teams.execute(g,id,cmd(g,'submit-team',id,{buildId:'draft-'+id}),now));
   return ok(prep.reveal(g,{userId:'host'},cmd(g,'reveal-preview'),now));
@@ -93,7 +97,8 @@ test('Final Gambit preserves the last usable Pokémon and respects Old Reliable'
   assert.equal(ok(undo(protectedGame)).state.lingeringStatuses.at(-1).status,'active');
 });
 test('Guardian Angel cancels both exclusions, Payday charges once and undo restores both',()=>{
-  const g=preview(true);
+  const privateId='hidden-guardian-pokemon';
+  const g=preview(true,privateId);
   g.state.seriesOrder=['Johto','Kanto'];
   g.state.lingeringStatuses.push({id:'guardian',type:'victory-road-guardian-angel',status:'active',series:'Johto',gym:9,targetPlayerId:'b',payload:{}},
     {id:'pay',type:'payday',series:'Kanto',gym:1,targetPlayerId:'b',status:'active'});
@@ -101,7 +106,7 @@ test('Guardian Angel cancels both exclusions, Payday charges once and undo resto
   assert.ok(send(saved,c).duplicate);
   assert.ok(saved.state.players[0].balance<5000);
   const event=saved.state.interactionEvents.find(e=>e.sourceType==='final-gambit');
-  assert.ok(!JSON.stringify(event).includes('b2'));
+  assert.ok(!JSON.stringify(event).includes(privateId));
   const body={playerId:'b',activityId:event.id,pokemonIds:['b'],requestId:'guardian',expectedVersion:saved.version};
   const api=require('../guardian-choice');
   assert.equal(api.execute(saved,'a',body,now).status,403);

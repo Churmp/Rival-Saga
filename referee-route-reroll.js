@@ -17,7 +17,17 @@ function otherInteraction(game,sessionId,replacementId){
     && !wheelInteraction(game,event,sessionId,replacementId));
 }
 
+const perks=require('./perk-runtime');
+function sources(state,playerId){
+  const token=inventoryToken(state,playerId);
+  return perks.rerollSources(state,playerId,token?[token]:[]);
+}
 function availableToken(state,playerId,tokenId){
+  if(tokenId===undefined)tokenId=sources(state,playerId)[0]?.id;
+  if(tokenId===perks.rerollKey)return sources(state,playerId).find(r=>r.id===tokenId);
+  return inventoryToken(state,playerId,tokenId);
+}
+function inventoryToken(state,playerId,tokenId){
   if(require('./token-control-effects').tokenActivationBlocked(state,playerId))return;
   const player=state.players.find(p=>p.id===playerId);
   return player?.inventory?.find(item=>item.id && (tokenId===undefined||item.id===tokenId) &&
@@ -40,11 +50,16 @@ function declareWheel(game,{playerId,tokenId,revision,index},source,now){
 }
 
 function declare(game, command, token, now, {houseOdds=false,wheel}={}) {
+  const free=token?.id===perks.rerollKey;
+  if(free){
+    if(!perks.rerollRemaining(game.state,command.playerId))throw Error('No free Reroll remains this Gym.');
+    token=require('./perk-token-access').receipt(game.state,{perk:'reroll',definition:{id:'reroll-token',name:'Reroll'}},randomUUID());
+  }
   if(houseOdds && !require('./class-ability-source').forNative(game.state,command.playerId,'gambler.house-odds'))
     throw Error('House Odds requires an active Gambler.');
   if(require('./token-control-effects').tokenActivationBlocked(game.state,command.playerId))throw Error('Embargo prevents Reroll Token use.');
-  const wheelName=wheel?.kind==='double-grave'?'Curse Wheel':'Momentum Wheel';
-  const isDraft=Boolean(command.battleDraft),isFormat=Boolean(command.formatReplacementId),isVictoryRoad=Boolean(command.victoryRoadRollId),isRebrand=Boolean(command.sessionId),source=wheel?wheel:isDraft?command.battleDraft:isFormat?{kind:'format-replacement',replacementId:command.formatReplacementId}:isVictoryRoad?{kind:'victory-road',rollId:command.victoryRoadRollId,stage:command.spinStage}:isRebrand?{kind:'rebrand',sessionId:command.sessionId}:{kind:'route',actionId:command.actionId};
+  const wheelName=wheel?.kind==='bulletin'?'Bulletin Board':wheel?.kind==='double-grave'?'Curse Wheel':'Momentum Wheel';
+  const isDraft=Boolean(command.battleDraft),isFormat=Boolean(command.formatReplacementId),isVictoryRoad=Boolean(command.victoryRoadRollId),isRebrand=Boolean(command.sessionId),source=wheel?wheel:isDraft?command.battleDraft:isFormat?{kind:'format-replacement',replacementId:command.formatReplacementId}:isVictoryRoad?{kind:'victory-road',rollId:command.victoryRoadRollId,stage:command.spinStage,...(command.pathStep?{pathStep:command.pathStep}:{})}:isRebrand?{kind:'rebrand',sessionId:command.sessionId}:{kind:'route',actionId:command.actionId};
   if(isDraft){
     if(isFormat||isVictoryRoad||isRebrand||command.actionId)throw Error('Choose one exact Reroll source.');
     const value=require('./post-roll-battle-draft').read(game,source);
@@ -55,13 +70,15 @@ function declare(game, command, token, now, {houseOdds=false,wheel}={}) {
     const adapter=require('./post-roll-format-replacement'),value=adapter.read(game,source);
     if(!houseOdds && value.ownerPlayerId!==command.playerId)throw Error('Only the recipient may reroll this replacement.');
     adapter.pool(game,value.record);
-    if(!(game.state.players.find(p=>p.id===command.playerId)?.inventory||[]).some(t=>t.id===token.id&&require('./token-effect-contract').inventoryDefinitionFor(t)?.id==='reroll-token'))throw Error('Choose an available Reroll Token you own.');
+    if(!free&&!(game.state.players.find(p=>p.id===command.playerId)?.inventory||[]).some(t=>t.id===token.id&&require('./token-effect-contract').inventoryDefinitionFor(t)?.id==='reroll-token'))throw Error('Choose an available Reroll Token you own.');
   }
   if(otherInteraction(game,command.sessionId,command.formatReplacementId))throw Error('Finish the pending interaction first.');
-  const copies = game.state.players.flatMap(p => (p.inventory || []).filter(t => t.id === token.id));
-  if (copies.length !== 1 || token.reserved || token.consumed || token.status === 'unavailable' || (token.quantity !== undefined && Number(token.quantity) < 1)) throw Error('The exact Reroll Token is unavailable.');
-  const available = require('./token-inventory-runtime').itemAvailability(token, { state:game.state, playerId:command.playerId, series: game.state.series, gym: game.state.gym, phase: require('./provisional-declaration-runtime').phaseFor(game.state) });
-  if (!available.ok) throw Error(available.reason);
+  if(!free){
+    const copies = game.state.players.flatMap(p => (p.inventory || []).filter(t => t.id === token.id));
+    if (copies.length !== 1 || token.reserved || token.consumed || token.status === 'unavailable' || (token.quantity !== undefined && Number(token.quantity) < 1)) throw Error('The exact Reroll Token is unavailable.');
+    const available = require('./token-inventory-runtime').itemAvailability(token, { state:game.state, playerId:command.playerId, series: game.state.series, gym: game.state.gym, phase: require('./provisional-declaration-runtime').phaseFor(game.state) });
+    if (!available.ok) throw Error(available.reason);
+  }
   if(isVictoryRoad&&command.spinStage==='pokemon')require('./victory-road-single-reroll').pool(game.state,require('./post-roll-victory-road').read(game,source).roll,command.optionIndex);
   let next = structuredClone(game);
   // Match the existing browser's empty Battle revision collections before undo
@@ -78,7 +95,7 @@ function declare(game, command, token, now, {houseOdds=false,wheel}={}) {
   const consumptionId = `token-consumption:${randomUUID()}`;
   const payment = require('./payday-costs').commit(next, { paymentId: `payday:${id}`, sourceEffectId: id, payerId: player.id,
     affectedPlayerId:isRebrand ? state.classAcquisitions.find(r=>r.id===command.sessionId)?.targetPlayerId : ownerId }, now);
-  player.inventory.splice(player.inventory.findIndex(t => t.id === token.id), 1);
+  if(!free)player.inventory.splice(player.inventory.findIndex(t => t.id === token.id), 1);
   const activity = { id, actorPlayerId: player.id, sourceType: 'token-use', sourceId: 'reroll-token', type: 'encounterToken',
     title: `${player.name} used Reroll`, message: wheel?'Reroll the pending '+wheelName+' result.':isDraft?'Reroll all five Gym draft offers.':isFormat?'Reroll the replacement Format reward.':isVictoryRoad?'Reroll the pending Victory Road spin.':isRebrand?'Reroll the pending Class.':'Reroll the pending Route encounter.', status: 'open', series: state.series, gym: state.gym, phase: require('./provisional-declaration-runtime').phaseFor(state),
     createdAt: now, updatedAt: now, eventOrder: 0, transactions: [], responseTypes: ['immunity'], eligiblePlayerIds: state.players.map(p => p.id), responses: [], promptResolutions: {},
@@ -89,12 +106,18 @@ function declare(game, command, token, now, {houseOdds=false,wheel}={}) {
       ...(isVictoryRoad&&command.spinStage==='gate'&&Number.isInteger(command.optionIndex)?{optionIndex:command.optionIndex}:{}),
       ...(isVictoryRoad&&command.spinStage==='pokemon'?{optionIndex:require('./victory-road-single-reroll').index(require('./post-roll-victory-road').read(game,source).roll,command.optionIndex)}:{}),
       postRollWindowId: opened.window.id, formatReplacementId:command.formatReplacementId||'', victoryRoadRollId:command.victoryRoadRollId||'', rebrandSessionId:command.sessionId||'', targetType: 'roll', targetScope: 'single', resumesAfter: wheel?'Return to your '+wheelName+'.':isDraft?'Return to your Team Building draft.':isFormat?'Return to your replacement Format reward.':isVictoryRoad?'Return to your Victory Road spin.':isRebrand?'Return to the Class choice.':'Return to your Route encounter.', paydayPaymentId: payment?.id || '' } };
+  if(free){
+    activity.payload.fundingPerk='reroll';
+    activity.title=player.name+' used a free Reroll';
+    activity.message+=' Free Reroll · '+(perks.rerollRemaining(state,player.id)-1)+' left this Gym.';
+  }
   if(houseOdds){
     const owner=state.players.find(p=>p.id===ownerId);
     activity.title=player.name+' used House Odds on '+owner.name+'’s roll';
     activity.payload.houseOddsOwnerId=ownerId;
   }
-  (state.tokenConsumptions ||= []).unshift({ id: consumptionId, playerId: player.id, tokenId: token.id, tokenDefinitionId: 'reroll-token', tokenName: 'Reroll',
+  (state.tokenConsumptions ||= []).unshift({ id: consumptionId, playerId: player.id, tokenId: token.id,
+    ...(free?{isVirtualActivation:true,fundingPerk:'reroll',perkSeries:state.series,perkGym:Number(state.gym)}:{}), tokenDefinitionId: 'reroll-token', tokenName: 'Reroll',
     promptId: `event:${id}`, consumptionMode: 'refundIfCanceled', refundStatus: 'not-refunded', refundedAt: '', refundReason: '', restoredTokenId: '', restoredByResponseId: '', restoredAt: '', eventOrder: 0, linkedEventId: id, linkedResponseId: '', status: 'consumed', quantity: 1, consumedAt: now, source: 'route-reroll-confirmation', inventoryItem: structuredClone(token) });
   (next.refereeDeclarationReceipts ||= {})[id] = { identity: JSON.stringify([id, consumptionId, player.id]), confirmedAt: now };
   (state.interactionEvents ||= []).unshift(activity);
@@ -116,7 +139,17 @@ function finish(game, activity, outcome) {
   const replay = game.postRollReplay?.[key];
   const isMomentum=window.source.kind==='momentum-wheel',isGrave=window.source.kind==='double-grave';
   const isDraft=window.source.kind==='battle-draft',isRebrand=window.source.kind==='rebrand',isVictoryRoad=window.source.kind==='victory-road',isFormat=window.source.kind==='format-replacement';
-  const result = windows.finish(game, activity.payload.postRollWindowId, activity.id, outcome, {optionIndex:activity.payload.optionIndex,...(require('./class-drag-under-command').isRoot(activity)?{sourceKind:'drag-under'}:{}),...(replay ? (isDraft||isRebrand||isVictoryRoad||isFormat||isMomentum||isGrave?{result:replay}:typeof replay==='object'?{hazardReplay:replay}:{ residentId: replay }) : {})});
+  const result = windows.finish(game, activity.payload.postRollWindowId, activity.id, outcome, {optionIndex:activity.payload.optionIndex,...(require('./class-drag-under-command').isRoot(activity)?{sourceKind:'drag-under'}:{}),...(replay ? (isDraft||isRebrand||isVictoryRoad||isFormat||isMomentum||isGrave||window.source.kind==='bulletin'?{result:replay}:typeof replay==='object'?{hazardReplay:replay}:{ residentId: replay }) : {})});
+  if(window.source.kind==='bulletin'){
+    const ref=window.source;
+    game.postRollWindows=result.game.postRollWindows.map(w=>w.id===window.id?{...w,status:'accepted'}:w);
+    if(outcome==='resolved'){
+      game.state.bulletinBoardSessions=result.game.state.bulletinBoardSessions;
+      const session=game.state.bulletinBoardSessions.find(v=>v.id===ref.visitId);
+      game.postRollReplay={...game.postRollReplay,[key]:structuredClone(session.quests[ref.index])};
+    }
+    return;
+  }
   if(isGrave){
     if(outcome==='resolved'){
       const {spin}=require('./class-double-grave-wheel').read(result.game,window.source);
@@ -130,6 +163,10 @@ function finish(game, activity, outcome) {
     const replacement = isMomentum?{draw:require('./post-roll-momentum').read(result.game,window.source,{allowTerminal:true}).spin.draw}:isDraft?require('./post-roll-battle-draft').read(result.game,window.source).record.offers[window.ownerPlayerId]:isFormat?require('./post-roll-format-replacement').read(result.game,window.source).record.draws.at(-1).result:isVictoryRoad?require('./post-roll-victory-road').read(result.game,window.source).roll[window.source.stage==='token-draft'?'tokenDraft':window.source.stage==='pokemon'?'pokemonBatch':window.source.stage==='candy'?'candyBatch':window.source.stage==='gate'?'gateId':'sliceId']:isRebrand?require('./post-roll-rebrand').read(result.game,window.source,{allowTerminal:true}).session.rolls.at(-1).result:(()=>{const r=route.read(result.game,window.source,{allowTerminal:true}).result.revisions.at(-1);return r.kind==='infestation'?structuredClone(r):r.residentId;})();
     const vrRoll=isVictoryRoad?result.game.victoryRoad.rolls.find(r=>r.id===window.source.rollId):null;
     let retained=replacement;
+    if(window.source.pathStep){
+      const position=Math.floor(activity.payload.optionIndex/3);
+      retained={position,row:vrRoll.championPath.gates[position]};
+    }
     if(vrRoll?.personalGateIds && window.source.stage==='gate')retained=vrRoll.personalGateIds[activity.payload.optionIndex];
     if(vrRoll?.gateId==='token' && window.source.stage==='slice'){
       const landing=vrRoll.tokenWheel.landing;
@@ -166,6 +203,11 @@ function capture(before, after, activityId) {
   if (activity?.payload?.tokenId !== 'reroll-token' && !screechLoss && !require('./class-drag-under-command').isRoot(activity)) return null;
   const id = activity.payload.postRollWindowId;
   const source=after.postRollWindows?.find(w=>w.id===id)?.source;
+  if(source?.kind==='bulletin'){
+    const draft=g=>structuredClone(g.state.bulletinBoardSessions.find(v=>v.id===source.visitId));
+    const row=g=>structuredClone(g.postRollWindows.find(w=>w.id===id));
+    return {id,before:row(before),after:row(after),bulletin:{before:draft(before),after:draft(after)}};
+  }
   if(source?.kind==='momentum-wheel'||source?.kind==='double-grave'){
     const grave=source.kind==='double-grave';
     const spin=g=>structuredClone(grave?g.doubleGraveSpins.find(s=>s.id===source.graveSpinId):
@@ -181,6 +223,8 @@ function reason(game, decision) {
     const reason=require('./class-screech-gate').awardUndoReason(game,saved.screechAward);
     if(reason)return reason;
   }
+  if(saved?.bulletin&&!equal(game.state.bulletinBoardSessions?.find(v=>v.id===saved.bulletin.after.id),saved.bulletin.after))
+    return 'Undo later quest decisions first.';
   if(saved?.grave&&!equal(game.doubleGraveSpins?.find(row=>row.id===saved.grave.after.id),saved.grave.after))
     return 'Undo later Double Grave choices first.';
   if(saved?.momentum?.extra&&!equal(game.momentumWheel?.spins.find(s=>s.id===saved.momentum.extra.id),saved.momentum.extra))
@@ -195,6 +239,8 @@ function reason(game, decision) {
 function reverse(game, decision, wholeUse) {
   const saved = decision.postRollPrivate;
   if (saved) {
+    if(saved.bulletin)game.state.bulletinBoardSessions=game.state.bulletinBoardSessions.map(v=>
+      v.id===saved.bulletin.after.id?structuredClone(saved.bulletin.before):v);
     if(saved.grave)game.doubleGraveSpins=game.doubleGraveSpins.map(row=>
       row.id===saved.grave.after.id?structuredClone(saved.grave.before):row);
     if(saved.momentum)game.momentumWheel={...game.momentumWheel,spins:game.momentumWheel.spins.filter(s=>s.id!==saved.momentum.extra?.id).map(s=>
@@ -210,7 +256,13 @@ function reverse(game, decision, wholeUse) {
   if (wholeUse) {
     const activity = game.state.interactionEvents.find(a => a.id === decision.activityId);
     const window = game.postRollWindows?.find(w => w.id === activity?.payload?.postRollWindowId);
-    if (window?.pendingEffectId === activity.id) { window.status = 'decision'; window.pendingEffectId = ''; }
+    if (window?.pendingEffectId === activity.id) {
+      // These decisions already live on the draft or comparison. Do not strand
+      // a second open window when a host also reverses the underlying choice.
+      if((window.source.kind==='bulletin'||window.source.pathStep)&&!window.resolvedEffects.length)
+        game.postRollWindows=game.postRollWindows.filter(w=>w.id!==window.id);
+      else {window.status='decision';window.pendingEffectId='';}
+    }
   }
 }
 
@@ -238,3 +290,5 @@ function pendingClassCancellation(game, activityId) {
 }
 
 module.exports = { availableToken, declareWheel, wheelInteraction, otherInteraction, declare, finish, resolve, capture, reason, reverse, pendingClassCancellation };
+
+module.exports.sources=sources;
