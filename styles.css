@@ -25658,6 +25658,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
 .recovery-screen .live-referee-picker-scroll::-webkit-scrollbar { display: none; }
 .recovery-screen .recovery-grid { grid-template-columns: repeat(auto-fill,minmax(min(11rem,100%),1fr)); max-height: none; overflow: visible; }
 .recovery-screen .recovery-grid button { overflow-wrap: anywhere; border-radius: .9rem; }
+.live-referee-panel .recovery-training { display:block; margin-top:3px; font-size:.8rem; line-height:1.35; overflow-wrap:anywhere; }
 .recovery-screen .recovery-grid button:enabled:is(:hover,:focus-visible) { border-color: var(--brand); }
 .recovery-sprite { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: color-mix(in srgb,var(--brand) 15%,transparent); }
 .recovery-sprite img { width: 100%; height: 100%; object-fit: contain; }

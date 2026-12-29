@@ -73636,6 +73636,23 @@ document.addEventListener('click',async event=>{
 });
 
 let perkRedirectSelection={eventId:'',key:''};
+function recoveryPokemonName(pokemon, releasedIds) {
+  // Use the same numbering before the release and during subsequent claims.
+  const copies = state.pokemonRecords.filter(row => row.trainerId === pokemon.trainerId
+    && row.name === pokemon.name && row.nickname === pokemon.nickname
+    && (releasedIds.includes(row.id) || !['Released','Removed'].includes(row.status)));
+  const name = SagaTemporaryActionOptions.pokemonLabel(pokemon);
+  return copies.length > 1 ? name + ' · Copy ' + (copies.indexOf(pokemon) + 1) : name;
+}
+
+function recoveryTrainingMarkup(pokemon) {
+  const labels = collectionTrainingLabels(pokemon, pokemonLingeringStatuses(pokemon.id)).map(row => row.text);
+  if (!labels.length && !(pokemon.effectBuffs || []).some(buff => buff.status === 'removed')) return '';
+  const summary = labels.slice(0, 2).join(' · ') || 'No training buffs';
+  const extra = labels.length > 2 ? ' · +' + (labels.length - 2) + ' more' : '';
+  return '<small class="recovery-training" title="' + escapeHtml(labels.join(' · ')) + '">' + escapeHtml(summary + extra) + '</small>';
+}
+
 function renderVultureChoice(event){
   const {playerId,releasedIds,releaseId}=event.payload;
   const backup=event.payload.backupSaveOwnerId===playerId;
@@ -73651,15 +73668,12 @@ function renderVultureChoice(event){
   }else if(canAct){
     const released=state.pokemonRecords.filter(p=>releasedIds.includes(p.id)&&(backup?p.trainerId===playerId:p.trainerId!==playerId)&&p.status==='Released'&&p.releasedByEffectId===releaseId);
     for(const p of released){
-      // Keep the numbering from before this release, including the released copies.
-      const roster=state.pokemonRecords.filter(r=>r.trainerId===p.trainerId && (releasedIds.includes(r.id) || !['Released','Removed'].includes(r.status)));
-      const copies=roster.filter(r=>r.name===p.name && r.nickname===p.nickname);
-      const name=SagaTemporaryActionOptions.pokemonLabel(p)+(copies.length>1?' · Copy '+(copies.indexOf(p)+1):'');
+      const name=recoveryPokemonName(p,releasedIds);
       const offer=(command,label,flock=false)=>cards.push(`<button type="button" class="live-referee-choice-button"
         ${attrs(command)} data-vulture-pokemon="${escapeHtml(p.id)}"${flock?' data-recovery-flock':''}${command==='claim'&&owner.balance<2000?' disabled':''}>
         <span class="recovery-sprite">${renderPokemonSpriteContent(p)}</span>
         <strong>${escapeHtml(name)}</strong><small>From ${escapeHtml(livePlayerName(p.trainerId))}</small>
-        ${tradeLoanNotice(p.id)}<span class="recovery-action">${escapeHtml(label)}</span>
+        ${recoveryTrainingMarkup(p)}${tradeLoanNotice(p.id)}<span class="recovery-action">${escapeHtml(label)}</span>
       </button>`);
       if(backup)offer('archive','Move to Legacy History');
       else{
@@ -73839,7 +73853,16 @@ function renderWaiverChoice(event){
  const pending=event.payload.waiverPending,plan=event.payload.waiverPlan;
  if(waiverSelection.eventId!==event.id)waiverSelection={eventId:event.id,id:''};
  const canAct=currentProfileCanControlPlayer(state.players.find(p=>p.id===pending.playerId));
- const body='<div class="vr-shiny-grid">'+plan.released.map(row=>{const p=state.pokemonRecords.find(p=>p.id===row.pokemonId);return '<button class="secondary-button vr-roster-choice" data-waiver-pokemon="'+escapeHtml(row.pokemonId)+'" aria-pressed="'+(waiverSelection.id===row.pokemonId)+'" '+(canAct?'':'disabled')+'><span class="live-referee-wicked-sprite">'+renderPokemonSpriteContent(p||{name:'Pokémon'})+'</span><span><strong>'+escapeHtml(p?.currentSpecies||p?.name||'Pokémon')+'</strong><br>'+escapeHtml(livePlayerName(row.ownerId))+tradeLoanNotice(row.pokemonId)+'</span></button>';}).join('')+'</div>';
+ const ids=plan.released.map(row=>row.pokemonId);
+ const body='<div class="vr-shiny-grid">'+plan.released.map(row=>{
+   const p=state.pokemonRecords.find(p=>p.id===row.pokemonId);
+   const name=p?recoveryPokemonName(p,ids):'Pokémon';
+   return `<button class="secondary-button vr-roster-choice" data-waiver-pokemon="${escapeHtml(row.pokemonId)}"
+     aria-pressed="${waiverSelection.id===row.pokemonId}" ${canAct?'':'disabled'}>
+     <span class="live-referee-wicked-sprite">${renderPokemonSpriteContent(p||{name})}</span>
+     <span><strong>${escapeHtml(name)}</strong><br>From ${escapeHtml(livePlayerName(row.ownerId))}
+       ${canAct&&p?recoveryTrainingMarkup(p):''}${tradeLoanNotice(row.pokemonId)}</span></button>`;
+ }).join('')+'</div>';
  return liveRefereeGameScreenMarkup({situation:'Waiver Claim',detail:canAct?'Choose one Pokémon to join your roster. The others will be released with normal restoration available.':'Waiting for '+livePlayerName(pending.playerId)+' to choose.',body,choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Claim Pokémon',attrs:'data-waiver-confirm="'+escapeHtml(event.id)+'"',variant:'primary',disabled:!canAct||!plan.released.some(p=>p.pokemonId===waiverSelection.id)})],{compact:true})});
 }
 const waiverFlights=new Set();
