@@ -19914,7 +19914,7 @@ function pushV2RoutePublicActivity(activity = {}) {
   });
 }
 
-async function loadBackendState({ renderAfter = true, background = false } = {}) {
+async function loadBackendState({ renderAfter = true, background = false, onTransientFailure } = {}) {
   if (tokenScenarioSandboxActive() || !backendSync.enabled) return false;
   const loadingGameId = backendSync.gameId;
   const loadingUserId = siteShellState.authenticatedUserId;
@@ -19922,6 +19922,7 @@ async function loadBackendState({ renderAfter = true, background = false } = {})
   const loadingRevision = backendSync.saveRequestedRevision;
   const sameLoadContext = () => backendSync.enabled && loadingGameId === backendSync.gameId
     && loadingUserId === siteShellState.authenticatedUserId && loadingIdentityEpoch === backendSync.saveIdentityEpoch;
+  let reading = true;
   try {
     const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/state`);
     if (!response.ok) {
@@ -19930,6 +19931,7 @@ async function loadBackendState({ renderAfter = true, background = false } = {})
       throw error;
     }
     const payload = await response.json();
+    reading = false;
     if (!sameLoadContext() || tokenScenarioSandboxActive()) return false;
     // A live refresh may have installed a newer snapshot while a response was
     // being confirmed. An acknowledged version alone does not prove delivery.
@@ -20038,7 +20040,12 @@ async function loadBackendState({ renderAfter = true, background = false } = {})
     backendSync.loadStatus = "success";
     return true;
   } catch (error) {
-    if (!sameLoadContext()) return false;
+    if (!sameLoadContext() || tokenScenarioSandboxActive()) return false;
+    // A dropped live read says nothing about the validity of the last snapshot.
+    if (background && reading && (!error.status || error.status === 408 || error.status >= 500)) {
+      onTransientFailure?.();
+      return false;
+    }
     resetPrivateGameplayView();
     backendSync.applyingRemote = false;
     backendSync.loadStatus = error.status === 404 ? "missing" : error.status === 403 ? "access-denied" : "failed";
@@ -20690,8 +20697,16 @@ function connectBackendEvents() {
   const source = backendSync.eventSource;
   let pendingVersion = 0;
   let refreshing = false;
+  let retryTimer;
+  let retryDelay = 500;
+  const retry = () => {
+    if (source !== backendSync.eventSource || source.readyState === EventSource.CLOSED) return;
+    retryTimer = setTimeout(refresh, retryDelay);
+    retryDelay = Math.min(15000, retryDelay * 2);
+  };
   const refresh = async () => {
-    if (refreshing) return;
+    if (refreshing || tokenScenarioSandboxActive() || source.readyState === EventSource.CLOSED) return;
+    clearTimeout(retryTimer);
     refreshing = true;
     try {
       while (backendSync.enabled && source === backendSync.eventSource && pendingVersion > Number(backendSync.version || 0)) {
@@ -20705,7 +20720,8 @@ function connectBackendEvents() {
           markBackendRemoteConflict("Another client updated the game. Your local edits have been kept; refresh to reconcile.", { version: pendingVersion });
           break;
         }
-        if (!await loadBackendState({ renderAfter: true, background: true })) break;
+        if (!await loadBackendState({ renderAfter: true, background: true, onTransientFailure: retry })) break;
+        retryDelay = 500;
       }
     } finally { refreshing = false; }
   };

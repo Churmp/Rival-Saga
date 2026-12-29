@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| AI Playtest 2 Dec 29 | Late Referee replies and room switches, app.js and linked browser tests | Late reply, room-switch and stale interaction checks passed. 11 browser and 101 focused cases. Refresh clients. Restart 4173 for removed interaction message and prior Middleman fix. Windows denied stopping PID 124796. |
+| AI Playtest 2 Dec 29 | Live reconnect recovery, app.js and multiplayer browser tests | Dropped live read, 503 retry and late failed read passed with four sessions. Refresh clients. Prior Middleman and stale message fixes still need 4173 restart when idle. |
 | Human QA 2 Dec 29 | Action interiors, centered choices, local Frontier and Ranger art | Eight previews reviewed at four widths. Frontier offline art regression, navigation, Center and bonus slot passed. Refresh client, no restart. |
 | Shared client · Dec 29 | Restarted 4173 at 2:03 PM after confirming idle saves. Includes C37 and b034dfaf Trainer choices. | Health passed. HTML, app.js, CSS, shop data, Trainer card and player sheet matched disk. Refresh saved tabs. |
 | Trainer art Dec 29 | [Token art audit](design/TOKEN_ART_AUDIT.md) | Extra Encounter B installed and verified against the served image. Repel awaiting circular review. No restart required. |

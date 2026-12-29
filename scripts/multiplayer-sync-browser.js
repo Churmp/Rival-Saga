@@ -145,10 +145,26 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
     assert.deepEqual(await snapshot('other'),offline);
     const stale = await send('other',{...accept,requestId:'stale',transactionId:later,expectedVersion:offline[0]});
     assert.equal(stale.status,409);
+    const reconnect = clients.get('other');
+    const missed = reconnect.once('Fetch.requestPaused',15000);
+    await reconnect.send('Fetch.enable',{patterns:[{urlPattern:server.baseUrl+base+'/state'}]});
     await view('other','connectBackendEvents()');
+    await reconnect.send('Fetch.failRequest',{requestId:(await missed).requestId,errorReason:'InternetDisconnected'});
+    const unavailable = await reconnect.once('Fetch.requestPaused',15000);
+    await reconnect.send('Fetch.fulfillRequest',{requestId:unavailable.requestId,responseCode:503});
+    await reconnect.send('Fetch.disable');
+    // No subsequent action to wake this client up.
     await delivered('other');
     assert.equal(await view('other','transactionById('+JSON.stringify(later)+').status'),'declined');
     assert.deepEqual(balances(read().state),[8750,11250]);
+
+    // A failed read from before a successful refresh must leave that refresh intact.
+    const observer = clients.get('host');
+    const blocked = observer.once('Fetch.requestPaused',15000);
+    await observer.send('Fetch.enable',{patterns:[{urlPattern:server.baseUrl+base+'/state'}]});
+    const previous = view('host','loadBackendState({background:true})');
+    const earlier = await blocked;
+    observer.on('Fetch.requestPaused',e=>void observer.send('Fetch.continueRequest',{requestId:e.requestId}));
 
     // Hold the draft acknowledgement while a second Trainer commits a trade.
     const editor = clients.get('other');
@@ -165,6 +181,10 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
     assert.equal(ack.request.url,server.baseUrl+base+'/player-drafts');
     assert.equal(ack.responseStatusCode,200);
     await delivered('buyer','host','sender');
+    await observer.send('Fetch.failRequest',{requestId:earlier.requestId,errorReason:'ConnectionReset'});
+    await observer.send('Fetch.disable');
+    assert.equal(await previous,false);
+    assert.equal(await view('host','backendSync.loadStatus'),'success');
     await view('other',`window.tradeNotice=0;
       backendSync.eventSource.addEventListener('message',e=>{
         const event=JSON.parse(e.data);
