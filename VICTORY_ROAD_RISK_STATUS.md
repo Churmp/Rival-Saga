@@ -130,6 +130,8 @@ No gameplay code or runtime saves changed during this source review. No complete
 
 ## V4-risk.7 — accepted December 1, 2026
 
+**December 29 recovery checks.** Quick Ball uses net Payday income when offering Vulture. Paying to prevent Sent To The Professor costs the full $1,000 and credits $500 under Advance Payment, even with overlapping penalties. Six [encounter cases](scripts/test-route-encounter-commands.js) cover the $1,999/$2,000 threshold, Backup Save, Double Major, Presence, Fighting Draw, Type Bounty, Insurance Fraud, retry, reload and ordered undo.
+
 Advance Payment has production claim/undo UI, an unreduced $40,000 source grant, and a source-owned penalty covering the next four Gyms across Series boundaries. Overlaps remain 50%, with independent expiry. Positive income is halved and rounded down to $5; outgoings, existing balances and exact refunds are unchanged. Shared cash-income quotes retain gross/net provenance where reduced. No runtime saves were edited.
 
 Consumer inventory: Gym payouts, League Stimulus, Bulletin rewards, Department Store sales, Legendary Hunt, Vending Sponsor, Modifier bounty/insurance, fixed Class compensation, Fisherman, Payday, trades, Infestation, Lingering Aroma, Risk Cash Out/Bounty settlement, Ceasefire, All In signing bonus, and the legacy client money helper. Future producers must use the same boundary; this does not implement new Class/Perk/Event rewards.

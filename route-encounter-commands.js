@@ -125,7 +125,8 @@ function resolveEncounter(game,next,userId,command,now,{actor,target,released,to
       vultureOffer=require('./perk-vulture').open(next,{id,actorPlayerId:actor.id,backupSaveOwnerId:actor.id},[own.id],now,holder=>{
         if(paid)return holder.balance;
         payday??=require('./payday-costs').quote(s,{payerId:actor.id,affectedPlayerId:target.trainerId});
-        return Number(holder.balance||0)+(payday.find(p=>p.playerId===holder.id)?.amount||0);
+        const gross=payday.find(p=>p.playerId===holder.id)?.amount||0;
+        return Number(holder.balance||0)+require('./cash-income').quote(s,holder.id,gross).amount;
       });
     }catch(error){return fail(409,error.message);}
     if (!presence && !vultureOffer) {

@@ -329,6 +329,74 @@ for(const kind of ['quick-ball','honey'])test('Insurance Fraud follows actual ow
  assert.ok(!(reversed.game.state.moneyLedger||[]).some(row=>!row.undone&&row.sourceType==='insurance-fraud'));
 });
 
+function penalizedQuickBall(){
+  const game=fightingFixture(false,true),s=game.state;
+  Object.assign(s.players[0],{balance:2000,perks:['Backup Save']});
+  Object.assign(s.players[1],{balance:0,perks:['Insurance Fraud']});
+  s.lingeringStatuses=[
+    {id:'payday',type:'payday',status:'active',series:'Kanto',gym:3,targetPlayerId:'b'},
+    ...[1,2].map(gym=>({id:'advance-'+gym,type:'advance-payment',sourceType:'victory-road',status:'active',series:'Kanto',gym,targetPlayerId:'b'}))
+  ];
+  return game;
+}
+
+for(const balance of [1499,1500])test('Quick Ball checks net Payday funds for Vulture at '+balance,()=>{
+  const game=penalizedQuickBall();
+  Object.assign(game.state.players[1],{balance,perks:['Vulture']});
+  const start=commands.execute(game,'actor',input('quick-ball'),'start');
+  assert.ok(start.ok,start.error);
+  assert.equal(start.game.state.players[1].balance,balance+500);
+  const event=start.game.state.interactionEvents[0];
+  assert.deepEqual(event.payload.owners,balance===1500?['b','a']:['a']);
+  const pick=require('../perk-vulture').execute(start.game,'target',{playerId:'b',activityId:event.id,
+    command:'claim',pokemonId:'a',expectedVersion:start.game.version,requestId:'claim'},'claim');
+  if(balance===1499)assert.equal(pick.status,409);
+  else{
+    assert.ok(pick.ok,pick.error);
+    assert.equal(pick.game.state.players[1].balance,0);
+    assert.equal(pick.game.state.pokemonRecords[0].trainerId,'b');
+  }
+});
+
+for(const claim of [true,false])for(const protect of [true,false])test('Quick Ball with Professor, overlapping advances, recovery and Presence '+protect+', Vulture '+claim,()=>{
+  const initial=penalizedQuickBall(),s=initial.state;
+  require('./double-major-test-fixture')(s,'b','Professor');
+  s.players.push({id:'c',siteUserId:'casey',name:'Casey',perks:['Vulture'],balance:2000,inventory:[]});
+  initial.members.push({userId:'casey',role:'player'});
+  const load=r=>{assert.ok(r.ok,r.error);return JSON.parse(JSON.stringify(r.game));};
+  let g=load(commands.execute(initial,'actor',input('quick-ball'),'start'));
+  const recovery=require('../perk-vulture'),event=g.state.interactionEvents[0];
+  assert.deepEqual(event.payload.owners,['b','c','a']);
+  const choose=(user,playerId,command,pokemonId)=>{
+    const body={playerId,command,pokemonId,activityId:event.id,expectedVersion:g.version,requestId:command};
+    g=load(recovery.execute(g,user,body,'answer'));
+    assert.ok(recovery.execute(g,user,body,'retry').duplicate);
+  };
+  choose('target','b','professor','a');
+  choose('actor','a','pay-professor');
+  assert.deepEqual(g.state.players.map(p=>p.balance),[0,1000,2000]);
+  const income=g.state.moneyLedger.find(r=>r.sourceType==='professor-release-payment'&&r.playerId==='b');
+  assert.deepEqual([income.amount,income.grossAmount,income.incomeReduction,income.advancePaymentIds],[500,1000,500,['advance-1','advance-2']]);
+  if(claim)choose('casey','c','claim','a');
+  else{
+    choose('casey','c','pass');
+    choose('actor','a','archive','a');
+  }
+  const pending=g.state.interactionEvents.find(e=>e.status==='open');
+  assert.equal(pending.sourceType,'quick-ball-choice');
+  g=load(require('../class-presence-choice').execute(g,'target',{activityId:pending.id,playerId:'b',protect,requestId:'protect',expectedVersion:g.version},'protect'));
+  assert.deepEqual(g.state.players.map(p=>p.balance),[protect?0:2000,protect?1000:2500,claim?0:2000]);
+  assert.deepEqual(g.state.pokemonRecords.slice(0,2).map(p=>p.trainerId),[claim?'c':'a',protect?'b':'a']);
+  assert.equal(g.state.pokemonRecords.filter(p=>p.acquisitionMetadata?.ability==='fighting-draw').length,protect?0:1);
+  if(!claim)assert.equal(g.state.pokemonRecords[0].rosterType,'Legacy');
+  for(const d of [...g.undoFoundation.decisions].reverse()){
+    if(d.status==='available')g=load(undo.execute(g,'host',{command:'undo',decisionId:d.id,requestId:'undo-'+d.id,expectedVersion:g.version},'undo'));
+  }
+  assert.deepEqual(g.state.players.map(p=>p.balance),[2000,0,2000]);
+  assert.deepEqual(g.state.pokemonRecords,s.pokemonRecords);
+  assert.equal(g.state.moneyLedger?.length||0,0);
+});
+
 function presenceFixture(secondary=false){
  const game=fixture(),p=game.state.players[1];p.siteUserId='target';game.members.push({userId:'target'});
  Object.assign(p,{trainerClass:'Ace Trainer',trainerClassInstanceId:'ace'});game.state.classStateByPlayerId={b:{className:'Ace Trainer',instanceId:'ace',presence:2,presenceGymKey:'Kanto:G3'}};

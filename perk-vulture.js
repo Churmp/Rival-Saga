@@ -103,10 +103,12 @@ function takePokemon(next,event,player,pokemon,now,professor=false,useFlockBonus
 function payProfessor(state,payer,recipient,event,now){
   if(!Number.isSafeInteger(payer.balance)||payer.balance<1000)throw Error('You need $1,000 to prevent Professor from acquiring this Pokémon.');
   const balance=recipient.balance??0;
-  if(!Number.isSafeInteger(balance+1000))throw Error('Invalid Professor balance.');
-  for(const [p,from,to,direction] of [[payer,payer.balance,payer.balance-1000,'spend'],[recipient,balance,balance+1000,'gain']]){
+  const income=require('./cash-income').quote(state,recipient.id,1000);
+  if(!Number.isSafeInteger(balance+income.amount))throw Error('Invalid Professor balance.');
+  for(const [p,from,to,direction,entry] of [[payer,payer.balance,payer.balance-1000,'spend',{amount:1000}],
+    [recipient,balance,balance+income.amount,'gain',income]]){
     p.balance=to;
-    (state.moneyLedger||=[]).unshift({id:randomUUID(),playerId:p.id,amount:1000,direction,sourceType:'professor-release-payment',
+    (state.moneyLedger||=[]).unshift({id:randomUUID(),playerId:p.id,...entry,direction,sourceType:'professor-release-payment',
       sourceLabel:'Sent To The Professor',sourceEffectId:event.id,series:state.series,gym:state.gym,timestamp:now,balanceBefore:from,balanceAfter:to});
   }
 }
