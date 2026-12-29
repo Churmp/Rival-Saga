@@ -12,7 +12,7 @@ Show this saved PNG when Steven asks to see the cast. Update it in place when a 
 
 All 42 Class pairs plus Chef, a starting portrait, have approved full-body references. [View all 86 characters](trainer-ensemble.png) or [compare three groups](ensemble-comparisons.png). Keep the Veterans and Wardens at 1030 px per pair, Youngsters at 746 px and standard pairs at 966 px with feet aligned. Chibi production is paused until the UI placement audit.
 
-The [Winstrate revision](icon-studies/49a-winstrate-family.png) is in review. Both Poké Balls carry the gold mountain crest on navy. He holds his sash and keeps the shoulder pin. Leave the gold laurels to the Veterans. Check the Winstrate pose, revised Mechanics and Youngster’s ticket during the portrait and coin audit.
+The [Winstrate revision](icon-studies/49a-winstrate-family.png) is approved. Keep the mountain crest on navy, sash grip and shoulder pin. The original comparison sheet records the earlier laurel design.
 
 The [approved Dragon Tamers](icon-studies/21a-dragon-tamers.png) have distinct Poké Balls. Hers has emerald scales and a ruby button. His has a burgundy and navy shell with gold fangs. Keep a single brass adjuster on his satchel strap.
 
@@ -101,6 +101,11 @@ Use [12C, option C](icon-studies/12c-sailor-sash.png) for the female Sailor. Bot
 Chibis on audit sheets are reaction concepts only. After the character audit, select actual gameplay moments and produce transparent artwork for them separately. The butterfly emerging from a chrysalis suggests Metamorphosis. The butterfly on the nose suggests Bug Net. Neither example commits a trigger or requires a separate drawing for every ability.
 
 ## Portrait and coin status
+
+[Coin audit](coin-audit.html) covers 98 identities including 12 Legendary Trainers. All 784 catalog paths resolve to distinct PNGs. All 686 foils are 768 × 768. Sampled transparency matches within each set. Visual review at 46 px found no obvious swapped identities or missing finishes. Portraits remain as supplied. The changes below are proposals for coins only.
+
+- [Design review](coin-audit-priority.png) starts with both Mechanics, the male Winstrate and female Youngster. Replace the wrench and glove poses with the impact tool and open Poké Ball, the loose badge with the sash grip, and the envelope with the ticket. Review white first, then apply the approved composition across all seven finishes per character. The male Plasma Grunt still has the high collar. Keep the female Winstrate as a reference for the lantern.
+- [Crop review](coin-audit-crops.png) prioritizes the male Professor pointing into empty space and Silver’s small face. Test a tighter crop at 32 and 48 px. Use the male Protagonist for scale.
 
 [Batch 02](icon-studies/batch-02-coins.png) complete. Updated the male Breeder's straw hat, male Chef's pan grip and OK gesture, and female Bug Catcher's strap direction. The picker loaded all 24 images at 768 × 768 and retained the Chef's rainbow foil after reload. The picker displays Herbalist, Fae, Forecaster and Fisherman while retaining existing progress keys.
 
@@ -208,5 +213,5 @@ The [coin catalog](../trainer-coin-catalog.js) contains 43 Class pairs with 688 
 | Stationmaster | <img src="../assets/trainer-identities/stationmaster-female/portrait.png" width="84" alt="Stationmaster Female"> | <img src="../assets/trainer-identities/stationmaster-male/portrait.png" width="84" alt="Stationmaster Male"> | [Both approved](icon-studies/46-stationmasters.png) |
 | Veteran | <img src="../assets/trainer-identities/veteran-female/portrait.png" width="84" alt="Veteran Female"> | <img src="../assets/trainer-identities/veteran-male/portrait.png" width="84" alt="Veteran Male"> | [Both approved](icon-studies/47a-veterans.png) |
 | Warden | <img src="../assets/trainer-identities/warden-female/portrait.png" width="84" alt="Warden Female"> | <img src="../assets/trainer-identities/warden-male/portrait.png" width="84" alt="Warden Male"> | [Both approved](icon-studies/48a-wardens.png) |
-| Winstrate Family | <img src="../assets/trainer-identities/winstrate-family-female/portrait.png" width="84" alt="Winstrate Family Female"> | <img src="../assets/trainer-identities/winstrate-family-male/portrait.png" width="84" alt="Winstrate Family Male"> | [Both approved](icon-studies/49-winstrate-family.png) |
+| Winstrate Family | <img src="../assets/trainer-identities/winstrate-family-female/portrait.png" width="84" alt="Winstrate Family Female"> | <img src="../assets/trainer-identities/winstrate-family-male/portrait.png" width="84" alt="Winstrate Family Male"> | [Both approved](icon-studies/49a-winstrate-family.png) |
 | Youngster | <img src="../assets/trainer-identities/youngster-female/portrait.png" width="84" alt="Youngster Female"> | <img src="../assets/trainer-identities/youngster-male/portrait.png" width="84" alt="Youngster Male"> | [Approved with League ticket](icon-studies/50a-youngsters.png) |

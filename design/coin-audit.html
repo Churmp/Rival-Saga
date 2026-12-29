@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rival Saga • Coin audit</title>
+<style>
+  :root { color-scheme:dark; background:#101525; color:#eff4ff; font:16px system-ui; accent-color:#72edd5 }
+  body { margin:0 auto; padding:22px; max-width:1500px }
+  h1 { font-size:25px; margin:0 }
+  p { color:#c0cee4; margin:6px 0 18px }
+  nav { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:18px }
+  label { display:flex; align-items:center; gap:6px; font-size:14px }
+  select { padding:7px; border-radius:8px; background:#212d45; color:white }
+  output { color:#72edd5; font-weight:bold }
+  section { max-height:72vh; overflow:auto; border-radius:14px; --size:48px }
+  table { border-spacing:0; text-align:center; table-layout:fixed; width:100%; min-width:calc(280px + 8 * var(--size)) }
+  th,td { padding:6px; background:#151d31 }
+  tr:nth-child(even)>* { background:#1c263e }
+  th { position:sticky; left:0; text-align:left; min-width:150px; font-size:14px }
+  thead th { position:sticky; top:0; left:auto; z-index:1; text-align:center; background:#293853; color:#a5f6e5; font-size:12px; padding:12px 5px }
+  thead th:first-child { left:0; z-index:2; text-align:left; width:158px }
+  img { width:var(--size); height:var(--size); display:block; margin:auto }
+  a:focus-visible img,a:hover img { outline:2px solid #72edd5; border-radius:50% }
+</style>
+<h1>Rival Saga · Coin audit</h1>
+<p>98 portraits and 686 foils. Select any image to open the source at full resolution.</p>
+<nav>
+  <label>Group <select id="scope"><option value="all">All Trainers</option><option value="designs">Design changes</option><option value="crops">Crop comparisons</option><option value="famous">Legendary Trainers</option></select></label>
+  <label>Size <select id="size"><option>32</option><option selected>48</option><option>96</option><option>160</option></select> px</label>
+  <output id="count"></output>
+</nav>
+<section>
+<table>
+<thead><tr><th>Trainer</th><th>Portrait</th><th>White</th><th>Sapphire</th><th>Jade</th><th>Amethyst</th><th>Ember</th><th>Gold</th><th>Rainbow</th></tr></thead>
+<tbody></tbody>
+</table>
+</section>
+<script>
+const trainers = [
+  ["ace-trainer-male","Ace Trainer M","other"],
+  ["ace-trainer","Ace Trainer F","other"],
+  ["actor-male","Actor M","other"],
+  ["actor-female","Actor F","other"],
+  ["aroma-lady-male","Herbalist M","other"],
+  ["aroma-lady-female","Herbalist F","other"],
+  ["birdkeeper-male","Birdkeeper M","other"],
+  ["birdkeeper-female","Birdkeeper F","other"],
+  ["blackbelt-male","Blackbelt M","other"],
+  ["blackbelt-female","Blackbelt F","other"],
+  ["breeder-male","Breeder M","other"],
+  ["breeder-female","Breeder F","other"],
+  ["bug-catcher","Bug Catcher M","other"],
+  ["bug-catcher-female","Bug Catcher F","other"],
+  ["chef-male","Chef M","other"],
+  ["chef-female","Chef F","other"],
+  ["collector-male","Collector M","other"],
+  ["collector-female","Collector F","other"],
+  ["dragon-tamer-male","Dragon Tamer M","other"],
+  ["dragon-tamer-female","Dragon Tamer F","other"],
+  ["engineer-male","Engineer M","other"],
+  ["engineer-female","Engineer F","other"],
+  ["fairy-tale-girl-male","Fae M","other"],
+  ["fairy-tale-girl-female","Fae F","other"],
+  ["firebreather-male","Firebreather M","other"],
+  ["firebreather-female","Firebreather F","other"],
+  ["fisherman-male","Fisherman M","other"],
+  ["fisherman-female","Fisherman F","other"],
+  ["gambler-male","Gambler M","other"],
+  ["gambler-female","Gambler F","other"],
+  ["guitarist-male","Guitarist M","other"],
+  ["guitarist-female","Guitarist F","other"],
+  ["hex-maniac-male","Hex Maniac M","other"],
+  ["hex-maniac","Hex Maniac F","other"],
+  ["hiker-male","Hiker M","other"],
+  ["hiker-female","Hiker F","other"],
+  ["juggler-male","Juggler M","other"],
+  ["juggler-female","Juggler F","other"],
+  ["lighthouse-keeper","Lighthouse Keeper M","other"],
+  ["lighthouse-keeper-female","Lighthouse Keeper F","other"],
+  ["mechanic-male","Mechanic M","designs"],
+  ["mechanic-female","Mechanic F","designs"],
+  ["medic-male","Medic M","other"],
+  ["medic-female","Medic F","other"],
+  ["mystic-male","Mystic M","other"],
+  ["mystic-female","Mystic F","other"],
+  ["ninja-male","Ninja M","other"],
+  ["ninja-female","Ninja F","other"],
+  ["painter-male","Painter M","other"],
+  ["painter-female","Painter F","other"],
+  ["parasol-lady-male","Forecaster M","other"],
+  ["parasol-lady-female","Forecaster F","other"],
+  ["plasma-grunt-male","Plasma Grunt M","designs"],
+  ["plasma-grunt-female","Plasma Grunt F","other"],
+  ["professor-male","Professor M","crops"],
+  ["professor-female","Professor F","other"],
+  ["protagonist-male","Protagonist M","crops"],
+  ["protagonist-female","Protagonist F","other"],
+  ["ranger-male","Ranger M","other"],
+  ["ranger-female","Ranger F","other"],
+  ["rich-kid-male","Rich Kid M","other"],
+  ["rich-kid-female","Rich Kid F","crops"],
+  ["rival-male","Rival M","other"],
+  ["rival-female","Rival F","other"],
+  ["rocket-grunt-male","Rocket Grunt M","crops"],
+  ["rocket-grunt-female","Rocket Grunt F","other"],
+  ["ruin-maniac-male","Ruin Maniac M","other"],
+  ["ruin-maniac-female","Ruin Maniac F","other"],
+  ["sage-male","Sage M","other"],
+  ["sage-female","Sage F","other"],
+  ["sailor-male","Sailor M","other"],
+  ["sailor-female","Sailor F","other"],
+  ["scientist-male","Scientist M","other"],
+  ["scientist-female","Scientist F","other"],
+  ["snowboarder-male","Snowboarder M","other"],
+  ["skier-female","Skier F","other"],
+  ["stationmaster-male","Stationmaster M","other"],
+  ["stationmaster-female","Stationmaster F","other"],
+  ["veteran-male","Veteran M","other"],
+  ["veteran-female","Veteran F","other"],
+  ["warden-male","Warden M","other"],
+  ["warden-female","Warden F","other"],
+  ["winstrate-family-male","Winstrate Family M","designs"],
+  ["winstrate-family-female","Winstrate Family F","designs"],
+  ["youngster-male","Youngster M","other"],
+  ["youngster-female","Youngster F","designs"],
+  ["famous-red","Red","crops"],
+  ["famous-cynthia","Cynthia","other"],
+  ["famous-n","N","other"],
+  ["famous-lance","Lance","other"],
+  ["famous-steven","Steven","other"],
+  ["famous-giovanni","Giovanni","other"],
+  ["famous-cyrus","Cyrus","other"],
+  ["famous-blue","Blue","other"],
+  ["famous-silver","Silver","crops"],
+  ["famous-gold","Gold","other"],
+  ["famous-leaf","Leaf","other"],
+  ["famous-may","May","other"]
+];
+const scope = document.querySelector('#scope');
+const size = document.querySelector('#size');
+const pane = document.querySelector('section');
+const body = document.querySelector('tbody');
+const finishes = ['portrait','white','sapphire','jade','amethyst','ember','gold','rainbow'];
+for (const [id, name, group] of trainers) {
+  const row = body.insertRow();
+  row.dataset.group = group;
+  row.dataset.famous = String(id.startsWith('famous-'));
+  const heading = document.createElement('th');
+  heading.scope = 'row';
+  heading.textContent = name;
+  row.append(heading);
+  for (const finish of finishes) {
+    const link = document.createElement('a');
+    link.href = '../assets/trainer-identities/' + id + '/' + (finish === 'portrait' ? finish : 'foil-' + finish) + '.png';
+    const image = new Image();
+    image.alt = name + ' · ' + finish;
+    image.loading = 'lazy';
+    image.src = link.href;
+    link.append(image);
+    row.insertCell().append(link);
+  }
+}
+function refresh() {
+  let visible = 0;
+  for (const row of body.rows) {
+    row.hidden = !(scope.value === 'all' || scope.value === row.dataset.group ||
+      (scope.value === 'famous' && row.dataset.famous === 'true'));
+    if (!row.hidden) visible++;
+  }
+  document.querySelector('#count').value = visible + ' Trainers';
+  pane.style.setProperty('--size', size.value + 'px');
+  pane.scrollTo(0,0);
+}
+scope.onchange = size.onchange = refresh;
+refresh();
+</script>
+</html>
