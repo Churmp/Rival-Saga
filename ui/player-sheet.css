@@ -264,7 +264,17 @@
 .manual-class-form output:empty { display:none; }
 .manual-class-form button[type=submit] { justify-self:start; min-height:40px; }
 .manual-class-form button[disabled] { opacity:.55; box-shadow:none; }
-.manual-class-form [data-ruin-workshop] label { display:grid; gap:6px; min-width:0; }
+.manual-class-form [data-ruin-workshop] {
+  grid-template-columns: minmax(8rem,auto) minmax(9rem,1fr) minmax(13rem,1.4fr) auto;
+  align-items:center;
+}
+.manual-class-form [data-ruin-workshop] small { display:block; color:var(--muted); }
+.manual-class-form [data-ruin-workshop] :is(input,select) { width:100%; min-width:0; max-width:none; }
+.manual-class-form [data-ruin-workshop] output { grid-column:2 / -1; font-size:.9rem; }
+@media (max-width:850px) {
+  .manual-class-form [data-ruin-workshop] { grid-template-columns:1fr; gap:8px; }
+  .manual-class-form [data-ruin-workshop] output { grid-column:1; }
+}
 .manual-class-form select { width:100%; max-width:30rem; min-width:0; }
 .manual-class-form :is([data-seasonal],[data-stance-swap]) {
   display:grid;

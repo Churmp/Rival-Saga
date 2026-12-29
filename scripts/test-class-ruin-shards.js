@@ -29,6 +29,24 @@ test('Excavation replaces the reveal, spends an Action, survives reload and repl
  const again=route.execute(rev.game,'alice',{...c,requestId:'again',expectedVersion:rev.game.version},'later');assert.ok(again.ok,again.error);
  assert.deepEqual(again.outcome.shardColors,r.outcome.shardColors);
 });
+test('Workshop and copied recipes use battle categories even for generic listings and aliases',()=>{
+ const g=shopping(),c=recipe(g,'Red');
+ const offers=source.copyRecipes(g,c.playerId,{record:{}});
+ const seen=new Set();
+ for(const {color,products} of offers){
+  for(const {id} of products){
+   assert.ok(!seen.has(id));seen.add(id);
+  }
+  for(const name of ({Red:['Earthquake','Payday'],Blue:['Ice Beam','Bubblebeam'],Green:['Aqua Ring']})[color]){
+   const tmId=products.find(p=>p.name===name)?.id;
+   assert.ok(tmId,name);
+   assert.equal(source.execute(g,'owner',{...c,color:color==='Red'?'Green':'Red',tmId}).status,409);
+   const result=source.execute(g,'owner',{...c,color,tmId});
+   assert.equal(result.game.state.players[0].inventory.at(-1).catalogId,tmId);
+  }
+ }
+ assert.deepEqual(seen,new Set(tmShopData.filter(p=>!p.cannotPurchase&&!p.shopAction).map(p=>p.id)));
+});
 for(const color of Object.keys(categories))test('Workshop exchanges exactly three '+color+' Shards, enforces category, and restores the exact copies on undo',()=>{
  const g=shopping(),c=recipe(g,color),p=g.state.players[0];
  assert.equal(source.execute(g,'stranger',c).status,403);

@@ -66956,15 +66956,52 @@ function renderShardFusionWicked(playerId) {
 function renderRuinWorkshop(player) {
   const recipe=currentPrivateGameplayView()?.ruinWorkshop?.find(row=>row.playerId===player.id);
   if(!recipe||!currentProfileCanControlPlayer(player))return '';
+  if(!pokemonBuildDataReady()){
+    ensurePokemonBuildDataLoaded();
+    return '<p>Loading Workshop moves…</p>';
+  }
+  const catalog=workshopTms(teambuilderDataSource().moves);
   const categories={Red:'Physical',Blue:'Special',Green:'Status'};
-  return '<details class="action-location-card manual-class-form"><summary>Workshop</summary>'+recipe.colors.map(color=>{
-    const products=tmShopData.filter(tm=>tm.category===categories[color]&&!tm.cannotPurchase&&!tm.shopAction)
-      .sort((a,b)=>a.name.localeCompare(b.name));
-    return '<form data-ruin-workshop="'+color+'" data-player="'+escapeHtml(player.id)+'"><label>3 '+color+' Shards · '+categories[color]+' TM<select name="tm" required><option value="">Choose a TM</option>'+
-      products.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join('')+
-      '</select></label><button class="buy-button" type="submit">Exchange Shards</button></form>';
+  return '<details class="action-location-card manual-class-form"><summary>Workshop · Trade Shards for TMs</summary>'+recipe.colors.map(color=>{
+    const products=catalog.filter(({move})=>move.category===categories[color]);
+    const category=categories[color]+' TM';
+    return `<form data-ruin-workshop="${color}" data-player="${escapeHtml(player.id)}">
+      <strong>${category}<small>3 ${color} Shards</small></strong>
+      <input type="search" data-workshop-search aria-label="Search ${category}s" placeholder="Move or type…" autocomplete="off">
+      <select name="tm" required aria-label="Choose a ${category}"><option value="">Choose a TM</option>
+        ${products.map(({tm,move})=>'<option value="'+escapeHtml(tm.id)+'">'+escapeHtml(tm.name+' · '+move.type)+'</option>').join('')}
+      </select>
+      <button class="buy-button" type="submit">Exchange Shards</button>
+      <output aria-live="polite"></output></form>`;
   }).join('')+'</details>';
 }
+
+function updateWorkshopChoice(form) {
+  const select=form.elements.tm;
+  const query=form.querySelector('[data-workshop-search]').value.trim().toLowerCase();
+  const choices=Array.from(select.options).slice(1);
+  for(const option of choices){
+    option.hidden=option.disabled=!option.text.toLowerCase().includes(query);
+  }
+  if(select.selectedOptions[0]?.disabled)select.value='';
+  const empty=choices.every(option=>option.disabled);
+  select.options[0].text=empty?'No matching TMs':'Choose a TM';
+  const product=workshopTms(teambuilderDataSource().moves).find(({tm})=>tm.id===select.value);
+  form.querySelector('output').textContent=product?(product.move.shortDesc||product.tm.description||product.move.name)
+    :(empty?'Try another move or type.':'');
+}
+document.addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&event.target.matches?.('[data-workshop-search]')){
+    event.preventDefault();
+    event.target.form.elements.tm.focus();
+  }
+});
+document.addEventListener('input',event=>{
+  if(event.target.matches?.('[data-workshop-search]'))updateWorkshopChoice(event.target.form);
+});
+document.addEventListener('change',event=>{
+  if(event.target.matches?.('[data-ruin-workshop] select'))updateWorkshopChoice(event.target.form);
+});
 
 document.addEventListener('submit',async event=>{
   const form=event.target.closest?.('[data-ruin-workshop]');

@@ -540,6 +540,14 @@
     const entry = manual.find(item=>item.key===key);
     const view=currentPrivateGameplayView();
     if (!entry || !view || !personalRows(playerId).some(r=>r.key===key && r.status===status)) return;
+    if (key==="class:ruin-maniac.workshop" && !pokemonBuildDataReady()) {
+      // The Shop mounts the recipe form only after its move categories load.
+      button.disabled=true;
+      try { await ensurePokemonBuildDataLoaded({renderOnLoad:false}); }
+      finally { button.disabled=false; }
+      if (currentPrivateGameplayView()!==view || !button.isConnected) return;
+      if (!pokemonBuildDataReady()) return alert("Workshop moves couldn't load. Please try again.");
+    }
     if (view.classPickerVersion!==backendSync.version) {
       button.disabled=true;
       let refreshed=false;

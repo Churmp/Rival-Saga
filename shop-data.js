@@ -6965,12 +6965,27 @@ const trainerResourceItemShopData = Object.freeze([
   }
 ]);
 
+// Shop categories group listings. Workshop recipes use the move's battle category.
+const workshopTmsByDex = new WeakMap();
+function workshopTms(moves) {
+  if (!workshopTmsByDex.has(moves)) {
+    const key = name => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const byName = new Map(Object.values(moves).map(move => [key(move.name), move]));
+    const recipes = tmShopData.filter(tm => !tm.cannotPurchase && !tm.shopAction)
+      .map(tm => ({ tm, move: byName.get(key(tm.name)) }))
+      .filter(({ move }) => move && ["Physical", "Special", "Status"].includes(move.category))
+      .sort((a,b) => a.tm.name.localeCompare(b.tm.name));
+    workshopTmsByDex.set(moves, recipes);
+  }
+  return workshopTmsByDex.get(moves);
+}
+
 if (typeof window !== "undefined") {
-  window.rivalSagaShopData = { itemShopData, tmShopData, rawTmShopData, itemShopMetadataById, gameCornerTicketUtilityData, legacyTicketUtilityData, utilityShopData, trainerResourceItemShopData };
+  window.rivalSagaShopData = { workshopTms, itemShopData, tmShopData, rawTmShopData, itemShopMetadataById, gameCornerTicketUtilityData, legacyTicketUtilityData, utilityShopData, trainerResourceItemShopData };
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { itemShopData, tmShopData, rawTmShopData, itemShopMetadataById, gameCornerTicketUtilityData, legacyTicketUtilityData, utilityShopData, trainerResourceItemShopData };
+  module.exports = { workshopTms, itemShopData, tmShopData, rawTmShopData, itemShopMetadataById, gameCornerTicketUtilityData, legacyTicketUtilityData, utilityShopData, trainerResourceItemShopData };
 }
 
 

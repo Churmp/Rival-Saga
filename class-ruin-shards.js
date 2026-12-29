@@ -34,7 +34,8 @@ function fusionPayment(state,playerId,colors,copySource){
   const ids=new Set(copies.map(i=>i.id));
   if(ids.size===4&&state.players.flatMap(p=>p.inventory||[]).filter(i=>ids.has(i.id)).length===4)return copies;
 }
-const products=require('./shop-data').tmShopData.filter(p=>!p.cannotPurchase&&!p.shopAction&&Object.values(categories).includes(p.category));
+const products=color=>require('./shop-data').workshopTms(require('./pokemon-build-data').moves)
+  .filter(({move})=>move.category===categories[color]).map(({tm})=>tm);
 function workshopUses(game,id){
   return decisions(game).filter(d=>d.type==='undoRuinWorkshop'&&d.playerId===id&&
     d.status!=='undone'&&key(d)===key(game.state)).length;
@@ -57,8 +58,7 @@ function workshop(game,id,copySource){
 }
 function copyRecipes(game,id,copySource){
   const offer=workshop(game,id,copySource);
-  return offer?.colors.map(color=>({color,products:products.filter(p=>p.category===categories[color])
-    .map(({id,name})=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name))}));
+  return offer?.colors.map(color=>({color,products:products(color).map(({id,name})=>({id,name}))}));
 }
 function restore(state,d){
   const p=state.players.find(row=>row.id===d.playerId);
@@ -86,7 +86,7 @@ function execute(game,userId,c,now=new Date().toISOString(),copySource){
   const prior=game.playerTeamReceipts?.find(r=>r.requestId===c.requestId&&r.userId===userId);
   if(prior)return prior.fingerprint===fingerprint?{ok:true,game,duplicate:true}:fail('Request identity changed.');
   if(game.version!==c.expectedVersion||timing.blockingActivity(game.state)||!workshopOpen(game,c.playerId,copySource))return fail('Refresh Workshop during ordinary Shopping with three available matching Shards.');
-  const product=products.find(p=>p.id===c.tmId&&p.category===categories[c.color]);
+  const product=products(c.color).find(p=>p.id===c.tmId);
   if(!product)return fail('Choose a legal TM in the matching move category.');
   const id='ruin-workshop:'+randomUUID(),player=game.state.players.find(p=>p.id===c.playerId);
   const spent=workshopPayment(game.state,player,c.color);
