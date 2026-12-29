@@ -366,6 +366,14 @@ Run `npm.cmd run playtest:latest -- campaign "\[C33\]"` and record the fetched S
 - After destruction, Gold should see Silver’s offer even though Blue has an older unanswered offer. Accept it. The Token and cash move exactly once. Blue must see both missing resources and be able to decline. A stale acceptance cannot debit either side.
 - Exercise School of Fish before preview, report the ten matches, then try to trade the Waiver Claim acquisition during a private Fighting Draw comparison. Reconnect, finish the choice and resolve the competing recoveries. Check temporary Token expiry in Gym 4.
 
+## Competing Class rewards — C34
+
+Run `npm.cmd run playtest:latest -- campaign "\[C34\]"` and record the fetched SHA. The [campaign](../scripts/campaign-research.js) starts with a settled Kanto Gym 9, a Dual Citizenship award from Gym 8 and two Shards of each color per researcher. The Johto starter draw supplies Totodile. Shard colors are random.
+
+- Keep Classes through transition, take both Artifact Finds without spending Lucky Break and retrieve two Legacy Pokémon per Trainer. Use School of Fish before preview and report all ten battles.
+- Choose Ancient Power for Blue before Gold. Check that payout waits. Resolve three private Field Research batches with different Lucky Break decisions. Test wrong seats, stale requests, spectator privacy, reload and retry.
+- Finish Victory Road and search for a TM in Shopping. Both native and copied Workshop can exchange three matching Shards. Silver retained only Field Research. At Johto Gym 2 use Lucky Break on Gold’s Artifact Find. Check that Blue loses copied access and keeps the permanent Level and TM.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.

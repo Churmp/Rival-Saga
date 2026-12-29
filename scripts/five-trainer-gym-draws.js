@@ -13,9 +13,11 @@ const momentumDraws = new Map([['five-trainer-momentum',6.5/9],['five-trainer-ma
 const isGymScenario = game => game.state?.marker==='five-trainer-gym'||momentumDraws.has(game.state?.marker);
 // Keep the Fisherman's second Water Pokémon in C32 so School of Fish is exercised.
 momentumDraws.set('five-trainer-crossing',6.5/9);
+momentumDraws.set('five-trainer-research',6.5/9);
 const starters=require('../series-starter'),rollStarter=starters.execute;
 starters.execute=(game,user,body,now,draw)=>rollStarter(game,user,body,now,
-  game.state?.marker==='five-trainer-crossing'&&body.series==='Johto'&&body.playerId==='green'
+  body.series==='Johto'&&(game.state?.marker==='five-trainer-research'||
+    game.state?.marker==='five-trainer-crossing'&&body.playerId==='green')
     ?()=>starters.pool('Johto').indexOf('Totodile'):draw);
 const hostile = ['five-trainer-hostile','five-trainer-expiry','five-trainer-relay'];
 const chaos = 'five-trainer-chaos';

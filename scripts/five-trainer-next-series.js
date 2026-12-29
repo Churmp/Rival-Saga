@@ -5,7 +5,7 @@ const timing=require('../provisional-declaration-runtime');
 
 // Resume from a disposable, settled Gym 9. After setup all mutations go
 // through the signed-in browser or the production commands it calls.
-module.exports=async function nextSeries({gameId,store,file,first,host,click,login,open,evaluate,waitUntil,reloadProduction,baseUrl,overflow,rehearsal=false,seedLoans}){
+module.exports=async function nextSeries({gameId,store,file,first,host,click,login,open,evaluate,waitUntil,reloadProduction,baseUrl,overflow,rehearsal=false,seedLoans,prepareHandoff}){
  const read=()=>store.read(file),game=read(),s=game.state,seats=s.players;
  const from='Kanto:G9',gymKey='Johto:G1',now='2026-12-26T12:00:00Z';
  Object.assign(s,{seriesOrder:['Kanto'],gym:9,currentPhase:'shop',phase:'shop',seriesChoiceRequired:false,
@@ -28,6 +28,7 @@ module.exports=async function nextSeries({gameId,store,file,first,host,click,log
   }
   s.seriesCarryoverChoices.Kanto[p.id]={pokemonIds:s.pokemonRecords.filter(m=>m.trainerId===p.id).slice(0,3).map(m=>m.id)};
  }
+ prepareHandoff?.(s,now);
  const paralysis=require('../class-fully-paralyzed'),kept=s.seriesCarryoverChoices.Kanto[first.id].pokemonIds;
  const choices=overflow?.prepare(s);
  seats.find(p=>p.id===first.id).inventory.push(...['selected','spare'].map(id=>({id,type:'ITEM',name:'Leftovers'})));
@@ -123,6 +124,7 @@ module.exports=async function nextSeries({gameId,store,file,first,host,click,log
  }
  await play(host);
  await evaluate('openPhaseAdvanceConfirm();confirmPhaseAdvance()');
+ await prepareHandoff?.opening?.({read,play,host,seats,click,evaluate,waitUntil});
  await waitUntil("state.openingFlow?.gymKey==='Johto:G1'&&state.openingFlow.selectionActions[0]?.applied&&!gymOpeningBusy");
  await click('[data-opening-flow=advance]');
  for(const [i,p] of seats.entries()){

@@ -2523,7 +2523,7 @@ async function prepareWeightedRoom(marker,trainerCount,campaign){
   seed.members.push({userId:id,role:'player'});
   player.siteUserId=id;
  }
- if(['five-trainer-thresholds','five-trainer-crossing'].includes(marker)||campaign){
+ if(['five-trainer-thresholds','five-trainer-crossing','five-trainer-research'].includes(marker)||campaign){
   const id=`spectator-${gameId}`;
   users.users.push({id,loginId:id,displayName:'QA Spectator',role:'player',gameIds:[gameId],
    passwordSalt:'salt',passwordHash:require('node:crypto').createHash('sha256').update('salt:password').digest('hex')});
@@ -2693,6 +2693,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
  const marker=campaign?.marker||(tie?'five-trainer-gym':masterBall?'five-trainer-master-ball':restriction?'five-trainer-restriction':smog?'five-trainer-smog':thresholds?'five-trainer-thresholds':'five-trainer-momentum'),gymKey='Kanto:G1',errorStart=browserErrors.length;
  const {gameId,store,file,first,host,natural,actionGame,open,click,login}=johto
   ?await johto.setup({room:await prepareWeightedRoom(marker,5),evaluate,waitUntil,reloadProduction,baseUrl:server.baseUrl,
+    prepareHandoff:campaign?.prepareHandoff,
     seedLoans:campaign?.seedLoans && (async (...args)=>{
       const url=await evaluate('location.href');
       await cdp.send('Page.navigate',{url:'about:blank'});
@@ -3026,7 +3027,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
   return {rolls,headstarts};
  };
  if(campaign?.play){
-  await campaign.play({t,read,seats,post,open,pauseBrowser,resumeBrowser,switchBrowserSeat,declareBrowserToken,click,evaluate,waitUntil,timing,
+  await campaign.play({t,read,seats,spectator,post,open,pauseBrowser,resumeBrowser,switchBrowserSeat,declareBrowserToken,click,evaluate,waitUntil,timing,
     captureReturn:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c29-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     captureSpotlight:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c28-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     capturePressure:async name=>fs.writeFileSync(path.join(os.tmpdir(),`c27-${name}.png`),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
@@ -3620,6 +3621,8 @@ test('[C26] Seasonal price negotiations interrupted by hostile paid Appraisal th
 test('[C25] Ranger Authority, Tunnel Vision and interrupted final Action encounter chains',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-economy')}));
 
+test('[C34] Concurrent research, copied Workshop and Shard conversions across Series',
+ t=>runFiveTrainerGym(t,{tie:false,johto:require('./five-trainer-johto'),campaign:require('./campaign-research')}));
 test('[C33] Competing Web Harvest trades, Incinerate and interrupted acquisition choices',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-claims')}));
 test('[C24] Collector, Encounter Pro and Web Harvest through Blackbelt training and recovery',
