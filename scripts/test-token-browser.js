@@ -3633,6 +3633,8 @@ test('[C22] Promotion, inherited Fighting Draw and interrupted rewards through G
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-class-handoff')}));
 test('[C21] Competing Vulture claims, Fighting Draw, Cold Storage and restoration through Gym 4',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-cascade')}));
+test('[C40] Competing ceilings and copied traits after Roulette, Steal and transformation',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-lineage')}));
 test('[C39] Full Battle Boxes, release rights and expiring loans through Johto payout',t=>{
  const campaign=require('./campaign-preservation');
  const johto=campaign.withCarryover(async()=>fs.writeFileSync(path.join(os.tmpdir(),'c29-c39-carryover.png'),

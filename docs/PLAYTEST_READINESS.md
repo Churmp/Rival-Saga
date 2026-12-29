@@ -420,6 +420,15 @@ Run `npm.cmd run playtest:latest -- campaign "\[C39\]"` and record the fetched S
 - Restore four previous-Gym Final Cut losses at the Center. Deny older releases, sacrifices, other Trainers’ releases, borrowed active Pokémon and already retrieved copies. Check failed requests leave the saved version unchanged.
 - Resolve Swap Meet, another Steal, School of Fish, ten matches and payout. Retry, undo and reapply payout. Check both third-party holders on undo, both exact returns on replay, unique records and unchanged historical box membership.
 
+## Evolution limits and inherited traits — C40
+
+Run `npm.cmd run playtest:latest -- campaign "\[C40\]"` and record the fetched SHA. The [campaign](../scripts/campaign-lineage.js) starts from two completed Kanto Gyms using the C13 setup, controlled draws, reserve teams and an Eevee with two prior Evolutionary Ceilings.
+
+- Play Gym 3 through Frontier training, contested theft, Team Lock, ten reports and payout. Claim Inheritance and DNA Splice, retry and reload. Check temporary access expires while the copied permanent traits follow their exact recipients through Roster Roulette.
+- Steal Eevee, reject stale and unauthorized evolution attempts and check Haze suppression and undo. Verify four available branches, four blocked branches and the stricter Safari Elite limit. Evolve both recipients. Reject switching branches under Devolve.
+- Correct Devolve and Surging Strikes, then transform Gyarados with Wicked Blow. Clear Smog must remove permanent development and leave its ceiling intact. Host undo must restore the transformed Pokémon’s precise development without regranting the reward.
+- Restore the Inheritance donor via the Center and retry. Lock the recipient with the inherited Ability and move. Complete ten more reports and payout, then compare all individual identities.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.
