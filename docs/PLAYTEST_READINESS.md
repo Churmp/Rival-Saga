@@ -383,6 +383,16 @@ Run `npm.cmd run playtest:latest -- campaign "\[C35\]"` and record the fetched S
 - Exchange three Green Shards for Aqua Ring. Reconnect during responses. Reject a competing conversion and Promotion. Show a waiting message even with another affordable recipe. Undo the exchange and restore the exact copies.
 - Promote Blue to Professor, repeat the exchange and answer Gold’s Dirty Trick with Shard Fusion. Verify the three Green, two Blue and two Red payments. End Shopping, undo that boundary and replay into Gym 2. Only the copied access expires. The TM, starters and permanent research Level remain.
 
+## Contested loan trades — C36
+
+Run `npm.cmd run playtest:latest -- campaign "\[C36\]"` and record the fetched SHA. The [campaign](../scripts/campaign-contested-loans.js) reuses C32’s Kanto Gym 9 handoff, two loans and delayed Steal. Continue with five signed-in seats through Johto Gym 1 payout.
+
+- Gold offers Blue the borrowed Abra for $500 and one exact Legacy Ticket. Evolve it before Blue replies. Check the review shows Kadabra, the original Abra offer and Blue’s loan return.
+- Spend the Ticket on retrieval. Use Swap Meet and Steal to move both loans. Reject the old offer without transferring anything and show both unavailable entries.
+- Counter Silver’s proposed exchange of the two loans at $250. Accept and verify both holders and the ledger. Reject the competing purchase of the same Abra.
+- Leave Red’s bid for Kadabra pending through Team Lock. Verify acceptance is blocked in the Referee and on the server. Decline, then send an unrelated cash payment and retry it.
+- Report ten matches. Check payout, retry, undo and re-payment against the final holders, original lenders, permanent Levels and the committed evolution.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.

@@ -3654,6 +3654,8 @@ test('[C26] Seasonal price negotiations interrupted by hostile paid Appraisal th
 test('[C25] Ranger Authority, Tunnel Vision and interrupted final Action encounter chains',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-economy')}));
 
+test('[C36] Pending loan trades, evolution, spent Tickets and competing counteroffers across Series',
+ t=>runFiveTrainerGym(t,{tie:false,johto:require('./five-trainer-johto'),campaign:require('./campaign-contested-loans')}));
 test('[C35] Cold Wave, Promotion and competing Shard payments through Workshop responses',
  t=>runFiveTrainerGym(t,{tie:false,johto:require('./five-trainer-johto'),campaign:require('./campaign-workshop')}));
 test('[C34] Concurrent research, copied Workshop and Shard conversions across Series',

@@ -101,7 +101,7 @@ async function exchange(room){
   verify(read().state,['silver','gold']);
 }
 
-async function play(room,offers){
+async function play(room,offers,trades){
   const {read,seats,post,t,evaluate,waitUntil,click,pauseBrowser,switchBrowserSeat,timing,advance}=room;
   const seat=room.seat=id=>seats.find(p=>p.id===id);
   const key='Johto:G1',start=read().state;
@@ -122,6 +122,7 @@ async function play(room,offers){
   verify(read().state,['gold','red']);
   assert.equal(read().state.tokenConsumptions.filter(r=>r.tokenId==='item-root').length,1);
   t.diagnostic('Both loans crossed into Johto without a Ticket. The Kanto Steal returned on the exact Abra.');
+  if(trades)await trades.offer(room);
   await switchBrowserSeat(seat('gold'),{page:'playerHub',panel:'sheet'});
   await evaluate('window.confirm=()=>true;renderPokemonPanel(activePlayer())');
   await click('.pokemon-row[data-pokemon-id="blue-loan"]');
@@ -129,6 +130,7 @@ async function play(room,offers){
   await click('.evolution-option[data-name="Kadabra"]');
   await waitUntil("findPokemonRecord('blue-loan').currentSpecies==='Kadabra'");
   await pauseBrowser();
+  if(trades)await trades.review(room);
   for(let i=0;i<21;i++){
     const turn=timing.actionDecisionContext(read().state);
     if(turn.allComplete)break;
@@ -142,6 +144,8 @@ async function play(room,offers){
   await switchBrowserSeat(seat('silver'),{page:'playerHub',panel:'sheet'});
   assert.equal(await evaluate('currentGraveyardSacrificePool("silver").some(p=>p.id==="blue-loan")'),false);
   assert.match(await evaluate('rosterLoanNotice("blue-loan")'),/Returns to Blue · 1 Gym left/);
+  const holders=trades?await trades.exchange(room):['silver','gold'];
+  verify(read().state,holders);
   await switchBrowserSeat(seats[0]);
   const g=read(),client=await evaluate('createPersistableStateSnapshot()');
   const restored=require('../private-draft-snapshots').restore(g,client,seats[0].siteUserId);
@@ -154,12 +158,13 @@ async function play(room,offers){
   assert.equal(guard.snapshotConflict(g,snapshot),'');
   await advance('Start Battle Phase','battle','teamBuild');
   await room.lockAndRevealTeams(key,0,johto.build);
+  if(trades)await trades.locked(room);
   await advance('Begin Rival Battles','battle','rivalBattles');
   await room.reportRoundRobin((a,b)=>a<b);
   await advance('Begin Gym Payout','battle-results','gymPayout');
   await room.resolveSage();
   const before=read(),order=seats.map(p=>p.id),battles=before.state.battleRecords.filter(b=>b.series==='Johto');
-  verify(before.state,['silver','gold']);
+  verify(before.state,holders);
   const pay=g=>room.settleGym(key,battles,order,g);
   const paid=await pay(before);
   verify(read().state,['blue','green'],true);
@@ -175,7 +180,7 @@ async function play(room,offers){
   }else{
     await evaluate(`sendGymPaymentCommand({command:'undo',paymentId:${JSON.stringify(paid.paymentId)}})`);
     const undone=read();
-    verify(undone.state,['silver','gold']);
+    verify(undone.state,holders);
     await pay(undone);
     t.diagnostic('Undo restored both third-party holders. Re-payment returned both loans again.');
   }
@@ -196,5 +201,5 @@ async function sabotage({read,seats,switchBrowserSeat,evaluate,click,waitUntil,t
   await switchBrowserSeat(seats[0],{page:'battlePhase',panel:null});
   t.diagnostic('Fisherman assigned the School of Fish Level to Squirtle before Team Preview.');
 }
-module.exports=offers=>({marker:'five-trainer-crossing',seedLoans:(...args)=>seedLoans(...args,offers),
-  play:room=>play(room,offers),sabotage});
+module.exports=(offers,trades)=>({marker:'five-trainer-crossing',seedLoans:(...args)=>seedLoans(...args,offers),
+  play:room=>play(room,offers,trades),sabotage});
