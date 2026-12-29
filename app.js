@@ -16965,6 +16965,7 @@ const backendSync = {
   stateSaveAbortController: null,
   stateSaveInFlight: null,
   draftRoutingBaseline: null,
+  hydratedBaselineVersion: null,
   saveIdentityEpoch: 0,
   saveRequestedRevision: 0,
   savePersistedRevision: 0,
@@ -19649,6 +19650,14 @@ async function pushBackendState({ force = false } = {}) {
       if (!sameSaveContext()) return false;
       const expectedVersion = Number(backendSync.version || 0);
       const snapshot = createPersistableStateSnapshot(state);
+      // Hydration fills display defaults on other Trainers' records. A player
+      // with no edits should never submit those as a room-wide replacement.
+      if (backendSync.hydratedBaselineVersion === expectedVersion && !currentUserCanUndo()
+          && window.SagaPlayerDraftRouting?.unchanged(backendSync.draftRoutingBaseline, snapshot, CLIENT_LOCAL_STATE_KEYS)) {
+        backendSync.savePersistedRevision = Math.max(backendSync.savePersistedRevision, savingRevision);
+        setBackendSaveStatus(backendSync.saveRequestedRevision > backendSync.savePersistedRevision ? "pending" : "saved");
+        return true;
+      }
       const ownedIds = state.players.filter(player => currentProfileCanControlPlayer(player)).map(player => player.id);
       const scopedDraft = window.SagaPlayerDraftRouting?.select(backendSync.draftRoutingBaseline, snapshot, ownedIds, CLIENT_LOCAL_STATE_KEYS);
       const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/${scopedDraft ? "player-drafts" : "state"}`, {
@@ -19978,6 +19987,7 @@ async function loadBackendState({ renderAfter = true, background = false } = {})
       v2EnsureRouteSeriesState();
     }
     backendSync.draftRoutingBaseline = createPersistableStateSnapshot(state);
+    backendSync.hydratedBaselineVersion = backendSync.version;
     mirrorTokenArtLibraryToLocal();
     hydrateLiveRefereeFromProvisionalDeclaration();
     openInteractionActivitiesForPlayer(state.activePlayerId, "open").forEach((activity) => {

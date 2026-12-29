@@ -5,6 +5,21 @@ const { select } = require("../player-draft-routing.js");
 function fixture() {
   return { balance: 10, teambuilder: { buildsByPlayerId: { a: [{ id: "a1", playerId: "a", slots: [] }], b: [{ id: "b1", playerId: "b", slots: [] }] }, activeBuildByPlayerId: { a: "a1", b: "b1" } } };
 }
+test("only unchanged gameplay can skip a player write after hydration", () => {
+  const { unchanged } = require("../player-draft-routing.js");
+  const before = fixture(), after = { ...structuredClone(before), activePage: "actionPhase" };
+  assert.ok(unchanged(before, after, ["activePage"]));
+  assert.equal(unchanged(null, after), false);
+  for (const edit of [
+    s => s.balance++, s => delete s.balance, s => s.pokemonRecords = [],
+    s => s.teambuilder.buildsByPlayerId.a[0].slots.push({pokemonRecordId:"lead"}),
+    s => s.teambuilder.buildsByPlayerId.b[0].name = "Rival"
+  ]) {
+    const changed = structuredClone(after);
+    edit(changed);
+    assert.equal(unchanged(before, changed, ["activePage"]), false);
+  }
+});
 test("only a single owned draft edit routes to scoped persistence", () => {
   const before = fixture(), after = structuredClone(before);
   after.teambuilder.buildsByPlayerId.a[0].name = "Changed";

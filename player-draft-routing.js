@@ -5,6 +5,14 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function() {
   "use strict";
   const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function unchanged(before, after, localKeys = []) {
+    if (!before || !after) return false;
+    const local = new Set(localKeys);
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (!local.has(key) && !equal(before[key], after[key])) return false;
+    }
+    return true;
+  }
   // Conservative routing: mixed gameplay changes must never be marked saved by
   // a command that persists only a draft. This is not an authorization check.
   function select(before, after, playerIds, localKeys = []) {
@@ -39,5 +47,5 @@
     }
     return equal(oldState, newState) ? changes[0] : null;
   }
-  return { select };
+  return { select, unchanged };
 });
