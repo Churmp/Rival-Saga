@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 5 of 50 approved · Ditto in review**
+**Art review · 6 of 50 approved · Extra Encounter in review**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -16,7 +16,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 02 | [Common Candy](../assets/tokens/common-candy.png) | Fond familiarity | **Approved · C, Pocket treasure.** A pink polka-dot sweet rests on a sage canvas pocket. A few sugar crystals sit beside the loose twist. |
 | 03 | [Inverse Candy](../assets/tokens/inverse-candy.png) | Delightfully wrong | **Approved · A, Mirror trick.** A pink and blue sweet hovers over a silver saucer. Its reflection swaps the wrapper colors. |
 | 04 | [Rage Candy Bar](../assets/tokens/rage-candy-bar.png) | Outrage | **Approved · C, original close-up.** A bitten wafer dominates the foreground. The male Blackbelt glares at it with crumbs on his chin. Keep the tight crop. |
-| 05 | Ditto | Mischief | A pink blob on a collector’s felt tray is halfway through becoming the gold Token next to it. Perfect embossed rim, absolutely terrible poker face. |
+| 05 | [Ditto](../assets/tokens/ditto-token.png) | Mischief | **Approved · B, Halfway there.** Ditto has formed the gold rim but still waves from the center of the Token on a violet velvet tray. |
 
 ## 06–14 · Out on the Route
 
