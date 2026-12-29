@@ -27513,3 +27513,153 @@ body.site-game-active .workbench:has(#mvpRaceView:not(.hidden)) {
   #mvpRaceView .mvp-battle-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #mvpRaceView .mvp-battle-detail-card { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* MVP filters and individual Pokemon performance. */
+#mvpRaceView .mvp-toolbar {
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgb(237 197 116 / 40%);
+  background: linear-gradient(90deg, rgb(11 19 32 / 62%), rgb(11 19 32 / 33%));
+  backdrop-filter: blur(5px);
+}
+#mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  gap: 3px;
+}
+#mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) :is(input, select) {
+  min-height: 36px;
+  padding: 6px 4px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgb(205 220 241 / 34%);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: normal;
+  text-transform: none;
+}
+#mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) select option { color: var(--ink); background: var(--surface); }
+#mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) label:focus-within { color: var(--mvp-gold); }
+#mvpRaceView :is(.mvp-toolbar, .mvp-battle-toolbar) :is(input, select):focus-visible {
+  outline: 2px solid var(--mvp-gold);
+  outline-offset: 2px;
+}
+#mvpRaceView #mvpBattleViewer summary::marker { color: var(--mvp-gold); }
+#mvpRaceView .mvp-battle-viewer {
+  --history-win: #8de1b7;
+  --history-loss: #ffb298;
+  width: min(100%, 1480px);
+  margin-inline: auto;
+  gap: 20px;
+}
+#mvpRaceView .mvp-battle-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  max-width: 760px;
+  gap: 18px;
+}
+#mvpRaceView .mvp-battle-gym-grid { gap: 5px; }
+#mvpRaceView .mvp-gym-button {
+  min-width: 0;
+  min-height: 52px;
+  gap: 4px;
+  padding: 7px 3px;
+  color: var(--muted);
+  border-bottom: 2px solid var(--line);
+}
+#mvpRaceView .mvp-gym-button b { font-size: 13px; color: var(--ink); }
+#mvpRaceView .mvp-gym-button span { font-size: 11px; line-height: 1.2; opacity: 1; }
+#mvpRaceView .mvp-gym-button.has-history:not(.active) { border-bottom-color: color-mix(in srgb, var(--mvp-gold) 60%, var(--line)); }
+#mvpRaceView .mvp-gym-button.active { color: var(--mvp-gold); }
+#mvpRaceView .mvp-gym-button.active b { color: var(--mvp-gold); }
+#mvpRaceView .mvp-gym-button:focus-visible { outline: 2px solid var(--mvp-gold); outline-offset: 2px; }
+#mvpRaceView .mvp-battle-summary-grid {
+  grid-template-columns: minmax(200px, .85fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 18px;
+  padding: 12px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+#mvpRaceView .mvp-performance-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+#mvpRaceView .mvp-performance-art {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  color: var(--mvp-gold);
+  font-size: 32px;
+  background: radial-gradient(ellipse, rgb(237 197 116 / 19%), transparent 70%);
+}
+#mvpRaceView .mvp-performance-art img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; filter: drop-shadow(0 2px 3px #000); }
+#mvpRaceView .mvp-performance-identity > div:last-child { min-width: 0; display: grid; gap: 4px; }
+#mvpRaceView .mvp-performance-identity strong { color: var(--ink); font-size: clamp(21px, 2vw, 30px); line-height: 1.1; overflow-wrap: anywhere; }
+#mvpRaceView .mvp-performance-identity small { color: var(--mvp-gold); font-size: 12px; font-weight: 800; }
+#mvpRaceView .mvp-performance-owner { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+#mvpRaceView .mvp-history-portrait {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 14px;
+  overflow: hidden;
+}
+#mvpRaceView .mvp-performance-owner .mvp-history-portrait { width: 24px; height: 24px; font-size: 11px; }
+#mvpRaceView .mvp-history-portrait img { width: 100%; height: 100%; object-fit: cover; }
+#mvpRaceView .mvp-performance-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+#mvpRaceView .mvp-performance-stat { min-width: 0; display: grid; align-content: start; gap: 4px; }
+#mvpRaceView .mvp-performance-stat b { color: var(--ink); font-size: clamp(24px, 2.5vw, 36px); font-variant-numeric: tabular-nums; line-height: 1; }
+#mvpRaceView .mvp-performance-stat span { color: var(--muted); font-size: 12px; font-weight: 750; }
+#mvpRaceView .mvp-performance-stat small { color: var(--muted); font-size: 11px; font-weight: 650; line-height: 1.2; }
+#mvpRaceView .mvp-battle-list-heading { color: var(--ink); margin: 0 0 2px; font-size: 16px; font-weight: 850; }
+#mvpRaceView .mvp-battle-detail-card {
+  display: grid;
+  grid-template-columns: minmax(130px, 2.3fr) minmax(85px, 1.2fr) repeat(3, minmax(0, .7fr));
+  align-items: center;
+  gap: 12px;
+  padding: 12px 2px;
+  opacity: 1;
+}
+#mvpRaceView .mvp-history-opponent { display: flex; gap: 9px; align-items: center; min-width: 0; }
+#mvpRaceView .mvp-history-opponent > div { min-width: 0; }
+#mvpRaceView .mvp-history-opponent strong { color: var(--ink); font-size: 15px; overflow-wrap: anywhere; }
+#mvpRaceView .mvp-history-opponent span:not(.mvp-history-portrait) { font-size: 12px; margin-top: 3px; overflow-wrap: anywhere; }
+#mvpRaceView .mvp-history-result, #mvpRaceView .mvp-history-metric { min-width: 0; display: grid; gap: 3px; }
+#mvpRaceView .mvp-history-result b { color: var(--muted); font-size: 15px; }
+#mvpRaceView .mvp-history-result.mvp-result-win b { color: var(--history-win); }
+#mvpRaceView .mvp-history-result.mvp-result-loss b { color: var(--history-loss); }
+#mvpRaceView .mvp-history-metric { text-align: center; }
+#mvpRaceView .mvp-history-metric b { color: var(--ink); font-size: 21px; font-variant-numeric: tabular-nums; line-height: 1; }
+#mvpRaceView .mvp-history-metric span, #mvpRaceView .mvp-history-result span { color: var(--muted); font-size: 12px; font-weight: 700; }
+#mvpRaceView .mvp-battle-detail-card.benched .mvp-history-metric b { color: var(--muted); }
+#mvpRaceView .mvp-history-note { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 920px) {
+  #mvpRaceView .mvp-battle-summary-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #mvpRaceView .mvp-performance-metrics { padding: 6px 0 0; }
+}
+@media (max-width: 620px) {
+  #mvpRaceView .mvp-toolbar { padding: 8px 7px; gap: 9px; }
+  #mvpRaceView .mvp-battle-toolbar { gap: 12px; }
+  #mvpRaceView .mvp-performance-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 15px; }
+  #mvpRaceView .mvp-battle-detail-card { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; }
+  #mvpRaceView .mvp-history-opponent { grid-column: 1 / 3; }
+  #mvpRaceView .mvp-history-result { grid-column: 3; }
+}

@@ -394,6 +394,7 @@ test('MVP cinematic race, ranking scopes and performance viewer',async()=>{
   await evaluate(`TrainerCoinUI.loadPortraits(currentBackendGameId(),Object.fromEntries(state.players.map(p=>[playerOwnerProfileId(p),'/assets/trainer-identities/ace-trainer-male/portrait.png'])));renderMvpRace()`);
   assert.equal(await evaluate(`(async()=>{const imgs=[...document.querySelectorAll('.mvp-trainer-portrait img')];await Promise.all(imgs.map(img=>img.decode()));return imgs.length})()`),10);
   assert.equal(await evaluate(`document.querySelectorAll('#mvpRaceView details[open]').length`),0);
+  assert.ok(await evaluate(`[...document.querySelectorAll('.mvp-toolbar input,.mvp-toolbar select')].every(el=>getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(el).borderBottomWidth==='1px')`));
   assert.match(await evaluate(`getComputedStyle(document.querySelector('#mvpRaceView')).backgroundImage`),/hoenn\/gym-09.webp/);
   assert.equal(await evaluate(`(async()=>{const img=new Image();img.src='/assets/team-arenas/hoenn/gym-09.webp';await img.decode();return img.naturalWidth>0})()`),true);
   assert.deepEqual(await evaluate(`(async()=>{const imgs=[...document.querySelectorAll('.mvp-feature .mvp-card-avatar img')];await Promise.all(imgs.map(img=>img.decode()));return imgs.map(img=>img.naturalWidth>0)})()`),Array(10).fill(true));
@@ -420,11 +421,34 @@ test('MVP cinematic race, ranking scopes and performance viewer',async()=>{
   assert.equal(await evaluate(`state.mvpBattleView.pokemonId`),'mvp-mon-0');
   assert.equal(await evaluate(`state.mvpBattleView.gym`),2);
   assert.match(await evaluate(`document.querySelector('#mvpBattleSummary').textContent`),/Garchomp/);
-  assert.match(await evaluate(`document.querySelector('#mvpBattleDetails').textContent`),/4 KO/);
-  if(process.env.MVP_SCREEN){
-    const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
-    fs.writeFileSync(path.join(os.tmpdir(),'rival-mvp-history.png'),Buffer.from(shot.data,'base64'));
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.mvp-history-metric b')].map(el=>el.textContent)`),['4','0','+2']);
+  assert.match(await evaluate(`document.querySelector('.mvp-history-result').textContent`),/Team winPlayed/);
+  assert.match(await evaluate(`document.querySelector('[data-mvp-battle-gym="2"]').textContent`),/1 played/);
+  assert.ok(await evaluate(`document.querySelector('[data-mvp-battle-gym="2"]').getAttribute('aria-pressed')==='true'`));
+  for(const width of [1600,900,390]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    await evaluate(`document.querySelector('#mvpBattleViewer').scrollIntoView({block:'start'})`);
+    const overflow=await evaluate(`[...document.querySelectorAll('#mvpBattleViewer,.mvp-battle-toolbar,.mvp-battle-summary-grid,.mvp-performance-metrics,.mvp-battle-detail-card,.mvp-battle-gym-grid')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.className)`);
+    assert.deepEqual(overflow,[],JSON.stringify({width,overflow}));
+    if(process.env.MVP_SCREEN){
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(os.tmpdir(),'rival-mvp-history-'+width+'.png'),Buffer.from(shot.data,'base64'));
+    }
   }
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  await evaluate(`document.querySelector('[data-mvp-battle-gym="1"]').click()`);
+  assert.equal(await evaluate(`state.mvpBattleView.pokemonId`),'mvp-mon-0');
+  assert.match(await evaluate(`document.querySelector('#mvpBattleSummary').textContent`),/Garchomp/);
+  assert.match(await evaluate(`document.querySelector('#mvpBattleDetails').textContent`),/No battle records/);
+  await evaluate(`document.querySelector('[data-mvp-battle-gym="2"]').click();document.querySelector('#mvpBattlePokemon').value='mvp-mon-6';document.querySelector('#mvpBattlePokemon').dispatchEvent(new Event('change',{bubbles:true}))`);
+  assert.equal(await evaluate(`state.mvpBattleView.pokemonId`),'mvp-mon-6');
+  assert.match(await evaluate(`document.querySelector('.mvp-history-result').textContent`),/Team lossPlayed/);
+  // Render a rostered-only appearance without changing the saved fixture.
+  await evaluate(`(()=>{const r=state.battleRecords.find(r=>r.id==='mvp-test-battle');r.player2Pokemon=r.player2Pokemon.filter(p=>p.pokemonId!=='mvp-mon-6');renderMvpBattleViewer()})()`);
+  assert.match(await evaluate(`document.querySelector('.mvp-history-result').textContent`),/Team lossBenched/);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.mvp-history-metric b')].map(el=>el.textContent)`),['—','—','—']);
+  assert.match(await evaluate(`document.querySelector('[data-mvp-battle-gym="2"]').textContent`),/1 benched/);
+  await evaluate(`(()=>{const r=state.battleRecords.find(r=>r.id==='mvp-test-battle');r.player2Pokemon.unshift(r.player2Roster.find(p=>p.pokemonId==='mvp-mon-6'));renderMvpBattleViewer()})()`);
   await evaluate(`document.querySelector('#mvpBattleViewer summary').click();state.mvpFilters.sort='kills';renderMvpRace()`);
   assert.deepEqual(await renderedIds(),await expectedIds());
   assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),0);

@@ -57496,17 +57496,6 @@ function renderMvpBattleViewer() {
   view.series = series;
   view.gym = gym;
   els.mvpBattleSeries.value = series;
-  els.mvpBattleGymGrid.replaceChildren(...Array.from({ length: 9 }, (_, index) => {
-    const gymNumber = index + 1;
-    const records = currentGymBattleRecords(series, gymNumber);
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `mvp-gym-button${gymNumber === gym ? " active" : ""}`;
-    button.dataset.mvpBattleGym = String(gymNumber);
-    button.innerHTML = `<b>Gym ${gymNumber}</b><span>${records.length} battle${records.length === 1 ? "" : "s"}</span>`;
-    return button;
-  }));
-
   const records = currentGymBattleRecords(series, gym);
   const ids = battlePokemonIdsForRecords(records);
   const options = pokemonWithDerivedStats({ series, gym })
@@ -57519,62 +57508,88 @@ function renderMvpBattleViewer() {
     : [new Option("No Pokemon recorded for this gym", "")]));
   els.mvpBattlePokemon.value = currentId;
 
-  if (!records.length) {
-    els.mvpBattleSummary.innerHTML = `
-      <article><span>Gym Battles</span><b>0</b></article>
-      <article><span>Status</span><b>No records</b></article>
-    `;
-    els.mvpBattleDetails.innerHTML = `<p class="empty-state compact">No battle records have been recorded for ${escapeHtml(series)} Gym ${gym} yet.</p>`;
-    return;
-  }
-  if (!currentId) {
-    els.mvpBattleSummary.innerHTML = `
-      <article><span>Gym Battles</span><b>${records.length}</b></article>
-      <article><span>Status</span><b>No Pokemon</b></article>
-    `;
-    els.mvpBattleDetails.innerHTML = `<p class="empty-state compact">No Pokemon snapshots were found in these battle records.</p>`;
-    return;
-  }
-
+  const historyRows = gymRecords => gymRecords
+    .map(record => record.familyBusinessOriginal ? { ...record, ...record.familyBusinessOriginal } : record)
+    .map(record => ({ record, battle: currentId ? battlePokemonEntryForRecord(record, currentId) : null }))
+    .filter(row => row.battle);
+  els.mvpBattleGymGrid.replaceChildren(...Array.from({ length: 9 }, (_, index) => {
+    const gymNumber = index + 1;
+    const gymRecords = gymNumber === gym ? records : currentGymBattleRecords(series, gymNumber);
+    const entries = historyRows(gymRecords);
+    const played = entries.filter(row => row.battle.active).length;
+    const benched = entries.length - played;
+    const label = !gymRecords.length ? "No battles" : !currentId
+      ? `${gymRecords.length} battle${gymRecords.length === 1 ? "" : "s"}`
+      : [played ? `${played} played` : "", benched ? `${benched} benched` : ""].filter(Boolean).join(" · ") || "No entries";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `mvp-gym-button${gymNumber === gym ? " active" : ""}${entries.length ? " has-history" : ""}`;
+    button.dataset.mvpBattleGym = String(gymNumber);
+    button.setAttribute("aria-pressed", String(gymNumber === gym));
+    button.innerHTML = `<b>Gym ${gymNumber}</b><span>${label}</span>`;
+    return button;
+  }));
   const pokemon = options.find((entry) => entry.id === currentId) || state.pokemonRecords.find((entry) => entry.id === currentId);
   const owner = pokemonOwner(pokemon || {});
-  const rows = records
-    .map(record=>record.familyBusinessOriginal?{...record,...record.familyBusinessOriginal}:record)
-    .map((record) => ({ record, battle: battlePokemonEntryForRecord(record, currentId) }))
-    .filter((row) => row.battle);
+  const rows = historyRows(records);
   const activeRows = rows.filter((row) => row.battle.active);
+  const benchedCount = rows.length - activeRows.length;
   const kos = activeRows.reduce((sum, row) => sum + Number(row.battle.entry.kos || 0), 0);
   const deaths = activeRows.reduce((sum, row) => sum + Number(row.battle.entry.deaths || 0), 0);
   const wins = activeRows.filter((row) => row.record.winnerId === row.battle.playerId).length;
   const losses = activeRows.filter((row) => row.record.winnerId && row.record.winnerId !== row.battle.playerId).length;
   const differential = activeRows.reduce((sum, row) => sum + Number(row.battle.differential || 0), 0);
+  const signed = amount => `${amount >= 0 ? "+" : ""}${amount}`;
+  const trainerPortrait = player => {
+    const portrait = player ? TrainerCoinUI.portrait(player) : "";
+    return `<span class="mvp-history-portrait">${portrait
+      ? `<img src="${escapeHtml(portrait)}" alt="" decoding="async">`
+      : escapeHtml(player?.name?.slice(0, 1).toUpperCase() || "?")}</span>`;
+  };
+  const metric = (label, value, note = "") => `<div class="mvp-performance-stat"><span>${label}</span><b>${value}</b>${note ? `<small>${note}</small>` : ""}</div>`;
 
   els.mvpBattleSummary.innerHTML = `
-    <article><span>Pokemon</span><b>${escapeHtml(pokemon?.name || "Unknown")}</b><small>${escapeHtml(owner?.name || "Unknown trainer")}</small></article>
-    <article><span>Battle Record</span><b>${wins}-${losses}</b><small>${activeRows.length} battle${activeRows.length === 1 ? "" : "s"} played</small></article>
-    <article><span>KOs / Deaths</span><b>${kos}/${deaths}</b><small>${rows.length - activeRows.length} bench record${rows.length - activeRows.length === 1 ? "" : "s"}</small></article>
-    <article><span>Differential</span><b>${differential >= 0 ? "+" : ""}${differential}</b><small>${escapeHtml(series)} Gym ${gym}</small></article>
+    <div class="mvp-performance-identity">
+      ${pokemon ? `<div class="mvp-performance-art">${renderPokemonSpriteContent(pokemon, { loading: "eager" })}</div>` : ""}
+      <div>
+        <small>${escapeHtml(series)} · Gym ${gym}</small>
+        <strong>${escapeHtml(pokemon?.name || "No Pokemon selected")}</strong>
+        ${pokemon ? `<span class="mvp-performance-owner">${trainerPortrait(owner)}${escapeHtml(owner?.name || "Unknown Trainer")}</span>` : ""}
+      </div>
+    </div>
+    ${pokemon ? `<div class="mvp-performance-metrics">
+      ${metric("Record", rows.length ? `${wins}-${losses}` : "—", "Wins – losses")}
+      ${metric("Played", rows.length ? activeRows.length : "—", rows.length ? `${benchedCount} benched` : "No entries")}
+      ${metric("KOs", activeRows.length ? kos : "—")}
+      ${metric("Deaths", activeRows.length ? deaths : "—")}
+      ${metric("Team diff.", activeRows.length ? signed(differential) : "—", "Across battles played")}
+    </div>` : ""}
   `;
-  els.mvpBattleDetails.replaceChildren(...(rows.length ? rows.map(({ record, battle }) => {
+  const heading = document.createElement("h3");
+  heading.className = "mvp-battle-list-heading";
+  heading.textContent = "Battle history";
+  const emptyMessage = !records.length ? `No battle records have been recorded for ${series} Gym ${gym} yet.`
+    : !currentId ? "No Pokemon snapshots were found in these battle records."
+    : `${pokemon?.name || "This Pokemon"} has no recorded appearance or bench entry in this Gym.`;
+  els.mvpBattleDetails.replaceChildren(heading, ...(rows.length ? rows.map(({ record, battle }) => {
     const opponent = state.players.find((player) => player.id === battle.opponentId);
-    const winner = state.players.find((player) => player.id === record.winnerId);
+    const result = !record.winnerId ? "pending" : record.winnerId === battle.playerId ? "win" : "loss";
     const card = document.createElement("article");
     card.className = `mvp-battle-detail-card${battle.active ? "" : " benched"}`;
     card.innerHTML = `
-      <div>
-        <strong>${escapeHtml(record.battleLabel || `${series} Gym ${gym}`)}</strong>
-        <span>vs ${escapeHtml(opponent?.name || "Unknown")} - Winner: ${escapeHtml(winner?.name || "Unrecorded")}</span>
+      <div class="mvp-history-opponent">
+        ${trainerPortrait(opponent)}
+        <div><strong>vs ${escapeHtml(opponent?.name || "Unknown")}</strong>
+        <span>${escapeHtml(record.battleLabel || `${series} Gym ${gym}`)}</span></div>
       </div>
-      <div class="mvp-battle-detail-stats">
-        <span>${battle.active ? "Brought" : "Benched"}</span>
-        <span>${battle.active ? `${Number(battle.entry.kos || 0)} KO` : "-- KO"}</span>
-        <span>${battle.active ? `${Number(battle.entry.deaths || 0)} Death` : "-- Death"}</span>
-        <span>${battle.active ? `${battle.differential >= 0 ? "+" : ""}${battle.differential} Diff` : "No stat line"}</span>
-      </div>
-      ${record.notes ? `<p>${escapeHtml(record.notes)}</p>` : ""}
+      <div class="mvp-history-result mvp-result-${result}"><b>${result === "pending" ? "No result" : result === "win" ? "Team win" : "Team loss"}</b><span>${battle.active ? "Played" : "Benched"}</span></div>
+      <div class="mvp-history-metric"><b>${battle.active ? Number(battle.entry.kos || 0) : "—"}</b><span>KOs</span></div>
+      <div class="mvp-history-metric"><b>${battle.active ? Number(battle.entry.deaths || 0) : "—"}</b><span>Deaths</span></div>
+      <div class="mvp-history-metric"><b>${battle.active ? signed(battle.differential) : "—"}</b><span>Team diff.</span></div>
+      ${record.notes ? `<p class="mvp-history-note">${escapeHtml(record.notes)}</p>` : ""}
     `;
     return card;
-  }) : [Object.assign(document.createElement("p"), { className: "empty-state compact", textContent: "This Pokemon has no battle rows for the selected gym." })]));
+  }) : [Object.assign(document.createElement("p"), { className: "empty-state compact", textContent: emptyMessage })]));
 }
 
 function renderMvpRace() {
@@ -72742,7 +72757,6 @@ function bindEvents() {
   els.mvpBattleSeries?.addEventListener("change", () => {
     state.mvpBattleView ||= { series: state.series, gym: Number(state.gym), pokemonId: "" };
     state.mvpBattleView.series = els.mvpBattleSeries.value;
-    state.mvpBattleView.pokemonId = "";
     saveState();
     renderMvpRace();
   });
@@ -72757,7 +72771,6 @@ function bindEvents() {
     if (!button) return;
     state.mvpBattleView ||= { series: state.series, gym: Number(state.gym), pokemonId: "" };
     state.mvpBattleView.gym = Number(button.dataset.mvpBattleGym || 1);
-    state.mvpBattleView.pokemonId = "";
     saveState();
     renderMvpRace();
   });
