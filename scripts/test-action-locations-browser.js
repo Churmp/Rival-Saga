@@ -224,6 +224,14 @@ async function openRouteGame(marker) {
   }
   initialFixture.perkSystem = {};
   await saveGame(server.baseUrl, gameId, initialFixture, Number(payload.game?.version || 0));
+  if (marker === 'FRONTIER-HISTORY') {
+    const store = require('../game-record-store').createStore();
+    const file = path.join(server.dataDir, 'games', gameId + '.json');
+    const game = store.read(file);
+    game.state.testingTools = { freeMode: false, ignoreTurnOrder: false };
+    (game.state.interactionEvents ||= []).push(frontierHistory());
+    store.write(file, game);
+  }
   if(marker==='TEMP-TRANSFERS'){
     const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),game=store.read(file);
     game.state.players.find(p=>p.id==='red').perks=['Insurance Fraud'];
@@ -5955,6 +5963,35 @@ test("Legendary Hunt cash-outs: Actions, credit checkout/undo, Tokens and traini
   const expiry = await evaluate('state.gym += 1; ensureGymPhaseState(state.series, state.gym).currentPhase = "shop"; ({ credit: legendaryShopCredit(activePlayer()), allowance: provisionalDeclarationRuntime.actionAllowance(state, "gold"), played: legendaryHuntPlayed("gold") })');
   assert.deepEqual(expiry, { credit: 0, allowance: 3, played: false });
   assert.deepEqual(runtimeErrors, []);
+});
+
+function frontierHistory() {
+  return {
+    id: 'roster-juggle:previous', sourceType: 'class-activation', status: 'resolved', transactions: [],
+    title: 'Roster Juggle', series: 'Kanto', gym: 2, phase: 'action', actorPlayerId: 'gold',
+    payload: { classAbility: 'roster-juggle', serverRefereeOwned: true, tokenId: 'roster-juggle' },
+    responses: [{ id: 'dirty-trick:previous', type: 'response', source: 'class', classAbility: 'dirty-trick',
+      playerId: 'red', tokenName: 'Dirty Trick' }],
+    promptResolutions: {},
+    promptPriority: { 'event:roster-juggle:previous': { currentPriorityPlayerId: 'red', complete: false } }
+  };
+}
+
+test('Frontier preserves resolved Roster Juggle and Dirty Trick history during a paid visit', async () => {
+  const gameId = await openRouteGame('FRONTIER-HISTORY');
+  assert.deepEqual(await evaluate('state.interactionEvents.find(e=>e.id==="roster-juggle:previous")'),frontierHistory());
+  await evaluate('state.activePlayerId = "gold"; ensureGymPhaseState(state.series, state.gym).currentPhase = "action"; selectV2ActionDestination("battle-tent")');
+  await evaluate('document.querySelector("[data-frontier-preview]").click()');
+  await evaluate('document.querySelector("[data-frontier-pokemon]").click()');
+  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await waitUntil('!actionServiceInProgress && !backendSync.stateSaveInFlight');
+  assert.equal(await evaluate('backendSync.saveStatus'), 'saved');
+  assert.ok(await evaluate('Boolean(modernActionSession("battle-tent", "gold"))'));
+  const file = path.join(server.dataDir, 'games', gameId + '.json');
+  const saved = require('../game-record-store').createStore().read(file);
+  assert.deepEqual(saved.state.interactionEvents.find(e => e.id === frontierHistory().id), frontierHistory());
+  await evaluate('loadBackendState()');
+  assert.ok(await evaluate('Boolean(modernActionSession("battle-tent", "gold"))'));
 });
 
 test("Battle Frontier: credit, mandatory choices, exact-instance development, reload, expiry, and undo", async () => {

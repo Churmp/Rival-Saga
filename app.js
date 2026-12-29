@@ -22702,6 +22702,7 @@ function normalizeInteractionActivity(activity, targetState = state) {
   // Legacy response defaults would change the records in the next shared save.
   if (isServerChoiceActivity(activity) || provisionalDeclarationRuntime.isProvisionalActivity(activity) ||
       (activity?.sourceType==='pandaemonium-ballot' && activity.payload?.serverRefereeOwned) ||
+      (activity?.sourceType==='class-activation' && activity.payload?.serverRefereeOwned) ||
       (activity?.sourceType==='class-activation'&&['maroon','ability-hex','fusion-wicked','rock-slide','scientist-lab','shared-reward','seasonal','appraise-collection','dragons-presence','fully-paralyzed'].includes(activity.payload?.classAbility)) ||
       activity?.responses?.some(response=>response.source==='perk'||response.paymentSource==='fusion-negate'||
         (response.source==='class'&&['rookie-interference','hot-potato'].includes(response.classAbility))) ||
