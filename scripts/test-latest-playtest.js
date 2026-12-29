@@ -19,14 +19,17 @@ test('automated VR and campaign runs fetch each time, isolate edits and stop off
   };
   fs.mkdirSync(path.join(origin,'scripts'));
   fs.copyFileSync(require.resolve('./run-latest-playtest'),path.join(origin,'scripts/run-latest-playtest.js'));
+  fs.copyFileSync(require.resolve('./playtest-count'),path.join(origin,'scripts/playtest-count.js'));
+  save('package.json',JSON.stringify({scripts:{'test:fixture':'node --test scripts/test-token-browser.js'}}));
   const scenario=name=>"require('node:test').test('"+name+"',()=>console.log('tested '+require('fs').readFileSync('revision.txt','utf8')));\n";
   save('scripts/test-token-browser.js',scenario('[C1] test'));
-  save('scripts/test-action-locations-browser.js',scenario('Victory Road'));
+  save('scripts/test-action-locations-browser.js',scenario('Victory Road')+scenario('[Sync] live'));
+  save('scripts/test-focused.js',scenario('focused'));
   const original=commit('initial');
   git(root,'clone','-q',origin,local);
   fs.writeFileSync(path.join(local,'revision.txt'),'local edits');
   const launch=(...args)=>spawnSync(process.execPath,['scripts/run-latest-playtest.js',...args],{cwd:local,encoding:'utf8',env:{...process.env,NODE_TEST_CONTEXT:undefined}});
-  for(const target of ['vr','campaign']){
+  for(const target of ['vr','sync','campaign']){
     const sha=commit(target);
     const r=launch(target);
     assert.equal(r.status,0,r.stderr);
@@ -39,6 +42,19 @@ test('automated VR and campaign runs fetch each time, isolate edits and stop off
   const overlay=launch('campaign','C2','--include=scripts/test-token-browser.js');
   assert.equal(overlay.status,0,overlay.stderr);
   assert.match(overlay.stdout,/tested campaign/);
+  const latest=commit('focused');
+  const focused=launch('files','scripts/test-focused.js','focused');
+  assert.equal(focused.status,0,focused.stderr);
+  assert.ok(focused.stdout.includes(latest));
+  assert.match(focused.stdout,/tested focused/);
+  const empty=launch('files','scripts/test-focused.js','no such case');
+  assert.notEqual(empty.status,0);
+  assert.match(empty.stderr,/No matching tests/);
+  if(process.env.npm_execpath){
+    const script=launch('test:fixture');
+    assert.equal(script.status,0,script.stderr);
+    assert.match(script.stdout,/tested focused/);
+  }
   git(local,'remote','set-url','origin',path.join(root,'missing'));
   const missing=launch('vr');
   assert.notEqual(missing.status,0);

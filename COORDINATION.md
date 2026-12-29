@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| AI Playtest 2 Dec 29 | Live reconnect recovery, app.js and multiplayer browser tests | Four-session trade with interrupted read, 503 and late failure passed. Three rotating observers matched six checkpoints in four five-Trainer campaigns through Gym 2. Updated Momentum roster tests. Refresh clients. Prior Middleman and stale message fixes still need 4173 restart when idle. |
+| AI Playtest 2 Dec 29 | Fresh GitHub main before tests, AGENTS.md, package.json and isolated launcher | Use npm.cmd test -- sync, files or test:<suite>. Moving-main, local overlay, empty filter and offline checks passed. GitHub connector fallback required here. Prior Middleman and stale message fixes still need 4173 restart when idle. |
 | Human QA 2 Dec 29 | Action interiors, centered choices, local Frontier and Ranger art | Eight previews reviewed at four widths. Frontier offline art regression, navigation, Center and bonus slot passed. Refresh client, no restart. |
 | Shared client · Dec 29 | Restarted 4173 at 2:03 PM after confirming idle saves. Includes C37 and b034dfaf Trainer choices. | Health passed. HTML, app.js, CSS, shop data, Trainer card and player sheet matched disk. Refresh saved tabs. |
 | Trainer art Dec 29 | [Token art audit](design/TOKEN_ART_AUDIT.md) | Extra Encounter B installed and verified against the served image. Repel awaiting circular review. No restart required. |

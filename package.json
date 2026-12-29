@@ -4,6 +4,7 @@
   "private": true,
   "description": "Rival Saga live client prototype with a lightweight local backend.",
   "scripts": {
+    "test": "node scripts/run-latest-playtest.js",
     "playtest:latest": "node scripts/run-latest-playtest.js",
     "playtest": "node scripts/run-private-playtest.js",
     "dev:alpha": "node scripts/run-alpha-fixture.js",

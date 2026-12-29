@@ -3,6 +3,7 @@ const {execFileSync,spawnSync}=require('node:child_process');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 
 const targets={
+  sync:['\\[Sync\\]', 'scripts/test-action-locations-browser.js'],
   campaign:['\\[C[0-9]', 'scripts/test-token-browser.js'],
   vr:['Victory Road|\\[V[0-9]', 'scripts/test-action-locations-browser.js','scripts/test-token-browser.js'],
   'vr-browser':['Victory','scripts/test-action-locations-browser.js']
@@ -10,9 +11,17 @@ const targets={
 
 function run(root,argv){
   const [suite='campaign',...args]=argv;
-  if(!Object.hasOwn(targets,suite))throw Error('Choose campaign, vr or vr-browser.');
-  const [filter,...files]=targets[suite];
-  const pattern=args.length&&!args[0].startsWith('--include=')?args.shift():filter;
+  const named=/^test:[a-z0-9-]+$/.test(suite);
+  const target=suite==='test:victory-road-browser'?'vr-browser':suite;
+  const npmSuite=named && target===suite;
+  if(!named && target!=='files' && !Object.hasOwn(targets,target))
+    throw Error('Choose sync, campaign, vr, vr-browser, files or a test: script.');
+  const [filter,...files]=targets[target]||['.*'];
+  if(target==='files'){
+    while(/^scripts\/test-[a-zA-Z0-9_-]+\.js$/.test(args[0]))files.push(args.shift());
+    if(!files.length)throw Error('Specify scripts/test-filename.js.');
+  }
+  const pattern=!npmSuite && args.length&&!args[0].startsWith('--include=')?args.shift():filter;
   new RegExp(pattern);
   const edits=args.map(arg=>{
     if(!/^--include=scripts\/[a-zA-Z0-9_-]+\.js$/.test(arg))throw Error('Expected --include=scripts/filename.js');
@@ -30,7 +39,9 @@ function run(root,argv){
     git(dir,'fetch','--quiet','--no-tags','origin','refs/heads/main');
     const sha=git(dir,'rev-parse','--verify','FETCH_HEAD^{commit}');
     git(dir,'checkout','--quiet','--detach',sha);
-    if(git(dir,'rev-parse','HEAD')!==sha)throw Error('Checkout does not match fetched main.');
+    if(git(dir,'rev-parse','HEAD')!==sha || git(dir,'status','--porcelain'))
+      throw Error('Checkout does not match fetched main.');
+    env.TEMP=env.TMP=env.TMPDIR=fs.mkdtempSync(path.join(dir,'.test-temp-'));
     console.log('Playtest origin/main '+sha);
     for(const file of new Set(edits)){
       const src=path.join(root,file);
@@ -51,7 +62,20 @@ function run(root,argv){
         execFileSync(process.execPath,[env.npm_execpath,'ci','--no-audit','--no-fund'],{cwd:dir,env,stdio:'inherit'});
       }
     }
-    const result=spawnSync(process.execPath,['--test','--test-name-pattern='+pattern,...files],{cwd:dir,env,stdio:'inherit'});
+    let command;
+    if(npmSuite){
+      const pkg=JSON.parse(fs.readFileSync(path.join(dir,'package.json'),'utf8'));
+      if(!Object.hasOwn(pkg.scripts,suite))throw Error('Unknown test script on fetched main: '+suite);
+      if(!env.npm_execpath)throw Error('Use npm test -- '+suite);
+      command=[env.npm_execpath,'run',suite];
+    }else{
+      command=['--test','--test-reporter=spec','--test-reporter-destination=stdout',
+        '--test-reporter='+require('node:url').pathToFileURL(path.join(__dirname,'playtest-count.js')).href,
+        '--test-reporter-destination='+path.join(env.TEMP,'cases.txt'),'--test-name-pattern='+pattern,...files];
+    }
+    const result=spawnSync(process.execPath,command,{cwd:dir,env,stdio:'inherit'});
+    if(!npmSuite && result.status===0 && !fs.readFileSync(path.join(env.TEMP,'cases.txt'),'utf8').trim())
+      throw Error('No matching tests ran for '+pattern);
     if(result.error)throw result.error;
     return result.status??1;
   }finally{
