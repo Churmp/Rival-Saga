@@ -61,6 +61,8 @@ const PLAYER_HUB_VIEW_IDS = Object.freeze([
 const CLIENT_LOCAL_STATE_KEYS = Object.freeze([
   "mvpFilters",
   "mvpBattleView",
+  "pokemonIndexFilters",
+  "pokemonSectionCollapsed",
   "activePlayerId",
   "activePage",
   "activeView",
@@ -17768,6 +17770,13 @@ function createPersistableStateSnapshot(source = state) {
   }
   compactPersistedUndoSnapshots(snapshot);
   delete snapshot.tokenArtLibrary;
+  delete snapshot.pokemonIndexFilters;
+  delete snapshot.pokemonSectionCollapsed;
+  delete snapshot.activityLogFilters;
+  delete snapshot.tokenShopCategoryFilter;
+  delete snapshot.shopSort;
+  delete snapshot.itemShopFilters;
+  delete snapshot.itemShopFolderPath;
   delete snapshot.mvpFilters;
   delete snapshot.mvpBattleView;
   delete snapshot.opponentDrawer;
@@ -39293,7 +39302,7 @@ function finishWheelSession({ skipPendingGuard = false } = {}) {
 
 function closeWheelPanel() {
   state.wheelDrawerOpen = false;
-  saveState();
+  saveClientUiState();
   renderWheelPanel();
 }
 
@@ -61130,12 +61139,12 @@ function renderBattlePhase() {
   renderBattleHistory();
 }
 
-function renderBattleRecords(records) {
+function renderBattleRecords(records, container = els.battleRecordsList) {
   if (!records.length) {
-    els.battleRecordsList.innerHTML = `<p class="empty-state compact">No battle records for this phase yet.</p>`;
+    container.innerHTML = `<p class="empty-state compact">No battle records for this phase yet.</p>`;
     return;
   }
-  els.battleRecordsList.replaceChildren(...records.map((record) => {
+  container.replaceChildren(...records.map((record) => {
     const p1 = state.players.find((player) => player.id === record.player1Id);
     const p2 = state.players.find((player) => player.id === record.player2Id);
     const winner = state.players.find((player) => player.id === record.winnerId);
@@ -62606,7 +62615,33 @@ function clearCurrentGymBattleRecords({ skipPendingGuard = false } = {}) {
   render();
 }
 
+// History is a read-only view. The live schedule and current records stay on the active Gym.
+let battleHistorySelection = null;
+function previewBattleHistory(series, gym) {
+  if (!seriesNames.includes(series) || !Number.isInteger(gym) || gym < 1 || gym > 9) return;
+  battleHistorySelection = { series, gym, gameId: currentBackendGameId(), epoch: backendSync.saveIdentityEpoch };
+  renderBattleHistoryPreview();
+}
+
+function renderBattleHistoryPreview() {
+  const output = document.getElementById("battleHistoryPreview");
+  if (!output) return;
+  const selection = battleHistorySelection;
+  output.replaceChildren();
+  if (!selection || selection.gameId !== currentBackendGameId() || selection.epoch !== backendSync.saveIdentityEpoch) return;
+  const { series, gym } = selection;
+  els.battleLogSeries.value = series;
+  els.battleLogGym.value = String(gym);
+  const heading = document.createElement("h3");
+  heading.textContent = series + " Gym " + gym;
+  const records = document.createElement("div");
+  records.className = "battle-records";
+  renderBattleRecords(currentGymBattleRecords(series, gym), records);
+  output.append(heading, records);
+}
+
 function renderBattleHistory() {
+  renderBattleHistoryPreview();
   const groups = seriesNames.map((series) => {
     const gyms = Array.from({ length: 9 }, (_, index) => index + 1)
       .map((gym) => {
@@ -70019,13 +70054,13 @@ function bindActivityFilterControls() {
   controls.forEach(([id, key]) => {
     document.querySelector(`#${id}`)?.addEventListener("change", (event) => {
       filters[key] = event.target.value;
-      saveState();
+      saveClientUiState();
       render();
     });
   });
   document.querySelector("#activitySearchInput")?.addEventListener("input", (event) => {
     filters.search = event.target.value;
-    saveState();
+    saveClientUiState();
     renderLog();
     renderActivityActiveFilters();
   });
@@ -70045,7 +70080,7 @@ function resetActivityLogFilters() {
     pokemonSubtype: "all",
     sort: "newest"
   };
-  saveState();
+  saveClientUiState();
   render();
 }
 
@@ -70717,7 +70752,7 @@ function bindEvents() {
   els.shopSortSelect?.addEventListener("change", () => {
     const [mode, direction] = String(els.shopSortSelect.value || "price-asc").split("-");
     state.shopSort = { mode, direction };
-    saveState();
+    saveClientUiState();
     renderShop(activePlayer());
   });
   els.minPriceFilter?.addEventListener("input", render);
@@ -70726,14 +70761,14 @@ function bindEvents() {
     const back = event.target.closest("[data-item-shop-folder-back]");
     if (back) {
       itemShopNavigateBack();
-      saveState();
+      saveClientUiState();
       render();
       return;
     }
     const button = event.target.closest("[data-item-shop-folder-index]");
     if (!button) return;
     itemShopNavigateToBreadcrumb(button.dataset.itemShopFolderIndex);
-    saveState();
+    saveClientUiState();
     render();
   });
   els.shopGrid?.addEventListener("click", (event) => {
@@ -70768,13 +70803,13 @@ function bindEvents() {
     const folderCard = event.target.closest("[data-item-shop-folder]");
     if (!folderCard || state.activeShop !== "items") return;
     itemShopNavigateToFolder(folderCard.dataset.itemShopFolder);
-    saveState();
+    saveClientUiState();
     render();
   });
   els.itemShopFiltersToggle?.addEventListener("click", () => {
     const filters = itemShopFiltersState();
     filters.expanded = !filters.expanded;
-    saveState();
+    saveClientUiState();
     render();
   });
   els.itemShopRoleFilters?.addEventListener("click", (event) => {
@@ -70785,7 +70820,7 @@ function bindEvents() {
     filters.roles = filters.roles.includes(role)
       ? filters.roles.filter((entry) => entry !== role)
       : [...filters.roles, role];
-    saveState();
+    saveClientUiState();
     render();
   });
   els.itemShopTagFilters?.addEventListener("click", (event) => {
@@ -70796,12 +70831,12 @@ function bindEvents() {
     filters.tags = filters.tags.includes(tag)
       ? filters.tags.filter((entry) => entry !== tag)
       : [...filters.tags, tag];
-    saveState();
+    saveClientUiState();
     render();
   });
   els.itemShopCanAffordFilter?.addEventListener("change", () => {
     itemShopFiltersState().canAfford = Boolean(els.itemShopCanAffordFilter.checked);
-    saveState();
+    saveClientUiState();
     render();
   });
   els.itemShopAppliedFilters?.addEventListener("click", (event) => {
@@ -70836,7 +70871,7 @@ function bindEvents() {
     const clear = event.target.closest("[data-item-shop-clear-filters]");
     if (clear) {
       resetItemShopFilters();
-      saveState();
+      saveClientUiState();
       render();
       return;
     }
@@ -70848,14 +70883,14 @@ function bindEvents() {
     if (type === "role") filters.roles = filters.roles.filter((entry) => entry !== value);
     if (type === "tag") filters.tags = filters.tags.filter((entry) => entry !== value);
     if (type === "canAfford") filters.canAfford = false;
-    saveState();
+    saveClientUiState();
     render();
   });
   els.tokenShopChips?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-token-shop-filter]");
     if (!button) return;
     state.tokenShopCategoryFilter = button.dataset.tokenShopFilter || "all";
-    saveState();
+    saveClientUiState();
     render();
   });
   els.teambuilderRosterViewSwitch?.addEventListener("click", (event) => {
@@ -71412,23 +71447,23 @@ function bindEvents() {
   });
   els.cartTab.addEventListener("click", () => {
     currentCart().open = !currentCart().open;
-    saveState();
+    saveClientUiState();
     render();
   });
   els.closeCart.addEventListener("click", () => {
     currentCart().open = false;
-    saveState();
+    saveClientUiState();
     render();
   });
   els.opponentDrawerTab?.addEventListener("click", () => {
     const drawer = opponentDrawerState();
     drawer.open = !drawer.open;
-    saveState();
+    saveClientUiState();
     render();
   });
   els.closeOpponentDrawer?.addEventListener("click", () => {
     opponentDrawerState().open = false;
-    saveState();
+    saveClientUiState();
     render();
   });
   els.opponentDrawerControls?.addEventListener("change", (event) => {
@@ -71437,7 +71472,7 @@ function bindEvents() {
     drawer.open = true;
     if (event.target.id === "opponentDrawerPlayer") drawer.playerId = event.target.value;
     if (event.target.id === "opponentDrawerType") drawer.type = event.target.value;
-    saveState();
+    saveClientUiState();
     renderOpponentDrawer();
   });
   els.opponentDrawerControls?.addEventListener("input", (event) => {
@@ -71446,7 +71481,7 @@ function bindEvents() {
     const drawer = opponentDrawerState();
     drawer.open = true;
     drawer.search = event.target.value;
-    saveState();
+    saveClientUiState();
     renderOpponentDrawerContentOnly();
   });
   els.opponentDrawerControls?.addEventListener("click", (event) => {
@@ -71456,7 +71491,7 @@ function bindEvents() {
     const drawer = opponentDrawerState();
     drawer.open = true;
     drawer.tab = button.dataset.opponentDrawerTab;
-    saveState();
+    saveClientUiState();
     renderOpponentDrawer();
   });
   els.opponentDrawer?.addEventListener("click", (event) => {
@@ -71732,22 +71767,22 @@ function bindEvents() {
     }
     if (currentCart().open && !event.target.closest("#cartDrawer") && !event.target.closest("#cartTab")) {
       currentCart().open = false;
-      saveState();
+      saveClientUiState();
       render();
     }
     if (state.opponentDrawer?.open && !event.target.closest("#opponentDrawer")) {
       state.opponentDrawer.open = false;
-      saveState();
+      saveClientUiState();
       render();
     }
     if (state.wheelDrawerOpen && !event.target.closest("#wheelPanel") && !event.target.closest("#wheelTab")) {
       state.wheelDrawerOpen = false;
-      saveState();
+      saveClientUiState();
       renderWheelPanel();
     }
     if (state.randomPokemonDrawerOpen && !event.target.closest("#randomPokemonPanel") && !event.target.closest("#randomPokemonTab")) {
       state.randomPokemonDrawerOpen = false;
-      saveState();
+      saveClientUiState();
       renderRandomPokemonPanel();
     }
     if (!event.target.closest(".pokemon-action-menu")
@@ -71802,22 +71837,22 @@ function bindEvents() {
       els.trainerProfilePanel?.classList.add("hidden");
       if (currentCart().open) {
         currentCart().open = false;
-        saveState();
+        saveClientUiState();
         render();
       }
       if (state.opponentDrawer?.open) {
         state.opponentDrawer.open = false;
-        saveState();
+        saveClientUiState();
         render();
       }
       if (state.wheelDrawerOpen) {
         state.wheelDrawerOpen = false;
-        saveState();
+        saveClientUiState();
         renderWheelPanel();
       }
       if (state.randomPokemonDrawerOpen) {
         state.randomPokemonDrawerOpen = false;
-        saveState();
+        saveClientUiState();
         renderRandomPokemonPanel();
       }
       els.phaseAgendaPanel.classList.add("hidden");
@@ -72501,12 +72536,12 @@ function bindEvents() {
   });
   els.wheelTab.addEventListener("click", () => {
     state.wheelDrawerOpen = !state.wheelDrawerOpen;
-    saveState();
+    saveClientUiState();
     renderWheelPanel();
   });
   els.randomPokemonTab.addEventListener("click", () => {
     state.randomPokemonDrawerOpen = !state.randomPokemonDrawerOpen;
-    saveState();
+    saveClientUiState();
     renderRandomPokemonPanel();
   });
   els.randomPokemonPanel.addEventListener("click", (event) => {
@@ -72514,7 +72549,7 @@ function bindEvents() {
     const sessionButton = event.target.closest("[data-random-pokemon-session]");
     if (sessionButton) {
       state.selectedRandomPokemonSessionId = sessionButton.dataset.randomPokemonSession;
-      saveState();
+      saveClientUiState();
       renderRandomPokemonPanel();
       return;
     }
@@ -72551,12 +72586,12 @@ function bindEvents() {
   els.finishWheelSession.addEventListener("click", finishWheelSession);
   els.skipWheelAnimation.addEventListener("change", () => {
     state.skipWheelAnimation = els.skipWheelAnimation.checked;
-    saveState();
+    saveClientUiState();
   });
   els.closeWheelPanel.addEventListener("click", closeWheelPanel);
   els.closeRandomPokemonPanel.addEventListener("click", () => {
     state.randomPokemonDrawerOpen = false;
-    saveState();
+    saveClientUiState();
     renderRandomPokemonPanel();
   });
   els.closeAdminTools.addEventListener("click", closeAdminTools);
@@ -72941,13 +72976,13 @@ function bindEvents() {
   els.pokemonIndexFilters?.addEventListener("input", (event) => {
     if (event.target.id !== "pokemonIndexSearch") return;
     state.pokemonIndexFilters.search = event.target.value;
-    saveState();
+    saveClientUiState();
     renderBanlist();
   });
   els.pokemonIndexFilters?.addEventListener("change", (event) => {
     if (event.target.id === "pokemonIndexSort") {
       state.pokemonIndexFilters.sort = event.target.value;
-      saveState();
+      saveClientUiState();
       renderBanlist();
       document.getElementById("pokemonIndexSort")?.focus({ preventScroll: true });
       return;
@@ -72959,36 +72994,17 @@ function bindEvents() {
     filters[field] = [...els.pokemonIndexFilters.querySelectorAll(`[data-pokemon-index-filter="${field}"]:checked`)]
       .map((input) => input.value)
       .filter(Boolean);
-    saveState();
+    saveClientUiState();
     renderBanlist();
     if (field === "form") document.getElementById("pokemonSeparateForms")?.focus({ preventScroll: true });
   });
   els.banlistForm?.addEventListener("submit", applyBanlistAction);
   els.openBattlePhase.addEventListener("click", () => {
-    state.series = els.battleLogSeries.value;
-    state.gym = Number(els.battleLogGym.value);
-    state.battleLogView = { series: state.series, gym: state.gym };
-    addLogEntry({
-      action: "battle",
-      category: "series",
-      player: "Battle Phase",
-      item: `Opened ${state.series} Gym ${state.gym}`,
-      type: "battle-phase",
-      quantity: 1,
-      price: 0,
-      balanceAfter: 0
-    });
-    saveState();
-    render();
+    previewBattleHistory(els.battleLogSeries.value, Number(els.battleLogGym.value));
   });
   els.battleHistory.addEventListener("click", (event) => {
     const button = event.target.closest(".battle-history-link");
-    if (!button) return;
-    state.series = button.dataset.series;
-    state.gym = Number(button.dataset.gym);
-    state.battleLogView = { series: state.series, gym: state.gym };
-    saveState();
-    render();
+    if (button) previewBattleHistory(button.dataset.series, Number(button.dataset.gym));
   });
   [els.actionMode, els.actionType, els.usableEffect, els.actionName, els.targetPlayer].forEach((control) => {
     control.addEventListener("input", renderActionBuilder);
@@ -73004,7 +73020,7 @@ function bindEvents() {
       const key = sectionButton.dataset.section;
       state.pokemonSectionCollapsed ||= { active: false, legacy: false, released: false };
       state.pokemonSectionCollapsed[key] = !state.pokemonSectionCollapsed[key];
-      saveState();
+      saveClientUiState();
       renderPokemonPanel(activePlayer());
       return;
     }

@@ -26,8 +26,9 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
     tab.on('Runtime.exceptionThrown',e=>errors.push(e.exceptionDetails.exception?.description||e.exceptionDetails.text));
     for(const domain of ['Page','Runtime','Network']) await tab.send(domain+'.enable');
     tab.on('Network.requestWillBeSent',({request})=>{
-      if(request.method==='PUT' && request.url===server.baseUrl+'/api/games/'+gameId+'/state')
-        errors.push(seat.id+' attempted to save the room while observing');
+      const root=server.baseUrl+'/api/games/'+gameId;
+      if(!['GET','HEAD','OPTIONS'].includes(request.method) && (request.url===root || request.url.startsWith(root+'/')))
+        errors.push(seat.id+' attempted '+request.method+' '+request.url.slice(root.length)+' while observing');
     });
     const cookie=cookies.get(seat.id), split=cookie.indexOf('=');
     await tab.send('Network.setCookie',{name:cookie.slice(0,split),value:cookie.slice(split+1),url:server.baseUrl});
@@ -75,6 +76,18 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
       same(await view(tab,'('+privateInfo+')(currentPrivateGameplayView())'),privateInfo(payload.privateGameplay),'private delivery');
       assert.deepEqual(Object.keys(payload.privateGameplay.shopOrderBook.byPlayer),[seat.id],context+' cart owners');
       drafts(payload.state).forEach((rows,j)=>{if(j!==i)assert.equal(rows.length,0,context+' opponent draft');});
+      const previous=label==='battle'?14:label.startsWith('browse ')?Number(label.split(' ')[1])-1:-1;
+      if(previous>=0){
+        const menu=(i+previous)%5;
+        const views=[
+          'state.tokenShopCategoryFilter',
+          'document.querySelector("#pokemonIndexSearch")?.value',
+          'document.querySelector("#battleHistoryPreview h3")?.textContent',
+          'document.querySelector("#activitySearchInput")?.value',
+          'teambuilderSpeciesBrowserState(activePlayer().id).view'
+        ];
+        assert.equal(await view(tab,views[menu]),['control','Bulba','Kanto Gym 2','Rigged','database'][menu],context+' menu retention');
+      }
       if(label==='battle')await view(tab,`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
       if(label==='result 3'){
         same(await view(tab,'[els.mvpSearch.value,state.mvpBattleView.gym]'),
@@ -105,6 +118,16 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
         same(standings.sort(),expectedRows.sort(),'live standings');
         same(await view(tab,`els.battleRecordsList.querySelectorAll('.battle-record-card').length`),
           battleRecords.length,'battle history count');
+      }
+      if(label==='result 5'){
+        same(await view(tab,`(()=>{
+          const revision=backendSync.saveRequestedRevision;
+          els.battleLogSeries.value='Kanto';
+          els.battleLogGym.value='1';
+          els.openBattlePhase.click();
+          return [document.querySelectorAll('#battleHistoryPreview .battle-record-card').length,
+            backendSync.saveRequestedRevision===revision];
+        })()`),[5,true],'read-only history selector');
       }
       if(label==='locked'||label==='preview'){
         const teams=current.state.battleTeams['Kanto:G1'];
@@ -141,10 +164,63 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
       assert.deepEqual(errors,[],'MVP browsing sent a gameplay write');
       assert.deepEqual(read().state.mvpFilters,current.state.mvpFilters,'shared search changed');
     }
+    if(label.startsWith('browse ')){
+      const turn=Number(label.split(' ')[1]);
+      const menus=await Promise.all(clients.map((tab,i)=>view(tab,`(()=>{
+        const visible=s=>{
+          const node=document.querySelector(s);
+          if(!node?.getClientRects().length||node.disabled)throw Error('Unavailable '+s);
+          return node;
+        };
+        const click=s=>visible(s).click();
+        const search=(s,text)=>{
+          const el=visible(s);
+          el.value=text;
+          el.dispatchEvent(new Event('input',{bubbles:true}));
+        };
+        const revision=backendSync.saveRequestedRevision;
+        try{
+          switch(${(i+turn)%5}){
+            case 0:
+              click('[data-game-ribbon="shop"]');
+              click('[data-shop="items"]');
+              click('#itemShopFiltersToggle');
+              if(!els.itemShopCanAffordFilter.getClientRects().length)click('#itemShopFiltersToggle');
+              click('#itemShopCanAffordFilter');
+              click('[data-shop="tokens"]');
+              click('[data-token-shop-filter="control"]');
+              break;
+            case 1:
+              click('#gameLeagueToggle');
+              click('[data-league-destination="banlist"]');
+              search('#pokemonIndexSearch','Bulba');
+              break;
+            case 2:
+              click('[data-game-ribbon="battlePhase"]');
+              click('.battle-history-link[data-series="Kanto"][data-gym="2"]');
+              break;
+            case 3:
+              click('#gameLeagueToggle');
+              click('[data-league-destination="leaderboard"]');
+              click('#activityLogTab');
+              search('#activitySearchInput','Rigged');
+              break;
+            case 4:
+              click('[data-game-ribbon="teambuilder"]');
+              click('[data-teambuilder-roster-view="database"]');
+              break;
+          }
+          return [state.activePage==='playerHub'?state.activeView:state.activePage,state.gym,backendSync.saveRequestedRevision-revision];
+        }catch(e){return String(e);}
+      })()`)));
+      const pages=['shop','banlist','battlePhase','leaderboard','teambuilder'];
+      assert.deepEqual(menus,clients.map((tab,i)=>[pages[(i+turn)%5],1,0]),'menu changed the active Gym or scheduled a save');
+    }
     assert.equal(read().version,current.version,label+' observers changed the room');
     assert.deepEqual(errors,[]);
     t.diagnostic(label+' revision '+current.version+' matched all five sessions');
     offline=clients[index++ % clients.length];
-    if(label!=='Gym 2') await view(offline,'backendSync.eventSource.close()');
+    if(label.startsWith('browse ')||label==='opening')offline=null;
+    if(offline&&label!=='Gym 2') await view(offline,'backendSync.eventSource.close()');
   };
 };

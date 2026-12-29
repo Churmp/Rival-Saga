@@ -3103,6 +3103,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
     performCenterVisit,reserveVisit,resumeBrowser,open,lockAndRevealTeams,reportRoundRobin,resolveSage,settleGym,
     collectRewards,evaluate,reload:()=>reloadProduction(marker),viewAs,johto,pauseBrowser});
  }else{
+ let browseTurn=0;
  const play={t,read,seats,post,pauseBrowser,resumeBrowser,switchBrowserSeat,declareBrowserToken,click,evaluate,waitUntil,timing};
  if(campaign)await campaign.begin(play);
  while(!timing.actionDecisionContext(read().state).allComplete){
@@ -3116,6 +3117,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
   const locationId=isWheel?'gamecorner':'pokemon-center';
   const requestId=`action-${seat.id}-${actionNumber}`;
   const reserved=await post('action-destination-commits',seat,{playerId:seat.id,locationId,serviceId:`${locationId}-visit`,actionNumber,requestId},{status:201});
+  if(sync)await sync('browse '+browseTurn++);
   if(isWheel){
    if(campaign)await switchBrowserSeat(first,{page:'actionPhase',panel:null});
    await open();
