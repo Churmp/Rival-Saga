@@ -1,0 +1,90 @@
+# Fifty Token illustrations
+
+**Art review · First concepts**
+These are pitches for original illustrations, not gameplay rules or approved assets. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
+
+Let the effect decide how big the picture feels. Give each image one thing players can pick out at a glance. Keep a second detail for anyone who opens it. Use the cast when a face makes the joke or carries the emotion. Leave lettering, timing marks and interface elements out of the painting.
+
+## 01–05 · Candy
+
+| # | Token | Feeling | The picture |
+|---|---|---|---|
+| 01 | Rare Candy | A small treat | One round candy in twisted blue cellophane on a cream tabletop. A little sunlight passes through the wrapper and makes a blue patch on the table. That's the whole painting. |
+| 02 | Common Candy | Fond familiarity | A slightly squashed pink sweet from the bottom of a backpack pocket. One end has worked loose and a few grains of sugar have escaped into the seam. |
+| 03 | Inverse Candy | Delightfully wrong | A two-tone spiral sweet on a mirrored saucer. Above the glass a drop of syrup falls, below it the reflected drop climbs out of the saucer. The spiral winds the other way too. |
+| 04 | Rage Candy Bar | Comic overconfidence | A tiny Scraggy takes one bite, plants its feet and flexes. Its shadow on the shop wall looks like a heavyweight champion. Crumbs everywhere. |
+| 05 | Ditto | Mischief | A pink blob on a collector’s felt tray is halfway through becoming the gold Token next to it. Perfect embossed rim, absolutely terrible poker face. |
+
+## 06–14 · Out on the Route
+
+| # | Token | Feeling | The picture |
+|---|---|---|---|
+| 06 | Extra Encounter | A second wind | The Youngster is halfway over the stile on the way home when another pair of ears pops out of the grass. Catch her twisting back, one sneaker still in the air. |
+| 07 | Reroll | Suspense | A worn wooden spinner almost settles into a notch. A fingertip gives it one more sharp flick. The little brass pointer is still bouncing and we can't see where it'll land. |
+| 08 | Repel | Fussy satisfaction | An ankle-high view down a trail. A shining crescent of spray crosses the dirt and five different sets of little tracks turn abruptly back into the grass. Keep their makers hidden. |
+| 09 | Quick Ball | Outrageous nerve | The Rival releases his own catch behind his back in a stream of red light. With his throwing arm already extended, a yellow-blue streak cuts across another Trainer’s outstretched hands and reaches their catch first. |
+| 10 | Honey | Innocent delight | A Teddiursa at a honey tree comes nose to nose with a second, identical Teddiursa around the trunk. A sticky thread joins their noses. The first one is very much still there. |
+| 11 | Beast Ball | Precision | Freeze the instant a brilliant blue Ice Punch takes shape inside a Beast Ball. Faceted ice knuckles punch through the condensation on the shell. A specific move, caught in the act. |
+| 12 | Dream Ball | Wonder | A sleeping Pokémon curls inside a translucent pink Dream Ball. In the dream above it, its shadow floats free of the floor. Use Levitate as the example of an Ability quietly taking hold. |
+| 13 | Master Ball | Certainty | The Trainer holds a Master Ball low and still. Across the reeds, the same oddly notched ear sketched in the open field journal rises into view. They've found the one they came back for. |
+| 14 | Infestation | Creeping suspicion | An empty clearing where the encounter should be. In the foreground, a line of tiny bugs carries a full coin purse away under a leaf. One straggler is struggling with the drawstring. |
+
+## 15–25 · Trainers playing dirty
+
+| # | Token | Feeling | The picture |
+|---|---|---|---|
+| 15 | Snatch | Cheek | A glowing ribbon of power is inches from settling around one Pokémon. A gloved hand hooks the loop with a single finger and slips it over a different head. |
+| 16 | Steal | Betrayal | A partner wearing a distinctive patched scarf leaves through the station doors beside a new Trainer. It looks back at the old Trainer reflected in the glass. Keep the scarf in sharp focus. |
+| 17 | Taunt | Provocation | The female Rival leans across the table with that teasing smile and taps one particular Token in her opponent’s spread. Their own hand is already pushing it forward, knuckles white. |
+| 18 | Payday | Petty triumph | A furious challenger stops mid-charge at a tiny toll booth. The intended victim slides out a payment tray with the calmest expression imaginable. A single thousand-dollar bill hangs between them. |
+| 19 | Embargo | Bureaucratic absurdity | A heavy steel shutter slams down between two hands about to trade. One holds cash, the other a Token. In the background the automatic payout chute is still merrily spitting out coins. |
+| 20 | Class Change | Nervous excitement | From inside a changing room, the Protagonist in shirtsleeves spins a circular wardrobe. A sailor collar, a hiking pack and a magician’s cape whip past the mirror. |
+| 21 | Rebrand | Humiliation | Same circular wardrobe, viewed from outside. The Rival has the crank. The captive model on the fitting platform watches a spectacularly unsuitable outfit swing toward them. |
+| 22 | Arena Trap | Stage fright | A spotlight finds the one nervous Pokémon trying to hide behind the bench. The arena floor slides its entire little platform into the starting position. Its teammates wave from safety. |
+| 23 | Parting Shot | Swagger | At the illuminated team entrance, the outgoing Pokémon and its replacement slap paws as they pass in opposite directions. The replacement steps straight into the flash of the press cameras. |
+| 24 | Foresight | Quiet advantage | Five little scouting photographs fan out under a desk lamp. Only the ones matching silhouettes walking onto the field reveal fine tactical diagrams through the Trainer’s private viewing lens. |
+| 25 | Knock Off | Blind luck | A blindfolded fighter swings at the outline of a packed kit bag behind a curtain. Freeze just before contact. The viewer can see the precious little disc tucked inches from the fist. |
+
+## 26–35 · Escapes, saves and rulings
+
+| # | Token | Feeling | The picture |
+|---|---|---|---|
+| 26 | Immunity | Defiance | A Trainer holds up a bare palm. An enormous incoming curse splits around it like a wave around a lighthouse, leaving a whole line of the same species untouched behind them. |
+| 27 | Counterspell | Smug dismissal | The caster’s dead, smoking Token drops back through their own mail slot encased in a little hourglass. Through the glass, their stunned face is upside down. The spell itself is gone. |
+| 28 | Safeguard | Cozy security | A warm cutaway of a locked travel chest with money, Tokens and equipment tucked in velvet compartments. Outside, a bent lockpick and two frustrated eyes in the rain. |
+| 29 | Substitute | Relief with a punchline | A very serious green plush takes the full force of a blast. Its stuffing flies like confetti. The real Pokémon peeks out from behind the bench with its paws over its ears. |
+| 30 | Teleport | Borrowed time | An incoming bolt disappears into a rip above the current Gym. Far over the hills, the identical bolt is just beginning to emerge above the next Gym. One continuous trajectory across the landscape. |
+| 31 | Smokescreen | Comic uncertainty | A homing projectile skids around a dense puff of smoke like a confused bloodhound. Several pairs of eyes peer out, including the original target’s. Nobody knows who it's about to pick. |
+| 32 | Brick Break | Savage satisfaction | A fist punches straight through a translucent brick shield. On the far side, the shattered bricks are already assembling into a smaller shield around the attacking wrist. |
+| 33 | Extra Ban | Public disgrace | Floodlights catch a huge red exclusion seal being stamped over the same species portrait on every stadium banner. Go low and wide so the stamp feels enormous. |
+| 34 | Unban | Homecoming | A Pokémon bursts through a torn red seal into sunlight and an ecstatic crowd. Six little gold lights arch over the gate, marking the stretch of protection ahead. |
+| 35 | Restrict | Frustration | A temporary barrier winds around matching species standees at the League entrance. Two Gym pennants hang from its portable base. Make it look like roadwork that will eventually be packed away. |
+
+## 36–45 · Things going wrong
+
+| # | Token | Feeling | The picture |
+|---|---|---|---|
+| 36 | Toxic Orb | Revulsion | A glossy purple sphere sweats one thick, poisonous bead into the lining of a held-item pouch. The leather around it is starting to blister. |
+| 37 | Flame Orb | Panic | A white-hot orange sphere burns its perfect circular outline through a backpack. A frantic little paw is trying to fan out the first flame with a leaf. |
+| 38 | Iron Ball | Exhaustion | A tiny Pokémon strains forward at the end of a taut tether. The iron sphere has sunk into the road so deeply that a weed is growing in its wake. |
+| 39 | Silencing | Muffled frustration | Close on a four-pipe musical instrument. Two pipes have been corked. Its player’s cheeks balloon as only two thin trails of music escape. |
+| 40 | Imprison | Claustrophobia | A highly trained fighter is pinned within a glass display case. A training harness and polished weights sit uselessly outside. Inside, even the fighter’s fierce expression has gone eerily neutral. |
+| 41 | Devolve | Bewilderment | A freshly devolved Wartortle looks over its shoulder for the cannons it had a moment ago. Its shadow on the wall is still a Blastoise. |
+| 42 | Move Deleter | Uncanny absence | The same illustrated technique lifts off the pages of every open manual in a training hall. The ink gathers into one black bird shape and escapes through the skylight. |
+| 43 | Cold Wave | Helplessness | An Ace Trainer tries to open a case of specialist gear frozen solid in clear blue ice. Their ordinary belt and the rest of the room are untouched. Show one choice of what gets shut down. |
+| 44 | Haze | Unease | A low fog blankets a meadow. The glowing markings on two kinds of Pokémon go dim wherever the fog touches them. Through a thin patch we can still see the light underneath. |
+| 45 | Clear Smog | Loss | In a shaft of white vapor, layers of gilding peel off one Pokémon’s training statue, exposing the plain stone underneath. The gold dust is already disappearing down a drain. |
+
+## 46–50 · Consequences
+
+| # | Token | Feeling | The picture |
+|---|---|---|---|
+| 46 | Incinerate | Gleeful destruction | In a single sweeping arc, a flame skips from one rival’s kit to the next. A disc curls, a scarf catches and a tool melts. Each neighboring object is impossibly untouched. |
+| 47 | Surging Strikes | Breathless chaos | Two parallel walls of water knock two different Pokémon down one terrace each. As they tumble through the foam, two new silhouettes break the surface with the same training bands. |
+| 48 | Wicked Blow | Dread | One black impact splits two stacked stone platforms under a single battler. Far below, a different silhouette lands in the dust wearing the original’s bright training band. Almost no color besides that band. |
+| 49 | Revenge | Cold anger | After the crowd has gone home, a Trainer with the fading mark of a curse watches two opposing partners dissolve into departing trails of light. Their two held items crumble on the empty bench. |
+| 50 | Purge | The end of the world | Seen from the highest seat in the stadium, the horizon has split open. The floodlights are bending toward a white wound in the sky. Every side of the field is emptying into it, including the team beside the Trainer who caused it. Their hand is still on the trigger. In the bottom corner, almost lost in the glare, one Best Friend presses against its Trainer’s leg. |
+
+## First six to paint
+
+Start with Rare Candy and Purge at opposite ends of the scale. Then try Honey for warmth, Rebrand for character comedy, Steal for a personal loss and Brick Break for an action that has to read in one glance. Compare the six at thumbnail size before deciding how to frame the rest. No changes to game screens are needed for this review.

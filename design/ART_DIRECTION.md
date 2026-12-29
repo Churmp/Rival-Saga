@@ -152,6 +152,8 @@ Portraits and coins identify Classes. Defer standalone Class emblems. [Study 08]
 
 ## Production sequence
 
+The [50 Token illustration concepts](TOKEN_ART_AUDIT.md) are ready for review. Develop standalone art while gameplay testing continues. Defer the Live Referee layout and wider UI art pass until screen responsibilities settle.
+
 1. Direction agreed. [Scene examples](icon-studies/02-scene-studies.png) and [presentation examples](icon-studies/03-in-play.png) are exploratory. Keep the illustrated header and chibi direction. Retire the staged Draft Night face-off.
 2. Material direction agreed. Test status and timing symbols for legibility and theme contrast in the interfaces that use them.
 3. Audit Class pairs against [the Protagonists](icon-studies/07-protagonists.png). Start with Rival, Ace Trainer and Bug Catcher. Review each pair independently.
