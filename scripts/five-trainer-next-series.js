@@ -5,7 +5,7 @@ const timing=require('../provisional-declaration-runtime');
 
 // Resume from a disposable, settled Gym 9. After setup all mutations go
 // through the signed-in browser or the production commands it calls.
-module.exports=async function nextSeries({gameId,store,file,first,host,click,login,open,evaluate,waitUntil,reloadProduction,baseUrl,overflow,rehearsal=false}){
+module.exports=async function nextSeries({gameId,store,file,first,host,click,login,open,evaluate,waitUntil,reloadProduction,baseUrl,overflow,rehearsal=false,seedLoans}){
  const read=()=>store.read(file),game=read(),s=game.state,seats=s.players;
  const from='Kanto:G9',gymKey='Johto:G1',now='2026-12-26T12:00:00Z';
  Object.assign(s,{seriesOrder:['Kanto'],gym:9,currentPhase:'shop',phase:'shop',seriesChoiceRequired:false,
@@ -54,8 +54,10 @@ module.exports=async function nextSeries({gameId,store,file,first,host,click,log
  if(!rehearsal)game.state=require('../victory-road-format').apply(game,reward,[],now).state;
  game.state=require('../victory-road-headstart').apply(game.state,{...reward,id:'actions',gateId:'city',sliceId:'headstart'},now).state;
  game.state=require('../victory-road-city').apply(game.state,{...reward,id:'access',gateId:'city',sliceId:'black-market-access'},undefined,now).state;
- store.write(file,game);
- await open();
+ if(!seedLoans){
+  store.write(file,game);
+  await open();
+ }
  const cookies=new Map();
  for(const p of seats){
   const login=await fetch(baseUrl+'/api/users/login',{method:'POST',headers:{'content-type':'application/json'},
@@ -70,6 +72,10 @@ module.exports=async function nextSeries({gameId,store,file,first,host,click,log
   assert.equal(res.status,status,route+' '+body.command+' '+(result.error||result.reason));
   return result.duplicate;
  };
+ if(seedLoans){
+  await seedLoans(game,now,{read,post,write:g=>store.write(file,g)});
+  await open();
+ }
  const play=async user=>{
   await login(user);
   await evaluate("liveRefereeSetScreen('play');renderLiveRefereePanel()");
@@ -86,7 +92,8 @@ module.exports=async function nextSeries({gameId,store,file,first,host,click,log
  assert.deepEqual(incoming.classStateByPlayerId,s.classStateByPlayerId);
  assert.deepEqual(incoming.seriesSettlements.Kanto,s.seriesSettlements.Kanto);
  assert.equal(incoming.testingTools.freeMode,false);
- for(const player of seats){
+ const outgoing=seedLoans?game.state:s;
+ for(const player of outgoing.players){
   const p=incoming.players.find(p=>p.id===player.id);
   assert.deepEqual([p.badgePoints,p.badgePurchasesThisSeries,p.legacyTicketPurchasesThisSeries],[0,0,0]);
   assert.deepEqual([p.balance,p.sagaPoints,p.inventory],[player.balance,player.sagaPoints,player.inventory]);
@@ -138,14 +145,15 @@ module.exports=async function nextSeries({gameId,store,file,first,host,click,log
  })()`),[false,1,1]);
  assert.equal(saved.currentPhase,'action');
  assert.equal(saved.seriesStarter.rolls.length,5);
- assert.equal(new Set(saved.pokemonRecords.map(m=>m.id)).size,s.pokemonRecords.length+seats.length);
+ assert.equal(new Set(saved.pokemonRecords.map(m=>m.id)).size,outgoing.pokemonRecords.length+seats.length);
  for(const p of seats){
   const owned=saved.pokemonRecords.filter(m=>m.trainerId===p.id);
   const starter=saved.seriesStarter.rolls.find(r=>r.playerId===p.id);
   assert.ok(incoming.seriesStarter.choices.includes(starter.name));
   assert.equal(owned.find(m=>m.id===starter.pokemonId)?.name,starter.name);
+  const loans=seedLoans?game.state.pokemonRecords.filter(m=>m.trainerId===p.id&&require('../roster-loans').active(game.state,m.id)):[];
   assert.deepEqual(owned.filter(m=>m.rosterType==='Active').map(m=>m.id).sort(),
-   [...(choices||s.seriesCarryoverChoices.Kanto)[p.id].pokemonIds,starter.pokemonId].sort());
+   [...(choices||s.seriesCarryoverChoices.Kanto)[p.id].pokemonIds,starter.pokemonId,...loans.map(m=>m.id)].sort());
   if(!overflow)assert.equal(owned.filter(m=>m.legacyPool==='battle-box').length,3);
   assert.equal(saved.classStateByPlayerId[p.id].instanceId,s.classStateByPlayerId[p.id].instanceId);
   assert.equal(saved.classStateByPlayerId[p.id].classAge,6);

@@ -348,6 +348,15 @@ Run `npm.cmd run playtest:latest -- campaign "\[C31\]"` and record the fetched S
 - With Quick Guard available, use temporary Mystic to pay $1,750 for a second Teleport. Keep Insurance available. Evolve the same Kadabra into Alakazam. Contest five other Steals with Substitute, Insurance, Guardian Angel and Presence, then complete Gym 4 and restore the original Classes.
 - At Gym 5 the Referee should identify Alakazam, both Teleports and the original Gym. Check that Mystic is gone, renewed Insurance can protect the target, the attacker spent one Steal and reconnecting shows the same Pokémon with no pending chain.
 
+## Loans across the Series transition — C32
+
+Run `npm.cmd run playtest:latest -- campaign "\[C32\]"` and record the fetched SHA. The [campaign](../scripts/campaign-crossing.js) seeds the Kanto Gym 9 handoff with two Gym 8 loans, uses the declaration and response endpoints for Steal and Teleport, then resumes from settled Gym 9. The Johto starter draw gives Green a second Water Pokémon. Match outcomes are reported manually through the game flow.
+
+- Keep both Abra through the transition outside the Battle Box. Check that the returning Steal names Kanto Gym 9 and identifies Blue as the lender. Evolve that Abra into Kadabra as Gold.
+- Trade both loans through Swap Meet. Check the lender and remaining Gym on both cards. As Silver, save an unchanged view without advancing the room version, then Steal Kadabra. Neither ownership change makes the loan permanent or permits a Graveyard sacrifice.
+- Lock teams with the loans benched. Resolve Green’s School of Fish before preview, report all ten matches and finalize results. Retry payment and check both exact owners, development, loan counters and return history after reconnecting.
+- In the room below the first Perk threshold, undo payout and pay again. In the other room Red reaches eight Saga Points. Confirm that automatic undo refuses to discard the new Perk offers and leaves both returns intact.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.

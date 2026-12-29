@@ -2523,7 +2523,7 @@ async function prepareWeightedRoom(marker,trainerCount,campaign){
   seed.members.push({userId:id,role:'player'});
   player.siteUserId=id;
  }
- if(marker==='five-trainer-thresholds'||campaign){
+ if(['five-trainer-thresholds','five-trainer-crossing'].includes(marker)||campaign){
   const id=`spectator-${gameId}`;
   users.users.push({id,loginId:id,displayName:'QA Spectator',role:'player',gameIds:[gameId],
    passwordSalt:'salt',passwordHash:require('node:crypto').createHash('sha256').update('salt:password').digest('hex')});
@@ -2692,7 +2692,15 @@ test('[M16-HANDOFF] ordinary weighted Gym Start reaches Action and carries its M
 async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=false,thresholds=false,johto=null,campaign=null}){
  const marker=campaign?.marker||(tie?'five-trainer-gym':masterBall?'five-trainer-master-ball':restriction?'five-trainer-restriction':smog?'five-trainer-smog':thresholds?'five-trainer-thresholds':'five-trainer-momentum'),gymKey='Kanto:G1',errorStart=browserErrors.length;
  const {gameId,store,file,first,host,natural,actionGame,open,click,login}=johto
-  ?await johto.setup({room:await prepareWeightedRoom(marker,5),evaluate,waitUntil,reloadProduction,baseUrl:server.baseUrl})
+  ?await johto.setup({room:await prepareWeightedRoom(marker,5),evaluate,waitUntil,reloadProduction,baseUrl:server.baseUrl,
+    seedLoans:campaign?.seedLoans && (async (...args)=>{
+      const url=await evaluate('location.href');
+      await cdp.send('Page.navigate',{url:'about:blank'});
+      await waitUntil("location.href==='about:blank'");
+      await campaign.seedLoans(...args);
+      await cdp.send('Page.navigate',{url});
+      await waitUntil("typeof state==='object'&&backendSync.hydrated");
+    })})
   :await openWeightedGym(marker,5,campaign);
  const read=()=>store.read(file);
  const timing=require('../provisional-declaration-runtime');
@@ -3032,7 +3040,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
     captureSheet:async()=>fs.writeFileSync(path.join(os.tmpdir(),'c13-training.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     captureCenter:async name=>fs.writeFileSync(path.join(os.tmpdir(),'c15-'+name+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
     captureLedger:async name=>fs.writeFileSync(path.join(os.tmpdir(),'c14-'+name+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64')),
-    prepareWeightedGym,lockAndRevealTeams,advance,reportRoundRobin,resolveSage,settleGym,collectRewards,viewAs});
+    prepareWeightedGym,lockAndRevealTeams,advance,reportRoundRobin,resolveSage,settleGym,collectRewards,viewAs,reserveVisit,performCenterVisit});
  }else if(johto){
   await require('./five-trainer-series')({t,read,seats,first,spectator,post,advance,prepareWeightedGym,firstVisit,
     performCenterVisit,reserveVisit,resumeBrowser,open,lockAndRevealTeams,reportRoundRobin,resolveSage,settleGym,
@@ -3593,6 +3601,10 @@ test('[C10] Interrupted defenses, copied theft, temporary Classes and exact rost
 test('[C9] Hostile Events, multiple Modifiers, contested theft and forced roster changes',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-chaos')}));
 
+for(const offers of [false,true]){
+ test('[C32] Cross-Series loans, delayed Steal and forced trades with '+(offers?'protected Perk offers':'payout correction'),
+  t=>runFiveTrainerGym(t,{tie:false,johto:require('./five-trainer-johto'),campaign:require('./campaign-crossing')(offers)}));
+}
 test('[C31] Two Teleports through evolution, temporary Devolve and changing protection through Gym 5',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-relay')}));
 test('[C30] Teleport across ownership, expired Actor and temporary Mystic through Gym 4',
