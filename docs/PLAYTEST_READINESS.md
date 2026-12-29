@@ -393,6 +393,15 @@ Run `npm.cmd run playtest:latest -- campaign "\[C36\]"` and record the fetched S
 - Leave Red’s bid for Kadabra pending through Team Lock. Verify acceptance is blocked in the Referee and on the server. Decline, then send an unrelated cash payment and retry it.
 - Report ten matches. Check payout, retry, undo and re-payment against the final holders, original lenders, permanent Levels and the committed evolution.
 
+## Competing loan recovery — C37
+
+Run `npm.cmd run playtest:latest -- campaign "\[C37\]"` and record the fetched SHA. The [campaign](../scripts/campaign-loan-recovery.js) uses C20’s controlled draws, two seeded Gyms and five signed-in seats.
+
+- Pass on the Final Cut releases. Borrow two Abra through Loan Shark, trade one and steal the other. Apply Candy to both. Clear the Level, Certification, Psystrike and Levitate on Gold’s borrowed Abra. Verify the other Abra keeps its Level.
+- After Gym 4, protect both Magikarp against Waiver Claim. Red takes the developed Abra. Check that only the other Abra is available to Vulture, even with competing requests.
+- Claim for $2,000, retry and correct the claim. Verify the exact released record and balance return. Pass both recovery decisions, restore at the Center and reject competing restoration attempts.
+- Report Gym 5 results, retry payment, undo and pay again. Check the final holders, loan history, retained Level and missing move and Ability through the team builder.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.

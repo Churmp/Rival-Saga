@@ -82,5 +82,6 @@ async function recover(room,who,key){
   room.t.diagnostic('Substitute and Immunity saved both Magikarp. Red claimed one loan, Gold restored the other.');
 }
 module.exports={...base,marker:'five-trainer-waiver',prepare,claimRoster,
+  helpers:{bringLoans,beforeFourth,recover},
   rosterReward:(key,id)=>base.rosterReward(key,id)||key==='Kanto:G4'&&id==='red'&&'waiver-claim',
   play:room=>base.play({...room,bringLoans,beforeFourth,recover})};
