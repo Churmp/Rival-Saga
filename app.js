@@ -53340,7 +53340,8 @@ async function applyDevelopmentReset() {
 function moneyLedgerRow(entry) {
   const row=document.createElement("article");
   const money=value=>(value<0?"−":"")+"$"+formatMoney(Math.abs(value));
-  const amount=Number(entry.amount);
+  // Some effects store the positive cost for later responses and undo.
+  const amount=entry.direction==="spend"?-Math.abs(Number(entry.amount)):Number(entry.amount);
   const label=entry.sourceType==="payday" ? (amount>0?"Payday received":"Payday fee")
     : entry.sourceLabel || entry.sourceType || "Money change";
   const date=new Date(entry.timestamp);

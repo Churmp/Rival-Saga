@@ -19,7 +19,7 @@ starters.execute=(game,user,body,now,draw)=>rollStarter(game,user,body,now,
   body.series==='Johto'&&(game.state?.marker==='five-trainer-research'||
     game.state?.marker==='five-trainer-crossing'&&body.playerId==='green')
     ?()=>starters.pool('Johto').indexOf('Totodile'):draw);
-const hostile = ['five-trainer-hostile','five-trainer-expiry','five-trainer-relay'];
+const hostile = ['five-trainer-hostile','five-trainer-expiry','five-trainer-relay','five-trainer-qa2-stack'];
 const chaos = 'five-trainer-chaos';
 const cascade=['five-trainer-cascade','five-trainer-class-handoff','five-trainer-copied-rewards','five-trainer-encounters','five-trainer-economy','five-trainer-negotiation'];
 cascade.push('five-trainer-claims');

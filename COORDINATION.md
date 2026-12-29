@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| AI Playtest 2 Dec 29 | Counterspell across Series and Rocket Grunt Supply | 795 regression tests, six Chrome cases and 7,200 phase checks passed. Campaign QA restarted 4173. |
+| AI Playtest 2 Dec 29 | QA2-stack and Stick-Up Money Ledger signs | Gym 5 relay passed. All 16 purchases resisted retries, changed discounts and stale requests. Chrome sign check and 61 related tests passed. Client refresh only. |
 | Human QA 2 Dec 29 | Action interiors, centered choices, local Frontier and Ranger art | Eight previews reviewed at four widths. Frontier offline art regression, navigation, Center and bonus slot passed. Refresh client, no restart. |
 | Shared client · Dec 29 | Restarted 4173 at 1:30 PM after confirming idle saves. Includes C35 and Counterspell. | Health passed. HTML, app.js, CSS, shop data and player sheet matched disk. Refresh open tabs. |
 | Trainer art Dec 29 | [Token art audit](design/TOKEN_ART_AUDIT.md) | Reroll B installed and served byte-for-byte. Rare Candy awaiting circular review. No screen changes or restart. |

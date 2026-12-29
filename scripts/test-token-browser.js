@@ -2,6 +2,23 @@
 
 
 const assert = require("node:assert/strict");
+require('node:test').test('[QA2-ledger] Stick-Up and signed costs display as spending without changing receipts',async()=>{
+  const marker='stacked-ledger',errorStart=browserErrors.length;
+  await navigateProduction(controlStateFixture(marker),marker);
+  const result=await evaluate(`(()=>{
+    const entries=[
+      {sourceType:'stick-up',sourceLabel:'Stick-Up',amount:3000,direction:'spend',balanceBefore:29250,balanceAfter:26250},
+      {sourceType:'department-store-buy',amount:-750,direction:'spend'},
+      {sourceType:'elite-sponsor',amount:1250,direction:'gain'}
+    ];
+    return entries.map(entry=>{
+      const row=moneyLedgerRow(entry);
+      return [row.dataset.flow,row.querySelector('.ledger-amount strong').textContent,entry.amount];
+    });
+  })()`);
+  assert.deepEqual(result,[['spend','\u2212$3,000',3000],['spend','\u2212$750',-750],['gain','+$1,250',1250]]);
+  assertNoNewBrowserErrors(errorStart);
+});
 require('node:test').test('[Saga timers] delayed restrictions follow played regions across reloads',async()=>{
   const marker='saga-timers',errorStart=browserErrors.length;
   const fixture=controlStateFixture(marker);
@@ -3639,6 +3656,8 @@ for(const offers of [false,true]){
  test('[C32] Cross-Series loans, delayed Steal and forced trades with '+(offers?'protected Perk offers':'payout correction'),
   t=>runFiveTrainerGym(t,{tie:false,johto:require('./five-trainer-johto'),campaign:require('./campaign-crossing')(offers)}));
 }
+test('[QA2-stack] stacked party and payout perks through two Teleports and temporary Classes',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-qa2-stack')}));
 test('[C31] Two Teleports through evolution, temporary Devolve and changing protection through Gym 5',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-relay')}));
 test('[C30] Teleport across ownership, expired Actor and temporary Mystic through Gym 4',
