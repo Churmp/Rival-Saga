@@ -112,4 +112,4 @@ async function finishBattleRewards(room){
     }
   }});
 }
-module.exports={...cascade,marker:'five-trainer-encounters',prepare,play,finishBattleRewards};
+module.exports={...cascade,marker:'five-trainer-encounters',prepare,play,finishBattleRewards,encounterVisit};

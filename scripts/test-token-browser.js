@@ -3620,6 +3620,8 @@ test('[C26] Seasonal price negotiations interrupted by hostile paid Appraisal th
 test('[C25] Ranger Authority, Tunnel Vision and interrupted final Action encounter chains',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-economy')}));
 
+test('[C33] Competing Web Harvest trades, Incinerate and interrupted acquisition choices',
+ t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-claims')}));
 test('[C24] Collector, Encounter Pro and Web Harvest through Blackbelt training and recovery',
  t=>runFiveTrainerGym(t,{tie:false,campaign:require('./campaign-encounters')}));
 

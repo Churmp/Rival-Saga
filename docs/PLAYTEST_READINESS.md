@@ -357,6 +357,15 @@ Run `npm.cmd run playtest:latest -- campaign "\[C32\]"` and record the fetched S
 - Lock teams with the loans benched. Resolve Green’s School of Fish before preview, report all ten matches and finalize results. Retry payment and check both exact owners, development, loan counters and return history after reconnecting.
 - In the room below the first Perk threshold, undo payout and pay again. In the other room Red reaches eight Saga Points. Confirm that automatic undo refuses to discard the new Perk offers and leaves both returns intact.
 
+## Competing resource claims — C33
+
+Run `npm.cmd run playtest:latest -- campaign "\[C33\]"` and record the fetched SHA. The [campaign](../scripts/campaign-claims.js) starts with two seeded Gyms, controlled Route residents and draws. Use signed-in seats and production commands with Demo Mode off.
+
+- Use Collector, Encounter Pro, Web Harvest and Lucky Break. Reconnect between catches. Check four distinct acquisitions and one charge for a temporary Arena Trap Token.
+- Offer that Token to Blue for an Air Balloon. Have Silver request the same Token from Gold for $1,000. Green targets all four rivals with Incinerate. Check that the pending payment is reserved and a spare Leftovers can trade during responses.
+- After destruction, Gold should see Silver’s offer even though Blue has an older unanswered offer. Accept it. The Token and cash move exactly once. Blue must see both missing resources and be able to decline. A stale acceptance cannot debit either side.
+- Exercise School of Fish before preview, report the ten matches, then try to trade the Waiver Claim acquisition during a private Fighting Draw comparison. Reconnect, finish the choice and resolve the competing recoveries. Check temporary Token expiry in Gym 4.
+
 ## Reproduce the full first Series
 
 The December 26 run passed in 537 seconds from Kanto Gym 1 to Johto Gym 1 on a fixed copy of the Windows working tree. One room completed 211 Actions, 45 Team Locks, 90 battles and 45 base Victory Road rewards. The checks end before the Johto starter rolls. Concurrent Route and Bulletin Board edits are outside the fixed run. The current local site passed a separate Chrome startup and script check after restarting the development server.

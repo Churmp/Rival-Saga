@@ -20,6 +20,7 @@ starters.execute=(game,user,body,now,draw)=>rollStarter(game,user,body,now,
 const hostile = ['five-trainer-hostile','five-trainer-expiry','five-trainer-relay'];
 const chaos = 'five-trainer-chaos';
 const cascade=['five-trainer-cascade','five-trainer-class-handoff','five-trainer-copied-rewards','five-trainer-encounters','five-trainer-economy','five-trainer-negotiation'];
+cascade.push('five-trainer-claims');
 for(const marker of cascade)momentumDraws.set(marker,6.5/9);
 const loans=['five-trainer-loans','five-trainer-waiver'];
 for(const marker of loans)momentumDraws.set(marker,6.5/9);
