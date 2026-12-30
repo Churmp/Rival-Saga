@@ -441,8 +441,8 @@
 .stage-graveyard .graveyard-workspace .action-visit-controls > [data-draft-graveyard-sacrifice] { grid-area: 1 / 4; }
 .stage-graveyard .graveyard-workspace .action-visit-controls :is([data-draft-graveyard-sacrifice], [data-modern-start]) { min-height: 34px; padding: 6px 12px; }
 .stage-graveyard .graveyard-workspace .action-visit-controls :is(.action-choice-grid, .action-preview-roster) {
-  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 165px));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 210px));
+  gap: 8px;
   padding: 3px;
   margin: 4px 0;
 }
@@ -452,21 +452,21 @@
   justify-content: flex-start;
   align-items: center;
   text-align: left;
-  min-height: 64px;
+  min-height: 86px;
   height: auto;
-  padding: 5px 7px;
-  gap: 5px;
-  font-size: .83rem;
+  padding: 7px 9px;
+  gap: 8px;
+  font-size: .92rem;
   line-height: 1.2;
   border-radius: 10px;
 }
 .stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-portrait, .action-preview-pokemon .pokemon-avatar) {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  flex: 0 0 62px;
+  width: 62px;
+  height: 62px;
 }
-.stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-portrait, .action-preview-pokemon .pokemon-avatar) img { width: 44px; height: 44px; object-fit: contain; }
-.stage-graveyard .graveyard-workspace .action-preview-pokemon span { margin-top: 2px; font-size: .76rem; }
+.stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-portrait, .action-preview-pokemon .pokemon-avatar) img { width: 62px; height: 62px; object-fit: contain; }
+.stage-graveyard .graveyard-workspace .action-preview-pokemon span { margin-top: 2px; font-size: .81rem; }
 .v2-action-phase-screen[data-action-scene] .stage-graveyard .graveyard-workspace > footer.action-visit-progress { margin: 6px 0 0; padding: 5px 10px; }
 .stage-graveyard .graveyard-workspace .action-visit-progress strong { display: inline; margin-right: 8px; }
 .stage-graveyard .graveyard-workspace .action-visit-progress button { min-height: 34px; padding: 5px 10px; }
@@ -479,6 +479,9 @@
   .stage-graveyard .graveyard-workspace #draftGraveyardSacrifices + .action-choice-picker > .action-choice-grid { grid-area: 4 / 1 / 5 / -1; }
   .stage-graveyard .graveyard-workspace .action-visit-controls:has(> .graveyard-preview-actions) { grid-template-columns: 1fr; }
   .stage-graveyard .graveyard-workspace .graveyard-preview-actions { grid-area: 2 / 1; justify-content: flex-start; }
-  .stage-graveyard .graveyard-workspace .action-visit-controls :is(.action-choice-grid, .action-preview-roster) { grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr)); }
+  .stage-graveyard .graveyard-workspace .action-visit-controls :is(.action-choice-grid, .action-preview-roster) { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+  .v2-action-phase-screen[data-action-scene] .stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-pokemon-choice, .action-preview-pokemon) { padding: 6px; gap: 5px; font-size: .85rem; }
+  .stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-portrait, .action-preview-pokemon .pokemon-avatar) { flex-basis: 52px; width: 52px; height: 52px; }
+  .stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-portrait, .action-preview-pokemon .pokemon-avatar) img { width: 52px; height: 52px; }
 }
 .stage-graveyard .graveyard-workspace .action-visit-controls .visit-pokemon-choice[hidden] { display: none !important; }
