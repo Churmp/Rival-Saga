@@ -485,3 +485,191 @@
   .stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-portrait, .action-preview-pokemon .pokemon-avatar) img { width: 52px; height: 52px; }
 }
 .stage-graveyard .graveyard-workspace .action-visit-controls .visit-pokemon-choice[hidden] { display: none !important; }
+/* Destination identity: readable, individually accented lettering over the continuous scene. */
+.v2-action-phase-screen {
+  --destination-accent: #e8c98b;
+}
+.v2-action-phase-screen :is([data-v2-action-destination-slot="routes"], [data-v2-action-destination-workspace="routes"]) { --destination-accent: #a6df96; }
+.v2-action-phase-screen :is([data-v2-action-destination-slot="battle-tent"], [data-v2-action-destination-workspace="battle-tent"]) { --destination-accent: #9acbff; }
+.v2-action-phase-screen :is([data-v2-action-destination-slot="department-store"], [data-v2-action-destination-workspace="department-store"]) { --destination-accent: #8de4ed; }
+.v2-action-phase-screen :is([data-v2-action-destination-slot="gamecorner"], [data-v2-action-destination-workspace="gamecorner"]) { --destination-accent: #f4bc77; }
+.v2-action-phase-screen :is([data-v2-action-destination-slot="graveyard"], [data-v2-action-destination-workspace="graveyard"]) { --destination-accent: #d2b5ff; }
+.v2-action-phase-screen :is([data-v2-action-destination-slot="ranger-base"], [data-v2-action-destination-workspace="ranger-base"]) { --destination-accent: #9be4ba; }
+.v2-action-phase-screen :is([data-v2-action-destination-slot="pokemon-center"], [data-v2-action-destination-workspace="pokemon-center"]) { --destination-accent: #ffb5bb; }
+.v2-action-phase-screen :is([data-v2-action-destination-slot="bulletin-board"], [data-v2-action-destination-workspace="bulletin-board"]) { --destination-accent: #ffe09a; }
+.v2-action-phase-screen :is([data-v2-action-destination-slot="bonus"], [data-v2-action-destination-workspace="bonus"], [data-v2-action-destination-slot="legacy-access"]) { --destination-accent: #e4b5fc; }
+.v2-action-phase-screen[data-action-scene] .action-nav .slot .name {
+  color: color-mix(in srgb, var(--destination-accent) 44%, white);
+  text-shadow: 0 1px 3px #000, 0 0 13px color-mix(in srgb, var(--destination-accent) 26%, transparent);
+  font-weight: 850;
+  letter-spacing: .04em;
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot::before {
+  background: color-mix(in srgb, var(--destination-accent) 40%, #18302c);
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot::after {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--destination-accent) 13%, #14232f), #14212be0);
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot .mark {
+  color: var(--destination-accent);
+  border-color: var(--destination-accent);
+  background: color-mix(in srgb, var(--destination-accent) 13%, #13212a);
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot:is(.selected,.previewed)::before { background: var(--destination-accent); }
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.selected::after {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--destination-accent) 26%, #14252c), #14242be8);
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.selected { box-shadow: 0 0 16px color-mix(in srgb, var(--destination-accent) 33%, transparent); }
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.selected .mark { background: var(--destination-accent); color: #112027; }
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.selected .name { color: #fff; }
+.v2-action-phase-screen[data-action-scene] .action-nav .slot:focus-visible { outline-color: var(--destination-accent); }
+.v2-action-phase-screen[data-action-scene] .v2-action-destination-stage :is(.hero-copy, .action-visit-heading) h1 {
+  color: color-mix(in srgb, var(--destination-accent) 18%, #fff);
+  text-shadow: 0 2px 4px #05090e, 0 0 22px color-mix(in srgb, var(--destination-accent) 33%, transparent);
+}
+.v2-action-phase-screen[data-action-scene] .v2-action-destination-stage :is(.hero-copy, .action-visit-heading) .eyebrow { color: var(--destination-accent); }
+
+/* Ranger Base: full-width field-service command deck, preview and active visit. */
+.v2-action-phase-screen[data-action-scene]:has(> [data-v2-action-destination-workspace="ranger-base"] > .ranger-layout)::after {
+  background: linear-gradient(180deg, #050c16d9, #081a1b75 150px, #091b2280 60%, #050c16a0),
+    radial-gradient(ellipse at center, #0b242b5c, transparent 86%);
+}
+.v2-action-phase-screen[data-action-scene] > [data-v2-action-destination-workspace="ranger-base"]:has(> .ranger-layout)::after { background: none; }
+.v2-action-phase-screen .ranger-layout {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  width: min(96%, 1720px);
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.v2-action-phase-screen[data-action-scene] .ranger-layout > .ranger-workspace {
+  width: 100%;
+  max-width: none;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: clamp(6px, .8vw, 14px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  background: transparent;
+  container-type: inline-size;
+  text-shadow: 0 1px 4px #040d14;
+}
+.ranger-workspace > .action-visit-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+.ranger-workspace > .action-visit-heading::after { display: none; }
+.ranger-workspace .ranger-title { flex: 0 0 auto; }
+.ranger-workspace .ranger-title h1 { font-size: clamp(1.4rem, 2.1vw, 2rem); line-height: 1.1; margin: 0; }
+.ranger-workspace .ranger-title .eyebrow { font-size: .72rem; margin: 0 0 3px; }
+.ranger-workspace .action-visit-heading > p { flex: 1 1 280px; margin: 0; font-size: .9rem; }
+.ranger-workspace .action-visit-heading > [data-action-preview-back] { margin-left: auto; min-height: 34px; padding: 5px 12px; }
+.ranger-workspace .action-last-visit { margin: 0; padding: 3px 8px; }
+.ranger-workspace .action-visit-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px 14px;
+  min-width: 0;
+  padding: 0;
+}
+.ranger-workspace .action-visit-controls > :not(.ranger-battle-service) { grid-column: 1 / -1; }
+.ranger-workspace .action-visit-controls:has(> .ranger-preview-services) { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; }
+.ranger-workspace .action-visit-controls > .ranger-preview-services { grid-column: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
+.ranger-workspace .action-visit-controls > .ranger-start-controls { grid-column: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; max-width: 360px; }
+.ranger-workspace .ranger-start-controls .action-pass-picker { margin: 0; min-width: 180px; }
+.ranger-workspace .ranger-start-controls [data-modern-start] { min-height: 36px; padding: 6px 12px; }
+.ranger-workspace .ranger-preview-services .action-visit-feature {
+  background: linear-gradient(110deg, #122d32d9, #122d3255);
+  box-shadow: none;
+  border: 0;
+  border-left: 2px solid color-mix(in srgb,var(--destination-accent) 55%, transparent);
+  border-radius: 0 9px 9px 0;
+  margin: 0;
+  padding: 10px 12px;
+}
+.ranger-workspace .ranger-preview-services :is(h3,p) { margin: 0 0 5px; }
+.ranger-workspace .ranger-preview-services p { font-size: .9rem; line-height: 1.4; }
+.v2-action-phase-screen[data-action-scene] .ranger-workspace .action-visit-controls > .ranger-service-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 2px 0;
+  margin: 0;
+}
+.ranger-workspace .ranger-service-intro h2 { margin: 0; font-size: 1.1rem; color: var(--destination-accent); }
+.ranger-workspace .ranger-service-intro p { margin: 0; font-size: .84rem; }
+.ranger-workspace .ranger-permit-grid,
+.ranger-workspace .ranger-rentals .action-training-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.ranger-workspace .action-training-offer {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  margin: 0;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--destination-accent) 25%, transparent);
+  background: linear-gradient(115deg, #132e34e3, #10252bc4);
+  box-shadow: none;
+}
+.ranger-workspace .action-training-offer > :is(h3,p,strong) { margin: 0; }
+.ranger-workspace .ranger-permit-grid .action-training-offer > .eyebrow { grid-column: 1 / -1; font-size: .72rem; color: var(--destination-accent); }
+.ranger-workspace .ranger-permit-grid .action-training-offer > h3 { font-size: 1rem; }
+.ranger-workspace .ranger-permit-grid .action-training-offer > strong { text-align: right; }
+.ranger-workspace .ranger-permit-grid .action-training-offer > p:not(.eyebrow) { font-size: .78rem; }
+.ranger-workspace .action-training-offer > button { min-height: 32px; padding: 5px 9px; font-size: .82rem; }
+.v2-action-phase-screen[data-action-scene] .ranger-workspace .action-visit-controls > .ranger-battle-service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 7px 0;
+}
+.ranger-workspace .ranger-battle-service > :is(p,h3) { margin: 0; }
+.ranger-workspace .ranger-battle-service > .eyebrow { grid-column: 1 / -1; color: var(--destination-accent); }
+.ranger-workspace .ranger-battle-service > h3 { grid-column: 1; font-size: 1rem; }
+.ranger-workspace .ranger-battle-service > p:not(.eyebrow) { grid-column: 1; font-size: .8rem; line-height: 1.35; }
+.ranger-workspace .ranger-battle-service > button { grid-column: 2; grid-row: 2 / span 2; min-height: 34px; padding: 6px 10px; font-size: .82rem; }
+.ranger-workspace .ranger-rentals > .action-visit-feature { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; margin: 0; padding: 7px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; }
+.ranger-workspace .ranger-rentals > .action-visit-feature > :is(p,h3) { margin: 0; }
+.ranger-workspace .ranger-rentals > .action-visit-feature > h3 { font-size: 1rem; }
+.ranger-workspace .ranger-rentals > .action-visit-feature > p:not(.eyebrow) { font-size: .8rem; flex: 1 1 340px; }
+.ranger-workspace .ranger-rentals .action-training-offers { width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); margin-top: 4px; }
+.ranger-workspace .ranger-rentals .action-training-offer { grid-template-columns: 62px minmax(0, 1fr); }
+.ranger-workspace .ranger-rentals .ranger-rental-portrait { grid-row: 1 / span 3; width: 62px; height: 62px; margin: 0; }
+.ranger-workspace .ranger-rentals .ranger-rental-portrait img { max-width: 62px; height: 62px; object-fit: contain; }
+.ranger-workspace .ranger-rentals .action-training-offer h3 { font-size: .95rem; }
+.ranger-workspace .ranger-rentals .action-training-offer p { font-size: .77rem; }
+.ranger-workspace .action-visit-controls > .gc-rule-note { margin: 0; font-size: .81rem; }
+.v2-action-phase-screen[data-action-scene] .ranger-workspace > footer.action-visit-progress { bottom: 0; margin: 6px 0 0; padding: 5px 10px; background: #142a32e8; border: 1px solid var(--line); }
+.ranger-workspace .action-visit-progress strong { display: inline; margin-right: 8px; }
+.ranger-workspace .action-visit-progress button { min-height: 34px; padding: 5px 10px; }
+@container (max-width: 760px) {
+  .ranger-workspace .action-visit-controls,
+  .ranger-workspace .action-visit-controls:has(> .ranger-preview-services) { grid-template-columns: minmax(0,1fr); }
+  .ranger-workspace .action-visit-controls > .ranger-start-controls { grid-column: 1; max-width: none; justify-content: flex-start; }
+  .ranger-workspace .ranger-permit-grid, .ranger-workspace .ranger-rentals .action-training-offers { grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr)); }
+}
