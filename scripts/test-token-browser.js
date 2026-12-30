@@ -6275,6 +6275,7 @@ test('[REF-CHOICE-UI] shared searchable Token cards preserve exact targets and m
  assert.match(await evaluate('els.liveRefereePanel.innerText'),/Copy 1/i);
  await evaluate("els.liveRefereePanel.querySelector(\'[data-choice-value=\"red-copy-private-identifier\"]').click()");
  assert.equal(await evaluate('state.liveRefereeEffectDraft.targetPokemonId'),'red-copy-private-identifier');
+ const pickerShot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-open-effect-picker.png'),Buffer.from(pickerShot.data,'base64'));
  assert.match(await evaluate("els.liveRefereePanel.querySelector('.token-choice-summary').innerText"),/Copy 3.*Red/);
  assert.equal(await evaluate("els.liveRefereePanel.querySelector(\'[data-live-referee-effect-submit]').disabled"),false);
  await evaluate("els.liveRefereePanel.querySelector('.token-choice-clear').click()");
@@ -6392,7 +6393,7 @@ test('[REF-CHOICE-UI] shared searchable Token cards preserve exact targets and m
   const geometry=await evaluate(`(()=>{const p=els.liveRefereePanel;p.style.width='${width}px';p.style.height='500px';const content=p.querySelector('.live-referee-scroll-content'),button=p.querySelector(\'[data-live-referee-effect-submit]'),before=button.getBoundingClientRect();content.scrollTop=content.scrollHeight;const after=button.getBoundingClientRect(),panel=p.getBoundingClientRect();return {scrolls:content.scrollHeight>content.clientHeight,visible:after.top>=panel.top&&after.bottom<=panel.bottom&&after.height>0,fixed:Math.abs(before.top-after.top)<1};})()`);
   assert.equal(geometry.scrolls,true);assert.equal(geometry.visible,true,'Confirmation remains inside resized panel');assert.equal(geometry.fixed,true,'Scrolling choices does not move confirmation');
  }
- const details=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(os.tmpdir(),'rival-token-move-details.png'),Buffer.from(details.data,'base64'));
+ const details=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-open-move-details.png'),Buffer.from(details.data,'base64'));
  assertNoNewBrowserErrors(errorStart);
 });
 
@@ -16385,4 +16386,197 @@ test('[ROCKET-STEAL] post-payout chooser exposes only the Class-issued copy and 
   await evaluate(button+'.click()');
   await waitUntil('!!currentProvisionalDeclaration(state)');
   assert.equal(store.read(file).state.interactionEvents.at(-1).payload.exactInventoryRecordId,selected);
+});
+test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and preserve exact selection',async()=>{
+ const marker='ui-open-roster',errorStart=browserErrors.length;
+ const gameId=await navigateProduction(controlStateFixture(marker),marker);await enableFixtureHost(gameId);
+ await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+ const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),game=store.read(file),source=require('./team-reveal-fixture').fixture();
+ game.state={...game.state,...source.state,activePlayerId:'a',testingTools:{...game.state.testingTools,demoMode:true,controlledPlayerId:'a'}};
+ game.state.players[0].siteUserId=require('../room-authority').ownerId(game);game.state.players[0].perks=[];game.state.players[0].badgePoints=80;
+ game.state.pokemonRecords.push(...['Aron','Weavile'].map((name,i)=>({id:'unique'+i,trainerId:'a',name,currentSpecies:name,status:'Active',rosterType:'Active'})));
+ require('../team-rule-context').syncOwnershipLists(game.state);
+ game.version++;store.write(file,game);
+ await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePlayerId="a";document.querySelector("[data-game-ribbon=teambuilder]").click();ensurePokemonBuildDataLoaded()');
+ await waitUntil('pokemonBuildDataReady()&&document.querySelectorAll(".teambuilder-pc-slot").length===4');
+ assert.equal(await evaluate('document.querySelector("#teambuilderHeroGym").textContent'), 'Kanto · Gym 1');
+ assert.equal(await evaluate('document.querySelector("#teambuilderHeroTrainer").textContent'), 'Alex');
+ assert.deepEqual(await evaluate('[...document.querySelectorAll(".teambuilder-summary-card")].map(card=>card.dataset.metric)'),['roster','draft','badges']);
+ for(const [width,height] of [[1920,1080],[1600,1000],[1280,900],[390,844]]){
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+  const hero=await evaluate('(()=>{const h=document.querySelector(".teambuilder-hero"),v=document.querySelector(".teambuilder-view"),a=getComputedStyle(v,"::before");return {hidden:getComputedStyle(h).display==="none",width:h.clientWidth,scroll:h.scrollWidth,height:h.clientHeight,art:a.backgroundImage,sceneHeight:parseFloat(a.height),fade:a.maskImage,pointerEvents:a.pointerEvents,heroBackground:getComputedStyle(h).backgroundColor}})()');
+  assert.ok(hero.scroll<=hero.width+2,JSON.stringify(hero));assert.ok(hero.hidden&&hero.height===0,JSON.stringify(hero));assert.match(hero.art,/kanto\/gym-01\.webp/);assert.ok(hero.sceneHeight>hero.height+120,JSON.stringify(hero));assert.match(hero.fade,/linear-gradient.*(?:transparent|rgba\(0, 0, 0, 0\))/);assert.equal(hero.pointerEvents,'none');assert.equal(hero.heroBackground,'rgba(0, 0, 0, 0)');
+  const metrics=await evaluate(`(()=>{const r=document.querySelector('.teambuilder-layout'),p=document.querySelector('.teambuilder-pc-box'),b=document.querySelector('.teambuilder-build-panel'),s=p.querySelector('img');return {layout:r.clientWidth,scroll:r.scrollWidth,pc:p.clientWidth,editor:b.clientWidth,sprite:s?.getBoundingClientRect().height,count:p.querySelectorAll('[data-teambuilder-roster-pokemon]').length,pins:p.querySelectorAll('[data-teambuilder-roster-pin]').length,empty:p.querySelectorAll('.empty').length}})()`);
+  assert.equal(metrics.count,4);assert.equal(metrics.pins,4);assert.equal(metrics.empty,0);assert.ok(metrics.scroll<=metrics.layout+2,JSON.stringify(metrics));assert.ok(metrics.sprite>=65,JSON.stringify(metrics));if(width===1600)assert.ok(metrics.editor>metrics.pc*1.5,JSON.stringify(metrics));
+  const toolbar=await evaluate(`(()=>{const p=document.querySelector('.teambuilder-submission-bar'),s=document.querySelector('.teambuilder-party-strip'),controls=p.querySelector('.teambuilder-draft-actions'),buttons=[...controls.children].map(e=>e.tagName==='DETAILS'?e.querySelector('summary'):e),rects=buttons.map(e=>e.getBoundingClientRect());return {count:buttons.length,ys:rects.map(r=>r.top+r.height/2),above:s.getBoundingClientRect().top<=p.getBoundingClientRect().top+2&&Math.max(p.getBoundingClientRect().bottom,s.getBoundingClientRect().bottom)<=document.querySelector('.teambuilder-set-editor').getBoundingClientRect().top+2,partyHeight:s.clientHeight,partyTop:s.getBoundingClientRect().top,commandTop:p.getBoundingClientRect().top,rosterTop:document.querySelector('.teambuilder-roster-panel > .panel-header').getBoundingClientRect().top,legalCount:document.querySelectorAll('#teambuilderValidation').length,overview:!!document.querySelector('[data-teambuilder-open-battle-overview]'),clear:!!document.querySelector('.teambuilder-column-header [data-teambuilder-clear-slot]'),spriteFilter:getComputedStyle(document.querySelector('.teambuilder-pc-sprite img')).filter,background:getComputedStyle(document.querySelector('.teambuilder-set-editor')).backgroundColor}})()`);
+  assert.ok(toolbar.count>=3&&toolbar.above&&toolbar.clear&&!toolbar.overview,JSON.stringify(toolbar));assert.ok(toolbar.partyHeight<=55,JSON.stringify(toolbar));if(width>1120)assert.ok(toolbar.partyTop<toolbar.rosterTop,JSON.stringify(toolbar));if(width>=1680)assert.ok(Math.abs(toolbar.commandTop-toolbar.partyTop)<=6,JSON.stringify(toolbar));assert.equal(toolbar.legalCount,1);assert.notEqual(toolbar.spriteFilter,'none');assert.match(toolbar.background,/\/ 0\.|rgba\(/);if(width>760)assert.ok(Math.max(...toolbar.ys)-Math.min(...toolbar.ys)<=2,JSON.stringify(toolbar));
+  if(width===1600){await evaluate('document.querySelector(".teambuilder-io-panel summary").click()');assert.equal(await evaluate('document.querySelector(".teambuilder-io-panel").open&&document.querySelector("[data-teambuilder-showdown-text]").getBoundingClientRect().height>0&&!!document.querySelector("[data-teambuilder-import-showdown]")'),true);await evaluate('document.querySelector(".teambuilder-io-panel summary").click()');}
+  const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-open-roster-'+width+'.png'),Buffer.from(shot.data,'base64'));
+ }
+ // A stationary set column stays visible while only the selection panel changes.
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
+ assert.equal(await evaluate('!!document.querySelector(".teambuilder-draft-title-anchor #teambuilderDraftTitle")&&!document.querySelector(".teambuilder-draft-context")'),true);
+ await evaluate('document.querySelector("[data-teambuilder-slot-move-search]").click()');
+ await waitUntil('!!document.querySelector(".teambuilder-stationary-editor [data-teambuilder-move-search]")');
+ for(const [width,height] of [[1920,1080],[1600,1000],[1280,900],[390,844]]){
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+  const layout=await evaluate(`(()=>{const e=document.querySelector('.teambuilder-set-editor'),body=e.querySelector('.teambuilder-set-body').getBoundingClientRect(),pane=e.querySelector('.teambuilder-inspector-pane').getBoundingClientRect(),list=e.querySelector('.teambuilder-move-list'),roster=document.querySelector('.teambuilder-roster-panel'),build=document.querySelector('.teambuilder-build-panel');return {width:e.clientWidth,scroll:e.scrollWidth,bodyRight:body.right,paneLeft:pane.left,bodyTop:body.top,paneTop:pane.top,moveInputs:e.querySelectorAll('[data-teambuilder-slot-move-search]').length,rosterHidden:getComputedStyle(roster).display==='none',heroHidden:getComputedStyle(document.querySelector('.teambuilder-hero')).display==='none',statsHidden:getComputedStyle(e.querySelector('.teambuilder-set-stats')).display==='none',identityHidden:getComputedStyle(e.querySelector('.teambuilder-set-identity')).display==='none',rosterRight:roster.getBoundingClientRect().right,buildLeft:build.getBoundingClientRect().left,listHeight:list.clientHeight,close:!!e.querySelector('[data-teambuilder-close-workspace]')}})()`);
+  assert.ok(!layout.rosterHidden&&layout.heroHidden&&!layout.statsHidden&&!layout.identityHidden&&!layout.close&&layout.moveInputs===4&&layout.scroll<=layout.width+2&&layout.listHeight>100,JSON.stringify(layout));if(width>1050)assert.ok(layout.paneLeft>=layout.bodyRight-2&&Math.abs(layout.paneTop-layout.bodyTop)<=2&&layout.rosterRight<=layout.buildLeft+2,JSON.stringify(layout));
+  const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-set-inline-'+width+'.png'),Buffer.from(shot.data,'base64'));
+ }
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
+ await evaluate(`(()=>{const search=document.querySelector('[data-teambuilder-move-search]');search.focus();search.value='Dragon Claw';search.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+ await waitUntil('!!document.querySelector(\'[data-teambuilder-choose-move="Dragon Claw"]\')');
+ const beforeExpand=await evaluate('JSON.stringify(activeTeamBuildDraftForPlayer("a"))');
+ await evaluate('document.querySelector("[data-teambuilder-pool-toggle]").click()');
+ assert.equal(await evaluate('getComputedStyle(document.querySelector("#teambuilderSidePool")).display==="none"&&document.querySelector("[data-teambuilder-pool-toggle]").getAttribute("aria-expanded")==="false"&&document.querySelector("[data-teambuilder-move-search]").value==="Dragon Claw"'),true);
+ const collapsedShot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-set-pool-collapsed.png'),Buffer.from(collapsedShot.data,'base64'));
+ await evaluate('document.querySelector("[data-teambuilder-pool-toggle]").click()');
+ assert.equal(await evaluate('getComputedStyle(document.querySelector("#teambuilderSidePool")).display!=="none"'),true);
+ await evaluate('document.querySelector(\'[data-teambuilder-roster-view="opponents"]\').click()');
+ assert.equal(await evaluate('document.querySelectorAll("[data-teambuilder-opponent-star]").length===2&&!document.querySelector(".teambuilder-scout-revealed")&&!document.querySelector("[data-teambuilder-roster-pokemon]")'),true);
+ await evaluate('document.querySelector(\'[data-teambuilder-opponent-star="b2"]\').click()');
+ await evaluate(`(()=>{const notes=document.querySelector('[data-teambuilder-opponent-notes]');notes.value='Watch Ground attacks';notes.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+ assert.equal(await evaluate('teambuilderOpponentPlan("a","b").notes'),'Watch Ground attacks');
+ assert.equal(await evaluate('document.querySelector("[data-teambuilder-opponent-star]").dataset.teambuilderOpponentStar'),'b2');
+ assert.equal(await evaluate('JSON.stringify(activeTeamBuildDraftForPlayer("a"))'),beforeExpand);
+ const scoutShot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-set-scouting.png'),Buffer.from(scoutShot.data,'base64'));
+ await evaluate('document.querySelector(\'[data-teambuilder-roster-view="roster"]\').click()');
+ assert.equal(await evaluate('document.querySelector("[data-teambuilder-move-search]").value'),'Dragon Claw');
+ await evaluate('document.querySelector(\'[data-teambuilder-choose-move="Dragon Claw"]\').click()');
+ assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].moves[0]'), 'Dragon Claw');
+ assert.equal(await evaluate('teambuilderInspectorState("a").moveIndex'),1);
+ await evaluate('document.querySelector(".teambuilder-ev-summary").click()');
+ await evaluate(`(()=>{const ev=document.querySelector('#teambuilderEv-0-atk');ev.value='16';ev.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].evs.atk'),16);
+ assert.equal(await evaluate('!!document.querySelector(".teambuilder-stationary-editor")'),true);
+ await evaluate('document.querySelector(\'[data-teambuilder-select-slot="1"]\').click()');
+ assert.equal(await evaluate('!!document.querySelector(".teambuilder-stationary-editor")&&selectedTeamBuildSlotIndex("a",activeTeamBuildDraftForPlayer("a"))===1'),true);
+ await evaluate('document.querySelector(\'[data-teambuilder-roster-pokemon="a1"]\').click()');
+ assert.equal(await evaluate('!!document.querySelector(".teambuilder-stationary-editor")&&selectedTeamBuildSlotIndex("a",activeTeamBuildDraftForPlayer("a"))===0'),true);
+ const fixedBounds=()=>evaluate(`JSON.stringify([...document.querySelectorAll('.teambuilder-set-body,.teambuilder-set-identity,.teambuilder-set-moves,.teambuilder-set-stats,.teambuilder-inspector-pane')].map(x=>{const b=x.getBoundingClientRect();return [b.x,b.y,b.width,b.height].map(Math.round)}))`);
+ const initialBounds=await fixedBounds();
+ for(const [mode,selector] of [['evolution','[data-teambuilder-choose-evolution]'],['item','[data-teambuilder-item-search]'],['ability','[data-teambuilder-ability-search]'],['details','.teambuilder-stat-editor'],['pokemon','[data-teambuilder-choose-pokemon]'],['moves','[data-teambuilder-move-search]']]){
+  await evaluate(`document.querySelector('[data-teambuilder-inspector-trigger="${mode}"]').click()`);
+  assert.equal(await evaluate(`!!document.querySelector('.teambuilder-inspector-pane ${selector}')`),true,mode);
+  assert.equal(await fixedBounds(),initialBounds,mode+' moved set controls');
+ }
+ // Previewing an evolution changes only the draft form; returning to the owned species is not devolution.
+ await evaluate('document.querySelector("[data-teambuilder-inspector-trigger=evolution]").click()');
+ assert.equal(await evaluate('!document.querySelector(".teambuilder-set-identity [data-field=selectedBattleSpecies]")&&!!document.querySelector("[data-teambuilder-choose-evolution=Gabite]:not(:disabled)")'),true);
+ await evaluate('document.querySelector("[data-teambuilder-choose-evolution=Gabite]").click()');
+ assert.deepEqual(await evaluate('[activeTeamBuildDraftForPlayer("a").slots[0].selectedBattleSpecies,findPokemonRecord("a1").currentSpecies,document.querySelector(".teambuilder-pokemon-name strong").textContent]'),['Gabite','Gible','Gabite']);
+ await evaluate('document.querySelector("[data-teambuilder-choose-evolution=Gible]").click()');
+ assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].selectedBattleSpecies'),'Gible');
+ await evaluate('document.querySelector("[data-teambuilder-inspector-trigger=moves]").click()');
+
+ assert.equal(await evaluate('!document.querySelector("[data-teambuilder-close-workspace],[data-teambuilder-expand-workspace]")'),true);
+ await evaluate('document.querySelector("[data-teambuilder-pool-toggle]").click()');
+ await evaluate('document.querySelector(\'[data-teambuilder-select-slot="2"]\').click()');
+ assert.equal(await evaluate('!!document.querySelector(".teambuilder-inspector-pane [data-teambuilder-choose-pokemon]")&&getComputedStyle(document.querySelector("#teambuilderSidePool")).display==="none"'),true);
+ await evaluate('document.querySelector(\'[data-teambuilder-choose-pokemon="unique0"]\').click()');
+ assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[2].pokemonRecordId'),'unique0');
+ await evaluate(`document.querySelector('[data-teambuilder-clear-slot="2"]').click()`);
+ await evaluate('document.querySelector("[data-teambuilder-inspector-trigger=pokemon]").click()');
+ await evaluate('document.querySelector("[data-teambuilder-choose-pokemon=unique1]").click()');
+ assert.equal(await evaluate('document.querySelector(".teambuilder-pokemon-name strong").textContent==="Weavile"&&!document.querySelector("[data-teambuilder-inspector-trigger=evolution], [data-field=selectedBattleSpecies]")&&document.querySelector(".teambuilder-badge-tile strong").textContent.includes("Badge")'),true);
+
+ await evaluate('document.querySelector(\'[data-teambuilder-clear-slot="2"]\').click()');
+ await evaluate('document.querySelector(\'[data-teambuilder-select-slot="0"]\').click()');
+ await evaluate('document.querySelector("[data-teambuilder-pool-toggle]").click()');
+ const retainedScroll=await evaluate(`(()=>{const list=document.querySelector('.teambuilder-move-list');list.scrollTop=120;const value=list.scrollTop;renderTeambuilder(activePlayer());return [value,document.querySelector('.teambuilder-move-list').scrollTop];})()`);
+ assert.ok(retainedScroll[0]>0&&retainedScroll[0]===retainedScroll[1],JSON.stringify(retainedScroll));
+
+ assert.equal(await evaluate('document.querySelectorAll(".teambuilder-set-stats button").length===1&&!document.querySelector(".teambuilder-set-stats input,.teambuilder-set-stats select")&&!!document.querySelector(".teambuilder-ability-description").textContent.trim()'),true);
+ await evaluate('document.querySelector(".teambuilder-ev-summary-stat").click()');
+ await evaluate(`(()=>{const nature=document.querySelector('#teambuilderNature-0');nature.value='Adamant';nature.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].nature'),'Adamant');
+ // The entire read-only summary opens the dedicated EV console.
+ assert.equal(await evaluate('document.querySelector(".teambuilder-ev-summary").getAttribute("aria-pressed")==="true"&&!!document.querySelector("#teambuilderEv-0-atk")'),true);
+ const sync=await evaluate(`(()=>{const slider=document.querySelector('#teambuilderEvRange-0-atk');slider.value='120';slider.dispatchEvent(new Event('input',{bubbles:true}));const root=document.querySelector('.teambuilder-stationary-editor');return {same:slider===document.querySelector('#teambuilderEvRange-0-atk'),values:[...root.querySelectorAll('[data-teambuilder-slot-ev][data-stat="atk"]')].map(x=>Number(x.value)).concat(Number(root.querySelector('[data-teambuilder-ev-display="atk"]').textContent)),totals:[...root.querySelectorAll('[data-teambuilder-ev-total]')].map(x=>Number(x.textContent)),stats:[...root.querySelectorAll('[data-teambuilder-calculated-stat="atk"]')].map(x=>Number(x.textContent)),remaining:Number(root.querySelector('[data-teambuilder-ev-remaining]').textContent),bar:root.querySelector('[data-teambuilder-ev-bar="atk"]').style.getPropertyValue('--ev-width'),fill:slider.style.getPropertyValue('--ev-fill')};})()`);
+ assert.ok(sync.same&&sync.values.every(v=>v===120)&&sync.totals.every(v=>v===120)&&sync.stats[0]===sync.stats[1]&&sync.remaining===390&&parseFloat(sync.bar)>0&&parseFloat(sync.fill)>0,JSON.stringify(sync));
+ await evaluate(`document.querySelector('#teambuilderEvRange-0-atk').dispatchEvent(new Event('change',{bubbles:true}))`);
+ assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].evs.atk'),120);
+ // Real pointer drag, including reversing direction while held, must keep the same native slider.
+ await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+ const track=await evaluate(`(()=>{const el=document.querySelector('#teambuilderEvRange-0-atk'),r=el.getBoundingClientRect();window.__qaSlider=el;return {x:r.left,y:r.top+r.height/2,w:r.width};})()`);
+ const pointer=(fraction)=>({x:track.x+track.w*fraction,y:track.y});
+ await cdp.send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...pointer(.47)});
+ await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,...pointer(.9)});
+ const high=await evaluate('Number(document.querySelector("#teambuilderEvRange-0-atk").value)');
+ await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,...pointer(.28)});
+ const low=await evaluate('Number(document.querySelector("#teambuilderEvRange-0-atk").value)');
+ assert.ok(high>180&&low<high&&low>20&&await evaluate('window.__qaSlider===document.querySelector("#teambuilderEvRange-0-atk")'),JSON.stringify({high,low,track}));
+ await cdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...pointer(.28)});
+ assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].evs.atk'),low);
+ // A nearly exhausted budget clamps the value without shrinking the slider track.
+ await evaluate(`(()=>{for(const stat of ['atk','spe']){const input=document.querySelector('#teambuilderEv-0-'+stat);input.value='252';input.dispatchEvent(new Event('change',{bubbles:true}));}})()`);
+ const hpTrack=await evaluate(`(()=>{const el=document.querySelector('#teambuilderEvRange-0-hp'),r=el.getBoundingClientRect();return {x:r.right-4,y:r.top+r.height/2,max:Number(el.max),numberMax:Number(document.querySelector('#teambuilderEv-0-hp').max)};})()`);
+ assert.equal(hpTrack.max,252);assert.equal(hpTrack.numberMax,4);
+ await cdp.send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,x:hpTrack.x,y:hpTrack.y});
+ await cdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:hpTrack.x,y:hpTrack.y});
+ assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].evs.hp'),4);
+ assert.equal(await evaluate('document.querySelector("#teambuilderEvRange-0-hp").max'),"252");
+ assert.equal(await evaluate('document.querySelector(".teambuilder-ev-summary [data-teambuilder-ev-total]").textContent'),"508");
+
+ for(const [width,height] of [[1600,1000],[1280,900],[390,844]]){
+   await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+   const fit=await evaluate(`(()=>{const grid=document.querySelector('.teambuilder-ev-editor-grid'),pane=document.querySelector('.teambuilder-inspector-pane'),slider=grid.querySelector('input[type=range]');return {grid:grid.clientWidth,scroll:grid.scrollWidth,pane:pane.clientWidth,slider:slider.getBoundingClientRect().width,count:grid.querySelectorAll('input[type=range]').length};})()`);
+   assert.ok(fit.scroll<=fit.grid+2&&fit.count===6&&fit.slider>=25,JSON.stringify(fit));
+   const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-set-ev-'+width+'.png'),Buffer.from(shot.data,'base64'));
+ }
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
+
+ await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+ // Only the isolated fixture's presentation context changes; the live save is untouched.
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
+ // Temporary random preview draws every arena once per cycle and keeps the selection stable while open.
+ const previewReview=await evaluate(`(()=>{const before=[state.series,state.gym];teambuilderArenaPreviewOpen=false;teambuilderArenaPreviewIndex=-1;teambuilderArenaPreviewRemaining=[];const picks=[];for(let i=0;i<81;i++){updateTeambuilderArenaPreview(false);updateTeambuilderArenaPreview(true);picks.push(teambuilderArenaPreviewIndex);updateTeambuilderArenaPreview(true);if(teambuilderArenaPreviewIndex!==picks[i])throw Error('preview rerolled during editing');}updateTeambuilderArenaPreview(false);updateTeambuilderArenaPreview(true);const next=teambuilderArenaPreviewIndex;renderTeambuilder(activePlayer());const v=els.teambuilderView;return {distinct:new Set(picks).size,valid:picks.every(i=>i>=0&&i<81),boundary:next!==picks.at(-1),region:v.dataset.teamArenaRegion,gym:v.dataset.teamArenaGym,expectedRegion:TEAM_ARENA_REGIONS[Math.floor(next/9)].toLowerCase(),expectedGym:String(next%9+1),same:before[0]===state.series&&before[1]===state.gym};})()`);
+ assert.ok(previewReview.distinct===81&&previewReview.valid&&previewReview.boundary&&previewReview.same,JSON.stringify(previewReview));
+ assert.equal(previewReview.region,previewReview.expectedRegion);assert.equal(previewReview.gym,previewReview.expectedGym);
+ for(const region of ["Hoenn","Kanto","Johto","Sinnoh","Unova","Kalos","Alola","Galar","Paldea"]) for(let gym=1;gym<=9;gym++){
+  await evaluate(`state.series=${JSON.stringify(region)};state.gym=${gym};renderTeambuilder(activePlayer(),{useArenaPreview:false})`);
+  const art=await evaluate(`(async()=>{const v=document.querySelector('.teambuilder-view'),style=getComputedStyle(v,'::before'),url=style.backgroundImage.match(/url\\("?([^"\\)]+)"?\\)/)[1],img=new Image();img.src=url;await img.decode();return {url,width:img.naturalWidth,height:img.naturalHeight,gym:v.dataset.teamArenaGym,position:style.backgroundPosition,size:style.backgroundSize}})()`);
+  assert.equal(art.gym,String(gym));assert.ok(art.url.endsWith('/'+region.toLowerCase()+'/gym-'+String(gym).padStart(2,'0')+'.webp'),JSON.stringify(art));assert.ok(art.width>=1660&&art.height>=930,JSON.stringify(art));assert.match(art.position,/50% 50%/);assert.match(art.size,/cover/);
+  if(gym===1||gym===5||gym===9){await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-'+region.toLowerCase()+'-arena-gym-'+gym+'.png'),Buffer.from(shot.data,'base64'));}
+ }
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+ await evaluate('state.gym=1;renderTeambuilder(activePlayer(),{useArenaPreview:false});new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+ const mobileArena=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-paldea-arena-mobile.png'),Buffer.from(mobileArena.data,'base64'));
+ // All nine regions now have art; an out-of-range presentation Gym retains the fallback.
+ await evaluate('state.series="Paldea";state.gym=0;renderTeambuilder(activePlayer(),{useArenaPreview:false})');assert.match(await evaluate('getComputedStyle(document.querySelector(".teambuilder-view"),"::before").backgroundImage'),/battle-frontier-plate\.webp/);
+ await evaluate('state.series="Kanto";state.gym=1;renderTeambuilder(activePlayer())');
+ await cdp.send('Emulation.clearDeviceMetricsOverride');
+ const order=()=>evaluate('[...document.querySelectorAll("[data-teambuilder-roster-pokemon]")].map(b=>b.dataset.teambuilderRosterPokemon)');
+ const tierRest=await evaluate('sortPokemonLikePlayerSheet(battleRosterForPlayer("a"),"tier").map(p=>p.id).filter(id=>!["a1","a2"].includes(id))');
+ assert.deepEqual(await order(),['a1','a2',...tierRest]);
+ const pinned=tierRest[1],remaining=tierRest[0],pin= id=>evaluate('document.querySelector('+JSON.stringify('[data-teambuilder-roster-pin="'+id+'"]')+').click()');
+ const draftBefore=await evaluate('JSON.stringify(activeTeamBuildDraftForPlayer("a"))');
+ await pin(pinned);
+ assert.deepEqual(await order(),['a1','a2',pinned,remaining]);
+ assert.equal(await evaluate('JSON.stringify(activeTeamBuildDraftForPlayer("a"))'),draftBefore,'Pinning does not edit the draft');
+ assert.equal(await evaluate('document.activeElement.dataset.teambuilderRosterPin'),pinned);
+ await pin(remaining);
+ assert.deepEqual(await order(),['a1','a2',...tierRest],'Tier order remains within the pinned group');
+ await pin(remaining);
+ await reloadProduction(marker);
+ await evaluate('state.activePlayerId="a";document.querySelector("[data-game-ribbon=teambuilder]").click();ensurePokemonBuildDataLoaded()');
+ await waitUntil('document.querySelectorAll("[data-teambuilder-roster-pokemon]").length===4');
+ assert.deepEqual(await order(),['a1','a2',pinned,remaining],'Pin persists across reload');
+ assert.equal(await evaluate('document.querySelector('+JSON.stringify('[data-teambuilder-roster-pin="'+pinned+'"]')+').getAttribute("aria-pressed")'),'true');
+ // A spare slot beyond the ordinary six participates in the same priority order.
+ await evaluate('addTeamBuildSlot("a");setSelectedTeamBuildSlotIndex(6,"a");renderTeambuilder(activePlayer())');
+ await evaluate('document.querySelector('+JSON.stringify('[data-teambuilder-roster-pokemon="'+remaining+'"]')+').click()');
+ assert.deepEqual(await order(),['a1','a2',remaining,pinned]);
+ assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[6].pokemonRecordId'),remaining);
+ await evaluate('document.querySelector(\'[data-teambuilder-remove-slot="6"]\').click()');
+ assert.deepEqual(await order(),['a1','a2',pinned,remaining]);
+ await pin(pinned);
+ assert.deepEqual(await order(),['a1','a2',...tierRest]);
+ await evaluate('document.querySelector("[data-teambuilder-roster-pokemon=a2]").click()');
+ assert.equal(await evaluate('selectedTeamBuildSlotIndex("a",activeTeamBuildDraftForPlayer("a"))'),1);
+ await evaluate('document.querySelector("[data-game-ribbon=battlePhase]").click()');
+ await waitUntil('!document.querySelector("#battlePhaseView").classList.contains("hidden")');
+ const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-open-battle.png'),Buffer.from(shot.data,'base64'));
+ assertNoNewBrowserErrors(errorStart);
 });

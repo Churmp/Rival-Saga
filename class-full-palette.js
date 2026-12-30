@@ -3,7 +3,7 @@ const classes=require('./class-ability-source');
 
 function grantedSlots(state,player,team) {
   if(!team?.locked || !classes.forAbility(state,player.id,'painter.full-palette'))return [];
-  const slots=team.lockedSlots.map(row=>({slotIndex:row.slotIndex,pokemonRecordId:row.pokemonRecordId,teraType:row.setSnapshot?.teraType}));
+  const slots=team.lockedSlots.map(row=>({slotIndex:row.slotIndex,pokemonRecordId:row.pokemonRecordId,selectedBattleSpecies:row.selectedBattleSpecies || row.setSnapshot?.selectedBattleSpecies,teraType:row.setSnapshot?.teraType}));
   if(!slots.some(row=>row.pokemonRecordId&&row.teraType))return [];
   const permissions=require('./server-team-rules').createPermissions(state);
   return slots.filter(slot=>slot.pokemonRecordId && permissions.teambuilderSlotTeraAccess(player,slot,{slots}).status==='full-palette')

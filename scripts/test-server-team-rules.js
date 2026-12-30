@@ -198,6 +198,42 @@ test("server permission adapter uses saved inventory and recognizes real catalog
   build.slots[0].teraType="Invented";
   assert.equal(rules.permissionIssues(state,"a",build,now).length,1);
 });
+test("natural Tera types are free for both types, follow the battle form and reject off-type choices", () => {
+  const state=fixture(),player=state.players[0],pokemon=state.pokemonRecords[0],slot={pokemonRecordId:"one",slotIndex:0};
+  const build={slots:[slot]},runtime=rules.createPermissions(state,now);
+  for(const [species,types] of [["Weavile",["Dark","Ice"]],["Landorus",["Flying","Ground"]],["Landorus-Therian",["Flying","Ground"]]]){
+    pokemon.name=species;
+    assert.deepEqual([...runtime.teambuilderAvailableTeraTypes(player,slot,build)].sort(),types.sort(),species);
+    for(const type of types){
+      slot.teraType=type;
+      assert.equal(runtime.teambuilderSlotTeraAccess(player,slot,build).status,"natural");
+      assert.deepEqual(rules.permissionIssues(state,"a",build,now),[]);
+    }
+    slot.teraType="Fire";
+    assert.equal(rules.permissionIssues(state,"a",build,now).length,1);
+  }
+  pokemon.name="Eevee";
+  slot.selectedBattleSpecies="Vaporeon";
+  slot.teraType="Water";
+  assert.deepEqual(runtime.teambuilderAvailableTeraTypes(player,slot,build),["Water"]);
+  assert.deepEqual(rules.permissionIssues(state,"a",build,now),[]);
+  delete slot.selectedBattleSpecies;
+  assert.deepEqual(runtime.teambuilderAvailableTeraTypes(player,slot,build),["Normal"]);
+  assert.equal(rules.permissionIssues(state,"a",build,now).length,1);
+  assert.deepEqual(player.inventory,[]);
+});
+test("a natural Tera type survives Team Lock, reload and retry without an inventory grant",()=>{
+  const game=require("./class-elemental-fixture")("Sage",1);
+  const slot=game.state.teambuilder.buildsByPlayerId.a[0].slots[0];
+  Object.assign(slot,{teraType:"Fire",ability:"Blaze",moves:["Scratch"]});
+  const command={command:"submit-team",playerId:"a",buildId:"draft",gymId:"Kanto:G3",requestId:"natural-tera",expectedVersion:game.version};
+  const teams=require("../player-team-commands"),result=teams.execute(game,"alice",command,new Date(now).toISOString());
+  assert.ok(result.ok,result.error);
+  const saved=JSON.parse(JSON.stringify(result.game));
+  assert.equal(saved.state.battleTeams["Kanto:G3"].a.lockedSlots[0].setSnapshot.teraType,"Fire");
+  assert.deepEqual(saved.state.players[0].inventory,[]);
+  assert.ok(teams.execute(saved,"alice",command,new Date(now).toISOString()).duplicate);
+});
 test("server uses real Ranger catalog choices and rejects permits after Battle payout", () => {
   const state=fixture();
   state.actionServiceSessions=[{locationId:"ranger-base",playerId:"a",series:"Kanto",gym:1,permits:[{mechanic:"mega",status:"active"}]}];

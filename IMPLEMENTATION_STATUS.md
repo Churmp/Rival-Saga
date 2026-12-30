@@ -3660,7 +3660,7 @@ Validation: 89 focused Node checks and 23 isolated browser scenarios passed (112
 
 ## Item/Tera rules and first production adapter — 2026-09-29
 
-WORKING: Item/Tera permission decisions are shared in `team-permission-rules.js`; species aliases and identity helpers are shared in `pokemon-identity.js`. Fixed invalid Tera Types passing as no selection and duplicate slot indices reusing a single temporary permission. Tests cover owned types, Tera Specialist/Crown, Ranger permit expansion, per-Pokémon limits and payout expiry.
+WORKING: Item/Tera permission decisions are shared in `team-permission-rules.js`; species aliases and identity helpers are shared in `pokemon-identity.js`. Fixed invalid Tera Types passing as no selection and duplicate slot indices reusing a single temporary permission. Tests cover owned types, Tera Specialist/Crown, Ranger permit expansion, per-Pokémon limits and payout expiry. Natural STAB Tera access is implemented in the shared permission runtime (December 29); new focused checks cover dual types, evolution previews and free access before off-type allocation. Fresh isolated test execution pending.
 
 WORKING: `server-team-rules.js` binds permission checks to saved inventories, current effects and real bundled catalogs. Team Preview rechecks locked set permissions and rejects failure with a public-safe generic message. Tests use actual catalogs/effects and cover Crown expiry, Haze/Cold Wave and absence of rival set details in errors.
 

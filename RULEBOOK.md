@@ -3,6 +3,11 @@
 
 # Rival Saga Rulebook
 
+## Natural Tera Type access
+
+**Owner clarification, December 29, 2026.** Every Pokemon has automatic, free access to the natural type or types of its selected battle species as Tera Types. A dual-type Pokemon may select either (for example Weavile: Dark or Ice; Landorus: Ground or Flying). No Class, Perk, Item, voucher, temporary permission or payment is required. Natural access does not consume limited off-type permissions or trigger Full Palette fees. Off-type Tera Types still require the ordinary access source, and Tera Embargo overrides all Tera access. Evolution previews use the typing of the legally selected battle form; the ordinary evolution and Team Lock requirements remain unchanged. Ordinary in-battle Terastallization restrictions remain unchanged.
+
+
 ## Actor — Costume Change and duplicate access
 
 **Owner ruling.** Duplicate access to the same ability does not by itself grant extra uses or bypass the ability’s limits. Actor cannot select Costume Change through Casting Call or as a follow-up Role. It remains eligible for other legal copying mechanics, including Quick Change and Supporting Cast.

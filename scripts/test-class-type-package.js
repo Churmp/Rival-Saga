@@ -8,9 +8,15 @@ const fixture = require('./class-elemental-fixture');
 const now = '2026-12-14T12:00:00Z';
 const command = {command:'submit-team',playerId:'a',buildId:'draft',gymId:'Kanto:G3',requestId:'lock',expectedVersion:1};
 
+function neutralTeraFixture(game,primary,secondary) {
+  const [species,type]=[['Caterpie','Bug'],['Magikarp','Water'],['Rattata','Normal']].find(([,type])=>type!==primary&&type!==secondary);
+  game.state.pokemonRecords[0].name=species;
+  return type;
+}
 for (const [name, [primary, secondary]] of Object.entries(packages.packageTypes)) {
   test(name+' applies Tera access from available copies, Crown, Festival and Embargo at lock',()=>{
     const game=fixture(name,0),s=game.state,p=s.players[0],build=s.teambuilder.buildsByPlayerId.a[0],slot=build.slots[0];
+    const nativeType=neutralTeraFixture(game,primary,secondary);
     const permissions=rules.createPermissions(s),paralysis=require('../class-fully-paralyzed');
     const primaryItem={id:'primary-type',type:'ITEM',name:primary+' Tera Type'};
     const secondaryItem={id:'secondary-type',type:'ITEM',name:'One Tera Type',teraType:secondary,quantity:2};
@@ -37,7 +43,7 @@ for (const [name, [primary, secondary]] of Object.entries(packages.packageTypes)
     assert.equal(status(),'owned');
     assert.equal(lock(),secondary);
     secondaryItem.quantity=1;
-    assert.deepEqual(available(),[primary]);
+    assert.deepEqual([...available()].sort(),[...new Set([primary,nativeType])].sort());
     assert.equal(teams.execute(game,'alice',command,now).ok,false);
     s.pokemonRecords[0].effectBuffs=[{id:'crown',type:'teraCrown',status:'active',duration:'permanent'}];
     assert.equal(status(),'tera-crown');
@@ -55,7 +61,7 @@ for (const [name, [primary, secondary]] of Object.entries(packages.packageTypes)
     assert.equal(lock(),primary);
     for(const effect of s.lingeringStatuses)effect.status='expired';
     assert.equal(status(),'owned');
-    slot.teraType=Object.values(packages.packageTypes).map(types=>types[0]).find(t=>t!==primary&&t!==secondary);
+    slot.teraType=Object.values(packages.packageTypes).map(types=>types[0]).find(t=>t!==primary&&t!==secondary&&t!==nativeType);
     assert.equal(status(),'generic');
     assert.equal(lock(),slot.teraType);
   });
@@ -100,10 +106,11 @@ for (const [name, [primary, secondary]] of Object.entries(packages.packageTypes)
   });
   test(name + ' primary Tera and crystal survive Team Lock and reload', () => {
     const game = fixture(name, 0);
+    const nativeType=neutralTeraFixture(game,primary,secondary);
     const state = game.state, player = state.players[0];
     const permissions = rules.createPermissions(state);
     const build = state.teambuilder.buildsByPlayerId.a[0], slot = build.slots[0];
-    assert.deepEqual(permissions.teambuilderAvailableTeraTypes(player, slot, build), [primary]);
+    assert.deepEqual([...permissions.teambuilderAvailableTeraTypes(player, slot, build)].sort(), [primary,nativeType].sort());
     const [option] = permissions.legalHeldItemOptionsForPlayer(player);
     assert.equal(option.source, 'type-package');
     Object.assign(slot, {teraType:secondary,item:option.name});

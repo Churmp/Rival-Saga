@@ -70,6 +70,7 @@ function createPermissions(state, now = Date.now()) {
     slugify:identity.slugify,
     normalizeTeraType:value => permissions.normalizeType(value,shopChoicePokemonTypes,identity.teambuilderDataKey),
     teambuilderPokemonForSlot:slot => roster.findPokemon(state,slot.pokemonRecordId) || null,
+    speciesTypes:name => roster.naturalTypes({name}),
     actionPokemonHasTeraCrown:pokemon => Boolean(pokemon && roster.pokemonRules(state,pokemon,effects,options,now).effectBuffs.some(buff => buff.type === "teraCrown")),
     battlePayoutCompleteForState:current => (current.gymResults || []).some(result => !result.undone && result.series === current.series && Number(result.gym) === Number(current.gym)),
     staticShopChoiceDefinitionByName:name => staticShopChoiceDefinitions[name] || null,

@@ -503,7 +503,7 @@ test('Full Palette shows all Tera Types and warns only for a paid choice in the 
     player.trainerClass='Sage';
     return [paid,owned,options.length,teambuilderAvailableTeraTypes(player,slot,build),withPackage,withoutPackage];
   })()`);
-  assert.equal(result[0],true);assert.equal(result[1],false);assert.ok(result[2]>=18);assert.deepEqual(result[3],['Water']);
+  assert.equal(result[0],true);assert.equal(result[1],false);assert.ok(result[2]>=18);assert.deepEqual([...result[3]].sort(),['Fire','Water']);
   assert.deepEqual(result[4],[false,'type-package']);assert.equal(result[5],true);
   assert.deepEqual(errors,[]);
 });

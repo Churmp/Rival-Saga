@@ -345,6 +345,12 @@ const tmBrowseData = globalThis.rivalSagaTmBrowseData || { moves: {} };
 const TEAM_BUILD_MIN_SLOTS = 6;
 const TEAM_BUILD_MAX_SLOTS = 18;
 const teambuilderSpeciesBrowserByPlayerId = new Map();
+// Temporary artwork review mode. Turn off to restore Series/Gym-specific scenery.
+const TEAM_ARENA_RANDOM_PREVIEW = true;
+const TEAM_ARENA_REGIONS = ["Kanto", "Johto", "Hoenn", "Sinnoh", "Unova", "Kalos", "Alola", "Galar", "Paldea"];
+let teambuilderArenaPreviewOpen = false;
+let teambuilderArenaPreviewIndex = -1;
+let teambuilderArenaPreviewRemaining = [];
 const SHOP_DEPARTMENTS = Object.freeze({
   items: {
     title: "Items",
@@ -18927,6 +18933,7 @@ async function loadSiteShellData() {
 
 function renderSiteShell() {
   if (!els.siteShellModal) return;
+  if (siteShellState.open) updateTeambuilderArenaPreview(false);
   if (siteShellState.open) window.SagaTurnAlerts?.update();
   window.SagaRoomChatUI?.setContext({gameId: shouldShowGameExperience() ? currentBackendGameId() : "", userId: siteShellState.authenticatedUserId || "", fetch: backendFetch});
   document.body?.classList.toggle("site-shell-active", siteShellState.open);
@@ -21666,7 +21673,7 @@ function normalizeState(nextState) {
     nextState.teambuilder.selectedSlotByPlayerId[player.id] = Math.max(0, Math.min(TEAM_BUILD_MAX_SLOTS - 1, selectedSlot));
     nextState.teambuilder.inspectorByPlayerId[player.id] ||= {};
     const inspector = nextState.teambuilder.inspectorByPlayerId[player.id];
-    inspector.mode = ["moves", "details", "item", "ability", "pokemon"].includes(inspector.mode) ? inspector.mode : "moves";
+    inspector.mode = ["moves", "details", "item", "ability", "pokemon", "evolution"].includes(inspector.mode) ? inspector.mode : "moves";
     inspector.moveIndex = Math.max(0, Math.min(3, Math.floor(Number(inspector.moveIndex || 0))));
   });
   if (!TOP_LEVEL_PAGE_IDS.includes(nextState.activePage)) nextState.activePage = "playerHub";
@@ -40233,7 +40240,7 @@ function normalizeTeraType(value) {
 
 function teambuilderPermissionRuntime() {
   if (!teambuilderPermissionRuntimeCache) teambuilderPermissionRuntimeCache = window.SagaTeamPermissionRules.create({
-    getState: () => state, teambuilderDataKey, normalizeTeraType, actionPokemonHasTeraCrown, teambuilderPokemonForSlot, battlePayoutCompleteForState, staticShopChoiceDefinitionByName, slugify, shopChoicePokemonTypes, battleItemShopData:itemShopData
+    getState: () => state, teambuilderDataKey, normalizeTeraType, actionPokemonHasTeraCrown, teambuilderPokemonForSlot, speciesTypes:getPokemonTypes, battlePayoutCompleteForState, staticShopChoiceDefinitionByName, slugify, shopChoicePokemonTypes, battleItemShopData:itemShopData
   });
   return teambuilderPermissionRuntimeCache;
 }
@@ -41457,11 +41464,13 @@ function refreshTeambuilderStatEditorDom(slotIndex, playerId = activePlayer().id
   const pokemon = teambuilderPokemonForSlot(slot, playerId);
   if (!slot || !pokemon || !els.teambuilderSlots) return;
   const effectiveSlot = teambuilderEffectiveSlot(slot, pokemon);
-  const caps = partyEditorEvCaps(build,slotIndex,pokemon);
+  const battlePokemon = teambuilderBattlePokemonForSlot(slot,pokemon) || pokemon;
+  const caps = partyEditorEvCaps(build,slotIndex,battlePokemon);
+  const locked = showboatLocksEditor(build,slotIndex);
   els.teambuilderSlots.querySelectorAll('[data-stone-pool]').forEach(node=>node.textContent=caps.stoneNote||'');
   const rules = teambuilderRuleContextForPokemon(pokemon);
   const evTotal = teambuilderEvStats.reduce((total, stat) => total + Number(effectiveSlot.evs?.[stat.id] || 0), 0);
-  const calculatedStats = teambuilderCalculatedStatsForSlot(effectiveSlot, pokemon);
+  const calculatedStats = teambuilderCalculatedStatsForSlot(effectiveSlot, battlePokemon);
   teambuilderEvStats.forEach((stat) => {
     const ev = String(effectiveSlot.evs?.[stat.id] || 0);
     const iv = String(effectiveSlot.ivs?.[stat.id] ?? 31);
@@ -41469,27 +41478,30 @@ function refreshTeambuilderStatEditorDom(slotIndex, playerId = activePlayer().id
     els.teambuilderSlots
       .querySelectorAll(`[data-teambuilder-slot-ev="${slotIndex}"][data-stat="${stat.id}"]`)
       .forEach((input) => {
-        input.max = statMax;
-        input.disabled = Boolean(rules.noEvs);
+        const range = input.type === "range", max = range ? String(teambuilderUsableEvCap(caps.perStat)) : statMax;
+        if(input.max!==max) input.max=max;
+        if(input.disabled!==Boolean(rules.noEvs||locked)) input.disabled=Boolean(rules.noEvs||locked);
         if (input.value !== ev) input.value = ev;
+        if (range) {
+          input.style.setProperty("--ev-fill",(Number(max)?Math.min(100,Number(ev)/Number(max)*100):0)+"%");
+          input.style.setProperty("--ev-available",(Number(max)?Math.min(100,Number(statMax)/Number(max)*100):0)+"%");
+          input.title="Up to "+statMax+" EVs available for this stat";
+        }
       });
     els.teambuilderSlots
       .querySelectorAll(`[data-teambuilder-slot-iv="${slotIndex}"][data-stat="${stat.id}"]`)
       .forEach((input) => {
-        input.disabled = Boolean(rules.noIvs);
+        input.disabled = Boolean(rules.noIvs || locked);
         if (input.value !== iv) input.value = iv;
       });
-    const statOutput = els.teambuilderSlots.querySelector(`[data-teambuilder-calculated-stat="${stat.id}"]`);
-    if (statOutput) statOutput.textContent = String(calculatedStats[stat.id] || 0);
+    els.teambuilderSlots.querySelectorAll(`[data-teambuilder-ev-display="${stat.id}"]`).forEach(node=>node.textContent=ev);
+    els.teambuilderSlots.querySelectorAll(`[data-teambuilder-iv-display="${stat.id}"]`).forEach(node=>node.textContent=iv);
+    els.teambuilderSlots.querySelectorAll(`[data-teambuilder-calculated-stat="${stat.id}"]`).forEach(node=>node.textContent=String(calculatedStats[stat.id] || 0));
+    els.teambuilderSlots.querySelectorAll(`[data-teambuilder-ev-bar="${stat.id}"]`).forEach(node=>node.style.setProperty("--ev-width",(caps.perStat?Math.min(100,Number(ev)/caps.perStat*100):0)+"%"));
   });
-  const totalOutput = els.teambuilderSlots.querySelector("[data-teambuilder-ev-total]");
-  if (totalOutput) {
-    totalOutput.textContent = String(evTotal);
-  }
-  const remainingOutput = els.teambuilderSlots.querySelector("[data-teambuilder-ev-remaining]");
-  if (remainingOutput) {
-    remainingOutput.textContent = String(Math.max(0, caps.total - evTotal));
-  }
+  els.teambuilderSlots.querySelectorAll("[data-teambuilder-ev-total]").forEach(node=>node.textContent=String(evTotal));
+  els.teambuilderSlots.querySelectorAll("[data-teambuilder-ev-remaining]").forEach(node=>node.textContent=String(Math.max(0,caps.total-evTotal)));
+  els.teambuilderSlots.querySelectorAll("[data-teambuilder-ev-budget]").forEach(node=>node.style.setProperty("--ev-budget",(caps.total?Math.min(100,evTotal/caps.total*100):0)+"%"));
 }
 
 function addTeamBuildSlot(playerId = activePlayer().id) {
@@ -53952,6 +53964,7 @@ function render() {
   if (!TOP_LEVEL_PAGE_IDS.includes(state.activePage)) state.activePage = "playerHub";
   const activePage = state.activePage || "playerHub";
   if (!PLAYER_HUB_VIEW_IDS.includes(state.activeView)) state.activeView = "sheet";
+  updateTeambuilderArenaPreview(!siteShellState.open && activePage === "playerHub" && state.activeView === "teambuilder");
   ensureGymPhaseState();
   expireLingeringStatuses();
   applyTheme(player.theme || player.id || "saga");
@@ -55110,7 +55123,7 @@ function teambuilderMoveOptionLabel(move) {
 
 function renderTeambuilderSummaryCard(label, value, detail = "") {
   return `
-    <article class="teambuilder-summary-card">
+    <article class="teambuilder-summary-card" data-metric="${escapeHtml(String(label).toLowerCase())}">
       <span>${escapeHtml(label)}</span>
       <strong>${escapeHtml(value)}</strong>
       ${detail ? `<em>${escapeHtml(detail)}</em>` : ""}
@@ -55216,12 +55229,28 @@ function teambuilderUsedPokemonIds(build) {
   return new Set((build?.slots || []).map((slot) => slot.pokemonRecordId).filter(Boolean));
 }
 
+// Side pool visibility is a local preference, not a shared draft edit.
+const teambuilderPoolCollapsedScopes = new Set();
+function teambuilderPoolScope(playerId) {
+  return JSON.stringify([currentBackendGameId(),activeSiteProfileId(),playerId]);
+}
+function refreshTeambuilderPoolToggle(playerId, allowed = true) {
+  const collapsed = allowed && teambuilderPoolCollapsedScopes.has(teambuilderPoolScope(playerId));
+  els.teambuilderView.classList.toggle("pool-collapsed", collapsed);
+  const button = els.teambuilderView.querySelector('[data-teambuilder-pool-toggle]');
+  if (!button) return;
+  button.disabled = !allowed;
+  button.setAttribute('aria-expanded', String(!collapsed));
+  button.setAttribute('aria-label', collapsed?'Show side pool':'Hide side pool');
+  button.title = collapsed?'Show roster or opponents':'Hide side pool';
+  button.querySelector('span').textContent = collapsed?'›':'‹';
+}
 function teambuilderInspectorState(playerId = activePlayer().id) {
   state.teambuilder ||= {};
   state.teambuilder.inspectorByPlayerId ||= {};
   state.teambuilder.inspectorByPlayerId[playerId] ||= { mode: "moves", moveIndex: 0 };
   const inspector = state.teambuilder.inspectorByPlayerId[playerId];
-  inspector.mode = ["moves", "details", "item", "ability", "pokemon"].includes(inspector.mode) ? inspector.mode : "moves";
+  inspector.mode = ["moves", "details", "item", "ability", "pokemon", "evolution"].includes(inspector.mode) ? inspector.mode : "moves";
   inspector.moveIndex = Math.max(0, Math.min(3, Math.floor(Number(inspector.moveIndex || 0))));
   inspector.moveQuery = String(inspector.moveQuery || "");
   inspector.itemQuery = String(inspector.itemQuery || "");
@@ -55687,10 +55716,9 @@ function renderTeambuilderImportExportPanel(build, player) {
   const teraEmbargo = window.SagaTeamPermissionRules.activeModifier(state,'tera-embargo');
   return `
     <details class="teambuilder-io-panel">
-      <summary>
-        <strong>Showdown Import / Export</strong>
-        <span>Pokepaste-style sets</span>
-      </summary>
+      <summary aria-label="Pokepaste: Showdown team import and export"><strong>Pokepaste</strong></summary>
+      <div class="teambuilder-io-content">
+      <h4>Showdown Import / Export</h4>
       ${teraEmbargo ? '<p class="empty-state compact">Tera Embargo is active. Use a Showdown format that disables Terastallization.</p>' : ""}
       ${moveDeleterViolations.length ? `<p class="empty-state compact">Export unavailable: ${escapeHtml(moveDeleterViolations.join(", "))} ${moveDeleterViolations.length === 1 ? "is" : "are"} blocked by Move Deleter.</p>` : ""}
       ${partyIssues.length ? `<p class="empty-state compact">Export unavailable. ${escapeHtml(partyIssues.map(issue=>issue.message).join(" "))}</p>` : ""}
@@ -55698,6 +55726,7 @@ function renderTeambuilderImportExportPanel(build, player) {
       <div class="teambuilder-io-actions">
         <button class="ghost-button mini-button" type="button" data-teambuilder-copy-showdown>Copy Export</button>
         <button class="buy-button mini-button" type="button" data-teambuilder-import-showdown>Import Pasted Sets</button>
+      </div>
       </div>
     </details>
   `;
@@ -55754,6 +55783,7 @@ function renderTeambuilderStatEditor(slot, index, pokemon, player = activePlayer
   const evCaps = partyEditorEvCaps(build,index,pokemon);
   const evTotal = teambuilderEvStats.reduce((total, stat) => total + Number(effectiveSlot.evs?.[stat.id] || 0), 0);
   const remainingEv = Math.max(0, evCaps.total - evTotal);
+  const sliderCap = teambuilderUsableEvCap(evCaps.perStat);
   const evDisabled = !pokemon || rules.noEvs;
   const ivDisabled = !pokemon || rules.noIvs;
   const natureDisabled = !pokemon || rules.neutralNature;
@@ -55766,6 +55796,11 @@ function renderTeambuilderStatEditor(slot, index, pokemon, player = activePlayer
   ].filter(Boolean);
   return `
     <div class="teambuilder-stat-editor">
+      <div class="teambuilder-ev-budget" data-teambuilder-ev-budget style="--ev-budget: ${evCaps.total?Math.min(100,evTotal/evCaps.total*100):0}%">
+        <div class="teambuilder-ev-budget-main"><span>EV spread</span><strong><b data-teambuilder-ev-total>${escapeHtml(evTotal)}</b><small> / ${escapeHtml(evCaps.total)}</small></strong></div>
+        <div class="teambuilder-ev-budget-side"><strong data-teambuilder-ev-remaining>${escapeHtml(remainingEv)}</strong><span>EVs remaining</span></div>
+        <div class="teambuilder-ev-budget-track" aria-hidden="true"></div>
+      </div>
       <div class="teambuilder-stat-controls">
         <label>Nature
           <select id="teambuilderNature-${index}" data-teambuilder-slot-field="${index}" data-field="nature" data-teambuilder-inspector="details" ${natureDisabled ? "disabled" : ""}>
@@ -55776,14 +55811,8 @@ function renderTeambuilderStatEditor(slot, index, pokemon, player = activePlayer
           <input id="teambuilderNotes-${index}" type="text" value="${escapeHtml(slot.notes || "")}" placeholder="Build note" data-teambuilder-slot-field="${index}" data-field="notes" data-teambuilder-inspector="details" ${pokemon ? "" : "disabled"}>
         </label>
       </div>
-      <div class="teambuilder-stat-grid">
-        <span></span>
-        <span>Base</span>
-        <span></span>
-        <span>EVs</span>
-        <span></span>
-        <span>IVs</span>
-        <span>Stat</span>
+      <div class="teambuilder-ev-editor-grid">
+        <div class="teambuilder-ev-editor-heading"><span>Stat</span><span>Base</span><span>EVs</span><span>IVs</span><span>Final</span></div>
         ${teambuilderEvStats.map((stat) => {
           const ev = Number(effectiveSlot.evs?.[stat.id] || 0);
           const iv = Number(effectiveSlot.ivs?.[stat.id] ?? 31);
@@ -55792,20 +55821,22 @@ function renderTeambuilderStatEditor(slot, index, pokemon, player = activePlayer
           const natureModifier = teambuilderNatureModifier(nature, stat.id);
           const natureClass = natureModifier > 1 ? "boosted" : natureModifier < 1 ? "lowered" : "";
           return `
-            <strong class="${natureClass}">${escapeHtml(teambuilderStatLabels[stat.id] || stat.label)}</strong>
-            <b>${escapeHtml(baseStats[stat.id] || 0)}</b>
-            <i class="teambuilder-base-stat-bar" style="--base-width: ${teambuilderBaseStatBarWidth(baseStats[stat.id])}"></i>
-            <input id="teambuilderEv-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-number" type="number" min="0" max="${escapeHtml(statMax)}" step="${TEAM_BUILD_EV_STEP}" value="${escapeHtml(ev)}" data-teambuilder-slot-ev="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" ${evDisabled ? "disabled" : ""}>
-            <input id="teambuilderEvRange-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-slider" type="range" min="0" max="${escapeHtml(statMax)}" step="${TEAM_BUILD_EV_STEP}" value="${escapeHtml(ev)}" data-teambuilder-slot-ev="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" aria-label="${escapeHtml(stat.label)} EV" ${evDisabled ? "disabled" : ""}>
-            <input id="teambuilderIv-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-number" type="number" min="0" max="31" step="1" value="${escapeHtml(iv)}" data-teambuilder-slot-iv="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" ${ivDisabled ? "disabled" : ""}>
-            <em data-teambuilder-calculated-stat="${escapeHtml(stat.id)}">${escapeHtml(calculatedStats[stat.id] || 0)}</em>
+            <div class="teambuilder-ev-editor-row ${natureClass}">
+              <strong title="${escapeHtml(teambuilderStatLabels[stat.id] || stat.label)}">${escapeHtml(stat.label)} <small>${natureModifier>1?'+':natureModifier<1?'−':''}</small></strong>
+              <span class="teambuilder-ev-base"><b>${escapeHtml(baseStats[stat.id] || 0)}</b><i class="teambuilder-base-stat-bar" style="--base-width: ${teambuilderBaseStatBarWidth(baseStats[stat.id])}"></i></span>
+              <div class="teambuilder-ev-control">
+                <input id="teambuilderEvRange-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-slider" type="range" min="0" max="${escapeHtml(sliderCap)}" step="${TEAM_BUILD_EV_STEP}" value="${escapeHtml(ev)}" style="--ev-fill: ${sliderCap?Math.min(100,ev/sliderCap*100):0}%; --ev-available: ${sliderCap?Math.min(100,statMax/sliderCap*100):0}%" title="Up to ${statMax} EVs available for this stat" data-teambuilder-slot-ev="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" aria-label="${escapeHtml(stat.label)} EV slider" ${evDisabled ? "disabled" : ""}>
+                <input id="teambuilderEv-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-number" type="number" min="0" max="${escapeHtml(statMax)}" step="${TEAM_BUILD_EV_STEP}" value="${escapeHtml(ev)}" aria-label="${escapeHtml(stat.label)} EV" data-teambuilder-slot-ev="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" ${evDisabled ? "disabled" : ""}>
+              </div>
+              <input id="teambuilderIv-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-number" type="number" min="0" max="31" step="1" value="${escapeHtml(iv)}" aria-label="${escapeHtml(stat.label)} IV" data-teambuilder-slot-iv="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" ${ivDisabled ? "disabled" : ""}>
+              <em data-teambuilder-calculated-stat="${escapeHtml(stat.id)}">${escapeHtml(calculatedStats[stat.id] || 0)}</em>
+            </div>
           `;
         }).join("")}
       </div>
       <div class="teambuilder-stat-footer">
-        <span>EV Total: <strong data-teambuilder-ev-total>${escapeHtml(evTotal)}</strong> / ${escapeHtml(evCaps.total)}</span>
-        <span>Remaining: <strong data-teambuilder-ev-remaining>${escapeHtml(remainingEv)}</strong></span>
         <span>Per-stat max: ${escapeHtml(evCaps.perStat)}</span>
+        <span>${TEAM_BUILD_EV_STEP} EV increments</span>
         ${evCaps.stoneNote?`<span data-stone-pool aria-live="polite">${escapeHtml(evCaps.stoneNote)}</span>`:''}
       </div>
       ${ruleNotes.length ? `<p class="teambuilder-stat-note">${escapeHtml(ruleNotes.join(" / "))}</p>` : ""}
@@ -56037,32 +56068,76 @@ function renderTeambuilderPokemonCard(pokemon, player, tmPool, build) {
   `;
 }
 
+// Pins are a private, per-game/browser preference, never part of the game save.
+const teambuilderRosterPinCache = new Map();
+function teambuilderRosterPinKey(playerId) {
+  return "rival-saga:roster-pins:" + JSON.stringify([currentBackendGameId(), activeSiteProfileId(), playerId]);
+}
+function teambuilderRosterPins(playerId) {
+  const key = teambuilderRosterPinKey(playerId);
+  if (!teambuilderRosterPinCache.has(key)) {
+    let ids = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || "[]");
+      if (Array.isArray(saved)) ids = saved.filter(id => typeof id === "string");
+    } catch {}
+    teambuilderRosterPinCache.set(key, new Set(ids));
+  }
+  return teambuilderRosterPinCache.get(key);
+}
+function toggleTeambuilderRosterPin(playerId, pokemonId) {
+  const pins = teambuilderRosterPins(playerId);
+  if (pins.has(pokemonId)) pins.delete(pokemonId);
+  else pins.add(pokemonId);
+  try {
+    localStorage.setItem(teambuilderRosterPinKey(playerId), JSON.stringify([...pins]));
+  } catch {}
+}
+function sortTeambuilderRosterPriority(tierOrderedRoster, build, pins) {
+  const slots = new Map();
+  (build?.slots || []).forEach((slot, index) => {
+    if (slot.pokemonRecordId && !slots.has(slot.pokemonRecordId)) slots.set(slot.pokemonRecordId, index);
+  });
+  // Stable sort retains the existing tier order inside both non-draft groups.
+  return [...tierOrderedRoster].sort((a, b) => {
+    const aSlot = slots.has(a.id), bSlot = slots.has(b.id);
+    if (aSlot && bSlot) return slots.get(a.id) - slots.get(b.id);
+    if (aSlot !== bSlot) return aSlot ? -1 : 1;
+    return Number(pins.has(b.id)) - Number(pins.has(a.id));
+  });
+}
 function renderTeambuilderRosterPc(roster, build, player) {
   const inspector = teambuilderInspectorState(player.id);
   const selectedSlotIndex = selectedTeamBuildSlotIndex(player.id, build);
-  const slotCount = Math.max(30, Math.ceil(Math.max(roster.length, 1) / 30) * 30);
-  const usedIds = teambuilderUsedPokemonIds(build);
+  const pins = teambuilderRosterPins(player.id);
+  const orderedRoster = sortTeambuilderRosterPriority(roster, build, pins);
   return `
-    <div class="teambuilder-pc-box${inspector.mode === "pokemon" ? " picking" : ""}" aria-label="Roster PC box">
-      ${Array.from({ length: slotCount }, (_, index) => {
-        const pokemon = roster[index] || null;
-        if (!pokemon) return `<span class="teambuilder-pc-slot empty" aria-hidden="true"></span>`;
+    <div class="teambuilder-pc-box${inspector.mode === "pokemon" ? " picking" : ""}" aria-label="Available Pokemon">
+      ${orderedRoster.length ? orderedRoster.map((pokemon) => {
         const draftIndex = teamBuildSlotIndexForPokemon(pokemon.id, build);
         const inDraft = draftIndex >= 0;
+        const pinned = pins.has(pokemon.id);
         const selectable = inspector.mode === "pokemon" && (!inDraft || draftIndex === selectedSlotIndex);
         const loan=rosterLoanNotice(pokemon.id);
         const label=[pokemon.name,inDraft?'Draft slot '+(draftIndex+1):'',loan].filter(Boolean).join(' · ');
         return `
-          <button class="teambuilder-pc-slot${inDraft ? " in-draft" : ""}${selectable ? " selectable" : ""}" type="button" data-teambuilder-roster-pokemon="${escapeHtml(pokemon.id)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">
+          <div class="teambuilder-pc-entry">
+          <button class="teambuilder-pc-slot${inDraft ? " in-draft" : ""}${selectable ? " selectable" : ""}${inDraft && draftIndex === selectedSlotIndex ? " active" : ""}" type="button" data-teambuilder-roster-pokemon="${escapeHtml(pokemon.id)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${inDraft && draftIndex === selectedSlotIndex ? ' aria-current="true"' : ""}>
             ${loan?'<span class="pc-loan-label">Loan</span>':''}
             <span class="teambuilder-pc-sprite${pokemonSpriteClassSuffix(pokemon)}">
               ${renderPokemonSpriteContent(pokemon)}
             </span>
+            <span class="teambuilder-pc-name">${escapeHtml(pokemon.name)}</span>
+            ${inDraft ? `<span class="teambuilder-pc-draft-index">Slot ${draftIndex + 1}</span>` : ""}
           </button>
+          <button type="button" class="teambuilder-pc-pin" data-teambuilder-roster-pin="${escapeHtml(pokemon.id)}" aria-pressed="${pinned}" aria-label="${pinned ? "Unpin" : "Pin"} ${escapeHtml(pokemon.name)}" title="${pinned ? "Unpin" : "Pin"} ${escapeHtml(pokemon.name)}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 9V4l1-1H7l1 1v5a4 4 0 0 1-4 4v2h16v-2a4 4 0 0 1-4-4z"/><path d="M12 15v7"/></svg>
+          </button>
+          </div>
         `;
-      }).join("")}
+      }).join("") : '<p class="teambuilder-pc-help">No active Pokemon available.</p>'}
     </div>
-    <p class="teambuilder-pc-help">${inspector.mode === "pokemon" ? "Pick a glowing roster Pokemon for the selected draft slot." : "Click the Pokemon field or an empty party slot to pick from the PC box."}</p>
+    <p class="teambuilder-pc-help">${inspector.mode === "pokemon" ? "Choose a Pokemon for the selected draft slot." : "Select a drafted Pokemon to edit its set, or another Pokemon to fill the selected slot. Pin favorites to place them before the rest of your roster."}</p>
   `;
 }
 
@@ -56077,9 +56152,43 @@ function teambuilderSpeciesBrowserState(playerId = activePlayer().id) {
     });
   }
   const browserState = teambuilderSpeciesBrowserByPlayerId.get(playerId);
-  browserState.view = ["roster", "database"].includes(browserState.view) ? browserState.view : "roster";
+  browserState.view = ["roster", "database", "opponents"].includes(browserState.view) ? browserState.view : "roster";
   browserState.visibleLimit = Math.max(80, Number(browserState.visibleLimit || 80));
   return browserState;
+}
+
+// Scouting annotations are local preferences, never saved in the shared game.
+function teambuilderOpponentPlanKey(viewerId, opponentId) {
+  return 'rival-saga:scouting:' + JSON.stringify([currentBackendGameId(),activeSiteProfileId(),viewerId,opponentId]);
+}
+function teambuilderOpponentPlan(viewerId, opponentId) {
+  try {
+    const plan = JSON.parse(localStorage.getItem(teambuilderOpponentPlanKey(viewerId,opponentId)) || '{}');
+    return {stars:Array.isArray(plan.stars)?plan.stars.filter(id=>typeof id==='string'):[],notes:typeof plan.notes==='string'?plan.notes:''};
+  } catch { return {stars:[],notes:''}; }
+}
+function saveTeambuilderOpponentPlan(viewerId, opponentId, plan) {
+  try { localStorage.setItem(teambuilderOpponentPlanKey(viewerId,opponentId),JSON.stringify(plan)); } catch {}
+}
+function renderTeambuilderOpponents(player) {
+  const browser = teambuilderSpeciesBrowserState(player.id);
+  const opponents = state.players.filter(p=>p.id!==player.id);
+  const opponent = opponents.find(p=>p.id===browser.opponentId) || opponents[0];
+  if (!opponent) return '<p class="empty-state compact">No other Trainers in this game.</p>';
+  browser.opponentId = opponent.id;
+  const plan = teambuilderOpponentPlan(player.id,opponent.id);
+  const stars = new Set(plan.stars);
+  // Only the ordinary active roster and the existing sanitized battle projection.
+  // Never inspect another Trainer's draft, rental choices or hidden locked slots.
+  const roster = [...activeRosterForPlayer(opponent.id)].sort((a,b)=>Number(stars.has(b.id))-Number(stars.has(a.id)));
+  const revealed = getBattleTeamView({ownerPlayerId:opponent.id,viewerPlayerId:player.id,host:false}).slots.filter(slot=>!slot.hidden);
+  return `<div class="teambuilder-scouting">
+    <div class="teambuilder-scout-tabs" aria-label="Opponent Trainer">${opponents.map(p=>`<button type="button" class="ghost-button mini-button" data-teambuilder-opponent="${escapeHtml(p.id)}" aria-pressed="${p.id===opponent.id}">${escapeHtml(p.name)}</button>`).join('')}</div>
+    <div class="teambuilder-scout-trainer"><strong>${escapeHtml(opponent.name)}</strong><span>${[opponent.trainerClass, `${roster.length} active`].filter(Boolean).map(escapeHtml).join(' · ')}</span></div>
+    <div class="teambuilder-pc-box teambuilder-scout-roster" aria-label="Public roster">${roster.map(p=>`<div class="teambuilder-pc-entry"><div class="teambuilder-pc-slot"><span class="teambuilder-pc-sprite${pokemonSpriteClassSuffix(p)}">${renderPokemonSpriteContent(p)}</span><span class="teambuilder-pc-name">${escapeHtml(p.name)}</span></div><button type="button" class="teambuilder-pc-pin scout-star" data-teambuilder-opponent-star="${escapeHtml(p.id)}" aria-pressed="${stars.has(p.id)}" aria-label="${stars.has(p.id)?'Unstar':'Star'} ${escapeHtml(p.name)}">${stars.has(p.id)?'★':'☆'}</button></div>`).join('')||'<p class="empty-state compact">No active Pokemon.</p>'}</div>
+    ${revealed.length?`<div class="teambuilder-scout-revealed"><h4>Revealed team</h4>${revealed.map(slot=>`<div><strong>${escapeHtml(slot.species)}</strong>${slot.set?`<small>${escapeHtml([slot.set.item,slot.set.ability,...(slot.set.moves||[])].filter(Boolean).join(' · '))}</small>`:''}</div>`).join('')}</div>`:''}
+    <label class="teambuilder-scout-notes">Private notes<textarea id="teambuilderOpponentNotes-${escapeHtml(slugify(player.id))}-${escapeHtml(slugify(opponent.id))}" data-teambuilder-opponent-notes rows="5" maxlength="4000" placeholder="Matchups, threats, class considerations…">${escapeHtml(plan.notes)}</textarea></label>
+  </div>`;
 }
 
 function teambuilderSpeciesBrowserEntries(query = "", allEntries = buildPokemonIndexEntries()) {
@@ -56373,7 +56482,6 @@ function renderTeambuilderBattleSubmissionBar(build, player, validation) {
   const team = currentPhaseTeams()[player.id];
   const selectedCount = (build.slots || []).filter(teambuilderSlotHasPokemon).length;
   const latePool=window.SagaTeamRuleContext.gymPartyModifier(state,'late-registration')&&window.SagaTeamRuleContext.awaitingLateParty(state,player.id);
-  const badgeUse = (build.slots || []).reduce((sum, slot) => sum + teambuilderSlotAssignedBadgePoints(slot), 0);
   const hasErrors = (validation?.issues || []).some(teambuilderIssueIsError);
   const openRevision = openBattleRevisionWindows({ playerId: player.id })[0] || null;
   const preparation=window.SagaTeamRuleContext.openPreparationModifier(state);
@@ -56399,15 +56507,9 @@ function renderTeambuilderBattleSubmissionBar(build, player, validation) {
   const revealedParty=preparation&&matches&&checkpoint.revealed?renderOpenPreparationReveal(checkpoint):'';
   return `
     <section class="teambuilder-submission-bar ${team?.locked ? "locked" : hasErrors ? "invalid" : "ready"}">
-      <div>
-        <span>${earlyLock?'Open Preparation · Party Lock':openRevision ? "Team Revision Required" : team?.locked ? `Locked · Revision ${Math.max(1, Number(team.revisionNumber || 1))}` : teamReadyWindow() ? (teamConfirmed(player.id) ? "Ready" : "Team Building") : "Battle Phase Submission"}</span>
-        <strong>${latePool?`${selectedCount}/${required+2} Pokémon in pool`:`${selectedCount} Pokémon`} · ${badgeUse} Badge Points</strong>
-        ${openRevision ? `<small>${escapeHtml(`${openRevision.revisionReason} ${(openRevision.requiredChanges || []).join(" / ")}`.trim())}</small>` : ""}
-        ${earlyLock?`<small>${!matches?'Loading Party Lock…':ownLock?.needsRepair?'Replace the unavailable Pokémon in your draft.':ownLock?.locked?`Waiting for Trainers · ${partyCount}/${checkpoint.trainers.length} ready`:`Choose ${required===6?'six':required} Pokémon in your draft. Sets stay editable.`}</small>`:''}
-        ${partyMismatch&&!team?.locked?'<small>Use the Pokémon selected at Party Lock.</small>':''}
-      </div>
-      <div class="inline-actions">
-        ${trainingPanel}
+      <div class="teambuilder-draft-title-anchor"></div>
+      <div class="teambuilder-draft-actions" data-teambuilder-legality-anchor>
+        ${renderTeambuilderImportExportPanel(build, player)}
         ${earlyLock?`<button class="buy-button mini-button" type="button" data-open-preparation-lock ${partyReady?'':'disabled'}>${ownLock?.needsRepair?'Repair Party Lock':ownLock?.locked?'Party Locked':'Lock Party'}</button>`:team?.locked
           ? openRevision
             ? `<button class="buy-button mini-button" type="button" data-teambuilder-confirm-revision="${escapeHtml(openRevision.id)}" ${validateBattleRevisionWindow(openRevision).valid ? "" : "disabled"}>Reconfirm Team</button>`
@@ -56415,8 +56517,15 @@ function renderTeambuilderBattleSubmissionBar(build, player, validation) {
           : teamReadyWindow() && teamConfirmed(player.id)
             ? `<button type="button" class="ghost-button" data-ready-trainer="${escapeHtml(player.id)}">Unready</button>`
           : `<button class="buy-button mini-button" type="button" data-teambuilder-lock-team ${hasErrors || !selectedCount || partyMismatch || latePool&&selectedCount!==required+2 ? "disabled" : ""}>${teamReadyWindow()?'Confirm Ready':latePool?'Submit & Lock Pool':'Submit & Lock Team'}</button>`}
-        <button class="ghost-button mini-button" type="button" data-teambuilder-open-battle-overview>Battle Overview</button>${(state.lingeringStatuses||[]).some(s=>s.type==='victory-road-format'&&['monotype','type-clause'].includes(s.format)&&s.status==='active')?'<button class="ghost-button mini-button" type="button" data-format-recheck-open>Check Format feasibility</button>':''}
+        ${(state.lingeringStatuses||[]).some(s=>s.type==='victory-road-format'&&['monotype','type-clause'].includes(s.format)&&s.status==='active')?'<button class="ghost-button mini-button" type="button" data-format-recheck-open>Check Format feasibility</button>':''}
       </div>
+      ${earlyLock||openRevision||team?.locked||latePool||partyMismatch&&!team?.locked?`<div class="teambuilder-draft-context">
+        <span>${earlyLock?"Party Lock":openRevision?"Team Revision Required":team?.locked?`Locked - Revision ${Math.max(1, Number(team.revisionNumber || 1))}`:latePool?`${selectedCount}/${required+2} Pokemon in pool`:""}</span>
+        ${openRevision ? `<small>${escapeHtml(`${openRevision.revisionReason} ${(openRevision.requiredChanges || []).join(" / ")}`.trim())}</small>` : ""}
+        ${earlyLock?`<small>${!matches?'Loading Party Lock…':ownLock?.needsRepair?'Replace the unavailable Pokémon in your draft.':ownLock?.locked?`Waiting for Trainers · ${partyCount}/${checkpoint.trainers.length} ready`:`Choose ${required===6?'six':required} Pokémon in your draft. Sets stay editable.`}</small>`:''}
+        ${partyMismatch&&!team?.locked?'<small>Use the Pokémon selected at Party Lock.</small>':''}
+      </div>`:""}
+      ${trainingPanel?`<div class="teambuilder-draft-special">${trainingPanel}</div>`:''}
     </section>
     ${revealedParty}
   `;
@@ -56440,26 +56549,26 @@ function renderTeambuilderPokemonSelectOptions(slot, roster, build) {
   return renderSelectOptions(options, slot.pokemonRecordId, options.length ? "Choose Pokemon" : "No available Pokemon");
 }
 
-function renderTeambuilderBattleFormOptions(slot, pokemon, slotTierCap, gymNumber = state.gym) {
+function renderTeambuilderEvolutionInspector(slot, pokemon, index, options, gymNumber = state.gym) {
   const selected = teambuilderSelectedBattleSpecies(slot, pokemon);
   const selectedKey = teambuilderDataKey(selected);
-  const options = getBattleFormOptionsForSlot(pokemon, slotTierCap);
   const hasSelected = options.some((option) => teambuilderDataKey(option.species) === selectedKey);
-  const rows = [];
-  if (selected && !hasSelected) {
-    rows.push(`<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)} - not reachable</option>`);
-  }
-  options.forEach((option) => {
+  return `<section class="teambuilder-inspector teambuilder-evolution-inspector">
+    <div class="teambuilder-inspector-title"><h3>Evolution preview</h3><span>${escapeHtml(pokemonCommittedSpecies(pokemon))}</span></div>
+    <p class="teambuilder-evolution-help">Preview a reachable evolution for this set. Evolution is committed at Team Preview, not here.</p>
+    ${!hasSelected ? `<p class="teambuilder-evolution-warning">${escapeHtml(selected)} is no longer reachable. Choose an available form.</p>` : ""}
+    <div class="teambuilder-evolution-list">${options.map(option => {
     const requiredBadges = teambuilderRequiredBadgePointsForSlot({...slot,selectedBattleSpecies:option.species}, gymNumber);
-    const label = [
-      option.species,
-      option.battleTier ? formatPokemonBalanceTierLabel(option.battleTier) : "Tier pending",
-      `${requiredBadges} Badge${requiredBadges === 1 ? "" : "s"}`,
-      option.wouldEvolve ? "evolves" : "current"
-    ].join(" - ");
-    rows.push(`<option value="${escapeHtml(option.species)}" ${teambuilderDataKey(option.species) === selectedKey ? "selected" : ""} ${option.isLegal ? "" : "disabled"}>${escapeHtml(label)}</option>`);
-  });
-  return rows.length ? rows.join("") : `<option value="${escapeHtml(pokemonCommittedSpecies(pokemon))}">${escapeHtml(pokemonCommittedSpecies(pokemon) || "Current Form")}</option>`;
+    const active = teambuilderDataKey(option.species) === selectedKey;
+    const sprite = option.wouldEvolve ? {name:option.species} : pokemon;
+    return `<button class="teambuilder-evolution-option${active?" selected":""}" type="button" data-teambuilder-choose-evolution="${escapeHtml(option.species)}" data-slot-index="${index}" aria-pressed="${active}" ${option.isLegal?"":"disabled"}>
+      <span class="teambuilder-evolution-sprite">${renderPokemonSpriteContent(sprite)}</span>
+      <span class="teambuilder-evolution-name"><strong>${escapeHtml(option.species)}</strong><small>${escapeHtml(option.battleTier ? formatPokemonBalanceTierLabel(option.battleTier) : "Tier pending")} · ${option.wouldEvolve?"Evolution":"Current form"}</small></span>
+      <span class="teambuilder-evolution-cost"><strong>${requiredBadges} Badge${requiredBadges===1?"":"s"}</strong><small>${active?"Selected":option.isLegal?"Preview":"Unavailable"}</small></span>
+      ${!option.isLegal ? `<span class="teambuilder-evolution-reason">${escapeHtml(option.illegalReasons.join(" "))}</span>` : ""}
+    </button>`;
+    }).join("")}</div>
+  </section>`;
 }
 
 function teambuilderSlotFormSummary(slot, pokemon, build) {
@@ -56570,6 +56679,11 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
     : index<SagaBattlePerkChoices.options(state,player.id,'adaptable')?.slotCount
       ? `<button type="button" class="ghost-button mini-button" data-slot-perk="adaptable" data-pokemon="${escapeHtml(slot.pokemonRecordId)}" data-slot-index="${index}">Adaptable · +2 Levels</button>` : '';
   const battleFormChoiceCap = canTest && !restriction ? 'Master Elite' : teambuilderSlotTierCap({...slot,assignedBadgePoints:badgesAvailableToSlot},build?.gym || state.gym);
+  const battleFormOptions = pokemon ? getBattleFormOptionsForSlot(pokemon, battleFormChoiceCap) : [];
+  const hasEvolutionChoice = battleFormOptions.some(option=>option.wouldEvolve);
+  const needsFormRepair = pokemon && battleFormOptions.length && !battleFormOptions.some(option=>teambuilderDataKey(option.species)===teambuilderDataKey(formSummary.selectedBattleSpecies));
+  const showEvolutionChoice = hasEvolutionChoice || needsFormRepair;
+  const identityPokemon = formSummary.pending.wouldEvolve || (pokemon && teambuilderDataKey(formSummary.selectedBattleSpecies)!==teambuilderDataKey(pokemonCommittedSpecies(pokemon))) ? {name:formSummary.selectedBattleSpecies} : pokemon;
   const slotControls = currentProfileCanControlPlayer(player) && (!backendSync.enabled || connectedUndoRoom())
     && build.series===state.series && Number(build.gym)===Number(state.gym) ? SagaBattlePerkChoices.slotPerks.map(id=>{
       const name=SagaBattlePerkChoices.names[id], saved=SagaBattlePerkChoices.choice(state,player.id,id);
@@ -56590,53 +56704,45 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
   const pokemonTypes = speciesData.types || [];
   const baseStats = teambuilderBaseStatsForPokemon(battlePokemon || pokemon);
   const calculatedStats = teambuilderCalculatedStatsForSlot(effectiveSlot, battlePokemon || pokemon);
-  const rulesDisableEvs = !pokemon || rules.noEvs;
-  const rulesDisableIvs = !pokemon || rules.noIvs;
+  const selectedAbility = teambuilderAbilityData(slot.ability);
+  const abilityDescription = selectedAbility.shortDesc || selectedAbility.description || selectedAbility.desc || selectedAbility.effect || "";
   return `
-    <article class="teambuilder-set-editor">
-      <div class="teambuilder-set-toolbar">
-        <button class="ghost-button mini-button" type="button" disabled>Copy</button>
-        <button class="ghost-button mini-button" type="button" disabled>Import/Export</button>
-        <button class="ghost-button mini-button" type="button" disabled>Move</button>
-        <button class="ghost-button mini-button" type="button" data-teambuilder-clear-slot="${index}" ${forcedStatus ? `disabled title="Arena Trapped Pokemon cannot be removed or replaced"` : ""}>Delete</button>
-        ${index >= TEAM_BUILD_MIN_SLOTS ? `<button class="ghost-button mini-button" type="button" data-teambuilder-remove-slot="${index}" ${forcedStatus ? `disabled title="Arena Trapped Pokemon cannot be removed or replaced"` : ""}>Remove Slot</button>` : ""}
-      </div>
+    <article class="teambuilder-set-editor teambuilder-stationary-editor">
       <div class="teambuilder-set-body">
         <section class="teambuilder-editor-column teambuilder-set-identity">
-          <header class="teambuilder-column-header"><h4>Pokemon Info</h4></header>
+          <header class="teambuilder-column-header"><h4>Slot ${index+1}</h4>
+            <div class="teambuilder-slot-actions-inline">
+              ${showEvolutionChoice ? `<button class="ghost-button mini-button teambuilder-evolution-trigger" type="button" data-teambuilder-inspector-trigger="evolution" aria-pressed="${inspector.mode==="evolution"}">${needsFormRepair?"Repair form":"Evolution"} <span aria-hidden="true">↗</span></button>` : ""}
+              <button class="ghost-button mini-button" type="button" data-teambuilder-clear-slot="${index}" aria-label="Clear selected slot" ${forcedStatus ? `disabled title="Arena Trapped Pokemon cannot be removed or replaced"` : ""}>Clear</button>
+              ${index >= TEAM_BUILD_MIN_SLOTS ? `<button class="ghost-button mini-button" type="button" data-teambuilder-remove-slot="${index}" aria-label="Remove extra slot" ${forcedStatus ? `disabled title="Arena Trapped Pokemon cannot be removed or replaced"` : ""}>Remove</button>` : ""}
+            </div>
+          </header>
           <div class="teambuilder-column-body teambuilder-identity-body">
-            <div class="teambuilder-large-sprite${pokemonSpriteClassSuffix(pokemon)}">
-              ${pokemon ? renderPokemonSpriteContent(pokemon) : `<span>+</span>`}
+            <div class="teambuilder-large-sprite${pokemonSpriteClassSuffix(identityPokemon)}">
+              ${identityPokemon ? renderPokemonSpriteContent(identityPokemon) : `<span>+</span>`}
             </div>
             <div class="teambuilder-pokemon-heading">
             <div class="teambuilder-pokemon-title-line">
               <button class="teambuilder-pokemon-name" type="button" data-teambuilder-inspector-trigger="pokemon">
-                <strong>${escapeHtml(pokemon?.name || "Choose Pokemon")}</strong>
+                <strong>${escapeHtml(formSummary.selectedBattleSpecies || pokemon?.name || "Choose Pokemon")}</strong>
               </button>
               ${pokemon?.databaseCandidate ? `<span class="teambuilder-database-candidate-label">Unavailable</span>` : ""}
             </div>
-              <span class="teambuilder-battle-tier" title="Battle Tier">${escapeHtml(selectedBattleTier ? formatPokemonBalanceTierLabel(selectedBattleTier) : "Tier pending")}</span>
+              <span class="teambuilder-battle-tier" title="Battle Tier and Level"><b>${escapeHtml(selectedBattleTier ? formatPokemonBalanceTierLabel(selectedBattleTier) : "Tier pending")}</b>${pokemon ? ` <span>· Lv. ${escapeHtml(effectiveSlot.level || TEAM_BUILD_DEFAULT_LEVEL)}</span>` : ""}</span>
               <div class="teambuilder-identity-types">${pokemonTypeBadgeMarkup(pokemonTypes)}</div>
             </div>
             <div class="teambuilder-info-rows">
-              <label class="teambuilder-info-row teambuilder-form-choice"><span>Battle Species</span>
-                <select data-teambuilder-slot-field="${index}" data-field="selectedBattleSpecies" data-teambuilder-preserve-inspector ${pokemon ? "" : "disabled"}>
-                  ${pokemon ? renderTeambuilderBattleFormOptions(slot, pokemon, battleFormChoiceCap, build?.gym || state.gym) : `<option value="">Choose Pokemon</option>`}
-                </select>
-              </label>
-              <div class="teambuilder-info-row"><span>Badge Cost</span><strong>${escapeHtml(formSummary.assignedBadgePoints)}</strong></div>
+              <div class="teambuilder-info-row teambuilder-info-tile teambuilder-badge-tile${badgeBudget.over ? " over" : ""}"><span>Badge cost</span><strong>${escapeHtml(formSummary.assignedBadgePoints)} Badge${formSummary.assignedBadgePoints===1?"":"s"} <small>${escapeHtml(badgeBudget.remaining)} left</small></strong></div>
               ${adaptableControl}
               ${showboatControl}
               ${restriction ? '<div class="teambuilder-info-row"><span>Limit Testing</span><strong>Keep Slot '+(index+1)+' empty · '+restriction.remaining+' Gym'+(restriction.remaining===1?'':'s')+' left</strong></div>' : slotControls}
-              <div class="teambuilder-info-row${badgeBudget.over ? " over" : ""}"><span>Badges Left</span><strong>${escapeHtml(badgeBudget.remaining)}</strong></div>
-              <label class="teambuilder-info-row teambuilder-core-tera ${escapeHtml(teraAccess.status)}"><span>Tera Type</span>
+              <label class="teambuilder-info-row teambuilder-core-tera teambuilder-info-tile ${escapeHtml(teraAccess.status)}"><span>Tera Type</span>
               <select data-teambuilder-slot-field="${index}" data-field="teraType" data-teambuilder-preserve-inspector ${pokemon && teraAccess.status!=='tera-embargo' ? "" : "disabled"}>
                 ${renderTeambuilderTeraTypeOptions(player, slot, build)}
               </select>
               </label>
               ${pokemon && teraAccess.status==='full-palette' ? `<p class="teambuilder-pending-evolution">${escapeHtml(teraAccess.label)}</p>` : ''}
               ${restriction?'':partyPermissionControls(player,build,slot,index)}
-              <div class="teambuilder-info-row"><span>Level</span><strong>${escapeHtml(effectiveSlot.level || TEAM_BUILD_DEFAULT_LEVEL)}</strong></div>
             </div>
           </div>
           <footer class="teambuilder-column-footer teambuilder-status-footer">
@@ -56646,22 +56752,21 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
           ${pokemon && formSummary.pending.wouldEvolve ? `<p class="teambuilder-pending-evolution" title="${escapeHtml(formSummary.pending.fromSpecies)} evolves to ${escapeHtml(formSummary.pending.toSpecies)} at Team Preview.">Evolution pending</p>` : ""}
         </section>
         <section class="teambuilder-editor-column teambuilder-set-moves">
-          <header class="teambuilder-column-header"><h4>Moves</h4><span>4 slots</span></header>
+          <header class="teambuilder-column-header"><h4>Moves</h4><button type="button" class="ghost-button mini-button teambuilder-browse-moves" data-teambuilder-inspector-trigger="moves" data-move-index="${inspector.moveIndex}" ${pokemon ? "" : "disabled"}>Browse</button></header>
           <div class="teambuilder-column-body teambuilder-move-editor">
           ${Array.from({ length: 4 }, (_, moveIndex) => {
-            const isActiveMoveSearch = inspector.mode === "moves" && inspector.moveIndex === moveIndex && inspector.moveQueryActive;
             const selectedMoveName = displayMoveSlot.moves?.[moveIndex] || "";
             const moveData = selectedMoveName ? teambuilderMoveData(selectedMoveName) : {};
-            const fieldValue = isActiveMoveSearch ? inspector.moveQuery : selectedMoveName;
+            const fieldValue = selectedMoveName;
             const locked = moveIndex >= rules.maxMoves;
             const arenaInjectedMove = arenaPresentation?.completed && arenaPresentation.kind === "move"
               && arenaPresentation.moveSlotIndex === moveIndex
               && String(selectedMoveName).toLowerCase() === arenaPresentation.name.toLowerCase();
             return `
               <label class="teambuilder-move-display${inspector.mode === "moves" && inspector.moveIndex === moveIndex ? " active" : ""}${locked ? " locked" : ""}${arenaInjectedMove ? " arena-injected" : ""}">
-                <span class="teambuilder-move-category" aria-hidden="true">${escapeHtml(String(moveData.category || "-").slice(0, 1).toUpperCase())}</span>
-                <input id="teambuilderSlotMoveSearch-${escapeHtml(slugify(player.id))}-${index}-${moveIndex}" type="search" value="${escapeHtml(locked && !effectiveSlot.curseRepairRequired ? "" : fieldValue)}" placeholder="${escapeHtml(locked ? effectiveSlot.curseRepairRequired ? "Choose below" : "Locked by Silencing" : "Choose move")}" autocomplete="off" spellcheck="false" aria-label="Filter move slot ${moveIndex + 1}" data-teambuilder-slot-move-search="${index}" data-move-index="${moveIndex}" ${pokemon && !locked ? "" : "disabled"}>
-                <span class="teambuilder-move-type">${escapeHtml(moveData.type || "-")}</span>
+                <span class="teambuilder-move-category category-${escapeHtml(slugify(moveData.category || "empty"))}" title="${escapeHtml(moveData.category || "Empty move slot")}" aria-hidden="true">${escapeHtml(moveData.category==="Status"?"•":String(moveData.category || "-").slice(0, 1).toUpperCase())}</span>
+                <input id="teambuilderSlotMoveSearch-${escapeHtml(slugify(player.id))}-${index}-${moveIndex}" type="search" value="${escapeHtml(locked && !effectiveSlot.curseRepairRequired ? "" : fieldValue)}" placeholder="${escapeHtml(locked ? effectiveSlot.curseRepairRequired ? "Choose below" : "Locked by Silencing" : "Choose move")}" autocomplete="off" spellcheck="false" aria-label="Choose move slot ${moveIndex + 1}" title="${escapeHtml(selectedMoveName || "Choose move")}" data-teambuilder-slot-move-search="${index}" data-move-index="${moveIndex}" readonly ${pokemon && !locked ? "" : "disabled"}>
+                <span class="teambuilder-move-type${moveData.type ? ` teambuilder-type-chip type-${escapeHtml(normalizePokemonName(moveData.type))}` : ""}">${escapeHtml(moveData.type || "-")}</span>
                 <span class="teambuilder-move-pp"><b>${escapeHtml(selectedMoveName ? teambuilderMovePpValue(moveData) : "-")}</b><small>PP</small></span>
                 <span class="teambuilder-move-menu" aria-hidden="true">&#8942;</span>
                 ${arenaInjectedMove ? `<small class="teambuilder-move-source" title="Temporary move injected by Arena Trap">Arena</small>` : ""}
@@ -56671,44 +56776,32 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
           ${renderTeambuilderSilencingRepair(slot, pokemon, build, rules)}
           </div>
           <footer class="teambuilder-column-footer teambuilder-loadout-footer">
-            <button class="teambuilder-display-field${rules.forcedItem ? " locked" : ""}" type="button" data-teambuilder-inspector-trigger="item" ${pokemon && !rules.forcedItem ? "" : "disabled"} title="${rules.forcedItem ? `Forced by curse: ${escapeHtml(rules.forcedItem)}` : ""}">
+            <button class="teambuilder-display-field${rules.forcedItem ? " locked" : ""}${inspector.mode==="item" ? " active" : ""}" type="button" data-teambuilder-inspector-trigger="item" ${pokemon && !rules.forcedItem ? "" : "disabled"} title="${rules.forcedItem ? `Forced by curse: ${escapeHtml(rules.forcedItem)}` : ""}">
               <span>Item</span>
               <strong>${escapeHtml(effectiveSlot.item || "No item")}</strong>
             </button>
-            <button class="teambuilder-display-field" type="button" data-teambuilder-inspector-trigger="ability" ${pokemon ? "" : "disabled"}>
+            <button class="teambuilder-display-field${inspector.mode==="ability" ? " active" : ""}" type="button" data-teambuilder-inspector-trigger="ability" ${pokemon ? "" : "disabled"}>
               <span>Ability${arenaPresentation?.abilityShownInField ? `<em class="teambuilder-field-source" title="Temporary Ability injected by Arena Trap">Arena Injected</em>` : ""}</span>
               <strong>${escapeHtml(slot.ability || "Choose ability")}</strong>
             </button>
           </footer>
+          <p class="teambuilder-ability-description" title="${escapeHtml(abilityDescription)}">${escapeHtml(abilityDescription || (slot.ability?"Ability description unavailable.":"Choose an ability to see its effect."))}</p>
         </section>
         <section class="teambuilder-editor-column teambuilder-set-stats">
-          <header class="teambuilder-column-header"><h4>Stats &amp; EV Spread</h4><span>${escapeHtml(rules.neutralNature ? "Neutral (Imprison)" : effectiveSlot.nature || "Neutral")}</span></header>
-          <div class="teambuilder-column-body teambuilder-compact-stat-grid">
-            <div class="teambuilder-stat-row teambuilder-stat-labels" aria-hidden="true"><span></span><span></span><span>EV</span><span>IV</span><span>Stat</span></div>
-            ${teambuilderEvStats.map((stat) => {
-              const ev = Number(effectiveSlot.evs?.[stat.id] || 0);
-              const iv = Number(effectiveSlot.ivs?.[stat.id] ?? 31);
-              const otherTotal = evTotal - ev;
-              const statMax = teambuilderUsableEvCap(Math.min(evCaps.perStat, Math.max(0, evCaps.total - otherTotal)));
-              const natureModifier = teambuilderNatureModifier(effectiveSlot.nature, stat.id);
-              const natureClass = natureModifier > 1 ? "boosted" : natureModifier < 1 ? "lowered" : "";
-              return `
-                <label class="teambuilder-stat-row ${natureClass}">
-                  <b>${escapeHtml(stat.label)}</b>
-                  <i style="--ev-width: ${evCaps.perStat ? Math.min(100, ev / evCaps.perStat * 100) : 0}%"></i>
-                  <input type="number" min="0" max="${escapeHtml(statMax)}" step="${TEAM_BUILD_EV_STEP}" value="${escapeHtml(ev)}" aria-label="${escapeHtml(stat.label)} EV" data-teambuilder-slot-ev="${index}" data-stat="${escapeHtml(stat.id)}" ${rulesDisableEvs ? "disabled" : ""}>
-                  <input type="number" min="0" max="31" step="1" value="${escapeHtml(iv)}" aria-label="${escapeHtml(stat.label)} IV" data-teambuilder-slot-iv="${index}" data-stat="${escapeHtml(stat.id)}" ${rulesDisableIvs ? "disabled" : ""}>
-                  <strong data-teambuilder-calculated-stat="${escapeHtml(stat.id)}">${escapeHtml(calculatedStats[stat.id] || 0)}</strong>
-                </label>
-              `;
-            }).join("")}
-          </div>
-          <footer class="teambuilder-column-footer teambuilder-ev-total"><span>Total EV</span><strong><b data-teambuilder-ev-total>${evTotal}</b> / ${escapeHtml(evCaps.total)}</strong></footer>
+          <button class="teambuilder-ev-summary" type="button" data-teambuilder-inspector-trigger="details" aria-pressed="${inspector.mode==="details"}" aria-label="Edit EVs, IVs and nature" ${pokemon?"":"disabled"}>
+            <span class="teambuilder-ev-summary-heading"><strong>EV spread</strong><span>${escapeHtml(effectiveSlot.nature || "Neutral")} <b aria-hidden="true">&#8594;</b> Edit</span></span>
+            <span class="teambuilder-ev-summary-grid">
+              ${teambuilderEvStats.map(stat=>{
+                const ev=Number(effectiveSlot.evs?.[stat.id]||0),iv=Number(effectiveSlot.ivs?.[stat.id]??31),modifier=teambuilderNatureModifier(effectiveSlot.nature,stat.id);
+                return `<span class="teambuilder-ev-summary-stat ${modifier>1?"boosted":modifier<1?"lowered":""}"><span class="teambuilder-ev-summary-stat-top"><b>${escapeHtml(stat.label)}</b><strong data-teambuilder-calculated-stat="${escapeHtml(stat.id)}">${escapeHtml(calculatedStats[stat.id]||0)}</strong></span><i data-teambuilder-ev-bar="${escapeHtml(stat.id)}" style="--ev-width: ${evCaps.perStat?Math.min(100,ev/evCaps.perStat*100):0}%"></i><span class="teambuilder-ev-summary-values"><span><b data-teambuilder-ev-display="${escapeHtml(stat.id)}">${ev}</b> EV</span><span><b data-teambuilder-iv-display="${escapeHtml(stat.id)}">${iv}</b> IV</span></span></span>`;
+              }).join("")}
+            </span>
+            <span class="teambuilder-ev-summary-total"><span>EV total</span><strong><b data-teambuilder-ev-total>${evTotal}</b> / ${escapeHtml(evCaps.total)}</strong></span>
+          </button>
           ${evCaps.stoneNote?`<p class="teambuilder-stat-note" data-stone-pool aria-live="polite">${escapeHtml(evCaps.stoneNote)}</p>`:''}
         </section>
       </div>
-      ${renderTeambuilderSlotIssues(validation, index)}
-      ${renderTeambuilderSetInspector(effectiveSlot, index, player, roster, build)}
+      <div class="teambuilder-inspector-pane" tabindex="0" aria-label="Set selection" data-selection-key="${escapeHtml(JSON.stringify([teambuilderPoolScope(player.id),build.series,build.gym,index,slot.pokemonRecordId,inspector.mode,inspector.moveIndex,inspector.moveQuery,inspector.itemQuery,inspector.abilityQuery,inspector.moveSort,inspector.moveSortDirection,inspector.moveFilters,inspector.moveUsefulness]))}"><div class="teambuilder-selection-scroll">${inspector.mode==="evolution" && pokemon ? renderTeambuilderEvolutionInspector(slot,pokemon,index,battleFormOptions,build?.gym || state.gym) : renderTeambuilderSetInspector(effectiveSlot, index, player, roster, build)}</div>${renderTeambuilderSlotIssues(validation, index)}</div>
     </article>
   `;
 }
@@ -56731,21 +56824,23 @@ document.addEventListener('click',event=>{
   const button=event.target.closest?.('[data-format-donor]');if(!button)return;
   updateTeamBuildSlot(Number(button.dataset.formatSlot),{inheritanceDonorId:button.dataset.formatDonor});saveState();render();
 });
+function renderTeambuilderPokemonPicker(index, player, roster, build) {
+  const ordered = sortTeambuilderRosterPriority(roster, build, teambuilderRosterPins(player.id));
+  return `<section class="teambuilder-inspector">
+    <div class="teambuilder-inspector-title"><h3>Pokemon</h3><span>Slot ${index+1}</span></div>
+    <div class="teambuilder-picker-pokemon-grid">${ordered.map(pokemon=>{
+      const draftIndex=teamBuildSlotIndexForPokemon(pokemon.id,build);
+      return `<button type="button" class="teambuilder-pc-slot${draftIndex===index?' active':''}" data-teambuilder-choose-pokemon="${escapeHtml(pokemon.id)}" aria-label="${escapeHtml(pokemon.name+(draftIndex>=0?' - Slot '+(draftIndex+1):''))}"><span class="teambuilder-pc-sprite${pokemonSpriteClassSuffix(pokemon)}">${renderPokemonSpriteContent(pokemon)}</span><span class="teambuilder-pc-name">${escapeHtml(pokemon.name)}</span>${draftIndex>=0?'<span class="teambuilder-pc-draft-index">Slot '+(draftIndex+1)+'</span>':''}</button>`;
+    }).join('')||'<p class="empty-state compact">No available Pokemon.</p>'}</div>
+  </section>`;
+}
+
 function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
   const inspector = teambuilderInspectorState(player.id);
   const pokemon = teambuilderPokemonForSlot(slot, player.id);
   const battlePokemon = teambuilderBattlePokemonForSlot(slot, pokemon);
-  if (!pokemon) {
-    return `
-      <section class="teambuilder-inspector">
-        <h3>Pokemon</h3>
-        <p class="empty-state compact">Choose a Pokemon in the selected slot to preview legal moves and build options.</p>
-      </section>
-    `;
-  }
-  if (inspector.mode !== "moves") {
-    return renderTeambuilderContextInspector(slot, index, player, roster, build, inspector);
-  }
+  if (!pokemon || inspector.mode === "pokemon") return renderTeambuilderPokemonPicker(index, player, roster, build);
+  if (inspector.mode !== "moves") return renderTeambuilderContextInspector(slot, index, player, roster, build, inspector);
   const moveIndex = Math.max(0, Math.min(3, Number(inspector.moveIndex || 0)));
   const rules = teambuilderRuleContextForPokemon(pokemon);
   if (moveIndex >= rules.maxMoves) {
@@ -56803,7 +56898,7 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
   return `
     <section class="teambuilder-inspector">
       <div class="teambuilder-inspector-title">
-        <h3>Moves</h3>
+        <h3>Move ${moveIndex+1}${selectedMoveName ? ` · ${escapeHtml(selectedMoveName)}` : ""}</h3>
         <span>${availableMoveCount}/${moveOptions.length} available</span>
       </div>
       ${smuggling?`<p data-smuggled-guide>Smuggled Technique · Choose one matching Move across your party. Team Lock commits ${escapeHtml(slot.item)} for destruction after battle. Removing the holder or the Plate cancels that cost.</p>`:''}
@@ -57004,8 +57099,8 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
   return `
     <section class="teambuilder-inspector">
       <div class="teambuilder-inspector-title">
-        <h3>Stats</h3>
-        <span>Base stats, EVs, IVs, and nature</span>
+        <h3>EVs &amp; stats</h3>
+        <span>${escapeHtml(pokemon.name)}</span>
       </div>
       ${renderTeambuilderStatEditor(slot, index, battlePokemon || pokemon, player, build)}
     </section>
@@ -57225,12 +57320,45 @@ function renderManualClassPanel(panel,html,player,allowed) {
   panel.reviewHtml=html;
 }
 
-function renderTeambuilder(player) {
+function updateTeambuilderArenaPreview(isOpen) {
+  if (isOpen && !teambuilderArenaPreviewOpen && TEAM_ARENA_RANDOM_PREVIEW) {
+    // Draw without replacement within this browser session, never changing game state.
+    if (!teambuilderArenaPreviewRemaining.length) {
+      teambuilderArenaPreviewRemaining = Array.from({ length: TEAM_ARENA_REGIONS.length * 9 }, (_, i) => i);
+    }
+    const previous = teambuilderArenaPreviewRemaining.indexOf(teambuilderArenaPreviewIndex);
+    const eligibleCount = teambuilderArenaPreviewRemaining.length - (previous >= 0 ? 1 : 0);
+    let next = Math.floor(Math.random() * eligibleCount);
+    if (previous >= 0 && next >= previous) next++;
+    teambuilderArenaPreviewIndex = teambuilderArenaPreviewRemaining.splice(next, 1)[0];
+  }
+  teambuilderArenaPreviewOpen = isOpen;
+}
+
+function renderTeambuilder(player, { useArenaPreview = true } = {}) {
   if (!els.teambuilderView) return;
+  // Preview selection is presentation-only; actual Series and Gym remain untouched.
+  const preview = useArenaPreview && TEAM_ARENA_RANDOM_PREVIEW && teambuilderArenaPreviewOpen && teambuilderArenaPreviewIndex >= 0;
+  const arenaRegion = preview ? TEAM_ARENA_REGIONS[Math.floor(teambuilderArenaPreviewIndex / 9)] : state.series;
+  const arenaGym = preview ? teambuilderArenaPreviewIndex % 9 + 1 : Number(state.gym);
+  const hasRegionalArena = TEAM_ARENA_REGIONS.includes(arenaRegion) && Number.isInteger(arenaGym) && arenaGym >= 1 && arenaGym <= 9;
+  if (hasRegionalArena) {
+    els.teambuilderView.dataset.teamArenaRegion = arenaRegion.toLowerCase();
+    els.teambuilderView.dataset.teamArenaGym = String(arenaGym);
+  } else {
+    delete els.teambuilderView.dataset.teamArenaRegion;
+    delete els.teambuilderView.dataset.teamArenaGym;
+  }
+  const heroGym = els.teambuilderView.querySelector("#teambuilderHeroGym");
+  const heroTrainer = els.teambuilderView.querySelector("#teambuilderHeroTrainer");
+  if (heroGym) heroGym.textContent = `${state.series} · Gym ${state.gym}`;
+  if (heroTrainer) heroTrainer.textContent = [player.name || "Trainer", player.trainerClass].filter(Boolean).join(" · ");
   const access = privatePrepAccessForPlayer(player, "teambuilder");
+  refreshTeambuilderPoolToggle(player.id,access.allowed);
   els.teambuilderView.classList.toggle("private-prep-locked", !access.allowed);
   setPrivateSurfaceControlsDisabled(els.teambuilderView, !access.allowed);
   if (!access.allowed) {
+    if (els.teambuilderDraftTitle) els.teambuilderView.querySelector('.teambuilder-build-panel > .panel-header')?.prepend(els.teambuilderDraftTitle.parentElement);
     els.teambuilderView.querySelector('[data-secret-rental-panel]')?.remove();
     els.teambuilderView.querySelector('[data-battle-draft-surface]')?.remove();
     els.teambuilderView.querySelector('[data-battle-ready-week-surface]')?.remove();
@@ -57245,6 +57373,7 @@ function renderTeambuilder(player) {
     if (els.teambuilderRosterCount) els.teambuilderRosterCount.textContent = "Locked";
     if (els.teambuilderDraftTitle) els.teambuilderDraftTitle.textContent = "Private Draft";
     if (els.teambuilderValidation) {
+      els.teambuilderView.querySelector('.teambuilder-build-panel > .panel-header')?.append(els.teambuilderValidation);
       els.teambuilderValidation.textContent = "Profile locked";
       els.teambuilderValidation.classList.add("has-issues");
     }
@@ -57257,8 +57386,13 @@ function renderTeambuilder(player) {
     if (els.teambuilderSlots) els.teambuilderSlots.innerHTML = lockMarkup;
     return;
   }
+  const previousPane = els.teambuilderSlots?.querySelector(".teambuilder-inspector-pane");
+  const previousPanelKey = previousPane?.dataset.selectionKey;
+  const selectorScroll = previousPane?.querySelector(".teambuilder-move-list,.teambuilder-choice-list,.teambuilder-selection-scroll");
+  const previousList = previousPane?.querySelector(".teambuilder-move-list,.teambuilder-choice-list") || selectorScroll;
+  const previousScroll = previousList?.scrollTop || 0;
   const activeElement = document.activeElement;
-  const activeTeambuilderInputId = activeElement?.matches?.("[data-teambuilder-move-search], [data-teambuilder-slot-move-search], [data-teambuilder-item-search], [data-teambuilder-ability-search], [data-teambuilder-slot-field], [data-teambuilder-slot-ev], [data-teambuilder-slot-iv], [data-teambuilder-showdown-text]")
+  const activeTeambuilderInputId = activeElement?.matches?.("[data-teambuilder-move-search], [data-teambuilder-slot-move-search], [data-teambuilder-item-search], [data-teambuilder-ability-search], [data-teambuilder-slot-field], [data-teambuilder-slot-ev], [data-teambuilder-slot-iv], [data-teambuilder-showdown-text], [data-teambuilder-opponent-notes]")
     ? activeElement.id
     : "";
   const canRestoreTextSelection = activeTeambuilderInputId && typeof activeElement.selectionStart === "number" && typeof activeElement.setSelectionRange === "function";
@@ -57281,11 +57415,10 @@ function renderTeambuilder(player) {
     draftPanel.innerHTML=draftMarkup;
   }else draftPanel?.remove();
     const roster = battleRosterForPlayer(player.id);
-  const sortedRoster = sortPokemonLikePlayerSheet(roster);
-  const data = teambuilderDataSource();
-  const buildDataReady = pokemonBuildDataReady();
-  const importedSpeciesCount = Object.keys(data.pokemon || {}).length;
-  const importedMoveCount = Object.keys(data.moves || {}).length;
+  const sortedRoster = sortPokemonLikePlayerSheet(roster, "tier");
+  // Keep requesting the build catalog even though its technical counts are
+  // no longer displayed in the header.
+  teambuilderDataSource();
   const tmPool = tmMoveOptionsForPlayer(player);
   refreshTeambuilderForcedTeamState(player.id);
   const activeBuild = activeTeamBuildDraftForPlayer(player.id);
@@ -57304,6 +57437,7 @@ function renderTeambuilder(player) {
   const selectedSlot = displayBuild.slots[selectedSlotIndex] || normalizeTeamBuildSlot({}, player.id);
   const speciesBrowser = teambuilderSpeciesBrowserState(player.id);
   const databaseMode = speciesBrowser.view === "database";
+  const opponentMode = speciesBrowser.view === "opponents";
   const databaseEntries = databaseMode ? buildPokemonIndexEntries() : [];
   els.teambuilderRosterViewSwitch?.querySelectorAll("[data-teambuilder-roster-view]").forEach((button) => {
     const active = button.dataset.teambuilderRosterView === speciesBrowser.view;
@@ -57315,15 +57449,14 @@ function renderTeambuilder(player) {
     els.teambuilderSummary.innerHTML = [
       renderTeambuilderSummaryCard("Roster", String(roster.length), "active Pokemon"),
       renderTeambuilderSummaryCard("Draft", `${filledSlotCount}/${displayBuild.slots.length}`, "slots filled"),
-      renderTeambuilderSummaryCard("Badges", `${badgeBudget.remaining}/${badgeBudget.total}`, `${badgeBudget.used} reserved by party`),
-      renderTeambuilderSummaryCard("Learnsets", buildDataReady ? String(importedSpeciesCount) : "Loading", buildDataReady ? `${importedMoveCount} moves` : "local data")
+      renderTeambuilderSummaryCard("Badges", `${badgeBudget.remaining}/${badgeBudget.total}`, `${badgeBudget.used} reserved by party`)
     ].join("");
   }
   if (els.teambuilderRosterTitle) {
-    els.teambuilderRosterTitle.textContent = databaseMode ? "Pokemon Database" : "Available Pokemon";
+    els.teambuilderRosterTitle.textContent = opponentMode ? "Scouting" : databaseMode ? "Database" : "Roster Pool";
   }
   if (els.teambuilderRosterCount) {
-    els.teambuilderRosterCount.textContent = databaseMode ? `${databaseEntries.length} species` : `${roster.length} active`;
+    els.teambuilderRosterCount.textContent = opponentMode ? "" : databaseMode ? `${databaseEntries.length} species` : `${roster.length} active`;
   }
   if (els.teambuilderDraftTitle) {
     els.teambuilderDraftTitle.textContent = displayBuild.name;
@@ -57336,7 +57469,8 @@ function renderTeambuilder(player) {
   }
   if (els.teambuilderRoster) {
     els.teambuilderRoster.classList.toggle("hidden", databaseMode);
-    if (!databaseMode) {
+    if (opponentMode) els.teambuilderRoster.innerHTML = renderTeambuilderOpponents(player);
+    else if (!databaseMode) {
       els.teambuilderRoster.innerHTML = renderLoanerProgram(player) + (sortedRoster.length
         ? renderTeambuilderRosterPc(sortedRoster, displayBuild, player)
         : `<p class="empty-state compact">No Active Pokemon available for teambuilding.</p>`);
@@ -57347,14 +57481,16 @@ function renderTeambuilder(player) {
     if (databaseMode) renderTeambuilderSpeciesBrowser(player, { allEntries: databaseEntries, build: displayBuild });
   }
   if (els.teambuilderSlots) {
+    const draftTitleGroup = els.teambuilderDraftTitle?.parentElement;
     els.teambuilderSlots.innerHTML = `
       ${forcedRepair ? `<div class="teambuilder-forced-repair ${escapeHtml(forcedRepair.status)}"><strong>${forcedRepair.status === "impossible" ? "Team Lock Blocked" : "Team Repair Required"}</strong><span>${escapeHtml(forcedRepair.reason)}</span></div>` : ""}
       ${renderSilencingLockedRecovery(player, activeBuild)}
-      ${renderTeambuilderImportExportPanel(displayBuild, player)}
       ${renderTeambuilderPartyStrip(displayBuild, selectedSlotIndex, validation)}
       ${renderTeambuilderBattleSubmissionBar(displayBuild, player, validation)}
       ${renderTeambuilderSelectedSlotEditor(selectedSlot, selectedSlotIndex, player, sortedRoster, displayBuild, validation)}
     `;
+    if (els.teambuilderValidation) els.teambuilderSlots.querySelector('[data-teambuilder-legality-anchor]')?.prepend(els.teambuilderValidation);
+    if (draftTitleGroup) els.teambuilderSlots.querySelector('.teambuilder-draft-title-anchor')?.append(draftTitleGroup);
   }
   if(showboatLocksEditor(displayBuild,selectedSlotIndex)){
     for(const control of els.teambuilderSlots.querySelectorAll('[data-teambuilder-slot-ev],[data-teambuilder-slot-iv],[data-field="teraType"],[data-field="nature"],[data-teambuilder-inspector-trigger="item"],[data-teambuilder-inspector-trigger="ability"],[data-teambuilder-choose-move],[data-teambuilder-move-index],[data-teambuilder-choose-item],[data-teambuilder-choose-ability]'))control.disabled=true;
@@ -57364,15 +57500,20 @@ function renderTeambuilder(player) {
       currentPhaseTeams()[player.id]?.locked && !openBattleRevisionWindows({playerId:player.id}).length && !forcedRepair) {
     for (const root of [els.teambuilderRoster,els.teambuilderSpeciesBrowser,els.teambuilderSlots]) {
       root?.querySelectorAll('input,select,textarea,button').forEach(control=>{
-        if (!control.matches('[data-teambuilder-open-battle-overview],[data-teambuilder-reopen-team],[data-teambuilder-select-slot],[data-teambuilder-export]') &&
-            !control.closest('.teambuilder-submission-bar,.teambuilder-forced-repair,.silencing-locked-recovery,.teambuilder-silencing-repair')) control.disabled=true;
+        if (control.closest('.teambuilder-io-panel') || (!control.matches('[data-teambuilder-reopen-team],[data-teambuilder-select-slot],[data-teambuilder-export]') &&
+            !control.closest('.teambuilder-submission-bar,.teambuilder-forced-repair,.silencing-locked-recovery,.teambuilder-silencing-repair'))) control.disabled=true;
       });
     }
+  }
+  const currentPane = els.teambuilderSlots?.querySelector(".teambuilder-inspector-pane");
+  if (currentPane?.dataset.selectionKey === previousPanelKey && previousScroll) {
+    const currentList = currentPane.querySelector(".teambuilder-move-list,.teambuilder-choice-list") || currentPane.querySelector(".teambuilder-selection-scroll");
+    if (currentList) currentList.scrollTop = previousScroll;
   }
   if (activeTeambuilderInputId) {
     const input = document.getElementById(activeTeambuilderInputId);
     if (input) {
-      input.focus();
+      input.focus({preventScroll:true});
       if (activeSelectionStart !== null && activeSelectionEnd !== null && typeof input.setSelectionRange === "function") {
         input.setSelectionRange(
           Math.min(activeSelectionStart, input.value.length),
@@ -70914,13 +71055,21 @@ function bindEvents() {
     saveClientUiState();
     render();
   });
+  els.teambuilderView?.querySelector('[data-teambuilder-pool-toggle]')?.addEventListener('click', () => {
+    const player = activePlayer();
+    if (!requirePrivatePrepAccess(player,"teambuilder")) return;
+    const scope = teambuilderPoolScope(player.id);
+    if (teambuilderPoolCollapsedScopes.has(scope)) teambuilderPoolCollapsedScopes.delete(scope);
+    else teambuilderPoolCollapsedScopes.add(scope);
+    refreshTeambuilderPoolToggle(player.id);
+  });
   els.teambuilderRosterViewSwitch?.addEventListener("click", (event) => {
     if (!requirePrivatePrepAccess(activePlayer(), "teambuilder")) return;
     const button = event.target.closest("[data-teambuilder-roster-view]");
     if (!button) return;
     const browserState = teambuilderSpeciesBrowserState(activePlayer().id);
     const nextView = button.dataset.teambuilderRosterView;
-    if (!["roster", "database"].includes(nextView) || browserState.view === nextView) return;
+    if (!["roster", "database", "opponents"].includes(nextView) || browserState.view === nextView) return;
     browserState.view = nextView;
     browserState.selectedKey = "";
     browserState.moveQuery = "";
@@ -70929,6 +71078,34 @@ function bindEvents() {
   });
   els.teambuilderRoster?.addEventListener("click", (event) => {
     if (!requirePrivatePrepAccess(activePlayer(), "teambuilder")) return;
+    const viewer = activePlayer(), browser = teambuilderSpeciesBrowserState(viewer.id);
+    if (browser.view === 'opponents') {
+      const trainer = event.target.closest('[data-teambuilder-opponent]');
+      const star = event.target.closest('[data-teambuilder-opponent-star]');
+      if (trainer && state.players.some(p=>p.id===trainer.dataset.teambuilderOpponent&&p.id!==viewer.id)) browser.opponentId=trainer.dataset.teambuilderOpponent;
+      else if (star && browser.opponentId!==viewer.id && activeRosterForPlayer(browser.opponentId).some(p=>p.id===star.dataset.teambuilderOpponentStar)) {
+        const plan=teambuilderOpponentPlan(viewer.id,browser.opponentId), id=star.dataset.teambuilderOpponentStar;
+        plan.stars=plan.stars.includes(id)?plan.stars.filter(value=>value!==id):[...plan.stars,id];
+        saveTeambuilderOpponentPlan(viewer.id,browser.opponentId,plan);
+      } else return;
+      els.teambuilderRoster.innerHTML=renderTeambuilderOpponents(viewer);
+      return;
+    }
+    const pinButton = event.target.closest("[data-teambuilder-roster-pin]");
+    if (pinButton) {
+      const player = activePlayer();
+      const pokemonId = pinButton.dataset.teambuilderRosterPin;
+      const roster = battleRosterForPlayer(player.id);
+      if (!roster.some(pokemon => pokemon.id === pokemonId)) return;
+      toggleTeambuilderRosterPin(player.id, pokemonId);
+      els.teambuilderRoster.innerHTML = renderLoanerProgram(player) + renderTeambuilderRosterPc(
+        sortPokemonLikePlayerSheet(roster, "tier"), activeTeamBuildDraftForPlayer(player.id), player
+      );
+      // Reordering must not discard keyboard focus from the pin control.
+      [...els.teambuilderRoster.querySelectorAll("[data-teambuilder-roster-pin]")]
+        .find(button => button.dataset.teambuilderRosterPin === pokemonId)?.focus({ preventScroll: true });
+      return;
+    }
     const rosterButton = event.target.closest("[data-teambuilder-roster-pokemon]");
     if (rosterButton) {
       const player = activePlayer();
@@ -70936,7 +71113,7 @@ function bindEvents() {
       const existingIndex = teamBuildSlotIndexForPokemon(rosterButton.dataset.teambuilderRosterPokemon, build);
       if (existingIndex >= 0) {
         setSelectedTeamBuildSlotIndex(existingIndex, player.id);
-        setTeambuilderInspector(player.id, { mode: "moves", moveIndex: 0 });
+        setTeambuilderInspector(player.id, { mode: "moves", moveIndex: 0, moveQuery:"", moveQueryActive:false, moveFilterMenu:"" });
       } else {
         setPokemonInTeamBuildSlot(rosterButton.dataset.teambuilderRosterPokemon, selectedTeamBuildSlotIndex(player.id, build), player.id);
         saveState();
@@ -70952,6 +71129,13 @@ function bindEvents() {
     }
     saveState();
     render();
+  });
+  els.teambuilderRoster?.addEventListener('input',event=>{
+    const viewer=activePlayer(), browser=teambuilderSpeciesBrowserState(viewer.id);
+    if (!event.target.matches('[data-teambuilder-opponent-notes]') || browser.view!=='opponents' || browser.opponentId===viewer.id || !requirePrivatePrepAccess(viewer,'teambuilder')) return;
+    const plan=teambuilderOpponentPlan(viewer.id,browser.opponentId);
+    plan.notes=event.target.value.slice(0,4000);
+    saveTeambuilderOpponentPlan(viewer.id,browser.opponentId,plan);
   });
   els.teambuilderSpeciesBrowser?.addEventListener("click", (event) => {
     if (!requirePrivatePrepAccess(activePlayer(), "teambuilder")) return;
@@ -71023,12 +71207,6 @@ function bindEvents() {
     }
     if (event.target.closest("[data-teambuilder-reopen-team]")) {
       reopenTeambuilderTeam(activePlayer().id);
-      return;
-    }
-    if (event.target.closest("[data-teambuilder-open-battle-overview]")) {
-      state.activePage = "battlePhase";
-      saveClientUiState();
-      render();
       return;
     }
     const recoverSilencingRepair=event.target.closest("[data-recover-silencing-repair]");
@@ -71159,6 +71337,17 @@ function bindEvents() {
       render();
       return;
     }
+    const choosePokemon = event.target.closest("[data-teambuilder-choose-pokemon]");
+    if (choosePokemon) {
+      const player=activePlayer(), build=activeTeamBuildDraftForPlayer(player.id,{create:true});
+      const existing=teamBuildSlotIndexForPokemon(choosePokemon.dataset.teambuilderChoosePokemon,build);
+      if(existing>=0) setSelectedTeamBuildSlotIndex(existing,player.id);
+      else if(!setPokemonInTeamBuildSlot(choosePokemon.dataset.teambuilderChoosePokemon,selectedTeamBuildSlotIndex(player.id,build),player.id)) return;
+      setTeambuilderInspector(player.id,{mode:"moves",moveIndex:0,moveQuery:"",moveQueryActive:false,moveFilterMenu:""});
+      if(existing<0) saveState();
+      render();
+      return;
+    }
     const chooseMove = event.target.closest("[data-teambuilder-choose-move]");
     if (chooseMove) {
       const slotIndex = Number(chooseMove.dataset.slotIndex);
@@ -71181,6 +71370,7 @@ function bindEvents() {
       });
       saveState();
       render();
+      if (moveIndex < maxMoves-1) els.teambuilderSlots?.querySelector('[data-teambuilder-move-search]')?.focus({preventScroll:true});
       return;
     }
     const chooseItem = event.target.closest("[data-teambuilder-choose-item]");
@@ -71210,21 +71400,47 @@ function bindEvents() {
       render();
       return;
     }
+    const evolutionChoice = event.target.closest("[data-teambuilder-choose-evolution]");
+    if (evolutionChoice) {
+      if (evolutionChoice.disabled || evolutionChoice.getAttribute("aria-pressed")==="true") return;
+      if (updateTeamBuildSlot(Number(evolutionChoice.dataset.slotIndex),{selectedBattleSpecies:evolutionChoice.dataset.teambuilderChooseEvolution})) {
+        setTeambuilderInspector(activePlayer().id,{mode:"evolution"});
+        saveState();
+        render();
+      }
+      return;
+    }
     const inspectorTrigger = event.target.closest("[data-teambuilder-inspector-trigger]");
+    const moveField = event.target.closest(".teambuilder-move-display")?.querySelector("[data-teambuilder-slot-move-search]");
+    if (moveField && !moveField.disabled) {
+      const player = activePlayer(), index = Number(moveField.dataset.teambuilderSlotMoveSearch), moveIndex = Number(moveField.dataset.moveIndex);
+      const inspector = teambuilderInspectorState(player.id);
+      if (inspector.mode !== "moves" || inspector.moveIndex !== moveIndex) {
+        setTeambuilderInspector(player.id,{mode:"moves",moveIndex,moveQuery:"",moveQueryActive:true});
+        renderTeambuilder(player);
+      }
+      els.teambuilderSlots?.querySelector('[data-teambuilder-move-search]')?.focus({preventScroll:true});
+      return;
+    }
     if (inspectorTrigger) {
       const patch = { mode: inspectorTrigger.dataset.teambuilderInspectorTrigger || "details" };
-      if (patch.mode === "moves") patch.moveIndex = Number(inspectorTrigger.dataset.moveIndex || 0);
+      if (patch.mode === "moves") Object.assign(patch,{moveIndex:Number(inspectorTrigger.dataset.moveIndex || 0),moveQuery:"",moveQueryActive:false});
+
       setTeambuilderInspector(activePlayer().id, patch);
-      render();
+      if (patch.mode === "evolution") renderTeambuilder(activePlayer());
+      else render();
+      els.teambuilderSlots?.querySelector(patch.mode === "moves" ? '[data-teambuilder-move-search]' : patch.mode === "item" ? '[data-teambuilder-item-search]' : patch.mode === "ability" ? '[data-teambuilder-ability-search]' : '.teambuilder-inspector-pane')?.focus({preventScroll:true});
       return;
     }
     const selectSlotButton = event.target.closest("[data-teambuilder-select-slot]");
     if (selectSlotButton) {
+
       const player = activePlayer();
       const build = activeTeamBuildDraftForPlayer(player.id);
       const slotIndex = Number(selectSlotButton.dataset.teambuilderSelectSlot);
       setSelectedTeamBuildSlotIndex(slotIndex, player.id);
-      setTeambuilderInspector(player.id, { mode: teambuilderSlotHasPokemon(build?.slots?.[slotIndex]) ? "moves" : "pokemon", moveIndex: 0 });
+      const filled = teambuilderSlotHasPokemon(build?.slots?.[slotIndex]);
+      setTeambuilderInspector(player.id, { mode: filled ? "moves" : "pokemon", moveIndex: 0, moveQuery:"",moveQueryActive:false,moveFilterMenu:"" });
       render();
       return;
     }
@@ -71264,6 +71480,12 @@ function bindEvents() {
   });
   els.teambuilderSlots?.addEventListener("keydown", (event) => {
     const target = event.target;
+    if (event.key === "Escape" && target.closest(".teambuilder-inspector-pane")) {
+      event.preventDefault();
+      setTeambuilderInspector(activePlayer().id,{moveQuery:"",moveQueryActive:false,moveFilterMenu:"",itemQuery:"",abilityQuery:""});
+      renderTeambuilder(activePlayer());
+      return;
+    }
     if (event.key !== "Backspace" || target.value || !target.matches("[data-teambuilder-move-search], [data-teambuilder-slot-move-search]")) return;
     const playerId = activePlayer().id;
     const inspector = teambuilderInspectorState(playerId);
@@ -71295,14 +71517,14 @@ function bindEvents() {
       return;
     }
     if (target.matches("[data-teambuilder-slot-ev]")) {
-      setTeambuilderInspector(activePlayer().id, { mode: "details" });
+      if(target.dataset.teambuilderInspector) setTeambuilderInspector(activePlayer().id, { mode: "details" });
       updateTeamBuildEv(Number(target.dataset.teambuilderSlotEv), target.dataset.stat, target.value);
       saveState();
       render();
       return;
     }
     if (target.matches("[data-teambuilder-slot-iv]")) {
-      setTeambuilderInspector(activePlayer().id, { mode: "details" });
+      if(target.dataset.teambuilderInspector) setTeambuilderInspector(activePlayer().id, { mode: "details" });
       updateTeamBuildIv(Number(target.dataset.teambuilderSlotIv), target.dataset.stat, target.value);
       saveState();
       render();
@@ -71322,7 +71544,10 @@ function bindEvents() {
         moveQuery: shouldRender ? "" : inspector.moveQuery,
         moveQueryActive: true
       });
-      if (shouldRender) render();
+      if (shouldRender) {
+        render();
+        els.teambuilderSlots?.querySelector('[data-teambuilder-move-search]')?.focus({preventScroll:true});
+      }
       return;
     }
     if (target.matches("[data-teambuilder-move-search]")) {
@@ -71330,6 +71555,7 @@ function bindEvents() {
       return;
     }
     if (!target.matches("[data-teambuilder-inspector]")) return;
+    // Focusing an already-open control is a local browsing action, not a draft mutation.
     const patch = { mode: target.dataset.teambuilderInspector || "details" };
     setTeambuilderInspector(activePlayer().id, patch);
   });

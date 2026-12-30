@@ -9846,19 +9846,20 @@ for(const frozen of [false,true])test('Full Palette bills only uncovered Pokémo
        record['player'+side+'Pokemon']=slots.map(row=>({pokemonId:row.pokemonRecordId,kos:0}));
    }
    game.battlePreparationReceipts=[{gymId,requestId:'preview',...require('../completed-battle-targets').capturePreviewReceipt(s,gymId)}];
-   assert.deepEqual(game.battlePreparationReceipts[0].fullPalette,{p0:{base:[frozen?'p0-0':'p0-1','p0-2']}});
+   assert.deepEqual(game.battlePreparationReceipts[0].fullPalette,{p0:{base:frozen?['p0-0','p0-2']:['p0-2']}});
    owner.inventory.push({id:'ghost',type:'ITEM',teraType:'Ghost'});
  });
  const paid=await pay(id);assert.equal(paid.status,200,paid.body.error);
  const saved=read(id),change=saved.gymPayments.payments[0].changes.find(row=>row.playerId==='p0');
- assert.equal(change.fullPaletteCharge.amount,1000);
- assert.equal(saved.state.players[0].balance,change.money.balanceAfter-1000);
+ const charge=frozen?1000:500;
+ assert.equal(change.fullPaletteCharge.amount,charge);
+ assert.equal(saved.state.players[0].balance,change.money.balanceAfter-charge);
  assert.equal((await pay(id)).body.duplicate,true);
  assert.equal(read(id).state.moneyLedger.filter(r=>r.sourceType==='full-palette').length,1);
  const correction=await undo(id);assert.equal(correction.status,200,correction.body.error);
  const restored=read(id);
  assert.equal(restored.state.players[0].balance,change.before.balance);
- assert.equal(restored.state.moneyLedger.find(r=>r.reversesLedgerId===change.fullPaletteCharge.id).amount,1000);
+ assert.equal(restored.state.moneyLedger.find(r=>r.reversesLedgerId===change.fullPaletteCharge.id).amount,charge);
  const replay=await pay(id,{requestId:'repay'});assert.equal(replay.status,200,replay.body.error);
  assert.equal(read(id).state.players[0].balance,saved.state.players[0].balance);
 });

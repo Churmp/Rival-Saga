@@ -58,11 +58,18 @@
     const cleaned = raw.replace(/\s+tera\s+type$/i, "").replace(/^tera\s+/i, "").trim();
     return types.find(type => key(type) === key(cleaned)) || "";
   }
-  const requiredProviders = Object.freeze(["getState","teambuilderDataKey","normalizeTeraType","actionPokemonHasTeraCrown","teambuilderPokemonForSlot","battlePayoutCompleteForState","staticShopChoiceDefinitionByName","slugify"]);
+  const requiredProviders = Object.freeze(["getState","teambuilderDataKey","normalizeTeraType","actionPokemonHasTeraCrown","teambuilderPokemonForSlot","speciesTypes","battlePayoutCompleteForState","staticShopChoiceDefinitionByName","slugify"]);
   function create(providers) {
     if (!providers || requiredProviders.some(name => typeof providers[name] !== "function")
         || !Array.isArray(providers.shopChoicePokemonTypes) || !Array.isArray(providers.battleItemShopData)) throw new Error("Item and Tera rules require the complete trusted permission context.");
-    const {getState, teambuilderDataKey, normalizeTeraType, actionPokemonHasTeraCrown, teambuilderPokemonForSlot, battlePayoutCompleteForState, staticShopChoiceDefinitionByName, slugify, shopChoicePokemonTypes, battleItemShopData} = providers;
+    const {getState, teambuilderDataKey, normalizeTeraType, actionPokemonHasTeraCrown, teambuilderPokemonForSlot, speciesTypes, battlePayoutCompleteForState, staticShopChoiceDefinitionByName, slugify, shopChoicePokemonTypes, battleItemShopData} = providers;
+    function naturalTeraTypes(slot) {
+      const pokemon=teambuilderPokemonForSlot(slot);
+      if (!pokemon) return [];
+      const forms=typeof module==="object" && module.exports ? require("./team-form-rules") : globalThis.SagaTeamFormRules;
+      const species=String(slot?.selectedBattleSpecies || forms.committedSpecies(pokemon)).trim();
+      return [...new Set((speciesTypes(species) || []).map(normalizeTeraType).filter(Boolean))];
+    }
     function typePackages(player) {
       const packages = typeof module==="object" && module.exports ? require("./class-type-package") : globalThis.SagaClassTypePackage;
       return packages.active(getState(), player?.id);
@@ -76,7 +83,8 @@
       if(family==='field')return Object.keys(fieldAbilities);
       if(family==='tera'){
         if(activeModifier(state,'tera-embargo') || actionPokemonHasTeraCrown(pokemon))return [];
-        return shopChoicePokemonTypes.filter(type=>!playerDirectTeraTypeAccess(player,type).ok);
+        const natural=naturalTeraTypes(slot);
+        return shopChoicePokemonTypes.filter(type=>!natural.includes(type) && !playerDirectTeraTypeAccess(player,type).ok);
       }
       if(appliesToSlot(state,'no-held-items',player,slot))return [];
       const species=teambuilderDataKey(slot.selectedBattleSpecies || pokemon.currentSpecies || pokemon.name);
@@ -151,12 +159,20 @@
       const matches=slots.filter(row=>Number(row?.slotIndex)===Number(slot.slotIndex));
       if(matches.length===1)return matches[0];
     }
+    function uncoveredTeraSlots(player,build) {
+      return (build?.slots || []).filter(candidate=>{
+        const type=normalizeTeraType(candidate?.teraType);
+        return type && !naturalTeraTypes(candidate).includes(type) && !actionPokemonHasTeraCrown(teambuilderPokemonForSlot(candidate)) &&
+          !playerDirectTeraTypeAccess(player,type).ok && !hasSpecialistAccess(player,candidate,'tera-specialist',type);
+      });
+    }
     function teambuilderSlotTeraAccess(player, slot, build) {
       const normalizedType = normalizeTeraType(slot?.teraType);
       const state=getState();
       if (activeModifier(state,'tera-embargo')) return {ok:true,status:'tera-embargo',label:'Tera Embargo',type:''};
       if (String(slot?.teraType || "").trim() && !normalizedType) return {ok:false, status:"invalid", label:"Unknown Tera Type", type:""};
       if (normalizedType && activeModifier(state,'tera-festival')) return {ok:true,status:'tera-festival',label:'Tera Festival',type:normalizedType};
+      if (normalizedType && naturalTeraTypes(slot).includes(normalizedType)) return {ok:true,status:'natural',label:'Natural STAB Tera Type',type:normalizedType};
       if (normalizedType && actionPokemonHasTeraCrown(teambuilderPokemonForSlot(slot))) return { ok: true, status: "tera-crown", label: "Tera Crown", type: normalizedType };
       const directAccess = playerDirectTeraTypeAccess(player, normalizedType);
       if (!normalizedType || directAccess.ok) return { ...directAccess, type: normalizedType };
@@ -165,10 +181,7 @@
         return {ok:true,status:'perk',label:fromGimmick?'Gimmick Guy':'Tera Specialist',type:normalizedType};
       }
       const permissionCount = Number(playerHasTeraSpecialistAccess(player)) + currentRangerPermits(player.id, "tera").length;
-      const uncoveredSlots = (build?.slots || []).filter((candidate) => {
-        const candidateType = normalizeTeraType(candidate?.teraType);
-        return candidateType && !actionPokemonHasTeraCrown(teambuilderPokemonForSlot(candidate)) && !playerDirectTeraTypeAccess(player, candidateType).ok && !hasSpecialistAccess(player,candidate,'tera-specialist',candidateType);
-      });
+      const uncoveredSlots = uncoveredTeraSlots(player,build);
       const permissionIndex = uncoveredSlots.indexOf(draftSlotFor(slot,build));
       const isCoveredByClass = permissionIndex >= 0 && permissionIndex < permissionCount;
       if (!isCoveredByClass && hasFullPalette(state,player)) return {ok:true,status:'full-palette',label:'Full Palette · $500 at battle cleanup',type:normalizedType};
@@ -185,16 +198,14 @@
       if (activeModifier(state,'tera-embargo')) return [];
       if (activeModifier(state,'tera-festival') || hasFullPalette(state,player)) return [...shopChoicePokemonTypes];
       const owned = playerOwnedTeraTypeInfo(player);
-      const uncoveredSlots = (build?.slots || []).filter((candidate) => {
-        const candidateType = normalizeTeraType(candidate?.teraType);
-        return candidateType && !actionPokemonHasTeraCrown(teambuilderPokemonForSlot(candidate)) && !playerDirectTeraTypeAccess(player, candidateType).ok && !hasSpecialistAccess(player,candidate,'tera-specialist',candidateType);
-      });
+      const uncoveredSlots = uncoveredTeraSlots(player,build);
       const permissionCount=Number(playerHasTeraSpecialistAccess(player))+currentRangerPermits(player.id,"tera").length;
       const position=uncoveredSlots.indexOf(draftSlotFor(slot,build));
       const canChooseAnyType = actionPokemonHasTeraCrown(teambuilderPokemonForSlot(slot)) || owned.genericCount > 0
         || uncoveredSlots.length<permissionCount || (position>=0 && position<permissionCount);
       const packageTypes = typePackages(player).map(rule => rule.primary);
-      return shopChoicePokemonTypes.filter((type) => canChooseAnyType || owned.types.has(normalizeTeraType(type)) || packageTypes.includes(type) || hasSpecialistAccess(player,slot,'tera-specialist',type));
+      const natural=naturalTeraTypes(slot);
+      return shopChoicePokemonTypes.filter((type) => canChooseAnyType || natural.includes(type) || owned.types.has(normalizeTeraType(type)) || packageTypes.includes(type) || hasSpecialistAccess(player,slot,'tera-specialist',type));
     }
     
     function legalHeldItemOptionsForPlayer(player,slot) {
