@@ -2619,17 +2619,19 @@ test('[C5] Only the ninth region remains, with eight archived Series and five st
  assertNoNewBrowserErrors(errorStart);
 });
 
-test('[C5] Five Trainers finish a nine-Series Saga, correct a tiebreak and reload the standings',async()=>{
+test('[C5] Five Trainers finish a nine-Series Saga, correct a tiebreak and reload the standings',()=>finishSaga());
+test('[SAGA-81] Five Trainers settle 81 Gym payouts, Victory Road and Shop orders',()=>finishSaga(require('./saga-gym-economy')));
+async function finishSaga(finishGym){
  const errorStart=browserErrors.length;
  const room=await prepareWeightedRoom('five-trainer-thresholds',5);
  await require('./five-trainer-saga').play({
-  ...room,evaluate,waitUntil,reloadProduction
+  ...room,evaluate,waitUntil,reloadProduction,finishGym
  });
  // No tenth carryover, early settlement, non-owner, four tiebreak prompts, repeat settlement.
  assert.deepEqual(browserErrors.slice(errorStart),[409,409,403,409,409,409,409,409].map(status=>
   'Failed to load resource: the server responded with a status of '+status+' ('+(status===403?'Forbidden':'Conflict')+
   ') ('+server.baseUrl+'/api/games/'+room.gameId+'/series-transition)'));
-});
+}
 
 test('[C3] Five Trainers shuffle a mixed Legacy pool, swap a full box and correct the visit',async()=>{
  const errorStart=browserErrors.length;

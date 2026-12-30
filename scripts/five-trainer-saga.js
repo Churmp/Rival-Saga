@@ -11,8 +11,9 @@ const {regions}=require('../gym-payment-calculation');
 const order=['Kanto','Johto','Hoenn','Kalos','Unova','Sinnoh','Alola','Paldea','Galar'];
 const now='2026-12-27T18:00:00.000Z';
 
-function prepareResults(game,index){
-  const s=game.state,series=s.series,ids=s.players.map(p=>p.id);
+function prepareResults(game,index,finishGym){
+  let s=game.state;
+  const series=s.series,ids=s.players.map(p=>p.id);
   // Rotate the strongest three each Series. Their cumulative points, wins
   // and head-to-head records tie after nine Series.
   const lead=ids.slice(0,3),offset=index%3;
@@ -28,6 +29,12 @@ function prepareResults(game,index){
     }
     const placements=ranked.map((playerId,i)=>({playerId,rank:i+1,record:(4-i)+'-'+i,
       sagaPointsAwarded:[3,2,1,0,0][i]+(gym>1&&i<2?1:0)}));
+    if(finishGym){
+      s.gym=gym;
+      game=finishGym(game,index,placements,battleRecordIds);
+      s=game.state;
+      continue;
+    }
     s.gymResults.push({key,id:key,series,gym,finalizedAt:now,battleRecordIds,placements});
     for(const row of placements){
       const p=s.players.find(p=>p.id===row.playerId);
@@ -44,14 +51,15 @@ function prepareResults(game,index){
   s.phaseState[gymKey]={series,gym:9,currentPhase:'shop',flowState:index===8?'shopping':'endGym'};
   game.classWindowLedger={gymKey,status:'complete',entries:[],receipts:[]};
   for(const p of s.players){
-    p.badgePoints=8;
+    if(!finishGym)p.badgePoints=8;
     const id='draft-'+series+'-'+p.id;
     s.teambuilder.buildsByPlayerId[p.id]=[{id,playerId:p.id,series,gym:9,slots:[]}];
     s.teambuilder.activeBuildByPlayerId[p.id]=id;
   }
+  return game;
 }
 
-function prepare(game,{beforeLastTransition=false}={}){
+function prepare(game,{beforeLastTransition=false,finishGym}={}){
   const s=game.state,host=require('../room-authority').ownerId(game);
   Object.assign(s,{seriesOrder:['Kanto'],seriesChoiceRequired:false,gymResults:[],battleRecords:[],
     seriesSettlements:{},actionPhaseState:{selections:{}}});
@@ -85,7 +93,7 @@ function prepare(game,{beforeLastTransition=false}={}){
         }
       }
     }
-    prepareResults(game,i);
+    game=prepareResults(game,i,finishGym);
     if(i===7&&beforeLastTransition){
       for(const owned of Object.values(game.state.classStateByPlayerId)){
         Object.assign(owned,{obtainedSeries:series,obtainedGym:5,classAge:5});
@@ -198,8 +206,8 @@ async function handoff({store,file,host,open,login,evaluate,waitUntil,reloadProd
   }
 }
 
-async function play({gameId,store,file,host,open,login,evaluate,waitUntil,reloadProduction,click}){
-  const read=()=>store.read(file),prepared=prepare(read());
+async function play({gameId,store,file,host,open,login,evaluate,waitUntil,reloadProduction,click,finishGym}){
+  const read=()=>store.read(file),prepared=prepare(read(),{finishGym});
   store.write(file,prepared);
   const s=prepared.state,marker=s.marker;
   const panel='#seriesCarryoverPanel[data-saga-finish]:not([hidden])';
@@ -253,6 +261,12 @@ async function play({gameId,store,file,host,open,login,evaluate,waitUntil,reload
   await reload();
   const final=read(),result=final.state.sagaSettlement;
   verify(final);
+  if(finishGym){
+    assert.equal(final.gymPayments.payments.length,81);
+    assert.equal(final.state.moneyLedger.filter(m=>m.sourceType==='gym-payout').length,405);
+    assert.equal(final.state.moneyLedger.filter(m=>m.sourceType==='shop-purchase').length,81);
+    assert.equal(final.victoryRoad.rolls.filter(r=>r.stage==='completed').length,405);
+  }
   assert.deepEqual(result.seriesSettlementIds,order.map(region=>s.seriesSettlements[region].id));
   assert.deepEqual(result.placements.map(p=>p.playerId),['gold','blue','red','green','silver']);
   assert.deepEqual(result.placements.map(p=>p.wins),[243,243,243,81,0]);

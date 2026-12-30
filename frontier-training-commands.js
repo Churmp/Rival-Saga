@@ -11,15 +11,33 @@ function pendingOptions(state,pokemon,offer,choice,category){
   const list=options(state,pokemon,{...offer,reward:choice.enhancementKind},category);
   return choice.enhancementKind==='ability'?list.filter(o=>effects.customizationLegality({kind:'ability',name:o.name,sourceType:'class',state}).ok):list;
 }
+// Victory Road checks these catalogs for every candidate across several Gates.
+// Cache only static names. Resolve overrides and format eligibility on every call.
+let defaultTiers;
+const catalogs=new Map();
+function optionNames(kind,apex,state){
+  const open=policy.active(state,'open-format');
+  const id=kind+':'+apex+':'+open;
+  if(!catalogs.has(id)){
+    const names=kind==='ability'?pools.abilities:pools.moves;
+    catalogs.set(id,names.filter(name=>policy.allowed(kind,name,apex,effects.customizationLegality,state)));
+  }
+  return catalogs.get(id);
+}
 function options(state,pokemon,offer,category) {
   const name=pokemon.currentSpecies||pokemon.name;
   const species=data.pokemon[identity.normalizePokemonApiName(name)]||data.pokemon[key(name)]||{};
-  const map=forms.buildTierMap({...tiers,overrides:state.pokemonTierOverrides||{},key:identity.getPokemonIndexKey,normalizeName:identity.normalizePokemonName,displayName:v=>String(v)});
-  const tier=key(pokemon.naturalTier||map[identity.getPokemonIndexKey(name)]?.balanceTier);
-  const apex=['safari','safarielite','poke','pokeelite'].includes(tier);
   if(offer.reward==='tm') return [...new Set(species.tmMoves||[])].map(name=>({kind:'move',name}));
-  const abilities=pools.abilities.filter(n=>policy.allowed('ability',n,apex,effects.customizationLegality,state)).map(name=>({kind:'ability',name}));
-  let moves=pools.moves.filter(n=>policy.allowed('move',n,apex,effects.customizationLegality,state)).map(name=>({kind:'move',name}));
+  let tier=pokemon.naturalTier;
+  if(!tier){
+    const overrides=state.pokemonTierOverrides||{};
+    const build=()=>forms.buildTierMap({...tiers,overrides,key:identity.getPokemonIndexKey,normalizeName:identity.normalizePokemonName,displayName:v=>String(v)});
+    const map=Object.keys(overrides).length?build():(defaultTiers ||= build());
+    tier=map[identity.getPokemonIndexKey(name)]?.balanceTier;
+  }
+  const apex=['safari','safarielite','poke','pokeelite'].includes(key(tier));
+  const abilities=optionNames('ability',apex,state).map(name=>({kind:'ability',name}));
+  let moves=optionNames('move',apex,state).map(name=>({kind:'move',name}));
   if(offer.id==='move-research') {
     if(!['Physical','Special','Status'].includes(category))throw Error('Choose Physical, Special or Status for Move Research.');
     moves=moves.filter(m=>data.moves[identity.teambuilderDataKey(m.name)]?.category===category);

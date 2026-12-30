@@ -301,3 +301,36 @@ test('Tax Collector treats Day Care Levels and its later TM choice as one effect
  assert.deepEqual(tax.current(g.state).charges.map(c=>c.effectName),['Day Care','Group Training']);
  assert.equal(g.state.players[1].balance,1500);
 });
+
+test('Victory Road training catalogs follow tier overrides and current Gym format without sharing mutable choices',()=>{
+ const {options}=require('../frontier-training-commands');
+ const policy=require('../encounter-customization-rules'),pools=require('../silph-data');
+ const {customizationLegality}=require('../token-control-effects');
+ const state=fixture().state,pokemon={name:'Rotom-Wash'};
+ function check(apex){
+  const choices=options(state,pokemon,{id:'silph-rd',reward:'silph'});
+  for(const [kind,plural] of [['move','moves'],['ability','abilities']]){
+   const expected=pools[plural].filter(name=>policy.allowed(kind,name,apex,customizationLegality,state));
+   assert.deepEqual(choices[plural].map(o=>o.name),expected);
+   choices[plural][0].name='mutated';
+   choices[plural].pop();
+  }
+ }
+ state.pokemonTierOverrides={'Rotom-Wash':{balanceTier:'LC'}};
+ check(false);
+ state.pokemonTierOverrides['Rotom-Wash'].balanceTier='Safari';
+ check(true);
+ pokemon.naturalTier='LC';
+ check(false);
+ state.modifierInstances=[{modifierId:'open-format',status:'active',gymKey:'Kanto:G3'}];
+ check(false);
+ state.modifierInstances[0].suppressed=true;
+ check(false);
+ delete state.pokemonTierOverrides;
+ delete pokemon.naturalTier;
+ const baseline=options(state,pokemon,{reward:'ability'});
+ state.pokemonTierOverrides={'Rotom-Wash':{balanceTier:'Safari'}};
+ check(true);
+ delete state.pokemonTierOverrides;
+ assert.deepEqual(options(state,pokemon,{reward:'ability'}),baseline);
+});
