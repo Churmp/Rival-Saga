@@ -637,6 +637,9 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
         cardClasses: card.className || '',
         cardBorderColor: cardStyle.borderTopColor || '',
         cardBoxShadow: cardStyle.boxShadow || '',
+        cardBackground: cardStyle.backgroundImage || '',
+        categoryIcon: Boolean(card.querySelector('.tm-card-category .tm-category-icon')),
+        statCount: card.querySelectorAll('.tm-card-stat-strip > span').length,
         edgeBorderLeftColor: edgeStyle.borderLeftColor || '',
         edgeBackgroundImage: edgeStyle.backgroundImage || '',
         edgeBoxShadow: edgeStyle.boxShadow || '',
@@ -1147,6 +1150,10 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
   assert.ok(report.defaultVisualMetrics.length > 0);
   assert.ok(new Set(report.defaultVisualMetrics.map((metric) => metric.edgeBorderLeftColor)).size >= 4, "Visible TM cards should have varied type-colored left edges");
   report.defaultVisualMetrics.forEach((metric) => {
+    assert.notEqual(metric.cardBoxShadow, "none", metric.name + " should have a readable raised surface");
+    assert.notEqual(metric.cardBackground, "none");
+    assert.equal(metric.categoryIcon, true);
+    assert.equal(metric.statCount, 3);
     assert.ok(metric.cardHeight <= 176, `${metric.name} TM card should stay compact and readable: ${JSON.stringify(metric)}`);
     assert.match(metric.cardClasses, /\btm-type-[a-z]/, `${metric.name} TM card should expose its type class for card accents`);
     assert.notEqual(metric.edgeBorderLeftColor, metric.cardBorderColor, `${metric.name} TM card edge should be more type-accented than the frame`);
