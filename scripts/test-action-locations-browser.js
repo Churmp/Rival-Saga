@@ -10477,3 +10477,25 @@ test('Type Bounty shows current rolled types in the top bar Gym summary',async()
   await evaluate("document.querySelector('#gymGuidePanel').hidePopover()");
   assert.deepEqual(runtimeErrors,[]);
 });
+
+test('Modifier Roulette removes the canceled opening row from the Gym summary and count',async()=>{
+  await prepareLocation('GYM-ROULETTE-SUMMARY','gamecorner');
+  await evaluate(`(()=>{
+    const gymKey=currentPhaseKey();
+    const removed={gymKey,modifierId:'conservation-order',instanceId:'old',status:'canceled',canceledBy:'modifier-roulette'};
+    const kept={gymKey,modifierId:'type-bounty',instanceId:'kept',status:'active',parameters:{types:['Bug','Ground','Rock']}};
+    state.modifierInstances=[removed,kept,{gymKey,modifierId:'reroll-grant',instanceId:'new',status:'resolved',source:'modifier-roulette'}];
+    state.openingFlow={gymKey,stage:'complete',modifiers:[{instanceId:'old',modifierId:'conservation-order',name:'Conservation Order'},{instanceId:'kept',modifierId:'type-bounty',name:'Type Bounty'}]};
+    renderGymGuide();
+    document.querySelector('#gymGuideToggle').click();
+  })()`);
+  const summary="Array.from(document.querySelectorAll('#gymGuidePanel .gym-rule strong'),el=>el.textContent)";
+  assert.deepEqual(await evaluate(summary),['Type Bounty','Reroll Grant']);
+  assert.equal(await evaluate("document.querySelector('#gymGuideToggle strong').textContent"),'2');
+  await evaluate("state.openingFlow.modifiers[0]={name:'Conservation Order'};renderGymGuide()");
+  assert.deepEqual(await evaluate(summary),['Type Bounty','Reroll Grant']);
+  await evaluate("state.modifierInstances.pop();state.modifierInstances[0].status='active';renderGymGuide()");
+  assert.deepEqual(await evaluate(summary),['Conservation Order','Type Bounty']);
+  await evaluate("document.querySelector('#gymGuidePanel').hidePopover()");
+  assert.deepEqual(runtimeErrors,[]);
+});

@@ -32567,7 +32567,8 @@ function gymRuleMarkup(value,catalog) {
 }
 function gymGuideRows(opening) {
   const key=state.series+':G'+state.gym;
-  const effects=(state.modifierInstances||[]).filter(row=>row.gymKey===key && ['active','resolved'].includes(row.status));
+  // Match canceled rolls too, so the historical opening row cannot restore them.
+  const effects=(state.modifierInstances||[]).filter(row=>row.gymKey===key && ['active','resolved','canceled'].includes(row.status));
   const remaining=new Set(effects);
   const rows=[];
   for (const row of opening?.modifiers||[]) {
@@ -32576,9 +32577,10 @@ function gymGuideRows(opening) {
     const effect=effects.find(e=>remaining.has(e) && (row.instanceId
       ? row.instanceId===(e.instanceId||e.id) : modifierId && modifierId===e.modifierId));
     remaining.delete(effect);
+    if (effect?.status==='canceled') continue;
     if (!row.suppressed && !effect?.suppressed) rows.push({...effect,...row,modifierId});
   }
-  return rows.concat([...remaining].filter(e=>!e.suppressed));
+  return rows.concat([...remaining].filter(e=>e.status!=='canceled' && !e.suppressed));
 }
 function gymRuleOutcome(row) {
   if (row.modifierId==='type-bounty' && Array.isArray(row.parameters?.types) && row.parameters.types.length) {
