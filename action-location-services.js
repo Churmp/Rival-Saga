@@ -725,7 +725,7 @@ function renderRangerServicePreview(player, priceFor, contract) {
     </div></section></div>
     <div class="ranger-zone-column"><section class="ranger-zone ranger-permits" aria-label="Field Permits"><div class="ranger-section-heading"><h2>Field Permits</h2><p>Temporary access, not permanent items. Buy one permission for each Pokémon that needs it.</p></div>
     ${renderRangerPermitCards(player, priceFor, true)}</section>
-    <section class="ranger-zone ranger-rentals-preview" aria-label="Pokémon Rentals"><article class="ranger-preview-service"><h3>Pokémon Rental · $${formatMoney(priceFor(rangerRentalListedPrice(state.gym)))}</h3><p>Rent one Pokémon from this Gym's shared pool to fill a team need. Rental options are revealed when you start the visit; they do not reroll.</p><p class="ranger-next"><strong>After purchase:</strong> Add the rental to your Team Builder party and build its set normally. It returns at Gym end.${rental ? " Rental already used this Gym." : ""}</p></article>
+    <section class="ranger-zone ranger-rentals-preview" aria-label="Pokémon Rentals"><article class="ranger-preview-service"><h3>Pokémon Rental · $${formatMoney(priceFor(rangerRentalListedPrice(state.gym)))}</h3><p>Rent one Pokémon from this Gym's shared pool to fill a team need. Options are revealed when you start the visit; they do not reroll.</p><p class="ranger-next"><strong>After purchase:</strong> Add the rental to your Team Builder party and build its set normally. It returns at Gym end.${rental ? " Rental already used this Gym." : ""}</p></article>
     </section></div></div>`;
 }
 
