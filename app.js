@@ -21874,6 +21874,7 @@ const tokenImageRegistry = Object.freeze({
   "extra-encounter": "assets/tokens/extra-encounter-token.png",
   "extra-encounter-token": "assets/tokens/extra-encounter-token.png",
   "flame-curse": "assets/tokens/flame-curse.png",
+  "flame-orb": "assets/tokens/flame-curse.png",
   "follow-me": "assets/tokens/follow-me.png",
   "foresight": "assets/tokens/foresight-curse.png",
   "foresight-curse": "assets/tokens/foresight-curse.png",
