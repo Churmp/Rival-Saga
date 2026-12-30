@@ -16800,7 +16800,7 @@ function renderPokemonSpriteContent(pokemon, options = {}) {
   const candidates = pokemonRecordSpriteCandidates(pokemon);
   const fallbackText = pokemonSpriteInitial(name);
   if (!candidates.length) return `<span>${escapeHtml(fallbackText)}</span>`;
-  return `<img src="${escapeHtml(candidates[0])}" alt="${escapeHtml(options.alt ?? "")}" loading="${escapeHtml(options.loading || "lazy")}" data-fallback-srcs="${escapeHtml(JSON.stringify(candidates.slice(1)))}" data-fallback-text="${escapeHtml(fallbackText)}" onerror="handlePokemonSpriteImageError(this);">`;
+  return `<img src="${escapeHtml(candidates[0])}" alt="${escapeHtml(options.alt ?? "")}" loading="${escapeHtml(options.loading || "lazy")}" decoding="async" data-fallback-srcs="${escapeHtml(JSON.stringify(candidates.slice(1)))}" data-fallback-text="${escapeHtml(fallbackText)}" onerror="handlePokemonSpriteImageError(this);">`;
 }
 
 function pokemonSpriteClassSuffix(pokemon) {
@@ -18279,10 +18279,15 @@ function gameShellDestinationLabel(destination = activeGameShellDestination()) {
   }[destination] || "Rival Saga";
 }
 
+let activeRibbonVisibilityFrame = 0;
+
 function ensureActiveRibbonVisible(activeButton) {
   const scroller = els.gameplayRibbonScroll;
+  if (activeRibbonVisibilityFrame) cancelAnimationFrame(activeRibbonVisibilityFrame);
+  activeRibbonVisibilityFrame = 0;
   if (!scroller || !activeButton) return;
-  requestAnimationFrame(() => {
+  activeRibbonVisibilityFrame = requestAnimationFrame(() => {
+    activeRibbonVisibilityFrame = 0;
     const left = activeButton.offsetLeft;
     const right = left + activeButton.offsetWidth;
     const visibleLeft = scroller.scrollLeft;
@@ -18342,7 +18347,7 @@ function renderGlobalAppShell() {
   const hostControlsAccess = window.RivalSagaHostControls.canOpen();
   document.querySelector("#gameMenuHostControls").hidden = !hostControlsAccess;
   if (els.gameMenuAdminSection) els.gameMenuAdminSection.hidden = !gameAdminAccess && !siteAdminAccess && !hostControlsAccess;
-  renderGameHeaderTrainerMenu(viewedPlayer);
+  if (!els.gameHeaderTrainerMenu?.classList.contains("hidden")) renderGameHeaderTrainerMenu(viewedPlayer);
   const activeDestination = activeGameShellDestination();
   if (inGame) ensureGameClientRouteInUrl(activeDestination);
   let activeRibbonButton = null;
@@ -36853,12 +36858,15 @@ function saveState({ immediate = false, immediateBackend = false } = {}) {
   return immediateBackend && queued ? flushBackendStateSave() : undefined;
 }
 
+var moneyFormatter;
+
 function formatMoney(value) {
-  return new Intl.NumberFormat("en-US", {
+  moneyFormatter ||= new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
     maximumFractionDigits: 0
-  }).format(value).replace("$", "");
+  });
+  return moneyFormatter.format(value).replace("$", "");
 }
 
 function activePlayer() {
@@ -54003,7 +54011,8 @@ function previewTrainerProfileFromPanel() {
 function syncPlayerOptionLabels() {
   const namesById = new Map(state.players.map((player) => [player.id, player.name]));
   document.querySelectorAll("option").forEach((option) => {
-    if (namesById.has(option.value)) option.textContent = namesById.get(option.value);
+    const name = namesById.get(option.value);
+    if (name !== undefined && option.textContent !== name) option.textContent = name;
   });
 }
 
@@ -54206,7 +54215,10 @@ function render() {
   els.activeBalance.tabIndex = 0;
   els.activeBalance.classList.add("clickable-balance");
   renderTrainerDecisions(player);
-  renderTrainerProfilePanel(player);
+  if (!els.trainerProfilePanel?.classList.contains("hidden")) {
+    if (els.trainerProfilePanel.dataset.panelMode === "class") renderTrainerClassPanel(player);
+    else renderTrainerProfilePanel(player);
+  }
   TrainerCoinUI.configurePortraitButton(player);
   els.playerHubView.classList.toggle("hidden", activePage !== "playerHub");
   els.actionPhaseView.classList.toggle("hidden", activePage !== "actionPhase");
@@ -54262,7 +54274,7 @@ function render() {
   renderGlobalThemeMenu(player);
   renderHeaderThemeMenu(player);
 
-  renderTrainerMenu();
+  if (!els.trainerMenu.classList.contains("hidden")) renderTrainerMenu();
   if (activePage === "playerHub") {
     if (state.activeView === "shop") {
       renderShop(player);
@@ -54378,8 +54390,16 @@ function applyShopTheme(root, colors, contrast) {
   root.style.setProperty("--shop-field-accent", colors.shopFieldAccent || colors.brandDark);
 }
 
+let appliedGlobalTheme = null;
+let appliedHeaderTheme = null;
+let appliedHeaderGlobalTheme = null;
+
 function applyTheme(themeId) {
   const theme = themes[themeId] || themes.midnightRed || Object.values(themes)[0];
+  if (appliedGlobalTheme === theme) return;
+  appliedGlobalTheme = theme;
+  // Global palette writes also replace the header defaults.
+  appliedHeaderTheme = null;
   const root = document.documentElement;
   const contrast = contrastSurfaceTokens(theme.colors.surface2, theme.colors.ink, theme.colors.muted, theme.colors.line);
   const lightTheme = relativeLuminance(theme.colors.surface) >= 0.62;
@@ -54469,6 +54489,9 @@ function contrastSurfaceTokens(surface, ink, muted, line) {
 function applyHeaderTheme(themeId) {
   const theme = playerHeaderThemes[themeId] || headerThemes.default;
   const globalTheme = themes[activePlayer()?.theme] || themes.midnightRed || Object.values(themes)[0];
+  if (appliedHeaderTheme === theme && appliedHeaderGlobalTheme === globalTheme) return;
+  appliedHeaderTheme = theme;
+  appliedHeaderGlobalTheme = globalTheme;
   const fallback = {
     headerBg: globalTheme.colors.headerBg || globalTheme.colors.surface,
     headerSubBg: globalTheme.colors.headerSubBg || globalTheme.colors.surface2 || globalTheme.colors.surface,
@@ -54498,7 +54521,23 @@ function applyHeaderTheme(themeId) {
   root.style.setProperty("--header-control-line", theme.colors.headerControlLine || theme.colors.headerLine || fallback.headerControlLine);
 }
 
+const themeChoiceViews = new WeakMap();
+
 function renderThemeChoices(container, choices, activeId, onSelect) {
+  const previous = themeChoiceViews.get(container);
+  if (previous?.choices === choices) {
+    // Remote snapshots can replace player records; use the latest callback.
+    previous.onSelect = onSelect;
+    if (previous.activeId !== activeId) {
+      previous.activeId = activeId;
+      container.querySelectorAll("[data-theme]").forEach(button => {
+        button.classList.toggle("active", button.dataset.theme === activeId);
+      });
+    }
+    return;
+  }
+  const view = { choices, activeId, onSelect };
+  themeChoiceViews.set(container, view);
   container.replaceChildren(...Object.entries(choices).map(([id, theme]) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -54514,7 +54553,7 @@ function renderThemeChoices(container, choices, activeId, onSelect) {
       <span>${theme.name}</span>
     `;
     button.addEventListener("click", () => {
-      onSelect(id);
+      view.onSelect(id);
     });
     return button;
   }));
@@ -70812,6 +70851,7 @@ function bindEvents() {
     closeGameMenu({ restoreFocus: false });
     closeGameLeagueMenu({ restoreFocus: false });
     const open = els.gameHeaderTrainerMenu?.classList.toggle("hidden") === false;
+    if (open) renderGameHeaderTrainerMenu();
     els.gameHeaderTrainerToggle.setAttribute("aria-expanded", String(open));
     els.gameHeaderGameMenu?.classList.add("hidden");
     els.gameHeaderGameToggle?.setAttribute("aria-expanded", "false");
@@ -72105,7 +72145,7 @@ function bindEvents() {
   });
   els.trainerPickerToggle?.addEventListener("click", (event) => {
     event.stopPropagation();
-    els.trainerMenu.classList.toggle("hidden");
+    if (!els.trainerMenu.classList.toggle("hidden")) renderTrainerMenu();
     els.themeMenu.classList.add("hidden");
     els.globalThemeMenu.classList.add("hidden");
     els.trainerProfilePanel?.classList.add("hidden");
@@ -72158,7 +72198,7 @@ function bindEvents() {
       || event.target.closest("#trainerProfilePanel")
       || event.target.closest(".trainer-menu")
       || event.target.closest(".editable-text")) return;
-    els.trainerMenu.classList.toggle("hidden");
+    if (!els.trainerMenu.classList.toggle("hidden")) renderTrainerMenu();
     els.themeMenu.classList.add("hidden");
   });
   document.getElementById('questReviews')?.addEventListener('click',()=>bulletinReviews.open());
