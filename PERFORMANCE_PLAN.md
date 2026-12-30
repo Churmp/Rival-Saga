@@ -17,6 +17,9 @@ User accepted current play responsiveness and authorized resuming B5.3 after thi
 
 First client-only slice (1458e02d): reuse the currency formatter, theme palette and theme-choice nodes; refresh callbacks with current player records; render closed trainer menus only when opened; avoid unchanged option-label writes; coalesce ribbon layout frames; decode shared sprite images asynchronously; align app.js preload and script URLs to prevent duplicate downloads. No gameplay or transport authority changes. Syntax and documentation audits passed; live 4173 served the matching versioned preload and script. Fresh isolated regression and measured click latency remain pending: native Git fetch failed and the connected revision was not reconstructed. Next: measure page-specific and remote-change render costs before further shared synchronization changes.
 
+
+Second slice (5c4695bb): TM compatibility sets and filter context are computed once per catalog render; roster sort skips unused history scopes and name-only statistics; the full render updates the agenda once in Live Referee; SSE refresh avoids reapplying an already fully hydrated same-version snapshot that arrived during the read. No server, authority or persistence-contract changes. Verified connected main 5ba13b53 (all 140 changed blobs reconciled to cached 0dfe79c9), with app/index candidate and TM counter test overlay: the five-seat trade/stale-response/reconnect browser case passed, and all three TM Shop cases passed in normal suite order (isolated compatibility-only run failed to load the build-data fixture before assertions). Two selected Pokemon built exactly two compatibility sets for 13 rendered cards. No claim of measured end-to-end latency or deliberate race-branch coverage. Refresh only.
+
 ## Acceptance targets
 
 Proposed engineering budgets on the supported local setup, measured with a Beta8-sized isolated copy:
