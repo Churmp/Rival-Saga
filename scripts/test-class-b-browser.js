@@ -2108,7 +2108,7 @@ for(const format of ['standard','short-match','long-match','ancient-roar'])test(
  assert.deepEqual(errors,[]);
 });
 
-for(const classSource of ['primary','classy'])test('Type Package Action Phase donor training, browser reload and Activity Log undo · '+classSource,async()=>{
+for(const classSource of ['primary','classy'])test('Type Package Live Referee donor training, browser reload and Activity Log undo · '+classSource,async()=>{
  errors.length=0;
  const id='type-package-browser-'+classSource;
  const post=async(url,body,cookie='')=>{const r=await fetch(server.baseUrl+url,{method:'POST',headers:{'content-type':'application/json',cookie},body:JSON.stringify(body)});
@@ -2134,7 +2134,10 @@ for(const classSource of ['primary','classy'])test('Type Package Action Phase do
  store.write(file,game);
  const [name,value]=auth.cookie.split('=');await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
- await waitUntil(`typeof state!=='undefined'&&state.testMarker===${JSON.stringify(id)}&&document.querySelector('[data-package-training]')`);
+ await waitUntil(`typeof state!=='undefined'&&state.testMarker===${JSON.stringify(id)}&&currentPrivateGameplayView()?.typePackageTraining?.length`);
+ assert.equal(await evaluate("!!document.querySelector('#actionLocationBoard [data-package-training]')"),false);
+ await evaluate("if(state.liveRefereeCollapsed)document.querySelector('#liveRefereeLauncher').click()");
+ await waitUntil("!!document.querySelector('#liveRefereePanel [data-package-training]')");
  const normalized=await evaluate('createPersistableStateSnapshot(state)'),seed=store.read(file);
  if(classSource==='classy')normalized.doubleMajor=seed.state.doubleMajor;
  seed.state=normalized;store.write(file,seed);await evaluate('loadBackendState({renderAfter:true})');
@@ -2154,15 +2157,15 @@ for(const classSource of ['primary','classy'])test('Type Package Action Phase do
  const selection=()=>evaluate(`(()=>{const panel=${trainingPanel},form=panel.querySelector('form');
    return [panel.open,...['recipient','first','second','trait'].map(key=>form.elements[key].value),form.querySelector('[type=submit]').disabled]})()`);
  const ready=[true,'p5','p1','p2',JSON.stringify(['donor','Wonder Guard','p2']),false];
- await evaluate('renderV2RouteActionPhase()');
+ await evaluate('renderLiveRefereePanel()');
  assert.deepEqual(await selection(),ready);
  // A refreshed private offer can lose the donor Ability while the listed version is still legal.
  await evaluate(`(()=>{const donor=currentPrivateGameplayView().typePackageTraining[0].materials.find(p=>p.id==='p2');
    const original=donor.abilities;
-   try {donor.abilities=original.filter(a=>a!=='Wonder Guard');renderV2RouteActionPhase();}
+   try {donor.abilities=original.filter(a=>a!=='Wonder Guard');renderLiveRefereePanel();}
    finally {donor.abilities=original;}})()`);
  assert.deepEqual(await selection(),[true,'p5','p1','p2','',true]);
- await evaluate('renderV2RouteActionPhase()');
+ await evaluate('renderLiveRefereePanel()');
  assert.deepEqual(await selection(),[true,'p5','p1','p2','',true]);
  await evaluate(`[...${trainingPanel}.querySelector('form').elements.trait.nextElementSibling.querySelectorAll('button')]
    .find(b=>b.textContent===${JSON.stringify(donorLabel)}).click()`);
@@ -2176,7 +2179,7 @@ for(const classSource of ['primary','classy'])test('Type Package Action Phase do
      return originalTrainingRequest(...args);
    };
    ${trainingPanel}.querySelector('button[type=submit]').click();
-   renderV2RouteActionPhase();`);
+   renderLiveRefereePanel();`);
  assert.deepEqual(await selection(),[...ready.slice(0,-1),true]);
  assert.equal(await evaluate(`${trainingPanel}.querySelector('button[type=submit]').textContent`),'Submitting training…');
  await evaluate(`${trainingPanel}.querySelector('form').requestSubmit()`);

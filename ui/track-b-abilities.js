@@ -106,7 +106,19 @@
       if(!workspace.activeOpportunityId)Object.assign(workspace,{screen:'route-list',selectedActionId:'encounter',
         selectedRouteNumber:workspace.selectedRouteNumber||1});
     }
-    const actions=page==='routes'||page==='training';
+    if(page==='training'){
+      const offer=currentPrivateGameplayView()?.typePackageTraining?.find(o=>o.playerId===id&&o.className===registry[entry.key.slice(6)].className);
+      if(!offer||getCurrentLivePrompt().pendingEvent||liveRefereeControlledPlayerId()!==id)return;
+      openCurrentRefereeDecision();
+      const panel=Array.from(document.querySelectorAll('#liveRefereePanel '+form)).find(el=>el.dataset.packageTraining===offer.acquisitionId&&el.dataset.trainingPlayer===id);
+      if(!panel)return;
+      panel.open=true;
+      const summary=panel.querySelector('summary');
+      summary?.focus({preventScroll:true});
+      summary?.scrollIntoView({block:'center',behavior:'instant'});
+      return;
+    }
+    const actions=page==='routes';
     if(entry.key==='class:sailor.smuggled-technique'){
       // Keep the selected party slot. Focusing a Move input directly would save a draft.
       const build=existingTeamBuildDraftForPlayer(id);
@@ -142,10 +154,6 @@
       if(!target)return;
     }else if(page==='routes'){
       target=shown(form)||shown('[data-v2-route-menu]');
-    }else if(page==='training'){
-      const option=currentPrivateGameplayView()?.typePackageTraining?.find(o=>o.playerId===id&&o.className===registry[entry.key.slice(6)].className);
-      if(!option)return;
-      target=Array.from(document.querySelectorAll(form)).find(el=>el.dataset.packageTraining===option.acquisitionId);
     }else if(page==='party'){
       target=Array.from(document.querySelectorAll(form)).find(el=>el.dataset.legacyPlayer===id);
     }else target=shown(form)||document.querySelector(form);

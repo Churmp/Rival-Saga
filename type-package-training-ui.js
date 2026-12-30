@@ -1,6 +1,7 @@
 (function() {
   'use strict';
   const pendingPurchases=new Set();
+  const rememberedDrafts=new Map();
   const choices = () => currentPrivateGameplayView()?.typePackageTraining || [];
   const valueOption = (value,label) => '<option value="'+escapeHtml(value)+'">'+escapeHtml(label)+'</option>';
   function monOptions(rows, all) {
@@ -8,8 +9,8 @@
   }
   function render(player) {
     return choices().filter(o=>o.playerId===player?.id).map(o=>{
-      const context=JSON.stringify([currentBackendGameId(),player.id,state.series,state.gym,o.acquisitionId]);
-      return '<details class="action-visit-feature" data-package-training="'+escapeHtml(o.acquisitionId)+'" data-training-context="'+escapeHtml(context)+'"><summary><strong>'+
+      const context=JSON.stringify([currentBackendGameId(),activeSiteProfileId(),player.id,state.series,state.gym,o.acquisitionId]);
+      return '<details class="live-referee-effect-card action-visit-feature" data-package-training="'+escapeHtml(o.acquisitionId)+'" data-training-player="'+escapeHtml(player.id)+'" data-training-context="'+escapeHtml(context)+'"><summary><strong>'+
         escapeHtml(o.className)+' · Type Package training</strong></summary><form><p>Release two '+escapeHtml(o.primary)+'- or '+escapeHtml(o.secondary)+
         '-type Pokémon to teach one permanent move or Ability.</p><label>Recipient<select required name="recipient"><option value="">Choose a Pokémon</option>'+
         monOptions(o.recipients,o.recipients)+'</select></label><label>First release<select required name="first"></select></label>'+
@@ -54,10 +55,14 @@
     button.textContent=pending?'Submitting training…':target?'Release both and train · $'+target.price.toLocaleString('en-US'):'Release and train';
     const balance=state.players.find(p=>p.id===offer.playerId)?.balance;
     button.disabled=pending||!(target&&balance>=target.price&&first.value&&second.value&&trait.value);
+    enhanceActionChoiceGrids(form);
   }
   function offerFor(form) {
     const parent=form?.closest('[data-package-training]');
-    return parent && choices().find(o=>o.acquisitionId===parent.dataset.packageTraining && o.playerId===activePlayer()?.id);
+    if(!parent||getCurrentLivePrompt().pendingEvent)return;
+    const player=liveRefereeControlledPlayer();
+    return player&&currentProfileCanControlPlayer(player)&&parent.dataset.trainingPlayer===player.id
+      && choices().find(o=>o.acquisitionId===parent.dataset.packageTraining && o.playerId===player.id);
   }
   document.addEventListener('change',e=>{
     const form=e.target.closest('form'),offer=offerFor(form);
@@ -86,13 +91,13 @@
     }
   });
   function capture(board) {
-    const drafts=new Map();
+    if(rememberedDrafts.size>30)rememberedDrafts.clear();
     for(const panel of board.querySelectorAll('[data-training-context]')) {
       const fields=panel.querySelector('form').elements;
-      drafts.set(panel.dataset.trainingContext,{open:panel.open,recipient:fields.recipient.value,
+      rememberedDrafts.set(panel.dataset.trainingContext,{open:panel.open,recipient:fields.recipient.value,
         first:fields.first.value,second:fields.second.value,trait:fields.trait.value});
     }
-    return drafts;
+    return rememberedDrafts;
   }
   function restore(board,drafts) {
     for(const panel of board.querySelectorAll('[data-training-context]')) {

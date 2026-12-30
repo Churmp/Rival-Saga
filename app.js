@@ -34667,6 +34667,7 @@ const liveRefereeDisclosureMemory = new Map();
 function renderLiveRefereePanel() {
   renderGymGuide();
   if (!els.liveRefereePanel) return;
+  const trainingDrafts = SagaTypePackageTrainingUI.capture(els.liveRefereePanel);
   window.RivalSagaHostControls.renderControl();
   const open = state.liveRefereeCollapsed === false;
   els.liveRefereeLauncher?.classList.toggle("active", open);
@@ -34694,6 +34695,12 @@ function renderLiveRefereePanel() {
   const collapsed = Boolean(state.liveRefereeCollapsed);
   const waitingCount = prompt.waitingOnPlayerIds?.length || 0;
   const refereeScreen = liveRefereeCurrentScreen(prompt);
+  const trainingPlayer = !pending && refereeScreen === "play" && liveRefereeControlAccess(prompt).allowed
+    ? liveRefereeControlledPlayer(prompt) : null;
+  const trainingMarkup = trainingPlayer ? SagaTypePackageTrainingUI.render(trainingPlayer) : "";
+  if (trainingMarkup) els.liveRefereeLauncher?.setAttribute("aria-label", open
+    ? "Close Live Referee · Type Package training available"
+    : "Open Live Referee · Type Package training available");
   const surfaceType = liveRefereeSurfaceType(prompt, refereeScreen, resolutionAnnouncement);
   const animatePrompt = liveRefereeShouldAnimatePrompt(prompt);
   els.liveRefereeColumn?.classList.toggle("collapsed", collapsed);
@@ -34811,6 +34818,7 @@ function renderLiveRefereePanel() {
             ${restrictedListRevealMarkup()}
             ${secondChanceReferee()}
             ${globalThis.SagaActorUI?.responses()||""}
+            ${trainingMarkup}
             ${renderLiveRefereeScreenBody(prompt, screenContext)}
           </main>
           <button class="live-referee-pane-divider" type="button" data-live-referee-pane-divider aria-label="Resize Situation and player table panes" title="Drag to resize panes"></button>
@@ -34832,6 +34840,7 @@ function renderLiveRefereePanel() {
     <span class="live-referee-resize-handle" data-live-referee-resize-handle title="Resize Live Referee" aria-hidden="true"></span>
   `;
   const stage = els.liveRefereePanel.querySelector(".live-referee-stage");
+  SagaTypePackageTrainingUI.restore(els.liveRefereePanel, trainingDrafts);
   const takeControl = window.RivalSagaHostControls.controlButton(controlAccess.currentDecisionPlayerId);
   if (takeControl && ["play", "host"].includes(refereeScreen)) {
     const nav = stage.querySelector(".live-referee-nav-actions, .live-referee-choice-grid") || stage;
@@ -50156,7 +50165,6 @@ function renderV2ActionDestinationShell({ selectedDestinationId, activeDestinati
     ${renderHelpingHand(activePlayer())}
     ${renderStickUp(activePlayer())}
     ${renderAppraisal(activePlayer())}
-    ${SagaTypePackageTrainingUI.render(activePlayer())}
     <div data-action-class-forms></div>
     ${renderV2ActionDestinationNavigator(selectedDestinationId, activeDestinationId, actionStatus)}
     <section class="${escapeHtml(workspaceClass)}" data-v2-action-destination-workspace="${escapeHtml(activeDestinationId)}" style="${v2ActionDestinationStageStyle(activeDestinationId)}" ${activeDestinationId==='legacy-access'?'aria-label="Legacy Access"':`aria-labelledby="${escapeHtml(v2ActionDestinationStageTitleId(activeDestinationId))}"`}>
@@ -50254,7 +50262,6 @@ function renderV2RouteActionPhase() {
   const previewPass = preserveStore && els.actionLocationBoard.querySelector('.action-pass-picker select');
   const previewTarget = preserveStore && els.actionLocationBoard.querySelector('[data-modern-start="battle-tent"]')
     && els.actionLocationBoard.querySelector('#frontierReadyPokemon')?.value;
-  const trainingDrafts = SagaTypePackageTrainingUI.capture(els.actionLocationBoard);
   const classPanel=els.actionLocationBoard.querySelector('[data-action-class-forms]');
   const classFocus=classPanel?.contains(document.activeElement)?document.activeElement:null;
   els.actionLocationBoard.innerHTML = renderV2ActionDestinationShell({
@@ -50283,7 +50290,6 @@ function renderV2RouteActionPhase() {
     if(panel!==mount)mount.replaceWith(panel);
     if(classFocus?.isConnected)classFocus.focus({preventScroll:true});
   }else mount.remove();
-  SagaTypePackageTrainingUI.restore(els.actionLocationBoard, trainingDrafts);
   enhanceActionChoiceGrids();
   const shortcut=els.actionLocationBoard.querySelector('[data-visit-find-choice]');
   if (shortcut && visitChoiceControl(shortcut.closest('.action-visit-workspace'))) {
