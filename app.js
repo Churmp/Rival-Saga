@@ -42177,7 +42177,7 @@ function renderDepartmentShop(player, visit) {
     && (!ui.search || shopEntrySearchText(p).includes(ui.search.toLowerCase())));
   products.sort((a,b) => ui.sort === "price" ? pricing(a).finalPrice - pricing(b).finalPrice || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
   return '<section class="department-shop" aria-label="Department Store shop"'+(ui.area==='catalog'?'':' hidden')+'>'+
-    '<div class="department-shop-toolbar"><label><span class="sr-only">Search catalog</span><input data-department-search placeholder="Search name or effect" value="'+escapeHtml(ui.search)+'"></label><button class="ghost-button" data-department-sort>Sort: '+(ui.sort==='name'?'A-Z':'Price: low to high')+'</button></div>'+
+
     browse + collections + '<div class="department-shop-results"><div class="department-shelf-heading"><strong>'+escapeHtml(ui.tab==='items'?(folderId==='root'?'Items':itemShopFolderById(folderId)?.title||'Items'):'TMs')+'</strong><span role="status">'+products.length+' products</span></div><div class="department-shop-products '+(ui.tab==='tms'?'department-tm-shelf':'department-item-shelf')+'">'+products.map(product=>{
       const base=pricing(product),price=SagaShopCheckout.departmentPrice(state,base,product.id,false);
       const tm=product.shopType==='tms',type=tm?displayTmType(product.type||'TM'):'';
@@ -42209,21 +42209,23 @@ function renderDepartmentSaleQuote(entry, visit = activeDepartmentStoreVisit(act
   return '<span>Usual value <strong>$'+formatMoney(quote.listedPrice)+'</strong></span><span>You receive · '+(visit?.departmentVip ? '100%' : '75%')+' <strong>$'+formatMoney(quote.salePrice)+'</strong></span>';
 }
 
-function renderDepartmentStoreDetails(location, player) {
+function renderDepartmentStoreDetails(location, player, chrome = {}) {
   const visit = activeDepartmentStoreVisit(player.id);
   const ui = currentDepartmentShopUi(player, visit);
   const vip = currentGymFacilityModifier('department-store-vip');
   const terms = visit ? {discountRate:visit.normalDiscountRate,savingsCap:visit.normalSavingsCap} : vip ? {discountRate:0.4,savingsCap:8000} : {};
   const remaining = globalThis.rivalSagaActionPhaseBalance.normalDepartmentPrice(0,visit?.normalSavingsUsed||0,terms).remainingAllowance;
   const platinum = visit?.departmentVip || (!visit && SagaVendingRules.upgradeActive(state, player.id, 'department-store'));
-  const header = `<div class="department-shop-header">
+  const header = `<header class="department-shop-header">
+    ${chrome.title || ""}
     <nav class="department-floor-tabs" aria-label="Store departments">
       ${[['items','Items'],['tms','TMs']].map(([id,label])=>`<button class="ghost-button" data-department-tab="${id}" aria-pressed="${ui.area==='catalog'&&ui.tab===id}">${label}</button>`).join('')}
       ${[['clearance','Clearance'],['tokens','Token Counter'],['sales','Sales']].map(([id,label])=>`<button class="ghost-button" data-department-area="${id}" aria-pressed="${ui.area===id}" ${visit?'':'disabled'} title="${visit?label:'Start a visit to unlock '+label}">${label}</button>`).join('')}
     </nav>
+    ${ui.area==='catalog'?`<div class="department-shop-toolbar"><label><span class="sr-only">Search catalog</span><input data-department-search placeholder="Search name or effect" value="${escapeHtml(ui.search)}"></label><button class="ghost-button" data-department-sort>Sort: ${ui.sort==='name'?'A-Z':'Price: low to high'}</button></div>`: ''}
     <div class="department-wallet"><span>Balance <strong>$${formatMoney(player.balance||0)}</strong></span><span>Savings left <strong>$${formatMoney(remaining)}</strong></span></div>
-    ${visit?'':`<button class="buy-button" type="button" data-department-start>Start Visit · ${actionVisitCostLabel("department-store",player.id)}</button>`}
-  </div><p class="department-visit-terms">${vip ? '40% off regular purchases (up to $8,000).' : '25% off regular purchases (up to $5,000).'} ${platinum ? 'Sell up to three Items or TMs at full value and choose one of five free Clearance offers.' : 'Sell one Item or TM and choose one final-sale Clearance product.'} ${visit?'Use any department during this visit.':'Browse prices for free; start a visit to buy.'}</p>`;
+    <div class="department-visit-actions">${visit?'':`<button class="buy-button" type="button" data-department-start>Start Visit · ${actionVisitCostLabel("department-store",player.id)}</button>`}${chrome.actions || ""}</div>
+  </header>${chrome.result || ""}<p class="department-visit-terms">${vip ? '40% off regular purchases (up to $8,000).' : '25% off regular purchases (up to $5,000).'} ${platinum ? 'Sell up to three Items or TMs at full value and choose one of five free Clearance offers.' : 'Sell one Item or TM and choose one final-sale Clearance product.'} ${visit?'Use any department during this visit.':'Browse prices for free; start a visit to buy.'}</p>`;
   if (!visit) return header+renderDepartmentShop(player,null);
   const catalog = departmentStoreCatalog();
   const sellable = departmentStoreSellableInventory(player);
@@ -49746,11 +49748,16 @@ function renderCurrentRuleLocation(destinationId, player) {
   const departmentLayout = destinationId === "department-store";
   const compactLayout = graveyardLayout ? "graveyard" : rangerLayout ? "ranger" : centerLayout ? "center" : departmentLayout ? "department" : "";
   const previewBack = !session ? `<button class="ghost-button" type="button" data-action-preview-back="${escapeHtml(destinationId)}" aria-label="Back to ${escapeHtml(location.name)} landing">← Back</button>` : "";
+  const departmentChrome = departmentLayout ? {
+    title: `<div class="department-title"><p class="eyebrow">${escapeHtml(player.name)} · ${ownsOperation ? actionVisitPayment(operation) : session ? "Current visit" : "Free preview · No Action spent"}</p><h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${actionLocationMark(destinationId)}${escapeHtml(v2ActionDestinationDefinition(destinationId).label || location.name)}</h1></div>`,
+    actions: ownsOperation ? actionVisitFinishButton(operation,step,true) : previewBack,
+    result: !session || session.confirmed ? renderLastVisit(destinationId,player) : ""
+  } : undefined;
   return `<div class="stage-edge"></div>
     ${compactLayout ? `<div class="${compactLayout}-layout">` : ""}
     <div class="action-visit-workspace ${compactLayout ? `${compactLayout}-workspace` : ""}">
     ${compactLayout ? "" : previewBack}
-    <header class="action-visit-heading">${ownsOperation && destinationId === "department-store" ? actionVisitFinishButton(operation,step,true) : ""}
+    ${departmentLayout ? "" : `<header class="action-visit-heading">
       ${compactLayout ? `<div class="${compactLayout}-title">` : ""}
       <p class="eyebrow">${escapeHtml(player.name)} · ${ownsOperation ? actionVisitPayment(operation) : session?.confirmed ? "Quests confirmed" : session ? "Current visit" : "Free preview · No Action spent"}</p>
       <h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${actionLocationMark(destinationId)}${escapeHtml(v2ActionDestinationDefinition(destinationId).label || location.name)}</h1>
@@ -49759,12 +49766,12 @@ function renderCurrentRuleLocation(destinationId, player) {
       ${!session || session.confirmed ? renderLastVisit(destinationId,player) : ""}
       ${session || graveyardLayout ? "" : `<p>${escapeHtml(previewHint || v2ActionDestinationInstruction(destinationId, location.summary))}</p>`}
       ${graveyardLayout ? `<div class="graveyard-heading-actions">${previewBack}<button class="ghost-button action-guide-toggle graveyard-guide" type="button" data-action-guide="graveyard">Rites Guide</button></div>` : ""}
-      ${rangerLayout || centerLayout || departmentLayout ? previewBack : ""}
-    </header>
+      ${rangerLayout || centerLayout ? previewBack : ""}
+    </header>`}
     ${session && (check.reason || !access.allowed) ? `<p class="gc-rule-note" role="status">${escapeHtml(check.reason || access.reason)}</p>` : ""}
     ${!session ? `<p data-preview-block class="gc-rule-note" role="status" ${check.reason?"":"hidden"}>${escapeHtml(check.reason || '')}</p>` : ""}
     ${destinationId === "battle-tent" ? '<button class="ghost-button action-guide-toggle" type="button" data-action-guide="battle-tent">View Frontier Rewards Guide</button>' : ""}
-    <fieldset class="action-visit-controls" data-visit-location="${escapeHtml(destinationId)}" ${(access.allowed || hostConfirmationView) && (!session || check.ok) ? "" : "disabled"}>${hostConfirmationView && !access.allowed ? hostResultConfirmationOnlyMarkup(config.render(location, player)) : gateActionCommit(config.render(location, player), !session && !check.ok && check.reason, false)}</fieldset>
+    <fieldset class="action-visit-controls" data-visit-location="${escapeHtml(destinationId)}" ${(access.allowed || hostConfirmationView) && (!session || check.ok) ? "" : "disabled"}>${hostConfirmationView && !access.allowed ? hostResultConfirmationOnlyMarkup(config.render(location, player, departmentChrome)) : gateActionCommit(config.render(location, player, departmentChrome), !session && !check.ok && check.reason, false)}</fieldset>
     ${ownsOperation ? renderVisitProgress(operation,session,step) : ""}
   </div>${compactLayout ? "</div>" : ""}`;
 }
@@ -72694,11 +72701,8 @@ function bindEvents() {
   els.actionLocationBoard.addEventListener("input", (event) => {
     if (!event.target.matches("[data-department-search]")) return;
     departmentShopUi.search = event.target.value;
-    const position = event.target.selectionStart;
-    const shop = event.target.closest(".department-shop");
-    shop.outerHTML = renderDepartmentShop(activePlayer(), activeDepartmentStoreVisit(activePlayer().id));
-    const input = els.actionLocationBoard.querySelector("[data-department-search]");
-    input.focus(); input.setSelectionRange(position, position);
+    const shop = event.target.closest(".department-workspace")?.querySelector(".department-shop");
+    if (shop) shop.outerHTML = renderDepartmentShop(activePlayer(), activeDepartmentStoreVisit(activePlayer().id));
   });
   els.actionLocationBoard.addEventListener("click", async (event) => {
     const paintButton=event.target.closest("[data-paint-open],[data-paint-close],[data-paint-field],[data-paint-confirm]");
