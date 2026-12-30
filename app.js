@@ -38236,6 +38236,16 @@ function staleActionDestinationCommit(gymState = {}) {
     provisionalDeclarationRuntime.DESTINATION_STATES.COMPLETED
   ].includes(commit.status)) return false;
   if (commit.status === provisionalDeclarationRuntime.DESTINATION_STATES.ACCEPTED && !commit.operationId) {
+    // Swap Meet and Repo Office create their visit only after owner choices finish.
+    // The start timeout must not cancel the reservation while that decision is open.
+    if (["swap-meet", "repo-office"].includes(commit.locationId)
+      && (state.interactionEvents || []).some(event => {
+        const command = event.payload?.guardianResume;
+        return event.status === "open" && event.sourceType === "guardian-choice"
+          && event.series === state.series && Number(event.gym) === Number(state.gym)
+          && command?.command === "visit" && command.playerId === commit.playerId
+          && commit.locationId === (command.inventoryId ? "repo-office" : "swap-meet");
+      })) return false;
     const acceptedMs = Date.parse(commit.acceptedAt || "");
     return Number.isFinite(acceptedMs) && Date.now() - acceptedMs > ACTION_DESTINATION_START_GRACE_MS;
   }

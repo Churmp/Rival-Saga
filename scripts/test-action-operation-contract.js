@@ -81,6 +81,29 @@ test("accepted destination reservations continue into their exact local starter"
   assert.match(appSource, /saveState\(\);[\s\S]*await persistStartedActionDestination\(\);[\s\S]*render\(\);/);
 });
 
+test("an open protection choice keeps its own temporary Action reserved past the start timeout", () => {
+  const source = appSource.slice(appSource.indexOf("function staleActionDestinationCommit("), appSource.indexOf("function ensureActionSeriesTracker("));
+  const event = { status: "open", sourceType: "guardian-choice", series: "Hoenn", gym: 2,
+    payload: { guardianResume: { command: "visit", playerId: "gold" } } };
+  const stale = require("node:vm").runInNewContext(source + "\nstaleActionDestinationCommit", {
+    state: { series: "Hoenn", gym: 2, interactionEvents: [event] },
+    provisionalDeclarationRuntime: require("../provisional-declaration-runtime"),
+    ACTION_DESTINATION_START_GRACE_MS: 30000
+  });
+  const commit = { status: "accepted", playerId: "gold", acceptedAt: "2026-01-01T00:00:00Z", operationId: "" };
+  const expired = (locationId, playerId = "gold") => stale({ destinationCommit: { ...commit, locationId, playerId } });
+  assert.equal(expired("swap-meet"), false);
+  assert.equal(expired("repo-office"), true);
+  assert.equal(expired("swap-meet", "red"), true);
+  event.payload.guardianResume.inventoryId = "item";
+  assert.equal(expired("repo-office"), false);
+  event.gym = 1;
+  assert.equal(expired("repo-office"), true);
+  event.gym = 2;
+  event.status = "resolved";
+  assert.equal(expired("repo-office"), true);
+});
+
 test("stale destination reservations are repaired when their visit flow is gone", () => {
   assert.match(appSource, /function staleActionDestinationCommit\(gymState = \{\}\)/);
   assert.match(appSource, /ACTION_DESTINATION_START_GRACE_MS/);
