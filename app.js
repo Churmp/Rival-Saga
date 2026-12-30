@@ -50517,12 +50517,10 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
             caption.textContent=pokemon.name;
             const detail=document.createElement('small');
             if (select.dataset.family==='ability-seal') {
-              const species=teambuilderPokemonData(pokemon);
-              const native=[...new Set([...(species?.abilities || []),...(species?.hiddenAbilities || [])])];
-              detail.textContent=option.dataset.extra ? 'Extra · '+option.dataset.extra : native.length ? 'Natural · '+native.join(' · ') : 'No public extras';
+              if (option.dataset.extra) detail.textContent='Buff · '+option.dataset.extra;
               button.classList.toggle('graveyard-extra',!!option.dataset.extra);
             } else detail.textContent=option.dataset.cost?'$'+formatMoney(Number(option.dataset.cost)):state.players.find(p=>p.id===pokemon.trainerId)?.name || '';
-            caption.append(detail);
+            if (detail.textContent) caption.append(detail);
           }
         }
         if (option.dataset.hex) {

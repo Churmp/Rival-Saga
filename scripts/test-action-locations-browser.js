@@ -10277,7 +10277,10 @@ test('Graveyard Token review selects across Trainers and ends the visit on confi
       picker.querySelector('[data-target-player="'+owner.id+'"]').click();
       picker.querySelector('.action-choice-card:not([hidden])').click();
     }
-    const button=document.querySelector('[data-draft-graveyard-token]');
+    const buttons=[...document.querySelectorAll('[data-draft-graveyard-token]')];
+    const button=buttons[1],budget=document.querySelector('[data-token-budget]');
+    if (!picker.closest('section.action-visit-feature').querySelector('.graveyard-rite-heading').contains(buttons[0])
+      || !budget.textContent.includes('$0 Destroy Value left') || buttons.some(b=>b.disabled || b.textContent!=='Confirm Token removal')) throw Error('Token controls out of sync');
     const count=select.selectedOptions.length;
     window.confirm=()=>false;
     await confirmGraveyardTokens(button);
@@ -10382,7 +10385,8 @@ test('Graveyard Rite targets rank public abilities, clear Trainer filters and ex
     assert.match(result[0],/Levitate/);
     assert.match(result[0],/Magic Guard/);
     assert.doesNotMatch(result[0],/Drizzle/);
-    assert.match(result[7],/Natural.*Rough Skin/);
+    assert.match(result[0],/Buff · /);
+    assert.equal(result[7],'Garchomp');
     assert.deepEqual(result.slice(1,7),[8,2,true,true,true,'true']);
     const hex=await evaluate(`(()=>{
       const s=modernActionSession('graveyard');

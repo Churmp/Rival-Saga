@@ -270,13 +270,19 @@ function graveyardDestroyableTokens(session) {
 
 function renderGraveyardTokens(session) {
   const tokens = graveyardDestroyableTokens(session);
+  const confirm = `<button type="button" class="buy-button" data-draft-graveyard-token>${tokens.length ? 'Skip Token removal' : 'Continue'}</button>`;
   return `<section class="action-visit-feature">
-    <h3>${session.robberyRemaining ? 'Steal Tokens first' : 'Destroy Tokens'}</h3>
+    <div class="graveyard-rite-heading">
+      <div><h3>${session.robberyRemaining ? 'Steal Tokens first' : 'Destroy Tokens'}</h3>
+        <p role="status" data-token-budget>$${formatMoney(session.destroyValue - session.spentValue)} Destroy Value left</p>
+      </div>
+      ${tokens.length ? confirm : ''}
+    </div>
     ${tokens.length ? `<select aria-label="Choose Tokens" id="draftGraveyardToken" multiple>
       ${tokens.map(({player,token,value}) => `<option data-player-id="${escapeHtml(player.id)}" data-cost="${value}" value="${escapeHtml(player.id+'::'+token.id)}">${escapeHtml(player.name+' · '+token.name)} · $${formatMoney(value)}</option>`).join('')}
     </select>` : '<p>No eligible Tokens fit your remaining Destroy Value.</p>'}
     <p role="status" data-graveyard-summary>${tokens.length?'Select Tokens across Trainers to review the total.':''}</p>
-    <button type="button" class="buy-button" data-draft-graveyard-token>${tokens.length ? 'Skip Token removal' : 'Continue'}</button>
+    ${confirm}
   </section>`;
 }
 
@@ -287,11 +293,14 @@ function updateGraveyardTokens(select) {
   const cost = choices.reduce((sum,o)=>sum+Number(o.dataset.cost),0);
   const left = session.destroyValue - session.spentValue - cost;
   const section = select.closest('section');
-  const button = section.querySelector('[data-draft-graveyard-token]');
+  const remaining = '$'+formatMoney(Math.abs(left))+(left<0?' over budget':' Destroy Value left');
+  section.querySelector('[data-token-budget]').textContent = remaining;
   section.querySelector('[data-graveyard-summary]').textContent = choices.map(o=>o.textContent).join('  /  ')
-    + (choices.length ? '' : 'No Tokens selected') + (left < 0 ? ' · $'+formatMoney(-left)+' over budget' : ' · $'+formatMoney(left)+' left');
-  button.disabled = left < 0;
-  button.textContent = choices.length ? 'Confirm Token removal' : 'Skip Token removal';
+    + (choices.length ? ' · ' : 'No Tokens selected · ') + remaining;
+  for (const button of section.querySelectorAll('[data-draft-graveyard-token]')) {
+    button.disabled = left < 0;
+    button.textContent = choices.length ? 'Confirm Token removal' : 'Skip Token removal';
+  }
 }
 
 let confirmingGraveyard = false;
@@ -501,7 +510,7 @@ function graveyardRitePicker(player,rite) {
   return `<div class="graveyard-rite-heading">
     <div><h3>${escapeHtml(choice.name)}</h3><p>${graveyardRiteText(choice)}</p></div>${apply}
   </div>${graveyardDirtyTricksOption(player,choice)}
-  ${seal ? `<p class="graveyard-seal-note" ${pokemonBuildDataReady()?'':'data-loading-seal'}>Extra abilities appear first. Natural abilities remain available.</p>` : ''}
+  ${seal ? `<p class="graveyard-seal-note" ${pokemonBuildDataReady()?'':'data-loading-seal'}>Pokémon with ability buffs appear first. Only added abilities are shown.</p>` : ''}
   <p role="status" data-rite-summary></p>
   <select aria-label="Rite targets" data-limit="${graveyardTargetLimit(choice)}" data-family="${choice.family}"
     data-exact="${choice.family==='restrict-rite'}" id="draftGraveyardTargets" multiple size="6">${options.join('')}</select>
