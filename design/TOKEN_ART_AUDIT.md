@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 15 of 50 approved · Steal in review**
+**Art review · 16 of 50 approved · Taunt up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -37,7 +37,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | # | Token | Feeling | The picture |
 |---|---|---|---|
 | 15 | [Snatch](../assets/tokens/follow-me.png) | Cheek | **Approved · F, The getaway.** Sneasel grins as it runs off with a smiling Substitute doll. The curl of summoning smoke behind the doll catches the moment the boost is intercepted. |
-| 16 | Steal | Betrayal | A partner wearing a distinctive patched scarf leaves through the station doors beside a new Trainer. It looks back at the old Trainer reflected in the glass. Keep the scarf in sharp focus. |
+| 16 | [Steal](../assets/tokens/steal-token.png) | Heartbreak | **Approved · A, Last train.** Eevee wears a patched red scarf and presses a paw to the rain-streaked train window. Its former Trainer appears in the reflection. Token only. |
 | 17 | Taunt | Provocation | The female Rival leans across the table with that teasing smile and taps one particular Token in her opponent’s spread. Their own hand is already pushing it forward, knuckles white. |
 | 18 | Payday | Petty triumph | A furious challenger stops mid-charge at a tiny toll booth. The intended victim slides out a payment tray with the calmest expression imaginable. A single thousand-dollar bill hangs between them. |
 | 19 | Embargo | Bureaucratic absurdity | A heavy steel shutter slams down between two hands about to trade. One holds cash, the other a Token. In the background the automatic payout chute is still merrily spitting out coins. |
