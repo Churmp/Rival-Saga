@@ -22,7 +22,7 @@ The shared style is gold-rimmed hard enamel with readable silhouettes. Source ar
 - [x] Downloaded all 17 original source sheets into `design/emblem-sources/` via the signed-in Library browser; 23,187,433 bytes copied without modifying originals.
 - [x] Exported 106 separate 256x256 transparent PNGs; inspected the complete grid at 96px and 24px, refined matte removal and excluded caption fragments. All PNGs have transparent corners; original sheets preserved locally and in Library.
 - [x] Individual files at `assets/status-emblems/<id>.png` and verified availability list; live shell loads the registry from `assets/status-emblems.js` (existing static asset route). All 108 registry, stylesheet and PNG live requests returned HTTP 200.
-- [x] First presentation checkpoint: collection and Banlist markers, Team Builder curse badges (public scout effect presentation is local until the existing scouting changes are published), battle slot inspector, opponent drawer, existing Live Referee public badges, Graveyard Rite and Curse options, Ranger services, Training/House Credits and Victory Road reward explorer. Existing labels, controls and state authority retained.
+- [x] First presentation checkpoint: collection and Banlist markers, Team Builder curse badges and public scout effects, battle slot inspector, opponent drawer, existing Live Referee public badges, Graveyard Rite and Curse options, Ranger services, Training/House Credits and Victory Road reward explorer. Existing labels, controls and state authority retained.
 - [ ] Follow-up: live visual acceptance and effect-specific visibility regression, remaining Center/Battle Frontier, History and Victory Road resolved outcomes; audit further placements from existing data rather than inventing status mappings.
 
 Source check: `pwsh -File scripts/export-status-emblems.ps1 -CheckOnly`. Export: `pwsh -File scripts/export-status-emblems.ps1`. The script stages all crops and rejects boundary-touching output instead of silently truncating it. Inspect every result before enabling UI. Do not use the presence of an icon as evidence of an effect's implementation or as authority to change a game rule.
@@ -31,11 +31,11 @@ Source check: `pwsh -File scripts/export-status-emblems.ps1 -CheckOnly`. Export:
 
 | Track | Known source count | Next work |
 | --- | ---: | --- |
-| Tokens | 50 illustrated concepts, 33 approved at verified main | Continue the existing Token audit, starting at Unban. |
+| Tokens | 50 illustrated concepts, 34 approved | Separate Token production track; Restrict is next in its audit. |
 | Trainer Class identities and named abilities | 38 current Class sources, 230 named entries | Existing portraits/coins are separate; reconcile shared effects, named ability scenes and nested entries. |
 | Perks | 150 inventory names | Resolve 29 compatibility survivors; audit existing/reusable art before unique scenes. |
 | Gym Events | 15 | Audit event reveal art, existing assets and shared scenes. |
-| Gym Modifiers | 148 | Extract current authoritative catalog, map shared status effects, then design modifier-specific identity emblems where useful. |
+| Gym Modifiers | 148 | 16 modifier-specific medallion concepts generated for review; use the catalog as source authority. |
 | Victory Road | 12 Gates, 124 result concepts | Existing Gate identities/environments are separate; audit result artwork, nested outcomes, and reusable effects. |
 | Action Phase | 8 baseline destinations, 14 training offers, 8 Rite families, 80 quests, 4 games + nested outcomes, 12 machine offers | Eight Rite emblems and service/credit concepts have approved designs; reconcile existing location art and assign shared or source-specific illustrations. |
 | World and resource identities | Not yet counted | Regional Routes, shops/inventory resources, remaining nested effects, shared economy and status vocabulary. |
@@ -43,7 +43,18 @@ Source check: `pwsh -File scripts/export-status-emblems.ps1 -CheckOnly`. Export:
 
 The earlier 766-row core inventory is a source list, not a required number of unique assets. The 106 approved emblems reduce duplication but do not complete that art inventory. Every Gym Modifier does not automatically need a unique painted scene or a new status icon. Audit current content before production.
 
+## Gym Modifier art track
+
+Use a gold-rimmed circular enamel medallion to distinguish Gym-wide rules from attached statuses. Use exact catalog IDs as filenames after approval; keep the full sheet as the review source and export each approved image individually. No modifier artwork is enabled before approval.
+
+| Set | Concepts (catalog IDs) | State |
+| --- | --- | --- |
+| 01 — Battle rules and limits | `all-out-offense`, `torment`, `technical-battle`, `item-clause`, `ability-clause`, `no-setup`, `tier-diversity`, `restricted-division` | Generated; review pending |
+| 02 — Access and information | `tier-showcase`, `natural-league`, `open-preparation`, `hidden-information`, `tera-festival`, `tera-embargo`, `weather-license`, `terrain-license` | Generated; review pending |
+
+Next: draft, economy, type and roster-rule families. Approved modifier art can be reused in offers, the Gym guide, current Gym summary, and applicable team-building explanations without changing rules or exposing private choices.
+
 ## Current handoff
 
-Published and confirmed main at `2b8ead87b59918734dc2543fcaca171c6af3f3ea` (106 GitHub PNG blob hashes matched local). All 106 approved individual assets exported and inspected, 108 live resources returned HTTP 200. Read-only Frick spectator verified the Badge Hex and Restricted art on real roster cards at 26px with complete accessible labels; Ranger interior required trainer sign-in, so authenticated Action visual acceptance remains pending. JS syntax and docs audit passed. No backend or gameplay change; refresh only. Local Git metadata is read-only; automated fresh-tree gameplay/browser regressions remain pending.
+Published and confirmed main at `2b8ead87b59918734dc2543fcaca171c6af3f3ea` (106 GitHub PNG blob hashes matched local). All 106 approved individual assets exported and inspected, 108 live resources returned HTTP 200. Read-only Frick spectator verified the Badge Hex and Restricted art on real roster cards at 26px with complete accessible labels; Ranger interior required trainer sign-in, so authenticated Action visual acceptance remains pending. JS syntax and docs audit passed. On connected main `390f2ec40250f8ac1eafc7dbb5cd5f004c4788d7`, reconciled all 4,812 tracked blobs in a separate temporary tree, no candidate overlays. Three browser scenarios (Action navigation, Graveyard Rite targets and Victory Road qualification) stopped on HTTP 500 creating their fixture game before UI assertions. This is a blocked acceptance run, not a pass. No gameplay changes or server restart. Two Gym Modifier concept sheets (16 icons) generated for review; remaining placements and authenticated visual acceptance still pending.
 
