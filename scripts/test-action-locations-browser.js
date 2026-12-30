@@ -6710,6 +6710,21 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
     return {tm, locked:tabs.every(b=>b.disabled),used:actionUsedByPlayer('gold')-before,previewBuy:!!document.querySelector('[data-department-product]')};
   })()`);
   assert.deepEqual(browse,{tm:true,locked:true,used:0,previewBuy:false});
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1773,height:900,deviceScaleFactor:1,mobile:false});
+  const bar=await evaluate(`(()=>{
+    const header=document.querySelector('.department-shop-header'),parts=[...header.children].filter(e=>e.getBoundingClientRect().width);
+    const rects=parts.map(e=>e.getBoundingClientRect());
+    const input=header.querySelector('[data-department-search]');
+    input.value='Leftovers';input.dispatchEvent(new Event('input',{bubbles:true}));
+    const stayed=document.querySelector('[data-department-search]')===input;
+    input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+    return {sameRow:rects.every(r=>Math.abs(r.top+r.height/2-(rects[0].top+rects[0].height/2))<7),overflow:header.scrollWidth>header.clientWidth+2,stayed};
+  })()`);
+  assert.deepEqual(bar,{sameRow:true,overflow:false,stayed:true});
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+  assert.equal(await evaluate("document.querySelector('.department-workspace').scrollWidth>document.querySelector('.department-workspace').clientWidth+2"),false);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+
   await evaluate('document.querySelector("[data-department-start]").click()');
   await waitUntil('Boolean(activeDepartmentStoreVisit("gold")) && !actionServiceInProgress');
   const initial = await evaluate(`(() => {
