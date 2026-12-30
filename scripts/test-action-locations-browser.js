@@ -379,6 +379,29 @@ const runtimeErrors = [];
 beforeEach(() => { runtimeErrors.length = 0; });
 afterEach(() => { assert.deepEqual(runtimeErrors, [], 'Scenario must not produce browser errors'); });
 
+test('League storefront keeps all three scenic departments usable',async()=>{
+  await openRouteGame('SHOP-CINEMA');
+  await evaluate(`setCurrentGymPhase('shop');document.querySelector('[data-game-ribbon="shop"]').click()`);
+  await waitUntil(`document.querySelector('#shopView').offsetWidth>0 && !document.querySelector('#shopView').classList.contains('private-prep-locked')`);
+  const storefront='document.querySelector("#shopView")';
+  assert.match(await evaluate(`getComputedStyle(${storefront}).backgroundImage`),/department-store-plate.webp/);
+  assert.equal(await evaluate(`(async()=>{const img=new Image();img.src='/assets/action-phase/department-store-plate.webp';await img.decode();return img.naturalWidth>0})()`),true);
+  try {
+    for (const mode of ['items','tms','tokens']) {
+      await click(`[data-shop="${mode}"]`);
+      await waitUntil(`state.activeShop==='${mode}' && document.querySelector('#shopView').classList.contains('${mode==='items'?'item':mode==='tms'?'tm':'token'}-shop-mode') && !!document.querySelector('#shopGrid .shop-row')`,30000);
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('#shopGrid .shop-row')).backgroundColor`),'rgba(0, 0, 0, 0)');
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('#shopGrid .shop-tier-header')).backgroundImage`),'none');
+      assert.ok(await evaluate(`!!document.querySelector('#shopGrid .shop-buy-button,#shopGrid .shop-buy-now-button')`));
+      for (const width of [1600,900,390]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+        assert.ok(await evaluate(`(()=>{const v=${storefront};return v.scrollWidth<=v.clientWidth+2})()`));
+      }
+      await cdp.send('Emulation.clearDeviceMetricsOverride');
+    }
+  } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+});
+
 test('MVP cinematic race, ranking scopes and performance viewer',async()=>{
   await openRouteGame('MVP-CINEMA');
   await evaluate(`document.querySelector('[data-page="mvpRace"]').click()`);
