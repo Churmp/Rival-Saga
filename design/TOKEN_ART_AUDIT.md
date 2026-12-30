@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 25 of 50 approved · Immunity up next**
+**Art review · 26 of 50 approved · Counterspell up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -52,7 +52,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 
 | # | Token | Feeling | The picture |
 |---|---|---|---|
-| 26 | Immunity | Defiance | A Trainer holds up a bare palm. An enormous incoming curse splits around it like a wave around a lighthouse, leaving a whole line of the same species untouched behind them. |
+| 26 | [Immunity](../assets/tokens/immunity.png) | Defiance | **Approved · C6, Aligned beams.** Zangoose smirks as a purple curse breaks against its crossed paws. Red beams meet behind the wrists to complete the X. |
 | 27 | Counterspell | Smug dismissal | The caster’s dead, smoking Token drops back through their own mail slot encased in a little hourglass. Through the glass, their stunned face is upside down. The spell itself is gone. |
 | 28 | Safeguard | Cozy security | A warm cutaway of a locked travel chest with money, Tokens and equipment tucked in velvet compartments. Outside, a bent lockpick and two frustrated eyes in the rain. |
 | 29 | Substitute | Relief with a punchline | A very serious green plush takes the full force of a blast. Its stuffing flies like confetti. The real Pokémon peeks out from behind the bench with its paws over its ears. |
