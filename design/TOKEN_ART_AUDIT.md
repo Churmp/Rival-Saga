@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 35 of 50 approved · Toxic Orb up next**
+**Art review · 36 of 50 approved · Flame Orb up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -67,7 +67,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 
 | # | Token | Feeling | The picture |
 |---|---|---|---|
-| 36 | Toxic Orb | Revulsion | A glossy purple sphere sweats one thick, poisonous bead into the lining of a held-item pouch. The leather around it is starting to blister. |
+| 36 | [Toxic Orb](../assets/tokens/toxic-curse.png) | Revulsion | **Approved · C, Poison cloud.** A purple orb splashes into a pool of green poison as the rising fumes form a skull. |
 | 37 | Flame Orb | Panic | A white-hot orange sphere burns its perfect circular outline through a backpack. A frantic little paw is trying to fan out the first flame with a leaf. |
 | 38 | Iron Ball | Exhaustion | A tiny Pokémon strains forward at the end of a taut tether. The iron sphere has sunk into the road so deeply that a weed is growing in its wake. |
 | 39 | Silencing | Muffled frustration | Close on a four-pipe musical instrument. Two pipes have been corked. Its player’s cheeks balloon as only two thin trails of music escape. |

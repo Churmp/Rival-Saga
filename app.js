@@ -21947,6 +21947,7 @@ const tokenImageRegistry = Object.freeze({
   "taunt": "assets/tokens/taunt.png",
   "teleport": "assets/tokens/teleport.png",
   "toxic-curse": "assets/tokens/toxic-curse.png",
+  "toxic-orb": "assets/tokens/toxic-curse.png",
   "ultraball": "assets/tokens/roll-ultraball-wheel.png",
   "ultraball-gamecorner": "assets/tokens/roll-ultraball-wheel.png",
   "ultraball-gc-token": "assets/tokens/roll-ultraball-wheel.png",
