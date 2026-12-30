@@ -836,55 +836,89 @@ function resolveTokenRouletteChoice(indices) {
   saveModernActionSession(session);
 }
 
+function cornerEntry(session, player, id, label, unavailable = "") {
+  const price = RivalSagaGameCornerRules.prices[id];
+  const credit = session.fullHouseJackpot ? 0 : Math.min(price, session.houseCredit);
+  const cash = session.fullHouseJackpot ? 0 : price - credit;
+  const quote = RivalSagaGameCornerRules.quote(session, id, Number(player.balance || 0));
+  const reason = unavailable || quote.error || "";
+  const attr = { "token-roulette": "data-corner-roulette-play", "legendary-hunt": "data-hunt-start", "modifier-roulette": "data-corner-modifier-spin" }[id];
+  return `<div class="corner-entry"><span>${session.fullHouseJackpot ? "Free entry" : "$" + formatMoney(credit) + " credit + $" + formatMoney(cash) + " cash"}</span>
+    <button class="buy-button" ${attr} ${reason ? "disabled" : ""}>${escapeHtml(label)}</button>${reason ? `<small>${escapeHtml(reason)}</small>` : ""}</div>`;
+}
+
+function cornerStation(id, title, price, description, content, status = "") {
+  const marks = { "token-roulette": "◈", "legendary-hunt": "✦", "modifier-roulette": "⟳" };
+  return `<section class="corner-station corner-${id} ${status === "playing" ? "corner-active" : ""}" data-corner-station="${id}">
+    <div class="corner-station-head"><span class="corner-mark" aria-hidden="true">${marks[id]}</span><div><h2>${title}</h2><small>${id === "legendary-hunt" ? "Once per Gym" : "Once per visit"}</small></div><strong>${price}</strong></div>
+    <p class="corner-purpose">${description}</p>${content}</section>`;
+}
+
+function cornerHuntRoute(hunt) {
+  return `<div class="corner-hunt-route">${legendaryHuntRounds.map((round, index) => `<div class="${hunt?.round === index + 1 ? "current" : hunt?.round > index + 1 ? "cleared" : ""}"><small>${index + 1}. ${escapeHtml(round.name)}</small><strong>${round.odds}</strong></div>`).join("")}</div>`;
+}
+
 function renderCurrentGameCorner(location, player) {
   const session = modernActionSession("gamecorner", player.id);
+  const base = SagaVendingRules.upgradeActive(state,player.id,'gamecorner') ? 5000 : playerHasActionPerk(player.id, "House Player") ? 3000 : 2000;
+  const startingCredit = base + (currentGymFacilityModifier('casino-night') ? 2000 : 0);
+  const credit = session ? session.houseCredit : startingCredit;
+  const price = id => session?.fullHouseJackpot ? "Free" : "$" + formatMoney(RivalSagaGameCornerRules.prices[id]);
+  const tokenDescription = "Spin for Tokens, bonus draws or a bust. Choose your prizes when prompted.";
+  const huntDescription = "Clear up to four rounds. Claim a revealed reward or risk it for a greater prize.";
+  const modifierDescription = "Change the Gym for everyone: add, replace or remove a Modifier.";
+  const wheel = RivalSagaGameCornerRules.modifierWheel.map(({id,weight}) =>
+    `<span>${({add:"Add",change:"Change",remove:"Remove",rigged:"Rigged"})[id]} <strong>${weight}%</strong></span>`).join("");
+  const command = `<div class="corner-command"><div class="corner-credit"><strong>${formatMoney(credit)}</strong><small> House Credit${session ? "" : " included"}</small></div>
+    <div class="corner-balance"><small>Cash balance</small><strong>$${formatMoney(player.balance || 0)}</strong></div>
+    <p>${session?.fullHouseJackpot ? "Full House Jackpot: base entries are free." : "Credit pays first. Unused credit expires when you leave."}</p>
+    ${session ? "" : `<button class="buy-button" data-modern-start="gamecorner">Start Visit · ${actionVisitCostLabel("gamecorner",player.id)}</button>`}</div>`;
   if (!session) {
-    const base = SagaVendingRules.upgradeActive(state,player.id,'gamecorner') ? 5000 : playerHasActionPerk(player.id, "House Player") ? 3000 : 2000;
-    const credit = base + (currentGymFacilityModifier('casino-night') ? 2000 : 0);
-    return `<p class="gc-rule-note">Start with $${formatMoney(credit)} House Credit. Unused credit expires when you leave.</p>${renderActionServicePreparation("gamecorner", player)}
-      <button class="buy-button" data-modern-start="gamecorner">Start Visit · ${actionVisitCostLabel("gamecorner",player.id)}</button>`;
+    const estimate = id => `<div class="corner-entry"><span>Est. cash after credit: <strong>$${formatMoney(Math.max(0,RivalSagaGameCornerRules.prices[id]-credit))}</strong></span></div>`;
+    return `<div class="corner-floor">${command}<div class="corner-stations">
+      ${cornerStation("token-roulette","Token Roulette",price("token-roulette"),tokenDescription,`<div class="corner-mini-wheel"><span>9 non-bust spaces</span><span>3 bust spaces</span></div>${estimate("token-roulette")}`)}
+      ${cornerStation("legendary-hunt","Legendary Hunt",price("legendary-hunt"),huntDescription,cornerHuntRoute(null)+(legendaryHuntPlayed(player.id) ? '<p class="corner-note">Already played this Gym.</p>' : estimate("legendary-hunt")))}
+      ${cornerStation("modifier-roulette","Gym Modifier Roulette",price("modifier-roulette"),modifierDescription,`<div class="corner-odds">${wheel}</div>${estimate("modifier-roulette")}`)}
+      </div><p class="corner-closed">Alter Ego · Unavailable</p></div>`;
   }
   if (!pokemonBuildDataReady()) {
     ensurePokemonBuildDataLoaded();
-    return '<p class="gc-rule-note" role="status">Loading Game Corner reward pools…</p>';
+    return '<p class="gc-rule-note" role="status">Loading Game Corner reward pools.</p>';
   }
   if(session.casinoReview){
     const eligible=SagaClassAbilitySource.forAbility(state,player.id,'gambler.casino-regular',undefined,session.casinoRoleDecisionId);
-    return `<section class="action-visit-feature"><p class="eyebrow">Casino Regular</p>
-      <h2 role="status">${escapeHtml(session.casinoReview.label)}</h2>
-      <p>Keep this result to save your reroll for later this visit. A reroll replaces this result immediately.</p>
+    return `<div class="corner-floor">${command}<section class="corner-station corner-token-roulette corner-active"><h2>Casino Regular</h2>
+      <h3 role="status">${escapeHtml(session.casinoReview.label)}</h3>
+      <p>Keep this result or spend your visit's reroll to replace it.</p><div class="corner-actions">
       <button class="buy-button" data-corner-casino="casino-keep">Keep Result</button>
-      ${eligible?'<button class="ghost-button" data-corner-casino="casino-reroll">Reroll</button>':''}</section>`;
+      ${eligible?'<button class="ghost-button" data-corner-casino="casino-reroll">Reroll</button>':''}</div></section></div>`;
   }
   const roulette = session.roulette;
-  return `<section class="action-visit-feature"><p class="eyebrow">House Credit${session.appliedPerks?.some(p=>p.perkId==='house-player')?' · House Player':''}</p><h2>${formatMoney(session.houseCredit)}</h2><p>${session.fullHouseJackpot?'Full House Jackpot · Base entries are free. Upgrades still cost normally.':'Use credit on an unplayed game. Unused credit expires when you leave.'}</p></section>
-    <section class="action-visit-feature"><p class="eyebrow">Token Roulette · ${session.fullHouseJackpot?'Free':'$3,000'}</p><h3>Twelve spaces. Cascading draws.</h3>
-      ${roulette ? `<div class="action-roulette-spaces">${roulette.spaces.map((space, index) => `<span class="${roulette.spins.at(-1)?.index === index ? "selected" : ""}">${escapeHtml(space.label)}</span>`).join("")}</div>
-        <p>${roulette.status === "completed" ? "Complete" : roulette.remainingSpins + " spins remaining"} · ${roulette.rewards.filter(r=>!r.retired).length} Tokens won</p>
-        ${roulette.spins.length ? `<p role="status">Last spin: <strong>${escapeHtml(roulette.spins.at(-1).label)}</strong></p>` : ""}
-        ${session.pending?.type === "roulette-choice" ? `<h3>Choose ${session.pending.count}</h3>${session.pending.options.map((token, index) => `<label class="action-token-choice"><input type="checkbox" data-corner-token-choice value="${index}"> ${escapeHtml(pendingTokenRewardLabel(token))}</label>`).join("")}<button class="buy-button" data-corner-roulette-choose>Claim Selected Tokens</button>` : roulette.status === "playing" ? '<button class="buy-button" data-corner-roulette-spin>Spin Roulette</button>' : ""}`
-        : `<button class="buy-button" data-corner-roulette-play ${RivalSagaGameCornerRules.busy(session)?'disabled':''}>Play · ${formatMoney(session.fullHouseJackpot?0:Math.max(0, 3000 - session.houseCredit))} cash</button>`}
-    </section>
+  const tokenContent = roulette ? `<div class="action-roulette-spaces corner-wheel">${roulette.spaces.map((space,index) => `<span class="${roulette.spins.at(-1)?.index === index ? "selected" : ""} ${space.type === "bust" ? "corner-bust" : ""}">${escapeHtml(space.label)}</span>`).join("")}</div>
+    <div class="corner-game-status"><strong>${roulette.status === "completed" ? "Complete" : roulette.remainingSpins + " spins remaining"}</strong><span>${roulette.rewards.filter(r=>!r.retired).length} Tokens won</span></div>
+    ${roulette.spins.length ? `<p class="corner-result" role="status">Last spin: <strong>${escapeHtml(roulette.spins.at(-1).label)}</strong></p>` : ""}
+    ${session.pending?.type === "roulette-choice" ? `<h3>Choose ${session.pending.count} Token${session.pending.count === 1 ? "" : "s"}</h3><div class="corner-token-choices">${session.pending.options.map((token, index) => `<label class="action-token-choice"><input type="checkbox" data-corner-token-choice value="${index}"> ${escapeHtml(pendingTokenRewardLabel(token))}</label>`).join("")}</div><button class="buy-button" data-corner-roulette-choose>Claim Selected Tokens</button>` : roulette.status === "playing" ? '<button class="buy-button" data-corner-roulette-spin>Spin Roulette</button>' : ""}`
+    : cornerEntry(session,player,"token-roulette","Play Token Roulette");
+  return `<div class="corner-floor">${command}<div class="corner-stations">
+    ${cornerStation("token-roulette","Token Roulette",price("token-roulette"),tokenDescription,tokenContent,roulette?.status)}
     ${renderLegendaryHunt(session, player)}
-    ${renderModifierRoulette(session)}
-    <div class="action-training-offers"><article class="action-training-offer"><h3>Alter Ego</h3><p>Class overlays, Perk overlays and Identity Draft are unavailable.</p><button class="ghost-button" disabled>Unavailable</button></article></div>`;
+    ${renderModifierRoulette(session, player)}
+    </div><p class="corner-closed">Alter Ego · Unavailable</p></div>`;
 }
 
-function renderModifierRoulette(session){
+function renderModifierRoulette(session, player){
   const play=session.modifierRoulette;
   const labels={add:'Add',change:'Change',remove:'Remove',rigged:'Rigged Wheel'};
   const wheel=RivalSagaGameCornerRules.modifierWheel.map(({id,weight})=>
-    `<span class="${(play?.rolled||play?.wheel)===id?'selected':''}">${labels[id]} · ${weight}%</span>`).join("");
+    `<span class="${(play?.rolled||play?.wheel)===id?'selected':''}">${labels[id]} <strong>${weight}%</strong></span>`).join("");
   const choices=play?.options?.map(option=>
     `<button class="ghost-button" data-corner-modifier-choice="${escapeHtml(option.id)}">${escapeHtml(option.label)}</button>`).join("")||"";
-  return `<section class="action-visit-feature"><p class="eyebrow">Game Corner · ${session.fullHouseJackpot?'Free':'$1,000'}</p><h3>Gym Modifier Roulette</h3>
-    <div class="action-roulette-spaces">${wheel}</div>
-    ${play?`<p role="status"><strong>${escapeHtml(labels[play.rolled]||play.label)}</strong>${play.converted?' · Converted to Add because the Gym had no active Modifiers.':''}</p>
+  const content = `<div class="action-roulette-spaces corner-odds">${wheel}</div>
+    ${play?`<p class="corner-result" role="status"><strong>${escapeHtml(labels[play.rolled]||play.label)}</strong>${play.converted?' · Converted to Add because the Gym had no active Modifiers.':''}</p>
       ${play.message?`<p>${escapeHtml(play.message)}</p>`:play.step==='presence'?'<p>Waiting for the affected Trainer’s Presence choice in Live Referee.</p>':
       `<p>${play.step==='modifier'?'Choose the new Gym Modifier.':play.wheel==='remove'?'Choose which Modifier to remove.':play.wheel==='rigged'?'Add a Modifier or choose one to replace.':'Choose which Modifier to replace.'}</p><div class="button-row">${choices}</div>`}`:
-      `<p>${connectedUndoRoom()?`${formatMoney(Math.min(session.houseCredit,1000))} of your House Credit goes toward this spin.`:'Open a connected game to play.'}</p>
-       <button class="buy-button" data-corner-modifier-spin ${!connectedUndoRoom()||RivalSagaGameCornerRules.busy(session)?'disabled':''}>Spin Gym Modifier Roulette</button>`}
-  </section>`;
+      cornerEntry(session,player,"modifier-roulette","Spin Modifier Roulette",connectedUndoRoom()?"":"Open a connected game to play.")}`;
+  return cornerStation("modifier-roulette","Gym Modifier Roulette",session.fullHouseJackpot?"Free":"$"+formatMoney(RivalSagaGameCornerRules.prices["modifier-roulette"]),"Change the Gym for everyone: add, replace or remove a Modifier.",content,play?.status);
 }
 
 let pendingShopCommand=null;
