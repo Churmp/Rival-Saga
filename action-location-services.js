@@ -46,13 +46,13 @@ function facilityStartControls(location,player) {
   return selector+'<button class="buy-button" '+(location==='pokemon-center'?'data-pokemon-center-start':'data-modern-start="'+location+'"')+'>Start Visit · '+actionPaymentLabel(cost)+'</button>';
 }
 
-function createFacilityVisit(location,passId,fields,start=(details,cost)=>createModernActionSession(location,details,cost)){
+async function createFacilityVisit(location,passId,fields,start=(details,cost)=>createModernActionSession(location,details,cost)){
   if(!passId)return start(fields,1);
   const player=activePlayer(),cost=SagaModifierActionRules.visitCost(state,player.id,location);
   const pass=SagaPerkRuntime.selectFacilityPass(state,player.id,location,passId,cost.actionCost);
   const charges=localPaydayCharges(player.id);
   if(Number(player.balance || 0)<charges.reduce((sum,r)=>sum+r.amount,0))throw Error('Insufficient funds for the Payday fee.');
-  if(charges.length && !confirmPaydayCharges(charges))throw Error('Visit canceled.');
+  if(charges.length && !await confirmPaydayCharges(charges))throw Error('Visit canceled.');
   const session=start({...fields,passAssignmentId:passId},0);
   if(!session)return null;
   const original=state.perkSystem?.assignments?.find(a=>a.id===passId);
@@ -155,7 +155,7 @@ async function sendFrontierCommand(command, pokemonId = "", selection = {}) {
   } catch(error){if(current())alert(error.message||"Unable to update Battle Frontier. Retry the same choice.");}
 }
 
-function startFrontierVisit(pokemonId, passId = '') {
+async function startFrontierVisit(pokemonId, passId = '') {
   if (connectedUndoRoom()) return sendFrontierCommand("enter", pokemonId, passId ? {passId} : {});
   const eligible = frontierEligiblePokemon(activePlayer().id);
   if (!eligible.some(p=>p.id===pokemonId)) { alert("An available Pokémon is required for Battle Ready."); return null; }
@@ -168,7 +168,7 @@ function startFrontierVisit(pokemonId, passId = '') {
       throw Error('Choose an available Frontier Pass for a paid visit.');
     charges=localPaydayCharges(playerId);
     if (Number(activePlayer().balance || 0)<charges.reduce((sum,row)=>sum+row.amount,0)) throw Error('Insufficient funds for the Payday fee.');
-    if (charges.length && !confirmPaydayCharges(charges)) throw Error('Frontier visit canceled.');
+    if (charges.length && !await confirmPaydayCharges(charges)) throw Error('Frontier visit canceled.');
   }
   const vip = SagaVendingRules.upgradeActive(state,playerId,'battle-tent',pass ? 0 : undefined);
   const offers = randomUniqueSample(frontierTrainingOffers.filter((offer) => !offer.rare), vip ? 5 : 3);
@@ -521,9 +521,9 @@ function modernActionFinishBlockReason(session) {
   return "";
 }
 
-function handleModernActionClick(button) {
+async function handleModernActionClick(button) {
   if (handleLegendaryHuntClick(button)) return true;
-  if (handleDraftActionClick(button)) return true;
+  if (await handleDraftActionClick(button)) return true;
   const data = button.dataset;
   if(data.bulletinLucky){void chooseLuckyQuest(data.bulletinLucky,data.questId);return true;}
   if (data.bulletinDiscardQuest) {
@@ -655,7 +655,7 @@ async function sendRangerCommand(command,selection={}) {
 async function startCurrentRangerVisit(passId='') {
   if(connectedUndoRoom())return sendRangerCommand('start',passId?{passId}:{});
   if (SagaVendingRules.locationBlocked(state, activePlayer().id, 'ranger-base')) return;
-  return createFacilityVisit("ranger-base", passId, { permits: [], rangerContract: SagaVendingRules.upgradeActive(state, activePlayer().id, 'ranger-base',passId ? 0 : undefined), battleReport: { status: "available-at-preview" } });
+  return await createFacilityVisit("ranger-base", passId, { permits: [], rangerContract: SagaVendingRules.upgradeActive(state, activePlayer().id, 'ranger-base',passId ? 0 : undefined), battleReport: { status: "available-at-preview" } });
 }
 
 function rangerFieldServicePrice(listedPrice, playerId = activePlayer().id) {

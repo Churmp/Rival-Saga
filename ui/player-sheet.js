@@ -565,7 +565,7 @@
     if (entry.copyMode || (entry.decisionFocus && status==="decision")) {
       if (row?.status!==status || (entry.copyMode&&!row.copyStep) || button.hasAttribute('data-modifier-source')) return;
       if (state.activePlayerId!==playerId) {
-        if (!switchActivePlayer(playerId)) return;
+        if (!await switchActivePlayer(playerId)) return;
         render();
       }
       return window.SagaTrackCAbilities.reviewReferee(entry,playerId,row,()=>openRefereeChoice(getCurrentLivePrompt(),playerId,key));
@@ -590,7 +590,7 @@
       return;
     }
     if (state.activePlayerId!==playerId) {
-      if (!switchActivePlayer(playerId)) return;
+      if (!await switchActivePlayer(playerId)) return;
       render();
     }
     if (entry.reviewDestination) return window.SagaTrackAAbilities.reviewDestination(playerId,entry);
@@ -692,7 +692,7 @@
       section.signature = html;
     }
   }
-  document.addEventListener("click", event=>{
+  document.addEventListener("click", async event=>{
     const button = event.target.closest?.("#agendaAbilities [data-review-ability], #battleEffectChoices [data-review-ability], #liveRefereePanel [data-review-ability]");
     if (!button) return;
     const {reviewAbility:key,reviewSeat:playerId} = button.dataset;
@@ -710,7 +710,7 @@
       else reviewClass(key,playerId,button);
       return;
     }
-    if (state.activePlayerId!==playerId && !switchActivePlayer(playerId)) return;
+    if (state.activePlayerId!==playerId && !await switchActivePlayer(playerId)) return;
     openAbilityPicker(key);
   });
 

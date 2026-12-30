@@ -1347,3 +1347,37 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
 });
 
 test("[ITEM-SHOP-RECOMMENDATION-DRAWER-001] Item Shop recommendations collapse per game and viewed player", runItemShopRecommendationDrawerBrowserCheck);
+
+test("[CINEMATIC-DIALOG-INTEGRATION] blocked Shop Add and canceled cart switch preserve resources", async () => {
+  await cdp.send("Page.navigate", { url: `${server.baseUrl}/?view=game&game=default&page=playerHub&panel=shop&dialog-check=${Date.now()}` });
+  await waitUntil("typeof state !== 'undefined' && typeof addToCart === 'function' && typeof SagaDialog !== 'undefined'");
+  const result = await evaluate(`(async () => {
+    const phase = currentGymPhaseState();
+    phase.currentPhase = 'battle';
+    state.activePlayerId = 'gold';
+    state.activeShop = 'items';
+    const player = activePlayer();
+    const item = itemShopData.find(row => row.name === 'Life Orb');
+    const before = player.balance;
+    const cartBefore = JSON.stringify(currentCart());
+    await addToCart(item, 1);
+    const warning = Array.from(document.querySelectorAll('.saga-notice-message')).map(row => row.textContent).join(' ');
+    const noPurchase = before === player.balance && cartBefore === JSON.stringify(currentCart());
+    // The isolated fixture grants host control of both trainers.
+    const other = state.players.find(row => row.id !== player.id);
+    if (!other) throw Error('Expected second trainer in test fixture');
+    state.shopCart = { playerId: player.id, open: false, items: [{ id: item.id, shopType: 'items', quantity: 1, price: 5500 }] };
+    const pendingCart = JSON.stringify(state.shopCart);
+    const pending = switchActivePlayer(other.id);
+    const modal = document.querySelector('.saga-cinematic-dialog[open]');
+    if (!modal) throw Error('Expected cinematic cart confirmation');
+    modal.querySelector('.saga-dialog-cancel').click();
+    const refused = await pending;
+    return { warning, noPurchase, refused, cartPreserved: pendingCart === JSON.stringify(state.shopCart), trainerPreserved: state.activePlayerId === player.id };
+  })()`);
+  assert.match(result.warning, /Items can be purchased during Shop Phase/);
+  assert.equal(result.noPurchase, true);
+  assert.equal(result.refused, false);
+  assert.equal(result.cartPreserved, true);
+  assert.equal(result.trainerPreserved, true);
+});

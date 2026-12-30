@@ -15,7 +15,7 @@ const bulletinReviews=(()=>{
   }
   async function decide(playerId,q,decision,note){
     if(sending||!isHost()||context()!==scope)return;
-    if(decision==='revoke'&&!confirm('Reverse this approval and remove the quest payment?'))return;
+    if(decision==='revoke'&&!await SagaDialog.confirm('Reverse this approval and remove the quest payment?'))return;
     const selection={questId:q.id,values:[decision,q.review.id,note.trim()]};
     sending=true;
     try{

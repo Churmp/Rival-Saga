@@ -228,7 +228,7 @@ window.RivalSagaHostControls = (() => {
     const details = document.querySelector("#trainerControlDock details");
     if (details) { details.open = false; delete details.parentElement.dataset.rendered; }
     if (requested && requested === (active?.playerId || home)) {
-      if (!switchActivePlayer(requested)) return;
+      if (!await switchActivePlayer(requested)) return;
       saveClientUiState();
       render();
       if (jump) jumpToDecision(requested);
@@ -237,7 +237,7 @@ window.RivalSagaHostControls = (() => {
     const key = identity();
     const command = taking ? (active ? "switch" : "take") : active.acting ? "release" : "reclaim";
     if ((taking || active?.acting) && state.shopCart?.items?.length && state.shopCart.playerId !== (taking ? requested : home)) {
-      if (!confirm("Clear the current Trainer's pending cart and switch?")) return;
+      if (!await SagaDialog.confirm("Clear the current Trainer's pending cart and switch?")) return;
       state.shopCart = {playerId:"",items:[],open:false};
     }
     changingControl = true;

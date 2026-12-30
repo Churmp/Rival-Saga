@@ -24,7 +24,7 @@ async function actOnTaxCollector(button){
   if(!currentProfileCanControlPlayer(state.players.find(p=>p.id===playerId)))return;
   const pick=action==='pick',protect=action==='prevent';
   const charges=pick?localPaydayCharges(playerId):[];
-  if(charges.length&&!confirmPaydayCharges(charges))return;
+  if(charges.length&&!await confirmPaydayCharges(charges))return;
   if(backendSync.enabled&&!tokenScenarioSandboxActive())return sendPerkCommand(pick?'tax-collector-pick':'tax-collector-answer',playerId,{targetId,...(pick?{}:{protect})});
   const id=crypto.randomUUID(),now=new Date().toISOString(),game={state,paydayPaymentReceipts:state.localTaxPaydays};
   try{

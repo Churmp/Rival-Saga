@@ -50,7 +50,7 @@
     else if(b.dataset.v2FishermanReroll)await sendRouteRollCommand('fisherman-reroll',b.dataset.v2FishermanReroll);
     else if(b.dataset.premiumCommand)await sendRouteActionCommand(b.dataset.premiumCommand,b.dataset.premiumResult,b.dataset.premiumSpecies||'');
     else if(b.dataset.bugRouteCommand)await sendRouteActionCommand(b.dataset.bugRouteCommand,b.dataset.bugResult);
-    else if(b.dataset.v2CatchRelease){const p=findPokemonRecord(b.dataset.v2CatchRelease);if(p&&confirm('Release '+p.name+' for Catch & Release cash?'))await sendRosterCommand('catch-release',p.trainerId,{pokemonId:p.id});}
+    else if(b.dataset.v2CatchRelease){const p=findPokemonRecord(b.dataset.v2CatchRelease);if(p&&await SagaDialog.confirm('Release '+p.name+' for Catch & Release cash?'))await sendRosterCommand('catch-release',p.trainerId,{pokemonId:p.id});}
     if(!b.dataset.migrationCommand&&!b.dataset.migrationRoute)await onCommit(null);
    }catch(error){card.querySelector('[data-migration-message]').textContent=error.message;}
    finally{busy=false;b.disabled=false;if(!entry.steelSpark&&card.isConnected&&!b.dataset.migrationCommand&&!b.dataset.migrationRoute){const message=card.querySelector('[data-migration-message]')?.textContent;draw();if(message)card.querySelector('[data-migration-message]').textContent=message;}}

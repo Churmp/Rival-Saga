@@ -17943,10 +17943,10 @@ function localPaydayCharges(payerId, affectedPlayerIds = []) {
     player:state.players.find(p=>p.id===row.playerId),amount:row.amount
   }));
 }
-function confirmPaydayCharges(charges) {
+async function confirmPaydayCharges(charges) {
   const total = charges.reduce((sum,row) => sum + row.amount, 0);
   const label = value => '$' + value.toLocaleString('en-US');
-  return window.confirm('Payday fee: ' + label(total) + '\n' + charges.map(row => label(row.amount) + ' to ' + row.player.name).join('\n') + '\nConfirm this effect?');
+  return await SagaDialog.confirm('Payday fee: ' + label(total) + '\n' + charges.map(row => label(row.amount) + ' to ' + row.player.name).join('\n') + '\nConfirm this effect?');
 }
 function confirmPaydayRequest(path, options) {
   if (String(options.method || 'GET').toUpperCase() !== 'POST') return true;
@@ -17982,12 +17982,22 @@ function confirmPaydayRequest(path, options) {
   if (!charges.length) return true;
   const key = JSON.stringify([currentBackendGameId(), path, body.requestId || body.expectedVersion, payerId, charges.map(c=>[c.player.id,c.amount])]);
   if (paydayConfirmedRequests.has(key)) return true;
-  if (!confirmPaydayCharges(charges)) return false;
-  paydayConfirmedRequests.add(key); return true;
+  return confirmPaydayCharges(charges).then(confirmed => {
+    if (confirmed) paydayConfirmedRequests.add(key);
+    return confirmed;
+  });
 }
 
 function backendFetch(path, options = {}) {
-  if (!confirmPaydayRequest(path, options)) return Promise.reject(new Error('Effect canceled before payment.'));
+  const paydayDecision = confirmPaydayRequest(path, options);
+  if (paydayDecision !== true) return Promise.resolve(paydayDecision).then(confirmed => {
+    if (!confirmed) throw new Error('Effect canceled before payment.');
+    return sendBackendRequest(path, options);
+  });
+  return sendBackendRequest(path, options);
+}
+
+function sendBackendRequest(path, options = {}) {
 
   const { sandboxSessionId = "", deferVersionForRefereeUpdate = false, ...fetchOptions } = options;
   const mutatesGameplay = backendRequestMutatesGameplay(path, fetchOptions);
@@ -18023,7 +18033,7 @@ function backendFetch(path, options = {}) {
       const payload = await (response.headers.get('X-Saga-Encoding') === 'lossless-v1'
         ? response.json() : response.clone().json()).catch(() => null);
       const quote = payload?.sanctuaryQuote;
-      if (!quote || !currentRoom() || !window.confirm(quote.message)) return response;
+      if (!quote || !currentRoom() || !await SagaDialog.confirm(quote.message)) return response;
       // Keep the original request identity, target choices and version for authoritative revalidation.
       fetchOptions.body = JSON.stringify({...JSON.parse(fetchOptions.body), sanctuaryIds: quote.ids});
       return send();
@@ -19257,7 +19267,7 @@ async function loginSiteProfile(credentials = null) {
     if (backendSync.hydrated) await loadBackendState({ renderAfter: false });
     if (inline) {
       const ownPlayer = state.players.find((player) => playerOwnerProfileId(player) === siteShellState.authenticatedUserId);
-      if (ownPlayer && !currentProfileCanControlPlayer(activePlayer())) switchActivePlayer(ownPlayer.id);
+      if (ownPlayer && !currentProfileCanControlPlayer(activePlayer())) await switchActivePlayer(ownPlayer.id);
     }
     return true;
   } catch (error) {
@@ -19466,7 +19476,7 @@ async function deleteSiteGame(gameId) {
     renderSiteShell();
     return;
   }
-  const confirmed = window.confirm(`Delete "${game.name || game.id}"?\n\nThis permanently removes the lobby and its saved game state.`);
+  const confirmed = await SagaDialog.confirm(`Delete "${game.name || game.id}"?\n\nThis permanently removes the lobby and its saved game state.`);
   if (!confirmed) {
     setSiteShellNotice("Lobby delete cancelled.");
     renderSiteShell();
@@ -26031,9 +26041,9 @@ function liveEventCompletionWarning(activity) {
   return waitingNames ? `Not all players have passed or responded. Still waiting on: ${waitingNames}. Finalize anyway?` : "";
 }
 
-function liveCanFinalizeActivity(activity) {
+async function liveCanFinalizeActivity(activity) {
   const warning = liveEventCompletionWarning(activity);
-  return !warning || confirm(warning);
+  return !warning || await SagaDialog.confirm(warning);
 }
 
 function hasOpenPendingEvent(targetState = state) {
@@ -26098,7 +26108,7 @@ function openTableControlsFromGuard() {
   openLiveTimingControls({ activityId });
 }
 
-function overridePendingEventGuard() {
+async function overridePendingEventGuard() {
   const guard = pendingEventGuardAction;
   const activity = guard?.activityId ? liveActivityById(guard.activityId) : getCurrentPendingEvent();
   if (activity) {
@@ -26106,7 +26116,7 @@ function overridePendingEventGuard() {
       alert("An unconfirmed declaration cannot be finalized or overridden. The declarer must confirm or withdraw, or the host may release it as recovery.");
       return;
     }
-    if (!liveCanFinalizeActivity(activity)) return;
+    if (!await liveCanFinalizeActivity(activity)) return;
     state.liveTable = normalizeLiveTableState({ ...(state.liveTable || {}), lastResolvedEventId: activity.id });
     resolveInteractionActivity(activity.id, "resolved", { renderAfter: false });
   }
@@ -26241,7 +26251,7 @@ async function handleLiveTableAcceptResult(sessionId, activityId = "") {
     return;
   }
   const activity = activityId ? liveActivityById(activityId) : liveActivityById(session.interactionEventId);
-  if (activity && !liveCanFinalizeActivity(activity)) return;
+  if (activity && !await liveCanFinalizeActivity(activity)) return;
   resetLiveRefereeScreenState();
   await confirmRandomPokemonSession(session.id, { skipPendingGuard: true });
 }
@@ -26277,7 +26287,7 @@ async function handleLiveTableResolve(activityId, { resolutionText = "" } = {}) 
     return runServerRefereeControl(currentStep.kind === "response" ? "resolve-response" : "resolve", activity, currentStep.actorPlayerId);
   }
   if (currentStep.kind === "response") {
-    if (!liveCanFinalizeActivity(activity)) return;
+    if (!await liveCanFinalizeActivity(activity)) return;
     resolveCurrentInteractionPrompt(activity, { force: true, source: "host", resolutionText });
     advanceAutomaticInteractionPrompts(activity);
     resetLiveRefereeScreenState();
@@ -26290,12 +26300,12 @@ async function handleLiveTableResolve(activityId, { resolutionText = "" } = {}) 
     await handleLiveTableAcceptResult(resultSession.id, activity.id);
     return;
   }
-  if (!liveCanFinalizeActivity(activity)) return;
+  if (!await liveCanFinalizeActivity(activity)) return;
   resetLiveRefereeScreenState();
   resolveInteractionActivity(activity.id, "resolved", { resolutionText });
 }
 
-function recoverFailedInteractionActivity(activityId) {
+async function recoverFailedInteractionActivity(activityId) {
   const activity = liveActivityById(activityId);
   if (!activity) {
     openLiveTimingControls();
@@ -26311,7 +26321,7 @@ function recoverFailedInteractionActivity(activityId) {
     return false;
   }
   const plan = interactionSituationLifecycle.recoveryPlan(activity);
-  if (!confirm(`Cancel this failed event and restore its safe pre-event state?\n\n${activity.title || "Failed event"}`)) return false;
+  if (!await SagaDialog.confirm(`Cancel this failed event and restore its safe pre-event state?\n\n${activity.title || "Failed event"}`)) return false;
   let restoredCollections = [];
   if (plan.rollback) {
     const snapshot = activity.payload?.tokenDeclarationUndo;
@@ -26377,7 +26387,7 @@ function recoverFailedInteractionActivity(activityId) {
   return true;
 }
 
-function handleLiveTableCancel(activityId) {
+async function handleLiveTableCancel(activityId) {
   const activity = liveActivityById(activityId);
   if (!activity) {
     openLiveTimingControls();
@@ -26387,13 +26397,13 @@ function handleLiveTableCancel(activityId) {
     alert("Use Withdraw Declaration. Hosts may release an abandoned unconfirmed declaration from Host controls.");
     return;
   }
-  if (!confirm(`Cancel this pending event?\n\n${activity.title || "Pending event"}`)) return;
+  if (!await SagaDialog.confirm(`Cancel this pending event?\n\n${activity.title || "Pending event"}`)) return;
   state.liveTable = normalizeLiveTableState({ ...(state.liveTable || {}), lastResolvedEventId: activity.id });
   resetLiveRefereeScreenState();
   resolveInteractionActivity(activity.id, "canceled");
 }
 
-function cancelCurrentPromptResponse(activityId) {
+async function cancelCurrentPromptResponse(activityId) {
   const activity = liveActivityById(activityId);
   if (!activity) {
     openLiveTimingControls();
@@ -26409,7 +26419,7 @@ function cancelCurrentPromptResponse(activityId) {
     alert("That response could not be found.");
     return;
   }
-  if (!confirm(`Cancel this response prompt?\n\n${livePromptStepText(activity, currentStep)}`)) return;
+  if (!await SagaDialog.confirm(`Cancel this response prompt?\n\n${livePromptStepText(activity, currentStep)}`)) return;
   response.status = "canceled";
   response.canceledAt = new Date().toISOString();
   response.cancelReason = "Canceled from Live Referee";
@@ -28526,7 +28536,7 @@ document.addEventListener('input',event=>{
  const key=event.target.dataset?.partingSet;if(!key)return;const set=partingShotEditorState(),value=event.target.value;
  if(key.startsWith('move')){set.moves||=[];set.moves[Number(key.slice(4))]=value;}else if(key.startsWith('ev-')||key.startsWith('iv-')){const group=key.startsWith('ev-')?'evs':'ivs';set[group]||={};set[group][key.slice(3)]=Number(value);}else set[key]=value;
 });
-document.addEventListener('click',event=>{
+document.addEventListener('click',async event=>{
   const end=event.target.closest?.('[data-spider-end]');
  const curse=event.target.closest?.('[data-curtain-curse]');
  if(curse){partingShotEditor.curseId=curse.dataset.curtainCurse;renderLiveRefereePanel();return;}
@@ -28534,7 +28544,7 @@ document.addEventListener('click',event=>{
   if(end){
     const status=activeArenaTrapCustomizationStatus();
     if(!status)return;
-    if(end.dataset.spiderEnd==='release'&&!confirm('Release this Pokémon to receive one Extra Encounter Token?'))return;
+    if(end.dataset.spiderEnd==='release'&&!await SagaDialog.confirm('Release this Pokémon to receive one Extra Encounter Token?'))return;
     requestServerTeamChange('spider-web-end',status.targetPlayerId,'','',{sourceStatusId:status.id,choice:end.dataset.spiderEnd});
     return;
   }
@@ -35356,7 +35366,7 @@ async function handleLiveTableClick(event) {
   const openRevision = liveClosestEventTarget(event, "[data-live-open-revision]");
   if (openRevision) {
     event.preventDefault();
-    openBattleRevisionInTeambuilder(openRevision.dataset.liveOpenRevision || "");
+    await openBattleRevisionInTeambuilder(openRevision.dataset.liveOpenRevision || "");
     return;
   }
   const incinerateFilter = liveClosestEventTarget(event, "[data-incinerate-resource-filter]");
@@ -35694,7 +35704,7 @@ async function handleLiveTableClick(event) {
   const provisionalRelease = liveClosestEventTarget(event, "[data-provisional-declaration-release]");
   if (provisionalRelease) {
     event.preventDefault();
-    if (!confirm("Release this abandoned declaration? No Token has been consumed.")) return;
+    if (!await SagaDialog.confirm("Release this abandoned declaration? No Token has been consumed.")) return;
     provisionalRelease.disabled = true;
     try {
       await withdrawProvisionalDeclaration({ hostRelease: true });
@@ -35807,7 +35817,7 @@ async function handleLiveTableClick(event) {
   }
   for (const [destination,[,attribute]] of Object.entries(agendaDestinations)) {
     if (liveClosestEventTarget(event, '['+attribute+']')) {
-      openAgendaDestination(destination);
+      await openAgendaDestination(destination);
       return;
     }
   }
@@ -35833,17 +35843,17 @@ async function handleLiveTableClick(event) {
   }
   const cancelCurrentResponse = liveClosestEventTarget(event, "[data-live-cancel-current-response]");
   if (cancelCurrentResponse) {
-    cancelCurrentPromptResponse(cancelCurrentResponse.dataset.liveCancelCurrentResponse || "");
+    await cancelCurrentPromptResponse(cancelCurrentResponse.dataset.liveCancelCurrentResponse || "");
     return;
   }
   const recoveryCancel = liveClosestEventTarget(event, "[data-live-recovery-cancel]");
   if (recoveryCancel) {
-    recoverFailedInteractionActivity(recoveryCancel.dataset.liveRecoveryCancel || "");
+    await recoverFailedInteractionActivity(recoveryCancel.dataset.liveRecoveryCancel || "");
     return;
   }
   const cancel = liveClosestEventTarget(event, "[data-live-cancel]");
   if (cancel) {
-    handleLiveTableCancel(cancel.dataset.liveCancel || "");
+    await handleLiveTableCancel(cancel.dataset.liveCancel || "");
     return;
   }
   const seasonalMove=liveClosestEventTarget(event,'[data-seasonal-move]');
@@ -36453,15 +36463,15 @@ async function addPokemonFromSheet() {
       alert('Ask the host to make a manual roster correction. Normal Pokémon acquisition uses the Action destinations.');
       return;
     }
-    const species = prompt('Pokémon species for host roster correction');
+    const species = await SagaDialog.prompt('Pokémon species for host roster correction');
     if (!species?.trim()) return;
-    const reason = prompt('Reason for this roster correction');
+    const reason = await SagaDialog.prompt('Reason for this roster correction');
     if (!reason?.trim()) return;
     await sendRosterCommand('repair-add', activePlayer().id, {species:species.trim(),reason:reason.trim()});
     return;
   }
   const player = activePlayer();
-  const name = prompt("Pokemon name");
+  const name = await SagaDialog.prompt("Pokemon name");
   if (!name?.trim()) return;
   const rosterType = "Active";
   await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
@@ -36660,8 +36670,8 @@ function movePokemonRoster(pokemon) {
   render();
 }
 
-function addPokemonModifier(pokemon, type) {
-  const value = prompt(type === "buff" ? "Buff text" : "Nerf text");
+async function addPokemonModifier(pokemon, type) {
+  const value = await SagaDialog.prompt(type === "buff" ? "Buff text" : "Nerf text");
   if (!value?.trim()) return;
   const key = type === "buff" ? "buffs" : "nerfs";
   pokemon[key] = [...(pokemon[key] || []), value.trim()];
@@ -36670,8 +36680,8 @@ function addPokemonModifier(pokemon, type) {
   render();
 }
 
-function tradePokemonPlaceholder(pokemon) {
-  const targetName = prompt("Trade to which trainer? This will be wired to a trainer picker later.");
+async function tradePokemonPlaceholder(pokemon) {
+  const targetName = await SagaDialog.prompt("Trade to which trainer? This will be wired to a trainer picker later.");
   if (!targetName?.trim()) return;
   logPokemonAction(pokemon, "Trade Planned", `Trade placeholder: ${targetName.trim()}`);
   saveState();
@@ -36720,10 +36730,10 @@ function closeEvolutionModal() {
   els.evolutionOptions.replaceChildren();
 }
 
-function manualEvolvePokemon() {
+async function manualEvolvePokemon() {
   const pokemon = findPokemonRecord(evolutionTargetId);
   if (!pokemon) return;
-  const evolvedName = prompt("Evolution data not found. Enter evolved name manually.");
+  const evolvedName = await SagaDialog.prompt("Evolution data not found. Enter evolved name manually.");
   if (!evolvedName?.trim()) return;
   evolvePokemonTo(pokemon, evolvedName.trim());
 }
@@ -36792,17 +36802,17 @@ async function openEvolutionFlow(pokemon) {
   }
 }
 
-function handlePokemonAction(action) {
+async function handlePokemonAction(action) {
   const pokemon = findPokemonRecord(activePokemonActionId);
   if (!pokemon) return;
   closePokemonActionMenu();
   if (action === "move") movePokemonRoster(pokemon);
-  if (action === 'buyback' && confirm(`Release ${pokemon.name} for Buyback cash?`)) sendRosterCommand('buyback',pokemon.trainerId,{pokemonId:pokemon.id});
-  if (action === 'graduate-research' && confirm(`Release ${pokemon.name} for Graduate Research? Next Gym, your first team slot can learn one legal move of its primary type.`)) sendRosterCommand('graduate-research',pokemon.trainerId,{pokemonId:pokemon.id});
-  if (action === 'catch-release' && confirm(`Release ${pokemon.name} for Catch & Release cash?`)) sendRosterCommand('catch-release',pokemon.trainerId,{pokemonId:pokemon.id});
-  if (action === "buff") addPokemonModifier(pokemon, "buff");
-  if (action === "nerf") addPokemonModifier(pokemon, "nerf");
-  if (action === "trade") tradePokemonPlaceholder(pokemon);
+  if (action === 'buyback' && await SagaDialog.confirm(`Release ${pokemon.name} for Buyback cash?`)) sendRosterCommand('buyback',pokemon.trainerId,{pokemonId:pokemon.id});
+  if (action === 'graduate-research' && await SagaDialog.confirm(`Release ${pokemon.name} for Graduate Research? Next Gym, your first team slot can learn one legal move of its primary type.`)) sendRosterCommand('graduate-research',pokemon.trainerId,{pokemonId:pokemon.id});
+  if (action === 'catch-release' && await SagaDialog.confirm(`Release ${pokemon.name} for Catch & Release cash?`)) sendRosterCommand('catch-release',pokemon.trainerId,{pokemonId:pokemon.id});
+  if (action === "buff") await addPokemonModifier(pokemon, "buff");
+  if (action === "nerf") await addPokemonModifier(pokemon, "nerf");
+  if (action === "trade") await tradePokemonPlaceholder(pokemon);
   if (action === "evolve") openEvolutionFlow(pokemon);
 }
 
@@ -36840,7 +36850,7 @@ function activePlayer() {
   return fallback;
 }
 
-function switchActivePlayer(playerId, { testingOverride = false } = {}) {
+async function switchActivePlayer(playerId, { testingOverride = false } = {}) {
   const player = state.players.find((entry) => entry.id === playerId);
   if (!player) return false;
   const cart = currentCart();
@@ -36849,7 +36859,7 @@ function switchActivePlayer(playerId, { testingOverride = false } = {}) {
     if (testingOverride) {
       state.shopCart = { playerId: "", items: [], open: false };
     } else if (cartOwner && currentProfileCanControlPlayer(cartOwner)) {
-      if (!confirm(`Clear ${cartOwner?.name || "the current trainer"}'s pending cart and switch to ${player.name}?`)) return false;
+      if (!await SagaDialog.confirm(`Clear ${cartOwner?.name || "the current trainer"}'s pending cart and switch to ${player.name}?`)) return false;
       state.shopCart = { playerId: "", items: [], open: false };
     }
   }
@@ -37743,7 +37753,7 @@ async function chooseServerPerk(rollId, perkId, destinationId) {
   const replaceable = occupiedPerkSlots(roll.playerId, tier);
   let replacementId = '';
   if (replaceable.length >= PERK_TIER_META[tier].slots) {
-    const answer = prompt(`${perkTierShortLabel(tier)} slots are full. Choose the number of the Perk to replace:\n${replaceable.map((a, i) => `${i + 1}. ${a.perkName}`).join('\n')}`);
+    const answer = await SagaDialog.prompt(`${perkTierShortLabel(tier)} slots are full. Choose the number of the Perk to replace:\n${replaceable.map((a, i) => `${i + 1}. ${a.perkName}`).join('\n')}`);
     const selected = replaceable[Number(answer) - 1];
     if (!selected) return;
     replacementId = selected.id;
@@ -37826,7 +37836,7 @@ function renderBrokerOptions(player,roll) {
     `<button type="button" class="ghost-button mini-button" data-broker-roll="${escapeHtml(roll.rollId)}" data-perk-id="${escapeHtml(c.perkId)}" ${validPerksForTier(c.tier,excluded).length?'':'disabled'}>Reroll ${escapeHtml(c.perkName)}</button>`).join('')}</fieldset>`;
 }
 
-function rerollBrokerChoice(rollId,perkId) {
+async function rerollBrokerChoice(rollId,perkId) {
   const roll=state.perkSystem.pendingRolls.find(r=>r.rollId===rollId);
   const player=state.players.find(p=>p.id===roll?.playerId);
   if (!player || !canUsePerkBroker(player,roll)) return;
@@ -37842,7 +37852,7 @@ function rerollBrokerChoice(rollId,perkId) {
   if (!pool.length) return;
   const charges=localPaydayCharges(player.id);
   if (Number(player.balance||0)<charges.reduce((sum,c)=>sum+c.amount,0)) return alert('Insufficient funds for the Payday fee.');
-  if (charges.length && !confirmPaydayCharges(charges)) return;
+  if (charges.length && !await confirmPaydayCharges(charges)) return;
   const replacement=pool.find(d=>d.id===roll.brokerReveals?.[perkId]) || randomEntry(pool);
   roll.choices[index]=perkChoiceFromDefinition(replacement);
   roll.brokerReplacement={from:perkId,to:replacement.id};
@@ -37857,11 +37867,11 @@ function rerollBrokerChoice(rollId,perkId) {
   saveState({immediate:true}); render(); renderPerkTestRoller();
 }
 
-function choosePerkRoll(rollId, perkId, destinationId) {
+async function choosePerkRoll(rollId, perkId, destinationId) {
   if (state.perkSystem?.pendingRolls?.some(r=>r.rollId===rollId && r.luckyBreak?.stage==='comparing')) return;
   if(perkDestination(perkId) && !destinationId){
     const roll=state.perkSystem?.pendingRolls?.find(r=>r.rollId===rollId && !r.claimed);
-    return choosePerkDestination(state.players.find(p=>p.id===roll?.playerId),perkId,id=>choosePerkRoll(rollId,perkId,id));
+    return choosePerkDestination(state.players.find(p=>p.id===roll?.playerId),perkId,async id=>await choosePerkRoll(rollId,perkId,id));
   }
   if (backendSync.enabled && !tokenScenarioSandboxActive()) {
     void chooseServerPerk(rollId, perkId, destinationId);
@@ -37888,7 +37898,7 @@ function choosePerkRoll(rollId, perkId, destinationId) {
   const replaceable = occupiedPerkSlots(player.id, tier);
   if (replaceable.length >= limit) {
     const promptText = replaceable.map((assignment, index) => `${index + 1}. ${assignment.perkName}`).join("\n");
-    const answer = prompt(`${perkTierShortLabel(tier)} perk slots are full. Enter the number of the perk to replace, or cancel to skip choosing now:\n${promptText}`);
+    const answer = await SagaDialog.prompt(`${perkTierShortLabel(tier)} perk slots are full. Enter the number of the perk to replace, or cancel to skip choosing now:\n${promptText}`);
     const index = Number(answer) - 1;
     const replaced = replaceable[index];
     if (!replaced) return;
@@ -43820,7 +43830,7 @@ async function startPokemonCenterSession(passId="") {
   const existing = activePokemonCenterSession(player.id);
   if (existing) return existing;
   if (SagaVendingRules.locationBlocked(state, player.id, 'pokemon-center')) return alert('Pokémon Center is unavailable this Gym after Malfunctioning Upgrade.');
-  return createFacilityVisit('pokemon-center',passId,{},(fields,cost)=>startLocalCenterVisit(player,fields,cost));
+  return await createFacilityVisit('pokemon-center',passId,{},(fields,cost)=>startLocalCenterVisit(player,fields,cost));
 }
 function startLocalCenterVisit(player,fields,cost){
   const centerPlatinum = SagaVendingRules.upgradeActive(state, player.id, 'pokemon-center',cost ? undefined : 0);
@@ -44546,7 +44556,7 @@ async function confirmRandomPokemonSession(sessionId = state.selectedRandomPokem
     alert("That Game Corner Ticket is no longer available.");
     return;
   }
-  if (!confirm(`Add ${randomSession.resultDisplayName} to ${player.name}'s Active roster?`)) return;
+  if (!await SagaDialog.confirm(`Add ${randomSession.resultDisplayName} to ${player.name}'s Active roster?`)) return;
   const token = tokenIndex >= 0 ? player.inventory[tokenIndex] : null;
   if (tokenIndex >= 0) {
     player.inventory.splice(tokenIndex, 1);
@@ -45391,7 +45401,7 @@ function startGraveyardSession() {
   return session;
 }
 
-function releaseSelectedGraveyardPokemon() {
+async function releaseSelectedGraveyardPokemon() {
   const player = activePlayer();
   if (!requirePrivatePrepAccess(player, "Graveyard action")) return;
   const selectedIds = [...(els.actionLocationMeta.querySelector("#graveyardPokemonSelect")?.selectedOptions || [])].map((option) => option.value);
@@ -45400,7 +45410,7 @@ function releaseSelectedGraveyardPokemon() {
   if (!pokemon.length || pokemon.length !== selectedIds.length) return alert("Choose only eligible, unreserved Pokémon.");
   const releaseValue = pokemon.reduce((total, entry) => total + pokemonReleaseValue(entry), 0);
   const rollCount = globalThis.rivalSagaActionPhaseBalance.curseRolls(releaseValue);
-  if (!confirm(`Permanently release ${pokemon.map((entry) => entry.name).join(", ")} for ${formatMoney(releaseValue)} Destroy Value and ${rollCount} Curse Wheel roll${rollCount === 1 ? "" : "s"}?`)) return;
+  if (!await SagaDialog.confirm(`Permanently release ${pokemon.map((entry) => entry.name).join(", ")} for ${formatMoney(releaseValue)} Destroy Value and ${rollCount} Curse Wheel roll${rollCount === 1 ? "" : "s"}?`)) return;
   const session = activeGraveyardSession(player.id) || startGraveyardSession();
   if (!session) return;
   pokemon.forEach((entry) => {
@@ -45477,7 +45487,7 @@ function consumeLegacyTokens(player, count) {
   return consumed;
 }
 
-function runPcService(kind) {
+async function runPcService(kind) {
   const player = activePlayer();
   if (!requirePrivatePrepAccess(player, "PC action")) return;
   const location = actionLocationById("pc");
@@ -45501,7 +45511,7 @@ function runPcService(kind) {
   } else if (kind === "use-one") {
     if (tokens.length < 1) return;
     const choices = randomSample(legacy, Math.min(3, legacy.length));
-    const chosenName = prompt(`Choose one Legacy Pokemon to recover:\n${choices.map((pokemon) => pokemon.name).join("\n")}`);
+    const chosenName = await SagaDialog.prompt(`Choose one Legacy Pokemon to recover:\n${choices.map((pokemon) => pokemon.name).join("\n")}`);
     if (!chosenName?.trim()) return;
     movedPokemon = choices.find((pokemon) => pokemon.name.toLowerCase() === chosenName.trim().toLowerCase()) || choices[0];
     consumedTokens = consumeLegacyTokens(player, 1);
@@ -47888,7 +47898,7 @@ function v2UseMasterBallOnOpportunity(playerId, opportunityId, residentId, token
   return operation;
 }
 
-function v2CommitRouteAction(playerId, routeNumber, passId = "", useEncounterPro = false) {
+async function v2CommitRouteAction(playerId, routeNumber, passId = "", useEncounterPro = false) {
   if (SagaVendingRules.locationBlocked(state, playerId, 'routes')) throw new Error('Routes are unavailable this Gym after Malfunctioning Upgrade.');
   const seriesId = state.series;
   const routeState = v2EnsureRouteSeriesState(seriesId);
@@ -47913,7 +47923,7 @@ function v2CommitRouteAction(playerId, routeNumber, passId = "", useEncounterPro
     charges=[...(pass?localPaydayCharges(playerId):[]),...(useEncounterPro?localPaydayCharges(playerId):[])];
     const total=charges.reduce((sum,row)=>sum+row.amount,0);
     if (Number(player.balance || 0)<total) throw Error('Insufficient funds for the Payday fee.');
-    if (charges.length && !confirmPaydayCharges(charges)) throw Error('Route visit canceled.');
+    if (charges.length && !await confirmPaydayCharges(charges)) throw Error('Route visit canceled.');
   }
   const actionId = v2NextCounterId(actionPhase, "action", "v2-route-action");
   const spendId = v2NextCounterId(actionPhase, "spend", "v2-action-spend");
@@ -48390,7 +48400,7 @@ async function takeV2RouteAction(routeNumber) {
     const player = activePlayer();
     state.routeUiState = normalizeRouteUiState(state.routeUiState);
     state.routeUiState.lastRouteAcquisitionMessage = "";
-    const committed = v2CommitRouteAction(player.id, routeNumber, passId, useEncounterPro);
+    const committed = await v2CommitRouteAction(player.id, routeNumber, passId, useEncounterPro);
     const workspace = v2RouteWorkspaceState(state.series);
     workspace.selectedActionId = "encounter";
     workspace.selectedRouteNumber = Number(routeNumber);
@@ -49671,7 +49681,7 @@ function hostResultConfirmationOnlyMarkup(markup) {
   template.content.querySelectorAll('button').forEach(button=>{if(!button.matches('[data-hunt-claim]:not([data-flock-bonus]),[data-corner-roulette-choose]'))button.disabled=true;});
   return template.innerHTML;
 }
-function handleCurrentRuleLocationClick(event) {
+async function handleCurrentRuleLocationClick(event) {
   const button = event.target.closest("button");
   if (!button || button.matches(":disabled") || !event.target.closest(".action-visit-workspace")) return false;
   const data = button.dataset;
@@ -49683,11 +49693,11 @@ function handleCurrentRuleLocationClick(event) {
   if (Object.hasOwn(data, "actionGuide") || Object.hasOwn(data, "actionGuideBack")) { toggleActionReference(button); event.preventDefault(); return true; }
   if (data.actionOwnTrainer) {
     const player = state.players.find((entry) => entry.id === data.actionOwnTrainer);
-    if (player && currentProfileCanControlPlayer(player) && switchActivePlayer(player.id)) render();
+    if (player && currentProfileCanControlPlayer(player) && await switchActivePlayer(player.id)) render();
     event.preventDefault();
     return true;
   }
-  if (handleModernActionClick(button)) { event.preventDefault(); return true; }
+  if (await handleModernActionClick(button)) { event.preventDefault(); return true; }
   const starts = { departmentStart: "department-store", pokemonCenterStart: "pokemon-center", bulletinTakeQuests: "bulletin-board" };
   for (const [key, locationId] of Object.entries(starts)) {
     if (Object.hasOwn(data, key)) { event.preventDefault(); startCurrentRuleLocation(locationId); return true; }
@@ -51231,11 +51241,11 @@ const agendaDestinations = {
   shop:['Open Shops','data-live-go-shop'],
   victoryRoad:['Open Victory Road','data-live-go-victory-road']
 };
-function openAgendaDestination(destination) {
+async function openAgendaDestination(destination) {
   if (!Object.hasOwn(agendaDestinations,destination)) return;
   const task=playerAgendaTask(getCurrentLivePrompt());
   const personal=task.link===destination && task.attention && task.trainerId;
-  if (personal && activePlayer().id!==personal && !switchActivePlayer(personal)) return;
+  if (personal && activePlayer().id!==personal && !await switchActivePlayer(personal)) return;
   if (destination==='actionPhase' && currentPhase()==='action') {
     const {operation}=actionTurnInfo();
     if (operation?.locationId==='routes' && operation.playerId===activePlayer().id)
@@ -52163,8 +52173,8 @@ async function saveSpriteAlias() {
   await previewSpriteAlias();
 }
 
-function recalculateDerivedStats() {
-  if (!confirm("Recalculate derived data from current source records? This refreshes defaults and schedule links without inventing missing source data.")) return;
+async function recalculateDerivedStats() {
+  if (!await SagaDialog.confirm("Recalculate derived data from current source records? This refreshes defaults and schedule links without inventing missing source data.")) return;
   state = normalizeState(state);
   Object.values(state.battleSchedules || {}).forEach((schedule) => syncScheduleBattleStatuses(schedule));
   syncPlayerPokemonLists();
@@ -52663,7 +52673,7 @@ async function commitTokenScenarioSandbox() {
     alert("Commit is disabled because the real-state revision was not verified at sandbox entry.");
     return;
   }
-  if (!confirm(`Commit this isolated scenario into the real game?\n\n${info.scenarioName}\nSession: ${info.id}\nEntry revision: ${info.entryRevision}`)) return;
+  if (!await SagaDialog.confirm(`Commit this isolated scenario into the real game?\n\n${info.scenarioName}\nSession: ${info.id}\nEntry revision: ${info.entryRevision}`)) return;
   if (els.adminTokenScenarioStatus) els.adminTokenScenarioStatus.textContent = "Checking the current real-state revision...";
   try {
     const current = await fetchAuthoritativeGameState();
@@ -52879,7 +52889,7 @@ function createTestingPokemonRecord(player, name, rosterType = "Active", extra =
 }
 
 async function maxAllPlayersForTesting() {
-  if (!confirm("This will give every player max testing resources and rosters. Continue?")) return;
+  if (!await SagaDialog.confirm("This will give every player max testing resources and rosters. Continue?")) return;
   if (backendSync.enabled) {
     const button = els.adminMaxAllPlayersForTesting, status = els.adminMaxTestingStatus;
     const gameId = currentBackendGameId(), epoch = backendSync.saveIdentityEpoch;
@@ -53050,10 +53060,10 @@ function giveAdminTestResource() {
   if (els.adminTestResourceStatus) els.adminTestResourceStatus.textContent = `Added ${token.name} to ${player.name}.`;
 }
 
-function setAdminTestingActivePlayer() {
+async function setAdminTestingActivePlayer() {
   const playerId = els.adminTestingActivePlayer?.value || "";
   const testingOverride = hostTestingOverrideEnabled();
-  if (!playerId || !switchActivePlayer(playerId, { testingOverride })) return;
+  if (!playerId || !await switchActivePlayer(playerId, { testingOverride })) return;
   setTestingToolsState({ controlledPlayerId: playerId });
   saveState();
   render();
@@ -53179,7 +53189,7 @@ function createAdminTestEvent(kind = "") {
   if (els.adminTestEventStatus) els.adminTestEventStatus.textContent = `Created ${activity.title}. Use Live Referee to respond/finalize, or open Advanced Controls for repair.`;
 }
 
-function applyAdminPhaseRepair() {
+async function applyAdminPhaseRepair() {
   const nextSeries = els.adminSeriesSelect.value;
   const nextGym = Number(els.adminGymSelect.value);
   const nextPhase = els.adminPhaseSelect.value;
@@ -53187,7 +53197,7 @@ function applyAdminPhaseRepair() {
     els.adminRepairStatus.textContent = "Choose a valid Series, Gym, and Phase.";
     return;
   }
-  if (!confirm(`Set current state to ${nextSeries} Gym ${nextGym} ${phaseLabels[nextPhase]}?`)) return;
+  if (!await SagaDialog.confirm(`Set current state to ${nextSeries} Gym ${nextGym} ${phaseLabels[nextPhase]}?`)) return;
   state.series = nextSeries;
   state.gym = nextGym;
   const phaseState = ensureGymPhaseState(nextSeries, nextGym);
@@ -53217,7 +53227,7 @@ function applyAdminPhaseRepair() {
   els.adminRepairStatus.textContent = "Current Series/Gym/Phase updated.";
 }
 
-function applyAdminManualRepair() {
+async function applyAdminManualRepair() {
   const player = state.players.find((entry) => entry.id === els.adminRepairPlayer.value);
   const field = els.adminRepairField.value;
   const mode = els.adminRepairMode.value;
@@ -53233,7 +53243,7 @@ function applyAdminManualRepair() {
   }
   const label = {money:"Money", sagaPoints:"Saga Points", momentum:"Momentum"}[field];
   if (!label) return;
-  if (!confirm(`Apply manual ${label} repair for ${player.name}?`)) return;
+  if (!await SagaDialog.confirm(`Apply manual ${label} repair for ${player.name}?`)) return;
   const connected = connectedUndoRoom() && !tokenScenarioSandboxActive();
   const before = Number(player[field === "money" ? "balance" : field] || 0);
   const signed = mode === "subtract" ? -Math.abs(amount) : Math.abs(amount);
@@ -53351,7 +53361,7 @@ function cancelCurrentGymWheelSessionsForPlayers(playerIds) {
   }
 }
 
-function applyAdminActionsUsedRepair() {
+async function applyAdminActionsUsedRepair() {
   const player = state.players.find((entry) => entry.id === els.adminActionRepairPlayer.value);
   const amount = Number(els.adminSetActionsUsed.value);
   if (!player || !Number.isFinite(amount)) {
@@ -53360,7 +53370,7 @@ function applyAdminActionsUsedRepair() {
   }
   const allowance = provisionalDeclarationRuntime.actionAllowance(state, player.id);
   const safeCount = Math.max(0, Math.min(allowance, Math.floor(amount)));
-  if (!confirm(`Set ${player.name}'s current gym actions used to ${safeCount}?`)) return;
+  if (!await SagaDialog.confirm(`Set ${player.name}'s current gym actions used to ${safeCount}?`)) return;
   if (connectedUndoRoom() && !tokenScenarioSandboxActive()) {
     return correctAdminResource(player, "set-actions-used", safeCount, "League Manager Action repair",
       "Action count repaired.", els.adminApplyActionsUsed);
@@ -53376,10 +53386,10 @@ function applyAdminActionsUsedRepair() {
   els.adminRepairStatus.textContent = "Action count repaired.";
 }
 
-function resetAdminPlayerActions() {
+async function resetAdminPlayerActions() {
   const player = state.players.find((entry) => entry.id === els.adminActionRepairPlayer.value);
   if (!player) return;
-  if (!confirm(`Reset ${player.name}'s current gym action visits to 0 used?`)) return;
+  if (!await SagaDialog.confirm(`Reset ${player.name}'s current gym action visits to 0 used?`)) return;
   if (connectedUndoRoom() && !tokenScenarioSandboxActive()) {
     return correctAdminResource(player, "set-actions-used", 0, "League Manager player Action reset",
       "Player actions reset.", els.adminResetPlayerActions);
@@ -53395,8 +53405,8 @@ function resetAdminPlayerActions() {
   els.adminRepairStatus.textContent = "Player actions reset.";
 }
 
-function resetAdminAllActions() {
-  if (!confirm(`Reset all current gym action visits for ${state.series} Gym ${state.gym}?`)) return;
+async function resetAdminAllActions() {
+  if (!await SagaDialog.confirm(`Reset all current gym action visits for ${state.series} Gym ${state.gym}?`)) return;
   if (connectedUndoRoom() && !tokenScenarioSandboxActive()) {
     return correctAdminResource(activePlayer(), "reset-all-actions", 0, "League Manager Gym Action reset",
       "All Action counts reset.", els.adminResetAllActions);
@@ -53431,7 +53441,7 @@ let developmentResetBusy=false;
 let pendingDevelopmentReset=null;
 async function applyDevelopmentReset() {
   if(developmentResetBusy || tokenScenarioSandboxActive())return;
-  if(!confirm('Reset this Saga to the beginning? Gameplay progress will be cleared. Trainer/account assignments and Demo Mode will be kept. A server backup will be saved.'))return;
+  if(!await SagaDialog.confirm('Reset this Saga to the beginning? Gameplay progress will be cleared. Trainer/account assignments and Demo Mode will be kept. A server backup will be saved.'))return;
   developmentResetBusy=true;
   const gameId=currentBackendGameId();
   try {
@@ -54422,9 +54432,9 @@ function renderEffectPills(container, values, emptyText, type) {
   }));
 }
 
-function addEffect(type) {
+async function addEffect(type) {
   if (!requirePrivatePrepAccess(activePlayer(), `${type} editing`)) return;
-  const value = prompt(type === "nerf" ? "Add nerf" : type === "buff" ? "Add buff" : "Add perk");
+  const value = await SagaDialog.prompt(type === "nerf" ? "Add nerf" : type === "buff" ? "Add buff" : "Add perk");
   const name = value?.trim();
   if (!name) return;
   const player = activePlayer();
@@ -54575,18 +54585,18 @@ function showPhaseRecovery(target) {
   button.focus({preventScroll:true});
 }
 
-function followPhaseRecovery(event) {
+async function followPhaseRecovery(event) {
   event.stopPropagation();
   if (!phaseRecoveryContext) return;
   const next=renderPhaseRecovery(playerAgendaTask(getCurrentLivePrompt()));
   if (!next) return;
   closePhaseAdvanceConfirm();
   if (next.destination==='actionPhase' && next.trainerId) {
-    if (state.activePlayerId!==next.trainerId && !switchActivePlayer(next.trainerId)) return;
+    if (state.activePlayerId!==next.trainerId && !await switchActivePlayer(next.trainerId)) return;
     openGlobalGameDestination('actionPhase');
     document.querySelector('[data-trainer-decision] select')?.focus();
   } else if (next.destination==='live') openCurrentRefereeDecision();
-  else openAgendaDestination(next.destination);
+  else await openAgendaDestination(next.destination);
 }
 
 function renderPhaseSeriesChoice(target = pendingPhaseAdvance) {
@@ -55028,9 +55038,9 @@ function renderTrainerMenu() {
       ${accountId ? `<span>${escapeHtml(`@${accountId} · ${name}`)}</span>` : ""}
       <span>${escapeHtml(formatMoney(player.balance))} - ${player.inventory.length} owned</span>
     `;
-    button.addEventListener("click", (event) => {
+    button.addEventListener("click", async (event) => {
       event.stopPropagation();
-      if (!switchActivePlayer(player.id, { testingOverride: demoControlsUnlocked() })) return;
+      if (!await switchActivePlayer(player.id, { testingOverride: demoControlsUnlocked() })) return;
       els.trainerMenu.classList.add("hidden");
       saveClientUiState();
       render();
@@ -55658,7 +55668,7 @@ function findRosterPokemonForShowdownSet(set, roster, usedIds = new Set()) {
   }) || null;
 }
 
-function importShowdownTeamToActiveBuild(text, player = activePlayer()) {
+async function importShowdownTeamToActiveBuild(text, player = activePlayer()) {
   const sets = parseShowdownTeamText(text).slice(0, TEAM_BUILD_MAX_SLOTS);
   if (!sets.length) {
     alert("No Showdown-style sets were found.");
@@ -55719,7 +55729,7 @@ function importShowdownTeamToActiveBuild(text, player = activePlayer()) {
   const build = activeTeamBuildDraftForPlayer(player.id, { create: true });
   if (!build) return false;
   if ((build.slots || []).some(slot=>teambuilderSlotHasPokemon(slot) || slot.moves?.some(Boolean))
-    && !confirm("Importing will replace the current active draft. Continue?")) return false;
+    && !await SagaDialog.confirm("Importing will replace the current active draft. Continue?")) return false;
   const slotCount = Math.max(TEAM_BUILD_MIN_SLOTS, Math.min(TEAM_BUILD_MAX_SLOTS, importedSlots.length));
   const showboatError=SagaShowboat.draftError(state,player.id,{...build,slots:importedSlots});
   if(showboatError){alert(showboatError);return false;}
@@ -55790,7 +55800,7 @@ function copyTeambuilderShowdownExport(textarea) {
   if (modifierExport && textarea) textarea.value = text;
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(text).then(() => {
-      alert("Team export copied.");
+      SagaDialog.notify("Team export copied.", "success");
     }).catch(() => {
       textarea?.focus();
       textarea?.select();
@@ -58481,13 +58491,13 @@ function teambuilderInspectorForRevision(window) {
   return { mode: "details" };
 }
 
-function openBattleRevisionInTeambuilder(windowId) {
+async function openBattleRevisionInTeambuilder(windowId) {
   const window = battleRevisionWindowById(windowId);
   if (!window) return;
   const player = state.players.find((entry) => entry.id === window.affectedPlayerId);
   if (!player) return;
   if (!requirePrivatePrepAccess(player, "teambuilder")) return;
-  if (!switchActivePlayer(player.id, { testingOverride: demoControlsUnlocked() })) return;
+  if (!await switchActivePlayer(player.id, { testingOverride: demoControlsUnlocked() })) return;
   state.activePage = "playerHub";
   state.activeView = "teambuilder";
   state.teambuilder ||= {};
@@ -59237,10 +59247,10 @@ function openBattleTeamSlotInspector(ownerPlayerId, rosterInstanceId) {
   dialog.showModal();
 }
 
-function openPlayerBattleBuild(playerId) {
+async function openPlayerBattleBuild(playerId) {
   const player = state.players.find((entry) => entry.id === playerId);
   if (!player || !requirePrivatePrepAccess(player, "teambuilder")) return false;
-  if (!switchActivePlayer(player.id, { testingOverride: demoControlsUnlocked() })) return false;
+  if (!await switchActivePlayer(player.id, { testingOverride: demoControlsUnlocked() })) return false;
   state.activePage = "playerHub";
   state.activeView = "teambuilder";
   state.teambuilder ||= {};
@@ -59333,8 +59343,8 @@ function submitAndLockTeambuilderTeam(playerId) {
   return true;
 }
 
-function reopenTeambuilderTeam(playerId) {
-  return openPlayerBattleBuild(playerId);
+async function reopenTeambuilderTeam(playerId) {
+  return await openPlayerBattleBuild(playerId);
 }
 
 function teamReadyWindow() {
@@ -59363,7 +59373,7 @@ document.addEventListener('click',async event=>{
   if (!button || battleReadyBusy || !teamReadyWindow()) return;
   const command=button.dataset.teamTest;
   if (['prepare-sabotage','ready-all'].includes(command) &&
-      !confirm('This will confirm teams for other Trainers. If all teams are ready, they will lock immediately and Sabotage will begin. Continue?')) return;
+      !await SagaDialog.confirm('This will confirm teams for other Trainers. If all teams are ready, they will lock immediately and Sabotage will begin. Continue?')) return;
   const id=button.dataset.readyTrainer||activePlayer().id;
   battleReadyBusy=true;
   button.disabled=true;
@@ -60888,14 +60898,14 @@ function renderBattleHandoff(schedule){
   button.textContent=step.action||'';
 }
 
-function followBattleHandoff(){
+async function followBattleHandoff(){
   const flow=currentLiveRefereeFlowState();
   if(flow==='victoryRoad')return openGlobalGameDestination('victoryRoad');
   if(!currentUserCanUndo() || !['gymPayout','rivalBattles'].includes(flow))return;
   const step=battleHandoff(getCurrentLivePrompt());
   if(!step.action)return;
   if(step.action==='Check again'){battlePayoutCheck=null;return renderBattlePhase();}
-  if(flow==='gymPayout' && !finalizedGymResult())return finalizeGymResults();
+  if(flow==='gymPayout' && !finalizedGymResult())return await finalizeGymResults();
   if(flow==='rivalBattles' && !allScheduledBattlesComplete(currentBattleSchedule()))return;
   openPhaseAdvanceConfirm();
 }
@@ -62099,13 +62109,13 @@ function renderRoadHandoff(end) {
   if(end.next!=='interaction')void renderMomentumWheel(state.activePlayerId);
 }
 
-document.addEventListener('click',event=>{
+document.addEventListener('click',async event=>{
   const button=event.target.closest?.('#roadHandoff button');
   if(!button)return;
   if(button.hasAttribute('data-road-shop') && window.RivalSagaHostControls.canOpen() && nextPhaseTarget().phase==='shop')openPhaseAdvanceConfirm();
   if(button.hasAttribute('data-road-referee'))openCurrentRefereeDecision();
   if(button.hasAttribute('data-road-battle'))openGlobalGameDestination('battlePhase');
-  if(button.dataset.roadPlayer && currentProfileCanControlPlayer(state.players.find(p=>p.id===button.dataset.roadPlayer)) && switchActivePlayer(button.dataset.roadPlayer)){
+  if(button.dataset.roadPlayer && currentProfileCanControlPlayer(state.players.find(p=>p.id===button.dataset.roadPlayer)) && await switchActivePlayer(button.dataset.roadPlayer)){
     saveClientUiState();
     render();
   }
@@ -62310,14 +62320,14 @@ function renderVictoryRoadPage() {
     scholarGate:perkDestinationControl(activePlayer(),'road-scholar'),gameId:vrGameId, isVisible:()=>state.activePage==='victoryRoad'&&vrGameId===currentBackendGameId()&&vrPlayerId===state.activePlayerId,
     hostTools:victoryRoadHostTools, spinScope:JSON.stringify([vrGameId,vrEpoch,siteShellState.authenticatedUserId,window.RivalSagaHostControls.currentControl()?.id]),
     spectating:!currentProfileCanControlPlayer(activePlayer()),
-    onTurnSeat:id=>{
-      if(currentUserCanUndo() && currentProfileCanControlPlayer(state.players.find(p=>p.id===id)) && switchActivePlayer(id)){
+    onTurnSeat:async id=>{
+      if(currentUserCanUndo() && currentProfileCanControlPlayer(state.players.find(p=>p.id===id)) && await switchActivePlayer(id)){
         saveClientUiState();
         render();
       }
     },
     qaSeats:liveRefereeQaPlayers().map(p=>({id:p.id,name:p.name})),
-    onQaSeat:id=>{if(liveRefereeQaPlayers().some(p=>p.id===id)&&switchActivePlayer(id)){saveClientUiState();render();}},
+    onQaSeat:async id=>{if(liveRefereeQaPlayers().some(p=>p.id===id)&&await switchActivePlayer(id)){saveClientUiState();render();}},
     onReferee:()=>{state.liveRefereeCollapsed=false;renderLiveRefereePanel();},
     onStageRead:async()=>{
       const response=await backendFetch(`/api/games/${encodeURIComponent(vrGameId)}/victory-road-stage`,{deferVersionForRefereeUpdate:true});
@@ -62356,10 +62366,10 @@ function renderVictoryRoadPage() {
   }
 }
 
-document.addEventListener('click',event=>{
+document.addEventListener('click',async event=>{
   const button=event.target.closest?.('[data-memory-recipient]');if(!button)return;
   const donor=findPokemonRecord(button.dataset.memoryDonor),recipient=findPokemonRecord(button.dataset.memoryRecipient);
-  if(donor&&recipient&&confirm(`Release ${donor.nickname||donor.name} and permanently replace ${recipient.nickname||recipient.name}’s original move and Ability access with ${donor.nickname||donor.name}’s?`))
+  if(donor&&recipient&&await SagaDialog.confirm(`Release ${donor.nickname||donor.name} and permanently replace ${recipient.nickname||recipient.name}’s original move and Ability access with ${donor.nickname||donor.name}’s?`))
     sendRosterCommand('family-memory',donor.trainerId,{pokemonId:donor.id,recipientId:recipient.id});
 });
 function renderGymResultsPreview(result = calculateGymResults()) {
@@ -62439,8 +62449,8 @@ function renderGymResultsPreview(result = calculateGymResults()) {
   `;
   els.finalizeGymResults.hidden = currentLiveRefereeFlowState()!=='gymPayout' || !currentUserCanUndo() || Boolean(finalized);
   els.finalizeGymResults.disabled = !result.complete || Boolean(finalized);
-  els.gymResultsPreview.querySelector('[data-undo-gym-payment]')?.addEventListener('click',event=>{
-    if(confirm('Reverse this Gym payment so its Battle results can be corrected? Later spending, reward use or revealed outcomes may prevent automatic undo. History will be retained.'))sendGymPaymentCommand({command:'undo',paymentId:event.currentTarget.dataset.undoGymPayment});
+  els.gymResultsPreview.querySelector('[data-undo-gym-payment]')?.addEventListener('click',async event=>{
+    if(await SagaDialog.confirm('Reverse this Gym payment so its Battle results can be corrected? Later spending, reward use or revealed outcomes may prevent automatic undo. History will be retained.'))sendGymPaymentCommand({command:'undo',paymentId:event.currentTarget.dataset.undoGymPayment});
   });
   els.gymResultsPreview.querySelectorAll('[data-auction-correction]').forEach(b=>b.addEventListener('click',()=>sendGymOpeningCommand('auction-'+b.dataset.auctionCorrection,{})));
   els.gymResultsPreview.querySelector('[data-purge-correction]')?.addEventListener('click',()=>sendGymPaymentCommand({command:purgePending?'purge-replay':'purge-restart',paymentId:finalized.paymentId}));
@@ -62630,9 +62640,9 @@ async function sendGymPaymentCommand({command='pay',paymentId}={}) {
     }
   }catch(error){if(current())alert(error.message);}finally{gymPaymentBusy=false;}
 }
-function finalizeGymResults({ skipPendingGuard = false } = {}) {
+async function finalizeGymResults({ skipPendingGuard = false } = {}) {
   if(backendSync.enabled && !tokenScenarioSandboxActive())return sendGymPaymentCommand();
-  if (!skipPendingGuard && !guardPendingEventBeforeAction("Finalize Gym Results", () => finalizeGymResults({ skipPendingGuard: true }))) return;
+  if (!skipPendingGuard && !guardPendingEventBeforeAction("Finalize Gym Results", async () => await finalizeGymResults({ skipPendingGuard: true }))) return;
   if (currentPhase() !== "battle-results") {
     alert("Gym results are finalized during Battle Results Phase.");
     return;
@@ -62650,7 +62660,7 @@ function finalizeGymResults({ skipPendingGuard = false } = {}) {
   if(!existing && state.players.some(p=>SagaBattlePerkChoices.options(state,p.id,'power-limiter',null,pokemonSagaTier))){
     alert('Choose a species or pass on Power Limiter in the Perks panel before payment.');return;
   }
-  if (existing && !confirm(`${result.series} Gym ${result.gym} is already finalized. Re-finalize and replace those Saga Point, Momentum, and money awards?`)) return;
+  if (existing && !await SagaDialog.confirm(`${result.series} Gym ${result.gym} is already finalized. Re-finalize and replace those Saga Point, Momentum, and money awards?`)) return;
   let partyLevels,eliteConditioning;
   const previousElite=existing?.undoData?.eliteConditioning;
   const previousRentalLevels=existing?.undoData?.partyLevelChanges?.filter(change=>change.rental) || [];
@@ -62780,13 +62790,13 @@ function finalizeGymResults({ skipPendingGuard = false } = {}) {
   render();
 }
 
-function clearCurrentGymBattleRecords({ skipPendingGuard = false } = {}) {
-  if (!skipPendingGuard && !guardPendingEventBeforeAction("Clear Battle Records", () => clearCurrentGymBattleRecords({ skipPendingGuard: true }))) return;
+async function clearCurrentGymBattleRecords({ skipPendingGuard = false } = {}) {
+  if (!skipPendingGuard && !guardPendingEventBeforeAction("Clear Battle Records", async () => await clearCurrentGymBattleRecords({ skipPendingGuard: true }))) return;
   // Clearing a phase is itself a confirmed event and stores a snapshot so the
   // Activity Log can restore the removed battle records.
   const records = state.battleRecords.filter((record) => record.series === state.series && Number(record.gym) === Number(state.gym));
   if (!records.length) return;
-  if (!confirm(`Clear ${records.length} battle record${records.length === 1 ? "" : "s"} for ${state.series} Gym ${state.gym}?`)) return;
+  if (!await SagaDialog.confirm(`Clear ${records.length} battle record${records.length === 1 ? "" : "s"} for ${state.series} Gym ${state.gym}?`)) return;
   const recordIds = new Set(records.map((record) => record.id));
   state.battleRecords = state.battleRecords.filter((record) => !recordIds.has(record.id));
   addLogEntry({
@@ -62954,7 +62964,7 @@ async function runBattleTest(action) {
 
   const undo=action==='undo';
   if(undo ? !batch : (action!=='simulate' || !remaining.length))return;
-  if(!confirm(undo?'Remove only the simulated results from this batch?':
+  if(!await SagaDialog.confirm(undo?'Remove only the simulated results from this batch?':
     'Simulate '+remaining.length+' scheduled battles? Random wins, KOs and deaths will count toward standings and payouts. You can undo this batch before leaving Rival Battles.'))return;
   const context=()=>JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch,currentPhaseKey(),backendSync.version]);
   const before=context();
@@ -67777,7 +67787,7 @@ function createTmShopCard(item, player, { showContext = false, folderId = "all" 
     buyNowButton.setAttribute("aria-label", `Buy ${item.name} now`);
   };
 
-  addButton.addEventListener("click", () => addToCart(item, 1));
+  addButton.addEventListener("click", async () => await addToCart(item, 1));
   buyNowButton.addEventListener("click", () => buyItem(item, 1));
   const controls = document.createElement("div");
   const buttonGroup = document.createElement("div");
@@ -67915,7 +67925,7 @@ function createShopChoicePanel(item, player, definition) {
     addButton.className = "buy-button mini-button";
     addButton.textContent = "Add";
     addButton.disabled = !available;
-    addButton.addEventListener("click", () => addToCart(choiceItem, 1));
+    addButton.addEventListener("click", async () => await addToCart(choiceItem, 1));
     buyButton.type = "button";
     buyButton.className = "ghost-button mini-button";
     buyButton.textContent = "Buy";
@@ -68016,12 +68026,12 @@ function createShopRow(item, player) {
     buyNowButton.disabled = !available || unaffordable;
   };
 
-  button.addEventListener("click", () => {
+  button.addEventListener("click", async () => {
     if (hasChoices) {
       toggleShopChoiceGroup(item);
       return;
     }
-    addToCart(item, 1);
+    await addToCart(item, 1);
   });
   buyNowButton.addEventListener("click", () => buyItem(item, 1));
   const controls = document.createElement("div");
@@ -68187,13 +68197,13 @@ function renderInfoPage() {
   renderInfoRulesIndex();
 }
 
-function chooseBeatdownOpponent(player,targetPlayerId) {
+async function chooseBeatdownOpponent(player,targetPlayerId) {
   if(connectedUndoRoom())return sendPerkCommand('choose-beatdown',player.id,{targetPlayerId});
   if(backendSync.enabled || !currentProfileCanControlPlayer(player))return;
   const rival=SagaPerkRuntime.beatdownTargets(state,player.id).find(p=>p.id===targetPlayerId);
   if(!rival)return alert('Choose a lower-Badge rival before your matchup begins.');
   if(provisionalDeclarationRuntime.blockingActivity(state))return alert('Resolve the pending interaction before choosing a Beatdown opponent.');
-  const id=crypto.randomUUID(),key=currentPhaseKey(),payment=payLocalBattlePerkFee(player,id);
+  const id=crypto.randomUUID(),key=currentPhaseKey(),payment=await payLocalBattlePerkFee(player,id);
   if(!payment)return;
   ((state.beatdownChoices||={})[key]||={})[player.id]={id,targetPlayerId};
   addLogEntry({id,playerId:player.id,player:player.name,type:'beatdown-choice',action:'perk',category:'perks',item:player.name+' chose '+rival.name+' for Beatdown.',undoable:true,
@@ -68201,10 +68211,10 @@ function chooseBeatdownOpponent(player,targetPlayerId) {
   saveState({immediate:true});render();
 }
 
-function payLocalBattlePerkFee(player,id,affected=[]){
+async function payLocalBattlePerkFee(player,id,affected=[]){
   const charges=localPaydayCharges(player.id,affected),total=charges.reduce((sum,row)=>sum+row.amount,0);
   if(Number(player.balance || 0)<total){alert('Insufficient funds for the Payday fee.');return null;}
-  if(charges.length && !confirmPaydayCharges(charges))return;
+  if(charges.length && !await confirmPaydayCharges(charges))return;
   const details={sourceType:'payday',sourceLabel:'Payday additional cost',linkedEventId:id};
   const balances=charges.length ? [player,...charges.map(c=>c.player)].map(p=>({playerId:p.id,before:Number(p.balance || 0)})) : [];
   const ledger=[];
@@ -68237,7 +68247,7 @@ function refundLocalBattlePerkFee(entry){
   return '';
 }
 
-function chooseBattlePerk(player,perkId,pokemonIds,targetPlayerId='',slotIndex,species,access,gimmick){
+async function chooseBattlePerk(player,perkId,pokemonIds,targetPlayerId='',slotIndex,species,access,gimmick){
   const selection={perkId,pokemonIds,targetPlayerId,...gimmick,...(slotIndex===undefined?{}:{slotIndex}),...(species===undefined?{}:{species}),...(access?{access}:{})};
   if(connectedUndoRoom())return sendPerkCommand('choose-battle-perk',player.id,selection);
   if(backendSync.enabled || !currentProfileCanControlPlayer(player))return;
@@ -68255,7 +68265,7 @@ function chooseBattlePerk(player,perkId,pokemonIds,targetPlayerId='',slotIndex,s
   }
   if(provisionalDeclarationRuntime.blockingActivity(state))return alert('Resolve the pending interaction before choosing a Battle Perk.');
   const activated=Number.isInteger(slotIndex) || pokemonIds.length || Boolean(selection.species);
-  const id=crypto.randomUUID(),payment=activated ? payLocalBattlePerkFee(player,id,perkId==='power-limiter'?SagaPaydayCosts.tokenTargets(state,'restrict-token',{targetText:selection.species}):[]) : {balances:[],ledger:[]};
+  const id=crypto.randomUUID(),payment=activated ? await payLocalBattlePerkFee(player,id,perkId==='power-limiter'?SagaPaydayCosts.tokenTargets(state,'restrict-token',{targetText:selection.species}):[]) : {balances:[],ledger:[]};
   if(!payment)return;
   SagaBattlePerkChoices.record(state,player.id,selection,id,choiceData,teambuilderEffectiveLevelForPokemon);
   const name=SagaBattlePerkChoices.names[perkId];
@@ -68477,14 +68487,14 @@ function renderPerkRollStatus(player) {
   if(grudge){
     const rival=els.infoPerkStatus.querySelector('[data-grudge]'),button=els.infoPerkStatus.querySelector('[data-grudge-confirm]');
     rival.onchange=()=>{button.disabled=!rival.value;};
-    button.onclick=()=>chooseBattlePerk(player,'grudge-match',[],rival.value);
+    button.onclick=async ()=>await chooseBattlePerk(player,'grudge-match',[],rival.value);
   }
   const select=els.infoPerkStatus.querySelector('[data-beatdown-target]'),choose=els.infoPerkStatus.querySelector('[data-beatdown-choose]');
   const control=name=>els.infoPerkStatus.querySelector('[data-'+name+']');
   if(limiterSpecies?.length){
     const select=control('limiter-species'),use=control('limiter-use');
     select.onchange=()=>{use.disabled=!select.value;};
-    const choose=species=>chooseBattlePerk(player,'power-limiter',[],'',undefined,species);
+    const choose=async species=>await chooseBattlePerk(player,'power-limiter',[],'',undefined,species);
     use.onclick=()=>choose(select.value);control('limiter-pass').onclick=()=>choose('');
   }
   if(banditTargets.length){
@@ -68496,7 +68506,7 @@ function renderPerkRollStatus(player) {
   if(menace){
     const select=control('menace-pokemon'),confirm=control('menace-confirm');
     select.onchange=()=>{confirm.disabled=!select.value;};
-    confirm.onclick=()=>chooseBattlePerk(player,'low-tier-menace',[select.value]);
+    confirm.onclick=async ()=>await chooseBattlePerk(player,'low-tier-menace',[select.value]);
   }
   if(bench?.pokemon){
     const first=control('bench-first'),second=control('bench-second'),confirm=control('bench-confirm');
@@ -68509,17 +68519,17 @@ function renderPerkRollStatus(player) {
       confirm.textContent=second?.value?'Give +1 Level each':'Give +2 Levels';
     };
     if(second)second.onchange=first.onchange;
-    confirm.onclick=()=>chooseBattlePerk(player,'bench-warmer',[first.value,second?.value].filter(Boolean));
+    confirm.onclick=async ()=>await chooseBattlePerk(player,'bench-warmer',[first.value,second?.value].filter(Boolean));
   }
-  if(bench)control('bench-pass').onclick=()=>chooseBattlePerk(player,'bench-warmer',[]);
+  if(bench)control('bench-pass').onclick=async ()=>await chooseBattlePerk(player,'bench-warmer',[]);
   if(sponsor?.pokemon){
     const rival=control('sponsor-rival'),pokemon=control('sponsor-pokemon'),confirm=control('sponsor-confirm');
     rival.onchange=pokemon.onchange=()=>{confirm.disabled=!rival.value || !pokemon.value;};
-    confirm.onclick=()=>chooseBattlePerk(player,'small-sponsor',[pokemon.value],rival.value);
+    confirm.onclick=async ()=>await chooseBattlePerk(player,'small-sponsor',[pokemon.value],rival.value);
   }
   if(select && choose){
     select.onchange=()=>choose.disabled=!select.value;
-    choose.onclick=()=>chooseBeatdownOpponent(player,select.value);
+    choose.onclick=async ()=>await chooseBeatdownOpponent(player,select.value);
   }
   els.infoPerkStatus.querySelectorAll('[data-confirm-inventory]').forEach(button=>button.onclick=()=>confirmInventoryControl(button));
   els.infoPerkStatus.querySelectorAll('[data-owned-control]').forEach(panel=>{
@@ -69020,7 +69030,7 @@ function shopCartEntryMetaLabel(entry = {}) {
   return `${entry.tier || shopDisplayName(entry.shopType)}${entry.meta ? ` - ${displayTmType(entry.meta)}` : ""}`;
 }
 
-function addToCart(item, quantity = 1) {
+async function addToCart(item, quantity = 1) {
   if(SagaShopOrders.isOpen(state))return updateShopOrder(activePlayer(),[{shopType:state.activeShop,id:item.id,quantity}]);
   if (item.shopAction === "badge-point") {
     purchaseBadgePoint(activePlayer().id);
@@ -69039,7 +69049,7 @@ function addToCart(item, quantity = 1) {
       alert(`${cartOwner.name}'s cart is private. Log into that profile to finalize or clear it before starting another cart.`);
       return;
     }
-    if (!confirm("Clear the current trainer's pending cart and start a cart for this trainer?")) return;
+    if (!await SagaDialog.confirm("Clear the current trainer's pending cart and start a cart for this trainer?")) return;
     state.shopCart = { playerId: player.id, items: [], open: false };
   }
   const activeCart = currentCart();
@@ -70336,11 +70346,11 @@ function latestAvailableLogUndo() {
   }
   return entries.find(entry => entry.undoable && !entry.undone && entry.undoData) || null;
 }
-function undoLatestVisibleLogEntry() {
+async function undoLatestVisibleLogEntry() {
   if (!currentUserCanUndo()) return;
   const entry = latestAvailableLogUndo();
   if (!entry) return;
-  if (!confirm('Undo the latest available decision matching your filters?\n\n' + describeLogEntry(entry))) return;
+  if (!await SagaDialog.confirm('Undo the latest available decision matching your filters?\n\n' + describeLogEntry(entry))) return;
   if (entry.actionGroup) sendUndoCommand("undo-action", entry.actionGroup.id); else undoLogEntry(entry.id);
 }
 let activityLogVisibleLimit = 40;
@@ -70636,11 +70646,11 @@ function bindEvents() {
     els.phaseAgendaPanel?.classList.add("hidden");
     els.phaseAgendaToggle?.setAttribute("aria-expanded", "false");
   });
-  els.gameHeaderTrainerMenu?.addEventListener("click", (event) => {
+  els.gameHeaderTrainerMenu?.addEventListener("click", async (event) => {
     const option = event.target.closest("[data-game-header-player]");
     if (!option) return;
     event.stopPropagation();
-    if (!switchActivePlayer(option.dataset.gameHeaderPlayer, { testingOverride: demoControlsUnlocked() })) return;
+    if (!await switchActivePlayer(option.dataset.gameHeaderPlayer, { testingOverride: demoControlsUnlocked() })) return;
     closeGameHeaderPopovers();
     saveClientUiState();
     render();
@@ -71228,7 +71238,7 @@ function bindEvents() {
       return;
     }
     if (event.target.closest("[data-teambuilder-reopen-team]")) {
-      reopenTeambuilderTeam(activePlayer().id);
+      await reopenTeambuilderTeam(activePlayer().id);
       return;
     }
     const recoverSilencingRepair=event.target.closest("[data-recover-silencing-repair]");
@@ -71283,7 +71293,7 @@ function bindEvents() {
     if (importShowdown) {
       const panel = importShowdown.closest(".teambuilder-io-panel");
       const text = panel?.querySelector("[data-teambuilder-showdown-text]")?.value || "";
-      importShowdownTeamToActiveBuild(text, activePlayer());
+      await importShowdownTeamToActiveBuild(text, activePlayer());
       return;
     }
     const moveUsefulness = event.target.closest("[data-teambuilder-move-usefulness]");
@@ -71482,10 +71492,10 @@ function bindEvents() {
     if(grant){
       const id=grant.dataset.specialistGrant || 'rules-lawyer',access=grant.parentElement.querySelector('select').value;
       const gimmick=id==='gimmick-guy'?{assignmentId:grant.dataset.assignment,family:grant.parentElement.querySelector('select').selectedOptions[0].dataset.family}:undefined;
-      return chooseBattlePerk(activePlayer(),id,[grant.dataset.pokemon],'',Number(grant.dataset.slotIndex),undefined,access,gimmick);
+      return await chooseBattlePerk(activePlayer(),id,[grant.dataset.pokemon],'',Number(grant.dataset.slotIndex),undefined,access,gimmick);
     }
     const slotPerk = event.target.closest("[data-slot-perk]");
-    if (slotPerk) return chooseBattlePerk(activePlayer(),slotPerk.dataset.slotPerk,slotPerk.dataset.pokemon?[slotPerk.dataset.pokemon]:[],'',Number(slotPerk.dataset.slotIndex),slotPerk.dataset.species);
+    if (slotPerk) return await chooseBattlePerk(activePlayer(),slotPerk.dataset.slotPerk,slotPerk.dataset.pokemon?[slotPerk.dataset.pokemon]:[],'',Number(slotPerk.dataset.slotIndex),slotPerk.dataset.species);
     const clearButton = event.target.closest("[data-teambuilder-clear-slot]");
     if (clearButton) {
       clearTeamBuildSlot(Number(clearButton.dataset.teambuilderClearSlot));
@@ -71658,14 +71668,14 @@ function bindEvents() {
     render();
     if (offer) focusPerkTestRollerOffer(offer.rollId);
   });
-  els.perkTestRollerResults?.addEventListener("click", (event) => {
+  els.perkTestRollerResults?.addEventListener("click", async (event) => {
     const luckyButton = event.target.closest("[data-lucky-offer]");
     if (luckyButton) return decideLuckyPerkOffer(luckyButton);
     const broker = event.target.closest("[data-broker-roll]");
-    if (broker) return rerollBrokerChoice(broker.dataset.brokerRoll,broker.dataset.perkId);
+    if (broker) return await rerollBrokerChoice(broker.dataset.brokerRoll,broker.dataset.perkId);
     const chooseButton = event.target.closest("[data-choose-perk-roll]");
     if (chooseButton) {
-      choosePerkRoll(chooseButton.dataset.choosePerkRoll, chooseButton.dataset.perkId);
+      await choosePerkRoll(chooseButton.dataset.choosePerkRoll, chooseButton.dataset.perkId);
       renderPerkTestRoller();
       return;
     }
@@ -71685,14 +71695,14 @@ function bindEvents() {
   els.rollBattleTierPokemon?.addEventListener("click", () => {
     rollInfoBattleTierPokemon();
   });
-  els.infoPendingPerkRolls?.addEventListener("click", (event) => {
+  els.infoPendingPerkRolls?.addEventListener("click", async (event) => {
     const luckyButton = event.target.closest("[data-lucky-offer]");
     if (luckyButton) return decideLuckyPerkOffer(luckyButton);
     const broker = event.target.closest("[data-broker-roll]");
-    if (broker) return rerollBrokerChoice(broker.dataset.brokerRoll,broker.dataset.perkId);
+    if (broker) return await rerollBrokerChoice(broker.dataset.brokerRoll,broker.dataset.perkId);
     const chooseButton = event.target.closest("[data-choose-perk-roll]");
     if (chooseButton) {
-      choosePerkRoll(chooseButton.dataset.choosePerkRoll, chooseButton.dataset.perkId);
+      await choosePerkRoll(chooseButton.dataset.choosePerkRoll, chooseButton.dataset.perkId);
       return;
     }
     const skipButton = event.target.closest("[data-skip-perk-roll]");
@@ -72424,11 +72434,11 @@ function bindEvents() {
       routeButton.click();
     }
   });
-  els.actionTurnRail?.addEventListener("click", (event) => {
+  els.actionTurnRail?.addEventListener("click", async (event) => {
     const playerButton = event.target.closest("[data-action-player-id]");
     if (!playerButton || !hostTestingOverrideEnabled()) return;
     const playerId = playerButton.dataset.actionPlayerId || "";
-    if (!switchActivePlayer(playerId, { testingOverride: true })) return;
+    if (!await switchActivePlayer(playerId, { testingOverride: true })) return;
     setTestingToolsState({ controlledPlayerId: playerId });
     saveState({ immediate: true });
     render();
@@ -72461,7 +72471,7 @@ function bindEvents() {
     const input = els.actionLocationBoard.querySelector("[data-department-search]");
     input.focus(); input.setSelectionRange(position, position);
   });
-  els.actionLocationBoard.addEventListener("click", (event) => {
+  els.actionLocationBoard.addEventListener("click", async (event) => {
     const paintButton=event.target.closest("[data-paint-open],[data-paint-close],[data-paint-field],[data-paint-confirm]");
     if(paintButton) {
       const key=paintDraftKey(activePlayer());
@@ -72515,7 +72525,7 @@ function bindEvents() {
       return;
     }
     if (handleVendingClick(event)) return;
-    if (handleCurrentRuleLocationClick(event)) return;
+    if (await handleCurrentRuleLocationClick(event)) return;
     const dragonOffer=event.target.closest('[data-dragon-offer]');
     if(dragonOffer && els.actionLocationBoard.contains(dragonOffer)){event.preventDefault();temporaryDragonSelection.offerId=dragonOffer.dataset.dragonOffer;temporaryDragonSelection.donorId='';render();return;}
     const temporaryOfferCommand=event.target.closest('[data-temp-offer-command]');
@@ -72702,7 +72712,7 @@ function bindEvents() {
     if (catchRelease && els.actionLocationBoard.contains(catchRelease)) {
       event.preventDefault();
       const pokemon = findPokemonRecord(catchRelease.dataset.v2CatchRelease);
-      if (pokemon && confirm(`Release ${pokemon.name} for Catch & Release cash?`)) {
+      if (pokemon && await SagaDialog.confirm(`Release ${pokemon.name} for Catch & Release cash?`)) {
         sendRosterCommand('catch-release',pokemon.trainerId,{pokemonId:pokemon.id});
       }
       return;
@@ -72961,11 +72971,11 @@ function bindEvents() {
     closeGameHeaderPopovers();
     els.phaseAgendaToggle.focus({preventScroll:true});
   });
-  document.getElementById('agendaMyAbilities')?.addEventListener('click',()=>{
+  document.getElementById('agendaMyAbilities')?.addEventListener('click',async ()=>{
     const user=siteShellState.authenticatedUserId;
     const player=state.players.find(p=>p.id===window.RivalSagaHostControls.testSeatId?.()) || state.players.find(p=>user && playerOwnerProfileId(p)===user && currentProfileCanControlPlayer(p)) ||
       (!privatePrepControlIsEnforced() && activePlayer());
-    if (!player || (player.id!==state.activePlayerId && !switchActivePlayer(player.id))) return;
+    if (!player || (player.id!==state.activePlayerId && !await switchActivePlayer(player.id))) return;
     closeGameHeaderPopovers();
     openGlobalGameDestination('playerHub','sheet');
     const tab=document.getElementById('sheet-tab-abilities');
@@ -72982,12 +72992,12 @@ function bindEvents() {
     closeGameHeaderPopovers();
     openGameShellAction('history');
   });
-  document.getElementById('agendaOpen')?.addEventListener('click',event=>{
+  document.getElementById('agendaOpen')?.addEventListener('click',async event=>{
     const target=event.currentTarget.dataset.agendaTarget;
     els.phaseAgendaPanel.classList.add('hidden');
     els.phaseAgendaToggle.setAttribute('aria-expanded','false');
     if (target==='live') openCurrentRefereeDecision();
-    else openAgendaDestination(target);
+    else await openAgendaDestination(target);
   });
   els.phaseAgendaToggle.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -73098,7 +73108,7 @@ function bindEvents() {
     if (!lockButton && !editButton) return;
     const playerId = (lockButton || editButton).dataset.playerId;
     if (editButton) {
-      openPlayerBattleBuild(playerId);
+      await openPlayerBattleBuild(playerId);
       return;
     }
     submitAndLockTeambuilderTeam(playerId);
@@ -73133,17 +73143,17 @@ function bindEvents() {
     if (!slotButton) return;
     openBattleTeamSlotInspector(slotButton.dataset.ownerPlayerId || "", slotButton.dataset.battleTeamSlot || "");
   });
-  els.editLockedTeams.addEventListener("click", () => {
+  els.editLockedTeams.addEventListener("click", async () => {
     const viewer = battleViewerContext();
     const playerId = [state.pendingBattle.player1Id, state.pendingBattle.player2Id, viewer.playerId]
       .find((id) => currentProfileCanControlPlayer(state.players.find((player) => player.id === id)));
-    if (playerId) openPlayerBattleBuild(playerId);
+    if (playerId) await openPlayerBattleBuild(playerId);
     else alert("Open your own Teambuilder from Player Hub to revise a submitted team.");
   });
   els.battleSubstepView?.addEventListener("click", async (event) => {
     const openButton = event.target.closest("[data-battle-revision-open]");
     if (openButton) {
-      openBattleRevisionInTeambuilder(openButton.dataset.battleRevisionOpen || "");
+      await openBattleRevisionInTeambuilder(openButton.dataset.battleRevisionOpen || "");
       return;
     }
     const confirmButton = event.target.closest("[data-battle-revision-confirm]");
@@ -73187,9 +73197,9 @@ function bindEvents() {
     if (!button) return;
     selectScheduledBattle(button.dataset.scheduleBattleId);
   });
-  els.regenerateBattleSchedule.addEventListener("click", () => {
+  els.regenerateBattleSchedule.addEventListener("click", async () => {
     const existing = state.battleSchedules[gymResultKey()];
-    if (existing && !confirm(`Regenerate the battle order for ${state.series} Gym ${state.gym}? Existing battle records will stay, but schedule tracking may change.`)) return;
+    if (existing && !await SagaDialog.confirm(`Regenerate the battle order for ${state.series} Gym ${state.gym}? Existing battle records will stay, but schedule tracking may change.`)) return;
     createBattleSchedule(state.series, state.gym, true);
     state.pendingBattle.scheduledBattleId = "";
     saveState();
@@ -73203,13 +73213,13 @@ function bindEvents() {
   });
   els.clearCurrentGymBattles.addEventListener("click", clearCurrentGymBattleRecords);
   els.finalizeGymResults.addEventListener("click", finalizeGymResults);
-  els.activityLog.addEventListener("click", (event) => {
+  els.activityLog.addEventListener("click", async (event) => {
     const serverButton = event.target.closest("[data-server-undo]");
     if (serverButton) {
       event.preventDefault(); event.stopPropagation();
       if (serverButton.dataset.serverUndo.endsWith('-action') && serverButton.dataset.serverUndo !== 'decline-action') {
         const group=serverUndoView?.actionGroups?.find(g=>g.id===serverButton.dataset.decisionId);
-        if (!confirm((serverButton.dataset.serverUndo==='undo-action'?'Undo':'Request undo of')+' the entire '+(group?.label||'Action')+'? All remaining steps will be reversed together.')) return;
+        if (!await SagaDialog.confirm((serverButton.dataset.serverUndo==='undo-action'?'Undo':'Request undo of')+' the entire '+(group?.label||'Action')+'? All remaining steps will be reversed together.')) return;
       }
       sendUndoCommand(serverButton.dataset.serverUndo, serverButton.dataset.decisionId);
       return;
@@ -73298,7 +73308,7 @@ function bindEvents() {
     closePokemonActionMenu();
     row?.focus({preventScroll:true});
   });
-  els.pokemonActionMenu.addEventListener("click", (event) => {
+  els.pokemonActionMenu.addEventListener("click", async (event) => {
     const objectButton = event.target.closest("button[data-object-action]");
     if (objectButton) {
       event.preventDefault();
@@ -73310,15 +73320,15 @@ function bindEvents() {
     if (!button) return;
     event.preventDefault();
     event.stopPropagation();
-    handlePokemonAction(button.dataset.action);
+    await handlePokemonAction(button.dataset.action);
   });
   els.cancelEvolution.addEventListener("click", closeEvolutionModal);
   els.manualEvolution.addEventListener("click", manualEvolvePokemon);
-  els.evolutionOptions.addEventListener("click", (event) => {
+  els.evolutionOptions.addEventListener("click", async (event) => {
     const button = event.target.closest(".evolution-option");
     const pokemon = findPokemonRecord(evolutionTargetId);
     if (!button || !pokemon) return;
-    if (!confirm(`Evolve ${pokemon.name} into ${pokemonDisplayName(button.dataset.name)}?`)) return;
+    if (!await SagaDialog.confirm(`Evolve ${pokemon.name} into ${pokemonDisplayName(button.dataset.name)}?`)) return;
     evolvePokemonTo(pokemon, button.dataset.name);
   });
   [els.activationTargetType, els.activationTargetPlayer, els.activationTargetPokemon, els.activationSpeciesSearch, els.activationTargetName, els.activationChoices, els.activationDuration].forEach((control) => {
@@ -73455,7 +73465,7 @@ document.addEventListener('click', event => {
 document.addEventListener('click', async event => {
   const button=event.target.closest?.('[data-legacy-wheel-cleanup]');
   if (!button || button.disabled || !canHostConfirmRebrand()) return;
-  if (!confirm('Close this obsolete choice? Its history is retained. No reward or refund will be granted.')) return;
+  if (!await SagaDialog.confirm('Close this obsolete choice? Its history is retained. No reward or refund will be granted.')) return;
   const gameId=currentBackendGameId(), userId=siteShellState.authenticatedUserId;
   const current=()=>gameId===currentBackendGameId() && userId===siteShellState.authenticatedUserId;
   button.disabled=true;
@@ -74648,3 +74658,9 @@ document.addEventListener('click',async e=>{
  const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/victory-road',{method:'POST',deferVersionForRefereeUpdate:true,body:JSON.stringify(body)});const result=await readAuthoritativeTimingResponse(response,{isCurrent:current});if(result.state)applyAuthoritativeTimingPayload(result);else await loadBackendState({renderAfter:false,background:true});sessionStorage.removeItem(key);resetLiveRefereeScreenState();
  }catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem(key);if(current())alert(error.message);}finally{perkShuffleFlights.delete(key);if(current())renderLiveRefereePanel();}
 });
+
+// Async decisions must not resume against a different room, trainer, or authoritative revision.
+globalThis.SagaDialog?.setContextReader(() => JSON.stringify([
+  currentBackendGameId(), siteShellState.authenticatedUserId, backendSync.saveIdentityEpoch, backendSync.version,
+  state.activePlayerId, state.series, state.gym, currentPhase()
+]));

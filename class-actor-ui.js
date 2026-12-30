@@ -502,11 +502,11 @@ globalThis.SagaActorUI=(()=>{
       }
       const form=box.querySelector('[data-performance-set]');
       if(form&&!form.reportValidity())return;
-      if(offer.performance.smuggled)return requestServerTeamChange('actor-copy',owner,'','',{eventId:event,mode,performance}).then(ok=>{
+      if(offer.performance.smuggled)return requestServerTeamChange('actor-copy',owner,'','',{eventId:event,mode,performance}).then(async ok=>{
         if(!ok||!currentPrivateGameplayView()?.smuggledCopyOwners?.includes(owner))return;
         const guide=globalThis.SagaTrackBAbilities;
         const entry=guide.entries.find(e=>e.key==='class:sailor.smuggled-technique');
-        if(state.activePlayerId!==owner)switchActivePlayer(owner);
+        if(state.activePlayerId!==owner)await switchActivePlayer(owner);
         guide.review(entry,owner);
       });
       if(performance)return requestServerTeamChange('actor-copy',owner,'','',{eventId:event,mode,performance,
