@@ -1279,3 +1279,67 @@
 }
 @container (max-width: 410px) { .corner-card-deck { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (prefers-reduced-motion: reduce) { .corner-card-back:is(:hover,:focus-visible) { transform:none; } }
+
+
+/* Game Corner: preserve the cinematic floor while returning space to play. */
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has([data-visit-location="gamecorner"]) {
+  padding: 8px 12px;
+  --visit-inset: 12px;
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has([data-visit-location="gamecorner"]) > .action-visit-heading {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
+  margin: 0 0 6px; padding: 0 0 5px; border-bottom: 1px solid var(--line);
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has([data-visit-location="gamecorner"]) > .action-visit-heading::after { display: none; }
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has([data-visit-location="gamecorner"]) .action-visit-heading h1 {
+  order: -1; font-size: clamp(1.35rem,2vw,1.85rem); line-height: 1.12; margin: 0;
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has([data-visit-location="gamecorner"]) .action-visit-heading .eyebrow {
+  font-size: .72rem; margin: 0;
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has([data-visit-location="gamecorner"]) .action-visit-heading > p:not(.eyebrow) {
+  flex: 1 1 260px; font-size: .82rem; line-height: 1.3; margin: 0;
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has([data-visit-location="gamecorner"]) > [data-action-preview-back] {
+  min-height: 32px; padding: 4px 10px; margin: 0 0 4px 8px;
+}
+[data-visit-location="gamecorner"] { padding: 0; min-width: 0; }
+.corner-floor { gap: 7px; }
+.corner-command { gap: 5px 13px; padding: 6px 10px; }
+.corner-command :is(.corner-credit,.corner-balance) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; }
+.corner-command strong { font-size: 1.15rem; }
+.corner-command p { font-size: .8rem; line-height: 1.25; }
+.corner-command button,.corner-entry button { min-height: 34px; padding: 5px 10px; }
+.corner-stations { gap: 7px; }
+.corner-station { gap: 6px; padding: 9px 10px; }
+.corner-station-head { gap: 6px; }
+.corner-station-head > div { min-width: 0; }
+.v2-action-phase-screen .action-visit-controls .corner-station-head h2 { margin: 0; font-size: 1rem; line-height: 1.16; }
+.corner-station-head small { display: block; font-size: .69rem; line-height: 1.1; }
+.corner-station-head > strong { font-size: .91rem; }
+.corner-mark { width: 29px; height: 29px; font-size: 1.25rem; }
+.v2-action-phase-screen .action-visit-controls .corner-purpose { margin: 0; font-size: .82rem; line-height: 1.3; }
+.corner-entry { gap: 4px; }
+.corner-mini-wheel,.corner-odds,.corner-hunt-route { gap: 4px; }
+.corner-mini-wheel span,.corner-odds span,.corner-hunt-route > div { padding: 4px; }
+.corner-hunt-route > div { gap: 1px; }
+.corner-hunt-stage { gap: 6px; }
+.corner-card-deck { max-width: 640px; gap: 7px; }
+.corner-card-back { aspect-ratio: .85; }
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has([data-visit-location="gamecorner"]) > footer.action-visit-progress {
+  bottom: 0; margin: 5px 0 0; padding: 5px 10px; max-width: 100%; gap: 8px;
+}
+.action-visit-workspace:has([data-visit-location="gamecorner"]) .action-visit-progress strong { display: inline; margin-right: 6px; }
+.action-visit-workspace:has([data-visit-location="gamecorner"]) .action-visit-progress button { min-height: 34px; padding: 5px 10px; }
+@container (min-width: 1080px) {
+  .corner-stations:not(:has(.corner-active)) { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@container (min-width: 761px) {
+  .corner-stations:has(.corner-active) .corner-active .corner-hunt-route > div { flex-basis: 20%; }
+  .corner-stations:has(.corner-active) .corner-active .corner-odds span { flex-basis: 16%; }
+}
+@container (max-width: 760px) {
+  .corner-command :is(.corner-credit,.corner-balance) { flex-basis: auto; }
+  .corner-station { padding: 9px; }
+  .corner-card-deck { max-width: 100%; }
+}
