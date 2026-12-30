@@ -21810,6 +21810,7 @@ const tokenImageRegistry = Object.freeze({
   "incinerate": "assets/tokens/incinerate.png",
   "imprison": "assets/tokens/soul-seal.png",
   "imprison-curse": "assets/tokens/soul-seal.png",
+  "infestation": "assets/tokens/infestation.webp",
   "inverse-candy": "assets/tokens/inverse-candy.png",
   "iron-ball": "assets/tokens/iron-ball-curse.png",
   "iron-ball-curse": "assets/tokens/iron-ball-curse.png",

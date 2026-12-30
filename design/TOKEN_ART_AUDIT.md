@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 13 of 50 approved · Infestation in review**
+**Art review · 14 of 50 approved · Snatch up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -30,7 +30,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 11 | [Beast Ball](../assets/tokens/beast-ball-token.png) | Power | **Approved · D3, Storm over the lake.** Ice Punch forms inside the shell as Flamethrower curls into the button and Thunderbolt strikes from above. The three Moves illustrate the range of choices. Each use grants at most one. |
 | 12 | [Dream Ball](../assets/tokens/dream-ball-token.png) | Wonder | **Approved · C3, Sleeping Mew.** Mew sleeps with its feet resting on the enlarged Dream Ball and its tail looping behind the shell. The ball lifts a splash from the lake beneath a teal aurora. |
 | 13 | [Master Ball](../assets/tokens/master-ball-token.png) | Certainty | **Approved · C2, Space and time.** Three golden stars arc above a Master Ball as it clicks shut at Spear Pillar. Blue and pink light splits the sky over Mt. Coronet and spills across the stone. |
-| 14 | Infestation | Creeping suspicion | An empty clearing where the encounter should be. In the foreground, a line of tiny bugs carries a full coin purse away under a leaf. One straggler is struggling with the drawstring. |
+| 14 | [Infestation](../assets/tokens/infestation.webp) | Mischief | **Approved · A, Pocket money.** Three Joltik make off with a red coin purse under a dewy leaf. One hangs from the drawstring as a gold coin tumbles loose. |
 
 ## 15–25 · Trainers playing dirty
 
