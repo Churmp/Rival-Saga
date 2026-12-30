@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 11 of 50 approved · Dream Ball in review**
+**Art review · 12 of 50 approved · Master Ball in review**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -28,7 +28,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 09 | [Quick Ball](../assets/tokens/quick-ball-token.png) | Outrageous nerve | **Approved · B, Beat you to it.** A Quick Ball overtakes a regular Poké Ball above a sunny meadow. Blue and gold streaks cross the other throw’s red trail. |
 | 10 | [Honey](../assets/tokens/honey-token.png) | Innocent delight | **Approved · C, Caught in the act.** Two Teddiursa share a jar with a teal bow. One licks its paw while the other has honey on its nose. The final pass sharpens the cel shadows and adds a glint to the rim. |
 | 11 | [Beast Ball](../assets/tokens/beast-ball-token.png) | Power | **Approved · D3, Storm over the lake.** Ice Punch forms inside the shell as Flamethrower curls into the button and Thunderbolt strikes from above. The three Moves illustrate the range of choices. Each use grants at most one. |
-| 12 | Dream Ball | Wonder | A sleeping Pokémon curls inside a translucent pink Dream Ball. In the dream above it, its shadow floats free of the floor. Use Levitate as the example of an Ability quietly taking hold. |
+| 12 | [Dream Ball](../assets/tokens/dream-ball-token.png) | Wonder | **Approved · C3, Sleeping Mew.** Mew sleeps with its feet resting on the enlarged Dream Ball and its tail looping behind the shell. The ball lifts a splash from the lake beneath a teal aurora. |
 | 13 | Master Ball | Certainty | The Trainer holds a Master Ball low and still. Across the reeds, the same oddly notched ear sketched in the open field journal rises into view. They've found the one they came back for. |
 | 14 | Infestation | Creeping suspicion | An empty clearing where the encounter should be. In the foreground, a line of tiny bugs carries a full coin purse away under a leaf. One straggler is struggling with the drawstring. |
 
