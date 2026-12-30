@@ -135,7 +135,7 @@ function reason(game, decision) {
   if(decision.type==='undoRefereeBoundary'&&decision.resumedClassChoices)return require('./referee-boundary-undo').reason(game,decision);
   if (require("./rebrand-save-guard.js").pending(game) && decision.type !== "undoRebrandDecision"
     && !(decision.type==='undoAcquisitionBonus'&&game.undoFoundation.decisions.some(d=>d.id===decision.bonusRootId&&d.status==='available'&&['undoRebrandDecision','undoVulture'].includes(d.type)))
-    && !(['undoYoungsterReward','undoCollectorPromotion'].includes(decision.type) && decision.promotion?.promotion.continuation &&
+    && !(['undoYoungsterReward','undoCollectorPromotion','undoAlterEgo'].includes(decision.type) && decision.promotion?.promotion.continuation &&
       (game.state.classAcquisitions||[]).filter(s=>s.status!=='completed').every(s=>game.rebrandOrigins?.[s.id]?.classRewardId===decision.id))
     && !require("./rebrand-save-guard").dragUnderCorrection(game,decision)
     && !(decision.type === "undoRefereeResolution" && ((game.state.classAcquisitions || []).some(s => s.sourceEventId === decision.activityId && (s.status === "awaiting-roll" || (decision.hostileReward?.grant?.trainingPatch?.classShuffle || game.classPerkDeclarations?.[decision.activityId]?.perkId==='promotion') && s.status === "awaiting-on-obtain"))
@@ -310,6 +310,7 @@ function reason(game, decision) {
   if (decision.type === "undoGraveyardRiteChoice") return require("./graveyard-rite-choice.js").reason(game, decision);
   if (decision.type === "undoGraveyardResolution") return require("./graveyard-rite-resolution.js").reason(game, decision);
   if (decision.type === "undoGraveyardToken") return require("./graveyard-token-command.js").reason(game, decision);
+  if (decision.type === "undoAlterEgo") return require('./alter-ego-commands').reason(game,decision);
   if (decision.type === "undoTokenRoulette") return require("./token-roulette-commands.js").reason(game, decision);
   if (decision.type === "undoModifierRoulette") return require("./modifier-roulette-commands.js").reason(game, decision);
   if (decision.type === "undoLegendaryHunt") return require("./legendary-hunt-commands.js").reason(game, decision);
@@ -589,6 +590,8 @@ function execute(game, userId, command, now) {
       require("./graveyard-rite-resolution.js").reverse(next, decision);
     } else if (decision.type === "undoGraveyardToken") {
       require("./graveyard-token-command.js").reverse(next, decision);
+    } else if (decision.type === "undoAlterEgo") {
+      require('./alter-ego-commands').reverse(next,decision);
     } else if (decision.type === "undoTokenRoulette") {
       require("./token-roulette-commands.js").reverse(next, decision);
     } else if (decision.type === "undoModifierRoulette") {

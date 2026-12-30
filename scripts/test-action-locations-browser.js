@@ -6606,6 +6606,33 @@ async function prepareLocation(marker, destinationId) {
   return gameId;
 }
 
+
+test("Alter Ego: twelve face-down cards and persistent Identity Draft selection", async () => {
+  const marker="LOCATION-ALTER-EGO",gameId=await prepareLocation(marker,"gamecorner");
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const session='modernActionSession("gamecorner","gold")';
+  const waitFor=condition=>waitUntil('!pendingGameCornerCommand && ('+condition+')');
+  await evaluate("v2SetSelectedActionDestination('gamecorner');render();document.querySelector('[data-action-preview=gamecorner]')?.click()");
+  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await waitUntil('Boolean('+session+') && !actionServiceInProgress');
+  assert.equal(await evaluate('document.querySelectorAll("[data-corner-station]").length'),4);
+  await evaluate('document.querySelector("[data-corner-alter-start]").click()');
+  await waitFor(session+'?.alterEgo?.stage==="cards"');
+  assert.equal(await evaluate('document.querySelectorAll("[data-corner-alter-card]").length'),12);
+  assert.equal(await evaluate('Object.hasOwn('+session+'.alterEgo,"deck")'),false);
+  const game=store.read(file);
+  Object.values(game.alterEgoReplay).at(-1).reveals[0]={result:'identity-draft',choices:[{kind:'class',id:'Aroma Lady',name:'Aroma Lady'},{kind:'class',id:'Rich Kid',name:'Rich Kid'},{kind:'perk',id:'secret-badge',name:'Secret Badge',tier:'C'},{kind:'perk',id:'sixth-man',name:'Sixth Man',tier:'C'}]};
+  store.write(file,game);
+  await evaluate('document.querySelector("[data-corner-alter-card]").click()');
+  await waitFor(session+'?.alterEgo?.stage==="draft"');
+  await persistAndReload(gameId,marker);
+  await waitUntil('document.querySelectorAll("[data-corner-alter-claim]").length===4');
+  await evaluate('document.querySelector(\'[data-corner-alter-claim="secret-badge"]\').click()');
+  await waitFor(session+'?.alterEgo?.status==="completed"');
+  assert.equal(await evaluate(session+'.alterEgo.claimed.id'),'secret-badge');
+});
+
 async function linkOwnerToGold(marker){
   const userId=marker.toLowerCase();
   await evaluate(`(async()=>{

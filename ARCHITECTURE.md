@@ -3176,3 +3176,8 @@ The authenticated coin progress endpoint combines verified results across saved 
 [Saga settlement](saga-settlement.js) runs through the authenticated Series transition coordinator after the host closes final Shopping. It verifies the nine settled Series, ranks cumulative Saga Points with the shared competitive placement rules, and records any required Saga tiebreaks before sealing the result. Account progress counts placements for Leaf and first place for Red. Saga settlement uses points already recorded by gameplay.
 
 Portrait selection is an account setting containing one catalog ID. The authenticated collection route returns the catalog and private counters only on demand. The equip route validates current progress before persisting an ID. State reads project only effective image paths for seated accounts. Derived progress for earned equipped coins is cached between saves and invalidated on changes to game records. The client resolves rendered portraits against the current seat owner. Legacy avatar strings are removed from shared responses and active game snapshots on ordinary saves.
+
+
+## Alter Ego authoritative Game Corner commands (Dec 30)
+
+`alter-ego-commands.js` owns entry, private shuffled deck/replay, reveal and claim. `game-corner-commands.js` serializes the visit and guards snapshots; server delivery omits unrevealed replay. The existing copied-Class and temporary Perk lifecycle settle overlays at the current Gym's End Shopping boundary; Identity Draft delegates to permanent Class promotion and Perk acquisition. Undo stores the visit and relevant reward inverse. Temporary Call Of The Goated is excluded pending linked-Pokémon lifecycle coverage.

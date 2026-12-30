@@ -152,7 +152,7 @@ function createEngine(definitions = catalogue, random = () => crypto.randomInt(0
     if(!ability?.copyEligible)throw Error('Choose one copy-eligible Class ability.');
     return ability.id;
   }
-  function transact(input, command, now, priorBrokerChoice, priorLuckyDraw) {
+  function transact(input, command, now, priorBrokerChoice, priorLuckyDraw, savedIdentity = false) {
     const state = structuredClone(input), system = initialize(state);
     const player = state.players.find(p => p.id === command.playerId);
     if (!player) throw new Error('Trainer not found.');
@@ -206,7 +206,7 @@ function createEngine(definitions = catalogue, random = () => crypto.randomInt(0
       return { state, outcome: 'declined' };
     }
     const before = JSON.stringify(roll.choices);
-    if (!refresh(state, roll) && !pending) throw new Error('This offer is waiting for enough eligible Perks. Try again later or decline it.');
+    if (!savedIdentity && !refresh(state, roll) && !pending) throw new Error('This offer is waiting for enough eligible Perks. Try again later or decline it.');
     if (!pending && before !== JSON.stringify(roll.choices)) return { state, outcome: 'refreshed' };
     if (comparing) {
       const excluded=new Set(roll.choices.map(c=>c.perkId));
@@ -215,7 +215,7 @@ function createEngine(definitions = catalogue, random = () => crypto.randomInt(0
     }
     const selected = roll.choices.find(c => c.perkId === command.perkId);
     const definition = defs.find(d => d.id === selected?.perkId);
-    if (!definition) throw new Error('Choose a Perk from this offer.');
+    if (!definition || savedIdentity && (definition.offerBanned || owned(state,definition))) throw new Error('Choose an eligible Perk from this offer.');
     if (command.command === 'broker-reroll') {
       const excluded = new Set(roll.choices.map(c=>c.perkId));
       const prior = priorBrokerChoice && defs.find(d=>d.id===priorBrokerChoice && d.tier===selected.tier && !d.offerBanned &&
@@ -277,6 +277,18 @@ function createEngine(definitions = catalogue, random = () => crypto.randomInt(0
     const roll=offer(state,playerId,'Victory Road',now,forcedTier);roll.victoryRoadSourceId=sourceId;
     return {state,roll};
   }
-  return { transact, loadout, replaceLoadout, shuffleLoadouts, rewardOffer, ascensionCandidates };
+  // Alter Ego presents a server-saved option, not a normal Saga Point offer.
+  // Reuse the same slot, legacy migration, configuration and acquisition path.
+  function claimIdentity(input,playerId,perkId,sourceId,selection,now) {
+    const state=structuredClone(input),system=initialize(state);
+    const d=defs.find(d=>d.id===perkId&&!d.offerBanned&&!owned(state,d));
+    if(!d||system.pendingRolls.some(r=>r.identityDraftSourceId===sourceId))throw Error('Choose an eligible unclaimed Identity Draft Perk.');
+    const roll={rollId:id(),playerId,identityDraftSourceId:sourceId,choices:[choice(d)],claimed:false,createdAt:now};
+    system.pendingRolls.push(roll);
+    const result=transact(state,{...selection,command:'claim',playerId,rollId:roll.rollId,perkId},now,undefined,undefined,true);
+    if(result.outcome!=='claimed')throw Error('Identity Draft Perk was not acquired.');
+    return {...result,rollId:roll.rollId};
+  }
+  return { transact, loadout, replaceLoadout, shuffleLoadouts, rewardOffer, ascensionCandidates, claimIdentity };
 }
 module.exports = { createEngine };

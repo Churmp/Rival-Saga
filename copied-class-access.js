@@ -12,7 +12,7 @@ function current(state, playerId) {
   const assignment = state.doubleMajor, record = assignment?.byPlayerId?.[playerId];
   const phase = state.phaseState?.[key(state)] || state.phaseState?.[`${state.series}-G${Number(state.gym)}`];
   if (!record?.instanceId || phase?.flowState === 'endGym') return null;
-  if (record.copiedAccess) return reserved(state, record) && age(state, record) >= 1 ? record : null;
+  if (record.copiedAccess) return reserved(state, record) && age(state, record) >= (record.copiedAccess.startsCurrentGym ? 0 : 1) ? record : null;
   return assignment.gymKey === key(state) && (state.modifierInstances || []).some(m => m.id === assignment.sourceId && m.modifierId === 'double-major' && m.gymKey === key(state) && m.status === 'active' && !m.suppressed) ? record : null;
 }
 function settle(game, previous, patch) {

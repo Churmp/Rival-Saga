@@ -1257,3 +1257,25 @@
 .stage-graveyard .graveyard-hex span { color:var(--visit-light); font-weight:800; }
 .stage-graveyard .graveyard-hex small { font-size:.85rem; }
 .stage-graveyard .action-choice-card[hidden] { display:none !important; }
+
+/* Alter Ego: a fourth station and twelve genuinely face-down cards. */
+.corner-alter-ego { --corner-accent: #f6a4d8; }
+.corner-stations { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.corner-stations:has(.corner-active) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.corner-alter-odds span { flex-basis: 26%; }
+.corner-card-deck { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; max-width:760px; width:100%; margin-inline:auto; }
+.corner-card-back { position:relative; display:grid; place-items:center; aspect-ratio: .75; min-width:0; color:var(--corner-accent); border:1px solid var(--corner-accent); border-radius:10px; background: radial-gradient(ellipse at center,#6a24685e,transparent 64%), repeating-linear-gradient(45deg,#311c42 0 5px,#241c38 5px 10px); box-shadow:inset 0 0 0 4px #151427aa,0 5px 15px #0a081c77; }
+.corner-card-back span { font-size:clamp(1.5rem,4vw,3rem); text-shadow:0 0 16px #f6a4d888; }
+.corner-card-back small { position:absolute; bottom:6px; right:8px; color:var(--muted); }
+.corner-card-back:is(:hover,:focus-visible) { outline:2px solid var(--corner-accent); outline-offset:2px; transform:translateY(-3px); box-shadow:0 0 22px #f6a4d85e; }
+.corner-draft { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:10px; }
+.corner-draft article { display:flex; flex-direction:column; gap:7px; min-width:0; padding:11px;border-top:1px solid var(--corner-accent); border-radius:6px; background:#282037c9; }
+.corner-draft article small { color:var(--corner-accent); }
+.corner-draft article p { font-size:.84rem; line-height:1.4; }
+.corner-draft article button { margin-top:auto; white-space:normal; }
+@container (max-width: 760px) {
+  .corner-stations,.corner-stations:has(.corner-active) { grid-template-columns: minmax(0,1fr); }
+  .corner-card-deck { grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
+}
+@container (max-width: 410px) { .corner-card-deck { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (prefers-reduced-motion: reduce) { .corner-card-back:is(:hover,:focus-visible) { transform:none; } }

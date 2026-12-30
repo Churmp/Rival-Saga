@@ -171,6 +171,7 @@ test('Roulette charges once, retains wheels and spins through undo, and resolves
 test('Roulette loss credit requires another eligible game and is restored on undo',()=>{
  for(const huntPlayed of [false,true]){const g=fixture();Object.assign(g.state.players[0],{balance:10000,inventory:[]});if(huntPlayed)g.state.actionServiceSessions.push({id:'old-hunt',locationId:'gamecorner',playerId:'a',series:'Kanto',gym:3,status:'completed',hunt:{status:'completed'}});
  let game=commands.execute(g,'actor',{command:'start',playerId:'a',requestId:'visit',expectedVersion:g.version},'now').game;
+ game.state.actionServiceSessions[0].playedGames.push('alter-ego');
  game=commands.execute(game,'actor',{command:'roulette-start',playerId:'a',requestId:'play',expectedVersion:game.version},'now').game;Object.values(game.rouletteReplay)[0].spins=[{index:9}];
  const c={command:'roulette-spin',playerId:'a',requestId:'spin',expectedVersion:game.version};const r=commands.execute(game,'actor',c,'2026-12-10T12:00:00Z');assert.equal(r.ok,true,r.error);game=r.game;assert.equal(game.state.actionServiceSessions[0].houseCredit,huntPlayed?0:1000);assert.equal(commands.execute(game,'actor',c,'now').duplicate,true);
  }
@@ -180,7 +181,7 @@ test('A complete loss funds an unplayed Modifier Roulette when it is the last el
  const now='2026-12-10T12:00:00Z',game=modifierVisit();
  const run=(game,command)=>commands.execute(game,'actor',{command,playerId:'a',requestId:command,expectedVersion:game.version},now);
  const visit=game.state.actionServiceSessions[0];
- visit.playedGames.push('legendary-hunt');
+ visit.playedGames.push('legendary-hunt','alter-ego');
  const start=run(game,'roulette-start');assert.equal(start.ok,true,start.error);
  Object.values(start.game.rouletteReplay)[0].spins=[{index:9}];
  const lost=run(start.game,'roulette-spin');assert.equal(lost.ok,true,lost.error);

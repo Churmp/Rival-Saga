@@ -1347,6 +1347,7 @@ omittedDeliveryKeys.add('identityCrisis');
 omittedDeliveryKeys.add('victoryRoadIdentityCrisis');
 omittedDeliveryKeys.add('identityCrisisSeed');
 omittedDeliveryKeys.add('modifierRouletteReplay');
+  omittedDeliveryKeys.add('alterEgoReplay');
 omittedDeliveryKeys.add('doubleMajor');
 omittedDeliveryKeys.add('doubleMajorSeed');
 omittedDeliveryKeys.add('luckyModifierAwards');

@@ -7,7 +7,7 @@ function settle(game, previous, patch) {
     || timing.phaseFor(s)!=='shop' || timing.phaseStateRecord(previous)?.flowState==='endGym'
     || timing.phaseStateRecord(s)?.flowState!=='endGym') return;
   const rules=require('./temporary-vending-rules');
-  const expiring=(s.perkSystem?.assignments || []).filter(a=>a.dualCitizenship && a.status==='active' && rules.elapsed(s,a)>=2);
+  const expiring=(s.perkSystem?.assignments || []).filter(a=>a.status==='active' && (a.dualCitizenship && rules.elapsed(s,a)>=2 || a.alterEgoOverlay && rules.elapsed(s,a)>=0));
   if (!expiring.length) return;
   const before={assignments:structuredClone(s.perkSystem.assignments),perks:s.players.map(p=>structuredClone(p.perks || []))};
   for (const a of expiring) a.status='expired';

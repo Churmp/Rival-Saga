@@ -71,6 +71,7 @@ function readyReport(game,now){
   return report;
 }
 function lossCredit(game,visit,playedId,otherGames,now){
+  if(!visit.playedGames.includes('alter-ego')&&require('./alter-ego-commands').eligible(game.state))otherGames=[...otherGames,'alter-ego'];
   if(!otherGames.some(id=>!visit.playedGames.includes(id))&&!visit.playedGames.includes(gameId)
     &&effects.preflight(game,now).ready)otherGames=[...otherGames,gameId];
   return rules.lossCredit(visit,playedId,otherGames);

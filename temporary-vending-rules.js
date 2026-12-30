@@ -55,7 +55,7 @@
   }
   function applyDue(state) {
     const assignments=state.perkSystem?.assignments || [];
-    for(const a of assignments)if(a.vendingTemporary && a.status==='active' && elapsed(state,a)>=(a.startsNextGym?3:2))a.status='expired';
+    for(const a of assignments)if(a.vendingTemporary && a.status==='active' && elapsed(state,a)>=(a.alterEgoOverlay?1:a.startsNextGym?3:2))a.status='expired';
     for(const f of state.temporaryVendingFollowups || [])if(f.type==='parasite' && f.status==='pending' && elapsed(state,f)>=2)f.status='expired';
     const key=v=>perkRuntime().identityKey(v);
     for(const a of assignments.filter(a=>a.vendingTemporary && a.mirroredPerkAdded && !a.mirrorOwnershipReleased && a.status!=='active')) {

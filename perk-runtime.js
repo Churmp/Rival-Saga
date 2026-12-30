@@ -23,6 +23,10 @@
     const order=state.seriesOrder || [],start=order.indexOf(assignment.series),end=order.indexOf(state.series);
     const elapsed=assignment.series===state.series?Number(state.gym)-Number(assignment.gym)
       :start>=0 && end>start?(end-start)*9+Number(state.gym)-Number(assignment.gym):-1;
+    if(assignment.alterEgoOverlay){
+      const phase=state.phaseState?.[`${state.series}:G${Number(state.gym)}`] || state.phaseState?.[`${state.series}-G${Number(state.gym)}`];
+      return elapsed===0 && phase?.flowState!=='endGym';
+    }
     if (assignment.startsNextGym) {
       const phase=state.phaseState?.[`${state.series}:G${Number(state.gym)}`] || state.phaseState?.[`${state.series}-G${Number(state.gym)}`];
       return elapsed>=1 && elapsed<=2 && !(elapsed===2 && phase?.flowState==='endGym');
