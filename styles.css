@@ -28800,3 +28800,9 @@ body.site-game-active .workbench:has(#playerHubView:not(.hidden) #shopView:not(.
   #shopView.item-shop-mode .shop-card-grid { gap: 8px 10px; }
   #shopView.item-shop-mode .shop-row:not(.expanded) { padding: 5px 6px; }
 }
+
+/* The scene fills the viewport, but short catalogs never stretch their grid tracks. */
+#shopView:not(.hidden),
+#shopView :is(.shop-grid, .shop-tier-section, .shop-card-grid, .tm-browse-control-deck, .tm-shop-landing, .tm-shop-folder-tiles) {
+  align-content: start;
+}

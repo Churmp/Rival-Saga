@@ -402,13 +402,23 @@ test('League storefront keeps all three scenic departments usable',async()=>{
         assert.ok(command.firstProduct-command.bottom<=90,JSON.stringify(command));
       }
       assert.equal(await evaluate(`getComputedStyle(document.querySelector('#shopGrid .shop-row')).backgroundColor`),'rgba(0, 0, 0, 0)');
-      assert.equal(await evaluate(`getComputedStyle(document.querySelector('#shopGrid .shop-tier-header')).backgroundImage`),'none');
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('#shopGrid .shop-tier-header')).backgroundColor`),'rgba(0, 0, 0, 0)');
       assert.ok(await evaluate(`!!document.querySelector('#shopGrid .shop-buy-button,#shopGrid .shop-buy-now-button')`));
       for (const width of [1600,900,390]) {
         await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
         assert.ok(await evaluate(`(()=>{const v=${storefront};return v.scrollWidth<=v.clientWidth+2})()`));
       }
       await cdp.send('Emulation.clearDeviceMetricsOverride');
+    }
+    await click('[data-shop="items"]');
+    await click('[data-item-shop-folder="pokemon-specific"]');
+    await click('[data-item-shop-folder="genesect-drives"]');
+    await waitUntil(`itemShopCurrentFolderId()==='genesect-drives' && document.querySelectorAll('#shopGrid .shop-row').length===4`);
+    for (const [width,height] of [[1600,900],[1600,1200],[390,900]]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+      const gaps=await evaluate(`(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();const shop=rect('#shopView'),toolbar=rect('#shopView .shop-toolbar'),crumb=rect('#itemShopBreadcrumb'),card=rect('#shopGrid .shop-row');return {margin:toolbar.top-shop.top,afterToolbar:crumb.top-toolbar.bottom,afterBreadcrumb:card.top-crumb.bottom,cardHeight:card.height,align:getComputedStyle(document.querySelector('#shopView')).alignContent}})()`);
+      assert.equal(gaps.align,'start');
+      assert.ok(gaps.margin<=45 && gaps.afterToolbar<=30 && gaps.afterBreadcrumb<=30 && gaps.cardHeight<=220,JSON.stringify({width,height,gaps}));
     }
   } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
 });
