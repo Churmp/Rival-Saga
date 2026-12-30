@@ -66397,6 +66397,7 @@ function renderItemShopBreadcrumb({ filtered = false, player = activePlayer() } 
     .filter((folderId) => !filters.canAfford || itemShopFolderAffordableItems(folderId, player).length > 0).length;
   const itemCount = filtered ? 0 : itemShopItemsForFolder(folder.id)
     .filter((item) => !filters.canAfford || itemShopEntryIsAffordable(item, player)).length;
+  els.itemShopBreadcrumb.classList.toggle("item-shop-context-hidden", filtered || folder.id === "root");
   const browseTitle = folder.id === "root" ? "Items" : folder.title;
   const browseDescription = folder.id === "root"
     ? "Curated tools for building your trainer inventory."
@@ -67530,7 +67531,6 @@ function createShopTierSection(tierName, entries, player, options = {}) {
         <span class="token-shop-section-icon" aria-hidden="true">${escapeHtml(sectionMeta.icon)}</span>
         <div>
           <h3>${escapeHtml(sectionMeta.title)}</h3>
-          <p>${escapeHtml(sectionMeta.description)}</p>
         </div>
       </div>
       <div class="shop-tier-actions">
@@ -67541,9 +67541,7 @@ function createShopTierSection(tierName, entries, player, options = {}) {
   ` : `
     <div class="shop-tier-header">
       <div>
-        <p class="eyebrow">${escapeHtml(options.eyebrow || shopDisplayName(state.activeShop))}</p>
         <h3>${escapeHtml(tierName)}</h3>
-        ${options.description ? `<p>${escapeHtml(options.description)}</p>` : ""}
       </div>
       <div class="shop-tier-actions">
         <span>${entries.length} entries</span>
@@ -67569,9 +67567,7 @@ function createItemShopPresentationSection(folder, cards, player, options = {}) 
   const headerMarkup = options.title ? `
     <div class="shop-tier-header item-shop-presentation-header">
       <div>
-        <p class="eyebrow">${escapeHtml(options.eyebrow || "Item Shop")}</p>
         <h3>${escapeHtml(options.title)}</h3>
-        ${options.description ? `<p>${escapeHtml(options.description)}</p>` : ""}
       </div>
       <div class="shop-tier-actions">
         ${options.showRecommendationRestore ? `<button class="item-shop-recommendation-restore" type="button" data-item-shop-recommendations-restore title="Show recommendations">Show recommendations</button>` : ""}
@@ -67596,9 +67592,7 @@ function createItemShopRecommendationSection(recommendations, player) {
   section.innerHTML = `
     <div class="shop-tier-header item-shop-recommendation-header">
       <div>
-        <p class="eyebrow">Recommended Shortcuts</p>
         <h3>For Your Team</h3>
-        <p>Species-linked mechanic products for the viewed trainer's active roster.</p>
       </div>
       <div class="shop-tier-actions">
         <span>${recommendations.length} recommendation${recommendations.length === 1 ? "" : "s"}</span>
@@ -67689,10 +67683,7 @@ function createTmShopLandingSection() {
   section.className = "tm-shop-landing";
   section.innerHTML = `
     <div class="tm-shop-landing-header">
-      <div>
-        <p class="eyebrow">Move Library</p>
-        <h3>Choose a TM folder</h3>
-      </div>
+      <h3>TM Folders</h3>
       <button class="ghost-button tm-shop-browse-all" type="button" data-tm-browse-all="true">Browse All ${tmShopAllEntries().length} TMs</button>
     </div>
     <div class="tm-shop-folder-tiles" role="list">

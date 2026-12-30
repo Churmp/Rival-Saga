@@ -389,7 +389,18 @@ test('League storefront keeps all three scenic departments usable',async()=>{
   try {
     for (const mode of ['items','tms','tokens']) {
       await click(`[data-shop="${mode}"]`);
-      await waitUntil(`state.activeShop==='${mode}' && document.querySelector('#shopView').classList.contains('${mode==='items'?'item':mode==='tms'?'tm':'token'}-shop-mode') && !!document.querySelector('#shopGrid .shop-row')`,30000);
+      await waitUntil(`state.activeShop==='${mode}' && document.querySelector('#shopView').classList.contains('${mode==='items'?'item':mode==='tms'?'tm':'token'}-shop-mode') && !!document.querySelector('#shopGrid .shop-row,#shopGrid .tm-shop-folder-tile')`,30000);
+      if (mode==='tms' && await evaluate(`!!document.querySelector('[data-tm-browse-all]')`)) {
+        await click('[data-tm-browse-all]');
+        await waitUntil(`!!document.querySelector('#shopGrid .shop-row')`,30000);
+      }
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+      const command=await evaluate(`(()=>{const toolbar=document.querySelector('#shopView .shop-toolbar'),nav=toolbar.querySelector('.shop-mode-tabs'),search=toolbar.querySelector('#searchInput'),balance=toolbar.querySelector('#shopHeaderBalance');const rect=e=>e.getBoundingClientRect();return {top:rect(toolbar).top,bottom:rect(toolbar).bottom,navTop:rect(nav).top,searchTop:rect(search).top,balanceVisible:rect(balance).width>0,firstProduct:rect(document.querySelector('#shopGrid .shop-row')).top,rootHidden:getComputedStyle(document.querySelector('#itemShopBreadcrumb')).display==='none'}})()`);
+      assert.ok(command.balanceVisible && Math.abs(command.navTop-command.searchTop)<=12,JSON.stringify(command));
+      if(mode==='items') {
+        assert.ok(command.rootHidden, 'Root breadcrumb should not take vertical space');
+        assert.ok(command.firstProduct-command.bottom<=90,JSON.stringify(command));
+      }
       assert.equal(await evaluate(`getComputedStyle(document.querySelector('#shopGrid .shop-row')).backgroundColor`),'rgba(0, 0, 0, 0)');
       assert.equal(await evaluate(`getComputedStyle(document.querySelector('#shopGrid .shop-tier-header')).backgroundImage`),'none');
       assert.ok(await evaluate(`!!document.querySelector('#shopGrid .shop-buy-button,#shopGrid .shop-buy-now-button')`));

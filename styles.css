@@ -28681,3 +28681,71 @@ body.site-game-active .workbench:has(#playerHubView:not(.hidden) #shopView:not(.
 }
 #shopView:has(.token-shop-header:not(.hidden)) .shop-storefront-header { display: none; }
 #shopView .shop-row .shop-card-button-pair button:focus-visible { outline: 2px solid var(--store-gold); outline-offset: 2px; }
+
+/* Shop command deck: put shopping ahead of department chrome. */
+#shopView:not(.hidden) { padding: 8px clamp(12px, 2vw, 28px) 24px; gap: 9px; }
+#shopView > div:empty { display: none; }
+#shopView:not(.hidden) .shop-mode-tabs {
+  display: flex; flex: 0 0 auto; align-items: center; gap: 2px; border: 0; margin: 0; padding: 0;
+}
+#shopView:not(.hidden) .shop-department-card {
+  display: flex; align-items: center; justify-content: center; min-height: 38px; min-width: 64px; padding: 4px 12px; text-align: center;
+}
+#shopView .shop-department-copy strong { font-size: 15px; }
+#shopView .shop-department-card::after { inset: auto 6px 0; height: 2px; }
+#shopView:not(.hidden) .shop-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px 10px; padding: 4px 0; margin: 0;
+}
+#shopView .shop-filter-search { display: flex; align-items: center; gap: 6px; min-width: 130px; flex: 1 1 150px; }
+#shopView .shop-filter-search > label { flex: 1; min-width: 0; }
+#shopView .shop-filter-search input { min-height: 34px; background: color-mix(in srgb, var(--surface) 34%, transparent); }
+#shopView .shop-storefront-header { order: 5; flex: 0 0 auto; min-height: 0; padding: 0; margin-inline-start: 4px; }
+#shopView .shop-storefront-header > span { font-size: clamp(15px, 1.5vw, 20px); }
+#shopView .shop-filter-toggle {
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; color: var(--ink); min-height: 34px; padding: 0 8px;
+}
+#shopView .shop-filter-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) { border-color: var(--store-gold); color: var(--store-gold); }
+#shopView .shop-toggle-filter { display: flex; gap: 5px; align-items: center; white-space: nowrap; min-height: 34px; }
+#shopView .shop-toggle-filter input { width: auto; min-height: 0; margin: 0; }
+#shopView :is(.item-shop-applied-filters, .item-shop-filter-disclosure, .tm-shop-filter-disclosure) { order: 10; flex-basis: 100%; margin: 0; }
+#shopView .token-shop-chips:not(.hidden) { gap: 5px; margin: 0; align-items: center; }
+#shopView .token-shop-chip { background: transparent; border: 0; border-bottom: 1px solid transparent; border-radius: 0; padding: 0 10px; }
+#shopView .token-shop-chip:is(.active,:hover,:focus-visible) { color: var(--store-gold); border-bottom-color: var(--store-gold); background: transparent; }
+#shopView .token-shop-visible { margin-inline-start: auto; color: var(--muted); font-size: 12px; }
+#shopView.tm-shop-mode .tm-browse-control-deck { grid-template-areas: "toolbar toolbar" "browse pokemon" "refine pokemon"; gap: 6px 12px; }
+#shopView .item-shop-breadcrumb:not(.hidden):not(.item-shop-context-hidden) { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding: 2px 0 6px; margin: 0; }
+#shopView .item-shop-context-hidden { display: none; }
+#shopView .item-shop-browse-copy { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+#shopView .item-shop-browse-copy h3 { order: -1; font-size: 16px; text-transform: none; }
+#shopView .item-shop-browse-copy p { display: none; }
+#shopView .shop-grid { gap: 13px; }
+#shopView:not(.token-shop-mode) .shop-tier-header,
+#shopView .token-shop-section-header,
+#shopView .tm-shop-landing-header {
+  padding: 2px 0 5px; margin: 0 0 5px; align-items: center; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none;
+}
+#shopView .shop-tier-header h3, #shopView .tm-shop-landing-header h3 { font-size: 17px; line-height: 1.2; font-weight: 850; }
+#shopView .tm-shop-landing { gap: 5px; }
+#shopView .tm-shop-folder-tile { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; min-height: 58px; padding: 6px 4px; }
+#shopView .tm-shop-folder-tile:is(:hover,:focus-visible) { border-bottom-color: var(--store-gold); transform: none; }
+#shopView .token-shop-section-title { gap: 7px; }
+#shopView .token-shop-section-icon { width: 26px; height: 26px; font-size: 10px; }
+#shopView.item-shop-mode .shop-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 165px), 1fr)); gap: 8px 12px; }
+#shopView.item-shop-mode .shop-row:not(.expanded) { min-height: 0; padding: 6px 4px; gap: 5px; grid-template-rows: auto minmax(66px, 1fr) auto auto; }
+#shopView.item-shop-mode .shop-card-visual-wrap { min-height: 72px; }
+#shopView.item-shop-mode .shop-card-visual-wrap .shop-entry-visual { width: 72px; height: 72px; }
+#shopView.item-shop-mode .item-shop-folder-card { grid-template-rows: auto minmax(64px,1fr) auto auto; }
+#shopView.item-shop-mode .item-shop-folder-collage { min-height: 64px; gap: 2px; }
+#shopView.item-shop-mode .item-shop-folder-collage .shop-entry-visual { height: 32px; min-height: 32px; }
+#shopView .item-shop-recommendation-section { padding: 0; }
+@media (max-width: 900px) {
+  #shopView.tm-shop-mode .tm-browse-control-deck { grid-template-columns: minmax(0,1fr); grid-template-areas: "toolbar" "browse" "refine" "pokemon"; }
+}
+@media (max-width: 650px) {
+  #shopView:not(.hidden) { padding: 7px 10px 20px; }
+  #shopView:not(.hidden) .shop-department-card { min-width: 52px; min-height: 34px; padding: 3px 7px; }
+  #shopView .shop-storefront-header { order: 0; margin-inline-start: auto; }
+  #shopView .shop-filter-search { order: 1; flex-basis: 100%; }
+  #shopView .shop-filter-toggle, #shopView .shop-filter-afford { order: 2; }
+  #shopView.item-shop-mode .shop-card-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%, 135px),1fr)); gap: 7px; }
+}

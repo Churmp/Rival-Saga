@@ -1100,11 +1100,11 @@ test("[TM-SHOP-BROWSER-001] TM Shop browses by folder and shelf without old leve
     `A short active roster should not reserve an empty second row: ${JSON.stringify(report.defaultSnapshot.refineRow)}`
   );
   assert.ok(
-    report.defaultSnapshot.deck.toolbar.top >= Math.max(
-      report.defaultSnapshot.deck.quickFilters.top + report.defaultSnapshot.deck.quickFilters.height,
-      report.defaultSnapshot.deck.pokemon.top + report.defaultSnapshot.deck.pokemon.height
-    ),
-    `Search, Filters, and result count should span below both deck columns: ${JSON.stringify(report.defaultSnapshot.deck)}`
+    report.defaultSnapshot.deck.toolbar.top + report.defaultSnapshot.deck.toolbar.height <= Math.min(
+      report.defaultSnapshot.deck.folder.top,
+      report.defaultSnapshot.deck.pokemon.top
+    ) + 2,
+    `Department tabs, Search, Filters, and balance should span above both deck columns: ${JSON.stringify(report.defaultSnapshot.deck)}`
   );
   assert.equal(report.defaultSnapshot.typeFilterMetrics.rail.flexWrap, "wrap");
   assert.notEqual(report.defaultSnapshot.typeFilterMetrics.rail.overflowX, "scroll");
@@ -1908,11 +1908,11 @@ test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roste
     `Wide Pokemon selector should sit to the right of the browse controls, not behind them: ${JSON.stringify(widePagerSnapshot)}`
   );
   assert.ok(
-    widePagerSnapshot.toolbar.top >= Math.max(
-      widePagerSnapshot.quickFilters.top + widePagerSnapshot.quickFilters.height,
-      widePagerSnapshot.pokemonGroup.top + widePagerSnapshot.pokemonGroup.height
-    ),
-    `Wide search row should span below both explicit columns: ${JSON.stringify(widePagerSnapshot)}`
+    widePagerSnapshot.toolbar.top + widePagerSnapshot.toolbar.height <= Math.min(
+      widePagerSnapshot.typeGroup.top,
+      widePagerSnapshot.pokemonGroup.top
+    ) + 2,
+    `Wide command row should span above both explicit columns: ${JSON.stringify(widePagerSnapshot)}`
   );
   assert.ok(fs.existsSync(widePagerShot));
   report.pagerPageOne.items.forEach((option) => {
