@@ -6695,6 +6695,20 @@ for(const full of [false,true])test(full?"[PERK-ACCEPT] Full Service grants both
   await evaluate("v2SetSelectedActionDestination('pokemon-center');render();document.querySelector('[data-action-preview=pokemon-center]')?.click()");
   await evaluate('document.querySelector("[data-pokemon-center-start]").click()');
   await waitUntil('Boolean(activePokemonCenterSession("gold")) && !actionServiceInProgress');
+  const centerLayout = await evaluate(`(() => {
+    const workspace=document.querySelector('.center-workspace');
+    const stations=[...workspace.querySelectorAll('.center-station h2')].map(h=>h.textContent);
+    const choices=[...workspace.querySelectorAll('#pokemonCenterCurseSelect + .action-choice-picker .action-choice-card')];
+    const selectedBefore=document.querySelector('#pokemonCenterCurseSelect').value;
+    choices.at(-1).click();
+    return {stations,choices:choices.length,selectionChanged:document.querySelector('#pokemonCenterCurseSelect').value!==selectedBefore,
+      active:activePokemonCenterSession('gold')?.services?.length || 0,overflow:workspace.scrollWidth>workspace.clientWidth+2};
+  })()`);
+  assert.deepEqual(centerLayout.stations,['Curse Treatment','Restrict Treatment','Pokémon Restoration','Emergency Immunity']);
+  assert.equal(centerLayout.choices,2);
+  assert.equal(centerLayout.selectionChanged,true);
+  assert.equal(centerLayout.active,0);
+  assert.equal(centerLayout.overflow,false);
   const services=['restrict','cleanse','cleanse','immunity','immunity'];
   for(const [i,service] of services.entries()){
     await evaluate(`document.querySelector('[data-pokemon-center-${service}]').click()`);
