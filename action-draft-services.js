@@ -1,9 +1,11 @@
 function renderGraveyardProgress(player, session, selectedValue = 0) {
   const {threshold} = SagaPerkRuntime.graveyardRiteTerms(state,player.id,session.graveyardLicense);
   const total = session.sacrificeLocked ? Number(session.destroyValue || 0) : selectedValue;
-  return '<p class="eyebrow">Visit progress</p><h3>Graveyard</h3><dl><dt>Destroy Value available</dt><dd>$'+formatMoney(Math.max(0, Number(session.destroyValue || 0)-Number(session.spentValue || 0)))+'</dd><dt>Rites resolved</dt><dd>'+session.rites.filter(rite=>rite.status==='resolved').length+' / '+session.rites.length+'</dd>' +
-    (!session.sacrificeLocked ? '<dt>Selected value</dt><dd>$'+formatMoney(total)+'</dd><dt>Rites from selection</dt><dd>'+Math.floor(total/threshold)+'</dd><dt>Until next Rite</dt><dd>$'+formatMoney(threshold-total%threshold)+'</dd>' : '') +
-    (session.robberyRemaining > 0 ? '<dt>Token thefts available</dt><dd>'+session.robberyRemaining+'</dd>' : '') + '</dl>';
+  const metric = (label,value) => '<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
+  return '<dl>'+metric('Destroy Value available','$'+formatMoney(Math.max(0, Number(session.destroyValue || 0)-Number(session.spentValue || 0))))+
+    metric('Rites resolved',session.rites.filter(rite=>rite.status==='resolved').length+' / '+session.rites.length)+
+    (!session.sacrificeLocked ? metric('Selected value','$'+formatMoney(total))+metric('Rites from selection',Math.floor(total/threshold))+metric('Until next Rite','$'+formatMoney(threshold-total%threshold)) : '')+
+    (session.robberyRemaining > 0 ? metric('Token thefts available',session.robberyRemaining) : '')+'</dl>';
 }
 
 "use strict";
@@ -367,7 +369,7 @@ function graveyardDirtyTricksOption(player,choice){
 }
 function renderCurrentGraveyard(location, player, passId = '') {
   const session = modernActionSession("graveyard", player.id);
-  if (!session) return renderActionServicePreparation('graveyard', player, passId) + `<p class="gc-rule-note">Start Visit opens sacrifice selection. Only Confirm Sacrifice releases the selected Pokémon.</p>${facilityStartControls("graveyard",player)}`;
+  if (!session) return `<div class="graveyard-preview-actions"><p class="gc-rule-note">Start Visit opens sacrifice selection. Only Confirm Sacrifice releases the selected Pokémon.</p>${facilityStartControls("graveyard",player)}</div>` + renderActionServicePreparation('graveyard', player, passId);
   const rite = currentGraveyardRite(session);
   if(session.luckyRite?.stage==='comparing')return renderLuckyRite(session,rite,player);
   const targets = graveyardRiteTargetPokemon();

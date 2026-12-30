@@ -49676,20 +49676,22 @@ function renderCurrentRuleLocation(destinationId, player) {
   const closure = SagaModifierActionRules.closureReason(state, destinationId);
   const check = closure ? {ok:false,reason:closure}
     : session ? { ok: matchesOperation || destinationId === "bulletin-board" } : actionLocationCanConfirm(location, player.id, cost);
-  const graveyardLayout = destinationId === "graveyard" && session;
+  const graveyardLayout = destinationId === "graveyard";
   return `<div class="stage-edge"></div>
-    ${graveyardLayout ? `<div class="graveyard-layout"><aside class="graveyard-progress" aria-label="Graveyard visit progress">${renderGraveyardProgress(player, session)}</aside>` : ""}
+    ${graveyardLayout ? '<div class="graveyard-layout">' : ""}
     <div class="action-visit-workspace ${graveyardLayout ? "graveyard-workspace" : ""}">
     ${!session ? `<button class="ghost-button" type="button" data-action-preview-back="${escapeHtml(destinationId)}" aria-label="Back to ${escapeHtml(location.name)} landing">← Back</button>` : ""}
     <header class="action-visit-heading">${ownsOperation && destinationId === "department-store" ? actionVisitFinishButton(operation,step,true) : ""}
+      ${graveyardLayout ? '<button class="ghost-button action-guide-toggle graveyard-guide" type="button" data-action-guide="graveyard">Graveyard Rites Guide</button>' : ""}
       <p class="eyebrow">${escapeHtml(player.name)} · ${ownsOperation ? actionVisitPayment(operation) : session?.confirmed ? "Quests confirmed" : session ? "Current visit" : "Free preview · No Action spent"}</p>
       <h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${actionLocationMark(destinationId)}${escapeHtml(v2ActionDestinationDefinition(destinationId).label || location.name)}</h1>
       ${!session || session.confirmed ? renderLastVisit(destinationId,player) : ""}
       ${session ? "" : `<p>${escapeHtml(previewHint || v2ActionDestinationInstruction(destinationId, location.summary))}</p>`}
     </header>
+    ${graveyardLayout && session ? `<aside class="graveyard-progress" aria-label="Graveyard visit progress" aria-live="polite">${renderGraveyardProgress(player, session)}</aside>` : ""}
     ${session && (check.reason || !access.allowed) ? `<p class="gc-rule-note" role="status">${escapeHtml(check.reason || access.reason)}</p>` : ""}
     ${!session ? `<p data-preview-block class="gc-rule-note" role="status" ${check.reason?"":"hidden"}>${escapeHtml(check.reason || '')}</p>` : ""}
-    ${["graveyard","battle-tent"].includes(destinationId) ? `<button class="ghost-button action-guide-toggle" type="button" data-action-guide="${destinationId}">View ${destinationId === "graveyard" ? "Graveyard Rites" : "Frontier Rewards"} Guide</button>` : ""}
+    ${destinationId === "battle-tent" ? '<button class="ghost-button action-guide-toggle" type="button" data-action-guide="battle-tent">View Frontier Rewards Guide</button>' : ""}
     <fieldset class="action-visit-controls" data-visit-location="${escapeHtml(destinationId)}" ${(access.allowed || hostConfirmationView) && (!session || check.ok) ? "" : "disabled"}>${hostConfirmationView && !access.allowed ? hostResultConfirmationOnlyMarkup(config.render(location, player)) : gateActionCommit(config.render(location, player), !session && !check.ok && check.reason, false)}</fieldset>
     ${ownsOperation ? renderVisitProgress(operation,session,step) : ""}
   </div>${graveyardLayout ? "</div>" : ""}`;

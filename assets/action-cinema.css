@@ -199,3 +199,167 @@
     background: linear-gradient(180deg, #050c16e8, #050c16bd 30%, #050c16df 100%);
   }
 }
+
+/* Graveyard: one centered, full-width ritual workspace, including free preview. */
+.v2-action-phase-screen[data-action-scene]:has(> .stage-graveyard > .graveyard-layout)::after {
+  background: linear-gradient(180deg, #050c16d9 0, #050c1666 145px, #090e1f62 48%, #050c1699 100%),
+    radial-gradient(ellipse at 50% 48%, #090e1f66, transparent 83%);
+}
+.v2-action-phase-screen[data-action-scene] > .stage-graveyard:has(> .graveyard-layout)::after {
+  background: none;
+}
+.v2-action-phase-screen .stage-graveyard > .graveyard-layout {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  box-sizing: border-box;
+  width: min(96%, 1720px);
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  margin: 0 auto;
+  padding: 0 4px;
+  overflow: hidden;
+}
+.v2-action-phase-screen[data-action-scene] .stage-graveyard .graveyard-layout > .graveyard-workspace {
+  width: 100%;
+  max-width: none;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: clamp(10px, 1.1vw, 20px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  background: transparent;
+  container-type: inline-size;
+  text-shadow: 0 1px 4px #030610;
+}
+.stage-graveyard .graveyard-workspace > .action-visit-heading { margin-bottom: 8px; }
+.stage-graveyard .graveyard-workspace .action-visit-heading :is(h1,p) { margin-block: 2px 5px; }
+.stage-graveyard .graveyard-guide {
+  float: right;
+  margin: 0 0 4px 10px;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.stage-graveyard .graveyard-workspace > [data-action-preview-back] { margin-left: 8px; }
+.stage-graveyard .graveyard-workspace .graveyard-progress {
+  width: 100%;
+  max-height: none;
+  padding: 8px 0;
+  margin: 6px 0 14px;
+  color: var(--ink);
+  background: linear-gradient(90deg, transparent, #10152c8c 13%, #10152c8c 87%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--visit-light) 36%, transparent);
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.stage-graveyard .graveyard-progress dl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+}
+.stage-graveyard .graveyard-progress dl > div {
+  flex: 1 1 130px;
+  max-width: 260px;
+  min-width: 0;
+  text-align: center;
+}
+.stage-graveyard .graveyard-progress dt {
+  color: color-mix(in srgb, var(--visit-light) 80%, #fff);
+  margin: 0;
+  font-weight: 750;
+  font-size: .8rem;
+}
+.stage-graveyard .graveyard-progress dd {
+  margin: 2px 0 0;
+  font-size: clamp(1rem, 1.55vw, 1.45rem);
+  color: #f3efff;
+  font-variant-numeric: tabular-nums;
+}
+.stage-graveyard .graveyard-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 8px 0 14px;
+  padding: 8px 0;
+  border-block: 1px solid var(--line);
+}
+.stage-graveyard .graveyard-preview-actions > p { flex: 1 1 240px; margin: 0; }
+.stage-graveyard .graveyard-preview-actions .action-pass-picker { flex: 1 1 220px; margin: 0; }
+.stage-graveyard .graveyard-preview-actions > button { flex: 0 0 auto; }
+.stage-graveyard .graveyard-workspace .action-visit-controls { min-width: 0; padding: 0; }
+.stage-graveyard .graveyard-workspace .action-choice-picker { margin: 4px 0; }
+.stage-graveyard .graveyard-workspace .action-choice-picker input {
+  display: block;
+  width: min(100%, 420px);
+  margin: 6px 0;
+  padding: 8px 12px;
+  border-radius: 28px;
+  background: #101c31d9;
+}
+.stage-graveyard .graveyard-workspace .action-visit-controls :is(.action-choice-grid, .action-preview-roster) {
+  grid-template-columns: repeat(auto-fit, minmax(min(115px, 100%), 152px));
+  justify-content: center;
+  align-content: start;
+  gap: 8px;
+  padding: 5px;
+  margin: 7px 0 12px;
+  max-height: none;
+  overflow: visible;
+}
+.v2-action-phase-screen[data-action-scene] .stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-pokemon-choice, .action-preview-pokemon) {
+  min-height: 108px;
+  padding: 6px;
+  gap: 3px;
+  font-size: 14px;
+  border-radius: 14px;
+  color: #f1f2fb;
+  background: radial-gradient(ellipse at 50% 40%, #a88cff25, transparent 74%), #0c142baf;
+  box-shadow: inset 0 0 0 1px #c0aaff3b;
+}
+.stage-graveyard .graveyard-workspace .action-preview-pokemon span { color: #e0d6fb; }
+.stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-portrait, .action-preview-pokemon .pokemon-avatar) {
+  width: 66px;
+  height: 58px;
+}
+.stage-graveyard .graveyard-workspace .action-visit-controls :is(.visit-portrait, .action-preview-pokemon .pokemon-avatar) img { height: 58px; }
+.v2-action-phase-screen[data-action-scene] .stage-graveyard .graveyard-workspace .action-visit-controls .visit-pokemon-choice:is(:hover, [aria-pressed=true]) {
+  background: linear-gradient(145deg, #4b3873e8, #141c35ed);
+  box-shadow: inset 0 0 0 2px var(--visit-light), 0 0 12px #a88cff38;
+}
+.stage-graveyard .graveyard-workspace :is(.graveyard-curse-cards, .action-reference-list) {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
+.stage-graveyard .graveyard-workspace .action-training-offer,
+.stage-graveyard .graveyard-workspace .graveyard-curse-card,
+.stage-graveyard .graveyard-workspace .action-reference-entry {
+  background: linear-gradient(145deg, #1a203bd9, #10182bd9);
+  box-shadow: inset 0 0 0 1px #c0aaff40;
+  text-shadow: none;
+}
+.v2-action-phase-screen[data-action-scene] .stage-graveyard .graveyard-workspace > footer.action-visit-progress {
+  bottom: 0;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  background: linear-gradient(110deg, #11182bea, #202642e8);
+  border: 1px solid #c0aaff40;
+}
+@media (max-width: 650px) {
+  .v2-action-phase-screen .stage-graveyard > .graveyard-layout { width: 100%; padding: 0; }
+  .stage-graveyard .graveyard-progress dl { gap: 8px; }
+  .stage-graveyard .graveyard-progress dl > div { flex-basis: 100px; }
+  .stage-graveyard .graveyard-workspace .action-visit-controls :is(.action-choice-grid, .action-preview-roster) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100px, 100%), 132px));
+  }
+  .stage-graveyard .graveyard-preview-actions > p { flex-basis: 100%; }
+  .stage-graveyard .graveyard-guide { font-size: .8rem; }
+}

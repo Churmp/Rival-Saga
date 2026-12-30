@@ -7373,6 +7373,36 @@ test('Smog Stockpile Perk control resolves through the Referee after reload and 
   assert.equal(await evaluate("SagaPerkRuntime.smogStockpiles(state,'gold')[0].usesRemaining"),3);
   assert.deepEqual(runtimeErrors,[]);
 });
+test('Graveyard centered preview and sacrifice workspace share the full viewport',async()=>{
+  await prepareLocation('GRAVEYARD-CINEMA','graveyard');
+  const inspect=()=>evaluate(`(()=>{
+    const stage=document.querySelector('.stage-graveyard'),work=stage.querySelector('.graveyard-workspace');
+    const grid=work.querySelector('.action-preview-roster,.action-choice-grid');
+    const r=stage.getBoundingClientRect(),w=work.getBoundingClientRect();
+    return {width:w.width,stage:r.width,center:Math.abs((w.left+w.right-r.left-r.right)/2),
+      overflow:work.scrollWidth-work.clientWidth,gridOverflow:getComputedStyle(grid).overflowY,
+      gridHeight:getComputedStyle(grid).maxHeight,progress:!!work.querySelector('.graveyard-progress'),
+      action:!!work.querySelector('[data-modern-start=graveyard], [data-draft-graveyard-sacrifice]')};
+  })()`);
+  try{
+    for(const active of [false,true]){
+      if(active){
+        await evaluate("backendSync.enabled=false;document.querySelector('[data-modern-start=graveyard]').click()");
+        await waitUntil('Boolean(modernActionSession("graveyard")) && !actionServiceInProgress');
+      }
+      for(const width of [1600,390]){
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+        const layout=await inspect();
+        assert.ok(layout.width>=layout.stage*.85&&layout.center<=8&&layout.overflow<=2,JSON.stringify(layout));
+        assert.equal(layout.gridOverflow,'visible');
+        assert.equal(layout.gridHeight,'none');
+        assert.equal(layout.progress,active);
+        assert.ok(layout.action);
+      }
+    }
+  }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+});
+
 test('Graveyard preview and offline sacrifice apply Undertaker and Grave Picker to the same selection',async()=>{
   await prepareLocation('GRAVEYARD-PERKS','graveyard');
   await evaluate(`backendSync.enabled=false;activePlayer().perks=['Undertaker',{perkName:'Grave Picker'}];
