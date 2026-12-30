@@ -3585,9 +3585,12 @@ for(const [perkId,destination,startSelector,collection] of [
   }
   await evaluate(`(async()=>{await ensurePokemonBuildDataLoaded();v2SetSelectedActionDestination('${destination}');actionPreparationViews.add(actionPreparationKey('${destination}',activePlayer()));render();})()`);
   if(['ranger-pass','graveyard-pass','team-medic'].includes(perkId)){
+    if(perkId==='graveyard-pass') await evaluate("document.querySelectorAll('#draftGraveyardSacrifices + .action-choice-picker .action-choice-card').forEach(b=>b.click())");
     await evaluate('document.querySelector(".action-pass-picker .action-choice-card:nth-child(2)").click()');
+    if(perkId==='graveyard-pass') assert.deepEqual(await evaluate("[document.querySelector('#draftGraveyardSacrifices').selectedOptions.length,actionUsedByPlayer('gold'),!!modernActionSession('graveyard')]"),[2,0,false]);
     assert.match(await evaluate('document.querySelector('+JSON.stringify(startSelector)+').innerText'),/0 Actions/);
-    await evaluate('document.querySelector('+JSON.stringify(startSelector)+').click()');
+    if(perkId==='graveyard-pass') await evaluate("startCurrentRuleLocation('graveyard')");
+    else await evaluate('document.querySelector('+JSON.stringify(startSelector)+').click()');
     await waitUntil(`!!state.${collection}?.[0]?.passAssignmentId && !actionServiceInProgress`);
     await persistAndReload(gameId,marker);
     assert.deepEqual(await evaluate(`[actionUsedByPlayer('gold'),state.perkSystem.assignments.find(a=>a.id===state.${collection}[0].passAssignmentId).usesRemaining]`),[0,perkId==='team-medic'?2:1]);
@@ -4528,7 +4531,7 @@ test("Server team lock: private normalized snapshot, lost reply retry, reload an
 
 test("Curse Ritual: full weighted pool, saved offers and repeated-choice protection", async () => {
   const marker = "CURSE-RITUAL-POOL", gameId = await prepareLocation(marker, "graveyard");
-  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await evaluate('startCurrentRuleLocation("graveyard")');
   await waitUntil('Boolean(modernActionSession("graveyard", "gold")) && !actionServiceInProgress');
   const offered = await evaluate(`(() => {
     const session=modernActionSession('graveyard','gold');
@@ -4545,7 +4548,7 @@ test("Curse Ritual: full weighted pool, saved offers and repeated-choice protect
   assert.deepEqual(await evaluate('modernActionSession("graveyard","gold").rites[0].curseOptions'),offered);
   const full = await evaluate('rollGraveyardCurseOptions(activeTokenCatalog(),100).map(entry=>entry.id)');
   assert.ok(full.includes('purge-curse')); assert.ok(full.includes('foresight-curse'));
-  assert.equal(full.length,10);
+  assert.deepEqual(full.sort(),require('../token-effect-contract').list.filter(d=>d.family==='Curse').map(d=>d.id).sort());
   assert.deepEqual(runtimeErrors,[]);
 });
 
@@ -5741,7 +5744,7 @@ for(const enhanced of [false,true])test(enhanced?'[PERK-ACCEPT] Undertaker and G
 test("Graveyard draft: sacrifice, fixed Rites, immediate resolution, legality, reload and undo", async () => {
   const marker = "LOCATION-GRAVEYARD-DRAFT";
   const gameId = await prepareLocation(marker, "graveyard");
-  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await evaluate('startCurrentRuleLocation("graveyard")');
   await waitUntil('Boolean(modernActionSession("graveyard", "gold")) && !actionServiceInProgress');
   const initial = await evaluate(`(async () => {
     const pool = currentGraveyardSacrificePool("gold");
@@ -5764,7 +5767,10 @@ test("Graveyard draft: sacrifice, fixed Rites, immediate resolution, legality, r
       !document.getElementById('visitNextStep').textContent.includes('Rite 1 of 1')) throw Error('Missing required Rite guidance');
     document.querySelector("[data-draft-graveyard-rite]").click();
     const target = graveyardRiteTargetPokemon().find((pokemon) => pokemon.trainerId === "red");
-    document.querySelector("#draftGraveyardTargets").value = target.id;
+    const select=document.querySelector("#draftGraveyardTargets"), picker=select.nextElementSibling;
+    picker.querySelector('[data-target-player=red]').click();
+    picker.querySelectorAll('.action-choice-card')[[...select.options].findIndex(o=>o.value===target.id)].click();
+    if (!document.querySelector('[data-rite-summary]').textContent.includes(target.name)) throw Error("Missing target summary");
     document.querySelector("[data-draft-graveyard-targets]").click();
     return target.id;
   })()`);
@@ -5793,10 +5799,11 @@ test("Graveyard draft: sacrifice, fixed Rites, immediate resolution, legality, r
 test("Graveyard Restrict applies directly; legacy windows cannot respond", async () => {
   const marker = "GRAVEYARD-NO-RESPONSES";
   const gameId = await prepareLocation(marker, "graveyard");
-  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await evaluate('startCurrentRuleLocation("graveyard")');
   await waitUntil('Boolean(modernActionSession("graveyard", "gold")) && !actionServiceInProgress');
-  const result = await evaluate(`(() => {
-    lockGraveyardSacrifices([currentGraveyardSacrificePool("gold")[0].id]);
+  const result = await evaluate(`(async () => {
+    window.confirm=()=>true;
+    await lockGraveyardSacrifices([currentGraveyardSacrificePool("gold")[0].id]);
     const session = modernActionSession("graveyard", "gold");
     session.rites = [{ id: "restrict-no-window", status: "choice", options: [{ family: "restrict-rite", name: "Restrict Rite", tier: 1 }] }];
     chooseGraveyardRite(0);
@@ -7438,7 +7445,7 @@ test('Graveyard centered preview and sacrifice workspace share the full viewport
   try{
     for(const active of [false,true]){
       if(active){
-        await evaluate("backendSync.enabled=false;document.querySelector('[data-modern-start=graveyard]').click()");
+        await evaluate("backendSync.enabled=false;startCurrentRuleLocation('graveyard')");
         await waitUntil('Boolean(modernActionSession("graveyard")) && !actionServiceInProgress');
         assert.deepEqual(await evaluate(`(()=>{
           const select=document.querySelector('#draftGraveyardSacrifices');
@@ -7458,11 +7465,11 @@ test('Graveyard centered preview and sacrifice workspace share the full viewport
         assert.ok(layout.width>=layout.stage*.85&&layout.center<=8&&layout.overflow<=2,JSON.stringify(layout));
         assert.equal(layout.gridOverflow,'visible');
         assert.equal(layout.gridHeight,'none');
-        assert.equal(layout.progress,active);
+        assert.equal(layout.progress,true);
         assert.ok(layout.action);
         assert.match(layout.guide,/Destroy Value/);
         assert.match(layout.guide,/separate benefit/);
-        if(width===1600)assert.ok(layout.headerOffset<28&&layout.gridTop<220&&layout.cardHeight<=95,JSON.stringify(layout));
+        if(width===1600)assert.ok(layout.headerOffset<28&&layout.gridTop<220&&layout.cardHeight>=108,JSON.stringify(layout));
       }
     }
   }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
@@ -7471,7 +7478,7 @@ test('Graveyard centered preview and sacrifice workspace share the full viewport
 test('Graveyard preview and offline sacrifice apply Undertaker and Grave Picker to the same selection',async()=>{
   await prepareLocation('GRAVEYARD-PERKS','graveyard');
   await evaluate(`backendSync.enabled=false;activePlayer().perks=['Undertaker',{perkName:'Grave Picker'}];
-    document.querySelector('[data-modern-start]').click();`);
+    startCurrentRuleLocation('graveyard');`);
   await waitUntil('Boolean(modernActionSession("graveyard")) && !actionServiceInProgress');
   const evidence=await evaluate(`(async () => {
     const p=activePlayer(),s=modernActionSession('graveyard');
@@ -10242,7 +10249,7 @@ test('Department Store previews net TM proceeds under overlapping Advance Paymen
 
 test('Graveyard Token review selects across Trainers and ends the visit on confirmation',async()=>{
   await prepareLocation('GRAVEYARD-TOKENS','graveyard');
-  await evaluate("backendSync.enabled=false;document.querySelector('[data-modern-start=graveyard]').click()");
+  await evaluate("backendSync.enabled=false;startCurrentRuleLocation('graveyard')");
   await waitUntil('Boolean(modernActionSession("graveyard")) && !actionServiceInProgress');
   const evidence=await evaluate(`(async()=>{
     const s=modernActionSession('graveyard');
@@ -10275,10 +10282,28 @@ test('Graveyard linked visit commits selected Tokens and closes without a separa
   const marker='GRAVEYARD-LINKED-REVIEW', gameId=await prepareLocation(marker,'graveyard');
   await linkOwnerToGold(marker);
   await evaluate("v2SetSelectedActionDestination('graveyard');render();document.querySelector('[data-action-preview=graveyard]')?.click()");
+  const preview=await evaluate(`(async()=>{
+    const cards=document.querySelectorAll('#draftGraveyardSacrifices + .action-choice-picker .action-choice-card');
+    const button=document.querySelector('[data-modern-start=graveyard]');
+    const empty=button.disabled;
+    cards[0].click();cards[1].click();
+    const displayed=document.querySelector('.graveyard-progress dd').textContent;
+    const cancel=window.confirm;
+    window.confirm=()=>false;
+    await confirmGraveyardPreview(button);
+    window.confirm=cancel;
+    return [empty,displayed,actionUsedByPlayer('gold'),!!modernActionSession('graveyard')];
+  })()`);
+  assert.deepEqual(preview,[true,'$7,500',0,false]);
   await evaluate("document.querySelector('[data-modern-start=graveyard]').click()");
+  await waitUntil("!!document.querySelector('.saga-dialog-accept')",3000);
+  await evaluate("document.querySelector('.saga-dialog-accept').click()");
   await waitUntil('Boolean(modernActionSession("graveyard","gold")) && !actionServiceInProgress');
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
   const seed=store.read(file), session=seed.state.actionServiceSessions.find(s=>s.locationId==='graveyard');
+  assert.equal(session.sacrificeLocked,true);
+  assert.equal(session.destroyValue,7500);
+  assert.equal(session.sacrifices.length,2);
   Object.assign(session,{sacrificeLocked:true,destroyValue:12000,spentValue:0,rites:[]});
   seed.state.players.find(p=>p.id==='red').inventory=[0,1].map(i=>({id:'gy-'+i,type:'TOKEN',name:'Payday',price:6000,tokenType:'control',tokenDefinitionId:'payday'}));
   store.write(file,seed);
@@ -10297,5 +10322,15 @@ test('Graveyard linked visit commits selected Tokens and closes without a separa
   assert.equal(saved.actionServiceSessions.find(s=>s.id===session.id).spentValue,12000);
   assert.equal(saved.players.find(p=>p.id==='red').inventory.length,0);
   assert.equal(await evaluate("Boolean(currentActionOperation())"),false);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Graveyard offline preview confirms the selected sacrifice once and opens the Token picker',async()=>{
+  await prepareLocation('GRAVEYARD-PREVIEW-SINGLE','graveyard');
+  await evaluate(`backendSync.enabled=false;window.confirmations=0;window.confirm=()=>{confirmations++;return true};
+    document.querySelector('#draftGraveyardSacrifices + .action-choice-picker .action-choice-card').click();
+    document.querySelector('[data-modern-start=graveyard]').click()`);
+  await waitUntil("!!document.querySelector('[data-draft-graveyard-token]')",4000);
+  assert.deepEqual(await evaluate("[confirmations,actionUsedByPlayer('gold'),modernActionSession('graveyard').sacrifices.length]"),[1,1,1]);
   assert.deepEqual(runtimeErrors,[]);
 });

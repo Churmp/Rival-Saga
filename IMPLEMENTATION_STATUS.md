@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Graveyard preview, December 30
+
+Previewing sacrifices is local. Linked rooms use `start-sacrifice` to validate the selected roster and commit the Graveyard visit and releases in one command. Older visits awaiting sacrifices still use the existing selection path. On `2bf07559` with the candidate overlay, focused checks covered preview cancellation, changing payment with two selections, offline and linked confirmation, invalid targets, duplicate requests, target selection and Token completion after reload. The linked Token test seeds the post-Rite budget separately.
+
 ### Defensive timing, December 30
 
 Guardian Angel is excluded from native Actions. Insurance Policy and Untouchable remain optional replacements. Existing native Action Guardian prompts resume without spending a charge. On main `1660231a` with candidate changes, 93 focused cases passed across Guardian Angel, universal defense, temporary Action Presence, Insurance Policy and Mass Liberation. UX8-DEFENSE and V4-GUARDIAN-CHOICE browser checks passed. No save migration. Restart the Node server and refresh clients.

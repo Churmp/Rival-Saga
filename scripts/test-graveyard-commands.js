@@ -395,3 +395,17 @@ for(const curseTier of [0,1,2,3])for(const winner of ['original','reroll'])test(
  }
  assert.ok(lucky.availableForPlayer({...game.state,gym:4},'a'));
 });
+
+test('Graveyard preview commit rejects stale targets without spending and retries once',()=>{
+ const g=fixture();
+ g.state.pokemonRecords=[{id:'p',name:'Rotom-Wash',trainerId:'a',status:'Active',rosterType:'Active',log:[]}];
+ assert.ok(reserve(g).ok);
+ const before=structuredClone(g),request={...cmd(g),command:'start-sacrifice',pokemonIds:['p']};
+ assert.equal(commands.execute(g,'actor',{...request,pokemonIds:['missing']},'now').ok,false);
+ assert.deepEqual(g,before);
+ const result=commands.execute(g,'actor',request,'now');
+ assert.ok(result.ok,result.error);
+ assert.equal(result.game.state.actionServiceSessions[0].destroyValue,3500);
+ assert.equal(commands.execute(result.game,'actor',request,'now').duplicate,true);
+ assert.equal(commands.execute(result.game,'actor',{...request,pokemonIds:['other']},'now').status,409);
+});

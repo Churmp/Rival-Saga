@@ -49414,7 +49414,7 @@ function currentRuleLocationConfig(locationId) {
   }[locationId] || null;
 }
 
-async function startCurrentRuleLocation(locationId) {
+async function startCurrentRuleLocation(locationId, sacrificeIds) {
   const frontierPokemonId = locationId === "battle-tent" ? document.getElementById("frontierReadyPokemon")?.value || "" : "";
   const facilityPassId=['graveyard','ranger-base','pokemon-center'].includes(locationId) ? document.querySelector('[data-facility-pass="'+locationId+'"]')?.value || '' : '';
   const frontierPassId = locationId === "battle-tent" ? document.querySelector('[data-frontier-pass]')?.value || "" : "";
@@ -49427,7 +49427,7 @@ async function startCurrentRuleLocation(locationId) {
   const cost = facilityPassId || frontierPassId || (locationId === "bulletin-board" && bulletinFreeVisitSource(player.id)) ? 0 : 1;
   const check = actionLocationCanConfirm(location, player.id, cost);
   if (!check.ok) return alert(check.reason);
-  if (!guardPendingEventBeforeAction("Start " + location.name, () => startCurrentRuleLocation(locationId))) return;
+  if (!guardPendingEventBeforeAction("Start " + location.name, () => startCurrentRuleLocation(locationId,sacrificeIds))) return;
   actionServiceInProgress = true;
   let snapshot = structuredClone(state);
   let commit = null;
@@ -49439,7 +49439,7 @@ async function startCurrentRuleLocation(locationId) {
       commit = await reserveAuthoritativeActionDestination({ player, location, service: { id: config.serviceId } });
       snapshot = structuredClone(state);
     }
-    const session = locationId === "battle-tent" ? await config.start(frontierPokemonId,frontierPassId) : await config.start(facilityPassId || frontierPokemonId);
+    const session = locationId === "battle-tent" ? await config.start(frontierPokemonId,frontierPassId) : locationId === 'graveyard' ? await config.start(facilityPassId,sacrificeIds) : await config.start(facilityPassId || frontierPokemonId);
     if (!session) throw new Error("The visit could not start.");
     saveState();
     await persistStartedActionDestination();
@@ -49546,7 +49546,7 @@ function renderVisitProgress(operation, session, step) {
   const outcome = SagaVisitFeedback.outcome(id, session, state.moneyLedger);
   const next = step || SagaVisitFeedback.optionalStep(id,session);
   const bulletin = id==="bulletin-board";
-  if (id==="graveyard" && !session?.sacrificeLocked && !step) return "";
+  if (id==="graveyard" && (!step || currentGraveyardRite(session)?.status==="targets" && !session?.pendingEffectId)) return "";
   return `<footer class="action-visit-progress${step?' needs-choice':''}">
     <div role="status" aria-atomic="true"><strong>${escapeHtml(outcome)}</strong>
       <span id="visitNextStep">${escapeHtml(next)}</span></div>
@@ -49670,7 +49670,7 @@ function renderCurrentRuleLocation(destinationId, player) {
   const previewHint = {
     "battle-tent":"Choose a training partner. You can change your pick until you confirm.",
     "department-store":"Browse the regular catalog for free. Start Visit unlocks purchases, sales, Clearance and the Token Counter.",
-    "graveyard":destinationId==="graveyard" ? `Exchange Pokémon you no longer plan to use for strategic negative effects and Token removal.` : "",
+    "graveyard":destinationId==="graveyard" ? `Preview your sacrifices before committing.` : "",
     "gamecorner":"Compare base entry fees below. House Credit pays first, then cash. You can play each game once per visit.",
     "ranger-base":"Check service prices below. Start Visit reveals rentals and lets you buy permits and battle services.",
     "pokemon-center":"Review your team’s care options. Start Visit unlocks treatments, restoration and Emergency Immunity.",
@@ -49692,9 +49692,9 @@ function renderCurrentRuleLocation(destinationId, player) {
       <p class="eyebrow">${escapeHtml(player.name)} · ${ownsOperation ? actionVisitPayment(operation) : session?.confirmed ? "Quests confirmed" : session ? "Current visit" : "Free preview · No Action spent"}</p>
       <h1 id="${v2ActionDestinationStageTitleId(destinationId)}">${actionLocationMark(destinationId)}${escapeHtml(v2ActionDestinationDefinition(destinationId).label || location.name)}</h1>
       ${compactLayout ? '</div>' : ""}
-      ${graveyardLayout && session ? `<aside class="graveyard-progress" aria-label="Graveyard visit progress" aria-live="polite">${renderGraveyardProgress(player, session)}</aside>` : ""}
+      ${graveyardLayout ? `<aside class="graveyard-progress" aria-label="Graveyard visit progress" aria-live="polite">${renderGraveyardProgress(player, session || graveyardPreviewSession(player))}</aside>` : ""}
       ${!session || session.confirmed ? renderLastVisit(destinationId,player) : ""}
-      ${session ? "" : `<p>${escapeHtml(previewHint || v2ActionDestinationInstruction(destinationId, location.summary))}</p>`}
+      ${session || graveyardLayout ? "" : `<p>${escapeHtml(previewHint || v2ActionDestinationInstruction(destinationId, location.summary))}</p>`}
       ${graveyardLayout ? `<div class="graveyard-heading-actions">${previewBack}<button class="ghost-button action-guide-toggle graveyard-guide" type="button" data-action-guide="graveyard">Rites Guide</button></div>` : ""}
       ${rangerLayout ? previewBack : ""}
     </header>
@@ -50376,6 +50376,11 @@ function refreshActionPayment(select) {
   const top = workspace.scrollTop;
   for (const field of controls.querySelectorAll('select[id]')) {
     const fresh = next.content.getElementById(field.id);
+    if (fresh && field.id==='draftGraveyardSacrifices') {
+      const ids = new Set([...field.selectedOptions].map(o=>o.value));
+      for (const option of fresh.options) option.selected=ids.has(option.value);
+      continue;
+    }
     if (fresh && [...fresh.options].some(item=>item.value===field.value)) fresh.value=field.value;
   }
   replacement.replaceWith(picker);
@@ -50419,16 +50424,26 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
       const workspace = select.closest('.graveyard-workspace');
       const refreshValue = () => {
         const player = activePlayer(), session = modernActionSession('graveyard',player.id);
-        if (!workspace || !session) return;
-        const ids = new Set([...select.selectedOptions].map(o=>o.value));
-        const total = currentGraveyardSacrificePool(player.id).reduce((sum,p)=>ids.has(p.id)?sum+graveyardSacrificeValue(p,player.id):sum,0);
-        workspace.querySelector('.graveyard-progress').innerHTML = renderGraveyardProgress(player,session,total);
+        if (!workspace) return;
+        const selected = [...select.selectedOptions];
+        const passId = workspace.querySelector('[data-facility-pass]')?.value;
+        const total = selected.reduce((sum,o)=>sum+Number(o.dataset.cost),0);
+        workspace.querySelector('.graveyard-progress').innerHTML = renderGraveyardProgress(player,session || graveyardPreviewSession(player,passId),total);
+        const start = workspace.querySelector('[data-modern-start=graveyard]');
+        if (start) { start.disabled = !selected.length; return; }
         const submit = workspace.querySelector('[data-draft-graveyard-sacrifice]');
-        submit.classList.toggle('buy-button',ids.size>0);
-        submit.classList.toggle('ghost-button',!ids.size);
-        submit.textContent = ids.size ? 'Confirm Sacrifice' : 'Skip sacrifices';
+        submit.classList.toggle('buy-button',selected.length>0);
+        submit.classList.toggle('ghost-button',!selected.length);
+        submit.textContent = selected.length ? 'Confirm Sacrifice' : 'Skip sacrifices';
       };
       select.addEventListener('change',refreshValue);
+      refreshValue();
+    }
+    if (select.id==='draftGraveyardTargets') {
+      const update=()=>refreshGraveyardTargets(select);
+      select.addEventListener('change',update);
+      select.closest('section').querySelector('#graveyardDirtyTricks')?.addEventListener('change',update);
+      update();
     }
     if (select.id === 'draftGraveyardToken') select.addEventListener('change',()=>updateGraveyardTokens(select));
     let selectedTargetPlayer = select.selectedOptions[0]?.dataset.playerId || '';
@@ -50447,6 +50462,13 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
         button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();selectedTargetPlayer=player.id;for(const other of players.children)other.setAttribute('aria-pressed',String(other===button));hint.hidden=true;if(!select.multiple && select.selectedOptions[0]?.dataset.playerId!==player.id){select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));}filterChoices();});players.append(button);
       }
       (aligned?toolbar:container).append(players);
+      if (['draftGraveyardTargets','draftGraveyardToken'].includes(select.id)) {
+        hint.textContent='Choose a Trainer';
+        for (const tab of players.children) {
+          const count=[...select.options].filter(o=>o.dataset.playerId===tab.dataset.targetPlayer).length;
+          tab.textContent+=' · '+count;
+        }
+      }
     }
     if (aligned || select.options.length > 8) {
       const search = document.createElement('input'); search.type = 'search'; search.placeholder = 'Filter options…'; search.setAttribute('aria-label', 'Filter ' + label);
@@ -50462,6 +50484,20 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
           button.classList.add(select.closest('.temp-action-workspace') ? 'temp-pokemon-choice' : 'visit-pokemon-choice');
           const loan = select.matches('[data-temp-own], [data-temp-rival]') ? tradeLoanNotice(pokemon.id) : '';
           button.innerHTML=`<span class="temp-pokemon-sprite visit-portrait" aria-hidden="true">${renderPokemonSpriteContent(pokemon)}</span><span>${escapeHtml(option.textContent)}${loan}</span>`;
+        }
+        if (select.id==='draftGraveyardSacrifices' || select.id==='draftGraveyardTargets') {
+          const pokemon=roster[ranks.get(option.value)];
+          if (pokemon) {
+            const caption=button.lastElementChild;
+            caption.textContent=pokemon.name;
+            const detail=document.createElement('small');
+            detail.textContent=option.dataset.cost?'$'+formatMoney(Number(option.dataset.cost)):state.players.find(p=>p.id===pokemon.trainerId)?.name || '';
+            caption.append(detail);
+          }
+        }
+        if (select.id==='draftGraveyardToken') {
+          const token = state.players.find(p=>p.id===option.dataset.playerId)?.inventory?.find(t=>option.value===option.dataset.playerId+'::'+t.id);
+          if (token) button.innerHTML='<strong>'+escapeHtml(token.name)+'</strong><span>$'+formatMoney(Number(option.dataset.cost))+'</span>';
         }
         if (!option.value && select.closest('.temp-action-workspace')) button.classList.add('temp-choice-placeholder');
       }

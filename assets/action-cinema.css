@@ -1021,3 +1021,49 @@
   width: fit-content;
   padding-inline: 1.5rem;
 }
+
+/* Graveyard roster and Trainer targeting */
+.stage-graveyard .graveyard-workspace .action-visit-controls .action-choice-picker:is([data-choice-key=draftGraveyardSacrifices],[data-choice-key=draftGraveyardTargets]) .action-choice-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.v2-action-phase-screen[data-action-scene] .stage-graveyard .graveyard-workspace .action-visit-controls .action-choice-grid .visit-pokemon-choice {
+  flex: 1 1 235px;
+  max-width: min(100%,340px);
+  min-width: 0;
+  min-height: 112px;
+  padding: 10px 14px;
+  gap: 12px;
+  font-size: 1.04rem;
+}
+.stage-graveyard .graveyard-workspace .action-visit-controls .visit-pokemon-choice .visit-portrait,
+.stage-graveyard .graveyard-workspace .action-visit-controls .visit-pokemon-choice .visit-portrait img {
+  width: 86px; height: 86px; flex-basis: 86px;
+}
+.stage-graveyard .visit-pokemon-choice small { display:block; margin-top:5px; font-size:.92rem; color:var(--visit-light); }
+.stage-graveyard .graveyard-workspace .action-visit-controls:has(#draftGraveyardSacrifices) > :is(.action-pass-picker,.action-commit-gate,[data-modern-start]) {
+  grid-column: 1; justify-self:center; width:fit-content; max-width:100%;
+}
+.stage-graveyard .graveyard-workspace .action-visit-controls:has(#draftGraveyardSacrifices) > .action-pass-picker { grid-row:4; }
+.stage-graveyard .graveyard-workspace .action-visit-controls:has(#draftGraveyardSacrifices) > :is(.action-commit-gate,[data-modern-start]) { grid-row:5; padding:10px 24px; }
+.stage-graveyard .graveyard-workspace .action-visit-feature:has(:is(#draftGraveyardTargets,[data-graveyard-summary])) {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:10px;
+  text-align:center; padding:12px 0; background:transparent; border:0; box-shadow:none;
+}
+.stage-graveyard .graveyard-workspace .action-visit-feature :is(.action-target-players,.action-choice-grid) { justify-content:center; }
+.stage-graveyard .action-target-players button[aria-pressed=true] { border-color:var(--visit-light); color:var(--visit-light); }
+.stage-graveyard .graveyard-workspace .action-visit-feature > button { justify-self:center; width:fit-content; }
+.stage-graveyard .graveyard-workspace .action-visit-feature :is([data-rite-summary],[data-graveyard-summary]) { color:var(--visit-light); font-weight:750; margin:0; }
+.stage-graveyard .graveyard-workspace [data-choice-key=draftGraveyardToken] .action-choice-card:not([hidden]) {
+  display:flex; align-items:center; justify-content:space-between; padding:12px; gap:8px;
+}
+.stage-graveyard [data-choice-key=draftGraveyardToken] .action-choice-card span { color:var(--visit-light); font-variant-numeric:tabular-nums; }
+
+.stage-graveyard .graveyard-workspace .action-visit-feature .action-choice-picker > input[type=search] {
+  display:block; width:min(100%,340px); margin:6px auto;
+}
+.stage-graveyard .graveyard-workspace .action-visit-feature > :is(h3,p) { margin:0; }
+.stage-graveyard .graveyard-workspace .action-visit-feature .action-choice-picker { min-width:0; width:100%; }
+.stage-graveyard .graveyard-workspace .action-visit-feature [data-choice-key=draftGraveyardToken] .action-choice-card[hidden] { display:none; }
