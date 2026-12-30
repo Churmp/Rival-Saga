@@ -6680,6 +6680,16 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   seed.state.players.find(p=>p.id==='gold').perks=['Shop Regular'];store.write(file,seed);
   await evaluate("loadBackendState();");await evaluate("v2SetSelectedActionDestination('department-store');render();document.querySelector('[data-action-preview=department-store]')?.click()");
 
+  const browse = await evaluate(`(() => {
+    const area = document.querySelector('.department-workspace');
+    const before = actionUsedByPlayer('gold');
+    const tabs = [...area.querySelectorAll('[data-department-area]')];
+    area.querySelector('[data-department-tab="tms"]').click();
+    const tm=Boolean(document.querySelector('.department-tm-card .shop-entry-visual-tm'));
+    document.querySelector('[data-department-tab="items"]').click();
+    return {tm, locked:tabs.every(b=>b.disabled),used:actionUsedByPlayer('gold')-before,previewBuy:!!document.querySelector('[data-department-product]')};
+  })()`);
+  assert.deepEqual(browse,{tm:true,locked:true,used:0,previewBuy:false});
   await evaluate('document.querySelector("[data-department-start]").click()');
   await waitUntil('Boolean(activeDepartmentStoreVisit("gold")) && !actionServiceInProgress');
   const initial = await evaluate(`(() => {
@@ -6688,6 +6698,8 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   })()`);
   assert.equal(initial.tokens.length, 3);
   assert.equal(initial.used, 1);
+  await evaluate("document.querySelector('[data-department-area=tokens]').click()");
+  assert.equal(await evaluate("document.querySelector('.department-shop').hidden && !document.querySelector('[data-department-buy-token]').closest('.department-special-shelf').hidden"),true);
   await evaluate('document.querySelector("[data-department-buy-token]").click()');
   await waitUntil('activeDepartmentStoreVisit("gold")?.tokenPurchases?.length===1');
   const bought = await evaluate(`(() => {
@@ -6702,6 +6714,8 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   assert.ok(await evaluate(`document.querySelector('.action-visit-progress strong').textContent.includes(activeDepartmentStoreVisit('gold').tokenPurchases[0].name)`));
   await evaluate('saveState({immediate:true,immediateBackend:true})');
   assert.equal(await evaluate('backendSync.saveError'), '');
+  await evaluate("document.querySelector('[data-department-tab=items]').click()");
+  assert.equal(await evaluate("!document.querySelector('.department-shop').hidden && document.querySelector('.department-store-composition').hidden"),true);
   await evaluate("document.querySelector('[data-department-product][data-shop-regular]').click()");
   await waitUntil("state.moneyLedger.some(l=>l.breakdown?.shopRegular)");
   await persistAndReload(gameId, marker);
