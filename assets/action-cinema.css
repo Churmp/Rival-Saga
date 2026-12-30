@@ -868,3 +868,98 @@
   .ranger-workspace .ranger-zone .ranger-permit-card + .ranger-permit-card,
   .ranger-workspace .ranger-preparation :is(.ranger-preview-service,.ranger-battle-service) + :is(.ranger-preview-service,.ranger-battle-service) { border-left: 0; border-top: 1px solid var(--line); padding: 9px 7px 5px; }
 }
+/* Ranger reading order: station title -> service name and price -> benefit
+   -> next action -> purchase. Keep the four-station composition intact. */
+.ranger-workspace .ranger-zone.ranger-report {
+  grid-template-columns: minmax(0,1fr);
+  align-items: start;
+  gap: 5px;
+}
+.ranger-workspace .ranger-report > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+.ranger-workspace .ranger-report h2 { margin: 0; }
+.ranger-workspace .ranger-included {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid #e8c578;
+  border-radius: 999px;
+  color: #ffe4a0;
+  background: #4d3a1966;
+  box-shadow: 0 0 10px #e8c57826, inset 0 0 6px #e8c57812;
+  font-size: .8rem;
+  font-weight: 850;
+  line-height: 1.2;
+}
+.ranger-workspace .ranger-report > p { color: #e7f2f0; line-height: 1.35; }
+.ranger-workspace .ranger-report > .ranger-next { padding-top: 5px; color: #c6d9da; }
+.ranger-workspace :is(.ranger-preparation,.ranger-permits) .ranger-section-heading {
+  justify-content: center;
+  align-items: baseline;
+  text-align: center;
+  gap: 3px 10px;
+}
+.ranger-workspace :is(.ranger-preparation,.ranger-permits) .ranger-section-heading p { flex: 0 1 auto; color: #ccdadd; font-size: .83rem; }
+.ranger-workspace .ranger-preparation :is(.ranger-preview-service,.ranger-battle-service) {
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+.ranger-workspace .ranger-preparation :is(.ranger-preview-service,.ranger-battle-service) .ranger-service-name {
+  font-size: 1.06rem;
+  font-weight: 850;
+  color: #ffe0a0;
+  line-height: 1.25;
+}
+.ranger-workspace .ranger-preparation :is(.ranger-preview-service,.ranger-battle-service) .ranger-service-tagline {
+  color: #f6f5ee;
+  font-size: .98rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.ranger-workspace .ranger-preparation :is(.ranger-preview-service,.ranger-battle-service) > p:not(.ranger-service-tagline,.ranger-next) {
+  color: #e1e9e9;
+  font-size: .86rem;
+}
+.ranger-workspace :is(.ranger-preparation,.ranger-permits) .ranger-next {
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb,var(--station-accent) 27%,transparent);
+  color: #c8d9de;
+  font-size: .8rem;
+  line-height: 1.35;
+}
+.ranger-workspace :is(.ranger-preparation,.ranger-permits) .ranger-next strong {
+  display: block;
+  margin-bottom: 2px;
+  color: color-mix(in srgb,var(--station-accent) 80%,white);
+  font-size: .78rem;
+  font-weight: 850;
+}
+.ranger-workspace .ranger-zone .ranger-battle-service > button { align-self: center; margin-top: auto; min-width: min(100%, 146px); }
+.ranger-workspace .ranger-zone .ranger-permit-card { text-align: center; align-items: center; }
+.ranger-workspace .ranger-zone .ranger-card-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+}
+.ranger-workspace .ranger-zone .ranger-card-title h3 { font-size: 1.08rem; font-weight: 850; color: #e2f2ff; }
+.ranger-workspace .ranger-zone .ranger-card-title strong { color: #ffe0a0; font-size: 1.04rem; font-variant-numeric: tabular-nums; }
+.ranger-workspace .ranger-permit-grid .ranger-permit-card > p:not(.ranger-next) { color: #e2ebef; font-size: .85rem; line-height: 1.35; }
+.ranger-workspace .ranger-permit-grid .ranger-permit-card > .ranger-next { font-size: .8rem; }
+.ranger-workspace .ranger-zone .ranger-card-footer {
+  width: 100%;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 5px;
+}
+.ranger-workspace .ranger-zone .ranger-card-footer button { width: min(100%, 155px); }
+.ranger-workspace .ranger-zone .ranger-card-footer span { color: #b8cdd3; line-height: 1.25; }
+.ranger-workspace .ranger-zone.ranger-rentals > .action-visit-feature > :is(.eyebrow,h3),
+.ranger-workspace .ranger-zone.ranger-rentals-preview .ranger-preview-service > h3 { width: 100%; text-align: center; }
+.ranger-workspace .ranger-zone.ranger-rentals > .action-visit-feature > h3 { color: #e4f1e2; font-size: 1.02rem; }

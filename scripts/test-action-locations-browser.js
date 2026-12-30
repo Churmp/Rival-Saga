@@ -7386,6 +7386,10 @@ test('Ranger Base compact preview and field services make use of the viewport',a
       sideBySide:columns.length===2&&rect(columns[1]).left>rect(columns[0]).right,
       start:!!work.querySelector('[data-modern-start=ranger-base]'),permits:permits.length,rentals:rentals.length,
       report:work.querySelector('.ranger-report')?.textContent,permitGuidance:work.querySelectorAll('.ranger-permit-card .ranger-next').length,
+      reportBadge:getComputedStyle(work.querySelector('.ranger-included')).borderTopWidth,
+      taglines:[...work.querySelectorAll('.ranger-service-tagline')].map(el=>el.textContent),
+      permitAlignment:getComputedStyle(work.querySelector('.ranger-permit-card')).textAlign,
+      preparationAlignment:getComputedStyle(work.querySelector('.ranger-preparation .ranger-service-name')).textAlign,
       aligned:services.length===2&&Math.abs(rect(services[0]).top-rect(services[1]).top)<3,
       accents:new Set([...document.querySelectorAll('.action-nav .slot:not([disabled]) .name')].map(el=>getComputedStyle(el).color)).size};
   })()`);
@@ -7402,6 +7406,10 @@ test('Ranger Base compact preview and field services make use of the viewport',a
         assert.equal(layout.start,!active);
         assert.match(layout.report,/Team Preview/);
         assert.equal(layout.permitGuidance,3);
+        assert.equal(layout.reportBadge,'1px');
+        assert.ok(layout.taglines.includes('Lock two sets. Use both.'));
+        assert.equal(layout.permitAlignment,'center');
+        assert.equal(layout.preparationAlignment,'center');
         assert.equal(layout.zones,4);
         assert.deepEqual(layout.columnCounts,[2,2]);
         if(active){assert.equal(layout.permits,3);assert.ok(layout.rentals>0);}
