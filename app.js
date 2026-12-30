@@ -42485,28 +42485,40 @@ function renderPokemonCenterDetails(location, player, passId = '') {
   const treatment = quote.fullService ? "Full Service grants one free Curse treatment and one free Restrict treatment"
     : quote.freeTreatmentLimit === 2 ? "Two free Curse or Restrict treatments" : "One free Curse or Restrict treatment";
   return `
-    <div class="action-visit-stats"><span>Center Credit <strong>$${formatMoney(quote.centerCredit || 0)}</strong></span><span>Free Treatment <strong>${free ? "Available" : session ? "Used" : "Included"}</strong></span></div>
-    <p class="gc-rule-note">${platinum ? 'Platinum covers all eligible Curse and Restrict treatments.' : treatment + ' per visit. Extra treatments cost $' + formatMoney(quote.paidTreatmentPrice || 2000) + ' before credits and modifiers.'}</p>
-    ${session ? "" : `${facilityStartControls("pokemon-center",player)}`}
-    <div class="center-treatments">
-    ${["curse", "restrict"].map((type) => {
-      const targets = playerStatusTargets(player, type === "curse" ? /curse|cursed/i : /restrict|restricted/i, type);
-      const label = type === "curse" ? "Curse" : "Restrict";
-      const free = pokemonCenterFreeTreatmentAvailable(quote, type);
-      const price = servicePrice(free ? 0 : quote.paidTreatmentPrice || 2000);
-      return `<section class="location-services"><h3>${label} Treatment</h3>
-        ${targets.length ? `<select id="pokemonCenter${label}Select">${targets.map((target) => `<option value="${escapeHtml(target.id)}">${escapeHtml(target.label)}</option>`).join("")}</select>
-        <button class="ghost-button" data-pokemon-center-${type === "curse" ? "cleanse" : "restrict"} ${session && !price.short ? "" : "disabled"}>${free ? "Use Free Treatment" : "Treat · " + price.label}</button>` : '<p class="empty-state compact">No eligible treatment targets.</p>'}</section>`;
-    }).join("")}
-    <section class="location-services"><h3>Pokémon Restoration</h3>
-      ${platinum ? `<p class="eyebrow">Restoration credit · $${formatMoney(session?.restorationCredit ?? 4000)} remaining this visit</p>` : ''}
-      <p class="gc-rule-note">Restore releases from this Gym or the last, excluding Graveyard sacrifices. LC and LC Elite use the highest evolution tier still reachable this Series, starting at Safari.</p>
-      ${restorations.length ? `<select id="pokemonCenterRestoreSelect" aria-label="Pokémon to restore">${restorations.map(({pokemon,label,short},i) => `<option value="${escapeHtml(pokemon.id)}" ${short ? "disabled" : ""} ${!canRestore && !i ? "selected" : ""}>${escapeHtml(pokemon.name)} · ${[label,escapeHtml(rosterLoanNotice(pokemon.id))].filter(Boolean).join(" · ")}</option>`).join("")}</select><button class="ghost-button" data-pokemon-center-restore ${session && canRestore ? "" : "disabled"}>Restore Pokémon</button>` : '<p class="empty-state compact">No eligible recent releases.</p>'}
-    </section>
-    <section class="location-services"><h3>Emergency Immunity</h3>
-      <p class="gc-rule-note">Expires at Gym end. Each paid purchase raises the base price by $2,000 this visit.</p>
-      <button class="ghost-button" data-pokemon-center-immunity ${session && !immunity.short ? "" : "disabled"}>${platinum && !quote.platinumImmunityUsed ? 'Claim Free Immunity' : 'Buy · ' + immunity.label}</button>
-    </section>
+    <div class="center-command">
+      <div class="center-entitlements">
+        <div class="center-credit"><span>Center Credit</span><strong>$${formatMoney(quote.centerCredit || 0)}</strong></div>
+        <div class="center-coverage"><span>${platinum ? 'Platinum care' : 'Free treatment'}</span><strong>${platinum ? "Unlimited" : free ? "Available" : session ? "Used" : "Included"}</strong><p>${platinum ? 'All eligible Curse and Restrict treatments are covered.' : treatment + ' per visit.'}</p></div>
+      </div>
+      ${session ? '<p class="center-visit-note">Choose a service below. Finish the visit once you are done.</p>' : `<div class="center-start-controls">${facilityStartControls("pokemon-center",player)}</div>`}
+    </div>
+    <div class="center-stations">
+      <div class="center-station-column">
+        ${["curse", "restrict"].map((type) => {
+          const targets = playerStatusTargets(player, type === "curse" ? /curse|cursed/i : /restrict|restricted/i, type);
+          const label = type === "curse" ? "Curse" : "Restrict";
+          const free = pokemonCenterFreeTreatmentAvailable(quote, type);
+          const price = servicePrice(free ? 0 : quote.paidTreatmentPrice || 2000);
+          return `<section class="center-station center-${type}">
+            <header class="center-station-head"><h2>${label} Treatment</h2><strong>${escapeHtml(price.label)}</strong></header>
+            <p>${type === "curse" ? "Remove an eligible Curse from your Pokémon or Trainer." : "Remove an eligible Restrict status from your team."}</p>
+            ${targets.length ? `<select id="pokemonCenter${label}Select" aria-label="Choose ${label.toLowerCase()} to treat">${targets.map((target) => `<option value="${escapeHtml(target.id)}" data-center-pokemon="${escapeHtml(target.pokemonId || '')}" data-center-detail="${escapeHtml(target.text || '')}">${escapeHtml(target.label)}</option>`).join("")}</select>
+            <button class="ghost-button center-service-submit" data-pokemon-center-${type === "curse" ? "cleanse" : "restrict"} ${session && !price.short ? "" : "disabled"}>${free ? "Use Free Treatment" : "Treat · " + price.label}</button>` : '<p class="center-empty">No eligible treatment targets.</p>'}
+          </section>`;
+        }).join("")}
+      </div>
+      <div class="center-station-column">
+        <section class="center-station center-restore">
+          <header class="center-station-head"><h2>Pokémon Restoration</h2>${platinum ? `<strong>Restoration credit · $${formatMoney(session?.restorationCredit ?? 4000)}</strong>` : ''}</header>
+          <p>Restore releases from this Gym or the last, excluding Graveyard sacrifices. LC and LC Elite use the highest evolution tier still reachable this Series, starting at Safari.</p>
+          ${restorations.length ? `<select id="pokemonCenterRestoreSelect" aria-label="Pokémon to restore">${restorations.map(({pokemon,label,short},i) => `<option value="${escapeHtml(pokemon.id)}" data-center-pokemon="${escapeHtml(pokemon.id)}" data-center-detail="${escapeHtml([label,rosterLoanNotice(pokemon.id)].filter(Boolean).join(" · "))}" ${short ? "disabled" : ""} ${!canRestore && !i ? "selected" : ""}>${escapeHtml(pokemon.name)} · ${[label,escapeHtml(rosterLoanNotice(pokemon.id))].filter(Boolean).join(" · ")}</option>`).join("")}</select><button class="ghost-button center-service-submit" data-pokemon-center-restore ${session && canRestore ? "" : "disabled"}>Restore Pokémon</button>` : '<p class="center-empty">No eligible recent releases.</p>'}
+        </section>
+        <section class="center-station center-immunity">
+          <header class="center-station-head"><h2>Emergency Immunity</h2><strong>${escapeHtml(immunity.label)}</strong></header>
+          <p>Expires at Gym end. Each paid purchase raises the base price by $2,000 this visit.</p>
+          <button class="ghost-button center-service-submit" data-pokemon-center-immunity ${session && !immunity.short ? "" : "disabled"}>${platinum && !quote.platinumImmunityUsed ? 'Claim Free Immunity' : 'Buy · ' + immunity.label}</button>
+        </section>
+      </div>
     </div>`;
 }
 
@@ -49681,7 +49693,8 @@ function renderCurrentRuleLocation(destinationId, player) {
     : session ? { ok: matchesOperation || destinationId === "bulletin-board" } : actionLocationCanConfirm(location, player.id, cost);
   const graveyardLayout = destinationId === "graveyard";
   const rangerLayout = destinationId === "ranger-base";
-  const compactLayout = graveyardLayout ? "graveyard" : rangerLayout ? "ranger" : "";
+  const centerLayout = destinationId === "pokemon-center";
+  const compactLayout = graveyardLayout ? "graveyard" : rangerLayout ? "ranger" : centerLayout ? "center" : "";
   const previewBack = !session ? `<button class="ghost-button" type="button" data-action-preview-back="${escapeHtml(destinationId)}" aria-label="Back to ${escapeHtml(location.name)} landing">← Back</button>` : "";
   return `<div class="stage-edge"></div>
     ${compactLayout ? `<div class="${compactLayout}-layout">` : ""}
@@ -49696,7 +49709,7 @@ function renderCurrentRuleLocation(destinationId, player) {
       ${!session || session.confirmed ? renderLastVisit(destinationId,player) : ""}
       ${session || graveyardLayout ? "" : `<p>${escapeHtml(previewHint || v2ActionDestinationInstruction(destinationId, location.summary))}</p>`}
       ${graveyardLayout ? `<div class="graveyard-heading-actions">${previewBack}<button class="ghost-button action-guide-toggle graveyard-guide" type="button" data-action-guide="graveyard">Rites Guide</button></div>` : ""}
-      ${rangerLayout ? previewBack : ""}
+      ${rangerLayout || centerLayout ? previewBack : ""}
     </header>
     ${session && (check.reason || !access.allowed) ? `<p class="gc-rule-note" role="status">${escapeHtml(check.reason || access.reason)}</p>` : ""}
     ${!session ? `<p data-preview-block class="gc-rule-note" role="status" ${check.reason?"":"hidden"}>${escapeHtml(check.reason || '')}</p>` : ""}
@@ -50479,11 +50492,18 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
     for (const option of select.options) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost-button action-choice-card'; button.textContent = option.textContent;
       if (select.closest('.temp-action-workspace, .action-visit-controls')) {
-        const pokemon = roster[ranks.get(option.value)];
+        const pokemon = roster[ranks.get(option.dataset.centerPokemon || option.value)];
         if(pokemon) {
           button.classList.add(select.closest('.temp-action-workspace') ? 'temp-pokemon-choice' : 'visit-pokemon-choice');
           const loan = select.matches('[data-temp-own], [data-temp-rival]') ? tradeLoanNotice(pokemon.id) : '';
           button.innerHTML=`<span class="temp-pokemon-sprite visit-portrait" aria-hidden="true">${renderPokemonSpriteContent(pokemon)}</span><span>${escapeHtml(option.textContent)}${loan}</span>`;
+        }
+        if (option.dataset.centerPokemon && pokemon) {
+          const caption=button.lastElementChild;
+          caption.textContent=pokemon.name;
+          const detail=document.createElement('small');
+          detail.textContent=option.dataset.centerDetail || '';
+          caption.append(detail);
         }
         if (select.id==='draftGraveyardSacrifices' || select.id==='draftGraveyardTargets') {
           const pokemon=roster[ranks.get(option.value)];
