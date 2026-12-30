@@ -132,6 +132,19 @@ function generate(s,p,now){
   }
   return false;
 }
+// A personal confirmation can cross only an uninterrupted run of other
+// seats' Ready toggles. Never cross a draft edit, mass command or Team Lock.
+function onlyOtherReadyChanges(game,user,c){
+  if(!Number.isSafeInteger(c.expectedVersion)||c.expectedVersion<0)return false;
+  const count=game.version-c.expectedVersion;
+  const receipts=game.playerTeamReceipts||[];
+  if(count<1||count>receipts.length)return false;
+  return receipts.slice(-count).every((receipt,i)=>{
+    const change=receipt.readyChange;
+    return change?.version===c.expectedVersion+i+1 && change.gymId===c.gymId &&
+      change.playerId && change.playerId!==c.playerId && receipt.userId && receipt.userId!==user;
+  });
+}
 function execute(game,user,c,now,submit){
   const host=authority.ownerId(game)===user,personal=['ready-team','unready-team'].includes(c.command);
   const owned=authority.controlledTrainerIds(game,user);
@@ -140,7 +153,8 @@ function execute(game,user,c,now,submit){
   const fingerprint=JSON.stringify([c.command,c.gymId,c.playerId,c.buildId]);
   const receipt=game.playerTeamReceipts?.find(r=>r.userId===user&&r.requestId===c.requestId);
   if(receipt)return receipt.fingerprint===fingerprint?{ok:true,duplicate:true,game}:fail('Request already used.');
-  if(game.version!==c.expectedVersion||key(game.state)!==c.gymId||!preparing(game.state))return fail('Refresh the current Team Building window.');
+  if(key(game.state)!==c.gymId||!preparing(game.state)||
+    (game.version!==c.expectedVersion&&!(personal&&onlyOtherReadyChanges(game,user,c))))return fail('Refresh the current Team Building window.');
   if(game.state.interactionEvents?.some(e=>require('./interaction-situation-lifecycle').isBlocking(e)))return fail('Resolve the Live Referee event first.');
   let next=structuredClone(game);
   const s=next.state,gymId=key(s);
@@ -184,7 +198,9 @@ function execute(game,user,c,now,submit){
     if(!pending.length)return fail('Continue through the delayed team procedure.');
   }
   reconcile(next);
-  (next.playerTeamReceipts||=[]).push({requestId:c.requestId,userId:user,fingerprint});
+  const saved={requestId:c.requestId,userId:user,fingerprint};
+  if(personal&&preparing(next.state))saved.readyChange={version:game.version+1,gymId,playerId:c.playerId};
+  (next.playerTeamReceipts||=[]).push(saved);
   (next.roomHistory||=[]).push({id:randomUUID(),type:c.command,actorUserId:user,gymId,createdAt:now,playerIds:targets.map(p=>p.id)});
   next.version=game.version+1;next.updatedAt=now;
   return {ok:true,game:next,blocked};

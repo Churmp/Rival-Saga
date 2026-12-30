@@ -3149,7 +3149,8 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
  await sync?.('battle');
  assert.equal(await evaluate('nextPhaseTarget().label'),'Review teams');
  await pauseBrowser();
- for(const seat of seats){
+ if(sync)await sync('confirm');
+ else for(const seat of seats){
   await post('player-teams',seat,{command:'ready-team',playerId:seat.id,buildId:`${seat.id}-gym-one`,gymId:gymKey,requestId:`lock-${seat.id}`});
  }
  await resumeBrowser();

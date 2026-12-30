@@ -4,7 +4,7 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
   const browser = new CdpClient((await waitForJson(endpoint+'/json/version')).webSocketDebuggerUrl);
   await browser.open();
   const contexts=[], clients=[], errors=[];
-  let editing, draftVersions=[];
+  let editing, draftVersions=[], confirmations;
   t.after(async()=>{
     for (const tab of clients) await tab.close();
     for (const browserContextId of contexts) await browser.send('Target.disposeBrowserContext',{browserContextId});
@@ -28,6 +28,10 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
     for(const domain of ['Page','Runtime','Network']) await tab.send(domain+'.enable');
     tab.on('Network.requestWillBeSent',({request})=>{
       const root=server.baseUrl+'/api/games/'+gameId;
+      if(confirmations && request.method==='POST' && request.url===root+'/player-teams'){
+        confirmations.push(JSON.parse(request.postData));
+        return;
+      }
       if(editing && request.method==='POST' && request.url===root+'/player-drafts'){
         draftVersions.push(JSON.parse(request.postData).expectedVersion);
         return;
@@ -247,7 +251,7 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
       })()`);
       const waitReady=async ids=>{
         const version=read().version;
-        assert.deepEqual(read().state.teamReadiness.playerIds,ids);
+        assert.deepEqual([...read().state.teamReadiness.playerIds].sort(),[...ids].sort());
         await Promise.all(clients.map(async(tab,i)=>{
           const end=Date.now()+15000;
           const query='[backendSync.version,backendSync.saveStatus,state.players.filter(p=>teamConfirmed(p.id)).map(p=>p.id)]';
@@ -263,15 +267,16 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
         }));
       };
       const confirm=async count=>{
-        for(const seat of seats.slice(0,count)){
+        const expectedVersion=read().version;
+        await Promise.all(seats.slice(0,count).map(async seat=>{
           const response=await fetch(server.baseUrl+'/api/games/'+gameId+'/player-teams',{
             method:'POST',headers:{cookie:cookies.get(seat.id),'content-type':'application/json'},
             body:JSON.stringify({command:'ready-team',playerId:seat.id,gymId:'Kanto:G1',
-              requestId:'early-'+count+'-'+seat.id,expectedVersion:read().version,
+              requestId:'early-'+count+'-'+seat.id,expectedVersion,
               buildId:read().state.teambuilder.activeBuildByPlayerId[seat.id]})
           });
           assert.equal(response.status,200);
-        }
+        }));
         await waitReady(seats.slice(0,count).map(seat=>seat.id));
       };
       // Stage edits before releasing saves. In round two the final seat's
@@ -333,6 +338,39 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
       }
       t.diagnostic('Host and player edits cleared only their own Ready status on all five clients');
       t.diagnostic('Both rounds of five private EV edits persisted through reload');
+    }
+    if(label==='confirm'){
+      // Hold live updates so all five real buttons submit the same version.
+      confirmations=[];
+      await Promise.all(clients.map(tab=>view(tab,'backendSync.eventSource.close()')));
+      await Promise.all(clients.map((tab,i)=>view(tab,`(()=>{
+        window.readyAlerts=[];
+        window.oldAlert=window.alert;
+        window.alert=msg=>window.readyAlerts.push(msg);
+        els.teamLockCards.children[${i}].querySelector('[data-ready-trainer]').click();
+      })()`)));
+      const messages=await Promise.all(clients.map(async tab=>{
+        const end=Date.now()+15000;
+        while(Date.now()<end&&await view(tab,'battleReadyBusy'))await delay(80);
+        return view(tab,'(window.alert=window.oldAlert,connectBackendEvents(),window.readyAlerts)');
+      }));
+      assert.deepEqual(confirmations.map(c=>[c.command,c.playerId,c.expectedVersion]).sort(),
+        seats.map(p=>['ready-team',p.id,current.version]).sort());
+      assert.deepEqual(messages,clients.map(()=>[]),'simultaneous Ready errors');
+      const locked=read();
+      assert.equal(locked.version,current.version+5);
+      assert.equal(locked.state.phaseState['Kanto:G1'].battlePhase.substep,'sabotage');
+      assert.deepEqual(Object.keys(locked.state.battleTeams['Kanto:G1']).sort(),seats.map(p=>p.id).sort());
+      for(const command of confirmations){
+        const response=await fetch(server.baseUrl+'/api/games/'+gameId+'/player-teams',{
+          method:'POST',headers:{cookie:cookies.get(command.playerId),'content-type':'application/json'},
+          body:JSON.stringify(command)
+        });
+        assert.equal(response.status,200);
+        assert.equal(read().version,locked.version,'retry repeated Team Lock');
+      }
+      confirmations=null;
+      t.diagnostic('Five concurrent Ready buttons locked once and five retries were idempotent');
     }
     assert.deepEqual(errors,[]);
     t.diagnostic(label+' revision '+current.version+' matched all five sessions');

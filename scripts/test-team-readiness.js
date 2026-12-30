@@ -133,3 +133,35 @@ test('legacy lock can be completed once, impossible shortcut leaves the lobby un
   assert.match(run(g,'prepare-sabotage').error,/guest/);
   assert.deepEqual(g,before);
 });
+
+test('simultaneous Ready clicks cross only other seats’ personal confirmations in the same Gym',()=>{
+  const built=accepted(fixture(),'build-missing');
+  const first=accepted(built,'ready-team');
+  const guest={command:'ready-team',gymId,playerId:'guest',requestId:'guest-ready',
+    buildId:built.state.teambuilder.activeBuildByPlayerId.guest,expectedVersion:built.version};
+  const confirm=g=>execute(g,'guest',guest,now);
+  const result=confirm(JSON.parse(JSON.stringify(first)));
+  assert.equal(result.ok,true,result.error);
+  assert.deepEqual(result.game.serverLockedTeams[gymId],['host','guest']);
+  assert.equal(result.game.version,built.version+2);
+  assert.equal(confirm(result.game).duplicate,true);
+  assert.equal(execute(first,'host',guest,now).status,403);
+  assert.equal(execute(first,'host',{...guest,command:'unready-team',playerId:'host'},now).status,409);
+  assert.equal(execute(first,'guest',{...guest,buildId:'stale'},now).status,409);
+  for(const change of [
+    g=>g.version++,
+    g=>g.playerTeamReceipts.pop(),
+    g=>delete g.playerTeamReceipts.at(-1).readyChange,
+    g=>g.playerTeamReceipts.at(-1).readyChange.gymId='Hoenn:G2',
+    g=>g.playerTeamReceipts.at(-1).readyChange.playerId='guest',
+    g=>g.playerTeamReceipts.at(-1).userId='guest'
+  ]){
+    const stale=structuredClone(first);
+    change(stale);
+    assert.equal(confirm(stale).status,409);
+  }
+  const withdrawn=accepted(first,'unready-team');
+  assert.deepEqual(confirm(withdrawn).game.state.teamReadiness.playerIds,['guest']);
+  assert.equal(execute(first,'host',{...guest,command:'ready-all'},now).status,409);
+  assert.equal(execute(first,'guest',{...guest,expectedVersion:1},now).status,409);
+});
