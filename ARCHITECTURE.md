@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Hosted private beta
+
+The hosted deployment uses the same Node server and save codec as local development. [Hosted beta configuration](hosted-beta.js) validates the HTTPS origin, shared entry credential and persistent directory before startup. The production request boundary applies in addition to ordinary Saga session and room authorization, with an anonymous health endpoint and production-only protections. The [deployment runbook](HOSTED_BETA_RUNBOOK.md) owns the release, backup, promotion and hosted acceptance gates; `main` remains the development branch and `production` is a fast-forward-only tested release pointer. Local and private Tailscale workflows retain their existing behavior.
+
 ### Saved Trainer choices
 
 [Trainer choice commands](trainer-choice-commands.js) settle outstanding facility and PC choices using the persisted entitlement, controlled seat, legal target and game version. The shared save guard protects these records. The server records the selected reward and undo dependencies together. Battle revision windows remain independent. Informational notices do not own decisions.

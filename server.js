@@ -36,6 +36,7 @@ const ROOT = __dirname;
 const DATA_DIR = process.env.RIVAL_SAGA_DATA_DIR
   ? path.resolve(process.env.RIVAL_SAGA_DATA_DIR)
   : path.join(ROOT, "data");
+const hostedBeta = require('./hosted-beta.js').configure();
 const GAMES_DIR = path.join(DATA_DIR, "games");
 const TOKEN_ART_DIR = path.join(DATA_DIR, "token-art");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
@@ -338,7 +339,7 @@ function setLoginSession(req, res, user) {
     && entry.tokenHash !== loginSessionHash(requestLoginToken(req)));
   payload.sessions.push({ tokenHash: loginSessionHash(token), userId: user.id, expiresAt: now + 7 * 86400000 });
   writeJsonFile(LOGIN_SESSIONS_FILE, payload);
-  res.setHeader("set-cookie", `rival_saga_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${req.playtest || req.socket.encrypted ? "; Secure" : ""}`);
+  res.setHeader("set-cookie", `rival_saga_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${hostedBeta || req.playtest || req.socket.encrypted ? "; Secure" : ""}`);
 }
 
 function revokeUserSessions(userId) {
@@ -1208,7 +1209,7 @@ function readBody(req) {
   if (req.classAcquisitionBody) return Promise.resolve(req.classAcquisitionBody);
   return new Promise((resolve, reject) => {
     let body = "";
-    const maxBodyBytes = 96 * 1024 * 1024;
+    const maxBodyBytes = hostedBeta && /^\/api\/users(?:\/|$)/.test(req.url.split('?')[0]) ? 16 * 1024 : 96 * 1024 * 1024;
     // A UTF-8 character can straddle two incoming chunks.
     req.setEncoding("utf8");
     let bytes = 0;
@@ -1412,7 +1413,7 @@ function sendJson(res, status, payload) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": res.getHeader("Cache-Control") || "no-store",
-    "access-control-allow-origin": "*",
+    "access-control-allow-origin": hostedBeta?.origin || "*",
     "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
     "access-control-allow-headers": "content-type"
   });
@@ -2238,6 +2239,12 @@ async function handleApi(req, res, url) {
   const deliveryGame = url.pathname.match(/^\/api\/games\/([^/]+)(?:\/|$)/);
   if (deliveryGame) res.playerDraftContext = { gameId: safeGameId(deliveryGame[1]), req };
   if (req.method === "OPTIONS") return sendJson(res, 204, {});
+  if (hostedBeta && (deliveryGame || url.pathname === '/api/games')) {
+    if (!requestAuthenticatedUser(req)) return sendError(res, 401, 'Sign in to enter the beta league.');
+    if (deliveryGame && !fs.existsSync(gamePath(safeGameId(deliveryGame[1])))) return sendError(res, 404, 'Game not found.');
+    if (deliveryGame && /\/(?:test-members|development-reset)$/.test(url.pathname)) return sendError(res, 403, 'Development tools are disabled in the hosted beta.');
+    if (deliveryGame && !['GET', 'HEAD'].includes(req.method) && !roomAuthority.linked(readGame(safeGameId(deliveryGame[1])))) return sendError(res, 403, 'Unlinked local games are read-only in the hosted beta.');
+  }
   if (req.playtest && (deliveryGame || url.pathname === "/api/games")) {
     if (!requestAuthenticatedUser(req)) return sendError(res, 401, "Sign in to enter the playtest league.");
     if (deliveryGame && !fs.existsSync(gamePath(safeGameId(deliveryGame[1])))) return sendError(res, 404, "Game not found.");
@@ -2268,7 +2275,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, playerDelivery.project(readGame(gameId), requestAuthenticatedUser(req)?.id || ""));
   }
   if (!["GET", "HEAD"].includes(req.method) && req.headers.origin) {
-    const expectedOrigin = req.playtest?.origin || `${req.socket.encrypted ? "https" : "http"}://${req.headers.host}`;
+    const expectedOrigin = hostedBeta?.origin || req.playtest?.origin || `${req.socket.encrypted ? "https" : "http"}://${req.headers.host}`;
     if (req.headers.origin !== expectedOrigin) return sendError(res, 403, "Cross-origin account and game changes are not allowed.");
   }
   if (url.pathname.startsWith("/api/community/")) return handleCommunity(req, res, url);
@@ -2346,7 +2353,7 @@ async function handleApi(req, res, url) {
     const hash = loginSessionHash(requestLoginToken(req));
     payload.sessions = (payload.sessions || []).filter((entry) => entry.tokenHash !== hash && Number(entry.expiresAt) > Date.now());
     writeJsonFile(LOGIN_SESSIONS_FILE, payload);
-    res.setHeader("set-cookie", `rival_saga_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${req.playtest || req.socket.encrypted ? "; Secure" : ""}`);
+    res.setHeader("set-cookie", `rival_saga_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${hostedBeta || req.playtest || req.socket.encrypted ? "; Secure" : ""}`);
     return sendJson(res, 200, { ok: true });
   }
   if (url.pathname === "/api/users" && req.method === "POST") {
@@ -2355,6 +2362,7 @@ async function handleApi(req, res, url) {
     const existingId = normalizeLoginId(body.loginId || body.id || body.displayName || body.name);
     const existingIndex = usersPayload.users.findIndex((entry) => entry.id === existingId);
     const authenticated = requestAuthenticatedUser(req);
+    if (hostedBeta && (existingIndex < 0 || body.password) && String(body.password || '').length < 10) return sendError(res, 400, 'Use an account password of at least 10 characters.');
     if (body.createOnly && existingIndex >= 0) return sendError(res, 409, "An account with that login ID already exists.");
     if (existingIndex >= 0 && authenticated?.id !== existingId) return sendError(res, 403, "Log in to this account before changing it.");
     if (existingIndex >= 0 && String(body.password || "").trim()
@@ -3686,18 +3694,22 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
       const src = String(record?.setting?.src || "");
       const match = src.match(/^data:([^;,]+);base64,(.+)$/);
       if (!match) return sendError(res, 404, "Token art image not found");
+      if (hostedBeta && !/^image\/(png|jpeg|webp|gif)$/i.test(match[1])) return sendError(res, 404, 'Unsupported Token artwork.');
       const buffer = Buffer.from(match[2], "base64");
       res.writeHead(200, {
         "content-type": match[1] || "image/png",
         "cache-control": "no-cache",
-        "access-control-allow-origin": "*"
+        "access-control-allow-origin": hostedBeta?.origin || "*",
+        "x-content-type-options": "nosniff"
       });
       res.end(buffer);
       return;
     }
     if (!imageRequest && req.method === "PUT") {
+      if (hostedBeta && !userCanAdminGame(requestAuthenticatedUser(req)?.id, gameId)) return sendError(res, 403, 'Host access is required to change Token artwork.');
       const body = await readBody(req);
       const setting = body?.setting && typeof body.setting === "object" ? body.setting : {};
+      if (hostedBeta && !/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(String(setting.src || ''))) return sendError(res, 400, 'Upload PNG, JPEG, WebP or GIF artwork.');
       writeTokenArt(gameId, key, setting);
       return sendJson(res, 200, {
         ok: true,
@@ -3815,13 +3827,17 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
       "content-type": "text/event-stream",
       "cache-control": "private, no-store",
       connection: "keep-alive",
-      "access-control-allow-origin": "*"
+      "access-control-allow-origin": hostedBeta?.origin || "*"
     });
     res.write(`data: ${JSON.stringify({ type: "connected", gameId, version: game.version })}\n\n`);
     const clients = sseClients.get(gameId) || new Set();
     clients.add(res);
     sseClients.set(gameId, clients);
+    const heartbeat = hostedBeta ? setInterval(() => {
+      if (!res.destroyed && !res.writableEnded && !res.write(': heartbeat\n\n')) res.destroy();
+    }, 15000) : null;
     req.on("close", () => {
+      if (heartbeat) clearInterval(heartbeat);
       clients.delete(res);
       if (!clients.size) sseClients.delete(gameId);
     });
@@ -4542,6 +4558,17 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
 async function handleRequest(req, res) {
   try {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    if (hostedBeta) {
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      const verdict = hostedBeta.allow(req, url);
+      if (!verdict.ok) {
+        if (verdict.challenge) res.setHeader('WWW-Authenticate', 'Basic realm="Rival Saga Private Beta"');
+        if (verdict.status === 429) res.setHeader('Retry-After', '60');
+        return sendError(res, verdict.status, verdict.error);
+      }
+    }
     if (url.pathname.startsWith("/api/")) return await handleApi(req, res, url);
     if (serveStatic(req, res, url.pathname)) return;
     if (req.method === "GET" && SITE_SHELL_ROUTES.has(url.pathname.replace(/\/+$/, "") || "/")) {
@@ -4550,15 +4577,15 @@ async function handleRequest(req, res) {
     sendError(res, 404, "Not found");
   } catch (error) {
     console.error(error);
-    sendError(res, 500, error.message || "Server error");
+    sendError(res, 500, hostedBeta ? 'Server error' : error.message || "Server error");
   }
 }
 
 const server = http.createServer(handleRequest);
 
 if (require.main === module) {
+  ensureDataDirs();
   server.listen(PORT, () => {
-    ensureDataDirs();
     const address = server.address();
     console.log(`Rival Saga server running at http://127.0.0.1:${address?.port || PORT}`);
   });
