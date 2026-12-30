@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 33 of 50 approved · Unban up next**
+**Art review · 34 of 50 approved · Restrict up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -60,7 +60,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 31 | [Smokescreen](../assets/tokens/smokescreen.png) | Comic uncertainty | **Approved · A, Who, me?** Three pairs of eyes follow a golden bolt as it doubles back through purple smoke. |
 | 32 | [Brick Break](../assets/tokens/brick-break.png) | Savage satisfaction | **Approved · B, Hitmonchan.** The red glove punches through Safeguard’s turquoise bricks as a new ring of protection forms around the wrist. |
 | 33 | [Extra Ban](../assets/tokens/extra-ban-token.png) | Public disgrace | **Approved · C, Red card.** The male Rival stares in disbelief as the referee flashes a red card inches from his face. |
-| 34 | Unban | Homecoming | A Pokémon bursts through a torn red seal into sunlight and an ecstatic crowd. Six little gold lights arch over the gate, marking the stretch of protection ahead. |
+| 34 | [Unban](../assets/tokens/unban-token.png) | Vindication | **Approved · A2, Told you so.** The referee flashes a green check in the same stadium shot as Extra Ban. The male Rival answers with a crooked grin. |
 | 35 | Restrict | Frustration | A temporary barrier winds around matching species standees at the League entrance. Two Gym pennants hang from its portable base. Make it look like roadwork that will eventually be packed away. |
 
 ## 36–45 · Things going wrong
