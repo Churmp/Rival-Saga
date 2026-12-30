@@ -13057,58 +13057,58 @@ body.site-game-active .workbench:has(.v2-action-phase-view:not(.hidden)) {
   }
 }
 
-.tm-shop-card.tm-type-normal,
+:is(.tm-shop-card,.department-tm-card).tm-type-normal,
 .tm-type-filter-chip.tm-type-normal,
 .tm-card-type.tm-type-normal { --tm-disc-color: #a8a77a; }
-.tm-shop-card.tm-type-fire,
+:is(.tm-shop-card,.department-tm-card).tm-type-fire,
 .tm-type-filter-chip.tm-type-fire,
 .tm-card-type.tm-type-fire { --tm-disc-color: #ee8130; }
-.tm-shop-card.tm-type-water,
+:is(.tm-shop-card,.department-tm-card).tm-type-water,
 .tm-type-filter-chip.tm-type-water,
 .tm-card-type.tm-type-water { --tm-disc-color: #6390f0; }
-.tm-shop-card.tm-type-electric,
+:is(.tm-shop-card,.department-tm-card).tm-type-electric,
 .tm-type-filter-chip.tm-type-electric,
 .tm-card-type.tm-type-electric { --tm-disc-color: #f7d02c; }
-.tm-shop-card.tm-type-grass,
+:is(.tm-shop-card,.department-tm-card).tm-type-grass,
 .tm-type-filter-chip.tm-type-grass,
 .tm-card-type.tm-type-grass { --tm-disc-color: #7ac74c; }
-.tm-shop-card.tm-type-ice,
+:is(.tm-shop-card,.department-tm-card).tm-type-ice,
 .tm-type-filter-chip.tm-type-ice,
 .tm-card-type.tm-type-ice { --tm-disc-color: #76cbd0; }
-.tm-shop-card.tm-type-fighting,
+:is(.tm-shop-card,.department-tm-card).tm-type-fighting,
 .tm-type-filter-chip.tm-type-fighting,
 .tm-card-type.tm-type-fighting { --tm-disc-color: #c22e28; }
-.tm-shop-card.tm-type-poison,
+:is(.tm-shop-card,.department-tm-card).tm-type-poison,
 .tm-type-filter-chip.tm-type-poison,
 .tm-card-type.tm-type-poison { --tm-disc-color: #a33ea1; }
-.tm-shop-card.tm-type-ground,
+:is(.tm-shop-card,.department-tm-card).tm-type-ground,
 .tm-type-filter-chip.tm-type-ground,
 .tm-card-type.tm-type-ground { --tm-disc-color: #d3a944; }
-.tm-shop-card.tm-type-flying,
+:is(.tm-shop-card,.department-tm-card).tm-type-flying,
 .tm-type-filter-chip.tm-type-flying,
 .tm-card-type.tm-type-flying { --tm-disc-color: #8a70dc; }
-.tm-shop-card.tm-type-psychic,
+:is(.tm-shop-card,.department-tm-card).tm-type-psychic,
 .tm-type-filter-chip.tm-type-psychic,
 .tm-card-type.tm-type-psychic { --tm-disc-color: #f95587; }
-.tm-shop-card.tm-type-bug,
+:is(.tm-shop-card,.department-tm-card).tm-type-bug,
 .tm-type-filter-chip.tm-type-bug,
 .tm-card-type.tm-type-bug { --tm-disc-color: #91a313; }
-.tm-shop-card.tm-type-rock,
+:is(.tm-shop-card,.department-tm-card).tm-type-rock,
 .tm-type-filter-chip.tm-type-rock,
 .tm-card-type.tm-type-rock { --tm-disc-color: #a28d2d; }
-.tm-shop-card.tm-type-ghost,
+:is(.tm-shop-card,.department-tm-card).tm-type-ghost,
 .tm-type-filter-chip.tm-type-ghost,
 .tm-card-type.tm-type-ghost { --tm-disc-color: #735797; }
-.tm-shop-card.tm-type-dragon,
+:is(.tm-shop-card,.department-tm-card).tm-type-dragon,
 .tm-type-filter-chip.tm-type-dragon,
 .tm-card-type.tm-type-dragon { --tm-disc-color: #6f35fc; }
-.tm-shop-card.tm-type-dark,
+:is(.tm-shop-card,.department-tm-card).tm-type-dark,
 .tm-type-filter-chip.tm-type-dark,
 .tm-card-type.tm-type-dark { --tm-disc-color: #705746; }
-.tm-shop-card.tm-type-steel,
+:is(.tm-shop-card,.department-tm-card).tm-type-steel,
 .tm-type-filter-chip.tm-type-steel,
 .tm-card-type.tm-type-steel { --tm-disc-color: #8f90aa; }
-.tm-shop-card.tm-type-fairy,
+:is(.tm-shop-card,.department-tm-card).tm-type-fairy,
 .tm-type-filter-chip.tm-type-fairy,
 .tm-card-type.tm-type-fairy { --tm-disc-color: #d685ad; }
 
