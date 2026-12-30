@@ -1149,3 +1149,88 @@
   background: linear-gradient(110deg,#132f42ec,#172e3ce8); border: 1px solid var(--line);
 }
 .center-workspace .action-visit-progress button { min-height: 34px; padding: 5px 12px; }
+
+/* Game Corner: one neon floor, three distinct stations, one live credit counter. */
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has([data-visit-location="gamecorner"]) {
+  width: min(96%, 1240px); max-width: 1240px; margin-inline: auto;
+  background: linear-gradient(110deg,#100f22d9,#100f2299 65%,#100f221c);
+}
+.corner-floor { display: grid; gap: 12px; min-width: 0; container-type: inline-size; }
+.corner-command {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px;
+  padding: 10px 14px; background: linear-gradient(100deg,#261c36ec,#15142bd9 80%,#15142b8c);
+  border-block: 1px solid color-mix(in srgb,var(--gold) 55%,transparent);
+  border-radius: 8px;
+}
+.corner-command :is(.corner-credit,.corner-balance) { display: grid; gap: 2px; }
+.corner-command small { color: var(--muted); font-size: .75rem; }
+.corner-command strong { font-size: 1.45rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.corner-credit strong { color: var(--gold); text-shadow: 0 0 18px #e9b85d50; }
+.corner-command p { flex: 1 1 190px; margin: 0; font-size: .86rem; color: var(--muted); }
+.corner-command button { margin-left: auto; }
+.corner-stations { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; align-items: stretch; }
+.corner-station {
+  --corner-accent: #f5c87e;
+  display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-width: 0;
+  padding: 14px; border-top: 2px solid var(--corner-accent); border-radius: 0 0 12px 12px;
+  background: linear-gradient(145deg,color-mix(in srgb,var(--corner-accent) 11%,#17172ceb),#100f24e6 66%,#141428b8);
+  box-shadow: 0 9px 22px #080a1950,0 -2px 18px color-mix(in srgb,var(--corner-accent) 17%,transparent);
+}
+.corner-legendary-hunt { --corner-accent: #c7a6ff; }
+.corner-modifier-roulette { --corner-accent: #7de2f4; }
+.corner-station-head { display: flex; align-items: center; gap: 9px; }
+.corner-station-head > div { flex: 1; min-width: 0; }
+.corner-station-head h2 { color: var(--corner-accent); margin: 0; font-size: 1.08rem; line-height: 1.15; }
+.corner-station-head small { color: var(--muted); font-size: .73rem; }
+.corner-station-head > strong { color: var(--corner-accent); font-size: .98rem; white-space: nowrap; }
+.corner-mark { display: grid; place-items: center; width: 37px; height: 37px; flex-shrink: 0; border-radius: 50%; color: var(--corner-accent); font-size: 1.65rem; background: color-mix(in srgb,var(--corner-accent) 13%,transparent); box-shadow: inset 0 0 0 1px currentColor; }
+.corner-station :is(h3,p) { margin: 0; }
+.corner-purpose { font-size: .87rem; line-height: 1.35; }
+.corner-entry { display: grid; gap: 6px; text-align: center; margin-top: auto; }
+.corner-entry span { color: var(--corner-accent); font-size: .82rem; }
+.corner-entry small,.corner-note,.corner-closed { color: var(--muted); font-size: .8rem; }
+.corner-closed { margin: 0; padding: 0 2px; }
+.corner-mini-wheel,.corner-odds,.corner-hunt-route,.corner-game-status { display: flex; flex-wrap: wrap; gap: 5px; }
+.corner-mini-wheel span,.corner-odds span,.corner-hunt-route > div {
+  flex: 1 1 42%; min-width: 0; padding: 6px; text-align: center;
+  background: color-mix(in srgb,var(--corner-accent) 9%,#101326d9);
+  border: 1px solid color-mix(in srgb,var(--corner-accent) 23%,transparent); border-radius: 6px; font-size: .77rem;
+}
+.corner-hunt-route > div { display: grid; gap: 3px; }
+.corner-hunt-route strong,.corner-odds strong { color: var(--corner-accent); }
+.corner-hunt-route small { color: var(--muted); font-size: .72rem; }
+.corner-hunt-route .current,.corner-odds .selected,.corner-wheel .selected { outline: 2px solid var(--corner-accent); outline-offset: -2px; color: var(--corner-accent); }
+.corner-hunt-route .cleared { opacity: .7; }
+.corner-hunt-stage { display: grid; gap: 9px; flex: 1; align-content: start; }
+.corner-hunt-stage .corner-entry { align-self: end; }
+.corner-stations:has(.corner-active) { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+.corner-stations .corner-active { grid-column: 1 / -1; order: -1; }
+.corner-active .corner-hunt-route > div { flex-basis: 20%; }
+.corner-active .corner-odds span { flex-basis: 20%; }
+.corner-wheel { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+.corner-wheel > span { white-space: normal; min-width: 0; text-align: center; font-size: .83rem; }
+.corner-wheel .corner-bust { color: var(--danger); }
+.corner-game-status { justify-content: space-between; align-items: center; font-size: .86rem; }
+.corner-result { text-align: center; padding: 8px; border-block: 1px solid color-mix(in srgb,var(--corner-accent) 40%,transparent); color: var(--corner-accent); }
+.corner-token-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 6px; }
+.corner-token-choices label { margin: 0; padding: 8px; background: #15182bdc; border-radius: 6px; }
+.corner-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.corner-active > button,.corner-active .corner-hunt-stage > button { align-self: center; min-width: min(240px,100%); }
+.corner-hunt-offers { grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr)); }
+@container (max-width: 760px) {
+  .corner-stations,.corner-stations:has(.corner-active) { grid-template-columns: minmax(0,1fr); }
+  .corner-command button { margin-left: 0; }
+  .corner-wheel { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@container (max-width: 420px) {
+  .corner-command { gap: 9px; padding: 9px; }
+  .corner-station { padding: 10px; }
+  .corner-wheel { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .corner-active .corner-hunt-route > div,.corner-active .corner-odds span { flex-basis: 42%; }
+}
+
+/* Show the preview's cash estimate before the optional odds strip. */
+.corner-floor:has([data-modern-start]) .corner-station-head { order: 0; }
+.corner-floor:has([data-modern-start]) .corner-purpose { order: 1; }
+.corner-floor:has([data-modern-start]) .corner-entry { order: 2; margin-top: 0; text-align: left; }
+.corner-floor:has([data-modern-start]) .corner-station > :is(.corner-mini-wheel,.corner-hunt-route,.corner-odds) { order: 3; }
