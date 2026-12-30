@@ -3791,7 +3791,8 @@ test('[ORDINARY-ROOT-SHOP] Referee offers Substitute after Victory Road with the
   assert.deepEqual(reviewed,['Substitute',false]);
   assert.deepEqual(store.read(file).state.players[0].inventory,state.players[0].inventory);
   await evaluate("liveRefereeSetScreen('play')");
-  for(const selector of ['[data-live-referee-screen=effects]','[data-live-referee-screen=tokens]','[data-live-referee-effect-pick=Substitute]']){
+  assert.equal(await evaluate("!!els.liveRefereePanel.querySelector('.ref-inventory [data-live-referee-screen=tokens]')"),true);
+  for(const selector of ['[data-live-referee-screen=tokens]','[data-live-referee-effect-pick=Substitute]']){
     await evaluate('(()=>{const b=els.liveRefereePanel.querySelector('+JSON.stringify(selector)+');if(!b)throw Error(els.liveRefereePanel.innerText);b.click()})()');
   }
   await waitUntil("currentProvisionalDeclaration()?.payload.effectContractId==='substitute'");
@@ -6900,7 +6901,7 @@ for(const perk of ['token-freeze','terminator'])test('[C6-PERK] '+perk+' exact i
   store.write(file,game);
   await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:true})');
   await evaluate("state.liveRefereeCollapsed=false;state.liveRefereeActingPlayerId='gold';liveRefereeSetScreen('play');renderLiveRefereePanel()");
-  assert.equal(await evaluate("(()=>{const b=els.liveRefereePanel.querySelector('[data-live-referee-screen=effects],[data-live-referee-screen=declareEffects]');if(!b)return els.liveRefereePanel.innerText.slice(0,220);b.click();return true})()"),true);
+  assert.equal(await evaluate("(()=>{const b=els.liveRefereePanel.querySelector('[data-live-referee-screen=effects]');if(!b)return els.liveRefereePanel.innerText.slice(0,220);b.click();return true})()"),true);
   assert.equal(await evaluate("(()=>{const el=els.liveRefereePanel.querySelector('[data-inventory-control]');if(!el)return els.liveRefereePanel.innerText.slice(0,220);el.querySelector('select').value='second';el.querySelector('button').click();return true})()"),true);
   await waitUntil("state.interactionEvents.some(e=>e.payload?.inventoryRecordId==='second')");
   const id=store.read(file).state.interactionEvents.find(e=>e.payload?.inventoryRecordId==='second').id;
@@ -6925,7 +6926,7 @@ test('[C6-RESET] Greater Reset confirms once in Effects, persists and reverses',
   store.write(file,game);
   await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:true})');
   await evaluate("state.liveRefereeCollapsed=false;state.liveRefereeActingPlayerId='gold';liveRefereeSetScreen('play');renderLiveRefereePanel()");
-  await evaluate("els.liveRefereePanel.querySelector('[data-live-referee-screen=effects],[data-live-referee-screen=declareEffects]').click()");
+  await evaluate("els.liveRefereePanel.querySelector('[data-live-referee-screen=effects]').click()");
   assert.equal(await evaluate("(()=>{const b=els.liveRefereePanel.querySelector('[data-inventory-control=the-greater-reset] button:enabled');if(!b)return els.liveRefereePanel.innerText.slice(0,220);b.click();return true})()"),true);
   await waitUntil("state.interactionEvents.some(e=>e.payload?.perkId==='the-greater-reset')");
   const id=store.read(file).state.interactionEvents.find(e=>e.payload?.perkId==='the-greater-reset').id;
@@ -7685,7 +7686,7 @@ test("[BROWSER-009] provisional Action Control declaration survives refresh, wit
   await evaluate("state.activePlayerId='steevee';state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel()");
 
   await waitUntil(`document.querySelector(\'[data-live-referee-screen="declareEffects"]')`);
-  assert.match(await evaluate("document.querySelector('#liveRefereePanel')?.textContent || ''"), /Use an available effect before Gold commits/i);
+  assert.match(await evaluate("document.querySelector('#liveRefereePanel')?.textContent || ''"), /You can use an effect before Gold commits/i);
   await evaluate(`document.querySelector(\'[data-live-referee-screen="declareEffects"]').click()`);
   await waitUntil(`document.querySelector(\'[data-provisional-effect-claim][data-effect-contract-id="incinerate"]')`);
   await evaluate(`document.querySelector(\'[data-provisional-effect-claim][data-effect-contract-id="incinerate"]').click()`);
@@ -7959,10 +7960,11 @@ for(const [perk,token,draft] of [['voodoo','iron-ball-curse',{targetPokemonId:'r
   const open=async()=>{
     await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:true})');
     await evaluate("state.liveRefereeCollapsed=false;state.liveRefereeActingPlayerId='gold';liveRefereeSetScreen('play');renderLiveRefereePanel()");
-    const menu=await evaluate("(()=>{const b=els.liveRefereePanel.querySelector('[data-live-referee-screen=effects],[data-live-referee-screen=declareEffects]');if(!b)return els.liveRefereePanel.innerText.slice(0,220);b.click();return true})()");
+    const menu=await evaluate("(()=>{const b=els.liveRefereePanel.querySelector('[data-live-referee-screen=effects]');if(!b)return els.liveRefereePanel.innerText.slice(0,220);b.click();return true})()");
     assert.equal(menu,true);
   };
   await open();
+  assert.equal(await evaluate("!!els.liveRefereePanel.querySelector('.ref-perk-options .ref-token-medallion')"),true);
   const selector='[data-provisional-effect-claim][data-effect-contract-id="'+token+'"][data-inventory-record-id="perk-declaration:'+perk+'"]';
   const click=async()=>{
     const ok=await evaluate('(()=>{const b=document.querySelector('+JSON.stringify(selector)+');if(!b||b.disabled)return false;b.click();return true})()');

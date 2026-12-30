@@ -630,7 +630,7 @@
     const playerId = liveRefereeControlledPlayerId(prompt);
     const rows = personalRows(playerId);
     // Only external forms lack their own native Referee controls.
-    const options = manual.filter(item=>!item.sheetOnly&&item.key!=='class:rival.dirty-tricks'&&(!live || item.form) && (!classChoices || classChoices.includes(item.key)) &&
+    const options = manual.filter(item=>!item.sheetOnly&&item.key!=='class:rival.dirty-tricks'&&(!live || (item.form && item.page !== 'training')) && (!classChoices || classChoices.includes(item.key)) &&
       rows.some(r=>r.key===item.key && (r.status==="ready" || (classChoices && r.status==="decision")) &&
         (!prompt.turn?.resolving || (item.copyMode&&r.copyStep) || item.reviewRoute || (item.routeChoice&&r.routeResultId) || (item.focus&&item.rollOffer) || (item.page==='routes'&&r.routeOpportunityId) ||
           (item.visitLocation&&r.visitSessionId))))
@@ -903,6 +903,6 @@
     picker.closest("article").scrollIntoView({block:"start"});
   }
 
-  window.SagaPlayerSheet = { update, sync, battleAbilityButtons, decisionDetail, reminderButtons, renderReminders, requiredRewards, bindInventoryEntry,
+  window.SagaPlayerSheet = { update, sync, battleAbilityButtons, decisionDetail, reminders, reminderButtons, renderReminders, requiredRewards, bindInventoryEntry,
     get sortMode() { return sortMode; } };
 })();

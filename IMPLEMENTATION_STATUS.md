@@ -2,7 +2,13 @@
 
 ### Live Referee interaction preview, December 30
 
-When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only. Neutral effect inventory and Class/Perk menus remain separate work.
+When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only.
+
+### Live Referee inventory, December 30
+
+During ordinary play, the controlled Trainer can open Tokens, Class Abilities, Perks and Trade directly. Required choices and response priority stay on the main screen. Pre-Gym Control retains its own shared declaration flow. Class review opens the matching Type Package, and the existing training form preserves donor choices across redraws. No gameplay or persistence change.
+
+Verified against connected main with client, stylesheet and targeted browser test overlays, temporary Chromium launch flags for the Class suite and screenshot capture. Ten cases on e90a83cb covered Token activation, Perk declarations, reload, undo and five-Trainer response handoff with a spectator. Thirteen cases on e54eafa7 covered keyboard reminders, primary and Classy donor retry after a lost response, one ledger charge, reload, undo, eight Class reviews, dual-package navigation and Birdkeeper. Desktop and 390px inventory layouts reviewed.
 
 
 ### Graveyard preview, December 30

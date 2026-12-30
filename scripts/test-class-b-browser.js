@@ -2141,6 +2141,14 @@ for(const classSource of ['primary','classy'])test('Type Package Live Referee do
  const normalized=await evaluate('createPersistableStateSnapshot(state)'),seed=store.read(file);
  if(classSource==='classy')normalized.doubleMajor=seed.state.doubleMajor;
  seed.state=normalized;store.write(file,seed);await evaluate('loadBackendState({renderAfter:true})');
+ const inventory = "document.querySelector('#liveRefereePanel .ref-inventory')";
+ assert.deepEqual(await evaluate(`[...${inventory}.querySelectorAll('.ref-inventory-link strong')].map(el=>el.textContent)`),
+   ['Tokens','Class Abilities','Perks','Trade']);
+ assert.equal(await evaluate(inventory+".querySelector('.ref-inventory-class').open"),false);
+ assert.equal(await evaluate(inventory+".querySelectorAll('[data-review-ability*=\"type-package-\"]').length"),0);
+ assert.ok(await evaluate(inventory+".querySelector('.ref-inventory-class [data-package-training]') !== null"));
+ await evaluate(inventory+".querySelector('.ref-inventory-class > summary').click()");
+ assert.ok(await evaluate(inventory+".querySelector('.ref-inventory-class[open] [data-package-training] summary').checkVisibility()"));
  await evaluate("document.querySelector('[data-package-training] summary').click()");
  const copy1='Echo (Shedinja) · Copy 1',copy2='Echo (Shedinja) · Copy 2';
  assert.ok(await evaluate("currentPrivateGameplayView().typePackageTraining[0].materials.find(p=>p.id==='p3').abilities.includes('Levitate')"));
@@ -2157,6 +2165,7 @@ for(const classSource of ['primary','classy'])test('Type Package Live Referee do
  const selection=()=>evaluate(`(()=>{const panel=${trainingPanel},form=panel.querySelector('form');
    return [panel.open,...['recipient','first','second','trait'].map(key=>form.elements[key].value),form.querySelector('[type=submit]').disabled]})()`);
  const ready=[true,'p5','p1','p2',JSON.stringify(['donor','Wonder Guard','p2']),false];
+ assert.ok(await evaluate(inventory+".querySelector('.ref-inventory-class').open"));
  await evaluate('renderLiveRefereePanel()');
  assert.deepEqual(await selection(),ready);
  // A refreshed private offer can lose the donor Ability while the listed version is still legal.
@@ -2200,7 +2209,8 @@ for(const classSource of ['primary','classy'])test('Type Package Live Referee do
    };`);
  await evaluate("document.querySelector('[data-package-training] button[type=submit]').click()");
  await waitUntil(`window.trainingRequestIds.length===1 && !${trainingPanel}.querySelector('button[type=submit]').disabled`);
- assert.deepEqual(errors.splice(0),['Training response lost in transit']);
+ assert.deepEqual(await evaluate("[...document.querySelectorAll('.saga-notice[role=alert] .saga-notice-message')].map(el=>el.textContent)"),['Training response lost in transit']);
+ assert.deepEqual(errors,[]);
  const committed=store.read(file);
  assert.equal(committed.state.players[0].balance,22500);
  assert.equal(committed.state.pokemonRecords.find(p=>p.id==='p5').effectBuffs[0].donorId,'p2');
@@ -2501,12 +2511,24 @@ async function reviewClassForm(room,click,key,form){
   await click('#sheet-tab-abilities');
   try{
     await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
-    for(const [launcher,selector] of [
+    for(const [launcher,entry] of [
       ['','[data-class-picker="'+key+'"]'],
       ['#phaseAgendaToggle','#agendaAbilities [data-review-ability="'+key+'"]'],
       ['#liveRefereeLauncher','#liveRefereePanel [data-review-ability="'+key+'"]']
     ]){
       if(launcher && (launcher!=='#liveRefereeLauncher'||await evaluate('state.liveRefereeCollapsed')))await click(launcher);
+      let selector=entry;
+      if(launcher==='#liveRefereeLauncher'){
+        const training=key.includes('.type-package-');
+        if(training)selector='#liveRefereePanel '+form.replace('[open]','');
+        const target='document.querySelector('+JSON.stringify(selector)+')';
+        await waitUntil('!!'+target,4000);
+        await evaluate(`(()=>{
+          const button=${target},menu=button.closest('.ref-inventory-class');
+          if(menu&&!menu.open)menu.querySelector('summary').click();
+          if(${training}&&button.parentElement.open)button.click();
+        })()`);
+      }
       if(launcher==='#phaseAgendaToggle')await evaluate('Object.assign(currentPrivateGameplayView(),{classPickerVersion:backendSync.version-1,helpingHandOptions:[],treasureIslandOptions:[]})');
       await waitUntil(`(()=>{const button=document.querySelector('${selector}');if(!button?.offsetWidth||button.disabled||getComputedStyle(button).visibility!=='visible')return false;button.focus();if(document.activeElement!==button)return false;button.click();return true})()`,4500).catch(async error=>{
         throw Error(error.message+' '+await evaluate("JSON.stringify([state.liveRefereeCollapsed,document.querySelector('#liveRefereePanel').innerText.slice(0,300),getCurrentLivePrompt().type])"));

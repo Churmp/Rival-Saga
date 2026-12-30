@@ -112,6 +112,8 @@
       openCurrentRefereeDecision();
       const panel=Array.from(document.querySelectorAll('#liveRefereePanel '+form)).find(el=>el.dataset.packageTraining===offer.acquisitionId&&el.dataset.trainingPlayer===id);
       if(!panel)return;
+      const menu=panel.closest('.ref-inventory-class');
+      if(menu)menu.open=true;
       panel.open=true;
       const summary=panel.querySelector('summary');
       summary?.focus({preventScroll:true});
