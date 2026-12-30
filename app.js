@@ -50107,14 +50107,14 @@ function v2ActionDestinationStageArt(destinationId) {
   const destination = v2ActionDestinationDefinition(destinationId);
   const key = destination.id === "routes" ? "routes" : destination.plateClass || destination.id;
   const stageArt = {
-    routes: { image: "/assets/action-phase/route-encounter-plate.webp", position: "63% center", edge: "rgba(66, 200, 115, 0.8)" },
-    "battle-tent": { image: "/assets/action-phase/battle-frontier-plate.webp", position: "64% center", edge: "rgba(131, 47, 54, 0.8)" },
+    routes: { image: "/assets/action-phase/route-encounter-plate.webp?v=panorama-1", position: "63% center", edge: "rgba(66, 200, 115, 0.8)" },
+    "battle-tent": { image: "/assets/action-phase/battle-frontier-plate.webp?v=panorama-1", position: "64% center", edge: "rgba(131, 47, 54, 0.8)" },
     "department-store": { image: "/assets/action-phase/department-store-plate.webp?v=retail-2", position: "70% center", edge: "rgba(105, 219, 231, 0.8)" },
     "game-corner": { image: "/assets/action-phase/game-corner-plate.webp?v=arcade-2", position: "74% center", edge: "rgba(239, 114, 220, 0.8)" },
-    graveyard: { image: "/assets/action-phase/graveyard-plate.webp", position: "63% center", edge: "rgba(143, 170, 255, 0.8)" },
-    "ranger-base": { image: "/assets/action-phase/ranger-base-plate.webp", position: "65% center", edge: "rgba(150, 225, 166, 0.8)" },
-    "pokemon-center": { image: "/assets/action-phase/pokemon-center-plate.webp", position: "64% center", edge: "rgba(240, 200, 90, 0.8)" },
-    "bulletin-board": { image: "/assets/action-phase/bulletin-board-plate.webp", position: "65% center", edge: "rgba(225, 185, 94, 0.8)" }
+    graveyard: { image: "/assets/action-phase/graveyard-plate.webp?v=panorama-1", position: "63% center", edge: "rgba(143, 170, 255, 0.8)" },
+    "ranger-base": { image: "/assets/action-phase/ranger-base-plate.webp?v=panorama-1", position: "65% center", edge: "rgba(150, 225, 166, 0.8)" },
+    "pokemon-center": { image: "/assets/action-phase/pokemon-center-plate.webp?v=panorama-1", position: "64% center", edge: "rgba(240, 200, 90, 0.8)" },
+    "bulletin-board": { image: "/assets/action-phase/bulletin-board-plate.webp?v=panorama-1", position: "65% center", edge: "rgba(225, 185, 94, 0.8)" }
   };
   return stageArt[key] || stageArt.routes;
 }
