@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 27 of 50 approved · Safeguard up next**
+**Art review · 28 of 50 approved · Substitute up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -54,7 +54,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 |---|---|---|---|
 | 26 | [Immunity](../assets/tokens/immunity.png) | Defiance | **Approved · C6, Aligned beams.** Zangoose smirks as a purple curse breaks against its crossed paws. Red beams meet behind the wrists to complete the X. |
 | 27 | [Counterspell](../assets/tokens/counterspell.png) | Smug dismissal | **Approved · B1, Collision.** A red spell bursts against the turquoise light around the hourglass coin as the Hex Maniac draws it back into her book. |
-| 28 | Safeguard | Cozy security | A warm cutaway of a locked travel chest with money, Tokens and equipment tucked in velvet compartments. Outside, a bent lockpick and two frustrated eyes in the rain. |
+| 28 | [Safeguard](../assets/tokens/safeguard.png) | Serenity | **Approved · E1, Dragonair.** Dragonair raises rings of glowing turquoise bricks over a moonlit lake. Light from its throat pearl ripples across the water. |
 | 29 | Substitute | Relief with a punchline | A very serious green plush takes the full force of a blast. Its stuffing flies like confetti. The real Pokémon peeks out from behind the bench with its paws over its ears. |
 | 30 | Teleport | Borrowed time | An incoming bolt disappears into a rip above the current Gym. Far over the hills, the identical bolt is just beginning to emerge above the next Gym. One continuous trajectory across the landscape. |
 | 31 | Smokescreen | Comic uncertainty | A homing projectile skids around a dense puff of smoke like a confused bloodhound. Several pairs of eyes peer out, including the original target’s. Nobody knows who it's about to pick. |
