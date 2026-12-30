@@ -1,6 +1,6 @@
 # Responsiveness implementation checkpoints
 
-Performance optimization is parked after the user accepted current responsiveness and authorized returning to B5.3. The engineering latency target below remains aspirational, not certified. Preserve authoritative validation, exact-once resource changes, durable acknowledgements, private delivery, complete history and undo. Existing migration evidence is retained unless a change invalidates it.
+Performance optimization was parked after the user accepted current responsiveness and authorized returning to B5.3; reopened Dec 30 at the user's request for game-wide click responsiveness. The engineering latency target below remains aspirational, not certified. Preserve authoritative validation, exact-once resource changes, durable acknowledgements, private delivery, complete history and undo. Existing migration evidence is retained unless a change invalidates it.
 
 ## Guardrail checkpoint — complete
 
@@ -12,6 +12,10 @@ User accepted current play responsiveness and authorized resuming B5.3 after thi
 - New Token paths reuse small authoritative command updates where available, private rollback archives, and bounded cache updates. Avoid adding unconditional state fetches, history copies, repeated normalization or full cache writes to routine clicks. New migrations must preserve durable confirmation, authorization, exact-once consumption, reload/retry and dependency-aware undo.
 - Check at integration milestones, changes to shared persistence/delivery/undo, materially larger saves, or reported slow clicks. Investigate a repeatable increase of both >25% and >100 ms against the same fixture/environment, or a new full-state round trip/oversized response. A single noisy timing sample is not a failure.
 - Remaining server history traversal, broader response/resolution deltas and multi-seat delivery are backlog items. Reopen only for a demonstrated regression or explicitly scheduled performance work; do not block B5.3 on the 250 ms target.
+
+## Global UI responsiveness - Dec 30
+
+First client-only slice (1458e02d): reuse the currency formatter, theme palette and theme-choice nodes; refresh callbacks with current player records; render closed trainer menus only when opened; avoid unchanged option-label writes; coalesce ribbon layout frames; decode shared sprite images asynchronously; align app.js preload and script URLs to prevent duplicate downloads. No gameplay or transport authority changes. Syntax and documentation audits passed; live 4173 served the matching versioned preload and script. Fresh isolated regression and measured click latency remain pending: native Git fetch failed and the connected revision was not reconstructed. Next: measure page-specific and remote-change render costs before further shared synchronization changes.
 
 ## Acceptance targets
 
