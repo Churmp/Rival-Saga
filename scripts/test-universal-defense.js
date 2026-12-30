@@ -42,11 +42,11 @@ test('CD14 payment then separate owner allocations then release; single target p
   const payment=liberation.applyPayments(state,source,targets,{b:['b1'],c:[]},'now');
   const input={threats:payment.remaining,effect,insuranceEligible:true,offerRosterPresence:true,options:{now:'now'}};
   const before=structuredClone(payment.state);
-  assert.deepEqual(defense.resolve(payment.state,input).pending.pokemonIds,['b2']);
-  const choices={insurance:{b:[]}};
-  assert.deepEqual(defense.resolve(payment.state,{...input,choices}).pending.pokemonIds,['c1','c2']);
+  assert.deepEqual(defense.resolve(payment.state,input).pending.pokemonIds,['c1','c2']);
+  const choices={guardian:{c:['c1']}};
+  assert.deepEqual(defense.resolve(payment.state,{...input,choices}).pending.pokemonIds,['b2']);
   assert.deepEqual(payment.state,before);
-  choices.guardian={c:['c1']};
+  choices.insurance={b:[]};
   const result=defense.resolve(payment.state,{...input,choices});
   assert.deepEqual(result.remaining.map(t=>t.pokemonId),['b2','c2']);
   assert.equal(G.available(payment.state,'c').length,1);

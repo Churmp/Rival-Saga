@@ -23,7 +23,12 @@ test('Revenge saves one chosen recipient and its associated Item; persists, retr
 });
 function allocate(g,ids,kind='guardian'){
  g.state.players.find(p=>p.id==='b').siteUserId='bob';
- const pending=resolve(g);assert.equal(pending.resolution.result,kind+'Choice');
+ let pending=resolve(g);
+ if(kind==='insurance'){
+  assert.equal(pending.resolution.result,'guardianChoice');
+  pending=choice.execute(pending.game,'bob',{playerId:'b',activityId:'root',pokemonIds:[],requestId:'pass-guardian',expectedVersion:pending.game.version},'chosen');
+ }
+ assert.equal(pending.resolution.result,kind+'Choice');
  const r=require('../'+kind+'-choice').execute(pending.game,'bob',{playerId:'b',activityId:'root',pokemonIds:ids,requestId:'pick',expectedVersion:pending.game.version},'chosen');
  assert.ok(r.ok,r.error);return r;
 }
@@ -75,25 +80,31 @@ test('Presence Lingering Hex preserves only selected copies original expiry and 
  const statuses=done.game.state.lingeringStatuses;assert.equal(statuses.find(s=>s.id==='curse').expiresAtGym,5);assert.deepEqual(statuses.find(s=>s.id==='curse').excludedRosterInstanceIds,['two']);assert.equal(statuses.find(s=>s.id!=='curse').expiresAtGym,4);assert.equal(done.game.state.classStateByPlayerId.b.presence,1);
  const d=done.game.undoFoundation.decisions.at(-1);require('../graveyard-rite-resolution').reverse(done.game,d);assert.equal(done.game.state.classStateByPlayerId.b.presence,2);assert.deepEqual(done.game.state.lingeringStatuses,g.state.lingeringStatuses);
 });
-test('Direct Rite resolves Guardian first, then optional Presence, without consuming either early',()=>{
- const g=presenceGrave();g.state.lingeringStatuses=[G.apply({...g.state,gym:2},{id:'combined',playerId:'b'},'award').effect];const r=commands.execute(g,'actor',{command:'resolve-rite',playerId:'a',riteId:'rite',targetIds:['one','two'],requestId:'rite',expectedVersion:g.version},'now');assert.equal(r.ok,true,r.error);const event=r.game.state.interactionEvents[0];assert.ok(event.payload.guardianPending);
- const staged=choice.execute(r.game,'bob',{playerId:'b',activityId:event.id,pokemonIds:['one'],requestId:'guardian',expectedVersion:r.game.version},'later');assert.equal(staged.ok,true,staged.error);assert.deepEqual(staged.game.state.interactionEvents[0].payload.presencePending.pokemonIds,['two']);assert.equal(G.available(staged.game.state,'b').length,1);assert.equal(staged.game.state.classStateByPlayerId.b.presence,2);
- const done=require('../class-presence-choice').execute(staged.game,'bob',{playerId:'b',activityId:event.id,pokemonIds:[],protect:false,requestId:'keep',expectedVersion:staged.game.version},'later');assert.equal(done.ok,true,done.error);assert.equal(G.available(done.game.state,'b').length,0);assert.equal(done.game.state.classStateByPlayerId.b.presence,2);assert.deepEqual(done.game.state.lingeringStatuses.filter(s=>s.type==='graveyard-item-burial').map(s=>s.targetPokemonId),['two']);
+test('Direct Rite skips Guardian Angel and still offers Presence',()=>{
+ const g=presenceGrave();
+ g.state.lingeringStatuses=[G.apply({...g.state,gym:2},{id:'combined',playerId:'b'},'award').effect];
+ const r=commands.execute(g,'actor',{command:'resolve-rite',playerId:'a',riteId:'rite',targetIds:['one','two'],requestId:'rite',expectedVersion:g.version},'now');
+ assert.ok(r.ok,r.error);
+ const event=r.game.state.interactionEvents.find(e=>e.status==='open');
+ assert.ok(event.payload.presencePending);
+ assert.ok(!event.payload.guardianPending);
+ assert.equal(G.available(r.game.state,'b').length,1);
 });
 test('Resumed Restrict Rite pays unprotected Rich Kid once and correction restores both compensation and Presence',()=>{
  const g=presenceGrave('restrict-rite');g.state.players.push({id:'rich',name:'Rich',trainerClass:'Rich Kid',trainerClassInstanceId:'rich-class',balance:1000,inventory:[]});g.state.pokemonRecords[1].trainerId='rich';g.state.classStateByPlayerId.rich={className:'Rich Kid',instanceId:'rich-class'};
  const r=commands.execute(g,'actor',{command:'resolve-rite',playerId:'a',riteId:'rite',targetIds:['one','two'],requestId:'rite',expectedVersion:g.version},'now');assert.equal(r.ok,true,r.error);const event=r.game.state.interactionEvents[0],api=require('../class-presence-choice'),body={playerId:'b',activityId:event.id,pokemonIds:['one'],protect:true,requestId:'protect',expectedVersion:r.game.version},done=api.execute(r.game,'bob',body,'later');assert.equal(done.ok,true,done.error);assert.equal(done.game.state.players.find(p=>p.id==='rich').balance,2000);assert.equal(api.execute(done.game,'bob',body).duplicate,true);assert.equal(g.state.players.find(p=>p.id==='rich').balance,1000);
  const d=done.game.undoFoundation.decisions.at(-1);assert.equal(require('../graveyard-rite-resolution').reason(done.game,d),'');require('../graveyard-rite-resolution').reverse(done.game,d);assert.equal(done.game.state.players.find(p=>p.id==='rich').balance,1000);assert.equal(done.game.state.classStateByPlayerId.b.presence,2);
 });
-test('Direct Graveyard multi-target choice persists and protects one recipient; undo restores usage',()=>{
- const g=graveReady(),c={command:'resolve-rite',playerId:'a',riteId:'rite',targetIds:['one','two'],requestId:'rite',expectedVersion:g.version};const r=commands.execute(g,'actor',c,'now');assert.equal(r.ok,true,r.error);const saved=JSON.parse(JSON.stringify(r.game)),event=saved.state.interactionEvents.find(e=>e.sourceType==='guardian-choice');assert.ok(event);assert.equal(saved.state.lingeringStatuses.length,1);
- const ch={playerId:'b',activityId:event.id,pokemonIds:['two'],requestId:'choose',expectedVersion:saved.version};assert.equal(choice.execute(saved,'actor',ch).ok,false);const done=choice.execute(saved,'bob',ch,'later');assert.equal(done.ok,true,done.error);assert.equal(done.game.state.interactionEvents.find(e=>e.id===event.id).status,'resolved');assert.deepEqual(done.game.state.lingeringStatuses.filter(s=>s.type==='graveyard-item-burial').map(s=>s.targetPokemonId),['one']);assert.equal(G.available(done.game.state,'b').length,0);
+test('Direct Graveyard Rite affects both targets without spending Guardian Angel',()=>{
+ const g=graveReady(),c={command:'resolve-rite',playerId:'a',riteId:'rite',targetIds:['one','two'],requestId:'rite',expectedVersion:g.version};const r=commands.execute(g,'actor',c,'now');assert.equal(r.ok,true,r.error);const done=r;
+ assert.deepEqual(done.game.state.lingeringStatuses.filter(s=>s.type==='graveyard-item-burial').map(s=>s.targetPokemonId),['one','two']);
+ assert.equal(G.available(done.game.state,'b').length,1);
  const d=done.game.undoFoundation.decisions.at(-1),u=require('../undo-commands').execute(done.game,'host',{command:'undo',decisionId:d.id,requestId:'undo',expectedVersion:done.game.version},'undo');assert.equal(u.ok,true,u.error);assert.equal(G.available(u.game.state,'b').length,1);
 });
-test('Lingering Hex preserves original expiry for the protected exact copy only',()=>{
+test('Lingering Hex extends both copies despite Guardian Angel',()=>{
  const g=graveReady('lingering-hex',1);g.state.pokemonRecords[1].name='Abra';g.state.lingeringStatuses.push({id:'curse',type:'curse-toxic-orb',isCurse:true,status:'active',series:'Kanto',gym:3,durationGyms:1,expiresAtSeries:'Kanto',expiresAtGym:4,applicationScope:'globalSpecies',speciesName:'Abra',targetPokemonName:'Abra'});
- const r=commands.execute(g,'actor',{command:'resolve-rite',playerId:'a',riteId:'rite',targetIds:['curse'],requestId:'extend',expectedVersion:g.version},'now');assert.equal(r.ok,true,r.error);const e=r.game.state.interactionEvents[0],done=choice.execute(r.game,'bob',{playerId:'b',activityId:e.id,pokemonIds:['two'],requestId:'select',expectedVersion:r.game.version},'later');assert.equal(done.ok,true,done.error);
- const effects=require('../token-control-effects'),statuses=done.game.state.lingeringStatuses.filter(s=>s.isCurse);assert.equal(statuses.length,2);for(const [id,expected] of [['one',true],['two',false]])assert.equal(statuses.some(s=>effects.statusAffectsPokemon(s,done.game.state.pokemonRecords.find(p=>p.id===id),{series:'Kanto',gym:4,phase:'action'})),expected);
+ const r=commands.execute(g,'actor',{command:'resolve-rite',playerId:'a',riteId:'rite',targetIds:['curse'],requestId:'extend',expectedVersion:g.version},'now');assert.equal(r.ok,true,r.error);assert.equal(G.available(r.game.state,'b').length,1);
+ assert.equal(r.game.state.lingeringStatuses.find(s=>s.id==='curse').expiresAtGym,5);
 });
 
 const undeclaredFixture=F.undeclaredFixture,passAll=F.passAll;
@@ -145,14 +156,14 @@ for(const token of ['haze-curse','devolve-token'])test(token+' leaves unprotecte
 });
 
 const runtime=require('../temporary-action-runtime');
-test('Repo Office retains the protected resource and restores Guardian through undo',()=>{
+test('Repo Office skips Guardian Angel and still supports undo',()=>{
  const g=swapFixture('repo-office');g.state.players.push({id:'b',name:'B',siteUserId:'bob',inventory:[{id:'resource',name:'Reroll Token',type:'TOKEN'}]});g.state.lingeringStatuses=[G.apply({...g.state,gym:2},{id:'repo',playerId:'b'},'award').effect];
- const c={...command(g),ownerId:'b',inventoryId:'resource'},api=require('../temporary-action-commands'),r=api.execute(g,'actor',c,'now');assert.equal(r.ok,true,r.error);r.game=require('./choose-defensive-resource')(r.game);assert.equal(r.game.state.players[1].inventory.length,1);assert.equal(G.available(r.game.state,'b').length,0);
+ const c={...command(g),ownerId:'b',inventoryId:'resource'},api=require('../temporary-action-commands'),r=api.execute(g,'actor',c,'now');assert.equal(r.ok,true,r.error);assert.equal(r.game.state.players[1].inventory.length,0);assert.equal(G.available(r.game.state,'b').length,1);
  const d=r.game.undoFoundation.decisions.at(-1),u=require('../undo-commands').execute(r.game,'host',{command:'undo',decisionId:d.id,requestId:'undo',expectedVersion:r.game.version},'later');assert.equal(u.ok,true,u.error);assert.equal(G.available(u.game.state,'b').length,1);
 });
-for(const robbery of [0,1])test('Graveyard resource prevention and undo, robbery '+robbery,()=>{
+for(const robbery of [0,1])test('Graveyard resource removal skips Guardian and supports undo, robbery '+robbery,()=>{
  const g=graveReady();Object.assign(g.state.actionServiceSessions[0],{rites:[],destroyValue:6000,robberyRemaining:robbery});g.state.players[1].inventory=[{id:'token',name:'Reroll Token',type:'TOKEN',tokenValue:1500}];
- const c={command:'remove-token',playerId:'a',ownerId:'b',tokenId:'token',requestId:'remove',expectedVersion:g.version},pending=commands.execute(g,'actor',c,'now'),r=choice.execute(pending.game,'bob',{playerId:'b',activityId:pending.game.state.liveTable.currentPendingEventId,pokemonIds:['b'],requestId:'guardian',expectedVersion:pending.game.version});assert.equal(r.ok,true,r.error);assert.equal(r.game.state.players[1].inventory.length,1);assert.equal(G.available(r.game.state,'b').length,0);assert.equal(r.game.state.actionServiceSessions[0].spentValue,1500);
+ const c={command:'remove-token',playerId:'a',ownerId:'b',tokenId:'token',requestId:'remove',expectedVersion:g.version},r=commands.execute(g,'actor',c,'now');assert.ok(r.ok,r.error);assert.equal(r.game.state.players[1].inventory.length,0);assert.equal(G.available(r.game.state,'b').length,1);assert.equal(r.game.state.actionServiceSessions[0].spentValue,1500);
  const d=r.game.undoFoundation.decisions.at(-1),u=require('../undo-commands').execute(r.game,'host',{command:'undo',decisionId:d.id,requestId:'undo',expectedVersion:r.game.version},'later');assert.equal(u.ok,true,u.error);assert.equal(G.available(u.game.state,'b').length,1);
 });
 function swapFixture(type = 'black-market') {
@@ -166,10 +177,10 @@ function swapFixture(type = 'black-market') {
 const command = (g,speciesName='') => ({command:'visit',playerId:'a',grantId:'grant',speciesName,requestId:'request',expectedVersion:g.version});
 
 
-test('Swap Meet prevention is atomic, retains costs, persists and undoes once',()=>{
+test('Swap Meet skips Guardian, charges once, persists and undoes',()=>{
  const g=swapFixture('swap-meet');g.state.players.push({id:'b',name:'B',siteUserId:'bob',inventory:[]});g.state.pokemonRecords=[{id:'own',name:'Pikachu',trainerId:'a',status:'Active',rosterType:'Active'},{id:'rival',name:'Abra',trainerId:'b',status:'Active',rosterType:'Active'}];
  g.state.lingeringStatuses=[G.apply({...g.state,gym:2},{id:'swap-policy',playerId:'b'},'award').effect];
- const c={...command(g),pokemonId:'own',targetPokemonId:'rival'},commands=require('../temporary-action-commands');const r=commands.execute(g,'actor',c,'now',{random:()=>.9});assert.equal(r.ok,true,r.error);r.game=require('./choose-defensive-resource')(r.game);assert.deepEqual(r.game.state.pokemonRecords,g.state.pokemonRecords);assert.equal(r.game.state.players[0].balance,6000);assert.equal(G.available(r.game.state,'b').length,0);assert.equal(commands.execute(r.game,'actor',c,'retry').duplicate,true);
+ const c={...command(g),pokemonId:'own',targetPokemonId:'rival'},commands=require('../temporary-action-commands');const r=commands.execute(g,'actor',c,'now',{random:()=>.9});assert.equal(r.ok,true,r.error);assert.deepEqual(r.game.state.pokemonRecords.map(p=>p.trainerId),['b','a']);assert.equal(r.game.state.players[0].balance,6000);assert.equal(G.available(r.game.state,'b').length,1);assert.equal(commands.execute(r.game,'actor',c,'retry').duplicate,true);
  const saved=JSON.parse(JSON.stringify(r.game)),d=saved.undoFoundation.decisions.at(-1);const u=require('../undo-commands').execute(saved,'host',{command:'undo',decisionId:d.id,requestId:'undo-swap',expectedVersion:saved.version},'undo');assert.equal(u.ok,true,u.error);assert.equal(G.available(u.game.state,'b').length,1);assert.equal(u.game.state.players[0].balance,10000);
 });
 

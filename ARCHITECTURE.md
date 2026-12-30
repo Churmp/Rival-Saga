@@ -3139,6 +3139,8 @@ Opening protection may commit its planned counters/exemptions early only when an
 
 ### Universal Defensive Resolution for exact threats (Track D handoff)
 
+Native Actions exclude Guardian Angel from response choices. Swap Meet sets `responsesAllowed: false` on the defense options. A saved Guardian choice for a native Action accepts only an authorized empty selection to resume. Keep Insurance Policy and Untouchable in resolution even when responses are disabled.
+
 [Working Revenge caller](referee-revenge.js) · [Resolver](universal-defense.js) · [Mass Liberation payment-to-release contract test](scripts/test-universal-defense.js)
 
 On an isolated source transaction, call `resolve(state, {effect, threats, insuranceEligible, offerRosterPresence, choices, options})`. For CD14 use the state and remaining rows returned by `applyPayments`. A row is `{trainerId, pokemonId}`. Trainer-only Guardian threats use `{trainerId}`. The effect identifies `effectType`, `sourcePlayerId` and `sourceEffectId`. Pass the source timestamp in `options.now`. Set both eligibility flags for Mass Liberation. Pass only legal, unpaid targets after responses. Keep payment and consequences under the source inverse.

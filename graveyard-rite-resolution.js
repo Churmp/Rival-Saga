@@ -26,11 +26,9 @@ function apply(game,c,now){
   const negative=status=>!(['ban','restrict'].includes(status.type)&&effects.canonicalScopeRecord(status).applicationScope==='globalSpecies');
   const affected=[...new Set(selected.filter(negative).flatMap(status=>(s.pokemonRecords||[]).filter(p=>effects.statusAffectsPokemon(status,p,options)).map(p=>p.id)))];
   const veteranIds=affected.filter(id=>effects.pokemonHasVeteranProtection(s,s.pokemonRecords.find(p=>p.id===id)));
-  const guarded=require('./guardian-angel').prevent(s,{actorPlayerId:c.playerId,pokemonIds:affected.filter(id=>!veteranIds.includes(id)),sourceId:c.requestId,choices:c.guardianChoices,optional:true,now});
-  if(guarded.pending){const error=Error('Choose the Pokémon Guardian Angel protects from extension.');error.guardianPending=guarded.pending;throw error;}
-  const presenceIds=require('./class-presence-choice').protectRoster(s,affected.filter(id=>!veteranIds.includes(id)&&!guarded.protectedIds.includes(id)),c.presenceChoices);
+  const presenceIds=require('./class-presence-choice').protectRoster(s,affected.filter(id=>!veteranIds.includes(id)),c.presenceChoices);
   for(const status of selected){
-    const protectedIds=negative(status)?[...new Set([...veteranIds,...guarded.protectedIds,...presenceIds])].filter(id=>effects.statusAffectsPokemon(status,s.pokemonRecords.find(p=>p.id===id),options)):[];
+    const protectedIds=negative(status)?[...new Set([...veteranIds,...presenceIds])].filter(id=>effects.statusAffectsPokemon(status,s.pokemonRecords.find(p=>p.id===id),options)):[];
     if(protectedIds.length){
       const original=structuredClone(status);
       original.id=randomUUID();original.targetPokemonId=protectedIds[0];original.applicationScope='selectedRosterInstances';original.selectedRosterInstanceIds=protectedIds;original.affectedRosterInstanceIds=protectedIds;original.excludedRosterInstanceIds=[];original.guardianExtensionSourceId=c.requestId;
@@ -41,7 +39,7 @@ function apply(game,c,now){
  }else{
   const defense=require('./universal-defense').resolve(s,{effect:{effectType:choice.family==='restrict-rite'?'restrict':choice.family,sourcePlayerId:c.playerId,sourceEffectId:id},
     threats:c.targetIds.map(pokemonId=>({pokemonId,trainerId:pool.find(p=>p.id===pokemonId).trainerId})),offerRosterPresence:true,
-    choices:{guardian:c.guardianChoices,presence:c.presenceChoices},options});
+    choices:{presence:c.presenceChoices},options:{...options,responsesAllowed:false}});
   if(defense.pending){const error=Error('The affected Trainer must choose protection.');error[defense.kind+'Pending']=defense.pending;throw error;}
   const excluded=new Set(defense.excludedRosterInstanceIds);
   for(const target of c.targetIds){const p=pool.find(p=>p.id===target);if(excluded.has(target)){session.results.push(p.name+': '+choice.name+' blocked by protection.');continue;}

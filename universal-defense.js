@@ -40,7 +40,9 @@ function resolve(state, {effect, threats, insuranceEligible=false, choices={}, o
   for(const id of leaderPokemon)excluded.add(id);
   for(const id of require('./class-contingency-protocol').protect(rosterIds.filter(id=>!excluded.has(id))))excluded.add(id);
   const assignments = [];
-  for (const [kind,resource] of [['insurance',insurance],['guardian',guardian]]) {
+  // An eligible negate precedes replacements. Native Actions have no response window.
+  for (const [kind,resource] of [['guardian',guardian],['insurance',insurance]]) {
+    if (kind==='guardian' && options.responsesAllowed===false) continue;
     if (kind==='insurance' && !insuranceEligible) continue;
     for (const [owner,rows] of owners) {
       if (effect.sourcePlayerId===owner && !(kind==='guardian' && options.allowSelf)) continue;

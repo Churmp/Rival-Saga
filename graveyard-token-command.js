@@ -21,12 +21,10 @@ function apply(game,c,now){
  const beforeStatuses=structuredClone(s.lingeringStatuses||[]);
  const beforeSession=structuredClone(session),players=[...new Set([owner.id,actor.id])].map(id=>({id,inventory:structuredClone(s.players.find(p=>p.id===id).inventory||[])}));
  const counter=require('./class-presence-counter'),presenceBefore=counter.snapshots(s);
- const guardian=owner.id!==actor.id&&require('./universal-defense').protectTrainer(s,owner.id,c.requestId,now,c.guardianChoices);
- const presence=!guardian&&owner.id!==actor.id&&require('./class-presence-choice').protectPlayers(s,[owner.id],c.presenceChoices||{}).includes(owner.id);
- const prevented=guardian||presence;
+ const prevented=owner.id!==actor.id&&require('./class-presence-choice').protectPlayers(s,[owner.id],c.presenceChoices||{}).includes(owner.id);
  if(!prevented)owner.inventory=owner.inventory.filter(t=>t.id!==token.id);if(robbery){if(!prevented)(actor.inventory||=[]).unshift(token);session.robberyRemaining--;}
  session.spentValue=Number(session.spentValue||0)+cost;if(!prevented)(session.destroyedTokens||=[]).push({id:token.id,name:token.name,ownerId:owner.id,value:cost,stolen:robbery>0});
- const item=(guardian?'Guardian Angel protected ':presence?'Untouchable protected ':robbery?'Stole ':'Destroyed ')+token.name+' · $'+cost;session.results.push(item);
+ const item=(prevented?'Untouchable protected ':robbery?'Stole ':'Destroyed ')+token.name+' · $'+cost;session.results.push(item);
  const id=randomUUID();(s.log||=[]).unshift({id,playerId:actor.id,player:actor.name,action:'graveyard',category:'action',type:'graveyard-token-removal',item,series:s.series,gym:s.gym,phase:'action',timestamp:now,actionServiceSessionId:session.id,actionVisitId:session.actionVisitId,undoable:true,undoData:{actionType:'undoGraveyardToken',playerId:actor.id}});
  const [payment]=prevented?[]:require('./insurance-fraud').award(s,s,{id,actorPlayerId:actor.id,phase:'action'},[owner.id],now);
  (game.undoFoundation||={decisions:[],requests:[],receipts:[]}).decisions.push({id,presencePatches:counter.patches(s,presenceBefore),type:'undoGraveyardToken',playerId:actor.id,sessionId:session.id,series:s.series,gym:s.gym,phaseState:structuredClone(s.phaseState),status:'available',...(payment?{payment:structuredClone(payment)}:{}),beforeStatuses,afterStatuses:structuredClone(s.lingeringStatuses||[]),beforeSession,afterSession:structuredClone(session),beforePlayers:players,afterPlayers:players.map(p=>({id:p.id,inventory:structuredClone(s.players.find(v=>v.id===p.id).inventory||[])}))});

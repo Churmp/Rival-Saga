@@ -95,7 +95,7 @@
   const filters = { timing: "all", availability: "all" };
   const labels = { ready:"Ready", decision:"Your choice", choose:"Select targets", waiting:"Waiting",
     passive:"Passive", blocked:"Unavailable", expired:"Expired", spent:"Used", empty:"No charges", reference:"Reference" };
-  const timings = { acquisition:"Class acquisition", trigger:"On trigger", gymStart:"Gym opening",preGym:"Pre-Gym Control", rivalBattles:"Before battle", action:"Action Phase", response:"When threatened", battle:"End of Battle Phase",
+  const timings = { acquisition:"Class acquisition", trigger:"On trigger", gymStart:"Gym opening",preGym:"Pre-Gym Control", rivalBattles:"Before battle", action:"Action Phase", response:"When threatened", replacement:"During resolution", battle:"End of Battle Phase",
     teamBuild:"Team Building", teamLock:"Team Lock", teamPreview:"Team Preview", sabotage:"Sabotage", victoryRoad:"Victory Road", shopping:"Shopping", endGym:"Gym End" };
   // Only launcher selectors may be clicked. Inline pickers receive focus.
   // The original confirmations own costs, targeting, response priority and undo.
@@ -206,8 +206,8 @@
       rule:"Choose one Sound, Normal or Electric TM to keep permanently. While you hold Guitarist, a Normal or Electric move chosen here also counts as Sound for Encore Training and Sound KO Silence." },
     { key:"class:ruin-maniac.field-research", name:"Field Research", timing:"battle",
       rule:"At Gym payment, gain one random Red, Blue or Green Shard for each Rock or Water type you brought. A Pokémon with both types counts once." },
-    { key:"class:ace-trainer.untouchable", name:"Untouchable", timing:"response",
-      rule:"Earn 1 Presence for every 2 wins last Gym, up to 2. Spend Presence to prevent an eligible negative effect on you or your Pokémon." },
+    { key:"class:ace-trainer.untouchable", name:"Untouchable", timing:"replacement",
+      rule:"Earn 1 Presence for every 2 wins last Gym, up to 2. If you or one of your Pokémon would suffer an eligible negative effect, you may spend 1 Presence instead. This works during Actions." },
     { key:"class:ace-trainer.elite-conditioning", name:"Elite Conditioning", timing:"battle",
       rule:"Each consecutive Gym you bring a species adds 50 to its total EV cap. Multiple copies count once. Missing a Gym resets that species’ streak. Losing Ace Trainer ends the bonus." },
     { key:"class:collector.appraise-collection", name:"Appraise Collection", timing:"action",
@@ -456,6 +456,8 @@
       const player = state.players.find(p=>p.id===owner);
       if (player && choice?.playerId===owner && !choice.waiting && choice.optional && choice.count>0 &&
           canInspect(player,currentPrivateGameplayView())) {
+        if (payload.guardianPending && ['visit','remove-token','resolve-rite'].includes(payload.guardianResume?.command))
+          return "Continue the Action without spending Guardian Angel.";
         const name = payload.guardianPending ? "Guardian Angel" : "Insurance Policy";
         return name+" · Protect up to "+choice.count+" or pass to keep your protection.";
       }

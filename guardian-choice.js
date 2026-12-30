@@ -10,6 +10,9 @@ function execute(game,userId,input,now=new Date().toISOString()){
  if(!Number.isInteger(input.expectedVersion)||input.expectedVersion!==game.version)return fail(409,'The game changed. Review the current choice.');
  const next={...game,state:{...game.state,interactionEvents:(game.state.interactionEvents||[]).map(e=>e.id===input.activityId?structuredClone(e):e)}},event=next.state.interactionEvents?.find(e=>e.id===input.activityId),pending=event?.payload?.guardianPending;
  if(event?.status!=='open'||!pending||pending.playerId!==input.playerId||(pending.optional?input.pokemonIds.length>pending.count:input.pokemonIds.length!==pending.count)||new Set(input.pokemonIds).size!==input.pokemonIds.length||input.pokemonIds.some(id=>!pending.pokemonIds.includes(id)))return fail(409,'Choose the required threatened Pokémon.');
+ // Pre-ruling saves can only resume a direct Action without spending a charge.
+ if(event.sourceType==='guardian-choice' && ['visit','remove-token','resolve-rite'].includes(event.payload.guardianResume?.command) && input.pokemonIds.length)
+   return fail(409,'Guardian Angel cannot respond to an Action. Continue without spending it.');
  (event.payload[pending.stage==='cursed-mark'?'cursedMarkGuardianChoices':'guardianChoices']||={})[input.playerId]=input.pokemonIds;
  const result=event.sourceType==='emergency-exit'?require('./perk-emergency-exit').resume(next,event,input,now,game):
    event.sourceType==='iron-barbs'?require('./perk-iron-barbs').resume(next,event,input,now,game):

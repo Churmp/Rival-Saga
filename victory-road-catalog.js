@@ -916,7 +916,7 @@
           13,
           14
         ],
-        "description": "for 3 Gyms, prevent the first forced Pokémon ownership loss or release against you each Gym."
+        "description": "Once per Gym for the next 3 Gyms, if a rival would force you to lose or release a Pokémon, you may spend that Gym's coverage instead. Works during Actions."
       },
       {
         "id": "guardian-angel",
@@ -928,7 +928,7 @@
           13,
           14
         ],
-        "description": "for 2 Gyms, negate the first negative effect that successfully targets you or one of your Pokémon each Gym."
+        "description": "Once per Gym for the next 2 Gyms, you may respond to negate an eligible negative effect for yourself or one of your Pokémon. Cannot respond to Actions."
       },
       {
         "id": "protection-package",

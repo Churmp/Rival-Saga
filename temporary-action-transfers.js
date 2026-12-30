@@ -10,7 +10,6 @@ function applyRepo(game, player, command, now, answers={}) {
   if (!Number.isFinite(player.balance) || player.balance < selected.cost) throw Error('Insufficient money for this repossession.');
   const owner = s.players.find(p => p.id === selected.ownerId);
   if (owner.inventory.filter(i => i.id === selected.inventoryId).length !== 1 || (player.inventory || []).some(i => i.id === selected.inventoryId)) throw Error('The exact asset identity is ambiguous.');
-  if(require('./universal-defense').protectTrainer(s,owner.id,command.requestId,now,answers.guardianChoices))return {cost:selected.cost,summary:'Guardian Angel prevented the repossession.',targetPlayerId:owner.id};
   if(require('./class-presence-choice').protectPlayers(s,[owner.id],answers.presenceChoices).length)return {cost:selected.cost,summary:'Presence prevented the repossession.',targetPlayerId:owner.id};
   const index = owner.inventory.findIndex(i => i.id === selected.inventoryId);
   const [item] = owner.inventory.splice(index,1);
@@ -52,8 +51,8 @@ function applySwap(game, player, command, now, answers={}) {
   const defense=require('./universal-defense').resolve(s,{
     effect:{effectType:'forced-trade',sourcePlayerId:player.id,sourceEffectId:command.requestId},
     threats:[{trainerId:rival.ownerId,pokemonId:second.id}],insuranceEligible:true,offerRosterPresence:true,
-    choices:{insurance:answers.insuranceChoices,guardian:answers.guardianChoices,presence:answers.presenceChoices},
-    options:{series:s.series,gym:s.gym,phase:'action',now}
+    choices:{insurance:answers.insuranceChoices,presence:answers.presenceChoices},
+    options:{series:s.series,gym:s.gym,phase:'action',now,responsesAllowed:false}
   });
   if(defense.pending){const error=Error('Waiting for the affected Trainer.');error[defense.kind+'Pending']=defense.pending;throw error;}
   if(!defense.remaining.length)return {cost:4000,summary:'The exchange was prevented. Both Pokémon stayed with their Trainers.',targetPlayerId:rival.ownerId};

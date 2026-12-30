@@ -1087,21 +1087,34 @@ Steven explicitly ruled: clear Curses only from the recipient's Pokemon, leaving
 
 ## Universal Defensive Resolution
 
-1. Enforce legal targeting, continuous protections such as Safe Haven, passive immunities, activation costs and the normal response chain.
+**Owner ruling, December 30, 2026.** A Response is declared against an activation. A replacement changes what would happen to a recipient during resolution. Choosing whether to spend an existing replacement does not start a chain, grant priority or reopen responses. The source resolves, keeping all costs and uses spent. Apply only one successful protection to each consequence.
+
+Native Actions have no response window. Neither Immunity nor Guardian Angel can answer Swap Meet, Repo Office, Graveyard Rites or Graveyard Token removal. An independently declared Token or ability follows its own timing, even during the Action Phase.
+
+
+1. Enforce legal targeting, continuous protections such as Safe Haven, passive immunities, activation costs and any permitted response chain. Guardian Angel is an optional negate for a qualifying recipient. Resolve eligible negation before offering that recipient a replacement.
 2. Resolve the source's alternatives. For Mass Liberation, each owner may pay the Plasma Grunt $3,000 per chosen Pokémon to prevent its release.
-3. Each affected owner may allocate eligible selectable protections to remaining threatened recipients or pass. Insurance Policy and Guardian Angel are selectable even when only one recipient is threatened.
+3. Offer eligible replacements to each remaining threatened owner, even for a single recipient. Offer Insurance Policy before Untouchable. Passing keeps the resource available. A successful replacement skips later protections for the same consequence.
 4. Apply Substitute and other explicitly automatic protections to remaining eligible threats. An applicable automatic protection cannot be declined. When an opposing roster removal would trigger both Youngster’s Partner Promise and Substitute on its marked Partner, spend Partner Promise first. The Partner keeps Substitute and the opponent’s activation costs stay paid.
 5. Resolve the remaining consequences. A prevented consequence spends no further protection. Purge bypasses prevention entirely.
 
+### Untouchable (Ace Trainer)
+
+If you or one of your Pokémon would suffer an eligible Negative Effect, you may spend one Presence instead. This optional replacement works during resolution, including Actions. Each charge protects one recipient. Existing exclusions, earning rules and expiry still apply.
+
+### Related protections
+
+Backup Save replaces an eligible recoverable release with a move to Legacy History. Its owner chooses the recipient when two qualify together. Partner Promise, Old Reliable, Substitute Doll and Substitute apply automatically under their individual rules. Herbalist is a passive immunity. These checks do not grant response priority.
+
 ## Guardian Angel
 
-Each Guardian Angel may negate one qualifying Negative Effect against one affected Trainer or one exact Pokémon per Gym for the next two Gyms. Its owner chooses the recipient and may preserve the allowance for a later threat. Each instance tracks its own use and duration. Protection includes the saved recipient's associated negative consequences. Other targets remain affected and the source receives no replacement target. [Sanctuary Gate](https://www.notion.so/3cfee8471dea81288a29cded57533def)
+Only when a source permits responses, each Guardian Angel may negate one qualifying Negative Effect against one affected Trainer or one exact Pokémon per Gym for the next two Gyms. Its owner chooses the recipient and may preserve the allowance for a later threat. Each instance tracks its own use and duration. Protection includes the saved recipient's associated negative consequences. Other targets remain affected and the source receives no replacement target. [Sanctuary Gate](https://www.notion.so/3cfee8471dea81288a29cded57533def)
 
 Standard global species Bans/Restricts and Move Deleter do not trigger it. Purge cannot be prevented. Foresight's private reveal qualifies for exact-Pokemon protection. Infestation qualifies only when first applied: an existing Infestation's Route hazard is not blocked and does not grant a replacement roll.
 
 ## Insurance Policy
 
-Each policy may prevent one otherwise legal opposing forced ownership loss or release per Gym for the next three Gyms. The owner chooses which threatened Pokémon to insure and may save the allowance for a later threat. Each policy tracks its own duration and usage. A protected Pokémon keeps its Substitute. A prevented forced trade leaves both Pokémon with their original owners. The source receives no replacement target. [Sanctuary Gate](https://www.notion.so/3cfee8471dea81288a29cded57533def)
+Once per Gym for the next three Gyms, if an opponent would force you to lose ownership of or release one of your Pokémon, you may spend that Gym’s coverage instead. This optional replacement applies during resolution, including Actions. The owner chooses which threatened Pokémon to insure and may save the allowance for a later threat. Each policy tracks its own duration and usage. A protected Pokémon keeps its Substitute. A prevented forced trade leaves both Pokémon with their original owners. For example, Swap Meet still costs $4,000 and one visit if Insurance Policy or Untouchable keeps the targeted Pokémon with its owner. The source receives no replacement target. [Sanctuary Gate](https://www.notion.so/3cfee8471dea81288a29cded57533def)
 
 ## Safe Haven — approved rulings
 

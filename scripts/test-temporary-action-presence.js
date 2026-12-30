@@ -53,13 +53,14 @@ for(const reward of ['classy','dual-citizenship'])test(`${reward} copied Ace ear
  const reverted=undo.execute(g,'host',{command:'undo',decisionId:g.undoFoundation.decisions.at(-1).id,requestId:'copy-undo',expectedVersion:g.version},'undo');assert.ok(reverted.ok,reverted.error);assert.equal(reverted.game.state.doubleMajor.byPlayerId.b.presence,2);
 });
 
-test('Swap Meet resumes Insurance pass, Guardian pass, then Presence without a second visit',()=>{
+test('Swap Meet offers Insurance then Presence on the same visit and skips Guardian',()=>{
  let g=fixture('swap-meet',false);
  const I=require('../insurance-policy'),G=require('../guardian-angel');
  for(const [resource,id] of [[I,'policy'],[G,'angel']])g.state.lingeringStatuses.push(resource.apply({...g.state,gym:1},{id,playerId:'b'},'award').effect);
  const before=structuredClone(g),visit=input(g,'swap-meet');
  let r=commands.execute(g,'alice',visit,'now');
- for(const kind of ['insurance','guardian']){
+ {
+  const kind='insurance';
   assert.ok(r.ok,r.error);g=JSON.parse(JSON.stringify(r.game));
   const event=g.state.interactionEvents.find(e=>e.status==='open');assert.deepEqual(event.payload[kind+'Pending'].pokemonIds,['rival']);
   const cmd={activityId:event.id,playerId:'b',pokemonIds:[],requestId:'pass-'+kind,expectedVersion:g.version};
@@ -73,4 +74,27 @@ test('Swap Meet resumes Insurance pass, Guardian pass, then Presence without a s
  assert.equal(I.available(done.state,'b').length,1);assert.equal(G.available(done.state,'b').length,1);
  const reversed=undo.execute(done,'host',{command:'undo',decisionId:done.undoFoundation.decisions.at(-1).id,requestId:'undo',expectedVersion:done.version},'now');
  assert.ok(reversed.ok,reversed.error);assert.equal(count(reversed.game,false),2);assert.deepEqual(reversed.game.state.players,before.state.players);
+});
+test('Old Swap Meet Guardian prompt resumes once without spending the negate',()=>{
+ const G=require('../guardian-angel'),api=require('../guardian-choice');
+ const g=fixture('swap-meet',false);
+ g.state.lingeringStatuses.push(G.apply({...g.state,gym:1},{id:'angel',playerId:'b'},'award').effect);
+ const staged=commands.execute(g,'alice',input(g,'swap-meet'),'now').game;
+ const event=staged.state.interactionEvents.find(e=>e.payload?.presencePending);
+ delete event.payload.presencePending;
+ event.payload.guardianPending={playerId:'b',pokemonIds:['rival'],count:1,optional:true};
+ event.title='Guardian Angel';
+ const pick={playerId:'b',requestId:'resume',activityId:event.id,expectedVersion:staged.version,pokemonIds:[]};
+ assert.equal(api.execute(staged,'bob',{...pick,pokemonIds:['rival']}).status,409);
+ assert.equal(api.execute(staged,'alice',pick).status,403);
+ const resumed=api.execute(JSON.parse(JSON.stringify(staged)),'bob',pick,'later');
+ assert.ok(resumed.ok,resumed.error);
+ assert.ok(resumed.game.state.interactionEvents.find(e=>e.id===event.id).payload.presencePending);
+ assert.equal(api.execute(resumed.game,'bob',pick).duplicate,true);
+ const done=choice.execute(resumed.game,'bob',{...pick,protect:false,expectedVersion:resumed.game.version,requestId:'pass'},'later');
+ assert.ok(done.ok,done.error);
+ assert.equal(G.available(done.game.state,'b').length,1);
+ assert.equal(done.game.state.pokemonRecords.find(p=>p.id==='rival').trainerId,'a');
+ assert.equal(timing.actionUsed(timing.actionGymState(done.game.state),'a',done.game.state),1);
+ assert.equal(done.game.state.players[0].balance,g.state.players[0].balance-4000);
 });

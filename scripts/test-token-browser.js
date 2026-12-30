@@ -5779,7 +5779,7 @@ for (const [batch, marker, ids, gym=2] of [
   assertNoNewBrowserErrors(errorStart);
 });
 
-for(const perk of ['','Backup Save','Vulture','handoff'])test(perk==='handoff'?'[UX8-DEFENSE] Revenge, Insurance, Guardian, automatic Substitute and Vulture with reload and undo':perk==='Vulture'?'[REF-VULTURE] owner pays for a released Pokémon, reloads and undoes':perk?'[REF-BACKUP-SAVE] owner chooses between simultaneous releases, reload and undo':'[REF-B5-REVENGE] [BROWSER-012] production two-target selection, authoritative release and reload',async()=>{
+for(const perk of ['','Backup Save','Vulture','handoff'])test(perk==='handoff'?'[UX8-DEFENSE] Revenge, Guardian, Insurance, automatic Substitute and Vulture with reload and undo':perk==='Vulture'?'[REF-VULTURE] owner pays for a released Pokémon, reloads and undoes':perk?'[REF-BACKUP-SAVE] owner chooses between simultaneous releases, reload and undo':'[REF-B5-REVENGE] [BROWSER-012] production two-target selection, authoritative release and reload',async()=>{
  const handoff=perk==='handoff',backup=perk==='Backup Save',vulture=perk==='Vulture'||handoff;
  const errorStart=browserErrors.length,marker=handoff?'ux8-defense':vulture?'browser-vulture':backup?'browser-backup-save':'browser-b5-revenge',loginId=marker+'-host';
  const state={...controlStateFixture(marker),perkSystem:{},gym:3};state.phaseState={'Kanto:G3':{currentPhase:'action'}};
@@ -5820,7 +5820,7 @@ for(const perk of ['','Backup Save','Vulture','handoff'])test(perk==='handoff'?'
  }
  await evaluate('(async()=>{for(let i=0;i<12;i++){const a=state.interactionEvents.find(e=>e.id==='+JSON.stringify(activity.id)+'),p=currentInteractionPromptPriority(a,currentInteractionPromptStep(a),state);if(p.complete||a.status==="resolved")return;await handleLiveTablePass(a.id,p.currentPriorityPlayerId);}throw Error("priority incomplete");})()');
  if(handoff){
-  for(const label of ['Insurance Policy','Guardian Angel']){
+  for(const label of ['Guardian Angel','Insurance Policy']){
    await waitUntil('getCurrentLivePrompt().title==='+JSON.stringify(label));
    assert.equal(await evaluate('playerAgendaTask(getCurrentLivePrompt()).label'),'Defend');
    await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel()");
@@ -5828,7 +5828,7 @@ for(const perk of ['','Backup Save','Vulture','handoff'])test(perk==='handoff'?'
    assert.equal(await evaluate('document.querySelector("[data-insurance-confirm]").innerText.trim()'),'Pass');
    await evaluate('document.querySelector("[data-insurance-pokemon]").click()');
    assert.match(await evaluate('document.querySelector(".defense-preview").textContent'),/1 of 2 selected.*Limit 1.*Keeps 1 Substitute/);
-   assert.equal(await evaluate('document.querySelector("[data-insurance-confirm]").innerText.trim()'),'Protect selection');
+   assert.equal(await evaluate('document.querySelector("[data-insurance-confirm]").innerText.trim()'),'Use '+label);
    await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:820,deviceScaleFactor:1,mobile:false});
    await new Promise(resolve=>setTimeout(resolve,100));
    assert.ok(await evaluate(`['[data-insurance-confirm]','[data-insurance-pass]'].every(selector=>{
@@ -11541,6 +11541,13 @@ test('[V4-GUARDIAN-CHOICE] [BROWSER-012] production two-target selection, author
  await evaluate("document.querySelector(\'[data-surging-toggle=\"red-revenge-0\"]').click()");
  await evaluate("document.querySelector(\'[data-surging-toggle=\"red-revenge-1\"]').click()");
  assert.deepEqual(await evaluate("liveRefereeEffectDraftFromForm(document.querySelector(\'[data-live-referee-effect-form]')).targetPokemonIds"),['red-revenge-0','red-revenge-1']);
+ const legacy=await evaluate(`(()=>{const el=document.createElement('div');
+  el.innerHTML=renderInsuranceChoice({id:'saved-swap',sourceType:'guardian-choice',title:'Guardian Angel',
+   payload:{tokenName:'Swap Meet',guardianResume:{command:'visit'},guardianPending:{playerId:'gold',optional:true,count:1,pokemonIds:['gold-garchomp']}}});
+  return [el.querySelector('[data-insurance-pass]')?.textContent.trim(),el.querySelectorAll('[data-insurance-pokemon]').length];
+ })()`);
+ assert.deepEqual(legacy,['Continue Swap Meet',0]);
+ fs.mkdirSync(path.join(__dirname,'../artifacts'),{recursive:true});
  const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/v4-guardian-declaration.png'),Buffer.from(shot.data,'base64'));
  const anonymous=await fetch(server.baseUrl+'/api/games/'+gameId+'/provisional-declarations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({declaringPlayerId:'gold',inventoryRecordId:'revenge-browser',effectContractId:'revenge',expectedVersion:0})});assert.ok([401,403].includes(anonymous.status));
  await evaluate('window.confirm=()=>true');const activity=await evaluate('confirmProvisionalDeclaration()');assert.equal(activity.payload.serverRefereeOwned,true);

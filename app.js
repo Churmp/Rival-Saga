@@ -73939,6 +73939,15 @@ function renderInsuranceChoice(event) {
   if(insuranceSelection.key!==key)insuranceSelection={key,ids:[]};
   if(pending.waiting || !currentProfileCanControlPlayer(state.players.find(p=>p.id===pending.playerId)))
     return liveRefereeGameScreenMarkup({situation:'Waiting for a choice',detail:livePlayerName(pending.playerId)+' is deciding.'});
+  if (event.sourceType==='guardian-choice' && event.payload.guardianPending &&
+      ['visit','remove-token','resolve-rite'].includes(event.payload.guardianResume?.command)) {
+    const action=event.payload.tokenName || 'Action';
+    return liveRefereeGameScreenMarkup({situation:action,
+      detail:'Actions have no response window. Keep your Guardian Angel charge and check any remaining protections.',
+      choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({
+        label:'Continue '+action,attrs:'data-insurance-pass="'+escapeHtml(event.id)+'"',variant:'primary'
+      })],{compact:true})});
+  }
   const selected=insuranceSelection.ids, roster=state.pokemonRecords.filter(p=>p.trainerId===pending.playerId);
   const shields=backup?new Set():activeChoiceSubstitutes(pending.pokemonIds);
   const effect=event.payload.tokenName || event.title;
@@ -73958,7 +73967,7 @@ function renderInsuranceChoice(event) {
   });
   const confirmAttr='data-insurance-confirm="'+escapeHtml(event.id)+'"';
   const choices=[liveRefereeChoiceButtonMarkup({
-    label:retirement?'Confirm selection':backup?'Save to Legacy History':'Protect selection',
+    label:retirement?'Confirm selection':backup?'Save to Legacy History':event.payload.guardianPending?'Use Guardian Angel':'Use Insurance Policy',
     attrs:selected.length || !pending.optional ? confirmAttr : '',variant:'primary',
     disabled:!selected.length || (!pending.optional && selected.length!==pending.count)
   })];

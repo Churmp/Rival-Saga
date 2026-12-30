@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Defensive timing, December 30
+
+Guardian Angel is excluded from native Actions. Insurance Policy and Untouchable remain optional replacements. Existing native Action Guardian prompts resume without spending a charge. On main `1660231a` with candidate changes, 93 focused cases passed across Guardian Angel, universal defense, temporary Action Presence, Insurance Policy and Mass Liberation. UX8-DEFENSE and V4-GUARDIAN-CHOICE browser checks passed. No save migration. Restart the Node server and refresh clients.
+
 ### Shop settlement and trade rollback, December 29
 
 When settlement creates the first phase record for a Gym, undo now removes that record if only the original Shopping marker remains. Existing records and later phase data are preserved. The five-Trainer browser case races private orders, settlement and a trade, reconnects a second buyer session and reverses both operations and the offer in order.
