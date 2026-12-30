@@ -44,3 +44,25 @@ test("deletion, rival edits, multiple draft edits and gameplay repair changes re
     assert.equal(select(before, after, ["a"]), null);
   }
 });
+
+test("only the edited Trainer's own Ready withdrawal can accompany a private draft", () => {
+  const before = fixture();
+  before.teamReadiness = { gymId: "Kanto:G1", playerIds: ["a", "b"] };
+  const after = structuredClone(before);
+  after.teambuilder.buildsByPlayerId.a[0].name = "Changed";
+  after.teamReadiness.playerIds = ["b"];
+  assert.equal(select(before, after, ["a"]).playerId, "a");
+  for (const change of [
+    state => state.teamReadiness.playerIds = [],
+    state => state.teamReadiness.playerIds = ["a"],
+    state => state.teamReadiness.playerIds = ["b", "c"],
+    state => state.teamReadiness.gymId = "Kanto:G2",
+    state => state.balance++,
+    state => delete state.teamReadiness
+  ]) {
+    const mixed = structuredClone(after);
+    change(mixed);
+    assert.equal(select(before, mixed, ["a"]), null);
+  }
+  assert.deepEqual(before.teamReadiness.playerIds, ["a", "b"]);
+});

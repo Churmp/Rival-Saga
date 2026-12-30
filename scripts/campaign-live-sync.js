@@ -235,23 +235,54 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
     }
     assert.equal(read().version,current.version,label+' observers changed the room');
     if(label==='battle'){
+      const editAttack=(tab,value)=>view(tab,`(()=>{
+        document.querySelector('[data-game-ribbon="teambuilder"]').click();
+        document.querySelector('[data-teambuilder-select-slot="0"]').click();
+        document.querySelector('.teambuilder-ev-summary')?.click();
+        const field=Array.from(document.querySelectorAll('input[type="number"][data-teambuilder-slot-ev="0"][data-stat="atk"]'))
+          .find(input=>input.getClientRects().length&&!input.disabled);
+        field.value=String(${value});
+        field.dispatchEvent(new Event('change',{bubbles:true}));
+        scheduleBackendStateSave(60000);
+      })()`);
+      const waitReady=async ids=>{
+        const version=read().version;
+        assert.deepEqual(read().state.teamReadiness.playerIds,ids);
+        await Promise.all(clients.map(async(tab,i)=>{
+          const end=Date.now()+15000;
+          const query='[backendSync.version,backendSync.saveStatus,state.players.filter(p=>teamConfirmed(p.id)).map(p=>p.id)]';
+          let result;
+          do{
+            result=await view(tab,query);
+            if(result[0]===version&&result[1]==='saved')break;
+            await delay(75);
+          }while(Date.now()<end);
+          assert.deepEqual(result,[version,'saved',ids],seats[i].id+' Ready list');
+          const badges=await view(tab,`Array.from(els.teamLockCards.children,card=>card.querySelector('.battle-team-state').textContent)`);
+          assert.deepEqual(badges,seats.map(p=>ids.includes(p.id)?'Ready':'Waiting'),seats[i].id+' team badges');
+        }));
+      };
+      const confirm=async count=>{
+        for(const seat of seats.slice(0,count)){
+          const response=await fetch(server.baseUrl+'/api/games/'+gameId+'/player-teams',{
+            method:'POST',headers:{cookie:cookies.get(seat.id),'content-type':'application/json'},
+            body:JSON.stringify({command:'ready-team',playerId:seat.id,gymId:'Kanto:G1',
+              requestId:'early-'+count+'-'+seat.id,expectedVersion:read().version,
+              buildId:read().state.teambuilder.activeBuildByPlayerId[seat.id]})
+          });
+          assert.equal(response.status,200);
+        }
+        await waitReady(seats.slice(0,count).map(seat=>seat.id));
+      };
       // Stage edits before releasing saves. In round two the final seat's
       // debounce is still pending when the first remote event arrives.
       for(const delayed of [false,true]){
+        if(delayed)await confirm(4);
         const base=read().version;
         const values=clients.map((_,i)=>(delayed?228:248)-i*4);
         editing=true;
         draftVersions=[];
-        await Promise.all(clients.map((tab,i)=>view(tab,`(()=>{
-          document.querySelector('[data-game-ribbon="teambuilder"]').click();
-          document.querySelector('[data-teambuilder-select-slot="0"]').click();
-          document.querySelector('.teambuilder-ev-summary')?.click();
-          const field=Array.from(document.querySelectorAll('input[type="number"][data-teambuilder-slot-ev="0"][data-stat="atk"]'))
-            .find(input=>input.getClientRects().length&&!input.disabled);
-          field.value=String(${values[i]});
-          field.dispatchEvent(new Event('change',{bubbles:true}));
-          scheduleBackendStateSave(60000);
-        })()`)));
+        await Promise.all(clients.map((tab,i)=>editAttack(tab,values[i])));
         const writers=delayed?clients.slice(0,-1):clients;
         const saved=await Promise.all(writers.map(tab=>view(tab,'pushBackendState()')));
         assert.deepEqual(saved,writers.map(()=>true),'private EV saves');
@@ -275,6 +306,7 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
             const end=Date.now()+18000;
             while(Date.now()<end&&!await view(tab,ready))await delay(100);
             assert.equal(await view(tab,ready),true,seat.id+' convergence');
+            if(delayed)assert.deepEqual(await view(tab,'state.teamReadiness.playerIds'),[],seat.id+' Ready reset');
             const mine=await view(tab,`Object.entries(state.teambuilder.buildsByPlayerId)
                 .filter(([,rows])=>rows.some(b=>b.slots?.some(s=>s.pokemonRecordId)))
                 .map(([id,rows])=>[id,rows[0].slots[0].evs.atk])`);
@@ -283,6 +315,23 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
           await view(tab,`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
         }));
       }
+      await confirm(2);
+      for(const i of [1,0]){
+        const base=read().version;
+        editing=true;
+        draftVersions=[];
+        await editAttack(clients[i],208+i*4);
+        const saved=await view(clients[i],'pushBackendState()');
+        editing=false;
+        assert.deepEqual(errors,[]);
+        assert.equal(saved,true);
+        assert.deepEqual(draftVersions,[base]);
+        assert.equal(read().version,base+1);
+        assert.equal(read().state.teambuilder.buildsByPlayerId[seats[i].id][0].slots[0].evs.atk,208+i*4);
+        await view(clients[i],`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
+        await waitReady(i?[seats[0].id]:[]);
+      }
+      t.diagnostic('Host and player edits cleared only their own Ready status on all five clients');
       t.diagnostic('Both rounds of five private EV edits persisted through reload');
     }
     assert.deepEqual(errors,[]);

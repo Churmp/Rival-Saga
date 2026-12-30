@@ -12,7 +12,8 @@ function independentDraftsSince(game, userId, command) {
   const receipts = game.playerDraftReceipts || [];
   if (count < 1 || count > receipts.length) return false;
   return receipts.slice(-count).every((entry, i) => entry.version === from + i + 1
-    && entry.independent === true && entry.userId && entry.userId !== userId
+    && entry.independent === true && (!entry.wasReady || command.syncReadiness === true)
+    && entry.userId && entry.userId !== userId
     && entry.playerId && entry.playerId !== command.playerId);
 }
 
@@ -69,8 +70,8 @@ function save(game, userId, command, now) {
   next.playerDraftReceipts ||= [];
   next.version = Number(next.version || 0) + 1;
   next.playerDraftReceipts.push({ userId, requestId: command.requestId, fingerprint,
-    version: next.version, playerId: command.playerId, independent: !traps.length
-      && !game.teamConfirmations?.approvals?.[command.playerId] && !game.state.battleTeams?.[key]?.[command.playerId]?.locked });
+    version: next.version, playerId: command.playerId, wasReady: Boolean(game.teamConfirmations?.approvals?.[command.playerId]),
+    independent: !traps.length && !game.state.battleTeams?.[key]?.[command.playerId]?.locked });
   next.updatedAt = now;
   return { ok: true, duplicate: false, game: next };
 }

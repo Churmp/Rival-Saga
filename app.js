@@ -19712,7 +19712,7 @@ async function pushBackendState({ force = false } = {}) {
         method: scopedDraft ? "POST" : "PUT",
         signal: controller?.signal,
         body: JSON.stringify(scopedDraft ? {
-          command: "save-draft", ...scopedDraft, expectedVersion, allowConcurrentDrafts: true,
+          command: "save-draft", ...scopedDraft, expectedVersion, allowConcurrentDrafts: true, syncReadiness: true,
           requestId: crypto.randomUUID(), clientId: backendSync.clientId
         } : {
           clientId: backendSync.clientId,
@@ -19791,6 +19791,22 @@ async function pushBackendState({ force = false } = {}) {
         queueMicrotask(() => { if (sameSaveContext()) render(); });
       }
       backendSync.version = Number(payload.view?.version || payload.version || backendSync.version || 0);
+      if (scopedDraft && Object.hasOwn(payload, "teamReadiness")) {
+        // Other Trainers may have withdrawn Ready while this draft was saving.
+        // Preserve a newer local edit's optimistic withdrawal until its reply.
+        const ready = payload.teamReadiness;
+        const newerEdit = backendSync.saveRequestedRevision > savingRevision && !teamConfirmed(scopedDraft.playerId);
+        if (ready) {
+          snapshot.teamReadiness = ready;
+          state.teamReadiness = newerEdit
+            ? { ...ready, playerIds: ready.playerIds.filter(id => id !== scopedDraft.playerId) }
+            : structuredClone(ready);
+        } else {
+          delete snapshot.teamReadiness;
+          delete state.teamReadiness;
+        }
+        if (ready && state.activePage === "battlePhase") renderTeamLockCards();
+      }
       backendSync.draftRoutingBaseline = snapshot;
       backendSync.savePersistedRevision = Math.max(backendSync.savePersistedRevision, savingRevision);
       backendSync.lastSavedAt = payload.updatedAt || new Date().toISOString();

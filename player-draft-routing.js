@@ -36,6 +36,13 @@
     }
     if (changes.length !== 1) return null;
     const { playerId, draft } = changes[0];
+    // The editor optimistically withdraws only this Trainer's Ready flag.
+    // The server reconciles approval against the saved draft.
+    const ready = oldState.teamReadiness;
+    if (Array.isArray(ready?.playerIds) && ready.playerIds.includes(playerId)
+        && equal(newState.teamReadiness, { ...ready, playerIds: ready.playerIds.filter(id => id !== playerId) })) {
+      oldState.teamReadiness = newState.teamReadiness;
+    }
     // The command selects the saved draft. Other selection changes are not covered.
     const active = { ...(oldBuilder.activeBuildByPlayerId || {}), [playerId]: draft.id };
     if (!equal(active, newBuilder.activeBuildByPlayerId || {})) return null;

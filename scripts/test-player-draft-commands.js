@@ -108,3 +108,16 @@ test("simultaneous drafts cross only uninterrupted independent saves", () => {
     assert.equal(save(stale, "carol", edit("c"), "t3").status, 409);
   }
 });
+
+test("crossing a Ready edit requires a readiness-aware client and a different seat", () => {
+  const room = fixture();
+  room.state.battleTeams = {};
+  room.teamConfirmations = { gymId: "Kanto:G1", approvals: { a: "approved" } };
+  const next = save(room, "alice", command(), "t1").game;
+  const other = { ...command(), playerId: "b", draft: { ...command().draft, playerId: "b" }, allowConcurrentDrafts: true };
+  assert.equal(save(next, "bob", other, "t2").status, 409);
+  assert.equal(save(next, "bob", { ...other, syncReadiness: true }, "t2").ok, true);
+  assert.equal(save(next, "alice", { ...command(), requestId: "second-tab",
+    allowConcurrentDrafts: true, syncReadiness: true }, "t2").status, 409);
+  assert.equal(save({ ...next, version: next.version + 1 }, "bob", { ...other, syncReadiness: true }, "t3").status, 409);
+});
