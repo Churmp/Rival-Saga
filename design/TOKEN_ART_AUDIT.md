@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 24 of 50 approved · Knock Off up next**
+**Art review · 25 of 50 approved · Immunity up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -46,7 +46,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 22 | [Arena Trap](../assets/tokens/arena-trap.png) | Deadpan menace | **Approved · F, No escape.** Dugtrio blocks the stadium tunnel, lit from below by glowing cracks in the rocks and from above by blue floodlights. |
 | 23 | [Parting Shot](../assets/tokens/parting-shot.png) | Swagger | **Approved · C, Fist bump.** Pangoro and Incineroar touch knuckles where the blue shadows of the tunnel meet the golden stadium lights. |
 | 24 | [Foresight](../assets/tokens/foresight-curse.png) | Quiet advantage | **Approved · A, The shortlist.** Under a brass magnifying glass, Lucario and a tactical diagram come into focus. Four other scouting photos remain blurred. |
-| 25 | Knock Off | Blind luck | A blindfolded fighter swings at the outline of a packed kit bag behind a curtain. Freeze just before contact. The viewer can see the precious little disc tucked inches from the fist. |
+| 25 | [Knock Off](../assets/tokens/knock-off-curse.png) | Disbelief | **Approved · C, My leek!** Farfetch’d reaches out in horror as a red swipe sends its leek spinning toward the viewer. |
 
 ## 26–35 · Escapes, saves and rulings
 
