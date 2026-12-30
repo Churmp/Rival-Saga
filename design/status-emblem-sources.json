@@ -1,0 +1,450 @@
+{
+  "schemaVersion": 1,
+  "assetSize": 256,
+  "sourceDirectory": "design/emblem-sources",
+  "outputDirectory": "assets/status-emblems",
+  "sources": [
+    {
+      "set": 1,
+      "file": "Rival Saga Protection and Restriction Emblems.png",
+      "grid": [
+        3,
+        2
+      ],
+      "rows": [
+        [
+          0.145,
+          0.47
+        ],
+        [
+          0.55,
+          0.875
+        ]
+      ],
+      "cells": [
+        "protected",
+        "curse-immune",
+        "unban-protected",
+        null,
+        "restricted",
+        "banned"
+      ]
+    },
+    {
+      "set": 2,
+      "file": "Rival Saga Protection and Restriction Icons.png",
+      "grid": [
+        3,
+        2
+      ],
+      "rows": [
+        [
+          0.075,
+          0.42
+        ],
+        [
+          0.53,
+          0.862
+        ]
+      ],
+      "cells": [
+        "safeguard",
+        "safe-haven-protective-custody",
+        "witness-protection",
+        "insurance-policy",
+        "guardian-angel",
+        "locked"
+      ]
+    },
+    {
+      "set": 3,
+      "file": "Curses and suppression status emblems.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.105,
+          0.445
+        ],
+        [
+          0.53,
+          0.865
+        ]
+      ],
+      "cells": [
+        "cursed",
+        "cursed-mark",
+        "silenced",
+        "imprisoned",
+        "haze",
+        null,
+        null,
+        "foresight-marked"
+      ]
+    },
+    {
+      "set": 4,
+      "file": "Hostile restriction status emblem grid.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.105,
+          0.445
+        ],
+        [
+          0.53,
+          0.865
+        ]
+      ],
+      "cells": [
+        "move-deleted",
+        "forced-item",
+        "knock-off",
+        "buff-suppressed",
+        "restrict-immune",
+        "instance-restricted",
+        "embargo",
+        "ban-protected-this-phase"
+      ]
+    },
+    {
+      "set": 5,
+      "file": "Graveyard Rites Status Emblems.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.445
+        ],
+        [
+          0.53,
+          0.87
+        ]
+      ],
+      "cells": [
+        "curse-ritual",
+        "badge-hex",
+        "move-seal",
+        null,
+        "item-burial",
+        null,
+        "restrict-rite",
+        "grave-robbery"
+      ]
+    },
+    {
+      "set": 6,
+      "file": "Development Grants Status Emblems.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.425
+        ],
+        [
+          0.5,
+          0.84
+        ]
+      ],
+      "cells": [
+        "level-bonus",
+        "ev-cap-bonus",
+        "move-grant",
+        "ability-grant",
+        "badge-reduction",
+        "fusion",
+        "inheritance",
+        "type-change"
+      ]
+    },
+    {
+      "set": 7,
+      "file": "Ownership and roster emblem sheet.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.445
+        ],
+        [
+          0.53,
+          0.87
+        ]
+      ],
+      "cells": [
+        "active-roster",
+        "reserve",
+        "rental",
+        "loaned",
+        "legacy",
+        "battle-box",
+        "released",
+        "shiny"
+      ]
+    },
+    {
+      "set": 8,
+      "file": "Duration & lifecycle status emblems.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.425
+        ],
+        [
+          0.51,
+          0.845
+        ]
+      ],
+      "cells": [
+        "permanent",
+        "conditional",
+        "temporary",
+        "source-derived",
+        "charges",
+        "cooldown",
+        "expired",
+        "choice-required"
+      ]
+    },
+    {
+      "set": 9,
+      "file": "Access and readiness emblem sheet.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.435
+        ],
+        [
+          0.51,
+          0.855
+        ]
+      ],
+      "cells": [
+        "field-permit",
+        "tier-access",
+        "tera-crown",
+        "battle-ready",
+        "team-locked",
+        "battle-report",
+        "set-frozen",
+        "pending-response"
+      ]
+    },
+    {
+      "set": 10,
+      "file": "Eight enamel status emblem concepts.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.44
+        ],
+        [
+          0.53,
+          0.87
+        ]
+      ],
+      "cells": [
+        "frost-counter",
+        "infamy",
+        "fame",
+        "spotlight",
+        "pokerus",
+        "ruin-shard",
+        "presence",
+        "momentum"
+      ]
+    },
+    {
+      "set": 11,
+      "file": "Build limits and curse marker emblems.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.44
+        ],
+        [
+          0.53,
+          0.87
+        ]
+      ],
+      "cells": [
+        "ability-hex",
+        "maroon",
+        "move-limit",
+        "no-held-item",
+        "purge-mark",
+        "lingering-aroma",
+        "forced-ability",
+        "buff-removed"
+      ]
+    },
+    {
+      "set": 12,
+      "file": "Eight action service enamel emblems.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.44
+        ],
+        [
+          0.53,
+          0.87
+        ]
+      ],
+      "cells": [
+        "curse-cleanse",
+        "training-credit",
+        "adaptive-loadout",
+        "reserve-registration",
+        "sacrifice-value",
+        "destroy-value",
+        "house-credit",
+        "shop-credit"
+      ]
+    },
+    {
+      "set": 13,
+      "file": "Rival Saga status emblems - set 13.png",
+      "grid": [
+        4,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.44
+        ],
+        [
+          0.53,
+          0.87
+        ]
+      ],
+      "cells": [
+        "buff",
+        "debuff",
+        "passive",
+        "triggered",
+        "response-available",
+        "resolving",
+        "spent",
+        "disabled"
+      ]
+    },
+    {
+      "set": 14,
+      "file": "Rival Saga status emblem pin sheet.png",
+      "grid": [
+        3,
+        2
+      ],
+      "rows": [
+        [
+          0.1,
+          0.45
+        ],
+        [
+          0.53,
+          0.88
+        ]
+      ],
+      "cells": [
+        "partner",
+        "best-friend",
+        "daycare",
+        "class-bound",
+        "painted-copy",
+        "battle-eligible"
+      ]
+    },
+    {
+      "set": 1,
+      "file": "Green Decoy Enamel Pin Study.png",
+      "grid": [
+        3,
+        1
+      ],
+      "rows": [
+        [
+          0.215,
+          0.745
+        ]
+      ],
+      "cells": [
+        null,
+        null,
+        "substitute-attached"
+      ]
+    },
+    {
+      "set": 3,
+      "file": "Curse emblems: Cold Wave and Devolve.png",
+      "grid": [
+        2,
+        1
+      ],
+      "rows": [
+        [
+          0.1,
+          0.785
+        ]
+      ],
+      "cells": [
+        "cold-wave",
+        "devolve"
+      ]
+    },
+    {
+      "set": 5,
+      "file": "Graveyard rites: Hourglass and star seal.png",
+      "grid": [
+        2,
+        1
+      ],
+      "rows": [
+        [
+          0.1,
+          0.785
+        ]
+      ],
+      "cells": [
+        "lingering-hex",
+        "ability-seal"
+      ]
+    }
+  ]
+}
+
