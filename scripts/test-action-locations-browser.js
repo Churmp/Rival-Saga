@@ -432,7 +432,9 @@ test('MVP cinematic race, ranking scopes and performance viewer',async()=>{
     }
     await clickPickerElement('#mvpSort option[value="kills"]');
     await waitUntil(`state.mvpFilters.sort==='kills'&&!document.querySelector('#mvpSort').matches(':open')`);
-    assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),0);
+    assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),10);
+    assert.match(await evaluate(`document.querySelector('.mvp-featured-heading').textContent`),/Top 10.*KOs/);
+    assert.deepEqual(await renderedIds(),await expectedIds());
     await clickPickerElement('#mvpSort');
     await waitUntil(`document.querySelector('#mvpSort').matches(':open')`);
     await clickPickerElement('#mvpSort option[value="score"]');
@@ -489,14 +491,28 @@ test('MVP cinematic race, ranking scopes and performance viewer',async()=>{
   await evaluate(`(()=>{const r=state.battleRecords.find(r=>r.id==='mvp-test-battle');r.player2Pokemon.unshift(r.player2Roster.find(p=>p.pokemonId==='mvp-mon-6'));renderMvpBattleViewer()})()`);
   await evaluate(`document.querySelector('#mvpBattleViewer summary').click();state.mvpFilters.sort='kills';renderMvpRace()`);
   assert.deepEqual(await renderedIds(),await expectedIds());
-  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),0);
-  await evaluate(`state.mvpFilters.sort='score';state.mvpFilters.search='Garchomp';renderMvpRace()`);
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),10);
+  for (const [sort, label] of [['deaths','Most deaths'],['firstCaught','First obtained'],['name','Name']]) {
+    await evaluate(`state.mvpFilters.sort='${sort}';renderMvpRace()`);
+    assert.deepEqual(await renderedIds(),await expectedIds());
+    assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),10);
+    assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature .mvp-trainer-portrait').length`),10);
+    assert.equal(await evaluate(`document.querySelectorAll('.mvp-place-1,.mvp-place-2,.mvp-place-3').length`),0);
+    assert.match(await evaluate(`document.querySelector('.mvp-featured-heading').textContent`),new RegExp(label));
+  }
+  await evaluate(`state.mvpFilters.trainer='gold';state.mvpFilters.status='Active';renderMvpRace()`);
+  assert.deepEqual(await renderedIds(),await expectedIds());
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),6);
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-contender').length`),0);
+  await evaluate(`state.mvpFilters.trainer='all';state.mvpFilters.status='all';state.mvpFilters.sort='score';state.mvpFilters.search='Garchomp';renderMvpRace()`);
   assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),1);
   assert.deepEqual(await renderedIds(),['mvp-mon-0']);
   await evaluate(`state.mvpFilters.search='not a pokemon';renderMvpRace()`);
   assert.match(await evaluate(`document.querySelector('#mvpCardGrid').textContent`),/No Pokemon match/);
   await evaluate(`state.mvpFilters.search='';state.mvpFilters.gym='1';renderMvpRace()`);
-  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),0);
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-feature').length`),Math.min(10,(await expectedIds()).length));
+  assert.deepEqual(await renderedIds(),await expectedIds());
+  assert.equal(await evaluate(`document.querySelectorAll('.mvp-place-1,.mvp-place-2,.mvp-place-3').length`),0);
   assert.match(await evaluate(`document.querySelector('#mvpRaceContext').textContent`),/No battle statistics/);
   await cdp.send('Emulation.clearDeviceMetricsOverride');
 });

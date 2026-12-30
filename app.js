@@ -57580,7 +57580,7 @@ function filteredPokemonRecords() {
   return records;
 }
 
-function renderMvpPokemonCard(pokemon, index, featured = false) {
+function renderMvpPokemonCard(pokemon, index, featured = false, medals = true) {
   const owner = pokemonOwner(pokemon);
   const portrait = featured && owner ? TrainerCoinUI.portrait(owner) : "";
   const pokemonArt = `<div class="mvp-card-avatar${pokemonSpriteClassSuffix(pokemon)}">${renderPokemonSpriteContent(pokemon, { loading: featured ? "eager" : "lazy" })}</div>`;
@@ -57591,7 +57591,7 @@ function renderMvpPokemonCard(pokemon, index, featured = false) {
   const recordText = `${pokemon.battlesWon}-${pokemon.battlesLost}`;
   const card = document.createElement("button");
   card.type = "button";
-  card.className = `mvp-card${featured ? ` mvp-feature mvp-place-${index + 1}` : " mvp-contender"}`;
+  card.className = `mvp-card${featured ? ` mvp-feature${medals ? ` mvp-place-${index + 1}` : ""}` : " mvp-contender"}`;
   card.title = "View Pokemon performance";
   card.dataset.mvpPokemonId = pokemon.id;
   card.innerHTML = `
@@ -57789,7 +57789,10 @@ function renderMvpRace() {
   els.mvpSort.value = filters.sort || "score";
   const records = filteredPokemonRecords();
   const hasPerformance = records.some(pokemon => pokemon.gymsOnRoster || pokemon.kills || pokemon.deaths || pokemon.battlesWon || pokemon.battlesLost);
-  const featuredCount = (filters.sort || "score") === "score" && hasPerformance ? Math.min(10, records.length) : 0;
+  const sort = filters.sort || "score";
+  const sortLabels = { score: "MVP score", kills: "KOs", deaths: "Most deaths", firstCaught: "First obtained", name: "Name" };
+  const featuredCount = Math.min(10, records.length);
+  const medals = hasPerformance && (sort === "score" || sort === "kills");
   document.querySelector("#mvpRaceContext").textContent = `${records.length} Pokemon${records.length && !hasPerformance ? " · No battle statistics yet" : ""}`;
   if (els.mvpCardGrid) {
     if (!records.length) {
@@ -57799,10 +57802,10 @@ function renderMvpRace() {
       if (featuredCount) {
         const heading = document.createElement("h3");
         heading.className = "mvp-rankings-heading mvp-featured-heading";
-        heading.textContent = `Top ${featuredCount}`;
+        heading.textContent = `${sort === "name" || sort === "firstCaught" ? "First" : "Top"} ${featuredCount} · ${sortLabels[sort] || sortLabels.score}`;
         const featured = document.createElement("div");
         featured.className = `mvp-featured-grid mvp-featured-${featuredCount}`;
-        featured.append(...records.slice(0, featuredCount).map((pokemon, index) => renderMvpPokemonCard(pokemon, index, true)));
+        featured.append(...records.slice(0, featuredCount).map((pokemon, index) => renderMvpPokemonCard(pokemon, index, true, medals)));
         groups.push(heading, featured);
       }
       if (records.length > featuredCount) {
