@@ -21847,6 +21847,7 @@ const tokenImageRegistry = Object.freeze({
   "cleanse-tag": "assets/tokens/cleanse-tag.png",
   "clear-smog": "assets/tokens/clear-smog.png",
   "common-candy": "assets/tokens/common-candy.png",
+  "counterspell": "assets/tokens/counterspell.png",
   "devolve": "assets/tokens/devolve-token.png",
   "devolve-token": "assets/tokens/devolve-token.png",
   "ditto": "assets/tokens/ditto-token.png",
