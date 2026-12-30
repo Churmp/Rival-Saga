@@ -1056,6 +1056,18 @@ for(const [trainer,key,roster] of [
   await loaded;
   await waitUntil(`backendSync.hydrated && state.testMarker==='${id}' && currentPrivateGameplayView()?.effectStatus`,7000);
   const before=room.read();
+  if (trainer==='Fisherman') {
+    const closed=await evaluate(`(()=>{
+      state.liveRefereeCollapsed=true;
+      const original=SagaTypePackageTrainingUI.render;
+      let renders=0;
+      SagaTypePackageTrainingUI.render=(...args)=>{renders++;return original(...args);};
+      try { renderLiveRefereePanel(); } finally { SagaTypePackageTrainingUI.render=original; }
+      return {renders,label:els.liveRefereeLauncher.getAttribute('aria-label')};
+    })()`);
+    assert.equal(closed.renders,0);
+    assert.match(closed.label,/Type Package training available/);
+  }
   await evaluate("document.querySelector('[data-game-ribbon=sheet]').click();document.getElementById('sheet-tab-abilities').click()");
   const picker=`document.querySelector('[data-class-picker="class:${key}"]')`;
   await waitUntil('!!'+picker+'?.offsetWidth');
@@ -5248,8 +5260,33 @@ test("Victory Road: qualification, canonical odds, safe browsing and reload", as
     phase.flowState = "victoryRoad";
     state.activePage = "battlePhase";
     render();
-    renderGymResultsPreview();
   })()`);
+  assert.equal(await evaluate('document.querySelectorAll("[data-vr-gate]").length'),0,'Battle Phase must not construct the hidden Road');
+  const history = await evaluate(`(()=>{
+    const root=els.battleHistory,group=root.firstElementChild,button=group.querySelector('button');
+    group.open=false;
+    const prior=Number(button.lastElementChild.textContent);
+    state.battleRecords.push({series:button.dataset.series,gym:Number(button.dataset.gym)});
+    try {
+      renderBattleHistory();
+      return {retained:root.firstElementChild===group,closed:!group.open,count:Number(button.lastElementChild.textContent),prior};
+    } finally { state.battleRecords.pop();renderBattleHistory(); }
+  })()`);
+  assert.equal(history.retained,true);
+  assert.equal(history.closed,true);
+  assert.equal(history.count,history.prior+1);
+  // Seed the authoritative payout fixture before showing the real Road. A
+  // browser snapshot cannot manufacture a finalized server-owned payout.
+  const payout=await evaluate('state.gymResults[0]');
+  await flushAndQuietCurrentPage();
+  const file=path.join(server.dataDir,'games',gameId+'.json');
+  const store=require('../game-record-store').createStore(),game=store.read(file);
+  game.state.gymResults=[payout];
+  game.state.currentPhase='battle-results';
+  game.state.phaseState[game.state.series+':G'+game.state.gym]={currentPhase:'battle-results',flowState:'victoryRoad'};
+  game.version++;store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:false})');
+  await evaluate('state.activePage="victoryRoad";render()');
   const before = await evaluate('JSON.stringify({ players: state.players, pokemon: state.pokemonRecords, log: state.log })');
   assert.equal(await evaluate('document.querySelectorAll("[data-vr-gate]").length'), 12);
   assert.match(await evaluate('document.querySelector("#victoryRoadPanel").textContent'), /base roll earned/);
@@ -5270,7 +5307,7 @@ test("Victory Road: qualification, canonical odds, safe browsing and reload", as
   assert.equal(await evaluate('JSON.stringify({ players: state.players, pokemon: state.pokemonRecords, log: state.log })'), before);
   await persistAndReload(gameId, marker);
   await evaluate(`(() => {
-    state.activePage = "battlePhase";
+    state.activePage = "victoryRoad";
     render();
     document.querySelector('#victoryRoadPanel').scrollIntoView({ block: "start" });
   })()`);

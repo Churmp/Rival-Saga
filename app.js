@@ -34745,8 +34745,11 @@ function renderLiveRefereePanel() {
   const refereeScreen = liveRefereeCurrentScreen(prompt);
   const trainingPlayer = !pending && refereeScreen === "play" && liveRefereeControlAccess(prompt).allowed
     ? liveRefereeControlledPlayer(prompt) : null;
-  const trainingMarkup = trainingPlayer ? SagaTypePackageTrainingUI.render(trainingPlayer) : "";
-  if (trainingMarkup) els.liveRefereeLauncher?.setAttribute("aria-label", open
+  const trainingMarkup = trainingPlayer && !collapsed ? SagaTypePackageTrainingUI.render(trainingPlayer) : "";
+  const trainingAvailable = collapsed && trainingPlayer
+    ? (currentPrivateGameplayView()?.typePackageTraining || []).some(offer=>offer.playerId===trainingPlayer.id)
+    : Boolean(trainingMarkup);
+  if (trainingAvailable) els.liveRefereeLauncher?.setAttribute("aria-label", open
     ? "Close Live Referee · Type Package training available"
     : "Open Live Referee · Type Package training available");
   const surfaceType = liveRefereeSurfaceType(prompt, refereeScreen, resolutionAnnouncement);
@@ -61595,7 +61598,7 @@ function renderBattlePhase() {
   if (canRecordBattles && !showCompleteState && !waitingForStart) updateBattleRecordingPreview();
   const currentRecords = currentGymBattleRecords();
   renderBattleRecords(currentRecords);
-  renderGymResultsPreview(calculateGymResults(state.series,state.gym,schedule));
+  renderGymResultsPreview(calculateGymResults(state.series,state.gym,schedule), { renderRoad: false });
   renderBattleSchedule(schedule);
   renderBattleHistory();
 }
@@ -62567,8 +62570,16 @@ function victoryRoadHostTools(leader){
   return take?'<span>Play this turn for the Trainer. Release control when finished.</span>'+take:'';
 }
 
+function victoryRoadRenderIdentity() {
+  const control=window.RivalSagaHostControls.currentControl();
+  return JSON.stringify([currentBackendGameId(),backendSync.saveIdentityEpoch,siteShellState.authenticatedUserId,
+    state.activePlayerId,state.series,state.gym,currentProfileCanControlPlayer(activePlayer()),control?.id,control?.acting]);
+}
+
 function renderVictoryRoadPage() {
   renderPandaemoniumRoad();
+  const container=document.getElementById('victoryRoadPanel');
+  if(container)container.vrRenderIdentity=victoryRoadRenderIdentity();
   const vrPlayerId=state.activePlayerId,vrGameId=currentBackendGameId(),vrEpoch=backendSync.saveIdentityEpoch;
   const handoff=document.getElementById('roadHandoff');
   handoff?.remove();
@@ -62628,7 +62639,7 @@ document.addEventListener('click',async event=>{
   if(donor&&recipient&&await SagaDialog.confirm(`Release ${donor.nickname||donor.name} and permanently replace ${recipient.nickname||recipient.name}’s original move and Ability access with ${donor.nickname||donor.name}’s?`))
     sendRosterCommand('family-memory',donor.trainerId,{pokemonId:donor.id,recipientId:recipient.id});
 });
-function renderGymResultsPreview(result = calculateGymResults()) {
+function renderGymResultsPreview(result = calculateGymResults(), { renderRoad = true } = {}) {
   const memoryPanel=document.getElementById('familyMemoryChoices');
   if(memoryPanel)memoryPanel.innerHTML=(currentPrivateGameplayView()?.familyMemoryOptions||[]).map(row=>{
     const donor=findPokemonRecord(row.donorId);if(!donor)return '';
@@ -62636,7 +62647,11 @@ function renderGymResultsPreview(result = calculateGymResults()) {
     return '<section class="action-visit-feature"><h3>Family Memory</h3><p>Release '+label+' to pass its move and Ability access to one teammate.</p><div class="premium-choice-grid">'+
       sortPokemonLikePlayerSheet(row.recipientIds.map(id=>findPokemonRecord(id)).filter(Boolean)).map(p=>'<button type="button" class="live-referee-effect-card" data-memory-donor="'+escapeHtml(row.donorId)+'" data-memory-recipient="'+escapeHtml(p.id)+'"><span>'+renderPokemonSpriteContent(p)+'</span><strong>'+escapeHtml(p.nickname||p.name)+'</strong></button>').join('')+'</div></section>';
   }).join('');
-  renderVictoryRoadPage();
+  // Battle Phase only needs the payout preview. Do not mount a hidden Road.
+  // If an old Road was mounted under a different access/room scope, refresh it
+  // to remove prior private controls; explicit Road refreshes remain unchanged.
+  const road=document.getElementById('victoryRoadPanel');
+  if (renderRoad || state.activePage==='victoryRoad' || (road?.firstElementChild && road.vrRenderIdentity!==victoryRoadRenderIdentity())) renderVictoryRoadPage();
   els.gymBattleProgress.textContent = `${result.progress.recorded}/${result.progress.expected} battles recorded`;
   const finalized = finalizedGymResult();
   const purgeEntry=finalized?.paymentId&&(state.log||[]).find(r=>r.series===state.series&&Number(r.gym)===Number(state.gym)&&r.type==='purge-post-battle'&&r.action==='gym-event');
@@ -63103,15 +63118,32 @@ function renderBattleHistoryPreview() {
 
 function renderBattleHistory() {
   renderBattleHistoryPreview();
+  const counts = new Map();
+  for (const record of state.battleRecords) {
+    const key = `${record.series}:G${Number(record.gym)}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const root=els.battleHistory;
+  const scope=JSON.stringify([currentBackendGameId(),backendSync.saveIdentityEpoch,state.series]);
+  if (root.historyRenderScope===scope && root.historyFirst===root.firstElementChild && root.firstElementChild) {
+    // Keep open Series disclosures and keyboard focus through remote updates.
+    for (const button of root.querySelectorAll('.battle-history-link')) {
+      const count=String(counts.get(gymResultKey(button.dataset.series,button.dataset.gym)) || 0);
+      if (button.lastElementChild.textContent!==count) button.lastElementChild.textContent=count;
+    }
+    return;
+  }
   const groups = seriesNames.map((series) => {
     const gyms = Array.from({ length: 9 }, (_, index) => index + 1)
       .map((gym) => {
-        const count = state.battleRecords.filter((record) => record.series === series && Number(record.gym) === gym).length;
+        const count = counts.get(gymResultKey(series,gym)) || 0;
         return `<button class="battle-history-link" type="button" data-series="${series}" data-gym="${gym}">Gym ${gym}<span>${count}</span></button>`;
       }).join("");
     return `<details ${series === state.series ? "open" : ""}><summary>${series}</summary><div>${gyms}</div></details>`;
   }).join("");
-  els.battleHistory.innerHTML = groups;
+  root.innerHTML = groups;
+  root.historyRenderScope=scope;
+  root.historyFirst=root.firstElementChild;
 }
 
 let battleSimulationBusy=false;
