@@ -21837,11 +21837,14 @@ function escapeHtml(value) {
 }
 
 const tokenImageRegistry = Object.freeze({
+  "7-tools": "assets/tokens/brick-break.png",
+  "7-tools-of-the-bandit": "assets/tokens/brick-break.png",
   "after-you": "assets/tokens/after-you.png",
   "arena-trap": "assets/tokens/arena-trap.png",
   "ban-token": "assets/tokens/extra-ban-token.png",
   "beast-ball": "assets/tokens/beast-ball-token.png",
   "beast-ball-token": "assets/tokens/beast-ball-token.png",
+  "brick-break": "assets/tokens/brick-break.png",
   "class-change": "assets/tokens/class-change.png",
   "class-change-token": "assets/tokens/class-change.png",
   "cleanse-tag": "assets/tokens/cleanse-tag.png",
@@ -21923,6 +21926,7 @@ const tokenImageRegistry = Object.freeze({
   "safari-zone-token": "assets/tokens/safari-zone-token.png",
   "safari-gc-ticket": "assets/tokens/safari-zone-token.png",
   "safeguard": "assets/tokens/safeguard.png",
+  "seven-tools": "assets/tokens/brick-break.png",
   "silencing-curse": "assets/tokens/silencing-curse.png",
   "smokescreen": "assets/tokens/smokescreen.png",
   "soul-seal": "assets/tokens/soul-seal.png",
