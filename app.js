@@ -42187,6 +42187,7 @@ function currentDepartmentShopUi(player, visit) {
 }
 function renderDepartmentShop(player, visit) {
   const ui = currentDepartmentShopUi(player, visit);
+  if (ui.tab === "tms" && ui.area === "catalog" && !pokemonBuildDataReady()) ensurePokemonBuildDataLoaded();
   const catalog = departmentStoreCatalog().filter(p => p.shopType === ui.tab);
   const folderId = ui.category === "all" ? "root" : ui.category;
   const children = ui.tab === "items" ? itemShopFolderChildIds(folderId) : [];
@@ -42207,10 +42208,10 @@ function renderDepartmentShop(player, visit) {
 
     browse + collections + '<div class="department-shop-results"><div class="department-shelf-heading"><strong>'+escapeHtml(ui.tab==='items'?(folderId==='root'?'Items':itemShopFolderById(folderId)?.title||'Items'):'TMs')+'</strong><span role="status">'+products.length+' products</span></div><div class="department-shop-products '+(ui.tab==='tms'?'department-tm-shelf':'department-item-shelf')+'">'+products.map(product=>{
       const base=pricing(product),price=SagaShopCheckout.departmentPrice(state,base,product.id,false);
-      const tm=product.shopType==='tms',type=tm?displayTmType(product.type||'TM'):'';
-      const category=tm?type+' · '+shopTmDamageClass(product):product.category||product.tier||'';
-      const stats=tm?'<div class="department-tm-stats"><span>POW '+escapeHtml(shopTmPowerDisplay(product))+'</span><span>ACC '+escapeHtml(shopTmAccuracyDisplay(product))+'</span><span>PP '+escapeHtml(shopTmPpDisplay(product))+'</span></div>':'';
-      return '<article class="department-product '+(tm?'department-tm-card tm-type-'+slugify(type):'department-item-card')+'"><div class="department-product-heading"><div><h3>'+escapeHtml(product.name)+'</h3><small>'+escapeHtml(category)+'</small></div></div><div class="department-product-visual">'+renderShopEntryVisual(product,product.shopType)+'</div>'+stats+'<details><summary>Details</summary><p>'+escapeHtml(product.description||product.effect||shopEntrySearchText(product))+'</p></details><footer><div><strong>'+formatMoney(price.finalPrice)+'</strong><small><s>'+formatMoney(price.listedPrice)+'</s> · Save '+formatMoney(price.discount)+'</small></div>'+(visit?'<button class="buy-button" data-department-product="'+escapeHtml(product.productKey)+'" '+(Math.max(0,player.balance||0)<price.finalPrice?'disabled':'')+'>Buy</button>'+departmentDiscountButtons(player,base,product.id,'data-department-product',product.productKey):'')+'</footer></article>';
+      const tm=product.shopType==='tms',move=tm?shopTmMoveData(product):null,type=tm?(move.type&&move.type!=='Unknown'?move.type:displayTmType(product.type||'TM')):'';
+      const category=product.category||product.tier||'';
+      const stats=tm?renderShopTmStats(product):'';
+      return '<article class="department-product '+(tm?'department-tm-card tm-type-'+slugify(type):'department-item-card')+'"><div class="department-product-heading"><div><h3>'+escapeHtml(product.name)+'</h3>'+(tm?renderShopTmIdentity(type,shopTmDamageClass(product)):'<small>'+escapeHtml(category)+'</small>')+'</div></div><div class="department-product-visual">'+renderShopEntryVisual(tm?{...product,type}:product,product.shopType)+'</div>'+stats+'<details><summary>Details</summary><p>'+escapeHtml(tm?(teambuilderMoveDescription(move)||product.description||product.effect||product.name):(product.description||product.effect||shopEntrySearchText(product)))+'</p></details><footer><div><strong>'+formatMoney(price.finalPrice)+'</strong><small><s>'+formatMoney(price.listedPrice)+'</s> · Save '+formatMoney(price.discount)+'</small></div>'+(visit?'<button class="buy-button" data-department-product="'+escapeHtml(product.productKey)+'" '+(Math.max(0,player.balance||0)<price.finalPrice?'disabled':'')+'>Buy</button>'+departmentDiscountButtons(player,base,product.id,'data-department-product',product.productKey):'')+'</footer></article>';
     }).join('')+'</div>'+(products.length?'':'<p class="empty-state">No products match. Try another category or search.</p>')+'</div></section>';
 }
 
@@ -65707,6 +65708,23 @@ function shopTmPpDisplay(item) {
   return Number.isFinite(Number(pp)) ? String(Number(pp)) : "-";
 }
 
+function renderShopTmIdentity(type, moveClass, compatibilityCue = "") {
+  return `<div class="tm-card-identity">
+    <span class="tm-card-type tm-type-${escapeHtml(slugify(type))}">${escapeHtml(type.toUpperCase())}</span>
+    <span aria-hidden="true">·</span>
+    <span class="tm-card-category"><span class="tm-category-icon category-${escapeHtml(slugify(moveClass))}" aria-hidden="true"></span><span>${escapeHtml(moveClass.toUpperCase())}</span></span>
+    ${compatibilityCue ? `<span class="tm-card-compatibility">${escapeHtml(compatibilityCue)}</span>` : ""}
+  </div>`;
+}
+
+function renderShopTmStats(item) {
+  return `<div class="tm-card-stat-strip">
+    <span><b>POW</b> <em>${escapeHtml(shopTmPowerDisplay(item))}</em></span>
+    <span><b>ACC</b> <em>${escapeHtml(shopTmAccuracyDisplay(item))}</em></span>
+    <span><b>PP</b> <em>${escapeHtml(shopTmPpDisplay(item))}</em></span>
+  </div>`;
+}
+
 function shopEntryInfoText(item, tokenMode = false) {
   if (state.activeShop !== "tms") {
     const choiceDefinition = shopChoiceDefinitionForItem(item);
@@ -67990,8 +68008,6 @@ function createTmShopCard(item, player, { showContext = false, folderId = "all",
   const moveClass = shopTmDamageClass(item);
   const currentPrice = discountedShopPrice(item, "tms", player);
   const infoText = shopEntryInfoText(item, false);
-  const power = shopTmPowerDisplay(item);
-  const accuracy = shopTmAccuracyDisplay(item);
   const pp = shopTmPpDisplay(item);
   const visibleShelf = tmBrowsePlacementShelf(item, folderId);
   const context = showContext
@@ -68013,7 +68029,7 @@ function createTmShopCard(item, player, { showContext = false, folderId = "all",
   row.role = "listitem";
   row.innerHTML = `
     <div class="tm-card-visual">
-      ${renderShopEntryVisual(item)}
+      ${renderShopEntryVisual({...item,type})}
     </div>
     <div class="tm-card-body">
       <div class="tm-card-topline">
@@ -68026,17 +68042,8 @@ function createTmShopCard(item, player, { showContext = false, folderId = "all",
           ${infoText ? `<button class="shop-entry-info" type="button" aria-label="About ${escapeHtml(item.name)}" data-tooltip="${escapeHtml(infoText)}">i</button>` : ""}
         </div>
       </div>
-      <div class="tm-card-identity">
-        <span class="tm-card-type tm-type-${escapeHtml(slugify(type))}">${escapeHtml(type.toUpperCase())}</span>
-        <span aria-hidden="true">·</span>
-        <span>${escapeHtml(moveClass.toUpperCase())}</span>
-        ${compatibilityCue ? `<span class="tm-card-compatibility">${escapeHtml(compatibilityCue)}</span>` : ""}
-      </div>
-      <div class="tm-card-stat-strip">
-        <span><b>POW</b> <em>${escapeHtml(power)}</em></span>
-        <span><b>ACC</b> <em>${escapeHtml(accuracy)}</em></span>
-        <span><b>PP</b> <em>${escapeHtml(pp)}</em></span>
-      </div>
+      ${renderShopTmIdentity(type, moveClass, compatibilityCue)}
+      ${renderShopTmStats(item)}
     </div>
   `;
 
