@@ -49546,11 +49546,12 @@ function renderVisitProgress(operation, session, step) {
   const outcome = SagaVisitFeedback.outcome(id, session, state.moneyLedger);
   const next = step || SagaVisitFeedback.optionalStep(id,session);
   const bulletin = id==="bulletin-board";
+  if (id==="graveyard" && !session?.sacrificeLocked && !step) return "";
   return `<footer class="action-visit-progress${step?' needs-choice':''}">
     <div role="status" aria-atomic="true"><strong>${escapeHtml(outcome)}</strong>
       <span id="visitNextStep">${escapeHtml(next)}</span></div>
     ${step ? '<button type="button" class="ghost-button" data-visit-find-choice aria-describedby="visitNextStep" hidden>Show step</button>' : ''}
-    ${bulletin ? '' : actionVisitFinishButton(operation,step)}
+    ${bulletin || id==='graveyard' ? '' : actionVisitFinishButton(operation,step)}
   </footer>`;
 }
 
@@ -50414,6 +50415,22 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
       const pokemon=state.pokemonRecords.find(p=>p.id===option.value);
       if(pokemon && !option.dataset.playerId)option.dataset.playerId=pokemon.trainerId;
     }
+    if (select.id === 'draftGraveyardSacrifices') {
+      const workspace = select.closest('.graveyard-workspace');
+      const refreshValue = () => {
+        const player = activePlayer(), session = modernActionSession('graveyard',player.id);
+        if (!workspace || !session) return;
+        const ids = new Set([...select.selectedOptions].map(o=>o.value));
+        const total = currentGraveyardSacrificePool(player.id).reduce((sum,p)=>ids.has(p.id)?sum+graveyardSacrificeValue(p,player.id):sum,0);
+        workspace.querySelector('.graveyard-progress').innerHTML = renderGraveyardProgress(player,session,total);
+        const submit = workspace.querySelector('[data-draft-graveyard-sacrifice]');
+        submit.classList.toggle('buy-button',ids.size>0);
+        submit.classList.toggle('ghost-button',!ids.size);
+        submit.textContent = ids.size ? 'Confirm Sacrifice' : 'Skip sacrifices';
+      };
+      select.addEventListener('change',refreshValue);
+    }
+    if (select.id === 'draftGraveyardToken') select.addEventListener('change',()=>updateGraveyardTokens(select));
     let selectedTargetPlayer = select.selectedOptions[0]?.dataset.playerId || '';
     const ownerIds=new Set([...select.options].map(o=>o.dataset.playerId).filter(Boolean));
     const groupedTargets = ownerIds.size>1 || (select.hasAttribute('data-player-picker') || ['draftGraveyardTargets','draftGraveyardToken'].includes(select.id)) && ownerIds.size>0;
@@ -72500,13 +72517,6 @@ function bindEvents() {
   });
   new MutationObserver(() => enhanceActionChoiceGrids()).observe(els.actionLocationBoard, {childList:true, subtree:true});
   els.actionLocationBoard.addEventListener("change", (event) => {
-    if (event.target.id === "draftGraveyardSacrifices") {
-      const ids = new Set([...event.target.selectedOptions].map(option=>option.value));
-      const total = currentGraveyardSacrificePool(activePlayer().id).filter(p=>ids.has(p.id)).reduce((sum,p)=>sum+graveyardSacrificeValue(p, activePlayer().id),0);
-      const session = modernActionSession("graveyard", activePlayer().id);
-      const panel = els.actionLocationBoard.querySelector('.graveyard-progress');
-      if (panel && session) panel.innerHTML=renderGraveyardProgress(activePlayer(), session, total);
-    }
     if (event.target.id !== "departmentSellSelect") return;
     const entry = departmentStoreSellableInventory(activePlayer()).find(item => item.id === event.target.value);
     const preview = els.actionLocationBoard.querySelector(".department-sale-quote");

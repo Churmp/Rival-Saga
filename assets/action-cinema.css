@@ -963,3 +963,61 @@
 .ranger-workspace .ranger-zone.ranger-rentals > .action-visit-feature > :is(.eyebrow,h3),
 .ranger-workspace .ranger-zone.ranger-rentals-preview .ranger-preview-service > h3 { width: 100%; text-align: center; }
 .ranger-workspace .ranger-zone.ranger-rentals > .action-visit-feature > h3 { color: #e4f1e2; font-size: 1.02rem; }
+
+/* The route through the Graveyard shares the visit's light and typography. */
+.stage-graveyard .graveyard-workspace .graveyard-howto {
+  background: linear-gradient(90deg,transparent,color-mix(in srgb,var(--visit-light) 8%,transparent),transparent);
+  border: 0;
+  gap: 8px 18px;
+  padding: 4px 0;
+}
+.stage-graveyard .graveyard-workspace .graveyard-howto > div {
+  padding: 0;
+  border: 0;
+}
+.stage-graveyard .graveyard-howto strong {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  color: var(--ink);
+}
+.stage-graveyard .graveyard-howto strong::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg,currentColor,transparent);
+  opacity: .45;
+}
+.stage-graveyard .graveyard-howto strong span {
+  display: grid;
+  place-items: center;
+  width: 1.45rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.stage-graveyard .graveyard-howto [aria-current] strong,
+.stage-graveyard .graveyard-progress dl > div:first-child dd {
+  color: var(--visit-light);
+  text-shadow: 0 0 16px color-mix(in srgb,currentColor 45%,transparent);
+}
+.stage-graveyard .graveyard-howto [aria-current] span {
+  background: var(--visit-light);
+  color: var(--bg);
+  box-shadow: 0 0 12px color-mix(in srgb,var(--visit-light) 34%,transparent);
+}
+.stage-graveyard .graveyard-workspace .graveyard-howto p { margin: 2px 0 0 1.95rem; }
+
+.stage-graveyard .graveyard-workspace .action-visit-controls:has(> #draftGraveyardSacrifices) {
+  grid-template-columns: minmax(0,1fr);
+  row-gap: 6px;
+}
+.stage-graveyard .graveyard-workspace .action-visit-controls:has(> #draftGraveyardSacrifices) > .graveyard-howto { grid-area: 1 / 1; }
+.stage-graveyard .graveyard-workspace #draftGraveyardSacrifices + .action-choice-picker > input { grid-area: 2 / 1; justify-self: center; }
+.stage-graveyard .graveyard-workspace #draftGraveyardSacrifices + .action-choice-picker > .action-choice-grid { grid-area: 3 / 1; }
+.stage-graveyard .graveyard-workspace .action-visit-controls:has(> #draftGraveyardSacrifices) > [data-draft-graveyard-sacrifice] {
+  grid-area: 4 / 1;
+  justify-self: center;
+  width: fit-content;
+  padding-inline: 1.5rem;
+}

@@ -5743,12 +5743,13 @@ test("Graveyard draft: sacrifice, fixed Rites, immediate resolution, legality, r
   const gameId = await prepareLocation(marker, "graveyard");
   await evaluate('document.querySelector("[data-modern-start]").click()');
   await waitUntil('Boolean(modernActionSession("graveyard", "gold")) && !actionServiceInProgress');
-  const initial = await evaluate(`(() => {
+  const initial = await evaluate(`(async () => {
     const pool = currentGraveyardSacrificePool("gold");
     if (!pool.length) throw new Error("Fixture has no sacrifice");
     const pokemon = pool[0];
     const value = pokemonReleaseValue(pokemon);
-    lockGraveyardSacrifices([pokemon.id]);
+    window.confirm=()=>true;
+    await lockGraveyardSacrifices([pokemon.id]);
     return { id: pokemon.id, value, sessionId: modernActionSession("graveyard", "gold").id };
   })()`);
   assert.ok(initial.value > 0);
@@ -5759,7 +5760,7 @@ test("Graveyard draft: sacrifice, fixed Rites, immediate resolution, legality, r
     const session = modernActionSession("graveyard", "gold");
     session.rites = [{ id: "draft-test-rite", status: "choice", options: [{ family: "badge-hex", name: "Badge Hex", tier: 3 }] }];
     render();
-    if(!document.querySelector('[data-action-visit-finish]').disabled ||
+    if(document.querySelector('[data-action-visit-finish]') ||
       !document.getElementById('visitNextStep').textContent.includes('Rite 1 of 1')) throw Error('Missing required Rite guidance');
     document.querySelector("[data-draft-graveyard-rite]").click();
     const target = graveyardRiteTargetPokemon().find((pokemon) => pokemon.trainerId === "red");
@@ -5781,7 +5782,7 @@ test("Graveyard draft: sacrifice, fixed Rites, immediate resolution, legality, r
   assert.deepEqual(resolved, { result: true, amount: 1, rite: "resolved", pending: "" });
   await persistAndReload(gameId, marker);
   assert.equal(await evaluate(`teambuilderRuleContextForPokemon(findPokemonRecord(${JSON.stringify(targetId)})).badgeRequirementIncrease`), 1);
-  await evaluate('document.querySelector("[data-action-visit-finish]").click()');
+  await evaluate('window.confirm=()=>true;document.querySelector("[data-draft-graveyard-token]").click()');
   await waitUntil('!currentActionOperation()');
   await evaluate(`undoLogEntry(state.log.find((entry) => entry.actionServiceSessionId === ${JSON.stringify(initial.sessionId)} && entry.undoData?.actionType==='undoActionSystemSnapshot').id)`);
   assert.equal(await evaluate(`Boolean(findPokemonRecord(${JSON.stringify(initial.id)}).unrecoverable)`), false);
@@ -7439,6 +7440,17 @@ test('Graveyard centered preview and sacrifice workspace share the full viewport
       if(active){
         await evaluate("backendSync.enabled=false;document.querySelector('[data-modern-start=graveyard]').click()");
         await waitUntil('Boolean(modernActionSession("graveyard")) && !actionServiceInProgress');
+        assert.deepEqual(await evaluate(`(()=>{
+          const select=document.querySelector('#draftGraveyardSacrifices');
+          const card=select.nextElementSibling.querySelector('.action-choice-card');
+          const value=()=>document.querySelector('.graveyard-progress dd').textContent;
+          const initial=value();
+          card.click();
+          const expected='$'+formatMoney(graveyardSacrificeValue(findPokemonRecord(select.value)));
+          const selected=value();
+          card.click();
+          return [initial,selected===expected,selected!==initial,value(),!!document.querySelector('[data-action-visit-finish]')];
+        })()`),['$0',true,true,'$0',false]);
       }
       for(const width of [1600,390]){
         await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -7461,14 +7473,15 @@ test('Graveyard preview and offline sacrifice apply Undertaker and Grave Picker 
   await evaluate(`backendSync.enabled=false;activePlayer().perks=['Undertaker',{perkName:'Grave Picker'}];
     document.querySelector('[data-modern-start]').click();`);
   await waitUntil('Boolean(modernActionSession("graveyard")) && !actionServiceInProgress');
-  const evidence=await evaluate(`(() => {
+  const evidence=await evaluate(`(async () => {
     const p=activePlayer(),s=modernActionSession('graveyard');
     const template=currentGraveyardSacrificePool(p.id)[0];
     const chosen=Array.from({length:3},(_,i)=>({...structuredClone(template),id:'grave-perk-'+i,name:'Rotom-Wash',currentSpecies:'Rotom-Wash'}));
     state.pokemonRecords.push(...chosen);
     const value=chosen.reduce((sum,row)=>sum+graveyardSacrificeValue(row,p.id),0);
     const preview=renderGraveyardProgress(p,s,value);
-    lockGraveyardSacrifices(chosen.map(row=>row.id));
+    window.confirm=()=>true;
+    await lockGraveyardSacrifices(chosen.map(row=>row.id));
     return [value,preview.includes('Rites from selection</dt><dd>2</dd>'),s.rites.map(r=>r.options.length)];
   })()`);
   assert.deepEqual(evidence,[10500,true,[4,4]]);
@@ -10224,5 +10237,65 @@ test('Department Store previews net TM proceeds under overlapping Advance Paymen
   })()`);
   assert.deepEqual(preview.slice(0,2),[280,375]);
   assert.match(preview[2],/You receive <strong>\$280/);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Graveyard Token review selects across Trainers and ends the visit on confirmation',async()=>{
+  await prepareLocation('GRAVEYARD-TOKENS','graveyard');
+  await evaluate("backendSync.enabled=false;document.querySelector('[data-modern-start=graveyard]').click()");
+  await waitUntil('Boolean(modernActionSession("graveyard")) && !actionServiceInProgress');
+  const evidence=await evaluate(`(async()=>{
+    const s=modernActionSession('graveyard');
+    Object.assign(s,{sacrificeLocked:true,destroyValue:12000,spentValue:0,rites:[]});
+    const owners=state.players.filter(p=>p.id!==s.playerId).slice(0,2);
+    owners.forEach((p,i)=>p.inventory=[{id:'gy-'+i,type:'TOKEN',name:'Payday',price:6000,tokenType:'control',tokenDefinitionId:'payday'}]);
+    render();
+    const select=document.querySelector('#draftGraveyardToken');
+    const picker=select.nextElementSibling;
+    for (const owner of owners) {
+      picker.querySelector('[data-target-player="'+owner.id+'"]').click();
+      picker.querySelector('.action-choice-card:not([hidden])').click();
+    }
+    const button=document.querySelector('[data-draft-graveyard-token]');
+    const count=select.selectedOptions.length;
+    window.confirm=()=>false;
+    await confirmGraveyardTokens(button);
+    const unchanged=s.spentValue===0 && !!currentActionOperation();
+    window.confirm=()=>true;
+    button.click();
+    return [count,unchanged];
+  })()`);
+  assert.deepEqual(evidence,[2,true]);
+  await waitUntil('!currentActionOperation()');
+  assert.equal(await evaluate("state.players.flatMap(p=>p.inventory).filter(t=>t.id?.startsWith('gy-')).length"),0);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Graveyard linked visit commits selected Tokens and closes without a separate finish',async()=>{
+  const marker='GRAVEYARD-LINKED-REVIEW', gameId=await prepareLocation(marker,'graveyard');
+  await linkOwnerToGold(marker);
+  await evaluate("v2SetSelectedActionDestination('graveyard');render();document.querySelector('[data-action-preview=graveyard]')?.click()");
+  await evaluate("document.querySelector('[data-modern-start=graveyard]').click()");
+  await waitUntil('Boolean(modernActionSession("graveyard","gold")) && !actionServiceInProgress');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const seed=store.read(file), session=seed.state.actionServiceSessions.find(s=>s.locationId==='graveyard');
+  Object.assign(session,{sacrificeLocked:true,destroyValue:12000,spentValue:0,rites:[]});
+  seed.state.players.find(p=>p.id==='red').inventory=[0,1].map(i=>({id:'gy-'+i,type:'TOKEN',name:'Payday',price:6000,tokenType:'control',tokenDefinitionId:'payday'}));
+  store.write(file,seed);
+  await evaluate('loadBackendState()');
+  await evaluate(`(()=>{
+    const picker=document.querySelector('#draftGraveyardToken').nextElementSibling;
+    picker.querySelector('[data-target-player=red]').click();
+    picker.querySelectorAll('.action-choice-card:not([hidden])').forEach(b=>b.click());
+    document.querySelector('[data-draft-graveyard-token]').click();
+  })()`);
+  await waitUntil("!!document.querySelector('.saga-dialog-accept')",3000);
+  await evaluate("document.querySelector('.saga-dialog-accept').click()");
+  await waitUntil('!currentActionOperation()',5000);
+  await evaluate('loadBackendState()');
+  const saved=store.read(file).state;
+  assert.equal(saved.actionServiceSessions.find(s=>s.id===session.id).spentValue,12000);
+  assert.equal(saved.players.find(p=>p.id==='red').inventory.length,0);
+  assert.equal(await evaluate("Boolean(currentActionOperation())"),false);
   assert.deepEqual(runtimeErrors,[]);
 });
