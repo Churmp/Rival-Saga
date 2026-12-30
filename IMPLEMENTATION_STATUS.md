@@ -1,5 +1,10 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Live Referee interaction preview, December 30
+
+When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only. Neutral effect inventory and Class/Perk menus remain separate work.
+
+
 ### Graveyard preview, December 30
 
 Previewing sacrifices is local. Linked rooms use `start-sacrifice` to validate the selected roster and commit the Graveyard visit and releases in one command. Older visits awaiting sacrifices still use the existing selection path. On `2bf07559` with the candidate overlay, focused checks covered preview cancellation, changing payment with two selections, offline and linked confirmation, invalid targets, duplicate requests, target selection and Token completion after reload. The linked Token test seeds the post-Rite budget separately.
