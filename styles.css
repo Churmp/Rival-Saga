@@ -28749,3 +28749,54 @@ body.site-game-active .workbench:has(#playerHubView:not(.hidden) #shopView:not(.
   #shopView .shop-filter-toggle, #shopView .shop-filter-afford { order: 2; }
   #shopView.item-shop-mode .shop-card-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%, 135px),1fr)); gap: 7px; }
 }
+
+/* Soften the command strip and keep each shelf on the same horizontal rhythm. */
+#shopView:not(.hidden) { padding: 12px clamp(16px, 2.1vw, 34px) 24px; gap: 12px; }
+#shopView:not(.hidden) .shop-toolbar {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--surface) 65%, transparent), color-mix(in srgb, var(--surface) 33%, transparent) 75%, transparent);
+}
+#shopView:not(.hidden) .shop-department-card { border-radius: 8px; }
+#shopView .shop-department-card::after { border-radius: 999px; }
+#shopView .shop-filter-search input { border-radius: 8px; }
+#shopView .shop-filter-toggle { border-radius: 6px; }
+#shopView:not(.token-shop-mode) .shop-tier-header,
+#shopView .token-shop-section-header,
+#shopView .tm-shop-landing-header {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--surface) 45%, transparent), transparent 82%);
+}
+#shopView.item-shop-mode .shop-grid { container: shop-shelves / inline-size; }
+#shopView.item-shop-mode .shop-card-grid {
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 10px 14px;
+  min-width: 0;
+}
+#shopView.item-shop-mode .shop-row:not(.expanded) { padding: 6px 8px; min-width: 0; }
+/* The 18 main products form complete rows at the common desktop widths.
+   Container width, rather than the viewport, also accounts for a docked Referee. */
+@container shop-shelves (min-width: 510px) {
+  #shopView.item-shop-mode .shop-card-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@container shop-shelves (min-width: 720px) {
+  #shopView.item-shop-mode .shop-card-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@container shop-shelves (min-width: 1040px) {
+  #shopView.item-shop-mode .shop-card-grid { grid-template-columns: repeat(6,minmax(0,1fr)); }
+}
+@container shop-shelves (min-width: 1510px) {
+  #shopView.item-shop-mode .shop-card-grid { grid-template-columns: repeat(9,minmax(0,1fr)); }
+}
+@container shop-shelves (max-width: 305px) {
+  #shopView.item-shop-mode .shop-card-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 650px) {
+  #shopView:not(.hidden) { padding: 9px 12px 20px; gap: 10px; }
+  #shopView:not(.hidden) .shop-toolbar { padding: 5px 6px; border-radius: 10px; }
+  #shopView.item-shop-mode .shop-card-grid { gap: 8px 10px; }
+  #shopView.item-shop-mode .shop-row:not(.expanded) { padding: 5px 6px; }
+}

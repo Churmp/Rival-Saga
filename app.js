@@ -21617,8 +21617,8 @@ function normalizeState(nextState) {
   const validItemShopTags = new Set(ITEM_SHOP_TAGS.map((entry) => entry.id));
   nextState.itemShopFilters = {
     group: "all",
-    roles: Array.isArray(nextState.itemShopFilters.roles) ? nextState.itemShopFilters.roles.filter((role) => validItemShopRoles.has(role)) : [],
-    tags: Array.isArray(nextState.itemShopFilters.tags) ? nextState.itemShopFilters.tags.filter((tag) => validItemShopTags.has(tag)) : [],
+    roles: Array.isArray(nextState.itemShopFilters.roles) ? nextState.itemShopFilters.roles.filter((role) => validItemShopRoles.has(role)).slice(-1) : [],
+    tags: Array.isArray(nextState.itemShopFilters.tags) ? nextState.itemShopFilters.tags.filter((tag) => validItemShopTags.has(tag)).slice(-1) : [],
     canAfford: Boolean(nextState.itemShopFilters.canAfford),
     expanded: Boolean(nextState.itemShopFilters.expanded)
   };
@@ -66310,8 +66310,8 @@ function itemShopFolderVisualItems(folder, player = activePlayer()) {
 function itemShopFiltersState() {
   state.itemShopFilters ||= { group: "all", roles: [], tags: [], canAfford: false, expanded: false };
   state.itemShopFilters.group = "all";
-  state.itemShopFilters.roles = Array.isArray(state.itemShopFilters.roles) ? state.itemShopFilters.roles : [];
-  state.itemShopFilters.tags = Array.isArray(state.itemShopFilters.tags) ? state.itemShopFilters.tags : [];
+  state.itemShopFilters.roles = Array.isArray(state.itemShopFilters.roles) ? state.itemShopFilters.roles.filter((role) => ITEM_SHOP_ROLES.some((entry) => entry.id === role)).slice(-1) : [];
+  state.itemShopFilters.tags = Array.isArray(state.itemShopFilters.tags) ? state.itemShopFilters.tags.filter((tag) => ITEM_SHOP_TAGS.some((entry) => entry.id === tag)).slice(-1) : [];
   state.itemShopFilters.canAfford = Boolean(state.itemShopFilters.canAfford);
   state.itemShopFilters.expanded = Boolean(state.itemShopFilters.expanded);
   return state.itemShopFilters;
@@ -71003,9 +71003,8 @@ function bindEvents() {
     if (!button) return;
     const filters = itemShopFiltersState();
     const role = button.dataset.itemShopRole || "";
-    filters.roles = filters.roles.includes(role)
-      ? filters.roles.filter((entry) => entry !== role)
-      : [...filters.roles, role];
+    if (!role) return;
+    filters.roles = filters.roles.includes(role) ? [] : [role];
     saveClientUiState();
     render();
   });
@@ -71014,9 +71013,8 @@ function bindEvents() {
     if (!button) return;
     const filters = itemShopFiltersState();
     const tag = button.dataset.itemShopTag || "";
-    filters.tags = filters.tags.includes(tag)
-      ? filters.tags.filter((entry) => entry !== tag)
-      : [...filters.tags, tag];
+    if (!tag) return;
+    filters.tags = filters.tags.includes(tag) ? [] : [tag];
     saveClientUiState();
     render();
   });

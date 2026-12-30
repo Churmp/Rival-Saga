@@ -1154,6 +1154,24 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
     await sleep(150);
     const switchingNames = names();
     const activeChipText = document.querySelector('#itemShopAppliedFilters')?.textContent?.replace(/\\s+/g, ' ').trim() || '';
+    const selectedFilters = () => ({
+      roles: [...document.querySelectorAll('#itemShopRoleFilters [aria-pressed="true"]')].map(button=>button.dataset.itemShopRole),
+      tags: [...document.querySelectorAll('#itemShopTagFilters [aria-pressed="true"]')].map(button=>button.dataset.itemShopTag),
+      stateRoles: [...state.itemShopFilters.roles],
+      stateTags: [...state.itemShopFilters.tags]
+    });
+    document.querySelector('[data-item-shop-role="offense"]')?.click();
+    document.querySelector('[data-item-shop-role="defense"]')?.click();
+    document.querySelector('[data-item-shop-tag="choice"]')?.click();
+    const switchedFilters = selectedFilters();
+    document.querySelector('[data-item-shop-role="defense"]')?.click();
+    const clearedRole = selectedFilters();
+    document.querySelector('[data-item-shop-tag="choice"]')?.click();
+    const clearedBoth = selectedFilters();
+    state.itemShopFilters.roles = ['offense','defense'];
+    state.itemShopFilters.tags = ['switching','choice'];
+    render();
+    const migratedFilters = selectedFilters();
     document.querySelector('[data-item-shop-clear-filters]')?.click();
     await sleep(150);
     const restoredAfterFilters = title();
@@ -1190,6 +1208,7 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
       chipOverflowX: chipStyle.overflowX,
       switchingNames,
       activeChipText,
+      switchedFilters, clearedRole, clearedBoth, migratedFilters,
       restoredAfterFilters,
       boosterHiddenByAfford,
       affordDebug,
@@ -1213,6 +1232,10 @@ test("[ITEM-SHOP-BROWSE-001] Item Shop browse chrome stays compact and filters f
   assert.notEqual(browseReport.chipOverflowX, "auto");
   assert.ok(browseReport.switchingNames.includes("Eject Button"));
   assert.match(browseReport.activeChipText, /Switching/);
+  assert.deepEqual(browseReport.switchedFilters,{roles:["defense"],tags:["choice"],stateRoles:["defense"],stateTags:["choice"]});
+  assert.deepEqual(browseReport.clearedRole,{roles:[],tags:["choice"],stateRoles:[],stateTags:["choice"]});
+  assert.deepEqual(browseReport.clearedBoth,{roles:[],tags:[],stateRoles:[],stateTags:[]});
+  assert.deepEqual(browseReport.migratedFilters,browseReport.switchedFilters);
   assert.equal(browseReport.restoredAfterFilters, "Oddball Utility");
   assert.equal(browseReport.boosterHiddenByAfford, true, JSON.stringify(browseReport.affordDebug));
   assert.equal(browseReport.berryVisibleByAfford, true);
