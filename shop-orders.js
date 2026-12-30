@@ -195,6 +195,11 @@
     for(const k of ['flowState','flowStateUpdatedAt','shopOrderSettlementId','phaseHistory']){
       if(d.phaseBefore&&Object.hasOwn(d.phaseBefore,k))phase[k]=structuredClone(d.phaseBefore[k]);else delete phase[k];
     }
+    // Settlement can create the first phase record. Leaving that empty shell
+    // behind makes earlier trade snapshots look like a different phase.
+    if(d.phaseBefore===null&&s.phaseState[key(s)]===phase&&phase.currentPhase==='shop'&&Object.keys(phase).length===1){
+      delete s.phaseState[key(s)];
+    }
     game.pendingShopOrders={gymKey:key(s),byPlayer:structuredClone(d.orders)};
   }
   return {orders,edit,quote,settle,reason,reverse,isOpen,badge};

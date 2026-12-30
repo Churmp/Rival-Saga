@@ -15,6 +15,19 @@ test('A debt balance can spend Shop credit only when the entire order is covered
  assert.ok(buyer.inventory.some(i=>i.name==='Scope Lens'));
  assert.ok(!buyer.inventory.some(i=>i.id==='credit'&&i.amount));
 });
+test('Undo removes only a Shop phase created for settlement and preserves earlier or later state',()=>{
+  for(const mode of ['missing','existing','later']){
+    const g=fixture(),key='Kanto:G3';
+    if(mode==='existing')g.state.phaseState[key]={currentPhase:'shop'};
+    const before=structuredClone(g.state.phaseState);
+    g.pendingShopOrders={gymKey:key,byPlayer:{a:[{shopType:'items',id:'item-berry-juice',quantity:1}]}};
+    const settled=settleOrders(g),decision=settled.undoFoundation.decisions.at(-1);
+    if(mode==='later')settled.state.phaseState[key].momentumDecayApplied=true;
+    const result=undo.execute(settled,'host',{command:'undo',requestId:'restore',decisionId:decision.id,expectedVersion:settled.version},'now');
+    assert.ok(result.ok,result.error);
+    assert.deepEqual(result.game.state.phaseState,mode==='later'?{[key]:{currentPhase:'shop',momentumDecayApplied:true}}:before);
+  }
+});
 function saleFixture(){
   const game=fixture(),player=game.state.players[0];
   player.balance=500;player.perks=['The Sell Mechanic'];

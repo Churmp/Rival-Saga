@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Shop settlement and trade rollback, December 29
+
+When settlement creates the first phase record for a Gym, undo now removes that record if only the original Shopping marker remains. Existing records and later phase data are preserved. The five-Trainer browser case races private orders, settlement and a trade, reconnects a second buyer session and reverses both operations and the offer in order.
+
 ### Rescue Shelter corrections, December 29
 
 Replaying a reversed Ability Hex or Maroon from a reopened Shelter choice gives the new declaration its own activity and undo IDs. The fixed materials and original use remain tied to the same attempt. C6 covers a claim changed to a pass, five concurrent Trainers, spectator delivery, reconnect, Presence and full rollback. The Maroon test repeats the claim and reverses it again.

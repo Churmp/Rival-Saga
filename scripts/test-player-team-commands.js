@@ -108,3 +108,61 @@ test('B4.3 Imprison enforces private submitted stats without destroying the save
  assert.deepEqual(effective.evs,configured.evs);assert.deepEqual(effective.ivs,configured.ivs);assert.equal(effective.nature,'Adamant');
  assert.deepEqual(saved.state.battleTeams['Kanto:G1'].a.lockedSlots[0].setSnapshot,snapshot,'Expiry does not rewrite an already accepted private team snapshot');
 });
+
+for(const earlyTrade of [false,true])test('Five team locks race a trade for a selected Pokemon, trade sent first '+earlyTrade,async()=>{
+  const server=await startTemporaryServer('lock-trade');
+  try{
+    const {request,read,write,owner}=await require('./school-of-fish-fixture').seed(server,'lock-trade');
+    const game=read(),s=fixture().state;
+    const ids=['a','b','c','d','e'],users={a:owner};
+    s.players[0].siteUserId=owner.body.user.id;
+    for(const id of ids.slice(1)){
+      const user=await request('/api/users',{loginId:'lock-'+id,displayName:'Trainer '+id,password:'team-password',createOnly:true});
+      assert.equal(user.status,201);
+      users[id]=user;
+      game.members.push({userId:user.body.user.id,role:'player'});
+      s.players.push({id,siteUserId:user.body.user.id,badgePoints:0});
+      s.pokemonRecords.push({id:'mon-'+id,trainerId:id,name:'Gible'});
+      const build=structuredClone(s.teambuilder.buildsByPlayerId.a[0]);
+      build.id='draft-'+id;build.playerId=id;build.slots[0].pokemonRecordId='mon-'+id;
+      s.teambuilder.activeBuildByPlayerId[id]=build.id;
+      s.teambuilder.buildsByPlayerId[id]=[build];
+    }
+    for(const p of s.players)Object.assign(p,{name:'Trainer '+p.id,balance:10000,inventory:[]});
+    Object.assign(game.state,s,{currentPhase:'battle',battleTeams:{},classStateByPlayerId:{}});
+    require('../team-rule-context').syncOwnershipLists(game.state);
+    write(game);
+    const send=(id,body,route='player-teams')=>request('/api/games/lock-trade/'+route,body,users[id].cookie);
+    const offer=await send('a',{command:'offer',requestId:'offer',expectedVersion:game.version,playerId:'a',
+      draft:{fromPlayerId:'a',toPlayerId:'b',pokemon:[{pokemonRecordId:'one'}]}},'transaction');
+    assert.equal(offer.status,200,offer.body.error);
+    const start=read();
+    const trade=v=>send('b',{command:'accept',requestId:'accept',expectedVersion:v,playerId:'b',transactionId:start.state.transactions[0].id},'transaction');
+    const lock=(id,v)=>send(id,{...cmd(),requestId:'lock-'+id,playerId:id,buildId:s.teambuilder.activeBuildByPlayerId[id],expectedVersion:v});
+    const early=earlyTrade?await trade(start.version):null;
+    if(early)assert.equal(early.status,200,early.body.error);
+    const replies=await Promise.all([...ids.map(id=>lock(id,start.version)),early||trade(start.version)]);
+    // Separate readiness votes can merge. A trade must invalidate all
+    // stale votes if it wins, or wait until the entire party is locked.
+    const traded=replies.at(-1).status===200;
+    assert.deepEqual(replies.map(r=>r.status),[...ids.map(()=>traded?409:200),traded?200:409],
+      JSON.stringify(replies.map(r=>r.body.error)));
+    if(traded){
+      assert.equal((await lock('a',read().version)).status,409,'cannot lock a traded Pokemon');
+    }else{
+      for(const id of ids)assert.ok((await lock(id,start.version)).body.duplicate);
+    }
+    const final=read();
+    const retry=await trade(final.version);
+    if(traded)assert.ok(retry.body.duplicate);
+    else assert.equal(retry.status,409,'cannot trade a locked Pokemon');
+    assert.equal(read().version,final.version);
+    assert.equal(final.state.pokemonRecords.find(p=>p.id==='one').trainerId,traded?'b':'a');
+    assert.deepEqual((final.serverLockedTeams?.['Kanto:G1']||[]).sort(),traded?[]:ids);
+    for(const [id,team] of Object.entries(final.state.battleTeams['Kanto:G1']||{})){
+      const selected=team.lockedSlots.map(slot=>slot.pokemonRecordId).filter(Boolean);
+      assert.deepEqual(selected,[id==='a'?'one':'mon-'+id]);
+      assert.equal(final.state.pokemonRecords.find(p=>p.id===selected[0]).trainerId,id);
+    }
+  }finally{await stopTemporaryServer(server);}
+});

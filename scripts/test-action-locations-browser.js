@@ -1956,7 +1956,7 @@ test('Auto-pass · cancel, pause, authenticated pass and private preference',asy
   await waitUntil("document.querySelector('#responseTiming').hidden && document.querySelector('#autoPassDock').hidden",2000);
 });
 
-test('[Sync] Private carts, competing settlement and host undo reach all four sessions', async () => {
+test('[Sync] Private carts, trade acceptance and settlement race across five Trainers and host', async () => {
   await require('./multiplayer-sync-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay,shopping:true});
 });
 

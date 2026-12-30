@@ -14,7 +14,18 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
   source.players[1].siteUserId = bob.body.user.id;
   game.members.push({userId:bob.body.user.id,role:'player'});
   game.state = {...game.state,...source,phase:'action',activePage:'playerHub',battleTeams:{}};
-  if (shopping) game.state.currentPhase=game.state.phase='shop';
+  const extras=[];
+  if (shopping) {
+    game.state.currentPhase=game.state.phase='shop';
+    for(const playerId of ['c','d','e']){
+      const user=await request('/api/users',{loginId:id+'-'+playerId,displayName:'Trainer '+playerId,password:'sync-password',createOnly:true});
+      assert.equal(user.status,201);
+      extras.push([playerId,user]);
+      game.members.push({userId:user.body.user.id,role:'player'});
+      source.players.push({...structuredClone(source.players[1]),id:playerId,name:playerId,siteUserId:user.body.user.id,pokemon:[],pokemonIds:[]});
+      source.classStateByPlayerId[playerId]={className:'Blackbelt',instanceId:'belt-'+playerId};
+    }
+  }
   write(game);
 
   const browser = new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
@@ -65,48 +76,71 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
   const send = (seat,body,route='transaction')=>view(seat,`fetch('${base}/${route}',{method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify(${JSON.stringify(body)})}).then(async r=>({status:r.status,body:await r.json()}))`);
   try {
-    await Promise.all([open('sender',owner),open('buyer',bob),open('other',second),open('host',host)]);
+    await Promise.all([open('sender',owner),open('buyer',bob),open('other',second),open('host',host),...extras.map(([id,user])=>open(id,user))]);
     await delivered(...clients.keys());
-    assert.equal(new Set(await Promise.all([...clients.keys()].map(s=>view(s,'backendSync.clientId')))).size,4);
+    assert.equal(new Set(await Promise.all([...clients.keys()].map(s=>view(s,'backendSync.clientId')))).size,4+extras.length);
     if (shopping) {
       const berry = {id:'item-berry-juice',shopType:'items',quantity:1};
       const cart = seat=>view(seat,"currentPrivateGameplayView().shopOrderBook.byPlayer");
       const order = (seat,playerId,quantity,version)=>send(seat,{command:'checkout',playerId,
         requestId:'order-'+playerId,lines:[{...berry,quantity}],expectedVersion:version},'shop');
-      const v=read().version;
-      const requests=[version=>order('sender','a',2,version),version=>order('buyer','b',1,version)];
-      const attempts=await Promise.all(requests.map(f=>f(v)));
-      assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
-      await delivered(...clients.keys());
-      const retry=await requests[attempts.findIndex(r=>r.status===409)](read().version);
-      assert.equal(retry.status,200,retry.body.error);
-      await delivered(...clients.keys());
-      const checkCarts=async()=>{
-        assert.deepEqual(await cart('sender'),{a:[{...berry,quantity:2}]});
-        for(const seat of ['buyer','other']) assert.deepEqual(await cart(seat),{b:[berry]});
+      const seats=['sender','buyer','c','d','e'];
+      const ids=['a','b','c','d','e'];
+      const quantities=[2,1,3,4,5];
+      const carts=async empty=>{
+        for(const [i,seat] of seats.entries()){
+          const lines=empty?[]:[{...berry,quantity:quantities[i]}];
+          assert.deepEqual(await cart(seat),{[ids[i]]:lines});
+        }
+        assert.deepEqual(await cart('other'),await cart('buyer'));
         assert.deepEqual(await cart('host'),{});
       };
-      await checkCarts();
+      let pending=seats.map((seat,i)=>version=>order(seat,ids[i],quantities[i],version));
+      while(pending.length){
+        const v=read().version;
+        const results=await Promise.all(pending.map(f=>f(v)));
+        assert.deepEqual(results.map(r=>r.status).sort(),[200,...pending.slice(1).map(()=>409)]);
+        assert.equal(read().version,v+1);
+        pending=pending.filter((_,i)=>results[i].status===409);
+      }
+      await delivered(...clients.keys());
+      await carts(false);
+      const offer=await send('sender',{command:'offer',playerId:'a',requestId:'offer',expectedVersion:read().version,
+        draft:{fromPlayerId:'a',toPlayerId:'b',moneyAmount:1250}});
+      assert.equal(offer.status,200,offer.body.error);
+      const transactionId=read().state.transactions[0].id;
+      await delivered(...clients.keys());
       await view('other','backendSync.eventSource.close()');
       const close={command:'settle-orders',playerId:'a',requestId:'settle',expectedVersion:read().version};
-      const paid=await send('host',close,'shop');
-      assert.equal(paid.status,200,paid.body.error);
-      await delivered('host','buyer','sender');
+      const accept={command:'accept',playerId:'b',transactionId,expectedVersion:close.expectedVersion,requestId:'accept'};
+      const compete=[v=>send('host',{...close,expectedVersion:v},'shop'),v=>send('buyer',{...accept,expectedVersion:v})];
+      const results=await Promise.all(compete.map(f=>f(close.expectedVersion)));
+      assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+      const retry=await compete[results.findIndex(r=>r.status===409)](read().version);
+      assert.equal(retry.status,200,retry.body.error);
+      await delivered('host',...seats);
       const settled=read();
-      assert.deepEqual(balances(settled.state),[9600,9800]);
-      assert.deepEqual(await cart('sender'),{a:[]});
-      assert.deepEqual(await cart('buyer'),{b:[]});
-      for (const seat of ['sender','buyer','host']) {
-        assert.deepEqual(await view(seat,'state.players.map(p=>p.inventory.length)'),[2,1]);
-      }
-      const undo={command:'undo',requestId:'restore',expectedVersion:settled.version,decisionId:settled.undoFoundation.decisions.at(-1).id};
-      const correction=await send('host',undo,'undo');
-      assert.equal(correction.status,200,correction.body.error);
+      assert.deepEqual(balances(settled.state),[8350,11050,9400,9200,9000]);
+      assert.equal(settled.state.moneyLedger.filter(r=>r.transactionId===transactionId).length,2);
+      for(const seat of ['host',...seats])assert.deepEqual(await view(seat,'state.players.map(p=>p.inventory.length)'),quantities);
       await view('other','connectBackendEvents()');
       await delivered(...clients.keys());
-      await checkCarts();
-      assert.deepEqual(balances(read().state),[10000,10000]);
-      for(const seat of clients.keys())assert.deepEqual(await view(seat,'state.players.map(p=>p.inventory.length)'),[0,0]);
+      await carts(true);
+      const [first,last]=settled.undoFoundation.decisions.slice(-2);
+      const undo=d=>send('host',{command:'undo',requestId:'restore-'+d.id,expectedVersion:read().version,decisionId:d.id},'undo');
+      assert.equal((await undo(first)).status,409,'later account changes must block out-of-order rollback');
+      const offerDecision=settled.undoFoundation.decisions.at(-3);
+      assert.equal(offerDecision.type,'undoServerTransaction');
+      for(const d of [last,first,offerDecision]){
+        const correction=await undo(d);
+        assert.equal(correction.status,200,correction.body.error);
+      }
+      await delivered(...clients.keys());
+      await carts(false);
+      assert.deepEqual(read().state.phaseState,source.phaseState);
+      assert.equal(read().state.transactions.length,0);
+      assert.deepEqual(balances(read().state),ids.map(()=>10000));
+      for(const seat of clients.keys())assert.deepEqual(await view(seat,'state.players.map(p=>p.inventory.length)'),ids.map(()=>0));
       assert.deepEqual(errors,[]);
       return;
     }
