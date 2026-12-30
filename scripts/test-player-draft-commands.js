@@ -79,3 +79,32 @@ test("retries are idempotent but cannot bypass reassignment or change payload", 
   result.game.state.players[0].siteUserId = "replacement";
   assert.equal(save(result.game, "alice", command(), "later").status, 403);
 });
+
+test("simultaneous drafts cross only uninterrupted independent saves", () => {
+  const room = fixture();
+  room.state.battleTeams = {};
+  room.state.players.push({ id: "c", siteUserId: "carol" });
+  const edit = playerId => ({ ...command(), playerId, allowConcurrentDrafts: true,
+    draft: { ...command().draft, playerId } });
+  const a = save(room, "alice", edit("a"), "t1").game;
+  const b = save(JSON.parse(JSON.stringify(a)), "bob", edit("b"), "t2").game;
+  const c = save(b, "carol", edit("c"), "t3").game;
+  assert.equal(c.version, 10);
+  assert.deepEqual(c.state.teambuilder.activeBuildByPlayerId, { a: "draft", b: "draft", c: "draft" });
+  assert.equal(save(c, "alice", edit("a"), "retry").duplicate, true);
+  assert.equal(save(c, "alice", { ...edit("a"), requestId: "other-tab" }, "t4").status, 409);
+  assert.equal(save(a, "alice", edit("b"), "t2").status, 403);
+  assert.equal(save(a, "bob", { ...edit("b"), allowConcurrentDrafts: false }, "t2").status, 409);
+  for (const change of [
+    game => game.version++,
+    game => game.playerDraftReceipts.shift(),
+    game => delete game.playerDraftReceipts[0].version,
+    game => game.playerDraftReceipts[0].independent = false,
+    game => game.playerDraftReceipts[0].userId = "carol",
+    game => game.playerDraftReceipts[0].playerId = "c",
+  ]) {
+    const stale = structuredClone(b);
+    change(stale);
+    assert.equal(save(stale, "carol", edit("c"), "t3").status, 409);
+  }
+});

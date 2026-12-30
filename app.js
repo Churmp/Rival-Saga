@@ -19660,6 +19660,12 @@ function queueBackendStateSave({ delay = 350 } = {}) {
   return true;
 }
 
+function pendingPrivateDraft(snapshot) {
+  if (!siteShellState.authenticatedUserId && !connectedUndoRoom()) return null;
+  const ownedIds = state.players.filter(player => currentProfileCanControlPlayer(player)).map(player => player.id);
+  return window.SagaPlayerDraftRouting?.select(backendSync.draftRoutingBaseline, snapshot, ownedIds, CLIENT_LOCAL_STATE_KEYS);
+}
+
 async function pushBackendState({ force = false } = {}) {
   if ((!force && tokenScenarioSandboxActive()) || !backendSync.enabled || !backendSync.hydrated || backendSync.applyingRemote) return false;
   if (backendStateSaveHasUnresolvedConflict()) return false;
@@ -19701,14 +19707,12 @@ async function pushBackendState({ force = false } = {}) {
         setBackendSaveStatus(backendSync.saveRequestedRevision > backendSync.savePersistedRevision ? "pending" : "saved");
         return true;
       }
-      const ownedIds = state.players.filter(player => currentProfileCanControlPlayer(player)).map(player => player.id);
-      // Anonymous, unlinked rooms use their ordinary room save. Player drafts require a signed-in seat.
-      const scopedDraft = (savingUserId || connectedUndoRoom()) && window.SagaPlayerDraftRouting?.select(backendSync.draftRoutingBaseline, snapshot, ownedIds, CLIENT_LOCAL_STATE_KEYS);
+      const scopedDraft = pendingPrivateDraft(snapshot);
       const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/${scopedDraft ? "player-drafts" : "state"}`, {
         method: scopedDraft ? "POST" : "PUT",
         signal: controller?.signal,
         body: JSON.stringify(scopedDraft ? {
-          command: "save-draft", ...scopedDraft, expectedVersion,
+          command: "save-draft", ...scopedDraft, expectedVersion, allowConcurrentDrafts: true,
           requestId: crypto.randomUUID(), clientId: backendSync.clientId
         } : {
           clientId: backendSync.clientId,
@@ -20757,6 +20761,14 @@ function connectBackendEvents() {
           continue;
         }
         if (backendStateSaveIsDirty()) {
+          // A remote draft can arrive inside the autosave delay. Submit only
+          // a private draft at its original version. The server checks every
+          // intervening revision before accepting it.
+          if (backendSync.saveTimer && backendSync.saveStatus === "pending"
+              && pendingPrivateDraft(createPersistableStateSnapshot(state))) {
+            if (await pushBackendState()) continue;
+            break;
+          }
           markBackendRemoteConflict("Another client updated the game. Your local edits have been kept; refresh to reconcile.", { version: pendingVersion });
           break;
         }
@@ -61238,8 +61250,8 @@ function renderBattlePhase() {
       control.replaceChildren(...state.players.map(player => new Option(player.name, player.id)));
     }
   }
-  // Browsing as a linked player must not dirty shared controls before a private draft save.
-  const pending = currentUserCanUndo() ? state.pendingBattle : { ...state.pendingBattle };
+  // Matchup suggestions must stay local during team preparation, including for the host.
+  const pending = currentUserCanUndo() && BATTLE_PHASE_REVEALED_SUBSTEPS.includes(battlePhaseSubstep()) ? state.pendingBattle : { ...state.pendingBattle };
   if (!pending.player1Id) pending.player1Id = state.players[0]?.id || "";
   if (!pending.player2Id) pending.player2Id = state.players[1]?.id || state.players[0]?.id || "";
   if (pending.player1Id === pending.player2Id) {

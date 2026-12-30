@@ -3,6 +3,19 @@ const { createHash } = require("node:crypto");
 const authority = require("./room-authority.js");
 const revisionScope = require("./player-revision-scope.js");
 
+// Only cross a continuous sequence of ordinary drafts by other accounts and
+// Trainers. Missing receipts, shared changes and same-seat edits stay stale.
+function independentDraftsSince(game, userId, command) {
+  const from = command.expectedVersion;
+  if (command.allowConcurrentDrafts !== true || !Number.isSafeInteger(from) || from < 0) return false;
+  const count = game.version - from;
+  const receipts = game.playerDraftReceipts || [];
+  if (count < 1 || count > receipts.length) return false;
+  return receipts.slice(-count).every((entry, i) => entry.version === from + i + 1
+    && entry.independent === true && entry.userId && entry.userId !== userId
+    && entry.playerId && entry.playerId !== command.playerId);
+}
+
 // Draft storage only. This does not certify legality or submit/lock a team.
 function save(game, userId, command, now) {
   const fail = (status, error) => ({ ok: false, status, error });
@@ -19,7 +32,7 @@ function save(game, userId, command, now) {
   const fingerprint = createHash("sha256").update(JSON.stringify([command.playerId, draft])).digest("hex");
   const receipt = (game.playerDraftReceipts || []).find(entry => entry.userId === userId && entry.requestId === command.requestId);
   if (receipt) return receipt.fingerprint === fingerprint ? { ok: true, duplicate: true, game } : fail(409, "Request ID already used for a different draft.");
-  if (!Number.isInteger(command.expectedVersion) || command.expectedVersion !== game.version) return fail(409, "The game changed. Refresh before saving.");
+  if (!Number.isInteger(command.expectedVersion) || (command.expectedVersion !== game.version && !independentDraftsSince(game, userId, command))) return fail(409, "The game changed. Refresh before saving.");
   const key = `${game.state.series}:G${Number(game.state.gym)}`;
   const showboatError=require('./perk-showboat').draftError(game.state,command.playerId,draft);
   if(showboatError && !(require('./perk-showboat').repairOpen(game.state,command.playerId) && !revisionScope.draftErrors(game.state,command.playerId,draft).length))return fail(409,showboatError);
@@ -54,8 +67,10 @@ function save(game, userId, command, now) {
       (next.undoFoundation ||= {decisions:[],requests:[],receipts:[]}).decisions.push(require('./referee-resolution-undo.js').capture(game,next,entry));
   }
   next.playerDraftReceipts ||= [];
-  next.playerDraftReceipts.push({ userId, requestId: command.requestId, fingerprint });
   next.version = Number(next.version || 0) + 1;
+  next.playerDraftReceipts.push({ userId, requestId: command.requestId, fingerprint,
+    version: next.version, playerId: command.playerId, independent: !traps.length
+      && !game.teamConfirmations?.approvals?.[command.playerId] && !game.state.battleTeams?.[key]?.[command.playerId]?.locked });
   next.updatedAt = now;
   return { ok: true, duplicate: false, game: next };
 }

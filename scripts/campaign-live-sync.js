@@ -4,7 +4,7 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
   const browser = new CdpClient((await waitForJson(endpoint+'/json/version')).webSocketDebuggerUrl);
   await browser.open();
   const contexts=[], clients=[], errors=[];
-  let editing, draftPosts=0;
+  let editing, draftVersions=[];
   t.after(async()=>{
     for (const tab of clients) await tab.close();
     for (const browserContextId of contexts) await browser.send('Target.disposeBrowserContext',{browserContextId});
@@ -28,8 +28,8 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
     for(const domain of ['Page','Runtime','Network']) await tab.send(domain+'.enable');
     tab.on('Network.requestWillBeSent',({request})=>{
       const root=server.baseUrl+'/api/games/'+gameId;
-      if(editing===tab && request.method==='POST' && request.url===root+'/player-drafts'){
-        draftPosts++;
+      if(editing && request.method==='POST' && request.url===root+'/player-drafts'){
+        draftVersions.push(JSON.parse(request.postData).expectedVersion);
         return;
       }
       if(!['GET','HEAD','OPTIONS'].includes(request.method) && (request.url===root || request.url.startsWith(root+'/')))
@@ -235,32 +235,55 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
     }
     assert.equal(read().version,current.version,label+' observers changed the room');
     if(label==='battle'){
-      // A real EV change must still save exactly one private draft.
-      const tab=clients[1], seat=seats[1];
-      editing=tab;
-      const saved=await view(tab,`(async()=>{
-        document.querySelector('[data-game-ribbon="teambuilder"]').click();
-        document.querySelector('[data-teambuilder-select-slot="0"]').click();
-        document.querySelector('.teambuilder-ev-summary')?.click();
-        const field=Array.from(document.querySelectorAll('input[type="number"][data-teambuilder-slot-ev="0"][data-stat="hp"]'))
-          .find(input=>input.getClientRects().length&&!input.disabled);
-        field.value='4';
-        field.dispatchEvent(new Event('change',{bubbles:true}));
-        return flushBackendStateSave();
-      })()`);
-      editing=null;
-      assert.equal(saved,true,'private EV save');
-      assert.equal(draftPosts,1,'one private EV command');
-      const builds=read().state.teambuilder.buildsByPlayerId;
-      assert.equal(builds[seat.id][0].slots[0].evs.hp,4);
-      const loaded=tab.once('Page.loadEventFired',60000);
-      await tab.send('Page.reload');
-      await loaded;
-      const end=Date.now()+18000;
-      while(Date.now()<end&&!await view(tab,'backendSync.hydrated && backendSync.version==='+read().version))await delay(100);
-      assert.equal(await view(tab,'state.teambuilder.buildsByPlayerId['+JSON.stringify(seat.id)+'][0].slots[0].evs.hp'),4);
-      await view(tab,`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
-      t.diagnostic('One private EV edit persisted through reload');
+      // Stage edits before releasing saves. In round two the final seat's
+      // debounce is still pending when the first remote event arrives.
+      for(const delayed of [false,true]){
+        const base=read().version;
+        const values=clients.map((_,i)=>(delayed?228:248)-i*4);
+        editing=true;
+        draftVersions=[];
+        await Promise.all(clients.map((tab,i)=>view(tab,`(()=>{
+          document.querySelector('[data-game-ribbon="teambuilder"]').click();
+          document.querySelector('[data-teambuilder-select-slot="0"]').click();
+          document.querySelector('.teambuilder-ev-summary')?.click();
+          const field=Array.from(document.querySelectorAll('input[type="number"][data-teambuilder-slot-ev="0"][data-stat="atk"]'))
+            .find(input=>input.getClientRects().length&&!input.disabled);
+          field.value=String(${values[i]});
+          field.dispatchEvent(new Event('change',{bubbles:true}));
+          scheduleBackendStateSave(60000);
+        })()`)));
+        const writers=delayed?clients.slice(0,-1):clients;
+        const saved=await Promise.all(writers.map(tab=>view(tab,'pushBackendState()')));
+        assert.deepEqual(saved,writers.map(()=>true),'private EV saves');
+        const deadline=Date.now()+12000;
+        while(read().version<base+5&&Date.now()<deadline)await delay(100);
+        editing=false;
+        assert.deepEqual(errors,[]);
+        assert.deepEqual(draftVersions,clients.map(()=>base),'one private draft per Trainer at the same revision');
+        assert.equal(read().version,base+5);
+        const builds=read().state.teambuilder.buildsByPlayerId;
+        await Promise.all(clients.map(async(tab,i)=>{
+          const seat=seats[i];
+          assert.equal(builds[seat.id][0].slots[0].evs.atk,values[i]);
+          const ready='backendSync.hydrated && backendSync.version==='+read().version+' && backendSync.saveStatus==="saved"';
+          for(const reload of [false,true]){
+            if(reload){
+              const loaded=tab.once('Page.loadEventFired',60000);
+              await tab.send('Page.reload');
+              await loaded;
+            }
+            const end=Date.now()+18000;
+            while(Date.now()<end&&!await view(tab,ready))await delay(100);
+            assert.equal(await view(tab,ready),true,seat.id+' convergence');
+            const mine=await view(tab,`Object.entries(state.teambuilder.buildsByPlayerId)
+                .filter(([,rows])=>rows.some(b=>b.slots?.some(s=>s.pokemonRecordId)))
+                .map(([id,rows])=>[id,rows[0].slots[0].evs.atk])`);
+            assert.deepEqual(mine,[[seat.id,values[i]]],seat.id+' private EV delivery');
+          }
+          await view(tab,`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
+        }));
+      }
+      t.diagnostic('Both rounds of five private EV edits persisted through reload');
     }
     assert.deepEqual(errors,[]);
     t.diagnostic(label+' revision '+current.version+' matched all five sessions');
