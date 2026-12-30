@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Rescue Shelter corrections, December 29
+
+Replaying a reversed Ability Hex or Maroon from a reopened Shelter choice gives the new declaration its own activity and undo IDs. The fixed materials and original use remain tied to the same attempt. C6 covers a claim changed to a pass, five concurrent Trainers, spectator delivery, reconnect, Presence and full rollback. The Maroon test repeats the claim and reverses it again.
+
 ### Saved Trainer choices, December 29
 
 The menu inbox is retired. Existing Day Care, Breeder and Dragon's Den rewards appear in Actions. The affected Trainer chooses an eligible instance for a PC Legacy transfer on Player. Battle revisions stay in Battle. Ranger unlocks and interaction or evolution notices are informational. The saved Trainer decisions browser case covers four confirmations, reload, retry, authority, protected history and host undo. UX33 covers blocked phase navigation.

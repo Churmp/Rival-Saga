@@ -58,6 +58,15 @@ function releaseContext(game,sourceId){
   const ids=new Set((game.undoFoundation?.decisions||[]).filter(d=>d.after?.id===sourceId&&d.type==='undoShelterChoice').map(d=>d.id));
   return {...game.state,log:(game.state.log||[]).filter(row=>!ids.has(row.id))};
 }
+// A reopened Shelter prompt keeps the paid materials, but replaying a
+// reversed declaration must not reuse its log, response or undo identity.
+function resumeCost(game,saved,ability){
+  const cost=structuredClone(saved);
+  if(game.undoFoundation.decisions.some(d=>d.id==='declare:'+cost.id&&d.status==='undone')){
+    cost.id=ability+':'+randomUUID();
+  }
+  return cost;
+}
 function respond(game,userId,c,now,resumeRelease){
   const fail=(status,error)=>({ok:false,status,error});
   if(!userId||!require('./trainer-control').openingTrainerIds(game,userId).includes(c.playerId))return fail(403,'Only the responding Trainer may choose.');
@@ -199,13 +208,13 @@ function respond(game,userId,c,now,resumeRelease){
         output.undoFoundation.decisions.find(d=>d.id===response.id).childId=output.undoFoundation.decisions.at(-1).id;
       }
     }else if(finished&&start.continuation?.maroon){
-      const saved=start.continuation,cost=structuredClone(saved.maroon);
+      const saved=start.continuation,cost=resumeCost(next,saved.maroon,'maroon');
       if(negated)cost.rescued.push(source.pokemonId);
       const response=record(next,event,before,c.playerId,negated?'Rescue Shelter interrupted Maroon.':'Maroon material cleared for Release.',now,{patch,protection});
       require('./class-maroon').proceed(next,cost,saved.nextMaterial,saved.userId,now);
       response.childId=next.undoFoundation.decisions.at(-1).id;
     }else if(finished&&start.continuation?.hex){
-      const saved=start.continuation,cost=structuredClone(saved.hex);
+      const saved=start.continuation,cost=resumeCost(next,saved.hex,'ability-hex');
       if(negated)cost.rescued.push(source.pokemonId);
       const response=record(next,event,before,c.playerId,negated?'Rescue Shelter interrupted Ability Hex.':'Ability Hex material cleared for Release.',now,{patch,protection});
       require('./ability-hex-command').proceed(next,cost,saved.nextMaterial,saved.userId,now);

@@ -74,7 +74,14 @@ for(const claim of [true,false])test('Rescue Shelter handles five exact material
     const send=(g,u)=>require('../roster-commands').execute(g,u,c,now);
     assert.equal(send(next,'third-user').status,403);
     next=ok(send(next,'aroma-user'));assert.ok(send(next,'aroma-user').duplicate);
-    if(i===1&&claim)break;
+    if(i===1&&claim){
+      const prior=next.undoFoundation.decisions.at(-1);
+      next=ok(undo(ok(undo(next))));
+      const replay={...c,requestId:'corrected',expectedVersion:next.version};
+      next=ok(require('../roster-commands').execute(next,'aroma-user',replay,now));
+      assert.notEqual(next.undoFoundation.decisions.at(-1).id,prior.id,'replayed Maroon needs its own undo');
+      break;
+    }
   }
   assert.equal(maroon.offer(next,'third'),undefined);
   if(claim){

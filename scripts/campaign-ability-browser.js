@@ -2,7 +2,7 @@
 
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {fixture,role,gymId}=require('./ability-hex-fixture');
+const {fixture,role,gymId,add}=require('./ability-hex-fixture');
 const priority=require('../referee-priority');
 
 module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay,presence=false,correction=false}){
@@ -11,8 +11,9 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
   const read=()=>store.read(file);
   const browser=new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
   await browser.open();
-  const contexts=[],clients=new Map(),errors=[],cookies={},users={},responses=[];
-  const seats=['host','third','ninja','aroma','spectator'];
+  const claims=[],passes=[],contexts=[],clients=new Map(),errors=[],cookies={},users={},responses=[];
+  const trainers=['host','third','ninja','aroma','fifth'];
+  const seats=[...trainers,'spectator'];
   const view=(seat,code)=>evaluate(code,15000,clients.get(seat));
   const root=()=>read().state.interactionEvents.find(e=>e.payload?.classAbility==='ability-hex');
   const show="state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel()";
@@ -45,6 +46,17 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
   async function delivered(){
     const revision=read().version;
     await until(async()=> (await Promise.all(seats.map(seat=>view(seat,'backendSync.version>='+revision)))).every(Boolean),'delivery '+revision);
+  }
+  function contestPass({activityId,promptId,expectedVersion},playerId){
+    const body={activityId,promptId,expectedVersion,playerId,requestId:'contest-'+expectedVersion+'-'+playerId};
+    return view(playerId,`fetch(${JSON.stringify(url+'/referee/pass')},{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(${JSON.stringify(body)})
+    }).then(r=>r.status)`);
+  }
+  async function checkPublicState(){
+    const snapshot=s=>[s.players.map(p=>[p.id,p.balance]),s.pokemonRecords.filter(p=>p.id.startsWith('donor')).map(p=>[p.id,p.status,p.trainerId]).sort()];
+    const expected=snapshot(read().state);
+    for(const seat of seats)assert.deepEqual(await view(seat,'('+snapshot+')(state)'),expected,seat+' public state');
   }
   async function post(seat,route,body,status){
     const response=await fetch(url+'/'+route,{method:'POST',headers:{cookie:cookies[seat],'content-type':'application/json'},body:JSON.stringify(body)});
@@ -111,6 +123,11 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
         client.send('Page.handleJavaScriptDialog',{accept:false}).catch(()=>{});
       });
       client.on('Network.requestWillBeSent',e=>{
+        if(e.request.url===url+'/roster'){
+          const command=JSON.parse(e.request.postData);
+          if(command.choice==='claim')claims.push(command);
+        }
+        if(e.request.url===url+'/referee/pass')passes.push(JSON.parse(e.request.postData));
         if(e.request.url===url+'/referee/respond')responses.push(JSON.parse(e.request.postData));
       });
       for(const domain of ['Page','Runtime','Network'])await client.send(domain+'.enable');
@@ -122,6 +139,18 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
     assert.equal(created.status,201);
     const game=read(),s=fixture().state;
     s.testMarker=id;
+    for(const [playerId,name,trainerClass] of [['host','Jordan','Ranger'],['fifth','Casey',correction?'Blackbelt':'Breeder']]){
+      const pokemonRecordId=playerId+'-mon';
+      const instanceId=playerId+'-class';
+      s.players.push({id:playerId,name,balance:10000,inventory:[],trainerClass,trainerClassInstanceId:instanceId});
+      s.classStateByPlayerId[playerId]={className:trainerClass,instanceId};
+      add(s,pokemonRecordId,playerId,'Pikachu');
+      const slot={...structuredClone(s.battleTeams[gymId].third.lockedSlots[0]),pokemonRecordId,setSnapshot:{item:''}};
+      s.battleTeams[gymId][playerId]={playerId,gymId,locked:true,selected:[pokemonRecordId],lockedSlots:[slot]};
+      s.teambuilder.activeBuildByPlayerId[playerId]=playerId;
+      s.teambuilder.buildsByPlayerId[playerId]=[{id:playerId,playerId,series:s.series,gym:s.gym,slots:[{pokemonRecordId,moves:[]}]}];
+    }
+    s.gymResults=[{series:s.series,gym:2,placements:['third','ninja','aroma','host','fifth'].map((playerId,i)=>({playerId,rank:i+1}))}];
     for(const p of s.players)p.siteUserId=users[p.id];
     s.players[0].balance=10000;
     s.players[0].inventory.push({id:'counter',type:'TOKEN',name:'Counterspell',tokenDefinitionId:'counterspell'});
@@ -156,6 +185,42 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
       document.querySelectorAll('[data-hex-material]').forEach(box=>box.click());
     })()`);
     await click('third','[data-hex-confirm]');
+    if(!correction){
+      for(let i=0;i<3;i++){
+        const choice=()=>read().state.interactionEvents.find(e=>e.sourceType==='rescue-shelter-choice'&&e.status==='open');
+        await until(()=>choice()?.payload.pokemonId==='donor'+i,'shelter '+i);
+        await delivered();
+        if(i===1)await reconnect('fifth');
+        for(const seat of seats)assert.equal(await view(seat,'!!'+button('[data-shelter-response="claim"]')),seat==='fifth',seat+' shelter access');
+        if(presence&&i===1){
+          const before=read();
+          const claim={command:'shelter-response',choice:'claim',activityId:choice().id,expectedVersion:before.version};
+          await Promise.all(trainers.map(playerId=>playerId==='fifth'
+            ?click(playerId,'[data-shelter-response="claim"]')
+            :post(playerId,'roster',{...claim,playerId,requestId:'compete-'+playerId},409)));
+          await until(()=>claims.length===1&&read().state.pokemonRecords.some(p=>p.id==='donor1'&&p.trainerId==='fifth'),'second donor rescued');
+          await delivered();
+          const rescued=read();
+          assert.equal(root(),undefined);
+          assert.deepEqual(rescued.state.pokemonRecords.filter(p=>p.status==='Released').map(p=>p.id).sort(),['donor0','donor2']);
+          assert.ok((await post('fifth','roster',claims[0],200)).duplicate);
+          await post('fifth','roster',{...claims[0],choice:'pass',requestId:'late-pass'},409);
+          assert.equal(read().version,rescued.version);
+          await checkPublicState();
+          const available=g=>g.undoFoundation.decisions.filter(d=>d.status==='available');
+          const added=available(rescued).filter(d=>!available(before).some(old=>old.id===d.id));
+          for(const decision of added.reverse()){
+            await post('host','undo',{command:'undo',decisionId:decision.id,expectedVersion:read().version,requestId:'undo-'+decision.id},200);
+          }
+          await delivered();
+          assert.equal(choice()?.id,claim.activityId);
+          assert.deepEqual(read().state.pokemonRecords,before.state.pokemonRecords);
+          await checkPublicState();
+          await reconnect('fifth');
+        }
+        await click('fifth','[data-shelter-response="pass"]');
+      }
+    }
     await until(()=>root()?.status==='open','Ability Hex declared');
     await delivered();
     const activityId=root().id;
@@ -167,8 +232,10 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
       await view('ninja','backendSync.eventSource.close()');
       const options=['immunity','teleport'].map(key=>({...defense,requestId:'race-'+key,paymentSource:'emergency-escape-'+key}));
       const endpoint=url+'/referee/respond';
-      const results=await Promise.all(options.map(body=>fetch(endpoint,{method:'POST',
-        headers:{cookie:cookies.ninja,'content-type':'application/json'},body:JSON.stringify(body)})));
+      const [results,...otherSeats]=await Promise.all([Promise.all(options.map(body=>fetch(endpoint,{method:'POST',
+        headers:{cookie:cookies.ninja,'content-type':'application/json'},body:JSON.stringify(body)}))),
+        ...trainers.filter(id=>id!==defense.playerId).map(id=>contestPass(defense,id))]);
+      assert.deepEqual(otherSeats,[409,409,409,409]);
       assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
       const winner=results.findIndex(r=>r.ok);
       const paid=read();
@@ -178,6 +245,7 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
       await reconnect('ninja');
       await delivered();
       assert.equal(await view('ninja',"state.players.find(p=>p.id==='ninja').balance"),paid.state.players[0].balance);
+      await checkPublicState();
       const decision=paid.undoFoundation.decisions.findLast(d=>d.status==='available');
       const undo={command:'undo',decisionId:decision.id,expectedVersion:paid.version,requestId:'restore-paid'};
       await view('third','backendSync.eventSource.close()');
@@ -209,6 +277,7 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
       assert.equal(await view('ninja',"state.players.find(p=>p.id==='ninja').balance"),10000);
       assert.equal(read().version,rolledBack.version);
       assert.equal(root(),undefined);
+      await checkPublicState();
       assert.deepEqual(resources(rolledBack),resources(initial));
       assert.deepEqual(errors,[]);
       return;
@@ -216,15 +285,25 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
     if(presence)assert.ok(await view('ninja','!!'+button('[data-live-referee-effect-pick="Immunity"]')));
     else await paidResponseChain();
     await reconnect('aroma');
-    for(let i=0;i<seats.length&&root().status==='open';i++){
+    let rounds=0;
+    for(let i=0;i<trainers.length&&root().status==='open';i++){
       const g=read(),e=root(),step=priority.currentInteractionPromptStep(e);
       const order=priority.ensureInteractionPromptPriority(e,step,g.state);
       const seat=order.currentPriorityPlayerId;
       if(!seat)break;
-      await click(seat,'[data-live-referee-no-response]');
+      rounds++;
+      const replies=await Promise.all(trainers.map(id=>id===seat
+        ?click(seat,'[data-live-referee-no-response]')
+        :contestPass({activityId,promptId:step.id,expectedVersion:g.version},id)));
+      assert.deepEqual(replies,trainers.map(id=>id===seat?undefined:409),'only the priority seat may pass');
+
       await until(()=>read().version>g.version,'pass from '+seat);
+      const accepted=passes.find(c=>c.playerId===seat&&c.expectedVersion===g.version);
+      assert.ok(accepted,seat+' submitted a pass');
+      assert.ok((await post(seat,'referee/pass',accepted,200)).duplicate);
       await delivered();
     }
+    assert.ok(rounds>0,"contested at least one pass");
     if(presence){
       await until(()=>root().payload.presencePending,'Presence offered');
       await delivered();
@@ -239,6 +318,7 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
     await delivered();
     assert.equal(root().resolution,'resolved');
     const resolved=read();
+    await checkPublicState();
     if(!presence){
       const [immunity,brick,counter]=root().responses;
       assert.deepEqual([immunity,brick,counter].map(r=>[r.tokenName,r.resolutionStatus]),
@@ -272,7 +352,9 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
     assert.equal(await view('ninja',"state.players.find(p=>p.id==='ninja').balance"),presence?10000:5500);
     assert.equal(await view('ninja',"state.lingeringStatuses.find(r=>r.type==='curse-ability-hex').payload.forcedAbility"),'Stall');
     const decisions=resolved.undoFoundation.decisions.filter(d=>d.status==='available').reverse();
-    assert.equal(decisions.at(-1).type,'undoAbilityHex');
+    const hexDecision=decisions.find(d=>d.type==='undoAbilityHex');
+    assert.ok(hexDecision);
+    assert.equal(resolved.undoFoundation.decisions.filter(d=>d.id===hexDecision.id).length,1);
     await post('third','undo',{command:'undo',decisionId:decisions[0].id,requestId:'unauthorized',expectedVersion:resolved.version},403);
     for(const decision of decisions){
       await view('host',"sendUndoCommand('undo',"+JSON.stringify(decision.id)+")");
@@ -281,6 +363,7 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
     }
     await reconnect('third');
     const restored=read();
+    await checkPublicState();
     assert.equal(root(),undefined);
     assert.deepEqual(resources(restored),resources(initial));
     assert.deepEqual(restored.state.lingeringStatuses,initial.state.lingeringStatuses);
