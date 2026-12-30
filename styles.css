@@ -18210,17 +18210,17 @@ body.site-game-active .leaderboard-panel {
 }
 
 .v2-action-location-landing.plate-department-store {
-  --v2-action-location-plate: url("assets/action-phase/department-store-plate.webp");
-  --v2-action-location-plate-position-x: 64%;
-  --v2-action-location-wash: #f14f53;
-  --v2-action-location-accent: #f0c85a;
+  --v2-action-location-plate: url("assets/action-phase/department-store-plate.webp?v=retail-2");
+  --v2-action-location-plate-position-x: 70%;
+  --v2-action-location-wash: #2ba9c4;
+  --v2-action-location-accent: #75e0eb;
 }
 
 .v2-action-location-landing.plate-game-corner {
-  --v2-action-location-plate: url("assets/action-phase/game-corner-plate.webp");
-  --v2-action-location-plate-position-x: 64%;
+  --v2-action-location-plate: url("assets/action-phase/game-corner-plate.webp?v=arcade-2");
+  --v2-action-location-plate-position-x: 74%;
   --v2-action-location-wash: #a64dff;
-  --v2-action-location-accent: #d7b356;
+  --v2-action-location-accent: #ef72dc;
 }
 
 .v2-action-location-landing.plate-graveyard {
@@ -28563,8 +28563,8 @@ body.site-game-active .workbench:has(#playerHubView:not(.hidden) #shopView:not(.
   box-shadow: none;
   color: var(--ink);
   background-color: var(--surface);
-  background-image: linear-gradient(180deg, rgb(13 21 31 / 13%), rgb(13 21 31 / 48%) 36%, rgb(13 21 31 / 76%) 73%, var(--surface)),
-    url("assets/action-phase/department-store-plate.webp");
+  background-image: linear-gradient(180deg, rgb(13 21 31 / 35%), rgb(13 21 31 / 58%) 36%, rgb(13 21 31 / 78%) 73%, var(--surface)),
+    url("assets/action-phase/department-store-plate.webp?v=retail-2");
   background-size: 100% var(--store-depth), auto var(--store-depth);
   background-position: center top, right top;
   background-repeat: no-repeat;

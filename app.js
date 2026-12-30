@@ -50089,8 +50089,8 @@ function v2ActionDestinationStageArt(destinationId) {
   const stageArt = {
     routes: { image: "/assets/action-phase/route-encounter-plate.webp", position: "63% center", edge: "rgba(66, 200, 115, 0.8)" },
     "battle-tent": { image: "/assets/action-phase/battle-frontier-plate.webp", position: "64% center", edge: "rgba(131, 47, 54, 0.8)" },
-    "department-store": { image: "/assets/action-phase/department-store-plate.webp", position: "64% center", edge: "rgba(240, 200, 90, 0.8)" },
-    "game-corner": { image: "/assets/action-phase/game-corner-plate.webp", position: "64% center", edge: "rgba(215, 179, 86, 0.8)" },
+    "department-store": { image: "/assets/action-phase/department-store-plate.webp?v=retail-2", position: "70% center", edge: "rgba(105, 219, 231, 0.8)" },
+    "game-corner": { image: "/assets/action-phase/game-corner-plate.webp?v=arcade-2", position: "74% center", edge: "rgba(239, 114, 220, 0.8)" },
     graveyard: { image: "/assets/action-phase/graveyard-plate.webp", position: "63% center", edge: "rgba(143, 170, 255, 0.8)" },
     "ranger-base": { image: "/assets/action-phase/ranger-base-plate.webp", position: "65% center", edge: "rgba(150, 225, 166, 0.8)" },
     "pokemon-center": { image: "/assets/action-phase/pokemon-center-plate.webp", position: "64% center", edge: "rgba(240, 200, 90, 0.8)" },
