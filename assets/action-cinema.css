@@ -1143,3 +1143,9 @@
   .center-workspace .center-credit { border: 0; padding-right: 0; }
   .center-workspace .center-command, .center-workspace .center-station { padding: 9px; }
 }
+
+.v2-action-phase-screen[data-action-scene] .center-workspace > footer.action-visit-progress {
+  bottom: 0; margin: 8px 0 0; padding: 7px 12px; max-width: 100%;
+  background: linear-gradient(110deg,#132f42ec,#172e3ce8); border: 1px solid var(--line);
+}
+.center-workspace .action-visit-progress button { min-height: 34px; padding: 5px 12px; }
