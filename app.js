@@ -50414,7 +50414,7 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
     const ranks = new Map(roster.map((pokemon,index)=>[pokemon.id,index]));
     if (options.length && options.every(option=>ranks.has(option.value))) {
       const selected = options.filter(option=>option.selected);
-      options.sort((a,b)=>ranks.get(a.value)-ranks.get(b.value)).forEach(option=>select.append(option));
+      options.sort((a,b)=>Number(!!b.dataset.extra)-Number(!!a.dataset.extra) || ranks.get(a.value)-ranks.get(b.value)).forEach(option=>select.append(option));
       options.forEach(option=>option.selected=selected.includes(option));
     }
     select.dataset.actionGridReady = 'true';
@@ -50470,12 +50470,17 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
     if (groupedTargets) {
       const players = document.createElement('nav'); players.className='action-target-players'; players.setAttribute('aria-label','Choose target player');
       const hint=document.createElement('p'); hint.className='action-player-picker-hint';hint.textContent='Choose a Trainer to browse their available choices.'; (aligned?toolbar:container).append(hint);
-      for (const player of state.players.filter(player=>[...select.options].some(option=>option.dataset.playerId===player.id))) {
+      const graveyardPicker=['draftGraveyardTargets','draftGraveyardToken'].includes(select.id);
+      const owners=state.players.filter(player=>ownerIds.has(player.id));
+      if (graveyardPicker && ownerIds.has('table')) owners.push({id:'table',name:'Table-wide'});
+      for (const player of owners) {
         const button=document.createElement('button'); button.type='button';button.className='ghost-button';button.textContent=player.name;button.dataset.targetPlayer=player.id;button.setAttribute('aria-pressed','false');
-        button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();selectedTargetPlayer=player.id;for(const other of players.children)other.setAttribute('aria-pressed',String(other===button));hint.hidden=true;if(!select.multiple && select.selectedOptions[0]?.dataset.playerId!==player.id){select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));}filterChoices();});players.append(button);
+        button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();selectedTargetPlayer=graveyardPicker && selectedTargetPlayer===player.id ? '' : player.id;
+          for(const other of players.children)other.setAttribute('aria-pressed',String(other.dataset.targetPlayer===selectedTargetPlayer));
+          hint.hidden=!!selectedTargetPlayer;if(!select.multiple && select.selectedOptions[0]?.dataset.playerId!==player.id){select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));}filterChoices();});players.append(button);
       }
       (aligned?toolbar:container).append(players);
-      if (['draftGraveyardTargets','draftGraveyardToken'].includes(select.id)) {
+      if (graveyardPicker) {
         hint.textContent='Choose a Trainer';
         for (const tab of players.children) {
           const count=[...select.options].filter(o=>o.dataset.playerId===tab.dataset.targetPlayer).length;
@@ -50511,9 +50516,19 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
             const caption=button.lastElementChild;
             caption.textContent=pokemon.name;
             const detail=document.createElement('small');
-            detail.textContent=option.dataset.cost?'$'+formatMoney(Number(option.dataset.cost)):state.players.find(p=>p.id===pokemon.trainerId)?.name || '';
+            if (select.dataset.family==='ability-seal') {
+              const species=teambuilderPokemonData(pokemon);
+              const native=[...new Set([...(species?.abilities || []),...(species?.hiddenAbilities || [])])];
+              detail.textContent=option.dataset.extra ? 'Extra · '+option.dataset.extra : native.length ? 'Natural · '+native.join(' · ') : 'No public extras';
+              button.classList.toggle('graveyard-extra',!!option.dataset.extra);
+            } else detail.textContent=option.dataset.cost?'$'+formatMoney(Number(option.dataset.cost)):state.players.find(p=>p.id===pokemon.trainerId)?.name || '';
             caption.append(detail);
           }
+        }
+        if (option.dataset.hex) {
+          button.classList.add('graveyard-hex');
+          const {hex,affected,origin,expiry,consequence}=option.dataset;
+          button.innerHTML='<strong>'+escapeHtml(hex)+'</strong><span>'+escapeHtml(affected)+'</span>'+(consequence?'<small>'+escapeHtml(consequence)+'</small>':'')+'<small>From '+escapeHtml(origin)+'</small><small>'+escapeHtml(expiry)+'</small>';
         }
         if (select.id==='draftGraveyardToken') {
           const token = state.players.find(p=>p.id===option.dataset.playerId)?.inventory?.find(t=>option.value===option.dataset.playerId+'::'+t.id);

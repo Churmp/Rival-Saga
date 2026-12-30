@@ -7483,7 +7483,7 @@ test('Graveyard centered preview and sacrifice workspace share the full viewport
         assert.ok(layout.action);
         assert.match(layout.guide,/Destroy Value/);
         assert.match(layout.guide,/separate benefit/);
-        if(width===1600)assert.ok(layout.headerOffset<28&&layout.gridTop<220&&layout.cardHeight>=108,JSON.stringify(layout));
+        if(width===1600)assert.ok(layout.headerOffset<28&&layout.gridTop<220&&layout.cardHeight>=96 && layout.cardHeight<112,JSON.stringify(layout));
       }
     }
   }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
@@ -10347,4 +10347,56 @@ test('Graveyard offline preview confirms the selected sacrifice once and opens t
   await waitUntil("!!document.querySelector('[data-draft-graveyard-token]')",4000);
   assert.deepEqual(await evaluate("[confirmations,actionUsedByPlayer('gold'),modernActionSession('graveyard').sacrifices.length]"),[1,1,1]);
   assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Graveyard Rite targets rank public abilities, clear Trainer filters and explain Lingering Hex',async()=>{
+  await prepareLocation('GY-TARGET-DETAIL','graveyard');
+  await evaluate("backendSync.enabled=false;startCurrentRuleLocation('graveyard')");
+  await evaluate("ensurePokemonBuildDataLoaded({renderOnLoad:false}).then(()=>true)");
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1860,height:960,deviceScaleFactor:1,mobile:false});
+  try {
+    const result=await evaluate(`(()=>{
+      const s=modernActionSession('graveyard');
+      const pool=graveyardRiteTargetPokemon().filter(p=>p.trainerId==='red');
+      const target=pool.at(-1);
+      for(let i=0;i<8;i++)state.pokemonRecords.push({...structuredClone(pool[0]),id:'gy-copy-'+i});
+      target.effectBuffs=[{id:'extra',type:'abilityGrant',abilityName:'Levitate',status:'active'},
+        {id:'hidden',type:'abilityGrant',abilityName:'Drizzle',visibility:'private'}];
+      target.buffs=['Ability Injection: Magic Guard'];
+      Object.assign(s,{sacrificeLocked:true,rites:[{id:'seal',status:'targets',choice:{family:'ability-seal',name:'Ability Seal',tier:1}}]});
+      render();
+      const picker=document.querySelector('#draftGraveyardTargets').nextElementSibling;
+      const red=picker.querySelector('[data-target-player=red]');
+      const shown=()=>[...picker.querySelectorAll('.action-choice-card:not([hidden])')];
+      red.click();
+      const first=shown()[0];
+      const row=shown().filter(card=>card.offsetTop===first.offsetTop).length;
+      const buttons=[...document.querySelectorAll('[data-draft-graveyard-targets]')];
+      const disabled=buttons.every(b=>b.disabled);
+      first.click();
+      red.click();
+      const cleared=shown().length===0 && red.getAttribute('aria-pressed')==='false';
+      red.click();
+      return [first.textContent,row,buttons.length,disabled,cleared,buttons.every(b=>!b.disabled),first.getAttribute('aria-pressed'),shown()[1].textContent];
+    })()`);
+    assert.match(result[0],/Levitate/);
+    assert.match(result[0],/Magic Guard/);
+    assert.doesNotMatch(result[0],/Drizzle/);
+    assert.match(result[7],/Natural.*Rough Skin/);
+    assert.deepEqual(result.slice(1,7),[8,2,true,true,true,'true']);
+    const hex=await evaluate(`(()=>{
+      const s=modernActionSession('graveyard');
+      const target=graveyardRiteTargetPokemon().find(p=>p.trainerId==='red');
+      s.rites[0].choice={family:'lingering-hex',name:'Lingering Hex',tier:1};
+      state.lingeringStatuses=[{id:'hex',type:'graveyard-ability-seal',name:'Ability Seal',sourceType:'graveyard',payload:{naturalAbilitiesOnly:true},
+        actorPlayerId:'gold',targetPlayerId:'red',targetPokemonId:target.id,targetPokemonName:target.name,
+        series:state.series,gym:state.gym,status:'active',expiresAtSeries:state.series,expiresAtGym:state.gym+2}];
+      render();
+      const picker=document.querySelector('#draftGraveyardTargets').nextElementSibling;
+      picker.querySelector('[data-target-player=red]').click();
+      return [picker.querySelector('.graveyard-hex').innerText,target.name];
+    })()`);
+    for(const text of [hex[1],'Red','Gold','Ability Seal','graveyard','Expires','Natural abilities only'])assert.ok(hex[0].toLowerCase().includes(text.toLowerCase()),hex[0]);
+    assert.deepEqual(runtimeErrors,[]);
+  } finally {await cdp.send('Emulation.clearDeviceMetricsOverride');}
 });

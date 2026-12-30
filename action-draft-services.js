@@ -425,6 +425,89 @@ function graveyardExtendableStatuses() {
     && (status.isCurse || /restrict|seal|hex|burial|ban/i.test(status.type)));
 }
 
+function graveyardSealAbilities(pokemon) {
+  const key = SagaPokemonIdentity.abilityDataKey;
+  const species = teambuilderPokemonData(pokemon) || {};
+  const natural = new Set([...(species.abilities || []), ...(species.hiddenAbilities || [])].map(key));
+  const rules = teambuilderRuleContextForPokemon(pokemon);
+  if (rules.naturalAbilitiesOnly) return [];
+  const extras = new Map();
+  const add = name => {
+    if (!name || natural.has(key(name))) return;
+    extras.set(key(name),teambuilderDataSource().abilities?.[key(name)]?.name || name);
+  };
+  // Only public, active development. Never inspect an opponent's chosen set.
+  for (const effect of rules.effectBuffs || []) {
+    const visibility=effect.visibility?.type || effect.visibility;
+    if (effect.private || effect.isPrivate || effect.privateInformation || effect.payload?.privateInformation ||
+      effect.hidden || effect.public===false || visibility && !['public','all','all_opponents','all-opponents'].includes(visibility)) continue;
+    if (['class-school-of-fish','instant-fusion'].includes(effect.sourceType) &&
+      (!effect.series || effect.series===state.series && Number(effect.gym)===Number(state.gym))) continue;
+    if (effect.type==='abilityGrant') add(effect.abilityName);
+    if (['fusion','inheritance'].includes(effect.type)) (effect.abilityNames || []).forEach(add);
+  }
+  const recorded=new Set((pokemon.effectBuffs || []).flatMap(b=>[b.abilityName,...(b.abilityNames || [])]).filter(Boolean).map(key));
+  for (const label of rules.buffs || []) {
+    const name=String(label).match(/^(?:Ability|Buff Ability|Learned Ability|Ability Injection|Silph Co\.? Ability|Dragon's Den Ability)\s*:\s*(.+)$/i)?.[1]?.trim();
+    if (name && !recorded.has(key(name))) add(name);
+  }
+  return [...extras.values()];
+}
+
+function graveyardHexOption(status) {
+  const name=id=>state.players.find(p=>p.id===id)?.name;
+  const scope=controlTokenEffects.canonicalScopeRecord(status);
+  const global=scope.applicationScope==='globalSpecies';
+  const options=controlTokenEffectOptions();
+  const affected=(state.pokemonRecords || []).filter(p=>!['Released','Removed'].includes(p.status) &&
+    controlTokenEffects.statusAffectsPokemon(status,p,options));
+  const trainer=status.targetPlayerId || status.playerId || affected[0]?.trainerId;
+  const targets=affected.map(p=>[name(p.trainerId),p.name].filter(Boolean).join(' · '));
+  const subject=global ? (status.targetPokemonName || affected[0]?.name || 'Species')+' · All Trainers'
+    : targets.join(', ') || [name(trainer),status.targetPokemonName].filter(Boolean).join(' · ') || 'Table-wide';
+  const source=status.sourceName || status.sourceLabel || status.payload?.sourceName || status.payload?.tokenName ||
+    (status.sourceType || '').replace(/[-_]/g,' ');
+  const origin=[name(status.actorPlayerId || status.sourcePlayerId),source?.replace(/\b\w/g,c=>c.toUpperCase())].filter(Boolean).join(' · ') || 'Source unrecorded';
+  const effect=status.payload || {};
+  const consequence=effect.preventsBattleTeamSubmission ? 'Cannot join the battle team' :
+    effect.badgeRequirementIncrease ? '+'+effect.badgeRequirementIncrease+' Badge requirement' :
+    effect.maxMoves ? 'Limited to '+effect.maxMoves+' moves' :
+    effect.naturalAbilitiesOnly ? 'Natural abilities only' :
+    effect.cannotHoldItem ? 'Cannot hold an item' : '';
+  const title=statusDisplayLabel(status);
+  const expiry='Expires '+status.expiresAtSeries+' Gym '+status.expiresAtGym+
+    (phaseLabels[status.expiresAtPhase]?' · '+phaseLabels[status.expiresAtPhase]:'');
+  const group=global || !name(trainer) || affected.some(p=>p.trainerId!==trainer) ? 'table' : trainer;
+  return `<option value="${escapeHtml(status.id)}" data-player-id="${escapeHtml(group)}"
+    data-hex="${escapeHtml(title)}" data-consequence="${escapeHtml(consequence)}" data-affected="${escapeHtml(subject)}" data-origin="${escapeHtml(origin)}"
+    data-expiry="${escapeHtml(expiry)}">${escapeHtml(title+' · '+subject)}</option>`;
+}
+
+function graveyardRitePicker(player,rite) {
+  const choice=rite.choice, seal=choice.family==='ability-seal', hex=choice.family==='lingering-hex';
+  if (seal && !pokemonBuildDataReady()) {
+    ensurePokemonBuildDataLoaded({renderOnLoad:false}).then(()=>{
+      if (pokemonBuildDataReady() && currentGraveyardRite(modernActionSession('graveyard',player.id))?.id===rite.id &&
+        document.querySelector('[data-loading-seal]')) render();
+    });
+  }
+  const options=hex ? graveyardExtendableStatuses().map(graveyardHexOption) : graveyardRiteTargetPokemon().map(p=>{
+    const grants=seal ? graveyardSealAbilities(p) : [];
+    const trainer=state.players.find(t=>t.id===p.trainerId)?.name || '';
+    return `<option value="${escapeHtml(p.id)}" data-player-id="${escapeHtml(p.trainerId)}"
+      data-extra="${escapeHtml(grants.join(' · '))}">${escapeHtml(p.name+' · '+trainer)}</option>`;
+  });
+  const apply='<button type="button" class="buy-button" data-draft-graveyard-targets>Apply Rite</button>';
+  return `<div class="graveyard-rite-heading">
+    <div><h3>${escapeHtml(choice.name)}</h3><p>${graveyardRiteText(choice)}</p></div>${apply}
+  </div>${graveyardDirtyTricksOption(player,choice)}
+  ${seal ? `<p class="graveyard-seal-note" ${pokemonBuildDataReady()?'':'data-loading-seal'}>Extra abilities appear first. Natural abilities remain available.</p>` : ''}
+  <p role="status" data-rite-summary></p>
+  <select aria-label="Rite targets" data-limit="${graveyardTargetLimit(choice)}" data-family="${choice.family}"
+    data-exact="${choice.family==='restrict-rite'}" id="draftGraveyardTargets" multiple size="6">${options.join('')}</select>
+  ${apply}`;
+}
+
 function refreshGraveyardTargets(select) {
   const section=select.closest('section');
   const dirty=section.querySelector('#graveyardDirtyTricks')?.checked;
@@ -434,9 +517,10 @@ function refreshGraveyardTargets(select) {
   const short=select.options.length<(exact?limit:1);
   const hint=short ? 'No eligible target set.' : (exact || limit===1 ? 'Choose '+limit : 'Choose up to '+limit);
   section.querySelector('[data-rite-summary]').textContent=hint+(selected.length?' · '+selected.map(o=>o.textContent).join(' / '):'');
-  const submit=section.querySelector('[data-draft-graveyard-targets]');
-  submit.textContent=short && !dirty ? 'Resolve without a target' : 'Apply Rite';
-  submit.disabled=dirty && short || !short && (!selected.length || selected.length>limit || exact && selected.length!==limit);
+  for (const submit of section.querySelectorAll('[data-draft-graveyard-targets]')) {
+    submit.textContent=short && !dirty ? 'Resolve without a target' : 'Apply Rite';
+    submit.disabled=dirty && short || !short && (!selected.length || selected.length>limit || exact && selected.length!==limit);
+  }
 }
 
 function graveyardTargetLimit(choice) {
@@ -504,14 +588,12 @@ function renderCurrentGraveyard(location, player, passId = '') {
   if (!session) return renderGraveyardHowTo(player,null,passId)+graveyardSacrificePicker(player,null,passId);
   const rite = currentGraveyardRite(session);
   if(session.luckyRite?.stage==='comparing')return renderLuckyRite(session,rite,player);
-  const targets = graveyardRiteTargetPokemon();
-  const statuses = graveyardExtendableStatuses();
   return `
     ${renderGraveyardHowTo(player, session)}
     ${!session.sacrificeLocked ? "" : session.pendingEffectId ? '<p class="graveyard-stage-tip">Complete the pending selection before continuing the ritual.</p>' : rite?.status === "choice" ? '<p class="graveyard-stage-tip"><strong>Choose a Rite:</strong> Compare the revealed negative effects, then choose one to resolve. Higher tiers offer stronger effects.</p>' : ""}
     ${!session.sacrificeLocked ? graveyardSacrificePicker(player,session) : ""}
     ${currentPrivateGameplayView()?.ritualUndoAvailable?.playerId === player.id ? `<button class="ghost-button" data-ritual-undo="${escapeHtml(player.id)}">Undo Latest Ritual</button>` : ''}
-    ${session.pendingEffectId ? (rite?.choice?.family === 'curse-ritual' ? renderGraveyardRitualRecovery(rite) : '<p class="gc-rule-note" role="status">Reopen this older pending selection, then confirm its targets in Graveyard. No effect is applied by recovery.</p><button class="buy-button" data-graveyard-recover>Reopen Saved Selection</button>') : rite?.status === "choice" ? `<div class="action-training-offers">${rite.options.map((option, index) => `<article class="action-training-offer"><p class="eyebrow">Tier ${option.tier}</p><h3>${option.name}</h3><p>${graveyardRiteText(option)}</p><button class="buy-button" data-draft-graveyard-rite="${index}" ${controlTokenEffects.ceasefireReason(state,option.family==='restrict-rite'?'restrict':'')?'disabled title="Ceasefire prevents new Restricts this Gym"':''}>Choose Rite</button>${graveyardLuckyButton(rite,index)}</article>`).join("")}</div>` : rite?.status === "targets" ? `<section class="action-visit-feature"><h3>${escapeHtml(rite.choice.name || "Curse Ritual")}</h3><p>${graveyardRiteText(rite.choice)}</p>${rite.curseOptions ? renderGraveyardCurseChoices(rite) : `${graveyardDirtyTricksOption(player,rite.choice)}<select aria-label="Rite targets" data-limit="${graveyardTargetLimit(rite.choice)}" data-exact="${rite.choice.family==='restrict-rite'}" id="draftGraveyardTargets" multiple size="6">${(rite.choice.family === "lingering-hex" ? statuses : targets).map((target) => `<option data-player-id="${escapeHtml(target.trainerId || target.playerId || "")}" value="${escapeHtml(target.id)}">${escapeHtml(target.name || target.type)}${target.trainerId ? " · " + escapeHtml(state.players.find((entry) => entry.id === target.trainerId)?.name || "") : ""}</option>`).join("")}</select>`}${rite.curseOptions ? "" : '<p role="status" data-rite-summary></p><button class="buy-button" data-draft-graveyard-targets>Apply Rite</button>'}</section>` : session.sacrificeLocked ? renderGraveyardTokens(session) : ""}`;
+    ${session.pendingEffectId ? (rite?.choice?.family === 'curse-ritual' ? renderGraveyardRitualRecovery(rite) : '<p class="gc-rule-note" role="status">Reopen this older pending selection, then confirm its targets in Graveyard. No effect is applied by recovery.</p><button class="buy-button" data-graveyard-recover>Reopen Saved Selection</button>') : rite?.status === "choice" ? `<div class="action-training-offers">${rite.options.map((option, index) => `<article class="action-training-offer"><p class="eyebrow">Tier ${option.tier}</p><h3>${option.name}</h3><p>${graveyardRiteText(option)}</p><button class="buy-button" data-draft-graveyard-rite="${index}" ${controlTokenEffects.ceasefireReason(state,option.family==='restrict-rite'?'restrict':'')?'disabled title="Ceasefire prevents new Restricts this Gym"':''}>Choose Rite</button>${graveyardLuckyButton(rite,index)}</article>`).join("")}</div>` : rite?.status === "targets" ? `<section class="action-visit-feature">${rite.curseOptions ? `<h3>${escapeHtml(rite.choice.name || "Curse Ritual")}</h3><p>${graveyardRiteText(rite.choice)}</p>${renderGraveyardCurseChoices(rite)}` : graveyardRitePicker(player,rite)}</section>` : session.sacrificeLocked ? renderGraveyardTokens(session) : ""}`;
 }
 
 async function handleDraftActionClick(button) {

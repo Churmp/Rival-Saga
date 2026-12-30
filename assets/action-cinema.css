@@ -1030,17 +1030,17 @@
   gap: 12px;
 }
 .v2-action-phase-screen[data-action-scene] .stage-graveyard .graveyard-workspace .action-visit-controls .action-choice-grid .visit-pokemon-choice {
-  flex: 1 1 235px;
-  max-width: min(100%,340px);
+  flex: 1 1 196px;
+  max-width: min(100%,296px);
   min-width: 0;
-  min-height: 112px;
-  padding: 10px 14px;
-  gap: 12px;
-  font-size: 1.04rem;
+  min-height: 98px;
+  padding: 8px;
+  gap: 6px;
+  font-size: .98rem;
 }
 .stage-graveyard .graveyard-workspace .action-visit-controls .visit-pokemon-choice .visit-portrait,
 .stage-graveyard .graveyard-workspace .action-visit-controls .visit-pokemon-choice .visit-portrait img {
-  width: 86px; height: 86px; flex-basis: 86px;
+  width: 74px; height: 74px; flex-basis: 74px;
 }
 .stage-graveyard .visit-pokemon-choice small { display:block; margin-top:5px; font-size:.92rem; color:var(--visit-light); }
 .stage-graveyard .graveyard-workspace .action-visit-controls:has(#draftGraveyardSacrifices) > :is(.action-pass-picker,.action-commit-gate,[data-modern-start]) {
@@ -1234,3 +1234,26 @@
 .corner-floor:has([data-modern-start]) .corner-purpose { order: 1; }
 .corner-floor:has([data-modern-start]) .corner-entry { order: 2; margin-top: 0; text-align: left; }
 .corner-floor:has([data-modern-start]) .corner-station > :is(.corner-mini-wheel,.corner-hunt-route,.corner-odds) { order: 3; }
+
+.stage-graveyard .graveyard-rite-heading {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px 28px;
+  flex-wrap:wrap;
+}
+.stage-graveyard .graveyard-rite-heading :is(p,h3) { margin:2px 0; }
+.stage-graveyard .graveyard-rite-heading .buy-button { width:fit-content; }
+.stage-graveyard .graveyard-workspace .visit-pokemon-choice > span:last-child { min-width:0; overflow-wrap:anywhere; }
+.stage-graveyard .graveyard-workspace .visit-pokemon-choice.graveyard-extra {
+  border-color:var(--visit-light);
+  background:linear-gradient(120deg,color-mix(in srgb,var(--visit-light) 23%,var(--bg)),var(--bg));
+}
+.stage-graveyard .graveyard-seal-note { font-size:.88rem; }
+.stage-graveyard .graveyard-workspace [data-choice-key=draftGraveyardTargets] .graveyard-hex:not([hidden]) {
+  display:grid; gap:4px; flex:1 1 260px; max-width:min(100%,360px);
+  text-align:left; justify-items:start; padding:14px; white-space:normal;
+}
+.stage-graveyard .graveyard-hex span { color:var(--visit-light); font-weight:800; }
+.stage-graveyard .graveyard-hex small { font-size:.85rem; }
+.stage-graveyard .action-choice-card[hidden] { display:none !important; }
