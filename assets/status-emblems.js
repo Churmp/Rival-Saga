@@ -78,7 +78,7 @@
     ["infamy", "Infamy", 10],
     ["fame", "Fame", 10],
     ["spotlight", "Spotlight", 10],
-    ["pokerus", "Pok�rus", 10],
+    ["pokerus", "Pokérus", 10],
     ["ruin-shard", "Ruin Shard", 10],
     ["presence", "Presence", 10],
     ["momentum", "Momentum", 10],
@@ -117,6 +117,8 @@
     id, label, set, spare, path: `assets/status-emblems/${id}.png`
   })));
   const byId = new Map(entries.map(entry => [entry.id, entry]));
+  // All 106 source-cell exports have been inspected at full and compact sizes.
+  const available = Object.freeze(entries.map(entry => entry.id));
   const aliases = Object.freeze({
     "ban": "banned",
     "restrict": "restricted",
@@ -158,21 +160,51 @@
   });
   const get = id => byId.get(String(id || "")) || null;
   function forStatus(type) {
-    return Object.prototype.hasOwnProperty.call(aliases, type) ? get(aliases[type]) : null;
+    return get(type) || (Object.prototype.hasOwnProperty.call(aliases, type) ? get(aliases[type]) : null);
   }
   const escape = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   // A caller must supply the verified available IDs. Never send a request for a missing asset.
   // Call only with already-authorized public/private presentation data; this module must not inspect game state.
-  function markup(id, { available = [], label, detail = "", showLabel = false } = {}) {
+  function markup(id, { available: verified = available, label, detail = "", showLabel = false } = {}) {
     const entry = get(id);
     if (!entry) return "";
     const text = String(label || entry.label);
-    const has = available instanceof Set ? available.has(id) : Array.isArray(available) && available.includes(id);
+    const has = verified instanceof Set ? verified.has(id) : Array.isArray(verified) && verified.includes(id);
     const visual = has ? `<img class="status-emblem-image" src="${entry.path}" alt="" decoding="async" draggable="false">` : `<span class="status-emblem-fallback">${escape(text)}</span>`;
     const tooltip = detail ? ` tabindex="0" data-tooltip-title="${escape(text)}" data-tooltip-text="${escape(detail)}"` : "";
     return `<span class="status-emblem" role="img" aria-label="${escape(text)}" title="${escape(detail ? text + ": " + detail : text)}"${tooltip}>${visual}${has && showLabel ? `<span class="status-emblem-label">${escape(text)}</span>` : ""}</span>`;
   }
-  return Object.freeze({ entries, get, forStatus, markup });
+  // Decorate a label already displayed by the caller; never query state or
+  // infer eligibility from the presence of an illustration.
+  const displayAliases = Object.freeze({
+    active: "active-roster", reserved: "reserve", substitute: "substitute-attached",
+    "devolved": "devolve", "curse: max 2 moves": "silenced", "curse: iron ball": "forced-item",
+    "curse: toxic orb": "forced-item", "curse: flame orb": "forced-item", "curse: imprisoned": "imprisoned",
+    "curse: purge": "purge-mark", "curse: move deleted": "move-deleted", "curse: knock off": "knock-off",
+    "move deleter": "move-deleted", "safe haven": "safe-haven-protective-custody",
+    "protective custody": "safe-haven-protective-custody", "team locked": "team-locked"
+  });
+  function forLabel(label) {
+    const key = String(label || "").trim().toLowerCase().replace(/^[^\p{L}\p{N}]+/u, "");
+    const core = key.split(" - ")[0];
+    const exact = entries.find(entry => !entry.spare && entry.label.toLowerCase() === core);
+    if (exact) return exact;
+    if (Object.prototype.hasOwnProperty.call(displayAliases, core)) return get(displayAliases[core]);
+    if (/^devolved to\s/.test(core)) return get("devolve");
+    if (/^move deleter:/.test(core) || /^curse: .+ banned$/.test(core)) return get("move-deleted");
+    if (/^curse: knock off\b/.test(core)) return get("knock-off");
+    if (/^haze\b/.test(core)) return get("haze");
+    return null;
+  }
+  function glyph(id, fallback = "") {
+    const entry = get(id);
+    return entry && available.includes(id) ? `<img class="status-emblem-image" src="${entry.path}" alt="" decoding="async" draggable="false">` : escape(fallback);
+  }
+  function decorate(label, id = "") {
+    const entry = (id && forStatus(id)) || forLabel(label);
+    return entry && available.includes(entry.id) ? `<span class="status-emblem-inline">${glyph(entry.id)}<span>${escape(label)}</span></span>` : escape(label);
+  }
+  return Object.freeze({ entries, available, get, forStatus, forLabel, markup, glyph, decorate });
 });
 

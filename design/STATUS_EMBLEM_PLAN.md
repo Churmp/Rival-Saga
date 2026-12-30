@@ -16,13 +16,14 @@ The shared style is gold-rimmed hard enamel with readable silhouettes. Source ar
 
 ## Asset checkpoint
 
-- [x] 106 canonical IDs in `status-emblems.js` and a one-to-one source-cell map in `status-emblem-sources.json`.
+- [x] 106 canonical IDs in `assets/status-emblems.js` and a one-to-one source-cell map in `status-emblem-sources.json`.
 - [x] Reusable HTML renderer and `assets/status-emblems.css` with explicit verified-asset availability and text fallback.
 - [x] Windows PowerShell 7 asset extraction tool: `scripts/export-status-emblems.ps1`.
 - [x] Downloaded all 17 original source sheets into `design/emblem-sources/` via the signed-in Library browser; 23,187,433 bytes copied without modifying originals.
-- [ ] Run the source check, export the 106 separate 256x256 transparent PNGs, visually inspect the crops/alpha and 20-32 px rendering. Revise crop boxes where necessary. Keep the original source paintings unmodified. Do not commit downloaded sheets unless deliberately requested.
-- [ ] Commit approved individual files at `assets/status-emblems/<id>.png` and a verified availability list. Only then load the shared component in the live shell.
-- [ ] Integrate roster tiles, Graveyard/Ranger/Center/Battle Frontier, Team Builder and scouting, Live Referee, Victory Road and History; verify actual status and source/visibility behavior at every placement.
+- [x] Exported 106 separate 256x256 transparent PNGs; inspected the complete grid at 96px and 24px, refined matte removal and excluded caption fragments. All PNGs have transparent corners; original sheets preserved locally and in Library.
+- [x] Individual files at `assets/status-emblems/<id>.png` and verified availability list; live shell loads the registry from `assets/status-emblems.js` (existing static asset route). All 108 registry, stylesheet and PNG live requests returned HTTP 200.
+- [x] First presentation checkpoint: collection and Banlist markers, Team Builder curse badges (public scout effect presentation is local until the existing scouting changes are published), battle slot inspector, opponent drawer, existing Live Referee public badges, Graveyard Rite and Curse options, Ranger services, Training/House Credits and Victory Road reward explorer. Existing labels, controls and state authority retained.
+- [ ] Follow-up: live visual acceptance and effect-specific visibility regression, remaining Center/Battle Frontier, History and Victory Road resolved outcomes; audit further placements from existing data rather than inventing status mappings.
 
 Source check: `pwsh -File scripts/export-status-emblems.ps1 -CheckOnly`. Export: `pwsh -File scripts/export-status-emblems.ps1`. The script stages all crops and rejects boundary-touching output instead of silently truncating it. Inspect every result before enabling UI. Do not use the presence of an icon as evidence of an effect's implementation or as authority to change a game rule.
 
@@ -44,4 +45,5 @@ The earlier 766-row core inventory is a source list, not a required number of un
 
 ## Current handoff
 
-GitHub main verified via connected GitHub at `d9422b3e3fe4dd2e6faf6189d63e4e016badfad7` on December 30. Normal local fetch still fails because Git metadata is read-only. All 17 approved original PNG sheets are present locally; source check passed (106 unique IDs). First staged export rejected a boundary-touching crop for `protected.png`; refine source crop/alpha extraction before committing individual files or mounting UI. Original downloads remain local and in Library. No gameplay changes or restart.
+Main resolved through connected GitHub at `047ef729ad247d30d00b89db383b1fed00a31cdc` before this checkpoint. All 106 approved individual assets exported and inspected; live 4173 served all 108 resources. Changed JS syntax checks passed. No backend or gameplay change; refresh only. Local Git metadata is read-only; repository publication is handled via the connected GitHub tools. Automated fresh-tree gameplay/browser regressions remain pending.
+

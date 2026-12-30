@@ -2,7 +2,7 @@ function renderGraveyardProgress(player, session, selectedValue = 0) {
   const {threshold} = SagaPerkRuntime.graveyardRiteTerms(state,player.id,session.graveyardLicense);
   const total = session.sacrificeLocked ? Number(session.destroyValue || 0) : selectedValue;
   const metric = (label,value) => '<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
-  return '<dl>'+metric('Destroy Value','$'+formatMoney(Math.max(0,total-Number(session.spentValue || 0))))+
+  return '<dl>'+metric(statusEmblemLabel('Destroy Value','destroy-value'),'$'+formatMoney(Math.max(0,total-Number(session.spentValue || 0))))+
     (session.sacrificeLocked ? metric('Rites resolved',session.rites.filter(rite=>rite.status==='resolved').length+' / '+session.rites.length)
       : metric('Rites from selection',Math.floor(total/threshold))+metric('Until next Rite','$'+formatMoney(threshold-total%threshold)))+
     (session.robberyRemaining > 0 ? metric('Token thefts available',session.robberyRemaining) : '')+'</dl>';
@@ -208,7 +208,7 @@ function renderLuckyRite(session,rite,player){
   const candidate=connectedUndoRoom()?currentPrivateGameplayView()?.luckyRiteOffers?.find(v=>v.sessionId===session.id)?.candidate:session.luckyCandidate;
   if(!original||!candidate||!currentProfileCanControlPlayer(player))return '<p class="gc-rule-note">Waiting for the Graveyard owner to choose.</p>';
   const card=(q,choice,label)=>`<article class="action-training-offer">
-    <p class="eyebrow">${q.tier?'Tier '+q.tier:'Curse Ritual'}</p><h3>${escapeHtml(q.name)}</h3>
+    <p class="eyebrow">${q.tier?'Tier '+q.tier:'Curse Ritual'}</p><h3>${statusEmblemLabel(q.name, q.family || q.id)}</h3>
     <p>${escapeHtml(q.tier?graveyardRiteText(q):q.description||activeTokenCatalog().find(t=>t.id===q.id)?.description||'')}</p>
     <button class="buy-button" data-rite-lucky="keep-rite-${choice}" data-option="${index}">Keep ${label}</button></article>`;
   return '<h3>Lucky Break · Keep one option</h3><div class="action-training-offers">'+card(original,'original','Original')+card(candidate,'reroll','Reroll')+'</div>';
@@ -231,11 +231,11 @@ function renderGraveyardCurseChoices(rite) {
   return '<div class="graveyard-curse-cards" data-curse-required="'+(rite.choice.tier===3?2:1)+'">'+rite.curseOptions.map((curse,index) => {
     const definition = activeTokenCatalog().find(token=>token.id===curse.id);
     const description = definition?.description || curse.description || 'Effect description unavailable.';
-    return '<article class="graveyard-curse-card" data-ritual-curse="'+escapeHtml(curse.id)+'"><h3>'+escapeHtml(curse.name)+'</h3><p>'+escapeHtml(description)+'</p><button class="buy-button" type="button" data-take-graveyard-curse="'+escapeHtml(curse.id)+'" aria-pressed="false">Take this curse</button>'+graveyardLuckyButton(rite,index)+'</article>';
+    return '<article class="graveyard-curse-card" data-ritual-curse="'+escapeHtml(curse.id)+'"><h3>'+statusEmblemLabel(curse.name, curse.id)+'</h3><p>'+escapeHtml(description)+'</p><button class="buy-button" type="button" data-take-graveyard-curse="'+escapeHtml(curse.id)+'" aria-pressed="false">Take this curse</button>'+graveyardLuckyButton(rite,index)+'</article>';
   }).join('')+'<p class="graveyard-curse-selection" aria-live="polite">'+(rite.choice.tier===3?'Choose two curses.':'')+'</p></div>';
 }
 function renderGraveyardRitualRecovery(rite) {
-  return '<section class="action-visit-feature"><h3>Curse Ritual</h3>'+renderGraveyardCurseChoices(rite)+'</section>';
+  return '<section class="action-visit-feature"><h3>'+statusEmblemLabel('Curse Ritual','curse-ritual')+'</h3>'+renderGraveyardCurseChoices(rite)+'</section>';
 }
 async function takeGraveyardCurse(button) {
   const container = button.closest('.graveyard-curse-cards');
@@ -508,7 +508,7 @@ function graveyardRitePicker(player,rite) {
   });
   const apply='<button type="button" class="buy-button" data-draft-graveyard-targets>Apply Rite</button>';
   return `<div class="graveyard-rite-heading">
-    <div><h3>${escapeHtml(choice.name)}</h3><p>${graveyardRiteText(choice)}</p></div>${apply}
+    <div><h3>${statusEmblemLabel(choice.name,choice.family)}</h3><p>${graveyardRiteText(choice)}</p></div>${apply}
   </div>${graveyardDirtyTricksOption(player,choice)}
   ${seal ? `<p class="graveyard-seal-note" ${pokemonBuildDataReady()?'':'data-loading-seal'}>Pokémon with ability buffs appear first. Only added abilities are shown.</p>` : ''}
   <p role="status" data-rite-summary></p>
@@ -602,7 +602,7 @@ function renderCurrentGraveyard(location, player, passId = '') {
     ${!session.sacrificeLocked ? "" : session.pendingEffectId ? '<p class="graveyard-stage-tip">Complete the pending selection before continuing the ritual.</p>' : rite?.status === "choice" ? '<p class="graveyard-stage-tip"><strong>Choose a Rite:</strong> Compare the revealed negative effects, then choose one to resolve. Higher tiers offer stronger effects.</p>' : ""}
     ${!session.sacrificeLocked ? graveyardSacrificePicker(player,session) : ""}
     ${currentPrivateGameplayView()?.ritualUndoAvailable?.playerId === player.id ? `<button class="ghost-button" data-ritual-undo="${escapeHtml(player.id)}">Undo Latest Ritual</button>` : ''}
-    ${session.pendingEffectId ? (rite?.choice?.family === 'curse-ritual' ? renderGraveyardRitualRecovery(rite) : '<p class="gc-rule-note" role="status">Reopen this older pending selection, then confirm its targets in Graveyard. No effect is applied by recovery.</p><button class="buy-button" data-graveyard-recover>Reopen Saved Selection</button>') : rite?.status === "choice" ? `<div class="action-training-offers">${rite.options.map((option, index) => `<article class="action-training-offer"><p class="eyebrow">Tier ${option.tier}</p><h3>${option.name}</h3><p>${graveyardRiteText(option)}</p><button class="buy-button" data-draft-graveyard-rite="${index}" ${controlTokenEffects.ceasefireReason(state,option.family==='restrict-rite'?'restrict':'')?'disabled title="Ceasefire prevents new Restricts this Gym"':''}>Choose Rite</button>${graveyardLuckyButton(rite,index)}</article>`).join("")}</div>` : rite?.status === "targets" ? `<section class="action-visit-feature">${rite.curseOptions ? `<h3>${escapeHtml(rite.choice.name || "Curse Ritual")}</h3><p>${graveyardRiteText(rite.choice)}</p>${renderGraveyardCurseChoices(rite)}` : graveyardRitePicker(player,rite)}</section>` : session.sacrificeLocked ? renderGraveyardTokens(session) : ""}`;
+    ${session.pendingEffectId ? (rite?.choice?.family === 'curse-ritual' ? renderGraveyardRitualRecovery(rite) : '<p class="gc-rule-note" role="status">Reopen this older pending selection, then confirm its targets in Graveyard. No effect is applied by recovery.</p><button class="buy-button" data-graveyard-recover>Reopen Saved Selection</button>') : rite?.status === "choice" ? `<div class="action-training-offers">${rite.options.map((option, index) => `<article class="action-training-offer"><p class="eyebrow">Tier ${option.tier}</p><h3>${statusEmblemLabel(option.name,option.family)}</h3><p>${graveyardRiteText(option)}</p><button class="buy-button" data-draft-graveyard-rite="${index}" ${controlTokenEffects.ceasefireReason(state,option.family==='restrict-rite'?'restrict':'')?'disabled title="Ceasefire prevents new Restricts this Gym"':''}>Choose Rite</button>${graveyardLuckyButton(rite,index)}</article>`).join("")}</div>` : rite?.status === "targets" ? `<section class="action-visit-feature">${rite.curseOptions ? `<h3>${statusEmblemLabel(rite.choice.name || "Curse Ritual",rite.choice.family)}</h3><p>${graveyardRiteText(rite.choice)}</p>${renderGraveyardCurseChoices(rite)}` : graveyardRitePicker(player,rite)}</section>` : session.sacrificeLocked ? renderGraveyardTokens(session) : ""}`;
 }
 
 async function handleDraftActionClick(button) {

@@ -34363,15 +34363,15 @@ function liveRefereeLingeringBadges(playerId) {
       return targetPokemon?.trainerId === playerId;
     })
     .slice(0, 3)
-    .map((status) => status.tokenName
-      || status.effectName
-      || status.name
-      || status.payload?.tokenName
-      || liveRefereeTitleCase(status.type || "Effect"));
+    .map((status) => ({
+      id: window.SagaStatusEmblems?.forStatus(status.type)?.id,
+      label: status.tokenName || status.effectName || status.name || status.payload?.tokenName
+        || liveRefereeTitleCase(status.type || "Effect")
+    }));
   if (!badges.length) return "";
   return `
     <span class="live-referee-lingering-badges" aria-label="Active public effects">
-      ${badges.map((label) => `<i title="${escapeHtml(label)}">${escapeHtml(String(label).slice(0, 2).toUpperCase())}</i>`).join("")}
+      ${badges.map(({id,label}) => id ? window.SagaStatusEmblems.markup(id, { label }) : `<i title="${escapeHtml(label)}">${escapeHtml(String(label).slice(0, 2).toUpperCase())}</i>`).join("")}
     </span>
   `;
 }
@@ -39489,6 +39489,20 @@ function pokemonNameHasActiveStatus(name, type) {
   return activeLingeringStatuses({ pokemonNameKey: pokemonRuleKey(name), type }).length > 0;
 }
 
+function statusEmblemLabel(label, id = "") {
+  return window.SagaStatusEmblems?.decorate(label, id) ?? escapeHtml(label);
+}
+
+function statusEmblemCompactLabel(label, id = "") {
+  const registry = window.SagaStatusEmblems;
+  const entry = registry && ((id && registry.forStatus(id)) || registry.forLabel(label));
+  return entry ? registry.markup(entry.id, { label }) : escapeHtml(label);
+}
+
+function statusEmblemGlyph(id, fallback = "") {
+  return window.SagaStatusEmblems?.glyph(id, fallback) ?? escapeHtml(fallback);
+}
+
 function statusDisplayLabel(status) {
   const remaining = remainingStatusGyms(status);
   const suffix = remaining === null ? ""
@@ -41213,16 +41227,16 @@ function renderTeambuilderCurseStatus(rules, pokemon) {
   if (!pokemon || !rules) return "";
   const icons = [];
   if (rules.forcedItem) {
-    icons.push(`<span class="teambuilder-status-icon curse" tabindex="0" aria-label="Forced item ${escapeHtml(rules.forcedItem)}" data-tooltip-title="Forced Item" data-tooltip-text="${escapeHtml(rules.forcedItem)} replaces this Pokemon's configured held item while the Curse remains active."><span aria-hidden="true">I</span></span>`);
+    icons.push(`<span class="teambuilder-status-icon curse" tabindex="0" aria-label="Forced item ${escapeHtml(rules.forcedItem)}" data-tooltip-title="Forced Item" data-tooltip-text="${escapeHtml(rules.forcedItem)} replaces this Pokemon's configured held item while the Curse remains active."><span aria-hidden="true">${statusEmblemGlyph("forced-item", "I")}</span></span>`);
   }
   if (rules.maxMoves < 4) {
-    icons.push(`<span class="teambuilder-status-icon curse${(rules.statuses || []).some((status) => status.payload?.repairStatus === "required") ? " choice-required" : ""}" tabindex="0" aria-label="Silenced" data-tooltip-title="Silencing Curse" data-tooltip-text="This exact Pokemon may use no more than ${escapeHtml(rules.maxMoves)} moves while the Curse remains active."><span aria-hidden="true">2</span></span>`);
+    icons.push(`<span class="teambuilder-status-icon curse${(rules.statuses || []).some((status) => status.payload?.repairStatus === "required") ? " choice-required" : ""}" tabindex="0" aria-label="Silenced" data-tooltip-title="Silencing Curse" data-tooltip-text="This exact Pokemon may use no more than ${escapeHtml(rules.maxMoves)} moves while the Curse remains active."><span aria-hidden="true">${statusEmblemGlyph("silenced", "2")}</span></span>`);
   }
   if (rules.maroon) {
-    icons.push(`<span class="teambuilder-status-icon curse" tabindex="0" aria-label="Maroon" data-tooltip-title="Maroon" data-tooltip-text="EVs count as zero this Battle Phase. Your saved spread is unchanged."><span aria-hidden="true">0</span></span>`);
+    icons.push(`<span class="teambuilder-status-icon curse" tabindex="0" aria-label="Maroon" data-tooltip-title="Maroon" data-tooltip-text="EVs count as zero this Battle Phase. Your saved spread is unchanged."><span aria-hidden="true">${statusEmblemGlyph("maroon", "0")}</span></span>`);
   }
   if ((rules.noEvs && !rules.maroon) || rules.noIvs || rules.neutralNature) {
-    icons.push(`<span class="teambuilder-status-icon curse" tabindex="0" aria-label="Imprisoned" data-tooltip-title="Imprison Curse" data-tooltip-text="This exact Pokemon temporarily uses zero EVs, zero IVs, and a neutral Nature. Its configured spread is preserved underneath."><span aria-hidden="true">0</span></span>`);
+    icons.push(`<span class="teambuilder-status-icon curse" tabindex="0" aria-label="Imprisoned" data-tooltip-title="Imprison Curse" data-tooltip-text="This exact Pokemon temporarily uses zero EVs, zero IVs, and a neutral Nature. Its configured spread is preserved underneath."><span aria-hidden="true">${statusEmblemGlyph("imprisoned", "0")}</span></span>`);
   }
   return icons.join("");
 }
@@ -60535,7 +60549,7 @@ function renderBanlist() {
           <div class="dex-art">
             ${artwork}
             ${reference.dex ? `<span class="dex-number">#${escapeHtml(String(reference.dex).replace(/^#/, "").padStart(4,"0"))}</span>` : ""}
-            ${status === "Normal" ? "" : `<span class="pokemon-rule-marker ${status.toLowerCase()}">${escapeHtml(status === "Protected" ? "Unban protected" : statusText)}</span>`}
+            ${status === "Normal" ? "" : `<span class="pokemon-rule-marker ${status.toLowerCase()}">${statusEmblemLabel(status === "Protected" ? "Unban protected" : statusText, status === "Protected" ? "unban-protected" : "")}</span>`}
             <button type="button" class="banlist-card-info" data-pokedex-entry="${escapeHtml(entry.indexKey)}" aria-haspopup="dialog" aria-controls="pokedexWindow" aria-label="Show details for ${escapeHtml(entry.displayName)}">i</button>
             ${pokemonIndexOwnerMarkup(entry)}
           </div>
@@ -63442,7 +63456,7 @@ function renderPokemonPanel(player) {
     row.title=lines.join('\n');
     const badges=effects.slice(0,2).map(({kind,text})=>{
       const brief=kind==='buff'?displayEffectLabel(text):text;
-      return `<span class="pokemon-rule-marker sheet-${kind}">${escapeHtml(brief)}</span>`;
+      return `<span class="pokemon-rule-marker sheet-${kind}">${statusEmblemCompactLabel(brief, kind === "buff" ? "buff" : kind === "nerf" ? "debuff" : kind === "paused" ? "buff-suppressed" : "")}</span>`;
     }).join('');
     row.innerHTML = `<div class="pokemon-main">
       ${copy ? '<span class="collection-copy">Copy '+copy+'</span>' : ''}
@@ -65167,7 +65181,7 @@ function renderOpponentPokemonCard(pokemon) {
       ${renderOpponentPokemonAvatar(pokemon)}
       <div>
         <strong>${escapeHtml(pokemon.name)}</strong>
-        <span>${statuses.map(escapeHtml).join(" / ")}</span>
+        <span>${statuses.map(status => statusEmblemLabel(status)).join(" / ")}</span>
         ${(pokemon.buffs || []).length ? `<p>Buffs: ${pokemon.buffs.map(escapeHtml).join(", ")}</p>` : ""}
         ${(pokemon.nerfs || []).length ? `<p>Nerfs: ${pokemon.nerfs.map(escapeHtml).join(", ")}</p>` : ""}
       </div>
@@ -65201,7 +65215,7 @@ function renderIntelPokemonCard(player, pokemon) {
           </div>
         </div>
         <div class="intel-pokemon-facts">
-          <span>${escapeHtml(primaryStatus)}</span>
+          <span>${statusEmblemLabel(primaryStatus)}</span>
           ${statuses.slice(1).map((status) => `<span>${escapeHtml(status)}</span>`).join("")}
           ${buffs.map((buff) => `<span class="buff">${escapeHtml(buff)}</span>`).join("")}
           ${nerfs.map((nerf) => `<span class="nerf">${escapeHtml(nerf)}</span>`).join("")}

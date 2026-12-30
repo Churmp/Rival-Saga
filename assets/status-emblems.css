@@ -27,3 +27,33 @@
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
+
+.status-emblem-inline {
+  --status-emblem-size: 1.4rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  min-width: 0;
+  vertical-align: middle;
+}
+.status-emblem-inline > span { min-width: 0; }
+.pokemon-rule-marker .status-emblem-inline { --status-emblem-size: 1.15rem; }
+.pokemon-rule-marker:has(.status-emblem) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+.pokemon-rule-marker .status-emblem { --status-emblem-size: 1.65rem; }
+.pokemon-rule-marker .status-emblem-image { display: block; }
+.teambuilder-status-icon:has(.status-emblem-image) {
+  --status-emblem-size: 1.8rem;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.live-referee-lingering-badges .status-emblem { --status-emblem-size: 1.55rem; }
+.graveyard-rite-heading .status-emblem-inline,
+.graveyard-curse-card .status-emblem-inline,
+.action-training-offer h3 .status-emblem-inline,
+.ranger-service-name .status-emblem-inline { --status-emblem-size: 2.25rem; }
