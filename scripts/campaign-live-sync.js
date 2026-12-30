@@ -4,6 +4,7 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
   const browser = new CdpClient((await waitForJson(endpoint+'/json/version')).webSocketDebuggerUrl);
   await browser.open();
   const contexts=[], clients=[], errors=[];
+  let editing, draftPosts=0;
   t.after(async()=>{
     for (const tab of clients) await tab.close();
     for (const browserContextId of contexts) await browser.send('Target.disposeBrowserContext',{browserContextId});
@@ -27,6 +28,10 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
     for(const domain of ['Page','Runtime','Network']) await tab.send(domain+'.enable');
     tab.on('Network.requestWillBeSent',({request})=>{
       const root=server.baseUrl+'/api/games/'+gameId;
+      if(editing===tab && request.method==='POST' && request.url===root+'/player-drafts'){
+        draftPosts++;
+        return;
+      }
       if(!['GET','HEAD','OPTIONS'].includes(request.method) && (request.url===root || request.url.startsWith(root+'/')))
         errors.push(seat.id+' attempted '+request.method+' '+request.url.slice(root.length)+' while observing');
     });
@@ -86,6 +91,8 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
           'document.querySelector("#activitySearchInput")?.value',
           'teambuilderSpeciesBrowserState(activePlayer().id).view'
         ];
+        if(menu===4)same(await view(tab,'[selectedTeamBuildSlotIndex(),teambuilderInspectorState().moveQuery,teambuilderInspectorState().moveSort]'),
+          [1,'Scre','power'],'selected slot and move search after a remote turn');
         assert.equal(await view(tab,views[menu]),['control','Bulba','Kanto Gym 2','Rigged','database'][menu],context+' menu retention');
       }
       if(label==='battle')await view(tab,`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
@@ -166,7 +173,7 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
     }
     if(label.startsWith('browse ')){
       const turn=Number(label.split(' ')[1]);
-      const menus=await Promise.all(clients.map((tab,i)=>view(tab,`(()=>{
+      const menus=await Promise.all(clients.map((tab,i)=>view(tab,`(async()=>{
         const visible=s=>{
           const node=document.querySelector(s);
           if(!node?.getClientRects().length||node.disabled)throw Error('Unavailable '+s);
@@ -206,17 +213,55 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
               search('#activitySearchInput','Rigged');
               break;
             case 4:
+              await ensurePokemonBuildDataLoaded({renderOnLoad:false});
               click('[data-game-ribbon="teambuilder"]');
+              click('[data-teambuilder-select-slot="1"]');
+              click('[data-teambuilder-inspector-trigger="item"]');
+              search('[data-teambuilder-item-search]','Berry');
+              click('[data-teambuilder-inspector-trigger="ability"]');
+              search('[data-teambuilder-ability-search]','Bla');
+              click('[data-teambuilder-select-slot="1"]');
+              search('[data-teambuilder-move-search]','Scre');
+              click('[data-teambuilder-move-sort="power"]');
               click('[data-teambuilder-roster-view="database"]');
               break;
           }
           return [state.activePage==='playerHub'?state.activeView:state.activePage,state.gym,backendSync.saveRequestedRevision-revision];
-        }catch(e){return String(e);}
+        }catch(e){return [String(e),teambuilderInspectorState().mode,document.querySelector('.teambuilder-inspector-pane')?.innerText.slice(0,80)];}
       })()`)));
+      assert.deepEqual(errors,[]);
       const pages=['shop','banlist','battlePhase','leaderboard','teambuilder'];
       assert.deepEqual(menus,clients.map((tab,i)=>[pages[(i+turn)%5],1,0]),'menu changed the active Gym or scheduled a save');
     }
     assert.equal(read().version,current.version,label+' observers changed the room');
+    if(label==='battle'){
+      // A real EV change must still save exactly one private draft.
+      const tab=clients[1], seat=seats[1];
+      editing=tab;
+      const saved=await view(tab,`(async()=>{
+        document.querySelector('[data-game-ribbon="teambuilder"]').click();
+        document.querySelector('[data-teambuilder-select-slot="0"]').click();
+        document.querySelector('.teambuilder-ev-summary')?.click();
+        const field=Array.from(document.querySelectorAll('input[type="number"][data-teambuilder-slot-ev="0"][data-stat="hp"]'))
+          .find(input=>input.getClientRects().length&&!input.disabled);
+        field.value='4';
+        field.dispatchEvent(new Event('change',{bubbles:true}));
+        return flushBackendStateSave();
+      })()`);
+      editing=null;
+      assert.equal(saved,true,'private EV save');
+      assert.equal(draftPosts,1,'one private EV command');
+      const builds=read().state.teambuilder.buildsByPlayerId;
+      assert.equal(builds[seat.id][0].slots[0].evs.hp,4);
+      const loaded=tab.once('Page.loadEventFired',60000);
+      await tab.send('Page.reload');
+      await loaded;
+      const end=Date.now()+18000;
+      while(Date.now()<end&&!await view(tab,'backendSync.hydrated && backendSync.version==='+read().version))await delay(100);
+      assert.equal(await view(tab,'state.teambuilder.buildsByPlayerId['+JSON.stringify(seat.id)+'][0].slots[0].evs.hp'),4);
+      await view(tab,`document.querySelector('[data-game-ribbon="battlePhase"]').click()`);
+      t.diagnostic('One private EV edit persisted through reload');
+    }
     assert.deepEqual(errors,[]);
     t.diagnostic(label+' revision '+current.version+' matched all five sessions');
     offline=clients[index++ % clients.length];

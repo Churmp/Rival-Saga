@@ -17777,6 +17777,10 @@ function createPersistableStateSnapshot(source = state) {
   delete snapshot.shopSort;
   delete snapshot.itemShopFilters;
   delete snapshot.itemShopFolderPath;
+  if (snapshot.teambuilder) {
+    delete snapshot.teambuilder.inspectorByPlayerId;
+    delete snapshot.teambuilder.selectedSlotByPlayerId;
+  }
   delete snapshot.mvpFilters;
   delete snapshot.mvpBattleView;
   delete snapshot.opponentDrawer;
@@ -19971,6 +19975,7 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
       markBackendRemoteConflict("The game changed while you were editing. Your local changes have been kept; refresh to reconcile.", payload);
       return false;
     }
+    const sameBuilderRoom = backendSync.loadedStateGameId === loadingGameId;
     backendSync.loadedStateGameId = loadingGameId;
     TrainerCoinUI.loadPortraits(loadingGameId, payload.trainerPortraits);
     backendSync.pendingStorageCompaction = Boolean(payload.storageCompacted);
@@ -20015,6 +20020,21 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
       delete localSnapshot.activePlayerId;
     } else {
       backendSync.staleTrainerId = "";
+    }
+    // Preserve the open editor across remote turns, only for the same private draft.
+    if (sameBuilderRoom && state.series === normalizedRemoteState.series && state.gym === normalizedRemoteState.gym) {
+      const before = state.teambuilder, after = normalizedRemoteState.teambuilder;
+      const id = before?.activeBuildByPlayerId?.[localPlayerId];
+      if (id && id === after?.activeBuildByPlayerId?.[localPlayerId]) {
+        const slot = before.selectedSlotByPlayerId?.[localPlayerId] || 0;
+        const selected = builder => builder.buildsByPlayerId?.[localPlayerId]?.find(build => build.id === id)?.slots?.[slot];
+        const prior = selected(before);
+        if (prior?.pokemonRecordId && prior.pokemonRecordId === selected(after)?.pokemonRecordId) {
+          after.selectedSlotByPlayerId[localPlayerId] = slot;
+          const inspector = before.inspectorByPlayerId?.[localPlayerId];
+          if (inspector) after.inspectorByPlayerId[localPlayerId] = structuredClone(inspector);
+        }
+      }
     }
     state = restoreClientLocalState(normalizedRemoteState, localSnapshot);
     restoreViewedTrainer(payload.members || []);
@@ -70919,8 +70939,8 @@ function bindEvents() {
         setTeambuilderInspector(player.id, { mode: "moves", moveIndex: 0 });
       } else {
         setPokemonInTeamBuildSlot(rosterButton.dataset.teambuilderRosterPokemon, selectedTeamBuildSlotIndex(player.id, build), player.id);
+        saveState();
       }
-      saveState();
       render();
       return;
     }
@@ -71007,7 +71027,7 @@ function bindEvents() {
     }
     if (event.target.closest("[data-teambuilder-open-battle-overview]")) {
       state.activePage = "battlePhase";
-      saveState();
+      saveClientUiState();
       render();
       return;
     }
@@ -71074,7 +71094,6 @@ function bindEvents() {
         moveUsefulness: ["useful", "usually-useless"].includes(value) ? value : "all",
         moveFilterMenu: ""
       });
-      saveState();
       render();
       return;
     }
@@ -71087,7 +71106,6 @@ function bindEvents() {
         mode: "moves",
         moveFilterMenu: inspector.moveFilterMenu === nextMenu ? "" : nextMenu
       });
-      saveState();
       render();
       return;
     }
@@ -71105,7 +71123,6 @@ function bindEvents() {
         moveQuery: "",
         moveQueryActive: true
       });
-      saveState();
       render();
       return;
     }
@@ -71121,7 +71138,6 @@ function bindEvents() {
           filter.kind !== kind || teambuilderDataKey(filter.value) !== valueKey
         ))
       });
-      saveState();
       render();
       return;
     }
@@ -71140,7 +71156,6 @@ function bindEvents() {
         moveSortDirection: nextDirection,
         moveFilterMenu: ""
       });
-      saveState();
       render();
       return;
     }
@@ -71200,7 +71215,6 @@ function bindEvents() {
       const patch = { mode: inspectorTrigger.dataset.teambuilderInspectorTrigger || "details" };
       if (patch.mode === "moves") patch.moveIndex = Number(inspectorTrigger.dataset.moveIndex || 0);
       setTeambuilderInspector(activePlayer().id, patch);
-      saveState();
       render();
       return;
     }
@@ -71211,8 +71225,6 @@ function bindEvents() {
       const slotIndex = Number(selectSlotButton.dataset.teambuilderSelectSlot);
       setSelectedTeamBuildSlotIndex(slotIndex, player.id);
       setTeambuilderInspector(player.id, { mode: teambuilderSlotHasPokemon(build?.slots?.[slotIndex]) ? "moves" : "pokemon", moveIndex: 0 });
-      // Browsing a locked Party is local. Only the repair command edits its moves.
-      if (!connectedUndoRoom() || !currentPhaseTeams()[player.id]?.locked) saveState();
       render();
       return;
     }
@@ -71258,7 +71270,6 @@ function bindEvents() {
     if (!inspector.moveFilters.length) return;
     event.preventDefault();
     setTeambuilderInspector(playerId, { moveFilters: inspector.moveFilters.slice(0, -1) });
-    saveState();
     render();
   });
   els.teambuilderSlots?.addEventListener("change", (event) => {
@@ -71311,19 +71322,16 @@ function bindEvents() {
         moveQuery: shouldRender ? "" : inspector.moveQuery,
         moveQueryActive: true
       });
-      saveState();
       if (shouldRender) render();
       return;
     }
     if (target.matches("[data-teambuilder-move-search]")) {
       setTeambuilderInspector(activePlayer().id, { mode: "moves", moveQueryActive: true });
-      saveState();
       return;
     }
     if (!target.matches("[data-teambuilder-inspector]")) return;
     const patch = { mode: target.dataset.teambuilderInspector || "details" };
     setTeambuilderInspector(activePlayer().id, patch);
-    saveState();
   });
   els.teambuilderSlots?.addEventListener("input", (event) => {
     if (!requirePrivatePrepAccess(activePlayer(), "teambuilder")) return;
@@ -71335,19 +71343,16 @@ function bindEvents() {
         moveQuery: target.value,
         moveQueryActive: true
       });
-      saveState();
       render();
       return;
     }
     if (target.matches("[data-teambuilder-item-search]")) {
       setTeambuilderInspector(activePlayer().id, { mode: "item", itemQuery: target.value });
-      saveState();
       render();
       return;
     }
     if (target.matches("[data-teambuilder-ability-search]")) {
       setTeambuilderInspector(activePlayer().id, { mode: "ability", abilityQuery: target.value });
-      saveState();
       render();
       return;
     }
