@@ -68203,7 +68203,8 @@ async function chooseBeatdownOpponent(player,targetPlayerId) {
   const rival=SagaPerkRuntime.beatdownTargets(state,player.id).find(p=>p.id===targetPlayerId);
   if(!rival)return alert('Choose a lower-Badge rival before your matchup begins.');
   if(provisionalDeclarationRuntime.blockingActivity(state))return alert('Resolve the pending interaction before choosing a Beatdown opponent.');
-  const id=crypto.randomUUID(),key=currentPhaseKey(),payment=await payLocalBattlePerkFee(player,id);
+  const id=crypto.randomUUID(),key=currentPhaseKey(),pendingPayment=payLocalBattlePerkFee(player,id);
+  const payment=pendingPayment?.then ? await pendingPayment : pendingPayment;
   if(!payment)return;
   ((state.beatdownChoices||={})[key]||={})[player.id]={id,targetPlayerId};
   addLogEntry({id,playerId:player.id,player:player.name,type:'beatdown-choice',action:'perk',category:'perks',item:player.name+' chose '+rival.name+' for Beatdown.',undoable:true,
@@ -68211,10 +68212,18 @@ async function chooseBeatdownOpponent(player,targetPlayerId) {
   saveState({immediate:true});render();
 }
 
-async function payLocalBattlePerkFee(player,id,affected=[]){
+function payLocalBattlePerkFee(player,id,affected=[]){
   const charges=localPaydayCharges(player.id,affected),total=charges.reduce((sum,row)=>sum+row.amount,0);
   if(Number(player.balance || 0)<total){alert('Insufficient funds for the Payday fee.');return null;}
-  if(charges.length && !await confirmPaydayCharges(charges))return;
+  if(!charges.length)return {balances:[],ledger:[]};
+  return confirmPaydayCharges(charges).then(confirmed=>{
+    if(!confirmed)return;
+    if(Number(player.balance || 0)<total){alert('Insufficient funds for the Payday fee.');return null;}
+    return applyLocalBattlePerkFee(player,id,charges);
+  });
+}
+
+function applyLocalBattlePerkFee(player,id,charges){
   const details={sourceType:'payday',sourceLabel:'Payday additional cost',linkedEventId:id};
   const balances=charges.length ? [player,...charges.map(c=>c.player)].map(p=>({playerId:p.id,before:Number(p.balance || 0)})) : [];
   const ledger=[];
@@ -68265,7 +68274,8 @@ async function chooseBattlePerk(player,perkId,pokemonIds,targetPlayerId='',slotI
   }
   if(provisionalDeclarationRuntime.blockingActivity(state))return alert('Resolve the pending interaction before choosing a Battle Perk.');
   const activated=Number.isInteger(slotIndex) || pokemonIds.length || Boolean(selection.species);
-  const id=crypto.randomUUID(),payment=activated ? await payLocalBattlePerkFee(player,id,perkId==='power-limiter'?SagaPaydayCosts.tokenTargets(state,'restrict-token',{targetText:selection.species}):[]) : {balances:[],ledger:[]};
+  const id=crypto.randomUUID(),pendingPayment=activated ? payLocalBattlePerkFee(player,id,perkId==='power-limiter'?SagaPaydayCosts.tokenTargets(state,'restrict-token',{targetText:selection.species}):[]) : {balances:[],ledger:[]};
+  const payment=pendingPayment?.then ? await pendingPayment : pendingPayment;
   if(!payment)return;
   SagaBattlePerkChoices.record(state,player.id,selection,id,choiceData,teambuilderEffectiveLevelForPokemon);
   const name=SagaBattlePerkChoices.names[perkId];
