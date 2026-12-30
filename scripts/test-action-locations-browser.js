@@ -6617,20 +6617,32 @@ test("Alter Ego: twelve face-down cards and persistent Identity Draft selection"
   await evaluate('document.querySelector("[data-modern-start]").click()');
   await waitUntil('Boolean('+session+') && !actionServiceInProgress');
   assert.equal(await evaluate('document.querySelectorAll("[data-corner-station]").length'),4);
+  assert.equal(await evaluate('document.querySelector("[data-corner-screen]").dataset.cornerScreen'),"lobby");
   await evaluate('document.querySelector("[data-corner-alter-start]").click()');
   await waitFor(session+'?.alterEgo?.stage==="cards"');
   assert.equal(await evaluate('document.querySelectorAll("[data-corner-alter-card]").length'),12);
+  assert.equal(await evaluate('document.querySelectorAll("[data-corner-station]").length'),1);
+  assert.equal(await evaluate('document.querySelector("[data-corner-screen]").dataset.cornerScreen'),"alter-ego");
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-corner-view=lobby]"))'),false);
   assert.equal(await evaluate('Object.hasOwn('+session+'.alterEgo,"deck")'),false);
   const game=store.read(file);
   Object.values(game.alterEgoReplay).at(-1).reveals[0]={result:'identity-draft',choices:[{kind:'class',id:'Aroma Lady',name:'Aroma Lady'},{kind:'class',id:'Rich Kid',name:'Rich Kid'},{kind:'perk',id:'secret-badge',name:'Secret Badge',tier:'C'},{kind:'perk',id:'sixth-man',name:'Sixth Man',tier:'C'}]};
   store.write(file,game);
   await evaluate('document.querySelector("[data-corner-alter-card]").click()');
   await waitFor(session+'?.alterEgo?.stage==="draft"');
+  assert.equal(await evaluate('document.querySelector("[data-corner-result]").dataset.cornerResult'),"identity-draft");
   await persistAndReload(gameId,marker);
   await waitUntil('document.querySelectorAll("[data-corner-alter-claim]").length===4');
   await evaluate('document.querySelector(\'[data-corner-alter-claim="secret-badge"]\').click()');
   await waitFor(session+'?.alterEgo?.status==="completed"');
   assert.equal(await evaluate(session+'.alterEgo.claimed.id'),'secret-badge');
+  assert.match(await evaluate('document.querySelector(".corner-reveal-reward").textContent'),/Secret Badge/);
+  const version=await evaluate("backendSync.version");
+  await evaluate('document.querySelector("[data-corner-view=lobby]").click()');
+  assert.equal(await evaluate('document.querySelectorAll("[data-corner-station]").length'),4);
+  await evaluate('document.querySelector("[data-corner-view=alter-ego]").click()');
+  assert.match(await evaluate('document.querySelector(".corner-reveal-reward").textContent'),/Secret Badge/);
+  assert.equal(await evaluate("backendSync.version"),version,"screen navigation does not mutate the save");
 });
 
 

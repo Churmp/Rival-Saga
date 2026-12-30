@@ -522,6 +522,17 @@ function modernActionFinishBlockReason(session) {
 }
 
 async function handleModernActionClick(button) {
+  if (button.dataset.cornerView) {
+    const session=modernActionSession('gamecorner',activePlayer()?.id);
+    if(session&&!RivalSagaGameCornerRules.busy(session)&&!session.casinoReview){
+      const id=button.dataset.cornerView;
+      if(id==='lobby'||cornerGames(session).some(([game,record])=>game===id&&record)){
+        setCornerFocus(session,id==='lobby'?'':id);render();
+      }
+    }
+    return true;
+  }
+  if (Object.hasOwn(button.dataset,'huntStart')) focusCornerGame('legendary-hunt');
   if (handleLegendaryHuntClick(button)) return true;
   if (await handleDraftActionClick(button)) return true;
   const data = button.dataset;
@@ -547,12 +558,12 @@ async function handleModernActionClick(button) {
   if (data.rangerRental) { purchaseRangerRental(data.rangerRental); return true; }
   if (data.rangerPermit) { purchaseRangerPermit(data.rangerPermit); return true; }
   if (data.modernStart) { startCurrentRuleLocation(data.modernStart); return true; }
-  if (Object.hasOwn(data, "cornerRoulettePlay")) { startTokenRoulette(); return true; }
+  if (Object.hasOwn(data, "cornerRoulettePlay")) { focusCornerGame('token-roulette'); startTokenRoulette(); return true; }
   if (Object.hasOwn(data, "cornerRouletteSpin")) { spinTokenRoulette(); return true; }
   if (data.cornerCasino) { sendGameCornerCommand(data.cornerCasino); return true; }
-  if (Object.hasOwn(data, "cornerModifierSpin")) { sendGameCornerCommand('modifier-roulette-start'); return true; }
-  if (Object.hasOwn(data,"cornerAlterStart")) { sendGameCornerCommand('alter-ego-start'); return true; }
-  if (Object.hasOwn(data,"cornerAlterCard")) { sendGameCornerCommand('alter-ego-reveal',{cardIndex:Number(data.cornerAlterCard)}); return true; }
+  if (Object.hasOwn(data, "cornerModifierSpin")) { focusCornerGame('modifier-roulette'); sendGameCornerCommand('modifier-roulette-start'); return true; }
+  if (Object.hasOwn(data,"cornerAlterStart")) { focusCornerGame('alter-ego'); sendGameCornerCommand('alter-ego-start'); return true; }
+  if (Object.hasOwn(data,"cornerAlterCard")) { revealAlterEgoCard(button); return true; }
   if (data.cornerAlterClaim) { chooseAlterEgoReward(data.cornerAlterClaim); return true; }
   if (data.cornerModifierChoice) { sendGameCornerCommand('modifier-roulette-choose',{choiceId:data.cornerModifierChoice}); return true; }
   if (Object.hasOwn(data, "cornerRouletteChoose")) {
@@ -839,6 +850,36 @@ function resolveTokenRouletteChoice(indices) {
   saveModernActionSession(session);
 }
 
+// The casino room is presentation state only. An unfinished server game always
+// wins over a locally selected result, including after reload or Undo.
+let cornerScreenSelection=null,cornerRevealPending=null;
+const cornerGames=session=>[['token-roulette',session.roulette],['legendary-hunt',session.hunt],['modifier-roulette',session.modifierRoulette],['alter-ego',session.alterEgo]];
+const cornerScreenKey=session=>JSON.stringify([currentBackendGameId(),backendSync.saveIdentityEpoch,session.playerId,session.id]);
+function setCornerFocus(session,id){cornerScreenSelection={key:cornerScreenKey(session),id};}
+function focusCornerGame(id){const session=modernActionSession('gamecorner',activePlayer()?.id);if(session)setCornerFocus(session,id);}
+function cornerFocusedGame(session){
+  const active=cornerGames(session).find(([,game])=>game?.status==='playing');
+  if(active){setCornerFocus(session,active[0]);return active[0];}
+  const selected=cornerScreenSelection?.key===cornerScreenKey(session)?cornerScreenSelection.id:'';
+  return cornerGames(session).some(([id,game])=>id===selected&&game)?selected:'';
+}
+async function revealAlterEgoCard(button){
+  const player=activePlayer(),session=modernActionSession('gamecorner',player?.id),index=Number(button.dataset.cornerAlterCard);
+  if(session?.alterEgo?.stage!=='cards'||!Number.isInteger(index)||index<0||index>=12)return;
+  const key=cornerScreenKey(session);
+  if(cornerRevealPending?.key===key)return;
+  const pending={key,index};cornerRevealPending=pending;
+  const deck=button.closest('.corner-card-deck');deck?.classList.add('corner-deck-revealing');
+  deck?.querySelectorAll('button').forEach(card=>{card.disabled=true;card.classList.toggle('corner-card-selected',card===button);});
+  const instruction=button.closest('.corner-station')?.querySelector('.corner-choose-instruction');
+  if(instruction)instruction.textContent='Revealing card '+(index+1)+'…';
+  const current=()=>{const next=modernActionSession('gamecorner',activePlayer()?.id);return next&&cornerScreenKey(next)===key&&next.alterEgo?.stage==='cards';};
+  try{
+    if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,580));
+    if(current()&&cornerRevealPending===pending)await sendGameCornerCommand('alter-ego-reveal',{cardIndex:index});
+  }finally{if(cornerRevealPending===pending){cornerRevealPending=null;if(current())render();}}
+}
+
 function cornerEntry(session, player, id, label, unavailable = "") {
   const price = RivalSagaGameCornerRules.prices[id];
   const credit = session.fullHouseJackpot ? 0 : Math.min(price, session.houseCredit);
@@ -861,6 +902,14 @@ function cornerHuntRoute(hunt) {
   return `<div class="corner-hunt-route">${legendaryHuntRounds.map((round, index) => `<div class="${hunt?.round === index + 1 ? "current" : hunt?.round > index + 1 ? "cleared" : ""}"><small>${index + 1}. ${escapeHtml(round.name)}</small><strong>${round.odds}</strong></div>`).join("")}</div>`;
 }
 
+function cornerLobbyResult(id,game){
+  const summary=id==='token-roulette'?(game.completeLoss?'Bust':`${(game.rewards||[]).filter(r=>!r.retired).length} Tokens won`)
+    :id==='legendary-hunt'?(game.status==='failed'?'Expedition failed':game.claimed?.label||'Reward claimed')
+    :id==='modifier-roulette'?(game.message||game.label||'Modifier resolved')
+    :game.claimed?.name||[game.className,game.perk?.name].filter(Boolean).join(' + ')||game.resultLabel||'Complete';
+  return `<div class="corner-lobby-result"><div><small>Played this visit</small><strong>${escapeHtml(summary)}</strong></div><button class="ghost-button" data-corner-view="${id}">View result</button></div>`;
+}
+
 function alterEgoOdds() {
   return '<div class="corner-odds corner-alter-odds"><span>Class Overlay <strong>4/12</strong></span><span>Perk Overlay <strong>3/12</strong></span><span>Identity Draft <strong>1/12</strong></span><span>Double Life <strong>1/12</strong></span><span>Bust <strong>3/12</strong></span></div>';
 }
@@ -870,12 +919,17 @@ const alterEgoPurpose = "Pick one of twelve face-down cards. Win temporary ident
 function renderAlterEgo(session,player) {
   const a=session.alterEgo;
   let content;
-  if(a?.stage==="overlay-setup")content=`<p class="corner-result" role="status"><strong>${escapeHtml(a.resultLabel)}</strong></p>${a.className?`<p>Class Overlay: <strong>${escapeHtml(a.className)}</strong></p>`:""}<h3>Call Of The Goated</h3><p>Choose one Pokémon for your Active Roster. It is permanently removed when this overlay ends at Gym End, or if a rival\'s Negative Effect triggers its loss.</p><button class="buy-button" data-corner-alter-claim="call-of-the-goated">Choose Pokémon</button>`;
+  if(a?.stage==="overlay-setup")content=`<p class="corner-result" role="status"><strong>${escapeHtml(a.resultLabel)}</strong></p>${a.className?`<p>Class Overlay: <strong>${escapeHtml(a.className)}</strong></p>`:""}<h3>Call Of The Goated</h3><p>Choose one Pokémon for your Active Roster. It is permanently removed when this overlay ends at Gym End, or if a rival's Negative Effect triggers its loss.</p><button class="buy-button" data-corner-alter-claim="call-of-the-goated">Choose Pokémon</button>`;
   else if(!a)content=alterEgoOdds()+cornerEntry(session,player,"alter-ego","Play Alter Ego",connectedUndoRoom()?"":"Open a connected game to play.");
-  else if(a.stage==="cards")content=`<p class="corner-note">Choose exactly one card to reveal your result.</p><div class="corner-card-deck">${Array.from({length:12},(_,i)=>`<button type="button" class="corner-card-back" data-corner-alter-card="${i}" aria-label="Reveal card ${i+1}"><span aria-hidden="true">♠</span><small>${i+1}</small></button>`).join("")}</div>`;
+  else if(a.stage==="cards")content=`<h3 class="corner-chapter">Choose your fate</h3><p class="corner-choose-instruction" role="status">Choose one card. The other eleven remain hidden.</p><div class="corner-card-deck">${Array.from({length:12},(_,i)=>`<button type="button" class="corner-card-back" data-corner-alter-card="${i}" aria-label="Reveal card ${i+1}"><span aria-hidden="true">♠</span><small>${i+1}</small></button>`).join("")}</div>`;
   else if(a.stage==="draft")content=`<p class="corner-result" role="status"><strong>Identity Draft</strong> · Choose one permanent reward.</p><div class="corner-draft">${a.choices.map(c=>`<article><small>${c.kind==="class"?"Trainer Class":perkTierShortLabel(c.tier)+" Perk"}</small><h3>${escapeHtml(c.name)}</h3><p>${escapeHtml(c.description||"Replace your primary Class. Normal acquisition applies.")}</p><button class="buy-button" data-corner-alter-claim="${escapeHtml(c.id)}">Choose ${escapeHtml(c.name)}</button></article>`).join("")}</div>`;
   else content=`<p class="corner-result" role="status"><strong>${escapeHtml(a.resultLabel||"Complete")}</strong></p>${a.className?`<p>Class Overlay: <strong>${escapeHtml(a.className)}</strong></p>`:""}${a.perk?`<p>Perk Overlay: <strong>${escapeHtml(a.perk.name)}</strong></p><p class="corner-note">${escapeHtml(a.perk.description||"")}</p>`:""}${a.claimed?`<p>Permanent reward: <strong>${escapeHtml(a.claimed.name)}</strong></p>`:""}${a.result==="bust"?`<p>${a.lossCredit?"+$"+formatMoney(a.lossCredit)+" House Credit":"No reward. No eligible loss credit."}</p>`:""}${a.className||a.perk?'<p class="corner-note">Active until Gym End.</p>':""}`;
   if(a?.goatedSpecies)content+=`<p>Linked Pokémon: <strong>${escapeHtml(a.goatedSpecies)}</strong> · until Gym End</p>`;
+  if(a?.result){
+    const reward=a.claimed?.name||[a.className,a.perk?.name].filter(Boolean).join(' + ');
+    const note=a.stage==='draft'?'Choose one permanent reward':a.stage==='overlay-setup'?'Complete your overlay':a.result==='bust'?(a.lossCredit?'House Credit awarded':'No reward'):a.claimed?'Permanent identity acquired':'Your reward is active this Gym';
+    content=`<div class="corner-reveal" data-corner-result="${escapeHtml(a.result)}" role="status"><div class="corner-reveal-sigil" aria-hidden="true">◆</div><div><small>Card ${Number(a.cardIndex)+1} · ${escapeHtml(note)}</small><h3>${escapeHtml(a.resultLabel)}</h3>${reward?`<strong class="corner-reveal-reward">${escapeHtml(reward)}</strong>`:''}</div></div><div class="corner-reveal-details">${content}</div>`;
+  }
   return cornerStation("alter-ego","Alter Ego",session.fullHouseJackpot?"Free":"$"+formatMoney(RivalSagaGameCornerRules.prices["alter-ego"]),alterEgoPurpose,content,a?.status);
 }
 
@@ -910,12 +964,12 @@ function renderCurrentGameCorner(location, player) {
   const wheel = RivalSagaGameCornerRules.modifierWheel.map(({id,weight}) =>
     `<span>${({add:"Add",change:"Change",remove:"Remove",rigged:"Rigged"})[id]} <strong>${weight}%</strong></span>`).join("");
   const command = `<div class="corner-command"><div class="corner-credit"><strong>${formatMoney(credit)}</strong><small>${statusEmblemLabel("House Credit","house-credit")}${session ? "" : " included"}</small></div>
-    <div class="corner-balance"><small>Cash balance</small><strong>$${formatMoney(player.balance || 0)}</strong></div>
+    <div class="corner-balance"><small>Cash balance</small><strong>${formatMoney(player.balance || 0)}</strong></div>
     <p>${session?.fullHouseJackpot ? "Full House Jackpot: base entries are free." : "Credit pays first. Unused credit expires when you leave."}</p>
     ${session ? "" : `<button class="buy-button" data-modern-start="gamecorner">Start Visit · ${actionVisitCostLabel("gamecorner",player.id)}</button>`}</div>`;
   if (!session) {
-    const estimate = id => `<div class="corner-entry"><span>Est. cash after credit: <strong>$${formatMoney(Math.max(0,RivalSagaGameCornerRules.prices[id]-credit))}</strong></span></div>`;
-    return `<div class="corner-floor">${command}<div class="corner-stations">
+    const estimate = id => `<div class="corner-entry"><span>Est. cash after credit: <strong>${formatMoney(Math.max(0,RivalSagaGameCornerRules.prices[id]-credit))}</strong></span></div>`;
+    return `<div class="corner-floor corner-lobby" data-corner-screen="preview">${command}<div class="corner-stations">
       ${cornerStation("token-roulette","Token Roulette",price("token-roulette"),tokenDescription,`<div class="corner-mini-wheel"><span>9 non-bust spaces</span><span>3 bust spaces</span></div>${estimate("token-roulette")}`)}
       ${cornerStation("legendary-hunt","Legendary Hunt",price("legendary-hunt"),huntDescription,cornerHuntRoute(null)+(legendaryHuntPlayed(player.id) ? '<p class="corner-note">Already played this Gym.</p>' : estimate("legendary-hunt")))}
       ${cornerStation("modifier-roulette","Gym Modifier Roulette",price("modifier-roulette"),modifierDescription,`<div class="corner-odds">${wheel}</div>${estimate("modifier-roulette")}`)}
@@ -940,12 +994,29 @@ function renderCurrentGameCorner(location, player) {
     ${roulette.spins.length ? `<p class="corner-result" role="status">Last spin: <strong>${escapeHtml(roulette.spins.at(-1).label)}</strong></p>` : ""}
     ${session.pending?.type === "roulette-choice" ? `<h3>Choose ${session.pending.count} Token${session.pending.count === 1 ? "" : "s"}</h3><div class="corner-token-choices">${session.pending.options.map((token, index) => `<label class="action-token-choice"><input type="checkbox" data-corner-token-choice value="${index}"> ${escapeHtml(pendingTokenRewardLabel(token))}</label>`).join("")}</div><button class="buy-button" data-corner-roulette-choose>Claim Selected Tokens</button>` : roulette.status === "playing" ? '<button class="buy-button" data-corner-roulette-spin>Spin Roulette</button>' : ""}`
     : cornerEntry(session,player,"token-roulette","Play Token Roulette");
-  return `<div class="corner-floor">${command}<div class="corner-stations">
-    ${cornerStation("token-roulette","Token Roulette",price("token-roulette"),tokenDescription,tokenContent,roulette?.status)}
-    ${renderLegendaryHunt(session, player)}
-    ${renderModifierRoulette(session, player)}
-    ${renderAlterEgo(session,player)}
-    </div></div>`;
+  const focused=cornerFocusedGame(session);
+  const screens={
+    'token-roulette':()=>cornerStation('token-roulette','Token Roulette',price('token-roulette'),tokenDescription,tokenContent,roulette?.status),
+    'legendary-hunt':()=>renderLegendaryHunt(session,player),
+    'modifier-roulette':()=>renderModifierRoulette(session,player),
+    'alter-ego':()=>renderAlterEgo(session,player)
+  };
+  if(focused){
+    const running=RivalSagaGameCornerRules.busy(session);
+    return `<div class="corner-floor corner-focused" data-corner-screen="${focused}">${command}<div class="corner-game-screen corner-scene-${focused}">
+      <div class="corner-screen-bar">${running?'<span>Game in progress · finish before returning to the floor</span>':'<button class="ghost-button" data-corner-view="lobby">← Back to Game Corner</button>'}</div>${screens[focused]()}
+      ${running?'':'<div class="corner-scene-footer"><button class="buy-button" data-corner-view="lobby">Return to Game Corner</button></div>'}</div></div>`;
+  }
+  const lobbyStations=[
+    ['token-roulette','Token Roulette',tokenDescription,`<div class="corner-mini-wheel"><span>9 non-bust spaces</span><span>3 bust spaces</span></div>`,()=>cornerEntry(session,player,'token-roulette','Play Token Roulette')],
+    ['legendary-hunt','Legendary Hunt',huntDescription,cornerHuntRoute(null),()=>cornerEntry(session,player,'legendary-hunt','Start Hunt',legendaryHuntPlayed(player.id)?'Already played this Gym.':'')],
+    ['modifier-roulette','Gym Modifier Roulette',modifierDescription,`<div class="corner-odds">${wheel}</div>`,()=>cornerEntry(session,player,'modifier-roulette','Spin Modifier Roulette',connectedUndoRoom()?'':'Open a connected game to play.')],
+    ['alter-ego','Alter Ego',alterEgoPurpose,alterEgoOdds(),()=>cornerEntry(session,player,'alter-ego','Play Alter Ego',connectedUndoRoom()?'':'Open a connected game to play.')]
+  ];
+  return `<div class="corner-floor corner-lobby" data-corner-screen="lobby">${command}<div class="corner-stations">${lobbyStations.map(([id,title,description,odds,entry])=>{
+    const game=cornerGames(session).find(([key])=>key===id)?.[1];
+    return cornerStation(id,title,price(id),description,game?cornerLobbyResult(id,game):odds+entry());
+  }).join('')}</div></div>`;
 }
 
 function renderModifierRoulette(session, player){
