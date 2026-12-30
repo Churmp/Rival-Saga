@@ -45747,9 +45747,8 @@ function renderActionTurnSummary(turn = actionTurnInfo()) {
   els.actionPlayersToggle.hidden = !turn.orderIds.length;
 }
 
-function renderActionTurnRail() {
+function renderActionTurnRail(turn = actionTurnInfo()) {
   if (!els.actionTurnRail) return;
-  const turn = actionTurnInfo();
   renderActionTurnSummary(turn);
   if (!turn.orderIds.length) {
     els.actionTurnRail.innerHTML = `<p class="empty-state compact">No Action Phase order set.</p>`;
@@ -50299,7 +50298,6 @@ function renderV2RouteActionPhase() {
   els.actionPhaseVisited.textContent = (actionPhase.actions || []).filter((action) => action.playerId === player.id && !action.routePassParentId)
     .map((action) => `Route ${action.routeNumber}`)
     .join(", ") || "None yet";
-  renderActionTurnRail();
   const outOfPhase = currentPhase() !== "action";
   const routeBlockedReason = v2RouteExploreBlockReason(player, remaining);
   const workspaceEl = els.actionLocationBoard?.closest(".action-workspace");
@@ -50311,6 +50309,7 @@ function renderV2RouteActionPhase() {
     : normalizeV2ActionDestinationId(state.routeUiState.hoveredActionDestination, selectedDestinationId);
   const activeDefinition = v2ActionDestinationDefinition(activeDestinationId);
   const actionTurn = actionTurnInfo(seriesId, state.gym);
+  renderActionTurnRail(actionTurn);
   if (workspaceEl) workspaceEl.dataset.v2Screen = workspace.screen === "result" ? "result" : "destinations";
   els.actionPhaseWarning.classList.toggle("hidden", !outOfPhase);
   els.actionPhaseWarning.textContent = outOfPhase
@@ -50464,12 +50463,16 @@ function refreshActionPayment(select) {
 }
 
 function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
-  for (const select of root.querySelectorAll('select:not([data-action-grid-ready])')) {
+  const selects = root.querySelectorAll('select:not([data-action-grid-ready])');
+  if (!selects.length) return;
+  const records = state.pokemonRecords || [];
+  const pokemonById = new Map(records.map(pokemon => [pokemon.id, pokemon]));
+  let ranks;
+  for (const select of selects) {
     if (select.closest('.action-pass-picker')) select.addEventListener('change',()=>refreshActionPayment(select));
     const options = [...select.options];
-    const roster = sortPokemonLikePlayerSheet(state.pokemonRecords || []);
-    const ranks = new Map(roster.map((pokemon,index)=>[pokemon.id,index]));
-    if (options.length && options.every(option=>ranks.has(option.value))) {
+    if (options.length && options.every(option=>pokemonById.has(option.value))) {
+      ranks ??= new Map(sortPokemonLikePlayerSheet(records).map((pokemon,index)=>[pokemon.id,index]));
       const selected = options.filter(option=>option.selected);
       options.sort((a,b)=>Number(!!b.dataset.extra)-Number(!!a.dataset.extra) || ranks.get(a.value)-ranks.get(b.value)).forEach(option=>select.append(option));
       options.forEach(option=>option.selected=selected.includes(option));
@@ -50487,7 +50490,7 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
     if(aligned)container.append(toolbar);
     if (container !== wrapper) { const summary = document.createElement('summary'); summary.textContent = label + ' · ' + select.options.length + ' options'; container.append(summary); wrapper.append(container); }
     for(const option of select.options) {
-      const pokemon=state.pokemonRecords.find(p=>p.id===option.value);
+      const pokemon=pokemonById.get(option.value);
       if(pokemon && !option.dataset.playerId)option.dataset.playerId=pokemon.trainerId;
     }
     if (select.id === 'draftGraveyardSacrifices') {
@@ -50554,7 +50557,7 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
     for (const option of select.options) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost-button action-choice-card'; button.textContent = option.textContent;
       if (select.closest('.temp-action-workspace, .action-visit-controls')) {
-        const pokemon = roster[ranks.get(option.dataset.centerPokemon || option.value)];
+        const pokemon = pokemonById.get(option.dataset.centerPokemon || option.value);
         if(pokemon) {
           button.classList.add(select.closest('.temp-action-workspace') ? 'temp-pokemon-choice' : 'visit-pokemon-choice');
           const loan = select.matches('[data-temp-own], [data-temp-rival]') ? tradeLoanNotice(pokemon.id) : '';
@@ -50568,7 +50571,7 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
           caption.append(detail);
         }
         if (select.id==='draftGraveyardSacrifices' || select.id==='draftGraveyardTargets') {
-          const pokemon=roster[ranks.get(option.value)];
+          const pokemon=pokemonById.get(option.value);
           if (pokemon) {
             const caption=button.lastElementChild;
             caption.textContent=pokemon.name;
@@ -57726,9 +57729,19 @@ function renderTeambuilder(player, { useArenaPreview = true } = {}) {
     els.teambuilderRoster.classList.toggle("hidden", databaseMode);
     if (opponentMode) els.teambuilderRoster.innerHTML = renderTeambuilderOpponents(player);
     else if (!databaseMode) {
-      els.teambuilderRoster.innerHTML = renderLoanerProgram(player) + (sortedRoster.length
+      const loaner = renderLoanerProgram(player);
+      const markup = loaner + (sortedRoster.length
         ? renderTeambuilderRosterPc(sortedRoster, displayBuild, player)
         : `<p class="empty-state compact">No Active Pokemon available for teambuilding.</p>`);
+      // Only reuse ordinary, delegated PC cards. Private access and team locks are
+      // checked on every render; loaner controls and scouting always render fresh.
+      const root = els.teambuilderRoster;
+      const scope = JSON.stringify([backendSync.gameId, backendSync.saveIdentityEpoch, siteShellState.authenticatedUserId, player.id, state.series, state.gym]);
+      const previous = root.pcRenderSnapshot;
+      if (loaner || previous?.scope !== scope || previous.markup !== markup || previous.first !== root.firstElementChild) {
+        root.innerHTML = markup;
+        root.pcRenderSnapshot = loaner ? null : { scope, markup, first: root.firstElementChild };
+      }
     }
   }
   if (els.teambuilderSpeciesBrowser) {

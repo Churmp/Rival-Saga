@@ -10548,3 +10548,61 @@ test('Modifier Roulette removes the canceled opening row from the Gym summary an
   await evaluate("document.querySelector('#gymGuidePanel').hidePopover()");
   assert.deepEqual(runtimeErrors,[]);
 });
+
+test('Performance: shared Action picker ranking and stable Team Builder roster', async () => {
+  await openRouteGame('PERFORMANCE-PICKERS');
+  const result = await evaluate(`(() => {
+    const pokemon = state.pokemonRecords.slice(0, 2);
+    if (pokemon.length !== 2) throw new Error('Expected two roster records');
+    const originalSort = sortPokemonLikePlayerSheet;
+    let sorts = 0;
+    const makePicker = (root, values) => {
+      const select = document.createElement('select');
+      for (const value of values) select.add(new Option(value, value));
+      root.append(select);
+      return select;
+    };
+    const ordinary = document.createElement('div');
+    const ordinarySelect = makePicker(ordinary, ['cash', 'credit']);
+    const multiple = document.createElement('div');
+    const first = makePicker(multiple, pokemon.map(p => p.id).reverse());
+    const second = makePicker(multiple, pokemon.map(p => p.id));
+    first.value = pokemon[0].id;
+    second.value = pokemon[1].id;
+    sortPokemonLikePlayerSheet = (...args) => { sorts++; return originalSort(...args); };
+    let ordinarySorts, rosterSorts;
+    try {
+      enhanceActionChoiceGrids(ordinary);
+      ordinarySorts = sorts;
+      enhanceActionChoiceGrids(multiple);
+      rosterSorts = sorts - ordinarySorts;
+    } finally { sortPokemonLikePlayerSheet = originalSort; }
+    const order = originalSort(state.pokemonRecords).filter(p => pokemon.includes(p)).map(p => p.id);
+    const player = activePlayer();
+    renderTeambuilder(player);
+    const root = els.teambuilderRoster;
+    const firstCard = root.firstElementChild;
+    if (!root.pcRenderSnapshot || !firstCard) throw new Error('Expected ordinary PC roster');
+    renderTeambuilder(player);
+    const retained = firstCard === root.firstElementChild;
+    // External replacement by an existing direct UI path must invalidate reuse.
+    root.innerHTML = root.innerHTML;
+    const replaced = root.firstElementChild;
+    renderTeambuilder(player);
+    const repaired = replaced !== root.firstElementChild;
+    return { ordinarySorts, rosterSorts, retained, repaired,
+      ordinary: ordinarySelect.value,
+      first: first.value, second: second.value, expected: pokemon.map(p => p.id),
+      order, actualOrder: [...first.options].map(option => option.value),
+      ownerTags: [...first.options].every(option => !!option.dataset.playerId) };
+  })()`);
+  assert.equal(result.ordinarySorts, 0);
+  assert.equal(result.rosterSorts, 1);
+  assert.equal(result.ordinary, 'cash');
+  assert.deepEqual([result.first, result.second], result.expected);
+  assert.deepEqual(result.actualOrder, result.order);
+  assert.equal(result.ownerTags, true);
+  assert.equal(result.retained, true);
+  assert.equal(result.repaired, true);
+});
+
