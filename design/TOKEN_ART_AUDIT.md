@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 30 of 50 approved · Smokescreen up next**
+**Art review · 31 of 50 approved · Brick Break up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -57,7 +57,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 28 | [Safeguard](../assets/tokens/safeguard.png) | Serenity | **Approved · E1, Dragonair.** Dragonair raises rings of glowing turquoise bricks over a moonlit lake. Light from its throat pearl ripples across the water. |
 | 29 | [Substitute](../assets/tokens/substitute.png) | Relief with a punchline | **Approved · B, This is fine.** A fireball lights up the green plush’s stitched smile an instant before impact. |
 | 30 | [Teleport](../assets/tokens/teleport.png) | Borrowed time | **Approved · C3, Into tomorrow.** A single bolt races through sunset and midnight before reaching the next Gym at sunrise. |
-| 31 | Smokescreen | Comic uncertainty | A homing projectile skids around a dense puff of smoke like a confused bloodhound. Several pairs of eyes peer out, including the original target’s. Nobody knows who it's about to pick. |
+| 31 | [Smokescreen](../assets/tokens/smokescreen.png) | Comic uncertainty | **Approved · A, Who, me?** Three pairs of eyes follow a golden bolt as it doubles back through purple smoke. |
 | 32 | Brick Break | Savage satisfaction | A fist punches straight through a translucent brick shield. On the far side, the shattered bricks are already assembling into a smaller shield around the attacking wrist. |
 | 33 | Extra Ban | Public disgrace | Floodlights catch a huge red exclusion seal being stamped over the same species portrait on every stadium banner. Go low and wide so the stamp feels enormous. |
 | 34 | Unban | Homecoming | A Pokémon bursts through a torn red seal into sunlight and an ecstatic crowd. Six little gold lights arch over the gate, marking the stretch of protection ahead. |
