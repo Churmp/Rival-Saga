@@ -19,7 +19,7 @@ The shared style is gold-rimmed hard enamel with readable silhouettes. Source ar
 - [x] 106 canonical IDs in `status-emblems.js` and a one-to-one source-cell map in `status-emblem-sources.json`.
 - [x] Reusable HTML renderer and `assets/status-emblems.css` with explicit verified-asset availability and text fallback.
 - [x] Windows PowerShell 7 asset extraction tool: `scripts/export-status-emblems.ps1`.
-- [ ] Download the 17 original source sheets into `design/emblem-sources/`; do not substitute generated redraws or screenshots.
+- [x] Downloaded all 17 original source sheets into `design/emblem-sources/` via the signed-in Library browser; 23,187,433 bytes copied without modifying originals.
 - [ ] Run the source check, export the 106 separate 256x256 transparent PNGs, visually inspect the crops/alpha and 20-32 px rendering. Revise crop boxes where necessary. Keep the original source paintings unmodified. Do not commit downloaded sheets unless deliberately requested.
 - [ ] Commit approved individual files at `assets/status-emblems/<id>.png` and a verified availability list. Only then load the shared component in the live shell.
 - [ ] Integrate roster tiles, Graveyard/Ranger/Center/Battle Frontier, Team Builder and scouting, Live Referee, Victory Road and History; verify actual status and source/visibility behavior at every placement.
@@ -44,4 +44,4 @@ The earlier 766-row core inventory is a source list, not a required number of un
 
 ## Current handoff
 
-GitHub main verified via connected GitHub at `301175297461b6e913f07b499db5bd06977fd38c` on December 30. Normal local fetch failed because Git metadata is read-only. Original sheet bytes were not available in the local checkout and Library transfer was blocked by networking. No individual artwork, UI mounting, gameplay changes, or visual asset validation are claimed yet. No restart is needed at this checkpoint.
+GitHub main verified via connected GitHub at `d9422b3e3fe4dd2e6faf6189d63e4e016badfad7` on December 30. Normal local fetch still fails because Git metadata is read-only. All 17 approved original PNG sheets are present locally; source check passed (106 unique IDs). First staged export rejected a boundary-touching crop for `protected.png`; refine source crop/alpha extraction before committing individual files or mounting UI. Original downloads remain local and in Library. No gameplay changes or restart.
