@@ -6633,6 +6633,34 @@ test("Alter Ego: twelve face-down cards and persistent Identity Draft selection"
   assert.equal(await evaluate(session+'.alterEgo.claimed.id'),'secret-badge');
 });
 
+
+test("Alter Ego Goated: reload the temporary selection, choose a Pokémon and finish", async () => {
+  const marker="LOCATION-ALTER-GOATED",gameId=await prepareLocation(marker,"gamecorner");
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const session='modernActionSession("gamecorner","gold")';
+  const waitFor=condition=>waitUntil('!pendingGameCornerCommand && ('+condition+')');
+  await evaluate("v2SetSelectedActionDestination('gamecorner');render();document.querySelector('[data-action-preview=gamecorner]')?.click()");
+  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await waitUntil('Boolean('+session+') && !actionServiceInProgress');
+  await evaluate('document.querySelector("[data-corner-alter-start]").click()');
+  await waitFor(session+'?.alterEgo?.stage==="cards"');
+  const game=store.read(file);
+  Object.values(game.alterEgoReplay).at(-1).reveals[0]={result:'perk-overlay',perk:{kind:'perk',id:'call-of-the-goated',name:'Call Of The Goated',tier:'A'}};
+  store.write(file,game);
+  await evaluate('document.querySelector("[data-corner-alter-card]").click()');
+  await waitFor(session+'?.alterEgo?.stage==="overlay-setup"');
+  await persistAndReload(gameId,marker);
+  await waitUntil('Boolean(document.querySelector("[data-corner-alter-claim]"))');
+  await evaluate('document.querySelector("[data-corner-alter-claim]").click()');
+  await waitUntil('Boolean(document.querySelector("[data-perk-destination]"))');
+  await evaluate('(()=>{const m=document.querySelector("[data-perk-destination]"),s=m.querySelector("select");s.value="Pikachu";s.dispatchEvent(new Event("change"));m.querySelector("[data-confirm]").click()})()');
+  await waitFor(session+'?.alterEgo?.status==="completed"');
+  assert.equal(await evaluate(session+'.alterEgo.goatedSpecies'),'Pikachu');
+  const saved=store.read(file).state;const link=saved.perkSystem.assignments.find(x=>x.perkId==='call-of-the-goated');
+  assert.ok(saved.pokemonRecords.some(p=>p.id===link.linkedPokemonId&&p.name==='Pikachu'));
+});
+
 async function linkOwnerToGold(marker){
   const userId=marker.toLowerCase();
   await evaluate(`(async()=>{

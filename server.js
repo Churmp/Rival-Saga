@@ -4282,7 +4282,7 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
       gymEndModifiers.settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso(),{restoreClasses:true});
       require('./victory-road-identity-crisis').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
       require('./copied-class-access').settle(game,beforeUndoCapture.state,tokenLifecycle);
-      require('./copied-perk-expiry').settle(game,beforeUndoCapture.state,tokenLifecycle);
+      require('./copied-perk-expiry').settle(game,beforeUndoCapture.state,tokenLifecycle,nowIso());
     }
     catch(error){return sendError(res,409,error.message);}
     for(const key of ['arena','statuses','log'])tokenLifecycle[key]=[...purgePatch[key],...(tokenLifecycle[key]||[])];

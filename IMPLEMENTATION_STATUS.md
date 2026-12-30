@@ -4472,3 +4472,8 @@ Scientist Fusion Lab now supplies an owner-scoped preview in Actions and Shop. T
 ## Alter Ego (Dec 30)
 
 WORKING: Fourth Game Corner station, $3,000 House Credit-first entry, all five card results, server-owned deck and stable replay, current-Gym Class/Perk overlays, permanent Identity Draft via standard acquisition, and loss credit. 42 focused Node cases and one browser card/draft/reload case passed on connected main `bfb056399d53734c6442dac7746f444a46805431` with scoped candidate overlays; no certification of every individual copied effect. Temporary Call Of The Goated remains excluded until linked-Pokémon expiry handling is verified. Backend restart required.
+
+
+### Alter Ego — Call Of The Goated follow-up (Dec 30)
+
+Temporary Call Of The Goated is now eligible; Perk Overlay and Double Life pause for the existing legal-species picker, grant the linked Pokémon without consuming a permanent slot, and remove it at Gym End with exact lifecycle undo. Permanent Identity Draft is unaffected. 48 focused tests passed on connected main `19d5c68739d775490b2a47dbdee98eca52a8670a` with scoped candidate overlays.

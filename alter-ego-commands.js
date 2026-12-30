@@ -11,9 +11,7 @@ const commands=['alter-ego-start','alter-ego-reveal','alter-ego-claim'];
 const titles={'class-overlay':'Class Overlay','perk-overlay':'Perk Overlay','identity-draft':'Identity Draft','double-life':'Double Life',bust:'Bust'};
 const random=()=>randomInt(0x100000000)/0x100000000;
 const pick=pool=>pool[randomInt(pool.length)];
-const availablePerks=(s,temporary=false)=>defs.filter(d=>!d.offerBanned&&!d.bannedFromOffers&&!perks.ownedForOffer(s,d)
-  // This ownership-linked Pokémon is not a temporary-access reward.
-  &&(!temporary||d.id!==perks.goatedId));
+const availablePerks=s=>defs.filter(d=>!d.offerBanned&&!d.bannedFromOffers&&!perks.ownedForOffer(s,d));
 const classPool=s=>classes.unoccupiedClasses(s);
 function eligible(s){return classPool(s).length>0&&availablePerks(s,true).length>0;}
 function drawPerk(s,temporary,excluded=[]){
@@ -57,12 +55,14 @@ function grantPerk(s,p,v,choice,now,d){
   const a=require('./temporary-vending-perks').grant(s,p.id,def,{id:v.id,series:s.series,gym:s.gym},now);
   Object.assign(a,{alterEgoOverlay:true,sourceType:'alter-ego'});
   d.perkCopy={assignment:structuredClone(a),beforeNames,afterNames:structuredClone(p.perks||[])};
+  return a;
 }
 function apply(game,c,now){
   let {s,v,op,p}=active(game,c.playerId);
   const d={id:randomUUID(),type:'undoAlterEgo',playerId:p.id,sessionId:v.id,series:s.series,gym:s.gym,phaseState:structuredClone(s.phaseState),status:'available',beforeSession:structuredClone(v),ledger:[]};
   const key=JSON.stringify([s.series,Number(s.gym),p.id,op.actionNumber,...require('./modifier-action-rules').freeVisitReplaySuffix(timing.actionGymState(s),p.id,v.actionVisitId)]);
   const replay=(game.alterEgoReplay||={})[key]||=(({}));
+  let acquisitionBefore;
   if(c.command==='alter-ego-start'){
     if(!eligible(s))throw Error('Alter Ego needs an eligible Class and Perk pool.');
     const quote=require('./modifier-facilities').cornerPrice(s,v,'alter-ego',p.balance);
@@ -84,6 +84,10 @@ function apply(game,c,now){
       a.result=result.result;a.resultLabel=titles[result.result];
       if(result.result==='identity-draft'){
         a.stage='draft';a.choices=structuredClone(result.choices);v.results.push('Alter Ego: Identity Draft revealed.');
+      }else if(result.perk?.id===perks.goatedId){
+        a.stage='overlay-setup';a.perk=structuredClone(result.perk);
+        if(result.className)a.className=result.className;
+        v.results.push('Alter Ego: '+a.resultLabel+' — choose your linked Pokémon.');
       }else{
         if(result.className){grantClass(s,p,v,result.className,now,d);a.className=result.className;}
         if(result.perk){grantPerk(s,p,v,result.perk,now,d);a.perk=structuredClone(result.perk);}
@@ -98,6 +102,17 @@ function apply(game,c,now){
     }
   }else if(c.command==='alter-ego-claim'){
     const a=v.alterEgo,choice=a?.choices?.find(x=>x.id===c.choiceId);
+    if(a?.status==='playing'&&a.stage==='overlay-setup'){
+      if(c.choiceId!==perks.goatedId||a.perk?.id!==c.choiceId||c.replacementId||!c.destinationId)throw Error('Choose an obtainable Pokémon for the temporary Call Of The Goated.');
+      acquisitionBefore=structuredClone(game);
+      if(a.className)grantClass(s,p,v,a.className,now,d);
+      const assignment=grantPerk(s,p,v,a.perk,now,d);
+      const pokemon=require('./perk-goated').grant(s,assignment,c.destinationId,now);
+      delete d.perkCopy;
+      a.linkedPokemonId=pokemon.id;a.goatedSpecies=c.destinationId;a.stage='resolved';a.status='completed';
+      v.results.push('Alter Ego: '+a.resultLabel+' — '+c.destinationId+' linked until Gym End.');
+      d.perkDecision=require('./perk-undo').capture(acquisitionBefore,game,{id:d.id,playerId:p.id});
+    }else{
     if(a?.status!=='playing'||a.stage!=='draft'||!choice)throw Error('Choose one revealed Identity Draft reward.');
     if(choice.kind==='class'){
       if(c.replacementId||c.destinationId)throw Error('A Class choice has no Perk configuration.');
@@ -114,15 +129,17 @@ function apply(game,c,now){
       v.alterEgo.claimed=structuredClone(choice);v.alterEgo.stage='resolved';v.alterEgo.status='completed';
       v.results.push('Identity Draft: permanently gained '+choice.name);
       d.perkDecision=require('./perk-undo').capture(before,game,{id:d.id,playerId:p.id,sourceRollId:result.rollId});
-      if(result.assignmentId&&game.state.perkSystem.assignments.some(x=>x.id===result.assignmentId&&x.linkedPokemonId))require('./acquisition-history').record(before,game,'perk',d);
+      if(result.assignmentId&&game.state.perkSystem.assignments.some(x=>x.id===result.assignmentId&&x.linkedPokemonId))acquisitionBefore=before;
     }
     if(choice.kind==='class'){
       v.alterEgo.claimed=structuredClone(choice);v.alterEgo.stage='resolved';v.alterEgo.status='completed';
       v.results.push('Identity Draft: permanently gained '+choice.name);
     }
+    }
   }else throw Error('Unknown Alter Ego command.');
   d.afterSession=structuredClone(v);
   (s.log||=[]).unshift({id:d.id,playerId:p.id,player:p.name,action:'gamecorner',category:'action',type:'alter-ego-command',item:c.command==='alter-ego-start'?'Started Alter Ego':casino.logLabel(v,c,'Alter Ego: '+(v.alterEgo.claimed?.name||v.alterEgo.resultLabel||'Card revealed')),series:s.series,gym:s.gym,phase:'action',timestamp:now,actionServiceSessionId:v.id,actionVisitId:v.actionVisitId,undoable:true,undoData:{actionType:d.type,playerId:p.id}});
+  if(acquisitionBefore)require('./acquisition-history').record(acquisitionBefore,game,'perk',d);
   (game.undoFoundation||={decisions:[],requests:[],receipts:[]}).decisions.push(d);
 }
 function reason(game,d){

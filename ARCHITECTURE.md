@@ -3181,3 +3181,8 @@ Portrait selection is an account setting containing one catalog ID. The authenti
 ## Alter Ego authoritative Game Corner commands (Dec 30)
 
 `alter-ego-commands.js` owns entry, private shuffled deck/replay, reveal and claim. `game-corner-commands.js` serializes the visit and guards snapshots; server delivery omits unrevealed replay. The existing copied-Class and temporary Perk lifecycle settle overlays at the current Gym's End Shopping boundary; Identity Draft delegates to permanent Class promotion and Perk acquisition. Undo stores the visit and relevant reward inverse. Temporary Call Of The Goated is excluded pending linked-Pokémon lifecycle coverage.
+
+
+### Alter Ego linked Pokémon lifecycle
+
+Call Of The Goated overlays retain the unrevealed deck and pause the visit for a species selection. The normal Goated grant links the exact roster record to the beyond-slot assignment; expiration uses the normal loss resolver and includes all changed roster, ownership and draft fields in the Gym-end boundary inverse. Permanent Identity Draft remains independent.

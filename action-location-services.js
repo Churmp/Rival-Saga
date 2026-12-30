@@ -870,18 +870,23 @@ const alterEgoPurpose = "Pick one of twelve face-down cards. Win temporary ident
 function renderAlterEgo(session,player) {
   const a=session.alterEgo;
   let content;
-  if(!a)content=alterEgoOdds()+cornerEntry(session,player,"alter-ego","Play Alter Ego",connectedUndoRoom()?"":"Open a connected game to play.");
+  if(a?.stage==="overlay-setup")content=`<p class="corner-result" role="status"><strong>${escapeHtml(a.resultLabel)}</strong></p>${a.className?`<p>Class Overlay: <strong>${escapeHtml(a.className)}</strong></p>`:""}<h3>Call Of The Goated</h3><p>Choose one Pokémon for your Active Roster. It is permanently removed when this overlay ends at Gym End, or if a rival\'s Negative Effect triggers its loss.</p><button class="buy-button" data-corner-alter-claim="call-of-the-goated">Choose Pokémon</button>`;
+  else if(!a)content=alterEgoOdds()+cornerEntry(session,player,"alter-ego","Play Alter Ego",connectedUndoRoom()?"":"Open a connected game to play.");
   else if(a.stage==="cards")content=`<p class="corner-note">Choose exactly one card to reveal your result.</p><div class="corner-card-deck">${Array.from({length:12},(_,i)=>`<button type="button" class="corner-card-back" data-corner-alter-card="${i}" aria-label="Reveal card ${i+1}"><span aria-hidden="true">♠</span><small>${i+1}</small></button>`).join("")}</div>`;
   else if(a.stage==="draft")content=`<p class="corner-result" role="status"><strong>Identity Draft</strong> · Choose one permanent reward.</p><div class="corner-draft">${a.choices.map(c=>`<article><small>${c.kind==="class"?"Trainer Class":perkTierShortLabel(c.tier)+" Perk"}</small><h3>${escapeHtml(c.name)}</h3><p>${escapeHtml(c.description||"Replace your primary Class. Normal acquisition applies.")}</p><button class="buy-button" data-corner-alter-claim="${escapeHtml(c.id)}">Choose ${escapeHtml(c.name)}</button></article>`).join("")}</div>`;
   else content=`<p class="corner-result" role="status"><strong>${escapeHtml(a.resultLabel||"Complete")}</strong></p>${a.className?`<p>Class Overlay: <strong>${escapeHtml(a.className)}</strong></p>`:""}${a.perk?`<p>Perk Overlay: <strong>${escapeHtml(a.perk.name)}</strong></p><p class="corner-note">${escapeHtml(a.perk.description||"")}</p>`:""}${a.claimed?`<p>Permanent reward: <strong>${escapeHtml(a.claimed.name)}</strong></p>`:""}${a.result==="bust"?`<p>${a.lossCredit?"+$"+formatMoney(a.lossCredit)+" House Credit":"No reward. No eligible loss credit."}</p>`:""}${a.className||a.perk?'<p class="corner-note">Active until Gym End.</p>':""}`;
+  if(a?.goatedSpecies)content+=`<p>Linked Pokémon: <strong>${escapeHtml(a.goatedSpecies)}</strong> · until Gym End</p>`;
   return cornerStation("alter-ego","Alter Ego",session.fullHouseJackpot?"Free":"$"+formatMoney(RivalSagaGameCornerRules.prices["alter-ego"]),alterEgoPurpose,content,a?.status);
 }
 
 async function chooseAlterEgoReward(choiceId) {
   const player=activePlayer(),session=modernActionSession('gamecorner',player.id);
-  const choice=session?.alterEgo?.choices?.find(c=>c.id===choiceId);if(!choice||session.alterEgo.stage!=='draft')return;
   const epoch=backendSync.saveIdentityEpoch,game=currentBackendGameId();
   const current=()=>epoch===backendSync.saveIdentityEpoch&&game===currentBackendGameId()&&activePlayer().id===player.id&&modernActionSession('gamecorner',player.id)?.id===session.id;
+  if(session?.alterEgo?.stage==='overlay-setup'&&choiceId===SagaPerkRuntime.goatedId){
+    choosePerkDestination(player,choiceId,destinationId=>{if(current())sendGameCornerCommand('alter-ego-claim',{choiceId,destinationId});});return;
+  }
+  const choice=session?.alterEgo?.choices?.find(c=>c.id===choiceId);if(!choice||session.alterEgo.stage!=='draft')return;
   if(choice.kind==='class'){if(await SagaDialog.confirm('Permanently change your Trainer Class to '+choice.name+'?')&&current())sendGameCornerCommand('alter-ego-claim',{choiceId});return;}
   const tier=normalizePerkTier(choice.tier),occupied=occupiedPerkSlots(player.id,tier);
   let replacementId='';

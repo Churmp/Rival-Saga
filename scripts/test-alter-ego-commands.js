@@ -13,6 +13,52 @@ const v=g=>g.state.actionServiceSessions[0],a=g=>v(g).alterEgo;
 function flip(g,saved){g=run(g,'alter-ego-start');const replay=Object.values(g.alterEgoReplay)[0];assert.equal(replay.deck.length,12);assert.equal(Object.hasOwn(a(g),'deck'),false);replay.reveals[0]=saved;return run(JSON.parse(JSON.stringify(g)),'alter-ego-reveal',{cardIndex:0});}
 function reverse(g){const d=g.undoFoundation.decisions.at(-1),r=undo.execute(g,'host',{command:'undo',decisionId:d.id,requestId:'undo-'+(++n),expectedVersion:g.version},now);assert.equal(r.ok,true,r.error);return r.game;}
 const perk={kind:'perk',id:'secret-badge',name:'Secret Badge',tier:'C'};
+
+const goated={kind:'perk',id:runtime.goatedId,name:'Call Of The Goated',tier:'A'};
+test('Alter Ego Goated overlay waits for a legal species, grants linked Pokémon beyond slots, and undoes without losing the reveal',()=>{
+ for(const result of ['perk-overlay','double-life']){
+  let g=flip(fixture(),{result,perk:goated,...(result==='double-life'?{className:'Rich Kid'}:{})});
+  assert.equal(a(g).stage,'overlay-setup');assert.ok(require('../alter-ego-commands').availablePerks(g.state,true).some(d=>d.id===goated.id));
+  assert.equal(runtime.has(g.state,'a',goated.id),false);
+  for(const extra of [{choiceId:goated.id},{choiceId:goated.id,destinationId:'not-a-species'},{choiceId:goated.id,destinationId:'Pikachu',replacementId:'fake'}]){
+   const r=corner.execute(g,'actor',{command:'alter-ego-claim',playerId:'a',requestId:'bad-'+(++n),expectedVersion:g.version,...extra},now);
+   assert.equal(r.ok,false);
+  }
+  g=run(JSON.parse(JSON.stringify(g)),'alter-ego-claim',{choiceId:goated.id,destinationId:'Pikachu'});
+  const link=g.state.perkSystem.assignments[0],mon=g.state.pokemonRecords[0];
+  assert.equal(link.linkedPokemonId,mon.id);assert.equal(link.beyondSlots,true);assert.equal(mon.name,'Pikachu');assert.equal(a(g).stage,'resolved');
+  assert.equal(runtime.has(g.state,'a',goated.id),true);assert.throws(()=>require('../perk-goated').assertMovable(g.state,mon.id));
+  assert.equal(g.state.rosterAcquisitions[0].pokemonId,mon.id);
+  if(result==='double-life')assert.equal(copied.current(g.state,'a').className,'Rich Kid');
+  g=reverse(g);assert.equal(g.state.pokemonRecords.length,0);assert.equal(a(g).stage,'overlay-setup');assert.equal(runtime.has(g.state,'a',goated.id),false);
+  g=run(g,'alter-ego-claim',{choiceId:goated.id,destinationId:'Bulbasaur'});assert.equal(g.state.pokemonRecords[0].name,'Bulbasaur');
+ }
+});
+test('Goated overlay Gym End removes exactly its linked roster record, clears draft, and produces reversible lifecycle evidence',()=>{
+ let g=flip(fixture(),{result:'perk-overlay',perk:goated});g=run(g,'alter-ego-claim',{choiceId:goated.id,destinationId:'Pikachu'});
+ const s=g.state,id=s.pokemonRecords[0].id;
+ s.currentPhase='shop';s.phaseState={'Kanto:G3':{currentPhase:'shop',flowState:'shopping'}};
+ s.teambuilder={buildsByPlayerId:{a:[{series:'Kanto',gym:3,slots:[{pokemonRecordId:id}]}]}};
+ s.battleTeams={'Kanto:G3':{a:{selected:[id],locked:false}}};
+ const before=structuredClone(g),patch={};s.phaseState['Kanto:G3'].flowState='endGym';
+ require('../copied-perk-expiry').settle(g,before.state,patch,now);
+ assert.equal(s.pokemonRecords[0].status,'Removed');assert.equal(s.pokemonRecords[0].unrecoverable,true);
+ assert.equal(s.perkSystem.assignments[0].status,'expired');assert.equal(runtime.has(s,'a',goated.id),false);
+ assert.equal(s.teambuilder.buildsByPlayerId.a[0].slots[0].pokemonRecordId,'');assert.deepEqual(s.battleTeams['Kanto:G3'].a.selected,['']);
+ const expected=structuredClone(before.state);expected.phaseState=structuredClone(s.phaseState);
+ assert.equal(require('../referee-lifecycle').merge(expected,patch),true);assert.deepEqual(expected,s);
+ const decision=require('../referee-boundary-undo').capture(before,g,{id:'end',type:'gameflow-advance'},patch);assert.ok(decision);
+ require('../referee-boundary-undo').reverse(g,decision,now);assert.equal(g.state.pokemonRecords[0].status,before.state.pokemonRecords[0].status);
+ assert.equal(runtime.has(g.state,'a',goated.id),true);
+});
+test('Identity Draft Goated permanent acquisition survives Gym End and can be undone',()=>{
+ let g=flip(fixture(),{result:'identity-draft',choices:[goated,perk]});
+ g=run(g,'alter-ego-claim',{choiceId:goated.id,destinationId:'Pikachu'});assert.equal(g.state.pokemonRecords.length,1);
+ assert.equal(g.state.perkSystem.assignments[0].beyondSlots,undefined);
+ const next=structuredClone(g);next.state.gym++;assert.equal(runtime.has(next.state,'a',goated.id),true);
+ g=reverse(g);assert.equal(g.state.pokemonRecords.length,0);assert.equal(a(g).stage,'draft');
+});
+
 test('Alter Ego server owns a full deck, funds entry, rejects foreign and invalid cards, retries and refunds',()=>{
  let g=fixture();const cmd={command:'alter-ego-start',playerId:'a',requestId:'paid',expectedVersion:g.version};
  assert.equal(corner.execute(g,'host',cmd,now).status,403);
