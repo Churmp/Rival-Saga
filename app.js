@@ -50127,6 +50127,18 @@ function v2ActionDestinationUsesStage(destinationId, workspace, selectedDestinat
   return selectedDestinationId !== "routes" && workspace.screen === "route-list";
 }
 
+// Mirror the preview art onto the navigation and stage without changing gameplay state.
+function syncActionDestinationScene(board, stage = board?.querySelector("[data-v2-action-destination-workspace]")) {
+  if (!board || !stage) return;
+  const props = ["--v2-action-destination-art", "--v2-action-destination-art-position", "--v2-action-destination-edge"];
+  for (const prop of props) {
+    const value = stage.style.getPropertyValue(prop);
+    if (value) board.style.setProperty(prop, value);
+    else board.style.removeProperty(prop);
+  }
+  board.toggleAttribute("data-action-scene", stage.style.getPropertyValue(props[0]).trim() !== "none");
+}
+
 function renderV2ActionDestinationShell({ selectedDestinationId, activeDestinationId, actionStatus, workspaceHtml, stageClass = "", stageExtraClass = "" }) {
   const workspaceClass = `v2-action-destination-stage ${stageClass}${stageExtraClass ? ` ${stageExtraClass}` : ""}`;
   return `
@@ -50252,6 +50264,7 @@ function renderV2RouteActionPhase() {
       forceLanding: forceRoutesLanding
     })
   });
+  syncActionDestinationScene(els.actionLocationBoard);
   const mount=els.actionLocationBoard.querySelector('[data-action-class-forms]');
   const classHtml=renderStanceOptions(player)+renderClassControlOptions(player)+renderClassLoanCard(player);
   if(classHtml){
@@ -50505,6 +50518,7 @@ function setV2ActionDestinationPreview(destinationId) {
     workspaceTarget.dataset.v2ActionDestinationWorkspace = normalized;
     workspaceTarget.className = `v2-action-destination-stage ${v2ActionDestinationStageClass(normalized)}${workspace.screen === "result" ? " v2-route-reveal-stage" : ""}`;
     workspaceTarget.setAttribute("style", v2ActionDestinationStageStyle(normalized));
+    syncActionDestinationScene(els.actionLocationBoard, workspaceTarget);
     workspaceTarget.setAttribute("aria-labelledby", v2ActionDestinationStageTitleId(normalized));
     workspaceTarget.innerHTML = renderV2ActionDestinationWorkspace(normalized, routeState, workspace, player, remaining, v2RouteExploreBlockReason(player, remaining), latestAction, latestResult, {
       forceLanding: normalized === "routes" && selectedId !== "routes" && workspace.screen === "route-list"

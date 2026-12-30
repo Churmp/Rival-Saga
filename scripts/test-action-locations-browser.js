@@ -5922,7 +5922,25 @@ test('Action navigation opens and returns from every standard preview by pointer
         await click('[data-v2-action-destination-select="' + id + '"]');
         const stage = '[data-v2-action-destination-workspace="' + id + '"]';
         await waitUntil(`Boolean(document.querySelector('${stage} .hero-copy'))`, 3000);
+        const scene = await evaluate(`(async()=>{
+          const board = document.querySelector('.v2-action-phase-screen[data-action-scene]');
+          const workspace = board?.querySelector('[data-v2-action-destination-workspace]');
+          const nav = board?.querySelector('.action-nav');
+          if(!board || !workspace || !nav) return {ok:false};
+          const art = getComputedStyle(board,'::before').backgroundImage;
+          const url = art.startsWith('url(') ? art.slice(4,-1).replace(/^["']|["']$/g,'') : '';
+          const image = new Image(); if(url) image.src=url;
+          try { if(url) await image.decode(); } catch {}
+          const outer = board.getBoundingClientRect(), bar = nav.getBoundingClientRect();
+          return {ok:Boolean(url && image.naturalWidth && new URL(url, location.href).origin===location.origin
+            && outer.top <= bar.top && outer.bottom >= bar.bottom && getComputedStyle(workspace,'::before').display==='none'), art};
+        })()`);
+        assert.ok(scene.ok, JSON.stringify({id,width,scene}));
         await click(stage + ' .hero-copy .cta');
+        if (width === 1366 && ['department-store','gamecorner'].includes(id) && process.env.RIVAL_ACTION_CINEMA_SCREENSHOTS) {
+          const shot = await cdp.send('Page.captureScreenshot', { format:'png' });
+          require('node:fs').writeFileSync(require('node:path').join(process.env.RIVAL_ACTION_CINEMA_SCREENSHOTS,id+'.png'), Buffer.from(shot.data,'base64'));
+        }
         const back = id === 'routes' ? '[data-v2-routes-landing]' : '[data-action-preview-back]';
         if (id !== 'routes') assert.equal(await evaluate("document.activeElement.matches('[data-action-preview-back]')"), true, id);
         await click(stage + ' ' + back);

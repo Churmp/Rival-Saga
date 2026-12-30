@@ -1,0 +1,201 @@
+/* One continuous location scene, including the destination navigator. */
+.v2-action-phase-screen[data-action-scene] {
+  position: relative;
+  isolation: isolate;
+  padding: 8px 0 0;
+  gap: 0;
+  background: var(--contrast-surface);
+}
+.v2-action-phase-screen[data-action-scene]::before,
+.v2-action-phase-screen[data-action-scene]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.v2-action-phase-screen[data-action-scene]::before {
+  z-index: 0;
+  background: var(--v2-action-destination-art) var(--v2-action-destination-art-position, 62% center) / cover no-repeat;
+  filter: brightness(var(--v2-action-art-brightness,1.08)) saturate(var(--v2-action-art-saturation,1.04));
+}
+.v2-action-phase-screen[data-action-scene]::after {
+  z-index: 1;
+  background: linear-gradient(180deg, rgb(5 12 20 / .87), rgb(5 12 20 / .52) 86px, transparent 185px),
+    linear-gradient(0deg, rgb(5 12 20 / .24), transparent 35%);
+}
+.v2-action-phase-screen[data-action-scene] > * { position: relative; z-index: 2; }
+.v2-action-phase-screen[data-action-scene] > .action-nav {
+  z-index: 5;
+  width: min(96%, 1880px) !important;
+  padding: 2px 0 8px !important;
+  --bg: #152231;
+  --ink: #f3f7fa;
+  --muted: #d2dce3;
+  --gold: #e9c789;
+  --green: #294c46;
+  --slot: #172835bf;
+  --slot2: #14212cbf;
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot {
+  box-shadow: none;
+  background: transparent;
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot::before {
+  background: color-mix(in srgb, var(--gold) 28%, #16232c);
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot::after {
+  background: linear-gradient(105deg, var(--slot), var(--slot2));
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.selected::before {
+  background: var(--gold);
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.selected::after {
+  background: linear-gradient(100deg, #25413d, #172e30);
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.selected {
+  box-shadow: 0 0 15px #e9c78935;
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot .mark {
+  color: var(--gold);
+  background: #e9c78918;
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.selected .mark {
+  color: #101d1c;
+  background: var(--gold);
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .slot:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .topline {
+  padding-inline: 8px;
+  text-shadow: 0 1px 6px #000;
+}
+.v2-action-phase-screen[data-action-scene] > .v2-action-destination-stage {
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 0;
+  box-shadow: none;
+  border: none;
+  background: transparent;
+}
+.v2-action-phase-screen[data-action-scene] > .v2-action-destination-stage::before { display: none; }
+.v2-action-phase-screen[data-action-scene] .v2-action-destination-stage:has(> .hero-copy) { box-shadow: none; }
+.v2-action-phase-screen[data-action-scene] .v2-action-destination-stage:has(> .hero-copy)::after {
+  background: linear-gradient(90deg, #050c16d9, #050c1690 28%, transparent 68%);
+}
+/* The actual service controls are readable on a dark, local scrim; no outer card. */
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has(.action-visit-controls) {
+  color-scheme: dark;
+  --surface: #182a37;
+  --surface-2: #213542;
+  --ink: #f0f4f8;
+  --muted: #bdcbd5;
+  --line: #7891a446;
+  --gold: var(--visit-light, #efcc83);
+  --success: #80dca8;
+  --warning: #efbf75;
+  --danger: #ff9b9b;
+  --contrast-surface: var(--surface-2);
+  --contrast-surface-ink: var(--ink);
+  --contrast-surface-muted: var(--muted);
+  --contrast-surface-line: var(--line);
+  background: linear-gradient(105deg, #101c29d9, #10202ba8 64%, #10202b40);
+  color: var(--ink);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: clamp(12px, 1.45vw, 22px);
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-controls > :is(.location-services, .action-visit-feature) {
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  margin: 8px 0;
+  padding: 10px 2px;
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-controls > :is(.location-services, .action-visit-feature):first-child {
+  border-block-start: 0;
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-controls :is(.frontier-choice,.visit-pokemon-choice,.action-preview-pokemon) {
+  background: radial-gradient(ellipse at 50% 40%, var(--visit-tint), transparent 70%), #14233080;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--visit-light) 22%, transparent);
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-controls :is(.frontier-choice,.visit-pokemon-choice):is(:hover,[aria-pressed=true]) {
+  background: linear-gradient(145deg, var(--visit-tint), #142330c0);
+  box-shadow: inset 0 0 0 2px var(--visit-light);
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace :is(input,select,textarea) {
+  color: var(--ink);
+  background-color: color-mix(in srgb, var(--surface) 80%, transparent);
+  border-color: var(--line);
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace .action-visit-progress {
+  background: #152430df;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+}
+@media (max-width: 760px), (max-height: 620px) {
+  .v2-action-phase-screen[data-action-scene]::after {
+    background: linear-gradient(180deg, #050c16d9, #050c1640 42%, transparent 70%);
+  }
+  .v2-action-phase-screen[data-action-scene] .v2-action-destination-stage:has(> .hero-copy)::after {
+    background: linear-gradient(0deg, #050c16e8, #050c1688 48%, transparent 95%);
+  }
+  .v2-action-phase-screen[data-action-scene] .action-visit-workspace:has(.action-visit-controls) {
+    background: linear-gradient(110deg, #101c29ed, #10202bc0);
+  }
+}
+/* Keep navigation readable in the selected and keyboard-preview states. */
+.v2-action-phase-screen[data-action-scene] .action-nav .slot:is(.selected,.previewed) { color: var(--ink); }
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.previewed:not(.selected)::before { background: #e9c789b0; }
+.v2-action-phase-screen[data-action-scene] .action-nav .slot.previewed:not(.selected)::after {
+  background: linear-gradient(105deg, #34403e, #152632e0);
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .topline .hud,
+.v2-action-phase-screen[data-action-scene] .action-nav .topline .hud strong {
+  color: #edf5fb;
+}
+.v2-action-phase-screen[data-action-scene] .action-nav .v2-route-slot:has(.selected) [data-legacy-cycle] { color: #17232b; }
+.v2-action-phase-screen[data-action-scene] .v2-action-destination-stage { border-radius: 0; }
+.v2-action-phase-screen[data-action-scene] .stage-edge { display: none; }
+.v2-action-phase-screen[data-action-scene] .v2-action-destination-stage:has(> .action-visit-workspace)::after {
+  background: linear-gradient(90deg, #050c16b5, #050c1660 45%, transparent 81%);
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has(.action-visit-controls) {
+  background: linear-gradient(105deg, #101c2999, #10202b70 63%, #10202b17);
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-controls .department-shop {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 12px 0 0;
+  margin: 12px 0;
+  border-block-start: 1px solid var(--line);
+}
+@media (max-width: 760px), (max-height: 620px) {
+  .v2-action-phase-screen[data-action-scene] .action-visit-workspace:has(.action-visit-controls) {
+    background: linear-gradient(110deg, #101c29ed, #10202bc0);
+  }
+}
+/* Let the service menu inherit contrast from the scene itself, not a box behind it. */
+.v2-action-phase-screen[data-action-scene]:has(> .v2-action-destination-stage > .action-visit-workspace)::after {
+  background: linear-gradient(180deg, #050c16c8, #050c165c 90px, transparent 180px),
+    linear-gradient(90deg, #050c16de, #050c16bc 34%, #050c1655 63%, transparent 87%);
+}
+.v2-action-phase-screen[data-action-scene] .v2-action-destination-stage:has(> .action-visit-workspace)::after {
+  background: none;
+}
+.v2-action-phase-screen[data-action-scene] .action-visit-workspace:has(.action-visit-controls) {
+  background: transparent;
+}
+@media (max-width: 760px), (max-height: 620px) {
+  .v2-action-phase-screen[data-action-scene]:has(> .v2-action-destination-stage > .action-visit-workspace)::after {
+    background: linear-gradient(180deg, #050c16e8, #050c16bd 30%, #050c16df 100%);
+  }
+}
