@@ -7379,9 +7379,12 @@ test('Graveyard centered preview and sacrifice workspace share the full viewport
     const stage=document.querySelector('.stage-graveyard'),work=stage.querySelector('.graveyard-workspace');
     const grid=work.querySelector('.action-preview-roster,.action-choice-grid');
     const r=stage.getBoundingClientRect(),w=work.getBoundingClientRect();
+    const title=work.querySelector('.graveyard-title').getBoundingClientRect(), toolbar=work.querySelector('.graveyard-progress,.graveyard-heading-actions').getBoundingClientRect();
+    const first=grid.firstElementChild?.getBoundingClientRect();
     return {width:w.width,stage:r.width,center:Math.abs((w.left+w.right-r.left-r.right)/2),
       overflow:work.scrollWidth-work.clientWidth,gridOverflow:getComputedStyle(grid).overflowY,
       gridHeight:getComputedStyle(grid).maxHeight,progress:!!work.querySelector('.graveyard-progress'),
+      headerOffset:Math.abs((title.top+title.bottom-toolbar.top-toolbar.bottom)/2),gridTop:grid.getBoundingClientRect().top-w.top,cardHeight:first?.height || 0,
       action:!!work.querySelector('[data-modern-start=graveyard], [data-draft-graveyard-sacrifice]')};
   })()`);
   try{
@@ -7398,6 +7401,7 @@ test('Graveyard centered preview and sacrifice workspace share the full viewport
         assert.equal(layout.gridHeight,'none');
         assert.equal(layout.progress,active);
         assert.ok(layout.action);
+        if(width===1600)assert.ok(layout.headerOffset<28&&layout.gridTop<165&&layout.cardHeight<=95,JSON.stringify(layout));
       }
     }
   }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
