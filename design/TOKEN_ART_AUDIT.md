@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 17 of 50 approved · Payday up next**
+**Art review · 18 of 50 approved · Embargo up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -39,7 +39,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 15 | [Snatch](../assets/tokens/follow-me.png) | Cheek | **Approved · F, The getaway.** Sneasel grins as it runs off with a smiling Substitute doll. The curl of summoning smoke behind the doll catches the moment the boost is intercepted. |
 | 16 | [Steal](../assets/tokens/steal-token.png) | Heartbreak | **Approved · A, Last train.** Eevee wears a patched red scarf and presses a paw to the rain-streaked train window. Its former Trainer appears in the reflection. Token only. |
 | 17 | [Taunt](../assets/tokens/taunt.png) | Provocation | **Approved · F, Pat, pat.** A grinning Aipom pats Primeape on the head with its three-fingered tail. Primeape clenches its fists and snorts. |
-| 18 | Payday | Petty triumph | A furious challenger stops mid-charge at a tiny toll booth. The intended victim slides out a payment tray with the calmest expression imaginable. A single thousand-dollar bill hangs between them. |
+| 18 | [Payday](../assets/tokens/payday.png) | Petty triumph | **Approved · A4, Night shift.** A gold coin splashes into a rain-soaked red tray. The toll gate stays down under a red light until the fee is paid. |
 | 19 | Embargo | Bureaucratic absurdity | A heavy steel shutter slams down between two hands about to trade. One holds cash, the other a Token. In the background the automatic payout chute is still merrily spitting out coins. |
 | 20 | Class Change | Nervous excitement | From inside a changing room, the Protagonist in shirtsleeves spins a circular wardrobe. A sailor collar, a hiking pack and a magician’s cape whip past the mirror. |
 | 21 | Rebrand | Humiliation | Same circular wardrobe, viewed from outside. The Rival has the crank. The captive model on the fitting platform watches a spectacularly unsuitable outfit swing toward them. |

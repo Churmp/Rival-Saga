@@ -21883,6 +21883,7 @@ const tokenImageRegistry = Object.freeze({
   "move-deleter": "assets/tokens/move-deleter-curse.png",
   "move-deleter-curse": "assets/tokens/move-deleter-curse.png",
   "parting-shot": "assets/tokens/parting-shot.png",
+  "payday": "assets/tokens/payday.png",
   "pokeball": "assets/tokens/roll-pokeball-wheel.png",
   "pokeball-gamecorner": "assets/tokens/roll-pokeball-wheel.png",
   "pokeball-gc-token": "assets/tokens/roll-pokeball-wheel.png",
