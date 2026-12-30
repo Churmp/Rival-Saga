@@ -45,5 +45,5 @@ The earlier 766-row core inventory is a source list, not a required number of un
 
 ## Current handoff
 
-Main resolved through connected GitHub at `047ef729ad247d30d00b89db383b1fed00a31cdc` before this checkpoint. All 106 approved individual assets exported and inspected; live 4173 served all 108 resources. Changed JS syntax checks passed. No backend or gameplay change; refresh only. Local Git metadata is read-only; repository publication is handled via the connected GitHub tools. Automated fresh-tree gameplay/browser regressions remain pending.
+Published and confirmed main at `2b8ead87b59918734dc2543fcaca171c6af3f3ea` (106 GitHub PNG blob hashes matched local). All 106 approved individual assets exported and inspected, 108 live resources returned HTTP 200. Read-only Frick spectator verified the Badge Hex and Restricted art on real roster cards at 26px with complete accessible labels; Ranger interior required trainer sign-in, so authenticated Action visual acceptance remains pending. JS syntax and docs audit passed. No backend or gameplay change; refresh only. Local Git metadata is read-only; automated fresh-tree gameplay/browser regressions remain pending.
 
