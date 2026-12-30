@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 20 of 50 approved · Rebrand up next**
+**Art review · 21 of 50 approved · Arena Trap up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -42,7 +42,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 18 | [Payday](../assets/tokens/payday.png) | Petty triumph | **Approved · A4, Night shift.** A gold coin splashes into a rain-soaked red tray. The toll gate stays down under a red light until the fee is paid. |
 | 19 | [Embargo](../assets/tokens/embargo.png) | Lockdown | **Approved · B3, Blackout.** A steel chain crosses the full white bolt on a blue Token. Blue sparks jump from the rim beside the red padlock. |
 | 20 | [Class Change](../assets/tokens/class-change.png) | Nervous excitement | **Approved · A, Wardrobe spin.** The male Protagonist grips the red crank as the Sailor and Hiker outfits spin past him on a brass rail. |
-| 21 | Rebrand | Humiliation | Same circular wardrobe, viewed from outside. The Rival has the crank. The captive model on the fitting platform watches a spectacularly unsuitable outfit swing toward them. |
+| 21 | [Rebrand](../assets/tokens/rebrand.png) | Humiliation | **Approved · B, Bug Catcher.** The female Rival laughs at the crank as the male Protagonist, now in Bug Catcher gear, goes cross-eyed at the butterfly on his nose. |
 | 22 | Arena Trap | Stage fright | A spotlight finds the one nervous Pokémon trying to hide behind the bench. The arena floor slides its entire little platform into the starting position. Its teammates wave from safety. |
 | 23 | Parting Shot | Swagger | At the illuminated team entrance, the outgoing Pokémon and its replacement slap paws as they pass in opposite directions. The replacement steps straight into the flash of the press cameras. |
 | 24 | Foresight | Quiet advantage | Five little scouting photographs fan out under a desk lamp. Only the ones matching silhouettes walking onto the field reveal fine tactical diagrams through the Trainer’s private viewing lens. |
