@@ -6700,16 +6700,21 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   seed.state.players.find(p=>p.id==='gold').perks=['Shop Regular'];store.write(file,seed);
   await evaluate("loadBackendState();");await evaluate("v2SetSelectedActionDestination('department-store');render();document.querySelector('[data-action-preview=department-store]')?.click()");
 
+  await evaluate("document.querySelector('[data-department-tab=tms]').click()");
+  for(let attempt=0;attempt<100 && !await evaluate("pokemonBuildDataReady() && [...document.querySelectorAll('.department-tm-card .tm-card-stat-strip em')].some(e=>e.textContent==='110' || Number(e.textContent)>0)");attempt++) await delay(50);
   const browse = await evaluate(`(() => {
     const area = document.querySelector('.department-workspace');
     const before = actionUsedByPlayer('gold');
     const tabs = [...area.querySelectorAll('[data-department-area]')];
     area.querySelector('[data-department-tab="tms"]').click();
-    const tm=Boolean(document.querySelector('.department-tm-card .shop-entry-visual-tm'));
+    const card=document.querySelector('.department-tm-card');
+    const tm=Boolean(card?.querySelector('.shop-entry-visual-tm'));
+    const metadataReady=Boolean(card?.querySelector('.tm-card-category .category-physical') && [...document.querySelectorAll('.department-tm-card .tm-card-stat-strip em')].some(e=>Number(e.textContent)>0));
+    const treatment=Boolean(card?.querySelector('.tm-card-type') && card?.querySelector('.tm-card-category .tm-category-icon') && card?.querySelectorAll('.tm-card-stat-strip > span').length===3 && getComputedStyle(card).boxShadow!=='none' && getComputedStyle(card).backgroundImage!=='none');
     document.querySelector('[data-department-tab="items"]').click();
-    return {tm, locked:tabs.every(b=>b.disabled),used:actionUsedByPlayer('gold')-before,previewBuy:!!document.querySelector('[data-department-product]')};
+    return {tm,treatment,metadataReady, locked:tabs.every(b=>b.disabled),used:actionUsedByPlayer('gold')-before,previewBuy:!!document.querySelector('[data-department-product]')};
   })()`);
-  assert.deepEqual(browse,{tm:true,locked:true,used:0,previewBuy:false});
+  assert.deepEqual(browse,{tm:true,treatment:true,metadataReady:true,locked:true,used:0,previewBuy:false});
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1773,height:900,deviceScaleFactor:1,mobile:false});
   const bar=await evaluate(`(()=>{
     const header=document.querySelector('.department-shop-header'),parts=[...header.children].filter(e=>e.getBoundingClientRect().width);
