@@ -1,0 +1,29 @@
+.status-emblem {
+  --status-emblem-size: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  vertical-align: middle;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.status-emblem-image {
+  width: var(--status-emblem-size);
+  height: var(--status-emblem-size);
+  flex: 0 0 var(--status-emblem-size);
+  object-fit: contain;
+}
+
+.status-emblem-label,
+.status-emblem-fallback {
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.status-emblem:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
