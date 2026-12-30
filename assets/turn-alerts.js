@@ -114,6 +114,15 @@
     if (decision && decision!==last) chime();
     last=decision;
     updateTitle();
+    // The response preview is entirely local and follows the actual prompt,
+    // not the old expiring activity-toast records. It never submits a pass.
+    const interaction=window.SagaRefereeInteractionAlert;
+    if(interaction) {
+      const seat=identity ? JSON.parse(identity)[2] : "";
+      const prompt=seat && marker?.pending && state.liveRefereeCollapsed ? getCurrentLivePrompt() : null;
+      const model=interaction.responseModel(prompt,seat,id=>livePlayerName(id),liveRefereeWhatHappenedText);
+      interaction.update(model,()=>openCurrentRefereeDecision());
+    }
   }
   document.addEventListener("visibilitychange",updateTitle);
   window.SagaTurnAlerts={update};

@@ -2034,15 +2034,23 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
     const check=async()=>{
       const actor=await read('gold','getCurrentLivePrompt().currentPriorityPlayerId');
       assert.ok(seats.includes(actor));
+      const order=await read('gold',`(()=>{const p=getCurrentLivePrompt();return p.priorityOrderPlayerIds.slice(p.priorityOrderPlayerIds.indexOf(p.currentPriorityPlayerId)).filter(id=>id===p.currentPriorityPlayerId||p.waitingOnPlayerIds.includes(id));})()`);
       for(const seat of clients.keys()){
         assert.equal(await read(seat,'siteShellState.authenticatedUserId'),seat==='gold'?'agenda-room':'agenda-room-'+seat);
         assert.equal(await read(seat,attention),seat===actor,seat);
         assert.equal(await read(seat,"document.getElementById('agendaChime').hidden"),seat==='spectator',seat);
         assert.equal(await read(seat,"document.getElementById('responseTiming').hidden"),seat==='spectator',seat);
+        const notice=await read(seat,`(()=>{state.liveRefereeCollapsed=true;renderLiveRefereePanel();const a=document.getElementById('refereeInteractionAlert');return a&&!a.hidden?[a.dataset.priority,a.querySelector('.referee-alert-status').textContent]:null})()`);
+        const ahead=order.indexOf(seat);
+        assert.deepEqual(notice,ahead<0?null:[ahead===0?'now':'upcoming',ahead===0?'Your response':ahead===1?"You're next":ahead+' Trainers ahead of you'],seat);
       }
       return actor;
     };
     const first=await check();
+    const upcoming=await read('gold',`getCurrentLivePrompt().waitingOnPlayerIds.find(id=>id!==getCurrentLivePrompt().currentPriorityPlayerId)`);
+    if(upcoming){
+      assert.deepEqual(await read(upcoming,`(()=>{const before=getCurrentLivePrompt().currentPriorityPlayerId;document.querySelector('#refereeInteractionAlert button').click();const result=[!state.liveRefereeCollapsed,document.getElementById('refereeInteractionAlert').hidden,getCurrentLivePrompt().currentPriorityPlayerId===before];state.liveRefereeCollapsed=true;renderLiveRefereePanel();return result})()`),[true,true,true]);
+    }
     for (const seat of clients.keys()) {
       if (seat!==first) assert.match(await read(seat,"document.getElementById('agendaDetail').textContent"),/has response priority/);
       await read(seat,"Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))");
