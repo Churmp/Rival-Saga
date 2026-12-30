@@ -1523,6 +1523,12 @@ test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roste
     const garchompIcePunch = names();
     await shopSearch('');
     await clickPokemon('gold-lucario');
+    const originalMoveSet = tmShopMoveKeySetForPokemon;
+    let compatibilitySetBuilds = 0;
+    tmShopMoveKeySetForPokemon = (...args) => { compatibilitySetBuilds++; return originalMoveSet(...args); };
+    const selectedCount = selectedPokemon().length;
+    try { renderShop(activePlayerRecord()); } finally { tmShopMoveKeySetForPokemon = originalMoveSet; }
+    const compatibilityWork = { selectedCount, builds: compatibilitySetBuilds, renderedCards: cards().length };
     await shopSearch('Ice Punch');
     const multiIcePunch = {
       names: names(),
@@ -1662,6 +1668,7 @@ test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roste
       singleSelection,
       garchompIcePunch,
       multiIcePunch,
+      compatibilityWork,
       multiShared,
       naturalizedSearchNames,
       comboCards,
@@ -1682,6 +1689,11 @@ test("[TM-SHOP-COMPATIBILITY-001] TM Shop filters final shop TMs by active roste
       closedChips
     };
   })()`, 30000);
+
+  assert.equal(report.compatibilityWork.selectedCount, 2);
+  assert.equal(report.compatibilityWork.builds, 2, 'Build each selected learnset only once per Shop render');
+  assert.ok(report.compatibilityWork.renderedCards > 2, 'Use an actual multi-card catalog');
+  console.log('TM compatibility work:', JSON.stringify(report.compatibilityWork));
 
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 1800,

@@ -19973,12 +19973,13 @@ function pushV2RoutePublicActivity(activity = {}) {
   });
 }
 
-async function loadBackendState({ renderAfter = true, background = false, onTransientFailure } = {}) {
+async function loadBackendState({ renderAfter = true, background = false, onTransientFailure, coalesceConcurrentRead = false } = {}) {
   if (tokenScenarioSandboxActive() || !backendSync.enabled) return false;
   const loadingGameId = backendSync.gameId;
   const loadingUserId = siteShellState.authenticatedUserId;
   const loadingIdentityEpoch = backendSync.saveIdentityEpoch;
   const loadingRevision = backendSync.saveRequestedRevision;
+  const startingVersion = Number(backendSync.version || 0);
   const sameLoadContext = () => backendSync.enabled && loadingGameId === backendSync.gameId
     && loadingUserId === siteShellState.authenticatedUserId && loadingIdentityEpoch === backendSync.saveIdentityEpoch;
   let reading = true;
@@ -20017,6 +20018,11 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
       markBackendRemoteConflict("The game changed while you were editing. Your local changes have been kept; refresh to reconcile.", payload);
       return false;
     }
+    // An SSE read can finish after another request installed the very same revision.
+    // Only skip if the clean, version-bound snapshot is already fully hydrated.
+    if (coalesceConcurrentRead && background && backendSync.loadStatus === "success"
+      && Number(payload.version || 0) === Number(backendSync.version || 0)
+      && Number(backendSync.version || 0) > startingVersion && currentSnapshot()) return true;
     const sameBuilderRoom = backendSync.loadedStateGameId === loadingGameId;
     backendSync.loadedStateGameId = loadingGameId;
     TrainerCoinUI.loadPortraits(loadingGameId, payload.trainerPortraits);
@@ -20803,7 +20809,7 @@ function connectBackendEvents() {
           markBackendRemoteConflict("Another client updated the game. Your local edits have been kept; refresh to reconcile.", { version: pendingVersion });
           break;
         }
-        if (!await loadBackendState({ renderAfter: true, background: true, onTransientFailure: retry })) break;
+        if (!await loadBackendState({ renderAfter: true, background: true, onTransientFailure: retry, coalesceConcurrentRead: true })) break;
         retryDelay = 500;
       }
     } finally { refreshing = false; }
@@ -51575,7 +51581,7 @@ function renderPlayerAgenda(prompt) {
   return task;
 }
 
-function renderPhaseControl() {
+function renderPhaseControl({ includeAgenda = true } = {}) {
   const phaseState = currentGymPhaseState();
   const target = nextPhaseTarget();
   const reminders = phaseReminders();
@@ -51584,7 +51590,8 @@ function renderPhaseControl() {
     els.currentPhaseStatus.textContent = `${state.series} - Gym ${state.gym} - ${phaseLabels[phaseState.currentPhase]}`;
     els.currentPhaseStatus.title = reminderText;
   }
-  renderPlayerAgenda(getCurrentLivePrompt());
+  // The full render updates the agenda with Live Referee after the active page.
+  if (includeAgenda || !els.liveRefereePanel) renderPlayerAgenda(getCurrentLivePrompt());
   if (els.advancePhase) {
     els.advancePhase.textContent = compactPhaseAdvanceLabel(target);
     els.advancePhase.title = reminderText;
@@ -54182,7 +54189,7 @@ function render() {
   applyHeaderTheme(player.headerTheme || "default");
   els.seriesSelect.value = state.series;
   els.gymSelect.value = String(state.gym);
-  renderPhaseControl();
+  renderPhaseControl({ includeAgenda: false });
   const freeTestingMode = hostTestingOverrideEnabled();
   document.body?.classList.toggle("free-testing-mode", freeTestingMode);
   syncPlayerOptionLabels();
@@ -65302,18 +65309,24 @@ function pokemonIntelSearchText(player, pokemon) {
 }
 
 function sortPokemonLikePlayerSheet(records, mode = "mvp", statsByScope) {
-  const current = statsByScope?.current || derivePokemonStats({ series: state.series });
-  const overall = statsByScope?.overall || derivePokemonStats();
+  if (records.length < 2) return [...records];
+  const byName = (a,b) => a.name.localeCompare(b.name) || String(a.id).localeCompare(String(b.id));
+  if (mode === "name") return [...records].sort(byName);
+  // Active-only lists never need to traverse the entire Saga's battle history.
+  const current = records.some(record => record.rosterType !== "Legacy")
+    ? statsByScope?.current || derivePokemonStats({ series: state.series }) : null;
+  const overall = records.some(record => record.rosterType === "Legacy")
+    ? statsByScope?.overall || derivePokemonStats() : null;
   const metrics = new Map(records.map(record => {
     const stats = record.rosterType === "Legacy" ? overall : current;
     const stat = stats.get(record.id) || emptyPokemonStats(record);
-    return [record.id, { score:calculateMvpScore(stat), tier:v2BattleTierForName(record.name).order, kos:stat.kills }];
+    return [record.id, { score:mode === "mvp" ? calculateMvpScore(stat) : 0, tier:v2BattleTierForName(record.name).order, kos:stat.kills }];
   }));
   return [...records].sort((a,b) => {
     const x=metrics.get(a.id), y=metrics.get(b.id);
     return (mode === "mvp" ? y.score-x.score : 0)
       || (mode !== "name" ? y.tier-x.tier || y.kos-x.kos : 0)
-      || a.name.localeCompare(b.name) || String(a.id).localeCompare(String(b.id));
+      || byName(a,b);
   });
 }
 
@@ -66118,23 +66131,34 @@ function tmShopMoveKeySetForPokemon(pokemon = {}) {
     .filter(Boolean));
 }
 
-function tmShopPokemonCompatibilityMatches(item = {}, selectedPokemon = []) {
+function tmShopPokemonCompatibilityMatches(item = {}, selectedPokemon = [], moveSets = null) {
   if (!selectedPokemon.length) return [];
   const key = teambuilderCanonicalMoveKey(item.name);
   if (!key) return [];
-  return selectedPokemon.filter((pokemon) => tmShopMoveKeySetForPokemon(pokemon).has(key));
+  return selectedPokemon.filter((pokemon, index) => (moveSets?.[index] || tmShopMoveKeySetForPokemon(pokemon)).has(key));
 }
 
-function tmShopEntryMatchesPokemonFilters(item = {}, filters = tmShopBrowseState(), player = activePlayer()) {
+// A catalog-local snapshot, rebuilt on each Shop render; never shared across seats or revisions.
+function tmShopFilterContext(filters, player) {
   const selectedPokemon = tmShopSelectedPokemon(filters, player);
+  return {
+    selectedPokemon,
+    moveSets: selectedPokemon.map(tmShopMoveKeySetForPokemon),
+    selectedTypes: normalizeTmShopTypeFilters(filters.types, filters.type && filters.type !== "All" ? [filters.type] : []),
+    selectedClasses: normalizeTmShopMoveClassFilters(filters.moveClasses, filters.moveClass && filters.moveClass !== "All" ? [filters.moveClass] : [])
+  };
+}
+
+function tmShopEntryMatchesPokemonFilters(item = {}, filters = tmShopBrowseState(), player = activePlayer(), context = tmShopFilterContext(filters, player)) {
+  const {selectedPokemon, moveSets} = context;
   if (!selectedPokemon.length) return true;
-  return tmShopPokemonCompatibilityMatches(item, selectedPokemon).length === selectedPokemon.length;
+  return tmShopPokemonCompatibilityMatches(item, selectedPokemon, moveSets).length === selectedPokemon.length;
 }
 
-function tmShopCompatibilityCue(item = {}, filters = tmShopBrowseState(), player = activePlayer()) {
-  const selectedPokemon = tmShopSelectedPokemon(filters, player);
+function tmShopCompatibilityCue(item = {}, filters = tmShopBrowseState(), player = activePlayer(), context = tmShopFilterContext(filters, player)) {
+  const {selectedPokemon, moveSets} = context;
   if (!selectedPokemon.length) return "";
-  const matches = tmShopPokemonCompatibilityMatches(item, selectedPokemon);
+  const matches = tmShopPokemonCompatibilityMatches(item, selectedPokemon, moveSets);
   if (matches.length !== selectedPokemon.length) return "";
   if (selectedPokemon.length === 1) {
     return `\u2713 ${tmShopPokemonDisplayLabel(matches[0], selectedPokemon)}`;
@@ -66142,16 +66166,15 @@ function tmShopCompatibilityCue(item = {}, filters = tmShopBrowseState(), player
   return `\u2713 All ${selectedPokemon.length}`;
 }
 
-function tmShopEntryMatchesAdvancedFilters(item, filters = tmShopBrowseState(), player = activePlayer()) {
+function tmShopEntryMatchesAdvancedFilters(item, filters = tmShopBrowseState(), player = activePlayer(), context = tmShopFilterContext(filters, player)) {
   const move = shopTmMoveData(item);
   const type = move.type && move.type !== "Unknown" ? move.type : item.type;
   const moveClass = shopTmDamageClass(item);
-  const selectedTypes = normalizeTmShopTypeFilters(filters.types, filters.type && filters.type !== "All" ? [filters.type] : []);
-  const selectedClasses = normalizeTmShopMoveClassFilters(filters.moveClasses, filters.moveClass && filters.moveClass !== "All" ? [filters.moveClass] : []);
+  const { selectedTypes, selectedClasses } = context;
   if (selectedTypes.length && !selectedTypes.includes(type)) return false;
   if (selectedClasses.length && !selectedClasses.includes(moveClass)) return false;
   if (filters.canAfford && !tmShopEntryIsAffordable(item, player)) return false;
-  if (!tmShopEntryMatchesPokemonFilters(item, filters, player)) return false;
+  if (!tmShopEntryMatchesPokemonFilters(item, filters, player, context)) return false;
   return true;
 }
 
@@ -66181,15 +66204,14 @@ function tmShopActiveFilterChips(filters = tmShopBrowseState(), player = activeP
   return chips;
 }
 
-function tmShopVisibleEntries(player = activePlayer(), search = "") {
-  const filters = tmShopBrowseState(player);
+function tmShopVisibleEntries(player = activePlayer(), search = "", filters = tmShopBrowseState(player), context = tmShopFilterContext(filters, player)) {
   const searching = Boolean(search);
   const browseEntries = searching
     ? tmShopAllEntries()
     : tmShopEntriesForFolderShelf(filters.folder, filters.shelf);
   return browseEntries
     .filter((item) => !searching || shopEntrySearchText(item).includes(search))
-    .filter((item) => tmShopEntryMatchesAdvancedFilters(item, filters, player));
+    .filter((item) => tmShopEntryMatchesAdvancedFilters(item, filters, player, context));
 }
 
 function renderTmShopDamageQuickFilters(filters = tmShopBrowseState(), { visible = true } = {}) {
@@ -67682,22 +67704,23 @@ function renderShop(player) {
 
   if (tmMode) {
     const filters = tmShopBrowseState(player);
+    const context = tmShopFilterContext(filters, player);
     if (!search && filters.view !== "browse") {
-      const landingCount = tmShopAllEntries().filter((item) => tmShopEntryMatchesAdvancedFilters(item, filters, player)).length;
+      const landingCount = tmShopAllEntries().filter((item) => tmShopEntryMatchesAdvancedFilters(item, filters, player, context)).length;
       renderTokenShopChrome(player, landingCount);
       TmBrowseControlDeck.renderResultSummary(landingCount, player, { search });
       els.shopGrid.replaceChildren(createTmShopLandingSection());
       requestAnimationFrame(updateShopTooltipSides);
       return;
     }
-    const entries = tmShopVisibleEntries(player, search);
+    const entries = tmShopVisibleEntries(player, search, filters, context);
     renderTokenShopChrome(player, entries.length);
     TmBrowseControlDeck.renderResultSummary(entries.length, player, { search });
     if (entries.length === 0) {
       els.shopGrid.innerHTML = `<p class="empty-state">No TMs match these filters.</p>`;
       return;
     }
-    els.shopGrid.replaceChildren(createTmShopResultSection(entries, player, { search }));
+    els.shopGrid.replaceChildren(createTmShopResultSection(entries, player, { search, filters, context }));
     requestAnimationFrame(updateShopTooltipSides);
     return;
   }
@@ -67913,7 +67936,7 @@ function createTmShopLandingSection() {
   return section;
 }
 
-function createTmShopCard(item, player, { showContext = false, folderId = "all" } = {}) {
+function createTmShopCard(item, player, { showContext = false, folderId = "all", filters = tmShopBrowseState(player), filterContext = tmShopFilterContext(filters, player) } = {}) {
   const row = document.createElement("article");
   const move = shopTmMoveData(item);
   const type = move.type && move.type !== "Unknown" ? move.type : displayTmType(item.type || "Unknown");
@@ -67927,7 +67950,7 @@ function createTmShopCard(item, player, { showContext = false, folderId = "all" 
   const context = showContext
     ? tmBrowsePlacementContext(item, { compact: true })
     : "";
-  const compatibilityCue = tmShopCompatibilityCue(item, tmShopBrowseState(player), player);
+  const compatibilityCue = tmShopCompatibilityCue(item, filters, player, filterContext);
   const priceLabel = item.cannotPurchase
     ? "Unavailable"
     : item.dynamicPrice || item.price > 0
@@ -68001,8 +68024,7 @@ function createTmShopCard(item, player, { showContext = false, folderId = "all" 
   return row;
 }
 
-function createTmShopResultSection(entries, player, { search = "" } = {}) {
-  const filters = tmShopBrowseState(player);
+function createTmShopResultSection(entries, player, { search = "", filters = tmShopBrowseState(player), context = tmShopFilterContext(filters, player) } = {}) {
   const section = document.createElement("section");
   section.className = "shop-tier-section tm-shop-results-section";
   section.dataset.tmResultHeading = search ? "Search Results" : `${tmBrowseFolderLabel(filters.folder)} · ${tmBrowseShelfLabel(filters.shelf)}`;
@@ -68012,7 +68034,9 @@ function createTmShopResultSection(entries, player, { search = "" } = {}) {
   grid.role = "list";
   grid.replaceChildren(...entries.map((item) => createTmShopCard(item, player, {
     showContext: Boolean(search) || filters.folder === "all",
-    folderId: search ? "all" : filters.folder
+    folderId: search ? "all" : filters.folder,
+    filters,
+    filterContext: context
   })));
   section.append(grid);
   return section;
