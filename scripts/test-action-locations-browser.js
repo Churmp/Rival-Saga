@@ -7382,6 +7382,7 @@ test('Ranger Base compact preview and field services make use of the viewport',a
     return {width:w.width,stage:s.width,overflow:work.scrollWidth-work.clientWidth,
       menuTop:rect(work.querySelector('.action-visit-controls')).top-w.top,
       start:!!work.querySelector('[data-modern-start=ranger-base]'),permits:permits.length,rentals:rentals.length,
+      report:work.querySelector('.ranger-report')?.textContent,permitGuidance:work.querySelectorAll('.ranger-permit-card .ranger-next').length,
       aligned:services.length===2&&Math.abs(rect(services[0]).top-rect(services[1]).top)<3,
       accents:new Set([...document.querySelectorAll('.action-nav .slot:not([disabled]) .name')].map(el=>getComputedStyle(el).color)).size};
   })()`);
@@ -7396,6 +7397,8 @@ test('Ranger Base compact preview and field services make use of the viewport',a
         const layout=await inspect();
         assert.ok(layout.width>=layout.stage*.85&&layout.overflow<=2,JSON.stringify(layout));
         assert.equal(layout.start,!active);
+        assert.match(layout.report,/Team Preview/);
+        assert.equal(layout.permitGuidance,3);
         if(active){assert.equal(layout.permits,3);assert.ok(layout.rentals>0);}
         if(width===1600)assert.ok(layout.menuTop<145&&(!active||layout.aligned)&&layout.accents>=5,JSON.stringify(layout));
       }
@@ -7415,6 +7418,7 @@ test('Graveyard centered preview and sacrifice workspace share the full viewport
       overflow:work.scrollWidth-work.clientWidth,gridOverflow:getComputedStyle(grid).overflowY,
       gridHeight:getComputedStyle(grid).maxHeight,progress:!!work.querySelector('.graveyard-progress'),
       headerOffset:Math.abs((title.top+title.bottom-toolbar.top-toolbar.bottom)/2),gridTop:grid.getBoundingClientRect().top-w.top,cardHeight:first?.height || 0,
+      guide:work.querySelector('.graveyard-howto')?.textContent,
       action:!!work.querySelector('[data-modern-start=graveyard], [data-draft-graveyard-sacrifice]')};
   })()`);
   try{
@@ -7431,7 +7435,9 @@ test('Graveyard centered preview and sacrifice workspace share the full viewport
         assert.equal(layout.gridHeight,'none');
         assert.equal(layout.progress,active);
         assert.ok(layout.action);
-        if(width===1600)assert.ok(layout.headerOffset<28&&layout.gridTop<165&&layout.cardHeight<=95,JSON.stringify(layout));
+        assert.match(layout.guide,/Destroy Value/);
+        assert.match(layout.guide,/separate benefit/);
+        if(width===1600)assert.ok(layout.headerOffset<28&&layout.gridTop<220&&layout.cardHeight<=95,JSON.stringify(layout));
       }
     }
   }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}

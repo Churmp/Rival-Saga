@@ -688,16 +688,58 @@ function rangerPermitItemValidation(player, build) {
   return teambuilderPermissionRuntime().rangerPermitItemValidation(...arguments);
 }
 
+function rangerPermitGuidance(mechanic) {
+  return ({
+    tera: ["Unlock an eligible off-type Tera Type for one Pokémon without owning the usual access resource. Natural types are already free.", "In Team Builder, select the Pokémon and its desired Tera Type."],
+    "z-move": ["Borrow access to one eligible Z-Crystal instead of buying the item permanently.", "In Team Builder, equip a compatible Z-Crystal in the held item slot."],
+    mega: ["Borrow access to one eligible Mega Stone instead of buying it permanently.", "In Team Builder, equip the compatible Mega Stone on the Pokémon."]
+  })[mechanic];
+}
+
+function renderRangerReportInfo(contract, active) {
+  return `<section class="ranger-report"><div><h2>Battle Report</h2><span class="ranger-included">${active ? "Included with your visit" : "Free with visit"}</span></div><p>${contract ? "Ranger Contract: inspect two Pokémon per opponent." : "Privately inspect the complete submitted set of one revealed Pokémon per opponent."} See moves, ability, item and other submitted configuration.</p><p class="ranger-next"><strong>During Team Preview:</strong> Open your team card in the Battle tab and select your targets.</p></section>`;
+}
+
+function renderRangerPermitCards(player, priceFor, preview = false) {
+  return `<div class="action-training-offers ranger-permit-grid">${rangerFieldPermits.map(offer => {
+    const [purpose, next] = rangerPermitGuidance(offer.id);
+    const count = currentRangerPermits(player.id, offer.id).length;
+    const price = priceFor(offer.price);
+    return `<article class="action-training-offer ranger-permit-card"><div class="ranger-card-title"><h3>${offer.name}</h3><strong>${price === 0 ? "Free" : "$" + formatMoney(price)}</strong></div>
+      <p>${purpose}</p><p class="ranger-next"><strong>After purchase:</strong> ${next}</p>
+      <div class="ranger-card-footer"><span>${count ? count + " active permission" + (count === 1 ? "" : "s") + " · " : ""}One Pokémon · Battle Phase only</span>${preview ? "" : `<button class="buy-button" data-ranger-permit="${offer.id}" ${Math.max(0,player.balance || 0) < price ? "disabled" : ""}>${count ? "Buy another" : "Purchase Permit"}</button>`}</div></article>`;
+  }).join("")}</div>`;
+}
+
+function renderRangerServicePreview(player, priceFor, contract) {
+  const reserve = currentRangerReserveRegistration(player.id), adaptive = currentAdaptiveRegistration(player.id);
+  const rental = rangerRentalForPlayer(player.id);
+  return `${renderRangerReportInfo(contract, false)}
+    ${currentGymFacilityModifier('ranger-mobilization') ? '<p class="ranger-mobilization">Your first Field Service is free, including a rental. Prices below apply after that.</p>' : ""}
+    <div class="ranger-section-heading"><h2>Field Permits</h2><p>Temporary access, not permanent items. Buy one permission for each Pokémon that needs it.</p></div>
+    ${renderRangerPermitCards(player, priceFor, true)}
+    <div class="ranger-section-heading"><h2>Battle preparation</h2><p>Expand your team options for this Gym.</p></div>
+    <div class="ranger-preview-upgrades">
+      <article class="ranger-preview-service"><h3>Reserve Registration · $${formatMoney(priceFor(3000))}</h3><p>Bring seven Pokémon instead of six. Reveal all seven; select six for your first Rival Battle. Once during the Rival Battle Phase, swap your Reserve with one of those six.</p><p class="ranger-next"><strong>After purchase:</strong> Fill the seventh team slot in Team Builder, then prepare your starting six in Battle.${reserve ? " Registered this Gym." : ""}</p></article>
+      <article class="ranger-preview-service"><h3>Adaptive Loadout · $${formatMoney(priceFor(1500))}</h3><p>Submit two complete legal sets for one Pokémon. Both are frozen at Team Lock; choose one before each Rival Battle.</p><p class="ranger-next"><strong>After purchase:</strong> Configure the second set on the Battle team card.${adaptive ? " Registered this Gym." : ""}</p></article>
+      <article class="ranger-preview-service"><h3>Pokémon Rental · $${formatMoney(priceFor(rangerRentalListedPrice(state.gym)))}</h3><p>Rent one Pokémon from this Gym's shared pool to fill a team need. Rental options are revealed when you start the visit; they do not reroll.</p><p class="ranger-next"><strong>After purchase:</strong> Add the rental to your Team Builder party and build its set normally. It returns at Gym end.${rental ? " Rental already used this Gym." : ""}</p></article>
+    </div>`;
+}
+
 function renderCurrentRangerVisit(location, player, passId = '') {
   const session = modernActionSession("ranger-base", player.id);
   if (!session) return `<div class="ranger-preview-services">${renderActionServicePreparation('ranger-base', player, passId)}</div><div class="ranger-start-controls">${facilityStartControls("ranger-base",player)}</div>`;
   const free = session.rangerMobilization && !session.freeFieldServiceUsed;
-  return `<section class="action-visit-feature ranger-service-intro"><h2>${free ? "Choose one free Field Service" : "Prepare for the next battle"}</h2><p>${free ? "Ranger Mobilization covers your next permit, rental, Reserve Registration or Adaptive Loadout." : "Each permit covers one Pokémon. Configure it in Teambuilder."}</p></section>
-    <div class="action-training-offers ranger-permit-grid">${rangerFieldPermits.map((offer) => `<article class="action-training-offer"><p class="eyebrow">${currentRangerPermits(player.id, offer.id).length} active permissions</p><h3>${offer.name}</h3><strong>${free ? "Free" : "$" + formatMoney(rangerFieldServicePrice(offer.price, player.id))}</strong><p>One separate permission. Expires after this Battle Phase.</p><button class="buy-button" data-ranger-permit="${offer.id}" ${Math.max(0,player.balance || 0) < rangerFieldServicePrice(offer.price, player.id) ? "disabled" : ""}>Purchase Permit</button></article>`).join("")}</div>
-    <section class="action-visit-feature ranger-battle-service"><p class="eyebrow">Reserve Registration · $${formatMoney(rangerFieldServicePrice(3000, player.id))}</p><h3>Bring seven. Battle with six.</h3><p>Reveal all seven Pokémon at Team Preview. Choose your starting six and manage your Reserve before each Rival Battle.</p><button class="buy-button" data-ranger-reserve-buy ${window.SagaTeamRuleContext.gymPartyModifier(state,'long-match') || window.SagaTeamRuleContext.gymPartyModifier(state,'late-registration') || currentRangerReserveRegistration(player.id) || Math.max(0,player.balance || 0) < rangerFieldServicePrice(3000, player.id) ? "disabled" : ""}>${window.SagaTeamRuleContext.gymPartyModifier(state,'late-registration') ? "Unavailable during Late Registration" : window.SagaTeamRuleContext.gymPartyModifier(state,'long-match') ? "All eight battle in Long Match" : currentRangerReserveRegistration(player.id) ? "Registered this Gym" : "Register Reserve"}</button></section>
-    <section class="action-visit-feature ranger-battle-service"><p class="eyebrow">Adaptive Loadout · $${formatMoney(rangerFieldServicePrice(1500, player.id))}</p><h3>Freeze two sets. Choose before battle.</h3><p>Configure one Pokémon on your Battle team card using a second saved draft. Both sets stay private unless selected for a Battle Report.</p><button class="buy-button" data-adaptive-buy ${currentAdaptiveRegistration(player.id) || !privatePrepControlIsEnforced() || Math.max(0,player.balance || 0) < rangerFieldServicePrice(1500, player.id) ? "disabled" : ""}>${currentAdaptiveRegistration(player.id) ? "Registered this Gym" : "Purchase Adaptive Loadout"}</button>${!privatePrepControlIsEnforced() ? '<p>Link your Trainer to an account to submit private frozen sets.</p>' : ""}</section>
+  const reserve = currentRangerReserveRegistration(player.id), adaptive = currentAdaptiveRegistration(player.id);
+  return `${renderRangerReportInfo(session.rangerContract, true)}
+    ${free ? '<p class="ranger-mobilization">Ranger Mobilization covers your next permit, rental, Reserve Registration or Adaptive Loadout.</p>' : ""}
+    <div class="ranger-section-heading"><h2>Field Permits</h2><p>Purchase a temporary permission for each Pokémon that needs one. Configure it in Team Builder.</p></div>
+    ${renderRangerPermitCards(player, amount => rangerFieldServicePrice(amount, player.id))}
+    <div class="ranger-section-heading"><h2>Battle preparation</h2><p>Expand your party or prepare alternate sets before Team Lock.</p></div>
+    <section class="action-visit-feature ranger-battle-service"><p class="eyebrow">Reserve Registration · $${formatMoney(rangerFieldServicePrice(3000, player.id))}</p><h3>Bring seven. Battle with six.</h3><p>Reveal all seven at Team Preview; choose your starting six. Once during the Rival Battle Phase, swap the Reserve with one team member.</p><p class="ranger-next"><strong>${reserve ? "Registered — next:" : "After purchase:"}</strong> Fill the seventh slot in Team Builder and prepare your starting six in Battle.</p><button class="buy-button" data-ranger-reserve-buy ${window.SagaTeamRuleContext.gymPartyModifier(state,'long-match') || window.SagaTeamRuleContext.gymPartyModifier(state,'late-registration') || reserve || Math.max(0,player.balance || 0) < rangerFieldServicePrice(3000, player.id) ? "disabled" : ""}>${window.SagaTeamRuleContext.gymPartyModifier(state,'late-registration') ? "Unavailable during Late Registration" : window.SagaTeamRuleContext.gymPartyModifier(state,'long-match') ? "All eight battle in Long Match" : reserve ? "Registered this Gym" : "Register Reserve"}</button></section>
+    <section class="action-visit-feature ranger-battle-service"><p class="eyebrow">Adaptive Loadout · $${formatMoney(rangerFieldServicePrice(1500, player.id))}</p><h3>Freeze two sets. Choose before battle.</h3><p>Submit two legal sets for one Pokémon before Team Lock. Pick either set before every Rival Battle; both remain private unless selected for a Battle Report.</p><p class="ranger-next"><strong>${adaptive ? "Registered — next:" : "After purchase:"}</strong> Configure the second saved draft on your Battle team card.</p><button class="buy-button" data-adaptive-buy ${adaptive || !privatePrepControlIsEnforced() || Math.max(0,player.balance || 0) < rangerFieldServicePrice(1500, player.id) ? "disabled" : ""}>${adaptive ? "Registered this Gym" : "Purchase Adaptive Loadout"}</button>${!privatePrepControlIsEnforced() ? '<p>Link your Trainer to an account to submit private frozen sets.</p>' : ""}</section>
     <div class="ranger-rentals">${renderRangerRentals(player)}</div>
-    <p class="gc-rule-note">${session.rangerContract ? "Ranger Contract: inspect two Pokémon per opponent at Team Preview." : "Your free Battle Report is available on your team card in the Battle tab during Team Preview."}</p>`;
+    <p class="gc-rule-note">Buy any services you need, then Finish Visit and prepare your team.</p>`;
 }
 
 function gameCornerEligibleTokens() {

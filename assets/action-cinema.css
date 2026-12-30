@@ -673,3 +673,115 @@
   .ranger-workspace .action-visit-controls > .ranger-start-controls { grid-column: 1; max-width: none; justify-content: flex-start; }
   .ranger-workspace .ranger-permit-grid, .ranger-workspace .ranger-rentals .action-training-offers { grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr)); }
 }
+/* Service guidance: distinguish included intel, temporary permits, party upgrades and rentals. */
+.ranger-workspace .action-visit-controls:has(> .ranger-preview-services) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ranger-workspace .action-visit-controls > .ranger-preview-services {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+.ranger-workspace .action-visit-controls > .ranger-start-controls {
+  grid-column: 1 / -1;
+  max-width: none;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.ranger-workspace .ranger-report {
+  display: grid;
+  grid-template-columns: minmax(155px, .65fr) minmax(0, 1.55fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 16px;
+  padding: 9px 12px;
+  background: linear-gradient(105deg, #153f38d9, #112a35a0 74%, #0b20296b);
+  border-left: 3px solid var(--destination-accent);
+  border-radius: 0 10px 10px 0;
+}
+.ranger-workspace .ranger-report h2 { margin: 0 0 3px; font-size: 1.18rem; color: #f5fff9; }
+.ranger-workspace .ranger-included { color: var(--destination-accent); font-size: .78rem; font-weight: 850; }
+.ranger-workspace .ranger-report p { margin: 0; font-size: .88rem; line-height: 1.4; }
+.ranger-workspace .ranger-section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 15px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  padding: 4px 0;
+  border-bottom: 1px solid color-mix(in srgb,var(--destination-accent) 36%,transparent);
+}
+.ranger-workspace .ranger-section-heading h2 { color: var(--destination-accent); font-size: 1.2rem; letter-spacing: .015em; margin: 0; }
+.ranger-workspace .ranger-section-heading p { font-size: .83rem; margin: 0; color: var(--muted); }
+.ranger-workspace .ranger-mobilization { margin: 0; color: var(--destination-accent); font-size: .86rem; }
+.ranger-workspace .ranger-permit-grid { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+.ranger-workspace .ranger-permit-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  background: linear-gradient(125deg, #14333be0, #0f222bae);
+  border: 0;
+  border-top: 2px solid color-mix(in srgb,var(--destination-accent) 50%,transparent);
+}
+.ranger-workspace .ranger-card-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ranger-workspace .ranger-card-title h3 { font-size: 1.07rem; margin: 0; }
+.ranger-workspace .ranger-card-title strong { font-size: 1rem; color: var(--destination-accent); white-space: nowrap; }
+.ranger-workspace .ranger-permit-grid .ranger-permit-card > p { font-size: .86rem; line-height: 1.4; margin: 0; }
+.ranger-workspace .ranger-next { color: #d4e4e7; font-size: .82rem; line-height: 1.35; }
+.ranger-workspace .ranger-next strong { color: #b7f2cd; }
+.ranger-workspace .ranger-card-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 8px; padding-top: 6px; margin-top: auto; border-top: 1px solid var(--line); }
+.ranger-workspace .ranger-card-footer span { color: var(--muted); font-size: .74rem; }
+.ranger-workspace .ranger-card-footer button { min-height: 34px; padding: 5px 10px; font-size: .82rem; }
+.ranger-workspace .ranger-preview-upgrades { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.ranger-workspace .ranger-preview-service {
+  padding: 10px 12px;
+  background: linear-gradient(105deg,#172c37d9,#142c3477);
+  border-left: 2px solid color-mix(in srgb,var(--destination-accent) 46%, transparent);
+  border-radius: 0 9px 9px 0;
+}
+.ranger-workspace .ranger-preview-service h3 { font-size: 1rem; color: var(--destination-accent); margin: 0 0 6px; }
+.ranger-workspace .ranger-preview-service p { font-size: .86rem; line-height: 1.4; margin: 0 0 6px; }
+.ranger-workspace .ranger-preview-service p:last-child { margin: 0; }
+.v2-action-phase-screen[data-action-scene] .ranger-workspace .action-visit-controls > .ranger-battle-service {
+  background: linear-gradient(110deg,#162e36d9,#11293299); padding: 9px 12px; border: 0; border-left: 2px solid color-mix(in srgb,var(--destination-accent) 46%,transparent); border-radius: 0 9px 9px 0;
+}
+.ranger-workspace .ranger-battle-service > button { grid-row: 2 / span 3; }
+.ranger-workspace .ranger-battle-service > p:not(.eyebrow) { font-size: .85rem; }
+.ranger-workspace .ranger-rentals > .action-visit-feature { border-top-color: color-mix(in srgb,var(--destination-accent) 36%,transparent); margin-top: 4px; }
+.ranger-workspace .ranger-rentals > .action-visit-feature > .eyebrow { color: var(--destination-accent); font-size: 1.13rem; font-weight: 850; text-transform: none; }
+.ranger-workspace .ranger-rentals > .action-visit-feature > p.ranger-next { flex: 1 1 100%; }
+@container (max-width: 760px) {
+  .ranger-workspace .ranger-report { grid-template-columns: 1fr; gap: 5px; }
+  .ranger-workspace .ranger-permit-grid, .ranger-workspace .ranger-preview-upgrades { grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)); }
+  .ranger-workspace .ranger-battle-service > button { grid-column: 1 / -1; grid-row: auto; justify-self: start; }
+}
+
+/* Graveyard: explain the exchange and its two independent rewards, then keep the current task in focus. */
+.stage-graveyard .graveyard-workspace .graveyard-howto {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 6px 12px;
+  margin: 0;
+  padding: 5px 8px;
+  background: linear-gradient(90deg,#151c32ca,#151b2f9c);
+  border-block: 1px solid color-mix(in srgb,var(--visit-light) 32%,transparent);
+}
+.stage-graveyard .graveyard-howto > div { padding-inline: 6px; }
+.stage-graveyard .graveyard-howto > div + div { border-left: 1px solid color-mix(in srgb,var(--visit-light) 25%,transparent); padding-left: 12px; }
+.stage-graveyard .graveyard-howto strong { font-size: .86rem; color: #e4d0ff; }
+.stage-graveyard .graveyard-howto p { margin: 2px 0 0; font-size: .78rem; line-height: 1.3; color: var(--ink); }
+.stage-graveyard .graveyard-workspace .action-visit-controls:has(> .graveyard-preview-actions) > .graveyard-howto { grid-area: 1 / 1 / 2 / -1; }
+.stage-graveyard .graveyard-workspace .action-visit-controls:has(> .graveyard-preview-actions) > h3 { grid-area: 2 / 1; }
+.stage-graveyard .graveyard-workspace .graveyard-preview-actions { grid-row: 2; }
+.stage-graveyard .graveyard-workspace .action-visit-controls:has(> #draftGraveyardSacrifices) > .graveyard-howto { grid-area: 2 / 1 / 3 / -1; }
+.stage-graveyard .graveyard-workspace #draftGraveyardSacrifices + .action-choice-picker > .action-choice-grid { grid-area: 3 / 1 / 4 / -1; }
+.stage-graveyard .graveyard-stage-tip { margin: 3px 0 8px; padding: 6px 9px; border-left: 2px solid var(--visit-light); background: #141e32b8; font-size: .88rem; }
+.stage-graveyard .graveyard-stage-tip strong { color: #e4d0ff; }
+@container (max-width: 750px) {
+  .stage-graveyard .graveyard-workspace .graveyard-howto { grid-template-columns: 1fr; }
+  .stage-graveyard .graveyard-howto > div + div { border-left: 0; border-top: 1px solid var(--line); padding: 4px 6px 0; }
+  .stage-graveyard .graveyard-workspace .graveyard-preview-actions { grid-area: 3 / 1; }
+  .stage-graveyard .graveyard-workspace .action-visit-controls:has(> #draftGraveyardSacrifices) > .graveyard-howto { grid-area: 4 / 1 / 5 / -1; }
+  .stage-graveyard .graveyard-workspace #draftGraveyardSacrifices + .action-choice-picker > .action-choice-grid { grid-area: 5 / 1 / 6 / -1; }
+}

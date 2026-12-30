@@ -49508,14 +49508,11 @@ function renderActionServicePreparation(destinationId, player, passId = '') {
       '</div><div><strong>' + escapeHtml(p.name) + '</strong><span>Destroy Value · $' + formatMoney(sacrificeValue(p)) + '</span></div></article>'
     ).join('') + '</div>';
   }
-  const sections = destinationId === "ranger-base" ? [
-    ...(currentGymFacilityModifier('ranger-mobilization') ? [["Ranger Mobilization","Your first Field Service is free, including a rental. Prices below apply after that."]] : []),
-    ["Field Permits", rangerFieldPermits.map(offer=>offer.name+" · $"+formatMoney(permitPrice(offer.price))).join(" / ")],
-    ["Battle preparation", `Reserve Registration · $${formatMoney(permitPrice(3000))}. Adaptive Loadout · $${formatMoney(permitPrice(1500))}. Configure purchased permissions in Teambuilder. Rental offers unlock after commitment.`]
-  ] : [
-    ["Token Roulette", `$${formatMoney(RivalSagaGameCornerRules.prices['token-roulette'])} · Spin for Tokens. A win can lead to another draw.`],
-    ["Legendary Hunt", legendaryHuntPlayed(player.id) ? "Already played this Gym." : `$${formatMoney(RivalSagaGameCornerRules.prices['legendary-hunt'])} · Once per Gym. Cash out after a win or risk the next round.`],
-    ["Gym Modifier Roulette", `$${formatMoney(RivalSagaGameCornerRules.prices['modifier-roulette'])} · A spin can add, change or remove a Gym Modifier for everyone.`],
+  if (destinationId === "ranger-base") return renderRangerServicePreview(player, permitPrice, upgrade ?? SagaVendingRules.upgradeActive(state, player.id, destinationId));
+  const sections = [
+    ["Token Roulette", `${formatMoney(RivalSagaGameCornerRules.prices['token-roulette'])} · Spin for Tokens. A win can lead to another draw.`],
+    ["Legendary Hunt", legendaryHuntPlayed(player.id) ? "Already played this Gym." : `${formatMoney(RivalSagaGameCornerRules.prices['legendary-hunt'])} · Once per Gym. Cash out after a win or risk the next round.`],
+    ["Gym Modifier Roulette", `${formatMoney(RivalSagaGameCornerRules.prices['modifier-roulette'])} · A spin can add, change or remove a Gym Modifier for everyone.`],
     ["Alter Ego", "Unavailable."]
   ];
   return sections.map(([title,description])=>'<section class="action-visit-feature"><h3>'+escapeHtml(title)+'</h3><p>'+escapeHtml(description)+'</p></section>').join("");
@@ -49668,7 +49665,7 @@ function renderCurrentRuleLocation(destinationId, player) {
   const previewHint = {
     "battle-tent":"Choose a training partner. You can change your pick until you confirm.",
     "department-store":"Browse the regular catalog for free. Start Visit unlocks purchases, sales, Clearance and the Token Counter.",
-    "graveyard":destinationId==="graveyard" ? `Check Destroy Values before starting. Every $${formatMoney(SagaPerkRuntime.graveyardRiteTerms(state,player.id).threshold)} in sacrifices earns one Rite.` : "",
+    "graveyard":destinationId==="graveyard" ? `Exchange Pokémon you no longer plan to use for strategic negative effects and Token removal.` : "",
     "gamecorner":"Compare base entry fees below. House Credit pays first, then cash. You can play each game once per visit.",
     "ranger-base":"Check service prices below. Start Visit reveals rentals and lets you buy permits and battle services.",
     "pokemon-center":"Review your team’s care options. Start Visit unlocks treatments, restoration and Emergency Immunity.",

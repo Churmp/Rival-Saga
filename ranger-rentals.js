@@ -1,8 +1,12 @@
 "use strict";
 
 // Rental identities belong to a Gym visit, never to the permanent collection.
+function rangerRentalListedPrice(gym = state.gym) {
+  return Math.min(5000, 1000 + 500 * Math.max(0, getTierIndex(getNaturalGymTier(gym))));
+}
+
 function rangerRentalPrice(gym = state.gym, playerId = activePlayer().id) {
-  return rangerFieldServicePrice(Math.min(5000, 1000 + 500 * Math.max(0, getTierIndex(getNaturalGymTier(gym)))), playerId);
+  return rangerFieldServicePrice(rangerRentalListedPrice(gym), playerId);
 }
 
 function rangerRentalPool() {
@@ -74,9 +78,10 @@ function renderRangerRentals(player) {
   const rental = rangerRentalForPlayer(player.id);
   const personal=currentPrivateGameplayView()?.rentalScoutOptions?.find(o=>o.playerId===player.id);
   const options=rangerRentalPool().concat(personal ? [personal] : []);
-  return `<section class="action-visit-feature"><p class="eyebrow">Pokémon Rental · ${formatMoney(rangerRentalPrice(state.gym, player.id))}</p>
+  return `<section class="action-visit-feature"><p class="eyebrow">Pokémon Rental · $${formatMoney(rangerRentalPrice(state.gym, player.id))}</p>
     <h3>${rental ? `${escapeHtml(rental.pokemon.name)} is ready for Teambuilder` : personal ? "This Gym’s Rental Pool" : "This Gym’s shared Rental Pool"}</h3>
-    <p>Rent one Pokémon per Gym. Build its set with your normal Moves, Abilities, Items and Badges. Rentals return at Gym end and never enter your collection.</p>
+    <p>Rent one Pokémon per Gym to fill a gap in your battle party. The shared pool stays fixed; rentals return at Gym end and never enter your collection.</p>
+    <p class="ranger-next"><strong>${rental ? "Rental secured — next:" : "After renting:"}</strong> Select the rental in Team Builder and configure its normal Moves, Abilities, Items and Badges before Team Lock.</p>
     <div class="action-training-offers">${options.map(option => `<article class="action-training-offer">
       <div class="visit-portrait ranger-rental-portrait" aria-hidden="true">${renderPokemonSpriteContent(option)}</div><h3>${escapeHtml(option.name)}</h3>
       <p>${escapeHtml(getPokemonBattleTierLabel(option.name))} · ${option===personal ? "Rental Scout · " : ""}This Gym only</p>
