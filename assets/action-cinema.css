@@ -785,3 +785,86 @@
   .stage-graveyard .graveyard-workspace .action-visit-controls:has(> #draftGraveyardSacrifices) > .graveyard-howto { grid-area: 4 / 1 / 5 / -1; }
   .stage-graveyard .graveyard-workspace #draftGraveyardSacrifices + .action-choice-picker > .action-choice-grid { grid-area: 5 / 1 / 6 / -1; }
 }
+/* Four independent Ranger stations. The two columns flow independently so the
+   shorter report never creates a tall empty rectangle beside the permits. */
+.ranger-workspace .ranger-zones {
+  display: grid;
+  grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr);
+  align-items: start;
+  gap: clamp(14px, 1.8vw, 30px);
+  width: 100%;
+  min-width: 0;
+}
+.ranger-workspace .ranger-zone-column { display: flex; flex-direction: column; gap: clamp(12px, 1.3vw, 22px); min-width: 0; }
+.ranger-workspace .ranger-zone {
+  --station-accent: var(--destination-accent);
+  position: relative;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-top: 2px solid color-mix(in srgb,var(--station-accent) 66%,transparent);
+  border-radius: 0 0 12px 12px;
+  background: linear-gradient(125deg, color-mix(in srgb,var(--station-accent) 10%,#0c1d25db), #0c1d25a0 70%, #08191d58);
+  box-shadow: 0 7px 25px #07141740;
+}
+.ranger-workspace .ranger-zone:is(:hover,:focus-within) { border-top-color: var(--station-accent); background: linear-gradient(125deg,color-mix(in srgb,var(--station-accent) 15%,#0c1d25e8),#0c1d25c2 72%,#08191d72); }
+.ranger-workspace .ranger-report { --station-accent: #a4e8d5; grid-template-columns: minmax(140px,.65fr) minmax(0,1.35fr); gap: 6px 16px; }
+.ranger-workspace .ranger-report > .ranger-next { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 6px; }
+.ranger-workspace .ranger-preparation { --station-accent: #f1d697; }
+.ranger-workspace .ranger-permits { --station-accent: #a9d8ff; }
+.ranger-workspace :is(.ranger-rentals,.ranger-rentals-preview) { --station-accent: #b6e7b1; }
+.ranger-workspace .ranger-zone h2,
+.ranger-workspace .ranger-rentals-preview .ranger-preview-service > h3,
+.ranger-workspace .ranger-rentals > .action-visit-feature > .eyebrow {
+  font-size: clamp(1.1rem, 1.4vw, 1.4rem);
+  color: color-mix(in srgb,var(--station-accent) 80%,white);
+  line-height: 1.2;
+  text-shadow: 0 1px 4px #041117;
+}
+.ranger-workspace .ranger-zone .ranger-section-heading { margin: 0 0 8px; padding: 0 0 7px; border-bottom-color: color-mix(in srgb,var(--station-accent) 28%,transparent); gap: 4px 12px; }
+.ranger-workspace .ranger-zone .ranger-section-heading p { flex: 1 1 220px; }
+.ranger-workspace .ranger-zone .ranger-next strong { color: color-mix(in srgb,var(--station-accent) 80%,white); }
+.ranger-workspace .ranger-zone .ranger-permit-grid { grid-template-columns: repeat(auto-fit,minmax(min(185px,100%),1fr)); gap: 8px; }
+.ranger-workspace .ranger-zone .ranger-permit-card { border: 0; border-radius: 0; background: #071b244d; padding: 7px 9px; }
+.ranger-workspace .ranger-zone .ranger-permit-card + .ranger-permit-card { border-left: 1px solid var(--line); }
+.ranger-workspace .ranger-zone .ranger-card-title { flex-wrap: wrap; gap: 2px 7px; }
+.ranger-workspace .ranger-zone .ranger-card-title strong { color: var(--station-accent); }
+.ranger-workspace .ranger-zone .ranger-card-footer { padding-top: 5px; }
+.ranger-workspace .ranger-preparation :is(.ranger-preparation-content,.ranger-preview-upgrades) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; align-items: stretch; }
+.ranger-workspace .ranger-zone :is(.ranger-preview-service,.ranger-battle-service) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 7px;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ranger-workspace .ranger-preparation :is(.ranger-preview-service,.ranger-battle-service) + :is(.ranger-preview-service,.ranger-battle-service) { border-left: 1px solid var(--line); padding-left: 12px; }
+.ranger-workspace .ranger-zone .ranger-battle-service .eyebrow,
+.ranger-workspace .ranger-zone .ranger-preview-service h3 { color: var(--station-accent); font-weight: 800; }
+.ranger-workspace .ranger-zone :is(.ranger-battle-service,.ranger-preview-service) > :is(h3,p) { margin: 0; line-height: 1.35; }
+.ranger-workspace .ranger-zone .ranger-battle-service > button { align-self: flex-start; margin-top: auto; min-height: 34px; padding: 6px 10px; white-space: normal; }
+.ranger-workspace .ranger-zone.ranger-rentals > .action-visit-feature { border: 0; margin: 0; padding: 0; }
+.ranger-workspace .ranger-zone.ranger-rentals > .action-visit-feature > .eyebrow { flex-basis: 100%; }
+.ranger-workspace .ranger-zone.ranger-rentals .action-training-offers { grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); }
+.ranger-workspace .ranger-zone.ranger-rentals .action-training-offer { grid-template-columns: 62px minmax(0,1fr); padding: 6px; border: 0; background: #071b2480; }
+.ranger-workspace .ranger-zone.ranger-rentals .ranger-rental-portrait { width: 62px; height: 62px; }
+.ranger-workspace .ranger-zone.ranger-rentals .ranger-rental-portrait img { max-width: 62px; height: 62px; }
+.ranger-workspace .ranger-zone.ranger-rentals .action-training-offer button { white-space: normal; padding: 4px 6px; line-height: 1.2; }
+.ranger-workspace .ranger-zone.ranger-rentals-preview .ranger-preview-service { padding: 0; }
+@container (max-width: 840px) {
+  .ranger-workspace .ranger-zones { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .ranger-workspace .ranger-zone-column { gap: 12px; }
+  .ranger-workspace .ranger-zone { padding: 10px; }
+}
+@container (max-width: 460px) {
+  .ranger-workspace .ranger-report,
+  .ranger-workspace .ranger-preparation :is(.ranger-preparation-content,.ranger-preview-upgrades) { grid-template-columns: minmax(0,1fr); }
+  .ranger-workspace .ranger-zone .ranger-permit-card + .ranger-permit-card,
+  .ranger-workspace .ranger-preparation :is(.ranger-preview-service,.ranger-battle-service) + :is(.ranger-preview-service,.ranger-battle-service) { border-left: 0; border-top: 1px solid var(--line); padding: 9px 7px 5px; }
+}

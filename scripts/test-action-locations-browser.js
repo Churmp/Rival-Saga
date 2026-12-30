@@ -7379,8 +7379,11 @@ test('Ranger Base compact preview and field services make use of the viewport',a
     const work=document.querySelector('.ranger-workspace'),stage=work.closest('[data-v2-action-destination-workspace]');
     const rect=el=>el?.getBoundingClientRect(),w=rect(work),s=rect(stage),services=[...work.querySelectorAll('.ranger-battle-service')];
     const permits=[...work.querySelectorAll('[data-ranger-permit]')],rentals=[...work.querySelectorAll('[data-ranger-rental]')];
+    const columns=[...work.querySelectorAll('.ranger-zone-column')], zones=[...work.querySelectorAll('.ranger-zone')];
     return {width:w.width,stage:s.width,overflow:work.scrollWidth-work.clientWidth,
       menuTop:rect(work.querySelector('.action-visit-controls')).top-w.top,
+      zones:zones.length, columnCounts:columns.map(column=>column.querySelectorAll('.ranger-zone').length),
+      sideBySide:columns.length===2&&rect(columns[1]).left>rect(columns[0]).right,
       start:!!work.querySelector('[data-modern-start=ranger-base]'),permits:permits.length,rentals:rentals.length,
       report:work.querySelector('.ranger-report')?.textContent,permitGuidance:work.querySelectorAll('.ranger-permit-card .ranger-next').length,
       aligned:services.length===2&&Math.abs(rect(services[0]).top-rect(services[1]).top)<3,
@@ -7399,8 +7402,10 @@ test('Ranger Base compact preview and field services make use of the viewport',a
         assert.equal(layout.start,!active);
         assert.match(layout.report,/Team Preview/);
         assert.equal(layout.permitGuidance,3);
+        assert.equal(layout.zones,4);
+        assert.deepEqual(layout.columnCounts,[2,2]);
         if(active){assert.equal(layout.permits,3);assert.ok(layout.rentals>0);}
-        if(width===1600)assert.ok(layout.menuTop<145&&(!active||layout.aligned)&&layout.accents>=5,JSON.stringify(layout));
+        if(width===1600)assert.ok(layout.menuTop<145&&layout.sideBySide&&(!active||layout.aligned)&&layout.accents>=5,JSON.stringify(layout));
       }
     }
   }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
