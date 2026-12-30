@@ -10459,3 +10459,21 @@ test('Graveyard Rite targets rank public abilities, clear Trainer filters and ex
     assert.deepEqual(runtimeErrors,[]);
   } finally {await cdp.send('Emulation.clearDeviceMetricsOverride');}
 });
+
+test('Type Bounty shows current rolled types in the top bar Gym summary',async()=>{
+  await prepareLocation('GYM-BOUNTY-SUMMARY','graveyard');
+  await evaluate(`(()=>{
+    const gymKey=currentPhaseKey();
+    const bounty={instanceId:'bounty',gymKey,modifierId:'type-bounty',status:'active',parameters:{types:['Bug','Ground','Rock']}};
+    state.modifierInstances=[bounty,{...bounty,instanceId:'old',gymKey:'other:G1',parameters:{types:['Fire']}}];
+    state.openingFlow={gymKey,stage:'complete',modifiers:[{name:'Type Bounty',instanceId:'bounty',modifierId:'type-bounty'}]};
+    renderGymGuide();
+    document.querySelector('#gymGuideToggle').click();
+  })()`);
+  const badges="Array.from(document.querySelectorAll('#gymGuidePanel .pokemon-type-badge'),el=>el.textContent)";
+  assert.deepEqual(await evaluate(badges),['Bug','Ground','Rock']);
+  await evaluate("state.modifierInstances[0].suppressed=true;renderGymGuide()");
+  assert.deepEqual(await evaluate(badges),[]);
+  await evaluate("document.querySelector('#gymGuidePanel').hidePopover()");
+  assert.deepEqual(runtimeErrors,[]);
+});

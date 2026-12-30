@@ -32581,6 +32581,9 @@ function gymGuideRows(opening) {
   return rows.concat([...remaining].filter(e=>!e.suppressed));
 }
 function gymRuleOutcome(row) {
+  if (row.modifierId==='type-bounty' && Array.isArray(row.parameters?.types) && row.parameters.types.length) {
+    return pokemonTypeBadgeMarkup(row.parameters.types);
+  }
   if (row.modifierId==='loaner-program') {
     const pool=row.parameters?.pool?.map(option=>option.name).filter(Boolean);
     return ruleTextMarkup('Choose in Teambuilder before Team Lock.'+(pool?.length?' Shared pool · '+pool.join(', '):''));
