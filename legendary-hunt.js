@@ -215,18 +215,19 @@ function renderLegendaryHunt(session, player) {
   const hunt = session.hunt;
   const round = legendaryHuntRounds[(hunt?.round || 1) - 1];
   const roster = activeRosterForPlayer(player.id).map(pokemon => `<option value="${escapeHtml(pokemon.id)}">${escapeHtml(pokemon.name)}</option>`).join("");
-  return `<section class="action-visit-feature"><p class="eyebrow">Legendary Hunt · ${session.fullHouseJackpot?'Free':'$3,000'} · Once per Gym</p><h3>${hunt ? `Round ${hunt.round} · ${round.name}` : "Four rounds. One Legendary prize."}</h3>
-    <p>80% → 75% → 66.7% → 50%. Cash out after a success, or surrender the offers and risk the next round.</p>
-    ${!hunt ? `<button class="buy-button" data-hunt-start ${legendaryHuntPlayed(player.id) || RivalSagaGameCornerRules.busy(session) ? "disabled" : ""}>${legendaryHuntPlayed(player.id) ? "Already played this Gym" : `Start Hunt · ${formatMoney(session.fullHouseJackpot?0:Math.max(0, 3000 - session.houseCredit))} cash`}</button>`
+  const content = `<div class="corner-hunt-stage">${cornerHuntRoute(hunt)}
+    ${hunt ? `<h3>Round ${hunt.round} · ${round.name}</h3>` : ""}
+    ${!hunt ? cornerEntry(session,player,"legendary-hunt","Start Hunt",legendaryHuntPlayed(player.id) ? "Already played this Gym." : "")
       : hunt.status !== "playing" ? `<p role="status">${hunt.status === "failed" ? "Expedition failed. See the visit log for any loss credit awarded." : "Claimed: " + escapeHtml(hunt.claimed?.label || "Reward")}</p>`
       : hunt.stage === "ready" ? `<button class="buy-button" data-hunt-roll>Attempt Round ${hunt.round} · ${round.odds} success</button>`
-      : `<div class="action-training-offers">${hunt.offers.map((offer, index) => `<article class="action-training-offer" data-hunt-offer="${index}"><h3>${escapeHtml(offer.label)}</h3>
+      : `<p class="corner-note">${hunt.round === 4 ? "Choose one Legendary package to claim." : "Choose one reward to cash out, or surrender these offers to continue."}</p><div class="action-training-offers corner-hunt-offers">${hunt.offers.map((offer, index) => `<article class="action-training-offer" data-hunt-offer="${index}"><h3>${escapeHtml(offer.label)}</h3>
         ${offer.pokemon ? `<p>${escapeHtml(pokemonBattleTierDefinition(offer.pokemon.tier)?.label || offer.pokemon.tier)} · ${offer.bonuses.length} bonuses</p><p>${offer.bonuses.map(id => escapeHtml(legendaryHuntRewards[id].label)).join("<br>") || "Legendary only"}</p>` : ""}
         ${legendaryHuntRewards[offer.id]?.target ? `<label>Owned Pokémon<select data-hunt-target>${roster}</select></label>` : ""}
         ${offer.tokens?.length ? `<label>Token prize<select data-hunt-token>${offer.tokens.map((token, i) => `<option value="${i}">${escapeHtml(pendingTokenRewardLabel(token))}</option>`).join("")}</select></label>` : ""}
         <button class="buy-button" data-hunt-claim="${index}">${hunt.round === 4 ? "Claim Package" : "Cash Out"}</button>
         ${offer.pokemon&&canOfferFlockBonus(player,getPokemonTypes(offer.pokemon.name))?`<button class="ghost-button" data-hunt-claim="${index}" data-flock-bonus>Claim with Flock Bonus</button>`:""}</article>`).join("")}</div>${hunt.round < 4 ? '<button class="ghost-button" data-hunt-continue>Surrender offers & continue</button>' : ""}`}
-    </section>`;
+    </div>`;
+  return cornerStation("legendary-hunt","Legendary Hunt",session.fullHouseJackpot?"Free":"$"+formatMoney(RivalSagaGameCornerRules.prices["legendary-hunt"]),"Clear up to four rounds. Claim a revealed reward or risk it for a greater prize.",content,hunt?.status);
 }
 
 function handleLegendaryHuntClick(button) {
