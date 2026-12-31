@@ -123,6 +123,20 @@ async function rollLegendaryHunt() {
   saveModernActionSession(session);
 }
 
+let pendingHuntAdvance=null;
+async function continueAndRollLegendaryHunt(button) {
+  const session=modernActionSession('gamecorner',activePlayer()?.id);
+  if(!session||session.hunt?.stage!=='choice'||session.hunt.round>=4)return;
+  const key=cornerScreenKey(session),round=session.hunt.round;
+  if(pendingHuntAdvance?.key===key)return;
+  const pending={key,round};pendingHuntAdvance=pending;button.disabled=true;button.textContent='Continuing…';
+  try{
+    await continueLegendaryHunt();
+    const next=modernActionSession('gamecorner',activePlayer()?.id);
+    if(next&&cornerScreenKey(next)===key&&next.hunt?.status==='playing'&&next.hunt.stage==='ready'&&next.hunt.round===round+1)await rollLegendaryHunt();
+  }finally{if(pendingHuntAdvance===pending){pendingHuntAdvance=null;const next=modernActionSession('gamecorner',activePlayer()?.id);if(next&&cornerScreenKey(next)===key)render();}}
+}
+
 function continueLegendaryHunt() {
   if(connectedUndoRoom())return sendGameCornerCommand('hunt-continue');
   const session = modernActionSessionAccess("gamecorner");
@@ -219,21 +233,21 @@ function renderLegendaryHunt(session, player) {
     ${hunt ? `<h3>Round ${hunt.round} · ${round.name}</h3>` : ""}
     ${!hunt ? cornerEntry(session,player,"legendary-hunt","Start Hunt",legendaryHuntPlayed(player.id) ? "Already played this Gym." : "")
       : hunt.status !== "playing" ? `<p role="status">${hunt.status === "failed" ? "Expedition failed. See the visit log for any loss credit awarded." : "Claimed: " + escapeHtml(hunt.claimed?.label || "Reward")}</p>`
-      : hunt.stage === "ready" ? `<button class="buy-button" data-hunt-roll>Attempt Round ${hunt.round} · ${round.odds} success</button>`
+      : hunt.stage === "ready" ? `<button class="buy-button" data-hunt-roll ${pendingHuntAdvance?.key===cornerScreenKey(session)?'disabled':''}>Attempt Round ${hunt.round} · ${round.odds} success</button>`
       : `<p class="corner-note">${hunt.round === 4 ? "Choose one Legendary package to claim." : "Choose one reward to cash out, or surrender these offers to continue."}</p><div class="action-training-offers corner-hunt-offers">${hunt.offers.map((offer, index) => `<article class="action-training-offer" data-hunt-offer="${index}"><h3>${escapeHtml(offer.label)}</h3>
         ${offer.pokemon ? `<p>${escapeHtml(pokemonBattleTierDefinition(offer.pokemon.tier)?.label || offer.pokemon.tier)} · ${offer.bonuses.length} bonuses</p><p>${offer.bonuses.map(id => escapeHtml(legendaryHuntRewards[id].label)).join("<br>") || "Legendary only"}</p>` : ""}
         ${legendaryHuntRewards[offer.id]?.target ? `<label>Owned Pokémon<select data-hunt-target>${roster}</select></label>` : ""}
         ${offer.tokens?.length ? `<label>Token prize<select data-hunt-token>${offer.tokens.map((token, i) => `<option value="${i}">${escapeHtml(pendingTokenRewardLabel(token))}</option>`).join("")}</select></label>` : ""}
         <button class="buy-button" data-hunt-claim="${index}">${hunt.round === 4 ? "Claim Package" : "Cash Out"}</button>
-        ${offer.pokemon&&canOfferFlockBonus(player,getPokemonTypes(offer.pokemon.name))?`<button class="ghost-button" data-hunt-claim="${index}" data-flock-bonus>Claim with Flock Bonus</button>`:""}</article>`).join("")}</div>${hunt.round < 4 ? '<button class="ghost-button" data-hunt-continue>Surrender offers & continue</button>' : ""}`}
+        ${offer.pokemon&&canOfferFlockBonus(player,getPokemonTypes(offer.pokemon.name))?`<button class="ghost-button" data-hunt-claim="${index}" data-flock-bonus>Claim with Flock Bonus</button>`:""}</article>`).join("")}</div>${hunt.round < 4 ? `<button class="ghost-button" data-hunt-continue ${pendingHuntAdvance?.key===cornerScreenKey(session)?'disabled':''}>Skip rewards & attempt Round ${hunt.round+1} · ${legendaryHuntRounds[hunt.round].odds}</button>` : ""}`}
     </div>`;
   return cornerStation("legendary-hunt","Legendary Hunt",session.fullHouseJackpot?"Free":"$"+formatMoney(RivalSagaGameCornerRules.prices["legendary-hunt"]),"Clear up to four rounds. Claim a revealed reward or risk it for a greater prize.",content,hunt?.status);
 }
 
 function handleLegendaryHuntClick(button) {
   if (Object.hasOwn(button.dataset, "huntStart")) { startLegendaryHunt(); return true; }
-  if (Object.hasOwn(button.dataset, "huntRoll")) { rollLegendaryHunt(); return true; }
-  if (Object.hasOwn(button.dataset, "huntContinue")) { continueLegendaryHunt(); return true; }
+  if (Object.hasOwn(button.dataset, "huntRoll")) { if(!button.disabled)rollLegendaryHunt(); return true; }
+  if (Object.hasOwn(button.dataset, "huntContinue")) { continueAndRollLegendaryHunt(button); return true; }
   if (Object.hasOwn(button.dataset, "huntClaim")) {
     const card = button.closest("[data-hunt-offer]");
     claimLegendaryHunt(Number(button.dataset.huntClaim), card.querySelector("[data-hunt-target]")?.value || "", Number(card.querySelector("[data-hunt-token]")?.value || 0),button.hasAttribute("data-flock-bonus"));

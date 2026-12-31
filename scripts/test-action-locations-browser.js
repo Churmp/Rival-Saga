@@ -6150,8 +6150,11 @@ test("Game Corner: visible wheel, cascading spins, persisted draft, once-per-vis
   const initial = await evaluate('({ spaces: modernActionSession("gamecorner", "gold").roulette.spaces, balance: activePlayer().balance })');
   assert.equal(initial.spaces.length, 12);
   assert.equal(initial.balance, 99000);
+  assert.ok(await evaluate('document.querySelectorAll(".corner-wheel .corner-token-art").length > 0'));
   await evaluate('document.querySelector("[data-corner-roulette-spin]").click()');
-  await waitFor(session+'?.roulette?.remainingSpins===2');
+  assert.ok(await evaluate('document.querySelector(".corner-wheel").classList.contains("corner-spinning") && document.querySelector("[data-corner-roulette-spin]").disabled'));
+  await waitFor(session+'?.roulette?.remainingSpins===2 && !cornerSpinPending');
+  assert.equal(await evaluate('document.querySelector(".corner-wheel .selected").dataset.cornerWheelIndex'),"5");
   assert.equal(await evaluate('modernActionSession("gamecorner", "gold").roulette.remainingSpins'), 2);
   await persistAndReload(gameId, marker);
   assert.deepEqual(await evaluate('modernActionSession("gamecorner", "gold").roulette.spaces'), initial.spaces);
@@ -6179,6 +6182,9 @@ test("Game Corner: visible wheel, cascading spins, persisted draft, once-per-vis
   assert.deepEqual(completed, { status: "completed", rewards: 2, credit: 0, balance: 99000 });
   assert.ok(await evaluate(`modernActionSession('gamecorner','gold').roulette.rewards.every(t=>
     document.querySelector('.action-visit-progress strong').textContent.includes(t.name))`));
+  await waitUntil('!cornerSpinPending');
+  await evaluate('document.querySelector("[data-corner-view=lobby]").click()');
+  assert.ok(await evaluate(`modernActionSession('gamecorner','gold').roulette.rewards.every(t=>document.querySelector('[data-corner-station=token-roulette] .corner-reward-chips').textContent.includes(t.name))`));
   await evaluate('document.querySelector("[data-action-visit-finish]").click()');
   await waitUntil('!currentActionOperation()');
   await evaluate(`document.querySelector('[data-action-preview="gamecorner"]')?.click()`);
@@ -6218,7 +6224,11 @@ test("Legendary Hunt: four persisted rounds, packages, permanent ownership, Gym 
     return excluded;
   })()`), true);
   for (let round = 1; round <= 4; round += 1) {
-    await evaluate(`(async () => { const old = Math.random; try { Math.random = () => 0; await rollLegendaryHunt(); } finally { Math.random = old; } })()`);
+    await evaluate('window.huntOriginalRandom=Math.random; Math.random=()=>0;');
+    try {
+      await evaluate(round===1?'document.querySelector("[data-hunt-roll]").click()':'document.querySelector("[data-hunt-continue]").click()');
+      await waitUntil('modernActionSession("gamecorner","gold").hunt.round==='+round+' && modernActionSession("gamecorner","gold").hunt.stage==="choice" && !pendingHuntAdvance');
+    } finally { await evaluate('Math.random=window.huntOriginalRandom; delete window.huntOriginalRandom'); }
     const hunt = await evaluate('structuredClone(modernActionSession("gamecorner", "gold").hunt)');
     assert.equal(hunt.round, round);
     assert.equal(hunt.offers.length, 3);
@@ -6227,7 +6237,7 @@ test("Legendary Hunt: four persisted rounds, packages, permanent ownership, Gym 
     await persistAndReload(gameId, marker);
     assert.deepEqual(await evaluate('modernActionSession("gamecorner", "gold").hunt'), hunt);
     await waitUntil('Boolean(document.querySelector("[data-hunt-claim]"))');
-    if (round < 4) await evaluate('document.querySelector("[data-hunt-continue]").click()');
+    if (round < 4) assert.match(await evaluate('document.querySelector("[data-hunt-continue]").textContent'),/Skip rewards & attempt Round/);
   }
   const packages = await evaluate('structuredClone(modernActionSession("gamecorner", "gold").hunt.offers)');
   assert.equal(await evaluate(`(() => {
@@ -6652,6 +6662,31 @@ async function prepareLocation(marker, destinationId) {
 }
 
 
+test("Modifier Roulette: open chamber without paying, recover from rejected spin", async () => {
+  const marker="LOCATION-MODIFIER-SPIN";
+  await prepareLocation(marker,"gamecorner");
+  await linkOwnerToGold(marker);
+  const session='modernActionSession("gamecorner","gold")';
+  await evaluate("v2SetSelectedActionDestination('gamecorner');render();document.querySelector('[data-action-preview=gamecorner]')?.click()");
+  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await waitUntil('Boolean('+session+') && !actionServiceInProgress');
+  const before=await evaluate('({balance:activePlayer().balance,credit:'+session+'.houseCredit,version:backendSync.version})');
+  await evaluate('document.querySelector("[data-corner-view=modifier-roulette]").click()');
+  assert.equal(await evaluate('document.querySelector("[data-corner-screen]").dataset.cornerScreen'),'modifier-roulette');
+  assert.deepEqual(await evaluate('({balance:activePlayer().balance,credit:'+session+'.houseCredit,version:backendSync.version})'),before);
+  // This fixture intentionally skips historical Gym records. The real server
+  // must reject the spin without charge, and the UI must recover from that rejection.
+  await evaluate('window.modifierAlert=window.alert; window.modifierSpinError="";window.alert=message=>{window.modifierSpinError=String(message)}');
+  try {
+    await evaluate('document.querySelector("[data-corner-modifier-spin]").click()');
+    assert.ok(await evaluate('document.querySelector(".corner-modifier-board").classList.contains("corner-spinning")'));
+    await waitUntil('!cornerSpinPending && !pendingGameCornerCommand && Boolean(window.modifierSpinError)');
+    assert.match(await evaluate('window.modifierSpinError'),/waiting for current Gym eligibility or source history/);
+    assert.deepEqual(await evaluate('({balance:activePlayer().balance,credit:'+session+'.houseCredit,version:backendSync.version})'),before);
+    assert.ok(await evaluate('Boolean(document.querySelector("[data-corner-modifier-spin]:enabled"))'));
+  } finally { await evaluate('window.alert=window.modifierAlert;delete window.modifierAlert;delete window.modifierSpinError'); }
+});
+
 test("Alter Ego: twelve face-down cards and persistent Identity Draft selection", async () => {
   const marker="LOCATION-ALTER-EGO",gameId=await prepareLocation(marker,"gamecorner");
   await linkOwnerToGold(marker);
@@ -6682,6 +6717,8 @@ test("Alter Ego: twelve face-down cards and persistent Identity Draft selection"
   await waitFor(session+'?.alterEgo?.status==="completed"');
   assert.equal(await evaluate(session+'.alterEgo.claimed.id'),'secret-badge');
   assert.match(await evaluate('document.querySelector(".corner-reveal-reward").textContent'),/Secret Badge/);
+  assert.equal(await evaluate('Array.from(document.querySelectorAll(".corner-missed-face b")).reduce((n,el)=>n+Number(el.textContent.slice(1)),0)'),11);
+  assert.ok(await evaluate('document.querySelector(".corner-reveal-sigil img").complete'));
   const version=await evaluate("backendSync.version");
   await evaluate('document.querySelector("[data-corner-view=lobby]").click()');
   assert.equal(await evaluate('document.querySelectorAll("[data-corner-station]").length'),4);

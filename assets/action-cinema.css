@@ -1463,6 +1463,43 @@
 }
 @media (prefers-reduced-motion: reduce) { .corner-reveal,.corner-deck-revealing .corner-card-selected { animation: none; } .corner-deck-revealing .corner-card-back { transition: none; } }
 
+
+/* Casino spin runway, actual token faces, and compact identity aftermath. */
+.corner-spin-board > span { position:relative; overflow:hidden; transition: box-shadow .16s, background .16s; }
+.corner-game-screen .corner-wheel > span { min-height:64px; gap:3px; text-align:center; }
+.corner-token-art { display:block; width:36px; height:36px; object-fit:contain; filter:drop-shadow(0 2px 5px #070610bb); }
+.corner-token-glyph { display:grid; place-items:center; font-size:1.75rem; font-weight:900; line-height:1; color:var(--scene-color,var(--corner-accent)); }
+.corner-wheel > span small { color:inherit; font-size:.78rem; line-height:1.05; }
+.corner-wheel > .corner-bust .corner-token-glyph { color:#ff9a9a; }
+.corner-spin-board.corner-spinning > span { animation: corner-spin-chase  .64s linear infinite; animation-delay:calc(var(--spin-index) * .0533s); }
+.corner-spin-board.corner-spinning > span.selected { box-shadow:none; background:#171829d9; }
+.corner-spin-board.corner-spinning > span > .corner-token-art { animation:corner-token-pulse .64s ease-in-out infinite; animation-delay:calc(var(--spin-index) * .0533s); }
+.corner-spin-board:not(.corner-spinning) > span.selected { outline:2px solid var(--scene-color); outline-offset:1px; box-shadow:0 0 26px var(--scene-color); }
+@keyframes corner-spin-chase { 0%,21% { background:color-mix(in srgb,var(--scene-color) 35%,#18152b); box-shadow:inset 0 0 0 2px var(--scene-color),0 0 18px var(--scene-color); } 43%,100% { background:#171829d9; box-shadow:none; } }
+@keyframes corner-token-pulse { 0%,20% { transform:scale(1.17); } 45%,100% { transform:scale(1); } }
+.corner-modifier-board { max-width:760px; width:100%; margin-inline:auto; }
+.corner-modifier-board > span { min-height:104px; display:grid; place-items:center; align-content:center; gap:6px; }
+.corner-modifier-board.corner-spinning > span { animation-duration:.56s; animation-delay:calc(var(--spin-index) * .14s); }
+.corner-reward-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
+.corner-lobby-result .corner-reward-chips { justify-content:flex-start; }
+.corner-reward-chip { display:inline-flex; align-items:center; gap:5px; border:1px solid color-mix(in srgb,var(--corner-accent) 28%,transparent); padding:3px 8px; border-radius:7px; background:#131225a6; font-size:.78rem; }
+.corner-reward-chip .corner-token-art,.corner-token-choices .corner-token-art { width:24px; height:24px; flex:none; }
+.corner-reward-chip .corner-token-glyph { font-size:1rem; }
+.corner-token-choices .action-token-choice { display:flex; align-items:center; gap:6px; }
+.corner-scene-alter-ego .corner-reveal { padding:10px 14px; gap:12px; }
+.corner-reveal-sigil img { width:58px; height:58px; object-fit:contain; }
+.corner-reveal-sigil > span { display:none; }
+.corner-scene-alter-ego .corner-reveal-details { gap:3px; }
+.corner-scene-alter-ego .corner-reveal-details p { margin:3px 0; }
+.corner-missed { text-align:center; }
+.corner-missed h4 { color:var(--muted); margin:3px 0 7px; font-size:.83rem; }
+.corner-missed-deck { display:flex; justify-content:center; flex-wrap:wrap; gap:7px; }
+.corner-missed-face { display:grid; position:relative; place-items:center; gap:3px; min-width:88px; padding:6px; border:1px solid #ad7bae80; border-radius:8px; background:#21172fbb; animation:corner-result-arrival .6s ease-out both; }
+.corner-missed-face img { width:33px; height:33px; object-fit:contain; }
+.corner-missed-face span { font-size:.68rem; color:var(--muted); }
+.corner-missed-face b { position:absolute; top:3px; right:4px; color:var(--scene-color); font-size:.75rem; }
+@media (prefers-reduced-motion:reduce) { .corner-spin-board.corner-spinning > span,.corner-spin-board.corner-spinning > span > .corner-token-art,.corner-missed-face { animation:none; } }
+
 /* Keep the full twelve-card choice visible above the sticky visit footer on shorter desktops. */
 @media (max-height: 980px) and (min-width: 1000px) {
   .corner-scene-alter-ego:has(.corner-card-deck) > .corner-station { padding-block: 5px 12px; gap: 7px; }
