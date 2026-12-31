@@ -4907,8 +4907,11 @@ test("Adaptive Loadout: Ranger purchase, two frozen drafts, private battle choic
     if(!await saveState({immediate:true,immediateBackend:true}))throw Error(backendSync.saveError);
     render();
     if(document.querySelector('#battlePhaseView [data-adaptive-pokemon]'))throw Error('Private set controls leaked into the Battle layout');
-    document.querySelector('[data-open-loadout=gold]').click();
+    if(document.querySelector('#battlePhaseView [data-open-loadout=gold]'))throw Error('Pre-lock loadout clutter belongs in Teambuilder');
+    document.querySelector('#teamLockCards .team-edit[data-player-id=gold]').click();
   })()`);
+  await waitUntil("!!document.querySelector('[data-loadout-disclosure]')");
+  await evaluate("document.querySelector('[data-loadout-disclosure]').open=true");
   await waitUntil("!!document.querySelector('#teambuilderView [data-loadout-edit]')");
   await evaluate(`(()=>{const panel=document.querySelector('#teambuilderView [data-loadout-source=adaptiveLoadout]');panel.querySelector('[data-adaptive-pokemon]').value='adaptive-mon';panel.querySelector('[data-loadout-edit]').click();})()`);
   await waitUntil('!!loadoutAlternateContext(activeTeamBuildDraftForPlayer("gold")) && !loadoutNavigationBusy && !backendSync.stateSaveInFlight');
@@ -5040,7 +5043,10 @@ test("Private Battle Report: Scout Network, short teams, lost reply, reload and 
   await evaluate('renderBattlePhase()');
   assert.equal(await evaluate('document.querySelector("[data-report-opponent]").value'), 'report-target');
   await evaluate(`document.querySelector('[data-receive-battle-report]').click()`);
-  await waitUntil('Boolean(document.querySelector(".battle-report-result"))');
+  await waitUntil('currentPrivateGameplayView()?.battleReports?.length===1');
+  assert.equal(await evaluate('!!document.querySelector("#battlePhaseView .battle-report-result")'),false);
+  await evaluate("openPlayerBattleBuild('gold')");
+  await waitUntil('Boolean(document.querySelector("#teambuilderView .battle-report-result"))');
   assert.equal(await evaluate('window.__reportRequests[0].requestId===window.__reportRequests[1].requestId'),true);
   assert.match(await evaluate('document.querySelector(".battle-report-result").textContent'),/REPORT_SELECTED_SECRET/);
   assert.deepEqual(await evaluate(`(()=>{const hits=[];const walk=(value,path)=>{if(typeof value==='string'&&/REPORT_SELECTED_SECRET|REPORT_UNSELECTED_SECRET/.test(value))hits.push(path);else if(value&&typeof value==='object')Object.entries(value).forEach(([key,item])=>walk(item,path+'.'+key));};walk(state,'state');return hits;})()`),[]);
@@ -5052,7 +5058,9 @@ test("Private Battle Report: Scout Network, short teams, lost reply, reload and 
   await evaluate('backendFetch=window.__reportFetch');
   const reloaded=cdp.once('Page.loadEventFired',60000);await cdp.send('Page.reload');await reloaded;
   await waitUntil('backendSync.hydrated && currentPrivateGameplayView()?.battleReports?.length===1');
-  await evaluate(`state.activePage='battlePhase';render();document.querySelector('[data-battle-report-panel]').scrollIntoView({block:'center'})`);
+  await evaluate("openPlayerBattleBuild('gold')");
+  await waitUntil('Boolean(document.querySelector("#teambuilderView .battle-report-result"))');
+  await evaluate(`document.querySelector('[data-teambuilder-battle-reference]').open=true;document.querySelector('#teambuilderView [data-battle-report-panel]').scrollIntoView({block:'center'})`);
   assert.match(await evaluate('document.querySelector(".battle-report-result").textContent'),/REPORT_SELECTED_SECRET/);
   const reportText=await evaluate('document.querySelector(".battle-report-result").textContent');
   assert.match(reportText,/THIRD_SELECTED/);
@@ -8938,7 +8946,7 @@ for(const dual of [false,true])test('Equipment Manager shares both Items across 
   await waitUntil("!perkCommandBusy && SagaShowboat.current(state,'gold')?.revealedItems?.length===2");
   await persistAndReload(await evaluate('backendSync.gameId'),marker);
   await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
-  const reveal=await evaluate(`(()=>{renderBattlePhase();return [document.querySelector('#showboatReveals').textContent,!!document.querySelector('[data-equipment-alternate]')];})()`);
+  const reveal=await evaluate(`(()=>{renderTeambuilder(activePlayer());return [document.querySelector('#showboatReveals').textContent,!!document.querySelector('[data-equipment-alternate]')];})()`);
   assert.match(reveal[0],/Leftovers.*Choice Scarf/);assert.equal(reveal[1],false);
   if(dual)assert.match(reveal[0],/Careful/);
   assert.equal(await evaluate("submitAndLockTeambuilderTeam('gold')"),true);
@@ -8986,7 +8994,8 @@ for(const marker of ['SHOWBOAT-DUAL','SHOWBOAT-FLEX','SHOWBOAT-PAIRED'])test('co
   assert.doesNotMatch(view[0],/Jolly|Timid/);assert.deepEqual(view.slice(1),[paired,true]);
   if(paired){
     const visible=await evaluate(`(()=>{
-      state.activePage='battlePhase';render();
+      state.activePage='playerHub';state.activeView='teambuilder';render();
+      document.querySelector('[data-teambuilder-battle-reference]').open=true;
       const card=document.querySelector('#showboatReveals details');
       card.open=true;card.scrollIntoView({block:'center',behavior:'instant'});
       const check=()=>[...card.querySelectorAll('strong')].every(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth);

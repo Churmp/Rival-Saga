@@ -76,5 +76,6 @@
     root.outerHTML=render();
     document.querySelector('[data-bet-slip] '+(parlay!==undefined?'[data-parlay="'+parlay+'"]':'[data-bet-row="'+betRow+'"][data-side="'+side+'"]'))?.focus({preventScroll:true});
   });
-  globalThis.SagaBetSlip={render};
+  function hasAction(){const o=current();return !!o&&(!o.locked||!!o.parlay||o.rows.some(r=>r.canHedge||r.normal||r.bonus));}
+  globalThis.SagaBetSlip={render,hasAction};
 })();

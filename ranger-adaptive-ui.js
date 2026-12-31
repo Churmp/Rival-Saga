@@ -43,6 +43,12 @@ function adaptiveBattleExport(player, team, battle) {
   }));
   return teambuilderExportShowdownText({ playerId: player.id, series: state.series, gym: state.gym, slots }, player,bonus?.levels||0);
 }
+function renderCostumeChangeExport(player,team){
+  const battle=team.locked&&rangerReserveBattle(player.id);
+  if(!battle||!team.costumeChanges?.[battle.id]||team.lockedSlots.some(slot=>slot.adaptiveLoadout||slot.equipmentManager))return '';
+  const text=adaptiveBattleExport(player,team,battle);
+  return text?`<section class="action-visit-feature"><h3>Costume Change · ${escapeHtml(battle.label||'Next Rival Battle')}</h3><label>Private battle export<textarea readonly rows="8" data-costume-export>${escapeHtml(text)}</textarea></label></section>`:'';
+}
 function renderCostumeChange(player,team){
   if(!team.locked||!['teamPreview','rivalBattles'].includes(battlePhaseStateMeta().substep))return '';
   const battle=rangerReserveBattle(player.id);
@@ -55,12 +61,11 @@ function renderCostumeChange(player,team){
   const button=(slot,label)=>`<button type="button" class="ghost-button" data-costume-change="${escapeHtml(slot.pokemonRecordId)}" data-player-id="${escapeHtml(player.id)}" data-battle-id="${escapeHtml(battle.id)}" ${selected?'data-withdraw':''}>${escapeHtml(label)}</button>`;
   const target=slots.find(slot=>slot.pokemonRecordId===selected);
   const name=slot=>slot.selectedBattleSpecies||slot.pokemonName;
-  const exported=target&&!team.lockedSlots.some(slot=>slot.adaptiveLoadout || slot.equipmentManager)?adaptiveBattleExport(player,team,battle):'';
   return `<section class="action-visit-feature" data-costume-panel><p class="eyebrow">Costume Change · Private</p>
     <h3>${escapeHtml(battle.label||'Next Rival Battle')}</h3>
     <p>${target?escapeHtml(name(target))+' has Illusion':'Choose one Pokémon to gain Illusion'} for this battle only. $1,000 at Gym payout.</p>
     <div class="inline-actions">${target?(open?button(target,'Undo Costume Change'):''):slots.map(slot=>button(slot,'Give Illusion to '+name(slot))).join('')}</div>
-    ${exported?`<label>Private battle export<textarea readonly rows="8" data-costume-export>${escapeHtml(exported)}</textarea></label>`:''}</section>`;
+    ${target?`<small>Use Teambuilder → Scouting &amp; exports for your private battle export.</small>`:""}</section>`;
 }
 document.addEventListener('click',event=>{
   const button=event.target.closest('[data-costume-change]');

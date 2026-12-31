@@ -57174,6 +57174,8 @@ function renderTeambuilderBattleSubmissionBar(build, player, validation) {
       <div class="teambuilder-draft-actions" data-teambuilder-legality-anchor>
         ${renderTeambuilderImportExportPanel(build, player)}
         ${renderTeambuilderLoadoutControl(player,team,build)}
+        <details class="teambuilder-loadout teambuilder-battle-files" data-teambuilder-prep-decisions><summary>Team decisions</summary></details>
+        <details class="teambuilder-loadout teambuilder-battle-files" data-teambuilder-battle-reference><summary>Scouting &amp; exports</summary></details>
         ${earlyLock?`<button class="buy-button mini-button" type="button" data-open-preparation-lock ${partyReady?'':'disabled'}>${ownLock?.needsRepair?'Repair Party Lock':ownLock?.locked?'Party Locked':'Lock Party'}</button>`:team?.locked
           ? openRevision
             ? `<button class="buy-button mini-button" type="button" data-teambuilder-confirm-revision="${escapeHtml(openRevision.id)}" ${validateBattleRevisionWindow(openRevision).valid ? "" : "disabled"}>Reconfirm Team</button>`
@@ -58165,6 +58167,7 @@ function renderTeambuilder(player, { useArenaPreview = true } = {}) {
     `;
     if (els.teambuilderValidation) els.teambuilderSlots.querySelector('[data-teambuilder-legality-anchor]')?.prepend(els.teambuilderValidation);
     if (draftTitleGroup) els.teambuilderSlots.querySelector('.teambuilder-draft-title-anchor')?.append(draftTitleGroup);
+    mountTeambuilderBattleReferences(player);
   }
   if(showboatLocksEditor(displayBuild,selectedSlotIndex)){
     for(const control of els.teambuilderSlots.querySelectorAll('[data-teambuilder-slot-ev],[data-teambuilder-slot-iv],[data-field="teraType"],[data-field="nature"],[data-teambuilder-inspector-trigger="item"],[data-teambuilder-inspector-trigger="ability"],[data-teambuilder-choose-move],[data-teambuilder-move-index],[data-teambuilder-choose-item],[data-teambuilder-choose-ability]'))control.disabled=true;
@@ -60020,12 +60023,13 @@ document.addEventListener('click',async event=>{
 });
 
 function renderTeamLockCards() {
-  const openPreparations=new Set([...els.teamLockCards.querySelectorAll("[data-battle-preparations][open]")].map(detail=>detail.dataset.battlePreparations));
   const teams = currentPhaseTeams();
   const viewer = battleViewerContext();
   const readyWindow=teamReadyWindow();
   const cards = state.players.map((player) => {
     const access = privatePrepAccessForPlayer(player, "battle team lock");
+    const prep=currentPrivateGameplayView();
+    const teamDecision=access.allowed && [...(prep?.teamReveals?.choices||[]),...(prep?.partyEdits?.choices||[])].some(task=>task.playerId===player.id&&battlePreparationChoice(task.command));
     const ready=readyWindow && teamConfirmed(player.id);
     const team = syncUnlockedBattleTeamFromBuild(player.id);
     const validation = validateBattleTeamSlots(player.id, team);
@@ -60036,13 +60040,12 @@ function renderTeamLockCards() {
     const revisionWindows = openBattleRevisionWindows({ playerId: player.id });
     const card = document.createElement("article");
     card.className = `team-lock-card battle-team-overview-card${team.locked ? " locked" : ""}${validation.valid ? "" : " invalid"}`;
-    const auxiliary=access.allowed?[["Reserve",renderRangerReservePreparation(player,team)],["Downhill",renderDownhillExport(player,team)],["Costume Change",renderCostumeChange(player,team)],["Plot Twist",globalThis.PlotTwistUI?.render(player)||""],["Battle Reports",renderPrivateBattleReports(player)]].filter(([,markup])=>markup):[];
     card.innerHTML = `
       <div class="team-lock-card-header">
         <div>
           <p class="eyebrow">${team.locked ? `Locked Snapshot · Rev ${view.revisionNumber}` : ready ? "Confirmed" : "Building"}</p>
           <h3>${player.name}</h3>
-          <p class="team-badge-summary">${readyWindow ? (ready?"Ready for Team Lock":"Preparing a private team") : team.locked ? `${view.submittedCount} submitted · ${view.badgePointsUsed} Badge Points used` : `${draftCount} drafted · ${draftBadges} Badge Points reserved`}${revisionWindows.length ? ` · ${revisionWindows.length} revision pending` : ""}</p>
+          <p class="team-badge-summary">${readyWindow ? (ready?"Ready for Team Lock":"Preparing a private team") : team.locked ? `${view.submittedCount} submitted · ${view.badgePointsUsed} Badge Points used` : `${draftCount} drafted · ${draftBadges} Badge Points reserved`}${teamDecision?" · Team decision available":""}${revisionWindows.length ? ` · ${revisionWindows.length} revision pending` : ""}</p>
         </div>
         <div class="inline-actions">
           ${access.allowed ? `<button class="ghost-button team-edit" type="button" data-player-id="${player.id}">${team.locked ? "View in Teambuilder" : "Build in Teambuilder"}</button>` : ""}
@@ -60051,8 +60054,6 @@ function renderTeamLockCards() {
         </div>
       </div>
       ${team.locked ? renderBattleTeamStrip(view) : readyWindow ? "" : `<div class="battle-team-awaiting"><span>${draftCount || 0}/${battleTeamSlotCount(player.id)} slots prepared</span><small>Team contents remain private until locked and revealed.</small></div>`}
-      ${renderAdaptiveLoadout(player, team, access.allowed)}
-      ${auxiliary.length?`<details class="battle-preparations" data-battle-preparations="${escapeHtml(player.id)}" ${openPreparations.has(player.id)?"open":""}><summary>${auxiliary.map(([name])=>escapeHtml(name)).join(" · ")}</summary><div class="battle-preparation-content">${auxiliary.map(([,markup])=>markup).join("")}</div></details>`:""}
       ${access.allowed && validation.errors.length && !team.locked ? `<p class="battle-rule-warning">${validation.errors.slice(0, 2).map(escapeHtml).join(" ")}</p>` : ""}
     `;
     return card;
@@ -61354,21 +61355,15 @@ function renderBattleEffectChoices(prompt,substep) {
   root.hidden=!player || !!prompt.pendingEvent || !!currentProvisionalDeclaration();
   root.replaceChildren();
   if(root.hidden)return;
-  const {groups,blockedGroups}=liveRefereeAvailableTokenGroups(prompt,player.id);
+  const {groups}=liveRefereeAvailableTokenGroups(prompt,player.id);
   const abilities=window.SagaPlayerSheet.battleAbilityButtons(prompt,player.id);
   const tokens=groups.map(group=>'<button type="button" class="ghost-button" data-battle-token="'+
     escapeHtml(group.definition.id)+'" data-battle-seat="'+escapeHtml(player.id)+'" title="'+
     escapeHtml(group.definition.rulesText||group.description||'')+'">'+escapeHtml(group.name)+' ×'+group.count+'</button>').join('');
   const choices=abilities.buttons+tokens;
-  const other=currentPrivateGameplayView();
-  const swaps=substep==='teamPreview' && [other?.voltSwitchOptions,other?.legacySubstituteOptions]
-    .some(rows=>rows?.some(row=>row.playerId===player.id));
-  const timing=substep==='sabotage'?'Sabotage':hiddenInformationActive()?'Blind Preview':'Team Preview';
-  const empty=swaps?'Party swaps are available below.':'No Token or Class action to start here during '+timing+'.';
-  root.innerHTML='<strong>'+escapeHtml(player.name)+' · '+escapeHtml(player.trainerClass||'Trainer')+'</strong>'+
-    (choices?'<div class="battle-effect-actions">'+choices+'</div>':'<p>'+empty+'</p>')+
-    abilities.rules+(blockedGroups.length?'<details><summary>Why can’t I use these Tokens?</summary>'+blockedGroups.map(group=>
-      '<p><b>'+escapeHtml(group.name)+'</b> · '+escapeHtml(group.usability.reason)+'</p>').join('')+'</details>':'');
+  if(!choices){root.hidden=true;return;}
+  root.innerHTML='<strong>Available actions · '+escapeHtml(player.name)+'</strong>'+
+    '<div class="battle-effect-actions">'+choices+'</div>';
 }
 
 function renderBattleDecisions(substep,locked) {
@@ -61448,7 +61443,7 @@ function renderBattleSubstepPanel(substep, locked) {
     els.battleSubstepCopy.textContent='Finish Party changes, then choose the lead for every Rival Battle.';
     if(currentUserCanUndo()||hasSiteAdminAccess())els.battleRevisionWindowList?.insertAdjacentHTML('beforeend',
       '<button class="primary-button" type="button" data-open-lead-selection>Open lead selection</button>');
-  }else if(leads?.revealed)els.battleRevisionWindowList?.insertAdjacentHTML('beforeend',openLeadsRevealMarkup());
+  }
   const short=currentPrivateGameplayView()?.shortMatch;
   if(short&&revealed)els.battleRevisionWindowList?.insertAdjacentHTML('beforeend',renderShortMatch(short));
   renderBattleDecisions(substep,locked);
@@ -61727,14 +61722,14 @@ function renderFinalGambit(container,view){
     container.append(card);
   }
 }
-function renderPartyEdits(container,view){
+function renderPartyEdits(container,view,{mode='all',playerId}={}){
   if(!view)return;
-  for(const row of view.fusions){
+  for(const row of mode==='all'||mode==='reference'?view.fusions.filter(r=>!r.private||!playerId||r.playerId===playerId):[]){
     const label=livePlayerName(row.playerId)+' · '+row.host+' + '+row.donor;
     container.insertAdjacentHTML('beforeend','<div class="teambuilder-info-row" data-fusion-report><span>Instant Fusion'+
       (row.private?' · Private until Preview':'')+'</span><strong>'+escapeHtml(label)+'</strong></div>');
   }
-  for(const task of view.choices){
+  for(const task of view.choices.filter(task=>(!playerId||task.playerId===playerId)&&mode!=='reference'&&(mode==='all'||battlePreparationChoice(task.command)===(mode==='preparation')))){
     const fusion=task.command==='instant-fusion',id=task.playerId;
     const card=document.createElement('section');
     card.className='action-visit-feature';
@@ -61815,10 +61810,10 @@ function renderPartyEdits(container,view){
   }
 }
 
-function renderTeamRevealChoices(container,view) {
+function renderTeamRevealChoices(container,view,{mode='all',playerId}={}) {
   if(!view || view.gymId!==currentPhaseKey())return;
   const trainer=id=>escapeHtml(livePlayerName(id));
-  for(const row of view.disclosures){
+  for(const row of mode==='all'||mode==='reference'?view.disclosures:[]){
     const label=trainer(row.targetPlayerId)+' · '+escapeHtml(row.base===row.form?row.form:row.base+' → '+row.form);
     if(!row.report){
       container.insertAdjacentHTML('beforeend','<div class="teambuilder-info-row"><span>Minor Inconvenience</span><strong>'+label+'</strong></div>');
@@ -61833,9 +61828,9 @@ function renderTeamRevealChoices(container,view) {
     });
     container.insertAdjacentHTML('beforeend','<details class="teambuilder-inspector" data-threat-report><summary>Threat Assessment · '+label+'</summary><div class="showboat-sets">'+panels.join('')+'</div></details>');
   }
-  if(view.awaiting.length)container.insertAdjacentHTML('beforeend','<p class="gc-rule-note">Waiting for '+view.awaiting.map(trainer).join(', ')+
+  if((mode==='all'||mode==='battle'&&battlePhaseSubstep()==='teamPreview')&&view.awaiting.length)container.insertAdjacentHTML('beforeend','<p class="gc-rule-note">Waiting for '+view.awaiting.map(trainer).join(', ')+
     (battlePhaseSubstep()==='teamPreview'?' to reveal a set or pass.':' to reveal a Pokémon.')+'</p>');
-  for(const task of view.choices){
+  for(const task of view.choices.filter(task=>(!playerId||task.playerId===playerId)&&mode!=='reference'&&(mode==='all'||battlePreparationChoice(task.command)===(mode==='preparation')))){
     const threat=task.command==='threat-assessment',answer=task.command==='answer-minor';
     const card=document.createElement('section');
     card.className='action-visit-feature';
@@ -61871,37 +61866,11 @@ function renderTeamRevealChoices(container,view) {
 }
 
 function renderBattlePhase() {
-  const reveals=document.getElementById('showboatReveals');
-  if(reveals){
-    const cards=state.players.flatMap(player=>{
-      const row=SagaShowboat.current(state,player.id);
-      if(!row)return [];
-      const stats=['hp','atk','def','spa','spd','spe'];
-      const panels=SagaShowboat.revealedSets(row).map((set,i,sets)=>{
-        const fields=[[row.revealedItems?'Held Items':'Held Item',row.revealedItems?.join(' / ')||set.item],['Moves',set.moves.join(', ')],['Ability',set.ability],['Nature',set.nature],['Tera Type',set.teraType],
-          ...['evs','ivs'].map(k=>[k.toUpperCase(),stats.map(stat=>stat.toUpperCase()+' '+set[k][stat]).join(' · ')])];
-        return '<section class="action-visit-feature">'+(sets.length>1?'<h3>Set '+(i+1)+'</h3>':'')+
-          fields.map(([name,value])=>'<div class="teambuilder-info-row"><span>'+escapeHtml(name)+'</span><strong>'+escapeHtml(value||'None')+'</strong></div>').join('')+'</section>';
-      });
-      return [`<details class="teambuilder-inspector"><summary>Showboat · ${escapeHtml(player.name)}’s ${escapeHtml(row.species)} · +2 Levels</summary>
-        <div class="showboat-sets">${panels.join('')}</div></details>`];
-    });
-    reveals.innerHTML=cards.join('');
-    renderTeamRevealChoices(reveals,currentPrivateGameplayView()?.teamReveals);
-    renderFinalGambit(reveals,currentPrivateGameplayView()?.finalGambit);
-    renderPartyEdits(reveals,currentPrivateGameplayView()?.partyEdits);
-  }
-  let gritPanel=document.querySelector('[data-grit-panel]');
-  if(!gritPanel && els.teamLockView?.parentElement){
-    gritPanel=document.createElement('div');gritPanel.dataset.gritPanel='';
-    els.teamLockView.before(gritPanel);
-  }
-  if(gritPanel)gritPanel.innerHTML=beginnersGritMarkup()+(globalThis.SagaBetSlip?.render()||'');
   let tormentNotice=els.battlePhaseView?.querySelector('[data-torment-notice]');
   const torment=window.SagaTeamPermissionRules.activeModifier(state,'torment');
   if(torment&&!tormentNotice){
     tormentNotice=document.createElement('aside');
-    tormentNotice.className='token-choice-summary';
+    tormentNotice.className='battle-rule-strip';
     tormentNotice.dataset.tormentNotice='';
     tormentNotice.innerHTML='<strong>Torment · Manually enforced</strong><p>A Pokémon cannot select the same move on consecutive turns this Gym. Both Trainers must follow this rule during battle.</p>';
     els.battlePhaseView?.prepend(tormentNotice);
@@ -61961,11 +61930,12 @@ function renderBattlePhase() {
   }
   els.battleWinner.value = pending.winnerId;
   els.teamLockView.classList.remove("hidden");
+  const overviewScope=JSON.stringify([currentBackendGameId(),currentPhaseKey(),substep,battleFlow]);
+  if(els.teamLockView.dataset.overviewScope!==overviewScope){els.teamLockView.dataset.overviewScope=overviewScope;els.teamLockView.open=!['rivalBattles','battleDataReporting','victoryRoad'].includes(substep)&&!['gymPayout','victoryRoad'].includes(battleFlow);}
   renderBattleSubstepPanel(substep, locked);
   renderBattleHandoff(schedule);
   renderBattleTesting(schedule);
-  els.battleRevisionWindowList?.insertAdjacentHTML('beforeend',renderAncientRoar());
-  if(revealed)els.battleRevisionWindowList?.insertAdjacentHTML('beforeend',renderPartySwapOptions('volt-switch')+renderPartySwapOptions('legacy-substitute')+renderFamilyBusinessOptions());
+  renderBattleDecisionDesk();
   els.battleRecordingView.classList.toggle("hidden", !canRecordBattles);
   els.battleCompleteState.classList.toggle("hidden", !showCompleteState);
   els.battleForm.classList.toggle("hidden", showCompleteState||waitingForStart);
@@ -73899,13 +73869,6 @@ function bindEvents() {
     saveState();
   });
   els.teamLockCards.addEventListener("click", async (event) => {
-    const reportButton = event.target.closest("[data-receive-battle-report]");
-    if (reportButton) { await receivePrivateBattleReport(reportButton); return; }
-    const reserveButton = event.target.closest("[data-ranger-prepare]");
-    if (reserveButton) {
-      prepareRangerReserveBattle(reserveButton.dataset.rangerPrepare, reserveButton.closest("section").querySelector("[data-ranger-reserve-select]").value);
-      return;
-    }
     const slotButton = event.target.closest("[data-battle-team-slot]");
     if (slotButton) {
       openBattleTeamSlotInspector(slotButton.dataset.ownerPlayerId || "", slotButton.dataset.battleTeamSlot || "");

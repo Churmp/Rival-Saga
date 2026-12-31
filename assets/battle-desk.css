@@ -377,3 +377,133 @@
   #teambuilderView .teambuilder-loadout[open] { flex-basis: 100%; }
   #teambuilderView .teambuilder-loadout-content { position: static; width: 100%; max-height: none; }
 }
+
+/* Battle focus: the arena and matchup are the workspace; effects are decisions,
+   not a second set of trainer cards. A single flat rail selects the active task. */
+#battlePhaseView .battle-phase-rail {
+  grid-template-columns: repeat(auto-fit,minmax(100px,1fr));
+  gap: 0; border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none;
+}
+#battlePhaseView .battle-phase-rail > span {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  gap: 6px; min-height: 42px; padding: 6px 8px; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none; border-block-end: 2px solid var(--line);
+}
+#battlePhaseView .battle-phase-rail > span::after { display: none; }
+#battlePhaseView .battle-phase-rail .complete { border-block-end-color: var(--success); color: var(--muted); }
+#battlePhaseView .battle-phase-rail .current {
+  color: var(--ink); border-block-end-color: var(--brand);
+  background: linear-gradient(0deg,color-mix(in srgb,var(--brand) 10%,transparent),transparent);
+}
+#battlePhaseView .battle-phase-rail i { width: 20px; height: 20px; background: transparent; border: 0; box-shadow: none; color: inherit; }
+#battlePhaseView .battle-phase-rail .current i { color: var(--brand); }
+#battlePhaseView .battle-phase-rail small { width: 100%; text-align: center; }
+#battlePhaseView #battleSubstepView:not(.hidden) {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+  column-gap: 20px; row-gap: 8px; padding-block: 10px;
+}
+#battlePhaseView .battle-substep-copy { min-width: 0; }
+#battlePhaseView .battle-substep-copy h2 { margin: 3px 0; }
+#battlePhaseView .battle-substep-actions { align-items: center; flex-wrap: wrap; justify-content: end; }
+#battlePhaseView #battleEffectChoices, #battlePhaseView #battleRevisionWindowList { grid-column: 1 / -1; }
+#battlePhaseView #battleRevisionWindowList:empty { display: none; }
+#battlePhaseView #battleEffectChoices { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+#battlePhaseView #battleEffectChoices[hidden] { display: none !important; }
+#battlePhaseView .battle-effect-actions { display: flex; flex-wrap: wrap; }
+#battlePhaseView #teamLockView {
+  display: block; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none;
+}
+#battlePhaseView #teamLockView > summary { cursor: pointer; list-style: none; padding: 12px 0; border-block-start: 1px solid var(--line); }
+#battlePhaseView #teamLockView > summary::-webkit-details-marker { display: none; }
+#battlePhaseView #teamLockView > summary h2 { font-size: 17px; margin: 0; }
+#battlePhaseView #teamLockView > summary .eyebrow { display: none; }
+#battlePhaseView #teamLockView > summary::after { content: '+'; color: var(--brand); font-size: 22px; margin-inline-start: 8px; }
+#battlePhaseView #teamLockView[open] > summary::after { content: '−'; }
+#battlePhaseView #teamLockView[open] > #teamLockCards { margin-block: 5px 12px; }
+#battlePhaseView #teamLockView:not([open]) > :not(summary) { display: none; }
+#battlePhaseView .battle-rule-strip {
+  display: flex; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; padding: 6px 0;
+  color: var(--muted); border-block-end: 1px solid var(--line); font-size: 12px;
+}
+#battlePhaseView .battle-rule-strip p { margin: 0; flex: 1 1 240px; }
+#battlePhaseView .battle-rule-strip strong { color: var(--warning); }
+#battlePhaseView .battle-decision-desk {
+  min-width: 0; padding: 12px 0 16px; border-block: 1px solid var(--line);
+  background: radial-gradient(ellipse at top,color-mix(in srgb,var(--brand) 10%,transparent),transparent 72%);
+}
+#battlePhaseView .battle-decision-desk[hidden], #battlePhaseView .battle-focus-panel[hidden] { display: none !important; }
+#battlePhaseView .battle-focus-heading {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+#battlePhaseView .battle-focus-heading h3 { margin: 0; font-size: 18px; }
+#battlePhaseView .battle-focus-heading > span { color: var(--muted); font-size: 12px; }
+#battlePhaseView .battle-focus-nav {
+  display: flex; flex-wrap: wrap; gap: 4px 16px; border-block-end: 1px solid var(--line); margin-block: 5px 12px;
+}
+#battlePhaseView .battle-focus-nav > button {
+  min-height: 38px; font-weight: 850; color: var(--muted); border: 0; border-radius: 0;
+  background: none; padding: 6px 4px; box-shadow: none; border-block-end: 2px solid transparent;
+}
+#battlePhaseView .battle-focus-nav > button:hover { color: var(--ink); }
+#battlePhaseView .battle-focus-nav > button[aria-pressed="true"] { color: var(--ink); border-block-end-color: var(--brand); }
+#battlePhaseView .battle-focus-panel {
+  max-width: 1040px; margin-inline: auto; display: grid; gap: 9px; min-width: 0;
+}
+#battlePhaseView .battle-focus-trainer + .battle-focus-trainer { border-block-start: 1px solid var(--line); padding-block-start: 10px; }
+#battlePhaseView .battle-focus-owner { color: var(--brand); font-size: 12px; }
+#battlePhaseView :is(.battle-focus-panel,#battleRevisionWindowList) :is(.action-visit-feature,.battle-report-panel,.battle-report-selection,.battle-revision-window-stack,.battle-revision-operation-header,fieldset,.bet-match,.plot-review) {
+  background: none; border: 0; border-radius: 0; box-shadow: none; padding: 7px 0;
+  min-width: 0; max-width: 100%;
+}
+#battlePhaseView .battle-focus-panel :is(h3,h4,p) { margin-block: 4px; }
+#battlePhaseView .battle-focus-panel :is(button,input,select,textarea) { max-width: 100%; }
+#battlePhaseView .battle-focus-panel :is(.premium-choice-grid,.plot-grid,.surging-target-grid) {
+  grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr)); gap: 6px;
+}
+#battlePhaseView .battle-focus-panel :is(.live-referee-effect-card,.live-referee-choice-button) {
+  border-radius: 5px; box-shadow: none; min-width: 0;
+}
+#battlePhaseView .battle-focus-panel .battle-report-opponents { grid-template-columns: repeat(auto-fit,minmax(min(230px,100%),1fr)); gap: 12px; }
+#battlePhaseView .battle-focus-panel .bet-match { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; border-block-end: 1px solid var(--line); }
+#battlePhaseView .battle-record-card { border: 0; border-block-end: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; padding-inline: 0; }
+#teambuilderView .teambuilder-battle-files { position: relative; }
+#teambuilderView .teambuilder-battle-reference-content {
+  position: absolute; z-index: 20; inset: calc(100% + 6px) 0 auto auto;
+  width: min(600px,calc(100vw - 32px)); max-height: min(70vh,650px); overflow: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 13px;
+  box-shadow: 0 14px 40px color-mix(in srgb,var(--shadow) 50%,transparent);
+}
+#teambuilderView .teambuilder-battle-reference-content :is(.action-visit-feature,.battle-report-panel,.battle-report-result,article,.teambuilder-inspector,.battle-revision-operation-header) {
+  border: 0; border-block-start: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; padding: 9px 0;
+}
+#teambuilderView .teambuilder-battle-reference-content :is(h3,h4,p) { margin-block: 5px; }
+#teambuilderView .teambuilder-battle-reference-content :is(input,select,textarea) { width: 100%; min-width: 0; }
+#teambuilderView .teambuilder-battle-reference-content .showboat-sets { grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); gap: 10px; }
+#teambuilderView .teambuilder-battle-reference-content .teambuilder-info-row strong { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 760px) {
+  #battlePhaseView #battleSubstepView:not(.hidden) { grid-template-columns: minmax(0,1fr); }
+  #battlePhaseView .battle-substep-actions { justify-content: start; }
+  #battlePhaseView .battle-phase-rail { display: flex; overflow-x: auto; }
+  #battlePhaseView .battle-phase-rail > span { flex: 0 0 auto; min-width: 90px; justify-content: start; }
+  #teambuilderView .teambuilder-battle-files[open] { flex-basis: 100%; }
+  #teambuilderView .teambuilder-battle-reference-content { position: static; width: 100%; max-height: none; }
+}
+
+/* Keep the decision text and controls related at wide viewport sizes. */
+#battlePhaseView .battle-focus-heading,
+#battlePhaseView .battle-focus-nav { max-width: 1040px; margin-inline: auto; }
+#battlePhaseView .battle-focus-nav { justify-content: center; }
+#battlePhaseView #teamLockView > summary .team-lock-status { margin-inline-start: auto; }
+#battlePhaseView [data-battle-focus-panel="reserve"] .battle-focus-trainer { text-align: center; }
+#battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature {
+  display: grid; grid-template-columns: minmax(0,360px) max-content; justify-content: center; align-items: end;
+  gap: 8px 12px;
+}
+#battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature > :is(h3,p,small) { grid-column: 1 / -1; }
+#battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature label { text-align: start; min-width: 0; }
+#battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature select { width: 100%; }
+@media (max-width: 500px) {
+  #battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature { grid-template-columns: minmax(0,1fr); }
+  #battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature button { width: 100%; }
+  #battlePhaseView .battle-focus-nav { justify-content: start; }
+}
