@@ -15,13 +15,17 @@ function dependencyView(state, activityId, version = currentViewVersion) {
   if(version>=4)stripPageSelection(view);
   if(version>=2){delete view.activityLogCollapsed;delete view.opponentDrawer;}
   const activity=state.interactionEvents?.find(event=>event.id===activityId);
-  if(version>=3 && (require('./class-drag-under-command').isRoot(activity)||require('./class-screech').isRoot(activity)) && activity.payload.rebrandSessionId){
+  // Only Class activities can match these predicates. Avoid loading Class
+  // command graphs (including build data) on ordinary Token passes.
+  const isDragUnder=()=>activity?.sourceType==='class-activation'&&require('./class-drag-under-command').isRoot(activity);
+  const isScreech=()=>activity?.sourceType==='class-activation'&&require('./class-screech').isRoot(activity);
+  if(version>=3 && (isDragUnder()||isScreech()) && activity.payload.rebrandSessionId){
     const session=state.classAcquisitions?.find(s=>s.id===activity.payload.rebrandSessionId);
     // Reload can initialize empty response history on an older Class wheel source.
     if(session)view.interactionEvents=view.interactionEvents.map(e=>e.id===session.sourceEventId
       ? {responses:[],transactions:[],promptPriority:{},promptResolutions:{},...e} : e);
   }
-  const routeReroll=activity?.sourceType==='route-screech-choice'&&!activity.payload?.teamChoice&&!activity.payload?.gateChoice&&!activity.payload?.momentumChoice&&!activity.payload?.graveChoice||!!activity?.payload?.routeActionId&&require('./class-screech').isRoot(activity)||(activity?.payload?.tokenId==='reroll-token'||require('./class-drag-under-command').isRoot(activity))&&activity.payload.postRollWindowId&&!activity.payload.victoryRoadRollId&&!activity.payload.rebrandSessionId&&!activity.payload.formatReplacementId;
+  const routeReroll=activity?.sourceType==='route-screech-choice'&&!activity.payload?.teamChoice&&!activity.payload?.gateChoice&&!activity.payload?.momentumChoice&&!activity.payload?.graveChoice||!!activity?.payload?.routeActionId&&isScreech()||(activity?.payload?.tokenId==='reroll-token'||isDragUnder())&&activity.payload.postRollWindowId&&!activity.payload.victoryRoadRollId&&!activity.payload.rebrandSessionId&&!activity.payload.formatReplacementId;
   if(!(activity?.payload?.tokenId==='infestation'||routeReroll)||!view.v2)return view;
   // Route undo deliberately retains monotonic IDs/revision and private replay.
   // They are not surviving gameplay dependencies of the restored hazard.
@@ -93,6 +97,7 @@ function comparableDependencies(state, activityId, history = {}) {
 }
 
 function unopenedDevelopmentBoard(state,activity){
+  if(activity?.sourceType!=='perk-activation')return {};
   return (require('./perk-winner').isRoot(activity)||require('./perk-development').isRoot(activity)||require('./perk-class-change').isRoot(activity)||require('./perk-birthright').isRoot(activity))&&!require('./provisional-declaration-runtime').actionGymState(state)
     ? {unopenedDevelopmentBoard:true}:{};
 }

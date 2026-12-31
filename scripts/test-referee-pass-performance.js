@@ -69,3 +69,23 @@ test('opening another Trainer sheet preserves undo without ignoring ownership, d
    }
  }
 });
+
+// Exercise a genuinely cold process: the ordinary Token dependency view must
+// not pull in unrelated Class or Perk command graphs merely to reject isRoot.
+test('ordinary Token Pass skips unrelated Class and Perk module loads while preserving undo',()=>{
+ const {spawnSync}=require('node:child_process');
+ const child=spawnSync(process.execPath,['-e',`
+ const assert=require('node:assert/strict'),pass=require('./referee-pass-command'),undo=require('./referee-resolution-undo');
+ const game=require('./scripts/referee-response-fixture').undeclaredFixture();
+ const modules=['class-drag-under-command','class-screech','perk-winner','perk-development','perk-class-change','perk-birthright'];
+ const cold=modules.map(name=>require.resolve('./'+name)).filter(path=>!require.cache[path]);
+ assert.ok(cold.length>=4,'fixture must exercise cold modules');
+ const result=pass.apply(game,{requestId:'cold',activityId:'root',promptId:'event:root',playerId:'b',expectedVersion:game.version});
+ assert.equal(result.ok,true,result.error);
+ const decision=result.game.undoFoundation.decisions.at(-1);
+ assert.equal(decision.dependencyFormat,'pass-state-sha256-v1');
+ for(const path of cold)assert.equal(require.cache[path],undefined,'unexpected cold module load: '+path);
+ assert.equal(undo.reason(result.game,decision),'');
+ `],{cwd:require('node:path').resolve(__dirname,'..'),encoding:'utf8'});
+ assert.equal(child.status,0,child.stderr||child.stdout);
+});
