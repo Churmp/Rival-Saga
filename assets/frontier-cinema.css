@@ -1,0 +1,115 @@
+/* Battle Frontier uses the same panoramic stage as the other Action destinations. */
+#actionLocationBoard[data-action-scene]:has(> [data-v2-action-destination-workspace="battle-tent"])::before {
+  background-position: center;
+}
+#actionLocationBoard[data-action-scene]:has(> [data-v2-action-destination-workspace="battle-tent"] > .action-visit-workspace)::after {
+  background: linear-gradient(180deg, #06121edb, #0b21396b 145px, #08192c78 65%, #07121fc4),
+    radial-gradient(ellipse at 50% 45%, #0c254773, transparent 85%);
+}
+#actionLocationBoard[data-action-scene] > [data-v2-action-destination-workspace="battle-tent"]:has(> .hero-copy)::after {
+  background: linear-gradient(0deg, #05101ee8, #07192d85 30%, transparent 73%);
+}
+#actionLocationBoard > [data-v2-action-destination-workspace="battle-tent"] > .hero-copy.v2-battle-tent-copy {
+  top: auto; bottom: clamp(22px, 6vh, 64px); left: 50%; right: auto;
+  transform: translateX(-50%); width: min(92%, 720px); max-width: none;
+  text-align: center; align-items: center; text-shadow: 0 2px 7px #030914;
+}
+#actionLocationBoard > [data-v2-action-destination-workspace="battle-tent"] > .hero-copy.v2-battle-tent-copy :is(p,.cta-row,.action-last-visit) {
+  margin-inline: auto; justify-content: center;
+}
+#actionLocationBoard[data-action-scene] > [data-v2-action-destination-workspace="battle-tent"] > .action-visit-workspace {
+  --visit-inset: clamp(8px, 1vw, 16px);
+  box-sizing: border-box; width: min(96%, 1720px); max-width: 1720px;
+  min-width: 0; min-height: 0; max-height: 100%; margin-inline: auto;
+  align-self: start; justify-self: center; padding: var(--visit-inset);
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  text-shadow: 0 1px 4px #030a16;
+}
+#actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] > .action-visit-workspace:has(> .action-visit-controls) {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,3fr) minmax(0,1fr);
+  align-content: start; align-items: start; gap: 6px 12px; background: transparent;
+}
+#actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] > .action-visit-workspace > * { grid-column: 1/-1; min-width: 0; }
+#actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-heading {
+  grid-area: 1 / 2; text-align: center; margin: 0; padding: 0 0 6px;
+}
+#actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-heading :is(h1,p) { margin: 0 0 4px; }
+#actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-heading h1 {
+  font-size: clamp(1.55rem, 2.5vw, 2.35rem); line-height: 1.1; justify-content: center;
+}
+#actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-heading .action-last-visit { margin: 4px auto; }
+#actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-workspace > [data-action-preview-back] {
+  grid-area: 1 / 1; justify-self: start; margin: 0;
+}
+#actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-workspace > [data-action-guide] {
+  grid-area: 1 / 3; justify-self: end; margin: 0; max-width: 100%; white-space: normal;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] {
+  width: 100%; min-width: 0; padding: 0; display: flex; flex-direction: column; gap: 8px;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] > .action-visit-feature {
+  width: 100%; min-width: 0; margin: 0; padding: 8px 0; text-align: center;
+  border: 0; background: transparent; box-shadow: none;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] > .action-visit-feature :is(h3,p) { margin: 0 0 5px; }
+#actionLocationBoard [data-visit-location="battle-tent"] > .action-visit-feature:first-child:not(:has(#frontierReadyPokemon)) {
+  padding: 9px 12px; background: linear-gradient(90deg, transparent, #112a41c9 18%, #112a41c9 82%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--visit-light) 25%, transparent);
+}
+#actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice-grid {
+  display: flex; flex-wrap: wrap; align-content: start; justify-content: center;
+  gap: 8px; margin: 10px auto; max-height: min(40dvh, 420px); padding: 4px; overflow: auto;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice {
+  flex: 0 1 178px; min-width: 0; min-height: 56px; padding: 8px;
+  align-items: center; justify-content: center; gap: 4px; text-align: center;
+  border-radius: 10px; overflow-wrap: anywhere;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice[data-frontier-pokemon] {
+  flex: 0 1 136px; width: 136px; max-width: 136px; min-height: 108px;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice[data-frontier-pokemon] .visit-portrait {
+  width: 76px; height: 76px; display: grid; place-items: center; flex: none;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice[data-frontier-pokemon] img {
+  width: 76px; height: 76px; object-fit: contain;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice[hidden] { display: none !important; }
+#actionLocationBoard [data-visit-location="battle-tent"] .action-pass-picker { width: min(100%, 640px); margin: 8px auto; }
+#actionLocationBoard [data-visit-location="battle-tent"] :is([data-frontier-confirm],.action-commit-gate) { margin-inline: auto; }
+#actionLocationBoard [data-visit-location="battle-tent"] .action-training-offers {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch;
+  width: 100%; min-width: 0; gap: 12px; margin: 0 auto;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] .action-training-offer {
+  --frontier-offer-accent: var(--visit-light);
+  display: flex; flex: 1 1 245px; max-width: 320px; min-width: 0; gap: 7px;
+  flex-direction: column; align-items: stretch; text-align: center; margin: 0; padding: 14px 12px 12px;
+  border: 0; border-top: 2px solid var(--frontier-offer-accent); border-radius: 0 0 12px 12px;
+  background: linear-gradient(160deg, color-mix(in srgb,var(--frontier-offer-accent) 12%,#102333ed), #0d1c2be0 70%, #102333b0);
+  box-shadow: 0 9px 24px #030a1647, 0 -2px 16px color-mix(in srgb,var(--frontier-offer-accent) 17%,transparent);
+}
+#actionLocationBoard [data-visit-location="battle-tent"] .action-training-offer.rare { --frontier-offer-accent: var(--warning); }
+#actionLocationBoard [data-visit-location="battle-tent"] .action-training-offer :is(h3,p,strong) { margin: 0; }
+#actionLocationBoard [data-visit-location="battle-tent"] .action-training-offer > .eyebrow { color: var(--frontier-offer-accent); font-size: .72rem; }
+#actionLocationBoard [data-visit-location="battle-tent"] .action-training-offer > h3 { font-size: clamp(1.1rem,1.5vw,1.35rem); }
+#actionLocationBoard [data-visit-location="battle-tent"] .action-training-offer > strong { font-size: 1.25rem; color: var(--frontier-offer-accent); font-variant-numeric: tabular-nums; }
+#actionLocationBoard [data-visit-location="battle-tent"] .action-training-offer > button { margin-top: auto; min-height: 38px; white-space: normal; }
+#actionLocationBoard [data-visit-location="battle-tent"] .action-training-offer fieldset { min-width: 0; justify-content: center; }
+#actionLocationBoard [data-visit-location="battle-tent"] [data-frontier-reward-group] { max-width: 1200px; margin-inline: auto; }
+#actionLocationBoard [data-visit-location="battle-tent"] .frontier-picker summary { padding: 6px; color: var(--visit-light); }
+#actionLocationBoard [data-visit-location="battle-tent"] [data-frontier-filter] { display: block; width: min(100%, 360px); margin: 5px auto; }
+#actionLocationBoard [data-visit-location="battle-tent"] .cta-row { justify-content: center; flex-wrap: wrap; }
+#actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-workspace > footer.action-visit-progress {
+  width: min(100%, 1200px); justify-self: center; margin: 8px 0 0; padding: 8px 12px; bottom: 0;
+}
+@media (max-width: 700px) {
+  #actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] > .action-visit-workspace:has(> .action-visit-controls) { grid-template-columns: 1fr 1fr; }
+  #actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-heading { grid-area: 1 / 1 / 2 / -1; }
+  #actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-workspace > [data-action-preview-back] { grid-area: 2 / 1; }
+  #actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-workspace > [data-action-guide] { grid-area: 2 / 2; }
+  #actionLocationBoard [data-v2-action-destination-workspace="battle-tent"] .action-visit-workspace { gap: 4px 6px; }
+  #actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice[data-frontier-pokemon] { flex-basis: min(136px, calc(50% - 8px)); min-height: 94px; }
+  #actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice[data-frontier-pokemon] :is(.visit-portrait,img) { width: 64px; height: 64px; }
+  #actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice[data-frontier-option] { flex-basis: min(178px, calc(50% - 8px)); }
+}

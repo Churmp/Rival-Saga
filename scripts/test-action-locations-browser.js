@@ -232,6 +232,15 @@ async function openRouteGame(marker) {
     const owner=initialFixture.players.find(p=>p.id==='red');
     owner.inventory.push({id:'repo-test',catalogId:'class-change',name:'Class Change',type:'TOKEN',cooldownUntilGym:7,uses:2});
   }
+  if (marker === 'FRONTIER-ART') {
+    // Seed the exact roster before the initial authoritative save.
+    const base = initialFixture.pokemonRecords.find(p => p.trainerId === 'gold');
+    const roster = ['Aron', 'Lotad', 'Electrike', 'Treecko'].map((name, i) =>
+      ({ ...base, id: 'art'+i, name, currentSpecies: name, chosenSpriteKey: '', spriteUrl: '', status: 'Active', rosterType: 'Active' }));
+    initialFixture.pokemonRecords = [...initialFixture.pokemonRecords.filter(p => p.trainerId !== 'gold'), ...roster];
+    initialFixture.players.find(p => p.id === 'gold').pokemonIds = roster.map(p => p.id);
+    initialFixture.battleTeams = {};
+  }
   initialFixture.perkSystem = {};
   await saveGame(server.baseUrl, gameId, initialFixture, Number(payload.game?.version || 0));
   if (marker === 'FRONTIER-HISTORY') {
@@ -5996,13 +6005,11 @@ test('Frontier artwork stays centered and local without saved sprite URLs', asyn
     await evaluate(`(() => {
       state.activePlayerId = 'gold';
       state.testingTools.ignoreTurnOrder = true;
-      const base = state.pokemonRecords.find(x => x.trainerId === 'gold');
-      state.pokemonRecords = ['Aron', 'Lotad', 'Electrike', 'Treecko'].map((name, i) =>
-        ({ ...base, id: 'art'+i, name, currentSpecies: name, chosenSpriteKey: '', spriteUrl: '' }));
-      activePlayer().pokemonIds = state.pokemonRecords.map(x => x.id);
+      state.testingTools.freeMode = true;
+      v2SetSelectedActionDestination('battle-tent');
+      v2RouteWorkspaceState().screen = 'route-list';
       render();
-      document.querySelector('[data-v2-action-destination-select="battle-tent"]').click();
-      document.querySelector('.hero-copy .cta').click();
+      document.querySelector('[data-frontier-preview="enter"]').click();
       document.querySelector('[data-frontier-pokemon=art3]').click();
       return true;
     })()`);
@@ -6013,11 +6020,13 @@ test('Frontier artwork stays centered and local without saved sprite URLs', asyn
       const layout = await evaluate(`(() => {
         const confirm = document.querySelector('[data-frontier-confirm]');
         const cards = [...document.querySelectorAll('.frontier-choice')];
-        const stage=confirm.closest('.stage-battle-tent').getBoundingClientRect();
-        const workspace=confirm.closest('.action-visit-workspace').getBoundingClientRect();
+        const workspace = document.querySelector('[data-v2-action-destination-workspace="battle-tent"] > .action-visit-workspace');
+        const outer = workspace.parentElement.getBoundingClientRect(), inner = workspace.getBoundingClientRect();
+        const center = box => box.left + box.width / 2;
         return {
           count: cards.length,
-          centered: Math.abs(stage.left+stage.width/2-workspace.left-workspace.width/2)<2,
+          centered: Math.abs(center(outer) - center(inner)) < 3 && inner.width >= Math.min(outer.width * .85, 1500),
+          noOverflow: workspace.scrollWidth <= workspace.clientWidth + 1,
           visible: !confirm.disabled && confirm.getBoundingClientRect().bottom <= innerHeight,
           selected: document.querySelector('[data-frontier-pokemon=art3] img').src,
           aligned: cards.every(card => {
@@ -6031,7 +6040,11 @@ test('Frontier artwork stays centered and local without saved sprite URLs', asyn
       })()`);
       assert.equal(layout.count, 4);
       assert.match(layout.selected, /\/252\.webp/);
-      assert.ok(layout.centered && layout.aligned && layout.visible, JSON.stringify({ width, ...layout }));
+      assert.ok(layout.aligned && layout.visible && layout.centered && layout.noOverflow, JSON.stringify({ width, ...layout }));
+      if (process.env.FRONTIER_LAYOUT_SCREENSHOTS) {
+        const screenshot = await cdp.send('Page.captureScreenshot', {format: 'png'});
+        fs.writeFileSync(path.join(process.env.FRONTIER_LAYOUT_SCREENSHOTS, 'frontier-preview-'+width+'.png'), Buffer.from(screenshot.data,'base64'));
+      }
     }
   } finally {
     await cdp.send('Emulation.clearDeviceMetricsOverride');
