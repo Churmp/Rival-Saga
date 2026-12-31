@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 45 of 50 approved · Incinerate up next**
+**Art review · 46 of 50 approved · Surging Strikes up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -82,7 +82,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 
 | # | Token | Feeling | The picture |
 |---|---|---|---|
-| 46 | Incinerate | Gleeful destruction | In a single sweeping arc, a flame skips from one rival’s kit to the next. A disc curls, a scarf catches and a tool melts. Each neighboring object is impossibly untouched. |
+| 46 | [Incinerate](../assets/tokens/incinerate.png) | Gleeful destruction | **Approved · C, Ring of fire.** A ring of fire consumes a blue Choice Scarf, a golden TM and a Life Orb over the arena. |
 | 47 | Surging Strikes | Breathless chaos | Two parallel walls of water knock two different Pokémon down one terrace each. As they tumble through the foam, two new silhouettes break the surface with the same training bands. |
 | 48 | Wicked Blow | Dread | One black impact splits two stacked stone platforms under a single battler. Far below, a different silhouette lands in the dust wearing the original’s bright training band. Almost no color besides that band. |
 | 49 | Revenge | Cold anger | After the crowd has gone home, a Trainer with the fading mark of a curse watches two opposing partners dissolve into departing trails of light. Their two held items crumble on the empty bench. |
