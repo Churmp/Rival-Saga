@@ -1,28 +1,13 @@
 /* Battle Frontier uses the same panoramic stage as the other Action destinations. */
-#actionLocationBoard[data-action-scene]:has(> [data-v2-action-destination-workspace="battle-tent"])::before {
+#actionLocationBoard[data-action-scene]:has(> [data-v2-action-destination-workspace="battle-tent"] > .action-visit-workspace)::before {
   background-position: center;
 }
 #actionLocationBoard[data-action-scene]:has(> [data-v2-action-destination-workspace="battle-tent"] > .action-visit-workspace)::after {
   background: linear-gradient(180deg, #06121edb, #0b21396b 145px, #08192c78 65%, #07121fc4),
     radial-gradient(ellipse at 50% 45%, #0c254773, transparent 85%);
 }
-#actionLocationBoard[data-action-scene] > [data-v2-action-destination-workspace="battle-tent"]:has(> .hero-copy)::after {
-  background: linear-gradient(180deg, #05101ee0, #07192d85 24%, transparent 56%);
-}
-#actionLocationBoard > [data-v2-action-destination-workspace="battle-tent"] > .hero-copy.v2-battle-tent-copy {
-  position: absolute; top: clamp(10px, 1.4vh, 18px); bottom: auto; left: 50%; right: auto;
-  transform: translateX(-50%); width: min(92%, 720px); max-width: none; padding: 0;
-  text-align: center; align-items: center; text-shadow: 0 2px 7px #030914;
-}
-#actionLocationBoard[data-action-menu-mode=focused] > [data-v2-action-destination-workspace="battle-tent"] > .hero-copy.v2-battle-tent-copy {
-  top: var(--action-focused-inset, 8px);
-}
-#actionLocationBoard > [data-v2-action-destination-workspace="battle-tent"] > .hero-copy.v2-battle-tent-copy h1 {
-  font-size: clamp(32px, 4vw, 58px);
-}
-#actionLocationBoard > [data-v2-action-destination-workspace="battle-tent"] > .hero-copy.v2-battle-tent-copy :is(p,.cta-row,.action-last-visit) {
-  margin-inline: auto; justify-content: center;
-}
+/* Landing screens inherit the shared left-aligned, vertically centered hero.
+   Only the entered training workspace uses the centered interior layout. */
 #actionLocationBoard[data-action-scene] > [data-v2-action-destination-workspace="battle-tent"] > .action-visit-workspace {
   --visit-inset: clamp(4px, .55vw, 8px);
   box-sizing: border-box; width: min(96%, 1720px); max-width: 1720px;

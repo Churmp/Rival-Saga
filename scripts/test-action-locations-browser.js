@@ -6015,12 +6015,20 @@ test('Frontier artwork stays centered and local without saved sprite URLs', asyn
       await cdp.send('Emulation.setDeviceMetricsOverride', {width, height: width === 1872 ? 970 : 844, deviceScaleFactor: 1, mobile: false});
       await delay(150);
       const landing = await evaluate(`(() => {
-        const hero = document.querySelector('.v2-battle-tent-copy');
-        const box = hero.getBoundingClientRect(), stage = hero.parentElement.getBoundingClientRect();
-        const button = hero.querySelector('[data-frontier-preview="enter"]').getBoundingClientRect();
-        return {offset: box.top-stage.top, center: Math.abs(box.left+box.width/2-stage.left-stage.width/2), visible: button.bottom<=innerHeight};
+        const measure = id => {
+          v2SetSelectedActionDestination(id); render();
+          const hero = document.querySelector('.v2-action-destination-stage > .hero-copy');
+          const box = hero.getBoundingClientRect(), stage = hero.parentElement.getBoundingClientRect();
+          const button = hero.querySelector('.cta').getBoundingClientRect(), style = getComputedStyle(hero);
+          return {left: box.left-stage.left, centerY: (box.top+box.height/2-stage.top)/stage.height,
+            bottom: stage.bottom-box.bottom, align: style.textAlign, visible: button.bottom<=innerHeight};
+        };
+        const reference = measure('ranger-base'), frontier = measure('battle-tent');
+        return {reference,frontier};
       })()`);
-      assert.ok(landing.offset >= 0 && landing.offset <= 24 && landing.center < 3 && landing.visible, JSON.stringify({width,...landing}));
+      const {reference,frontier} = landing;
+      assert.ok(Math.abs(reference.left-frontier.left)<3 && frontier.align===reference.align && frontier.visible &&
+        (width>760 ? Math.abs(frontier.centerY-reference.centerY)<.04 : Math.abs(frontier.bottom-reference.bottom)<3), JSON.stringify({width,...landing}));
       if (process.env.FRONTIER_LAYOUT_SCREENSHOTS) {
         const screenshot = await cdp.send('Page.captureScreenshot', {format: 'png'});
         fs.writeFileSync(path.join(process.env.FRONTIER_LAYOUT_SCREENSHOTS, 'frontier-landing-'+width+'.png'), Buffer.from(screenshot.data,'base64'));
