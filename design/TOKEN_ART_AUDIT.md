@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 37 of 50 approved · Iron Ball up next**
+**Art review · 38 of 50 approved · Silencing up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -69,7 +69,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 |---|---|---|---|
 | 36 | [Toxic Orb](../assets/tokens/toxic-curse.png) | Revulsion | **Approved · C, Poison cloud.** A purple orb splashes into a pool of green poison as the rising fumes form a skull. |
 | 37 | [Flame Orb](../assets/tokens/flame-curse.png) | Menace | **Approved · A, Inferno.** A scarlet orb splashes into molten rock. A skull rises in the flames, mirroring Toxic Orb’s poison cloud. |
-| 38 | Iron Ball | Exhaustion | A tiny Pokémon strains forward at the end of a taut tether. The iron sphere has sunk into the road so deeply that a weed is growing in its wake. |
+| 38 | [Iron Ball](../assets/tokens/iron-ball-curse.png) | Crushing weight | **Approved · A, Impact.** The iron sphere buckles the quarry floor. The dust rises into a skull, completing the trio with Toxic Orb and Flame Orb. |
 | 39 | Silencing | Muffled frustration | Close on a four-pipe musical instrument. Two pipes have been corked. Its player’s cheeks balloon as only two thin trails of music escape. |
 | 40 | Imprison | Claustrophobia | A highly trained fighter is pinned within a glass display case. A training harness and polished weights sit uselessly outside. Inside, even the fighter’s fierce expression has gone eerily neutral. |
 | 41 | Devolve | Bewilderment | A freshly devolved Wartortle looks over its shoulder for the cannons it had a moment ago. Its shadow on the wall is still a Blastoise. |
