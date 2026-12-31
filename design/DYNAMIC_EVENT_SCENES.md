@@ -28,3 +28,7 @@ Steven marked the soft cinematic study as his preferred image. [Approved referen
 - All eight poses and the room decoded in the local manual browser review. Both Legendary and Ace arrangements, a mixed-class cast, empty room, restore and role-swapping operated correctly with no browser console errors. No live event gameplay or casting rule changed.
 - [City Development A/B reference](event-scene-studies/city-development-cinematic-ab.png): a shared architectural plan connects a seated reviewer and the standing advisor. This is a full-scene study only; a future layer pack must align table edges and hands naturally.
 - Await visual review of the composited pack before using it in live Draft Night or producing the complete cast. Preserve the approved C reference and older prototype for comparison.
+
+## Reusable pose families proposal
+
+See [Gym Event pose library](EVENT_POSE_LIBRARY_PLAN.md) for the proposed six-pose family matrix covering all 15 Events, the production estimate, and the next two composition checkpoints. Review before generating a full cast.
