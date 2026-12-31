@@ -88,6 +88,86 @@ test("Max All Players uses room ownership and retries one persisted test setup",
   assert.ok(saved.state.moneyLedger.every(row => row.sourceType !== "admin-max-testing-setup" || row.balanceAfter - row.balanceBefore === row.amount));
 });
 
+test("Reset Evolution preserves development, Series paths and exact multi-Trainer undo", async () => {
+  const host = await account("reset-host"), guest = await account("reset-guest");
+  const id = "reset-test", room = "/api/games/" + id, route = room + "/host-controls";
+  assert.equal((await request("/api/games", host, { id, members: [{userId:"reset-guest"}] })).status, 201);
+  const file = path.join(server.dataDir, "games", id + ".json"), store = require("../game-record-store").createStore();
+  const read = () => store.read(file), state = controlStateFixture(id);
+  const development = { nickname:"Ember", level:80, kills:11, customAbility:"Levitate", customMoves:["Fly"],
+    buffs:[{speed:3}], evolutionHistory:[{fromSpecies:"Eevee",toSpecies:"Flareon"}] };
+  function mon(id, name, trainerId, fields = {}) {
+    return { id, name, trainerId, currentSpecies:name, status:"Active", ...fields };
+  }
+  state.pokemonRecords = [
+    mon("fire","Flareon","gold",development), mon("dragon","Zweilous","red"),
+    mon("split","Kirlia","red",require("../pokemon-acquisition-record").startingFields("Gardevoir",state.series,"prior")),
+    mon("base","Eevee","gold"), mon("rent","Umbreon","gold",{rental:true}),
+    mon("gone","Umbreon","red",{status:"Released"}), mon("copy","Umbreon","red",{temporary:true})
+  ];
+  Object.assign(state.pokemonRecords[2], {name:"Kirlia",currentSpecies:"Kirlia",currentEvolutionStage:1});
+  require("../team-rule-context").syncOwnershipLists(state);
+  const initial = structuredClone(state.pokemonRecords);
+  store.write(file, {...read(),state});
+  const preview = (requestId, value, recordId, cookie = host) => request(route,cookie,{command:"preview",playerId:"gold",
+    action:"reset-evolution",expectedVersion:read().version,reason:"private migration",requestId,value,recordId});
+  const apply = requestId => request(route,host,{command:"apply",requestId});
+  const undo = async requestId => {
+    const game = read(), decisionId = game.state.log[0].id;
+    const result = await request(room+"/undo",host,{command:"undo",decisionId,expectedVersion:game.version,requestId});
+    assert.equal(result.status,200,JSON.stringify(result.body));
+    assert.deepEqual(read().state.pokemonRecords,initial);
+  };
+  assert.equal((await preview("guest","all",null,guest)).status,403);
+  assert.equal((await preview("wrong","one","dragon")).status,409);
+  assert.equal((await preview("base","one","base")).status,409);
+  assert.equal((await preview("empty","one")).status,409);
+  const busy = read();
+  busy.state.teambuilder = {slots:[{pokemonRecordId:"dragon"}]};
+  store.write(file,busy);
+  assert.equal((await preview("blocked","all")).status,409);
+  delete busy.state.teambuilder;
+  store.write(file,busy);
+  assert.equal((await preview("stale","all")).status,200);
+  const one = await preview("single","one","fire");
+  assert.equal(one.body.data.before[0].branch,"Flareon");
+  assert.deepEqual(read().state.pokemonRecords,initial);
+  assert.equal((await apply("single")).status,200);
+  assert.equal((await apply("stale")).status,409);
+  assert.deepEqual(read().state.pokemonRecords.slice(1),initial.slice(1));
+  await undo("undo-one");
+  const older = read(), middle = older.state.pokemonRecords[2];
+  Object.assign(middle,{firstCaughtSeries:state.series,acquiredSpeciesName:"Gardevoir",seriesEvolutionLockSpeciesId:""});
+  const recovered = require("../host-evolution-reset").plan(older,older.state.players[1],{value:"one",recordId:"split"},"now");
+  assert.equal(recovered.before[0].branch,"Gardevoir");
+  middle.firstCaughtSeries = "Johto";
+  assert.equal(require("../host-evolution-reset").plan(older,older.state.players[1],{value:"one",recordId:"split"},"now").before[0].branch,"");
+  const bulk = await preview("bulk","all");
+  assert.equal(bulk.body.data.after,3);
+  assert.equal((await apply("bulk")).status,200);
+  assert.equal((await apply("bulk")).body.duplicate,true);
+  const saved = read(), [fire,dragon,split] = saved.state.pokemonRecords;
+  assert.deepEqual(saved.state.pokemonRecords.slice(3),initial.slice(3));
+  assert.deepEqual([fire.name,dragon.name,split.name],["Eevee","Deino","Ralts"]);
+  assert.deepEqual(saved.state.players[1].pokemon.slice(0,2),["Deino","Ralts"]);
+  saved.state.players[0].siteUserId = "reset-host";
+  const evolve = targetSpecies => require("../roster-evolution").execute(saved,"reset-host",{
+    command:"evolve",playerId:"gold",pokemonId:fire.id,targetSpecies,requestId:targetSpecies,expectedVersion:saved.version
+  },"later");
+  assert.match(evolve("Umbreon").error,/branch lock/);
+  assert.equal(evolve("Flareon").ok,true);
+  assert.equal(fire.acquiredSpeciesName,"Flareon");
+  assert.equal(fire.seriesEvolutionLockSpeciesName,"Flareon");
+  assert.equal(split.seriesEvolutionLockSpeciesName,"Gardevoir");
+  assert.equal(split.seriesEvolutionLockCreatedAt,"prior");
+  for (const [key,value] of Object.entries(development)) assert.deepEqual(fire[key],value);
+  assert.doesNotMatch(JSON.stringify((await request(route,guest)).body),/Ember|private migration/);
+  const decision = saved.undoFoundation.decisions.at(-1);
+  dragon.currentSpecies = "Zweilous";
+  assert.match(require("../host-controls").undoReason(saved,decision),/later roster/);
+  await undo("undo-bulk");
+});
+
 test("host inspections and exact corrections persist with retry, dependencies, public audit and owner handoff", async () => {
   const host = await account("repair-host"), player = await account("repair-player"), visitor = await account("repair-visitor");
   const room = "/api/games/host-repair-test", route = room + "/host-controls";

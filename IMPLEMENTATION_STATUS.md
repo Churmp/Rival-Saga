@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Host evolution reset, December 31
+
+Host Controls → Roster → select a Trainer → Reset Evolution supports one Pokémon or all Trainers, including Legacy. A blocked target stops the full operation. Fresh main 4f00e580213e42224c87a4246d77d902dba7e28c with the host modules and scoped tests passed four [host server cases](scripts/test-host-controls.js). After tightening picker visibility and recovery of older same-Series rolls, the updated reset case and two [Host Controls browser cases](scripts/test-action-locations-browser.js) passed. Coverage includes authority, stale previews, retries, development, branch legality, persistence and grouped undo. Restart backend and refresh clients. No automatic save changes.
+
 ### Base-stage acquisition, December 31
 
 New awards start at the evolution root and carry any forced split for this Series. Existing records retain committed forms. Fresh main 0b08ecafe37c5a083eca5a59adbe179a0296d18f with the evolution candidate and updated tests passed 398 of 400 focused cases initially. The two corrected fixtures passed on retry alongside five rental cases. The [acquisition checks](scripts/test-evolution-acquisition.js) include all evolved roll parent edges, manual and team legality, and snapshot protection. Both browser cases passed for Honey, Quick Ball, reload and undo. Nine starter checks passed after integration on d5271684b18f589eef6dc022bfaa2e244f519e48 with the same candidate and updated tests. No existing save migration. Restart the backend and refresh clients.

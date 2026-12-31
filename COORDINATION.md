@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Evolution reset Dec 31 | Host Controls → Roster, host undo and script version. | Individual and bulk server checks plus two browser cases passed on 4f00e580 with candidate. Restart backend and refresh. No automatic migration. |
 | Token readability Dec 31 | Responsive art across inventory, abilities, handbook, Referee, trades, Shop and rewards. | Seven browser cases passed on 1f08cbce with scoped CSS, index, browser test and screenshot overlays. Six widths from 320 to 2560px, plus keyboard, trade reload and rewards. Live CSS verified. Refresh only. |
 | Evolution Dec 31 | Base-stage awards and Series paths. | 400 focused cases across runs, two browser passes, nine starter checks. Restart backend when idle and refresh. |
 | Ability text Dec 31 | Player handbook, 73 Class and 48 Perk text changes, 50 Tokens and 18 destinations. | Three browser checks passed on edb850f4 with eight client files and guide test overlay. Guide coverage, 390/320px layouts, Sage grouping, Agenda and Referee routing. Client refresh only. |

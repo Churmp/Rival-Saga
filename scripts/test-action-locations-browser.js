@@ -6255,6 +6255,46 @@ test("Take Control from the Trainers menu survives reload and the linked player 
   assert.deepEqual(runtimeErrors, []);
 });
 
+test("Host Controls previews one evolution and resets all Trainers together", async () => {
+  await prepareLocation("HOST-RESET", "battle-tent");
+  await evaluate(`(async () => {
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'host-reset-owner',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData(); await loadBackendState();
+  })()`);
+  await waitUntil('!document.querySelector("#gameMenuHostControls").hidden');
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  await click("#gameMenuToggle");
+  await click("#gameMenuHostControls");
+  await waitUntil('!!document.querySelector("[data-host-area=roster]")');
+  await click("[data-host-area=roster]");
+  await click("[data-host-trainer=gold]");
+  await waitUntil('!!document.querySelector("[data-host-action=reset-evolution]")');
+  await click("[data-host-action=reset-evolution]");
+  await evaluate(`(() => {
+    const form = document.querySelector("#hostRepairForm");
+    form.elements.recordId.value = "gold-garchomp";
+    form.elements.reason.value = "migration";
+    form.requestSubmit();
+  })()`);
+  await waitUntil('!!document.querySelector("[data-host-apply]")');
+  assert.match(await evaluate('document.querySelector(".host-repair-preview").textContent'), /Garchomp[\s\S]*Gible/);
+  await click("[data-host-back]");
+  await evaluate(`(() => {
+    const scope = document.querySelector("[data-reset-scope]");
+    scope.value = "all";
+    scope.dispatchEvent(new Event("change",{bubbles:true}));
+    if (scope.form.elements.recordId.closest("label").getClientRects().length) throw Error("Individual picker still visible");
+    scope.form.requestSubmit();
+  })()`);
+  await waitUntil('!!document.querySelector("[data-host-apply]")');
+  assert.match(await evaluate('document.querySelector(".host-repair-preview").textContent'), /Red/);
+  await click("[data-host-apply]");
+  await waitUntil('state.pokemonRecords.find(p=>p.id==="red-garchomp").name==="Gible" && document.querySelector("#hostControlsStatus").textContent.includes("saved")');
+  assert.equal(await evaluate('state.pokemonRecords.find(p=>p.id==="gold-garchomp").name'),"Gible");
+  assert.deepEqual(runtimeErrors, []);
+});
+
 test("Host Controls opens from Options, inspects phases and saves a balance correction", async () => {
   await prepareLocation("HOST-OPTIONS", "battle-tent");
   await evaluate(`(async () => {

@@ -12,7 +12,9 @@ const phases = {
   start: "Start of Gym", action: "Action", battle: "Battle",
   "battle-results": "Battle Results", shop: "Shop"
 };
+const evolutionReset = require("./host-evolution-reset");
 const actionLabels = {
+  "reset-evolution": "Evolution reset",
   ...resourceRepairs.labels,
   "add-pokemon": "Roster addition", "rename-pokemon": "Pokémon nickname correction", "force-release": "Forced Pokémon release",
   "grant-token": "Token grant", "remove-token": "Token removal", "set-balance": "Balance correction",
@@ -119,9 +121,10 @@ function tokenBusy(game, id) {
     || references((state.actionServiceSessions || []).filter(row => row.status === "active"), id);
 }
 
-function plan(game, repair) {
+function plan(game, repair, now) {
   const state = game.state, player = (state.players || []).find(row => row.id === repair.playerId);
   if (!player || !Object.hasOwn(actionLabels, repair.action)) throw Error("Choose a current Trainer and repair.");
+  if (repair.action === "reset-evolution") return evolutionReset.plan(game, player, repair, now);
   if (Object.hasOwn(resourceRepairs.labels, repair.action)) return resourceRepairs.plan(state, player, repair);
   if (repair.action === "force-release") {
     const pokemon = require("./roster-commands").releaseTarget(game, player.id, repair.recordId);
@@ -181,7 +184,7 @@ function apply(game, user, receipt, now) {
     next.updatedAt = now;
     return { ok: true, game: next };
   }
-  const repair = receipt.repair, planned = plan(game, repair), id = randomUUID();
+  const repair = receipt.repair, planned = plan(game, repair, now), id = randomUUID();
   const { before, after } = planned;
   if (repair.action === "add-pokemon" || repair.action === "force-release") {
     const result = repair.action === "force-release"
@@ -199,7 +202,11 @@ function apply(game, user, receipt, now) {
   const decision = { id, type: "undoHostCorrection", action: repair.action, playerId: player.id,
     phaseState: structuredClone(state.phaseState), series: state.series, gym: state.gym,
     status: "available", before, after };
-  if (Object.hasOwn(resourceRepairs.labels, repair.action)) {
+  if (repair.action === "reset-evolution") {
+    delete decision.before;
+    decision.changes = planned.changes;
+    evolutionReset.write(state, planned.changes);
+  } else if (Object.hasOwn(resourceRepairs.labels, repair.action)) {
     resourceRepairs.apply(state, player, decision, now);
   } else if (repair.action === "set-balance") {
     const ledger = { id: randomUUID(), playerId: player.id, player: player.name, series: state.series,
@@ -224,7 +231,7 @@ function apply(game, user, receipt, now) {
     player.inventory = player.inventory.filter(item => item.id !== planned.item.id);
   }
   const label = actionLabels[repair.action].toLowerCase();
-  const detail = repair.action === "set-balance" ? `${label} for ${player.name} ($${before} → $${after})` : label;
+  const detail = repair.action === "reset-evolution" ? label + " · " + after + " Pokémon" : repair.action === "set-balance" ? `${label} for ${player.name} ($${before} → $${after})` : label;
   (state.log ||= []).unshift({ id, action: "admin", type: "host-correction", category: "other", item: label,
     player: user.displayName, ...context(state), timestamp: now, undoable: true,
     undoData: { actionType: decision.type, playerId: player.id } });
@@ -265,7 +272,7 @@ function execute(game, user, body, now) {
       result = { label: "pending Class Reroll cancellation preview", data: { trainer, before: "Reroll awaiting responses", after: "Original Class result ready to confirm" } };
       if (authority.controlledTrainerIds(game, user.id).includes(decision.playerId)) result.data.savedClass = savedClass;
     } else if (repair) {
-      const { before, after, player } = plan(game, repair);
+      const { before, after, player } = plan(game, repair, now);
       result = { label: `${actionLabels[repair.action].toLowerCase()} preview`, data: { before, after, trainer: player.name } };
     } else result = inspect(game, body);
     const next = Object.defineProperties({}, Object.getOwnPropertyDescriptors(game));
@@ -282,6 +289,7 @@ function execute(game, user, body, now) {
 function undoReason(game, decision) {
   const player = game.state.players.find(row => row.id === decision.playerId);
   if (!player) return "The Trainer is no longer in this room.";
+  if (decision.action === "reset-evolution") return evolutionReset.undoReason(game, decision);
   if (decision.resource) return resourceRepairs.undoReason(game.state, player, decision);
   if (decision.ledger) {
     const rows = (game.state.moneyLedger || []).filter(row => row.playerId === player.id);
@@ -300,6 +308,7 @@ function undoReason(game, decision) {
 
 function reverse(game, decision) {
   const state = game.state, player = state.players.find(row => row.id === decision.playerId);
+  if (decision.action === "reset-evolution") return evolutionReset.write(state, decision.changes, true);
   if (decision.resource) return resourceRepairs.reverse(state, player, decision);
   if (decision.ledger) {
     player.balance = decision.before;

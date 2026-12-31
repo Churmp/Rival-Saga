@@ -10,7 +10,7 @@ window.RivalSagaHostControls = (() => {
   const launcher = document.querySelector("#gameMenuHostControls");
   const areas = { phase: "Phase Progression", trainers: "Trainers", roster: "Roster", inventory: "Inventory", balance: "Balance", setup: "Gym Setup", kits: "Starter Kits" };
   const phaseNames = { start: "Gym Start", action: "Action", battle: "Battle", "battle-results": "Results", shop: "Shop" };
-  const repairs = { roster: { "add-pokemon": "Add Pokémon", "rename-pokemon": "Correct nickname", "force-release": "Force release" },
+  const repairs = { roster: { "add-pokemon": "Add Pokémon", "rename-pokemon": "Correct nickname", "reset-evolution": "Reset Evolution", "force-release": "Force release" },
     inventory: { "grant-token": "Grant Token", "remove-token": "Remove Token" }, balance: { "set-balance": "Set balance" } };
   const stages = { start: ["Class preparation", "Gym opening", "Pre-Gym decisions"],
     battle: ["Team Building", "Sabotage", "Team Preview", "Rival Battles"],
@@ -379,10 +379,33 @@ window.RivalSagaHostControls = (() => {
     </section>` : `<section class="host-phase-detail" aria-label="Current phase"><header><h3>${escapeHtml(currentStage || phaseLabels[activePhase] || "Gym progress")}</h3></header><p>Select a phase to inspect its steps and history.</p></section>`}`;
   }
 
+  function resetPreview(preview) {
+    const groups = new Map();
+    for (const row of preview.before) {
+      if (!groups.has(row.trainer)) groups.set(row.trainer, []);
+      groups.get(row.trainer).push(row);
+    }
+    return `<section class="host-repair-preview"><header><h3>Reset Evolution · ${preview.after} Pokémon</h3>
+      <p>${session.draft.value === "all" ? "All Trainers" : escapeHtml(preview.trainer)} · Development and history stay intact.</p></header>
+      ${Array.from(groups, ([trainer, rows]) => `<h4>${escapeHtml(trainer)}</h4>${rows.map(row => `<dl>
+        <div><dt>Current</dt><dd>${escapeHtml(row.nickname ? row.nickname + " · " + row.from : row.from)}</dd></div>
+        <div><dt>Reset to</dt><dd>${escapeHtml(row.to)}</dd>${row.branch ? `<small>This Series → ${escapeHtml(row.branch)}</small>` : ""}</div>
+      </dl>`).join("")}`).join("")}</section>`;
+  }
+
+  function updateResetScope(form) {
+    const all = form.elements.value.value === "all";
+    for (const input of [form.elements.recordSearch, form.elements.recordId]) {
+      input.disabled = all;
+      input.closest("label").style.display = all ? "none" : "";
+    }
+  }
+
   function renderRepair() {
     const { area, detail, action, preview } = session;
     const actions = repairs[area];
     if (preview) {
+      if (action === "reset-evolution") return resetPreview(preview);
       const display = value => value === null || value === "" ? "None" : action === "set-balance" ? `$${formatMoney(value)}` : value;
       const delta = action === "set-balance" ? preview.after - preview.before : null;
       return `<section class="host-repair-preview${action === "force-release" ? " host-repair-release" : ""}"><header><h3>${escapeHtml(actions?.[action] || "Cancel pending Class Reroll")}</h3><p>${escapeHtml(preview.trainer || "Trainer")}</p></header>
@@ -392,13 +415,16 @@ window.RivalSagaHostControls = (() => {
         ${delta === null ? "" : `<p class="host-ledger-delta">Ledger entry <strong>${delta < 0 ? "−" : "+"}$${formatMoney(Math.abs(delta))}</strong></p>`}</section>`;
     }
     if (!detail) return '<section class="host-repair-empty"><h3>Choose a Trainer</h3></section>';
-    const selectsRecord = ["rename-pokemon", "force-release", "remove-token"].includes(action);
+    const selectsRecord = ["rename-pokemon", "force-release", "remove-token", "reset-evolution"].includes(action);
     const value = action === "set-balance" ? `<label>New balance<input name="value" type="number" min="0" max="999999999" step="1" value="${detail.balance}" required></label>`
       : action === "add-pokemon" ? '<label>Pokémon species or form<input name="value" maxlength="120" required placeholder="For example, Gible"></label>'
       : action === "grant-token" ? `<label>Token<select name="value" required><option value="">Choose a Token</option>${session.options.tokens.map(row => option(row.id, row.name)).join("")}</select></label>`
       : action === "rename-pokemon" ? '<label>New nickname<input name="value" maxlength="40" placeholder="Leave blank to remove nickname"></label>' : "";
     return `<section class="host-repair-workspace"><div class="host-controls-tabs" aria-label="Repair actions">${Object.entries(actions).map(([id, label]) => btn(id, label, "data-host-action", id === action)).join("")}</div>
-      <form id="hostRepairForm" data-host-preview><fieldset>${selectsRecord ? `<label>Search ${area === "roster" ? "Pokémon" : "Tokens"}<input type="search" name="recordSearch" data-host-record-search></label><label>${area === "roster" ? "Pokémon" : "Token"}<select name="recordId" required><option value="">Choose a record</option>${recordOptions(detail.records)}</select></label>` : ""}
+      <form id="hostRepairForm" data-host-preview><fieldset>
+      ${action === "reset-evolution" ? `<label class="host-repair-reason">Reset scope<select name="value" data-reset-scope><option value="one">One Pokémon</option><option value="all">All Trainers’ entire rosters</option></select></label>
+        <p class="host-repair-reason">Return evolved Pokémon to their base forms. Development and this Series’ branches stay intact. Rentals and temporary copies are excluded.</p>` : ""}
+      ${selectsRecord ? `<label>Search ${area === "roster" ? "Pokémon" : "Tokens"}<input type="search" name="recordSearch" data-host-record-search></label><label>${area === "roster" ? "Pokémon" : "Token"}<select name="recordId" required><option value="">Choose a record</option>${recordOptions(detail.records)}</select></label>` : ""}
       ${value}<label class="host-repair-reason">Reason<textarea name="reason" rows="2" maxlength="500" required></textarea></label>
       </fieldset></form></section>`;
   }
@@ -435,11 +461,12 @@ window.RivalSagaHostControls = (() => {
     footerActions.innerHTML = "";
     if (preview) {
       footerActions.innerHTML = `<button type="button" class="ghost-button" data-host-back>Back</button>
-        <button type="button" class="buy-button${action === "force-release" ? " host-release-button" : ""}" data-host-apply>${action === "force-release" ? "Confirm forced release" : action === "cancel-class-reroll" ? "Cancel Reroll and refund" : "Apply correction"}</button>`;
+        <button type="button" class="buy-button${action === "force-release" ? " host-release-button" : ""}" data-host-apply>${action === "reset-evolution" ? "Reset " + preview.after + " Pokémon" : action === "force-release" ? "Confirm forced release" : action === "cancel-class-reroll" ? "Cancel Reroll and refund" : "Apply correction"}</button>`;
     } else if (area !== "phase" && detail) {
       footerActions.innerHTML = '<button type="submit" class="buy-button" form="hostRepairForm">Preview repair</button>';
       const form = body.querySelector("form");
       for (const [key, value] of Object.entries(draft || {})) if (form.elements[key]) form.elements[key].value = value;
+      if (action === "reset-evolution") updateResetScope(form);
       form.elements.recordSearch?.dispatchEvent(new Event("input", { bubbles: true }));
     } else if (area === "phase" && detail?.current && session.phase === currentPhase() && !detail.blockers.length) {
       footerActions.innerHTML = `<button type="button" class="buy-button" data-host-advance>${escapeHtml(nextPhaseTarget().label)}</button>`;
@@ -590,6 +617,9 @@ window.RivalSagaHostControls = (() => {
     const filter = event.target.value.trim().toLowerCase(), select = event.target.form.elements.recordId;
     for (const option of select.options) option.hidden = Boolean(option.value && !option.textContent.toLowerCase().includes(filter));
     if (select.selectedOptions[0]?.hidden) select.value = "";
+  });
+  body.addEventListener("change", event => {
+    if (event.target.matches("[data-reset-scope]")) updateResetScope(event.target.form);
   });
   body.addEventListener("submit", event => {
     if (!event.target.matches("[data-host-preview]")) return;
