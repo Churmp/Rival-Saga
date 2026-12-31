@@ -20096,7 +20096,7 @@ function reconcileLoadedTeamLevels() {
   }
 }
 
-async function loadBackendState({ renderAfter = true, background = false, onTransientFailure, coalesceConcurrentRead = false } = {}) {
+async function loadBackendState({ renderAfter = true, background = false, onTransientFailure, coalesceConcurrentRead = false, readTimeoutMs = 15000 } = {}) {
   if (tokenScenarioSandboxActive() || !backendSync.enabled) return false;
   const loadingGameId = backendSync.gameId;
   const loadingUserId = siteShellState.authenticatedUserId;
@@ -20105,9 +20105,14 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
   const startingVersion = Number(backendSync.version || 0);
   const sameLoadContext = () => backendSync.enabled && loadingGameId === backendSync.gameId
     && loadingUserId === siteShellState.authenticatedUserId && loadingIdentityEpoch === backendSync.saveIdentityEpoch;
+  // Live events can keep arriving while a separate snapshot request hangs.
+  // Bound both headers and body, leaving writes and initial room loads alone.
+  const controller = background ? new AbortController() : null;
+  const deadline = controller && setTimeout(() => controller.abort(), readTimeoutMs);
   let reading = true;
   try {
-    const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/state`);
+    const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/state`,
+      controller ? { signal: controller.signal } : {});
     if (!response.ok) {
       const error = new Error(`Backend load failed (${response.status})`);
       error.status = response.status;
@@ -20247,7 +20252,7 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
     if (!sameLoadContext() || tokenScenarioSandboxActive()) return false;
     // A dropped live read says nothing about the validity of the last snapshot.
     if (background && reading && (!error.status || error.status === 408 || error.status >= 500)) {
-      if (onTransientFailure) onTransientFailure();
+      if (onTransientFailure) onTransientFailure(controller.signal.aborted);
       else if (backendSync.hydrated && !backendStateSaveIsDirty() && startingVersion === Number(backendSync.version)) {
         // A command receipt may already have advanced the version. Keep the last
         // view and retry only the read, even if the next heartbeat is identical.
@@ -20265,6 +20270,8 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
       console.warn("Rival Saga backend load failed; continuing locally.", error);
     }
     return false;
+  } finally {
+    if (controller) clearTimeout(deadline);
   }
 }
 
@@ -20928,6 +20935,7 @@ function connectBackendEvents() {
   }
   let watchdog;
   function watchStream() {
+    source.lastActivity = Date.now();
     clearTimeout(watchdog);
     watchdog = setTimeout(() => {
       if (backendSync.enabled && source === backendSync.eventSource) connectBackendEvents();
@@ -20939,12 +20947,15 @@ function connectBackendEvents() {
   let refreshing = false;
   let retryTimer;
   let retryDelay = 500;
+  let readTimeoutMs = 15000;
   // A received revision is not necessarily a successfully applied snapshot.
   // Recover clean application failures even when the heartbeat repeats that revision.
   const needsRefresh = () => pendingVersion > Number(backendSync.version || 0)
     || (pendingVersion > 0 && pendingVersion >= Number(backendSync.version || 0)
       && backendSync.loadStatus === "failed" && !backendStateSaveIsDirty());
-  const retry = () => {
+  const retry = (timedOut = false) => {
+    // Give large rooms on slow connections more time on subsequent attempts.
+    if (timedOut) readTimeoutMs = Math.min(60000, readTimeoutMs * 2);
     if (source !== backendSync.eventSource || source.readyState === EventSource.CLOSED) return;
     clearTimeout(retryTimer);
     retryTimer = setTimeout(refresh, retryDelay);
@@ -20975,11 +20986,13 @@ function connectBackendEvents() {
           markBackendRemoteConflict("Another client updated the game. Your local edits have been kept; refresh to reconcile.", { version: pendingVersion });
           break;
         }
-        if (!await loadBackendState({ renderAfter: true, background: true, onTransientFailure: retry, coalesceConcurrentRead: true })) {
-          if (backendSync.loadStatus === "failed" && !backendStateSaveIsDirty()) retry();
+        retryTimer = null;
+        if (!await loadBackendState({ renderAfter: true, background: true, onTransientFailure: retry, coalesceConcurrentRead: true, readTimeoutMs })) {
+          if (!retryTimer && backendSync.loadStatus === "failed" && !backendStateSaveIsDirty()) retry();
           break;
         }
         retryDelay = 500;
+        readTimeoutMs = 15000;
       }
     } finally {
       refreshing = false;
@@ -49870,7 +49883,7 @@ function checkQueuedAction() {
     return;
   }
   const source = backendSync.eventSource;
-  if (turn.currentPlayerId !== player.id || turn.resolving || document.hidden || backendSync.applyingRemote ||
+  if (turn.currentPlayerId !== player.id || turn.resolving || document.hidden || !navigator.onLine || backendSync.applyingRemote ||
       !source || source.liveStatus || source.readyState !== EventSource.OPEN || actionServiceInProgress ||
       backendStateSaveIsDirty() || backendSync.saveStatus !== "saved" ||
       getCurrentLivePrompt().type !== "action-turn" || provisionalDeclarationRuntime.blockingActivity(state)) return;
@@ -49942,6 +49955,18 @@ async function queueVisit(button) {
   render();
 }
 
+// Recheck the stream before queued visits or automatic responses see a resumed tab.
+function resumeRoomStream(event) {
+  const source = backendSync.eventSource;
+  if (!source || !backendSync.hydrated || !navigator.onLine) return;
+  if (event?.type === "online" || source.readyState !== EventSource.OPEN || Date.now() - source.lastActivity > 15000) {
+    connectBackendEvents();
+  }
+}
+window.addEventListener("online", resumeRoomStream);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) resumeRoomStream();
+}, true);
 document.addEventListener("visibilitychange", checkQueuedAction);
 document.addEventListener("click", event => {
   const button = event.target.closest?.("[data-queue-visit],[data-cancel-visit]");

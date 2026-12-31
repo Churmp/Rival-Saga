@@ -223,7 +223,7 @@ async function openRouteGame(marker) {
     initialFixture.globalPokemonRules={};
     initialFixture.battleTeams={};
   }
-  if (marker==='AGENDA-ROOM') {
+  if (marker==='AGENDA-ROOM'||marker==='AGENDA-OUTAGE') {
     for (const id of ['blue','green']) initialFixture.players.push({...structuredClone(initialFixture.players[1]),
       id,name:id,inventory:[],pokemonIds:[],siteUserId:''});
     initialFixture.testingTools={freeMode:false,ignoreTurnOrder:false};
@@ -2275,8 +2275,12 @@ test('[C6] Presence protects one copy while Cursed Mark propagates Ability Hex',
   await require('./campaign-ability-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay,presence:true});
 });
 
-test('Agenda room · five signed-in seats and a spectator, response handoff, reconnect and undo',async()=>{
-  const marker='AGENDA-ROOM',id=await openRouteGame(marker);
+test('Agenda room · five signed-in seats and a spectator, response handoff, reconnect and undo',()=>runAgendaRoom(false));
+test('[Sync] Five trainers recover stalled reads and an offline seat across two passes',()=>runAgendaRoom(true));
+
+async function runAgendaRoom(outage) {
+  const marker=outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
+  const prefix=marker.toLowerCase();
   await linkOwnerToGold(marker);
   const browser=new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
   await browser.open();
@@ -2298,7 +2302,7 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
       const load=client.once('Page.loadEventFired',60000);
       await client.send('Page.navigate',{url:server.baseUrl+'/'});
       await load;
-      const login='agenda-room-'+seat;
+      const login=prefix+'-'+seat;
       assert.ok(await read(seat,`backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'${login}',password:'slot-password',createOnly:true})}).then(r=>r.ok)`));
       assert.ok(await read(seat,`backendFetch('/api/games/${id}/members',{method:'POST',body:JSON.stringify({participation:'spectator',summaryOnly:true})}).then(r=>r.ok)`));
       if (seat!=='spectator') assert.equal(await evaluate(`(async()=>{
@@ -2339,7 +2343,7 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
       for(const seat of clients.keys()){
         assert.deepEqual(await read(seat,projection),expected,seat+' public referee prompt');
         if(publicOnly) continue;
-        assert.equal(await read(seat,'siteShellState.authenticatedUserId'),seat==='gold'?'agenda-room':'agenda-room-'+seat);
+        assert.equal(await read(seat,'siteShellState.authenticatedUserId'),seat==='gold'?prefix:prefix+'-'+seat);
         assert.equal(await read(seat,attention),seat===actor,seat);
         assert.equal(await read(seat,"document.getElementById('agendaChime').hidden"),seat==='spectator',seat);
         assert.equal(await read(seat,"document.getElementById('responseTiming').hidden"),seat==='spectator',seat);
@@ -2362,6 +2366,73 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
     }));
     assert.equal(store.read(file).version,beforeBrowsing);
     const first=await check();
+    if (outage) {
+      const order=await read(first,'getCurrentLivePrompt().waitingOnPlayerIds');
+      const [,second,headers,body,offline]=order;
+      // Keep the event stream healthy while two separate state reads stop responding.
+      for (const seat of [headers,body]) {
+        await read(seat,`(()=>{
+          const original=window.fetch;
+          window.readAttempts=0;
+          window.cancelledReads=0;
+          window.fetch=async(url,options)=>{
+            if (!String(url).endsWith('/state') || ++window.readAttempts!==1) return original(url,options);
+            const hang=()=>new Promise((_,reject)=>options.signal?.addEventListener('abort',()=>{
+              window.cancelledReads++;
+              reject(options.signal.reason);
+            },{once:true}));
+            if (${seat===headers}) return hang();
+            return {ok:true,headers:new Headers(),json:hang};
+          };
+        })()`);
+      }
+      // Simulate a suspended spectator whose socket still reports OPEN.
+      await read('spectator',`window.sleepingSource=backendSync.eventSource;
+        window.sleepingSource.onmessage=()=>{};
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        document.dispatchEvent(new Event('visibilitychange'));true`);
+      const tab=clients.get(offline);
+      const network=offline=>tab.send('Network.emulateNetworkConditions',{
+        offline,latency:0,downloadThroughput:-1,uploadThroughput:-1
+      });
+      await tab.send('Network.enable');
+      await network(true);
+      try {
+        await read(offline,"window.outageMarker=true; connectBackendEvents();true");
+        for (const [i,seat] of [first,second].entries()) {
+          for(let n=0;n<50 && await read(seat,'getCurrentLivePrompt().currentPriorityPlayerId')!==seat;n++) await delay(100);
+          assert.equal(await read(seat,'getCurrentLivePrompt().currentPriorityPlayerId'),seat);
+          await read(seat,`sendRefereeCommand('pass',{activityId:'root',promptId:'event:root',playerId:'${seat}'})`);
+          assert.equal(store.read(file).state.interactionEvents[0].responses.length,i+1);
+        }
+        // Cross two heartbeat intervals and the 25-second stream watchdog.
+        await delay(17000);
+        assert.equal(await read('spectator','backendSync.version'),beforeBrowsing);
+        assert.equal(await read('spectator',`(()=>{
+          Object.defineProperty(document,'hidden',{configurable:true,value:false});
+          document.dispatchEvent(new Event('visibilitychange'));
+          return backendSync.eventSource!==window.sleepingSource;
+        })()`),true);
+        await delay(10000);
+        assert.equal(await read(offline,'backendSync.version'),beforeBrowsing);
+      } finally {
+        await network(false);
+      }
+      const expectedVersion=store.read(file).version;
+      const ready="backendSync.version==="+expectedVersion+" && backendSync.eventSource?.readyState===1 && !backendSync.eventSource.liveStatus && !backendStateSaveIsDirty()";
+      for(let n=0;n<60;n++){
+        if((await Promise.all(seats.map(seat=>read(seat,ready)))).every(Boolean)) break;
+        await delay(100);
+      }
+      const status=await Promise.all(seats.map(seat=>read(seat,
+        "[siteShellState.authenticatedUserId,backendSync.version,backendSync.eventSource?.liveStatus,window.readAttempts,window.cancelledReads]")));
+      assert.ok((await Promise.all(seats.map(seat=>read(seat,ready)))).every(Boolean),JSON.stringify(status));
+      assert.equal(await read(offline,'window.outageMarker'),true);
+      for(const seat of [headers,body]) assert.deepEqual(await read(seat,'[window.readAttempts,window.cancelledReads]'),[2,1]);
+      assert.equal(await check(),headers);
+      assert.equal(expectedVersion,beforeBrowsing+2);
+      return;
+    }
     const upcoming=await read('gold',`getCurrentLivePrompt().waitingOnPlayerIds.find(id=>id!==getCurrentLivePrompt().currentPriorityPlayerId)`);
     if(upcoming){
       assert.deepEqual(await read(upcoming,`(()=>{const before=getCurrentLivePrompt().currentPriorityPlayerId;document.querySelector('#refereeInteractionAlert button').click();const result=[!state.liveRefereeCollapsed,document.getElementById('refereeInteractionAlert').hidden,getCurrentLivePrompt().currentPriorityPlayerId===before];state.liveRefereeCollapsed=true;renderLiveRefereePanel();return result})()`),[true,true,true]);
@@ -2506,7 +2577,7 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
     for (const browserContextId of contexts) await browser.send('Target.disposeBrowserContext',{browserContextId});
     await browser.close();
   }
-});
+}
 
 test('Agenda decisions · owner protection, Class setup, phase blockers and private rewards',async()=>{
   const marker='AGENDA-DECISIONS',id=await openRouteGame(marker);
@@ -11754,10 +11825,16 @@ test('Queued Route waits, cancels and starts once on the owning turn', async()=>
   assert.equal(await evaluate('queuedAction'),null);
   await evaluate("document.querySelector('[data-queue-route]').click()");
   assert.equal(store.read(file).version,game.version);
-  // Deliver the authoritative ready turn through the normal refresh path.
+  // A handoff can finish downloading after the browser reports a lost link.
   game.version++;
   store.write(file,game);
-  await evaluate("backendSync.eventSource.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'heartbeat',version:backendSync.version+1})}));true");
+  await evaluate(`Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
+    window.dispatchEvent(new Event('offline'));
+    backendSync.eventSource.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'heartbeat',version:backendSync.version+1})}));true`);
+  await waitUntil("backendSync.version==="+game.version+" && !backendSync.applyingRemote");
+  assert.deepEqual(await evaluate("[queuedAction?.number,!!actionServiceInProgress]"),[1,false]);
+  assert.equal(store.read(file).version,game.version);
+  await evaluate("delete navigator.onLine;window.dispatchEvent(new Event('online'));true");
   await waitUntil("v2EnsureActionPhase(state.series).actions.length===1");
   await evaluate('loadBackendState({renderAfter:true})');
   assert.deepEqual(await evaluate('v2EnsureActionPhase(state.series).actions.map(a=>a.playerId)'),['gold']);
@@ -11832,7 +11909,18 @@ for (const scenario of ['paid-pass','stale-pass','stale-owner','department-store
     }
     const choice=await evaluate("queuedAction");
     if(scenario==='stale-pass')game.state.players.find(p=>p.id==='gold').perks=[];
-    if(scenario==='stale-owner')game.state.pokemonRecords.find(p=>p.id===choice.selection.targetPokemonId).trainerId='steevee';
+    if(scenario==='stale-owner'){
+      // The turn becomes ready in a hidden tab, then ownership changes while
+      // the stream is silent. Reconnect before the local ready turn can fire.
+      await evaluate("Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));true");
+      gym.actionOperations[0].status='completed';
+      game.version++;
+      store.write(file,game);
+      await evaluate("backendSync.eventSource.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'heartbeat',version:backendSync.version+1})}));true");
+      await waitUntil("backendSync.version==="+game.version+" && !backendSync.eventSource.liveStatus");
+      assert.equal(await evaluate("queuedAction?.id"),preview);
+      game.state.pokemonRecords.find(p=>p.id===choice.selection.targetPokemonId).trainerId='steevee';
+    }
     if(scenario.endsWith('-pass'))assert.ok(choice.facilityPass);
     if(dest==='department-store' && process.env.QUEUE_SHOT){
       await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:760,deviceScaleFactor:1,mobile:false});
@@ -11849,7 +11937,18 @@ for (const scenario of ['paid-pass','stale-pass','stale-owner','department-store
     gym.actionOperations[0].status='completed';
     game.version++;
     store.write(file,game);
-    await evaluate("backendSync.eventSource.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'heartbeat',version:backendSync.version+1})}));true");
+    if(scenario==='stale-owner'){
+      assert.deepEqual(await evaluate(`(()=>{
+        const old=backendSync.eventSource;
+        old.lastActivity=Date.now()-20000;
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+        return [backendSync.eventSource!==old,queuedAction?.id,!!actionServiceInProgress];
+      })()`),[true,preview,false]);
+      await waitUntil("backendSync.version==="+game.version+" && !backendSync.eventSource.liveStatus");
+    } else {
+      await evaluate("backendSync.eventSource.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'heartbeat',version:backendSync.version+1})}));true");
+    }
     if(scenario.startsWith('stale-')){
       await waitUntil("!queuedAction && !actionServiceInProgress");
       assert.equal(store.read(file).version,game.version);

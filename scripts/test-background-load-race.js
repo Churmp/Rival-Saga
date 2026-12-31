@@ -12,7 +12,7 @@ for(const scenario of [
 ]) test('background load: '+scenario.name,async()=>{
   let release;const response=new Promise(resolve=>release=resolve),conflicts=[];
   const backendSync={enabled:true,gameId:'game',saveIdentityEpoch:1,saveRequestedRevision:1,savePersistedRevision:1,version:9};
-  const context={backendSync,siteShellState:{authenticatedUserId:'user'},tokenScenarioSandboxActive:()=>false,
+  const context={AbortController,setTimeout,clearTimeout,backendSync,siteShellState:{authenticatedUserId:'user'},tokenScenarioSandboxActive:()=>false,
     backendFetch:()=>response,backendStateSaveIsDirty:()=>backendSync.saveRequestedRevision>backendSync.savePersistedRevision,
     markBackendRemoteConflict:(message,payload)=>conflicts.push({message,payload}),
     resetPrivateGameplayView:()=>assert.fail('must not reset private data'),console};
@@ -23,4 +23,26 @@ for(const scenario of [
   release({ok:true,json:async()=>({version:scenario.remote,state:{}})});
   assert.equal(await pending,false);assert.equal(conflicts.length,scenario.conflict?1:0);
   assert.equal(backendSync.saveRequestedRevision,scenario.requested,'never discard local edit counters');
+});
+
+for (const scenario of ['clean','dirty','switched']) test('stalled background read: '+scenario,async()=>{
+  let retries=0, expire, cleared=false;
+  const backendSync={enabled:true,hydrated:true,gameId:'game',saveIdentityEpoch:1,version:7,loadStatus:'success',
+    eventSource:{retrySnapshot:()=>retries++}};
+  const context={backendSync,siteShellState:{authenticatedUserId:'user'},tokenScenarioSandboxActive:()=>false,
+    AbortController,setTimeout(fn,ms){assert.equal(ms,15000);expire=fn;return 1;},
+    clearTimeout(id){assert.equal(id,1);cleared=true;},
+    backendFetch:(_, {signal})=>new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason))),
+    backendStateSaveIsDirty:()=>scenario==='dirty',
+    resetPrivateGameplayView:()=>assert.fail('must keep the last private view')};
+  vm.createContext(context);
+  vm.runInContext(loader,context);
+  const pending=context.loadBackendState({background:true});
+  if(scenario==='switched')backendSync.saveIdentityEpoch++;
+  expire();
+  assert.equal(await pending,false);
+  assert.equal(cleared,true);
+  assert.equal(retries,scenario==='clean'?1:0);
+  assert.equal(backendSync.loadStatus,scenario==='clean'?'failed':'success');
+  assert.equal(backendSync.version,7);
 });
