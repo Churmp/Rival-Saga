@@ -102,7 +102,7 @@ function execute(game, userId, body, now, draw = randomInt) {
       || blockingActivity(state, isBlocking)) return fail(409, "Finish Class preparation and the current Live Referee choice first.");
   if (starter.playerIds[starter.rolls.length] !== playerId) return fail(409, "Wait for the current Trainer to roll.");
 
-  let kit;
+  let kit, offers;
   if (starter.kits) {
     const room = require("./room-authority");
     const members = room.members(game);
@@ -113,7 +113,7 @@ function execute(game, userId, body, now, draw = randomInt) {
     if (!gameplayTrainerIds(game, userId).includes(playerId) && !(delegated && (vacant || generated))) {
       return fail(403, "Only the controlling Trainer can choose a kit.");
     }
-    const offers = game.starterKitDeals?.find(row => row.playerId === playerId)?.offers;
+    offers = game.starterKitDeals?.find(row => row.playerId === playerId)?.offers;
     if (offers?.length !== 3) return fail(409, "The saved starter offers are missing.");
     if (command === "offers") return { ok: true, offers: offers.map(kits.preview) };
     kit = offers.find(row => row.name === body.kitName);
@@ -130,6 +130,11 @@ function execute(game, userId, body, now, draw = randomInt) {
       const kitId = `starter-kit:${series}:${playerId}`;
       kits.grant(next.state, player, kit, kitId, now);
       addPokemon(next, player, kit.pokemon, kitId, "starter-kit", kit.name, now);
+      // Keep the exact deal outside shared state. Catalog changes must not reprice old offers.
+      (next.starterKitHistory ||= []).push({
+        series, playerId, trainer: player.name, accountId: require("./room-authority").trainerOwnerId(game, playerId),
+        starter: name, selected: kit.name, offers: offers.map(kits.preview)
+      });
       next.starterKitDeals = next.starterKitDeals.filter(row => row.playerId !== playerId);
     }
     pokemon = addPokemon(next, player, name, acquisitionId, "series-starter", "Series Starter", now);

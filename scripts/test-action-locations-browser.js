@@ -5999,7 +5999,7 @@ test("Host Controls opens from Options, inspects phases and saves a balance corr
   await waitUntil('document.querySelector("#hostControlsDialog").open && !!document.querySelector("[data-host-phase=battle]")');
   const startingPhase = await evaluate('currentPhase()');
   await evaluate('document.querySelector("[data-host-phase=battle]").click()');
-  await waitUntil('document.querySelector(".host-phase-detail")?.textContent.includes("Team Lock")');
+  await waitUntil('document.querySelector(".host-phase-detail")?.textContent.includes("Team Building")');
   assert.equal(await evaluate('currentPhase()'), startingPhase);
   assert.equal(await evaluate('document.activeElement.dataset.hostPhase'), "battle");
   if (process.env.HOST_CONTROLS_SCREENSHOT) {
@@ -10825,6 +10825,25 @@ test("Starter kits show three private picks, cancel, reopen and award both Pokem
   await waitUntil('state.seriesStarter.rolls.length===1');
   const saved=store.read(file).state;
   assert.equal(saved.seriesStarter.rolls[0].kit.name,game.starterKitDeals[0].offers[1].name);
+  await waitUntil('!seriesStarterBusy && !document.querySelector("#gameMenuHostControls").hidden');
+  await evaluate('document.querySelector("#gameMenuToggle").click();document.querySelector("#gameMenuHostControls").click()');
+  await waitUntil('!!document.querySelector("[data-host-area=kits]")');
+  await evaluate('document.querySelector("[data-host-area=kits]").click()');
+  await waitUntil('document.querySelectorAll(".host-kit-offer").length===3');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".host-kit-offer b")].map(el=>el.textContent)'),
+    game.starterKitDeals[0].offers.map(o=>o.name));
+  assert.equal(await evaluate('document.querySelector(".host-kit-offer.chosen b").textContent'),saved.seriesStarter.rolls[0].kit.name);
+  for(const width of [1280,390,320]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+    assert.ok(await evaluate("document.querySelector('#hostControlsBody').scrollWidth<=document.querySelector('#hostControlsBody').clientWidth+1"));
+    if(process.env.KIT_SCREEN){
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(process.env.KIT_SCREEN,'history-'+width+'.png'),Buffer.from(shot.data,'base64'));
+    }
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await evaluate('document.querySelector("#hostControlsDialog [data-host-close]").click()');
+  await waitUntil('!document.querySelector(".host-kit-history")');
   assert.equal(saved.pokemonRecords.length,s.pokemonRecords.length+2);
   assert.deepEqual(runtimeErrors,[]);
 });

@@ -8,7 +8,7 @@ The Action preview holds one private choice in tab memory. Its key includes room
 
 ### First Series starter kits
 
-[Series starter](series-starter.js) marks new first Series setups. The server persists [kit deals](starter-kits.js) outside the shared state and excludes them from delivery. A read-only offers request checks the current turn and seat. The existing roll command binds the selected kit to its receipt and applies cash, inventory and both roster entries together. Successful rolls remove the private hand. Old staged starters and later Series keep their original flow.
+[Series starter](series-starter.js) marks new first Series setups. The server persists [kit deals](starter-kits.js) outside the shared state and excludes them from delivery. A read-only offers request checks the current turn and seat. The existing roll command binds the selected kit to its receipt and applies cash, inventory and both roster entries together. Successful rolls replace the private hand with a server-only record of the original three previews and pick. Only the current owner’s [Host Controls](host-controls.js) options include completed hands. Shared state and the public Host Log omit the history. Older rooms show the saved pick from the roll or receipt without inferring declined offers. Old staged starters and later Series keep their original flow.
 
 ### Cash rounding and receipts
 

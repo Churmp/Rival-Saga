@@ -197,6 +197,53 @@ test("all starter kit payouts survive reload and reject another trainer's hand",
   }
 });
 
+test("starter kit history follows the current host and survives Series changes without leaking unpicked kits", async () => {
+  const id = "kit-history", url = "/api/games/" + id;
+  const api = require("../series-starter"), kits = require("../starter-kits");
+  const game = seed(id, game => {
+    game.members.push({ userId: "guest", role: "player", playerId: "p2" });
+    game.state.players[1].siteUserId = "guest";
+    game.state.classWindow = { gymKey: "Kanto:G1", status: "complete" };
+    api.stage(game.state);
+    game.state.seriesStarter.kits = true;
+    game.starterKitDeals = kits.deal(["p1", "p2"]);
+  });
+  const controls = async (user, query = "") => (await request(url + "/host-controls" + query, null, user, "GET")).body;
+  assert.deepEqual((await controls("host")).options.kitPicks, []);
+  const hands = game.starterKitDeals.map(hand => hand.offers.map(kits.preview));
+  for (const [i, user] of ["host", "guest"].entries()) {
+    const roll = { command:"roll", series:"Kanto", playerId:"p"+(i+1), kitName:hands[i][1].name,
+      requestId:"pick"+i, expectedVersion:freshRead(id).version };
+    const result = await request(url+"/series-starter", roll, user);
+    assert.equal(result.status, 200, JSON.stringify(result.body.error));
+    assert.equal((await request(url+"/series-starter", roll, user)).body.duplicate, true);
+    const history = (await controls("host")).options.kitPicks;
+    assert.equal(history.length, i+1);
+    assert.deepEqual(history[i].offers, hands[i]);
+    assert.equal(history[i].selected, roll.kitName);
+    assert.equal(history[i].accountId, user);
+    const shared = (await request(url+"/state", null, "guest", "GET")).body;
+    for (const view of [shared, result.body, await controls("guest"), await controls("host","?log=1")]) {
+      assert.equal(JSON.stringify(view).includes("starterKitHistory"), false);
+      assert.equal(JSON.stringify(view).includes("kitPicks"), false);
+      assert.equal(JSON.stringify(view).includes(JSON.stringify(hands[i][0])), false);
+    }
+  }
+  const saved = freshRead(id), metadata = require("../host-controls").metadata;
+  assert.equal(saved.starterKitHistory.length, 2);
+  const legacy = structuredClone(saved);
+  delete legacy.starterKitHistory;
+  assert.deepEqual(metadata(legacy,{id:"host"}).options.kitPicks[0].offers,[hands[0][1]]);
+  saved.state.series = legacy.state.series = "Johto";
+  api.stage(saved.state);
+  api.stage(legacy.state);
+  assert.deepEqual(metadata(legacy,{id:"host"}).options.kitPicks.map(p=>p.selected),hands.map(h=>h[1].name));
+  const transferred = require("../room-authority").transfer(saved, "guest");
+  store.write(path.join(root,"games",id+".json"),transferred);
+  assert.equal((await controls("host")).options, undefined);
+  assert.deepEqual((await controls("guest")).options.kitPicks.map(p=>p.offers),hands);
+});
+
 test("first Series setup stages starter rolls and the owner collects exactly one through HTTP", async () => {
   const id = "series-starter";
   const unstarted = seed(id, game => {

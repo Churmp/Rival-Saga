@@ -8,7 +8,7 @@ window.RivalSagaHostControls = (() => {
   const status = document.querySelector("#hostControlsStatus");
   const contextLabel = document.querySelector("#hostControlsContext");
   const launcher = document.querySelector("#gameMenuHostControls");
-  const areas = { phase: "Phase Progression", trainers: "Trainers", roster: "Roster", inventory: "Inventory", balance: "Balance", setup: "Gym Setup" };
+  const areas = { phase: "Phase Progression", trainers: "Trainers", roster: "Roster", inventory: "Inventory", balance: "Balance", setup: "Gym Setup", kits: "Starter Kits" };
   const phaseNames = { start: "Gym Start", action: "Action", battle: "Battle", "battle-results": "Results", shop: "Shop" };
   const repairs = { roster: { "add-pokemon": "Add Pokémon", "rename-pokemon": "Correct nickname", "force-release": "Force release" },
     inventory: { "grant-token": "Grant Token", "remove-token": "Remove Token" }, balance: { "set-balance": "Set balance" } };
@@ -156,6 +156,7 @@ window.RivalSagaHostControls = (() => {
     else openGlobalGameDestination(task.link);
   }
   function renderControl() {
+    if (dialog.open && session && (session.key !== identity() || !canOpen())) dialog.close();
     const dock = document.querySelector("#trainerControlDock");
     clearTimeout(pendingTimer);
     if (!canOpen() || tokenScenarioSandboxActive()) {
@@ -402,10 +403,33 @@ window.RivalSagaHostControls = (() => {
       </fieldset></form></section>`;
   }
 
+  function kitHistory(picks) {
+    if (!picks) return "<p>Starter kit history is unavailable on this server.</p>";
+    if (!picks.length) return "<p>Starter kits appear here after each Trainer makes a pick.</p>";
+    return `<section class="host-kit-history"><h3>Starter kits · Host only</h3>${picks.map(row => {
+      const player = state.players.find(p => p.id === row.playerId);
+      const trainer = row.trainer || player?.name || "Trainer";
+      const account = row.accountId ?? (player && playerOwnerProfileId(player));
+      const display = (activeSiteGame()?.members || []).find(m => m.userId === account)?.displayName;
+      const title = display && display !== trainer ? display + " · " + trainer : trainer;
+      const offers = row.offers.length ? row.offers : [{ name: row.selected }];
+      return `<article><header><strong>${escapeHtml(title)}</strong><span>${escapeHtml([row.series, row.starter].filter(Boolean).join(" · "))}</span></header>
+        <div class="host-kit-offers">${offers.map(kit => {
+          const chosen = kit.name === row.selected;
+          return `<div class="host-kit-offer${chosen ? " chosen" : ""}">
+            <small>${chosen ? "✓ Picked" : "Passed"}</small><b>${escapeHtml(kit.name)}</b>
+            ${kit.pokemon ? `<div>${renderPokemonSpriteContent({ name: kit.pokemon })}<strong>${escapeHtml(kit.pokemon)}</strong></div>
+            <span>$${formatMoney(kit.cash)} cash</span><span>${escapeHtml(kit.contents.join(" · "))}</span>` : ""}
+          </div>`;
+        }).join("")}</div>
+        ${offers.length < 3 ? "<p>This save only recorded the pick.</p>" : ""}</article>`;
+    }).join("")}</section>`;
+  }
+
   function renderPanel(focus = "") {
     const { area, playerId, options, detail, preview, action, draft } = session;
     areaNav.innerHTML = Object.entries(areas).map(([id, label]) => btn(id, label, "data-host-area", id === area)).join("");
-    body.innerHTML = area === "trainers" ? trainerPanel() : area === "setup" ? hostGymSetupMarkup() : area === "phase" ? preview ? renderRepair() : battleTestingMarkup() + renderPhase() + (options.pendingClassReroll
+    body.innerHTML = area === "kits" ? kitHistory(options.kitPicks) : area === "trainers" ? trainerPanel() : area === "setup" ? hostGymSetupMarkup() : area === "phase" ? preview ? renderRepair() : battleTestingMarkup() + renderPhase() + (options.pendingClassReroll
       ? '<section class="host-phase-detail"><h3>Pending Class Reroll</h3><button type="button" class="ghost-button" data-host-cancel-class>Preview cancellation</button></section>' : "")
       : `<div class="host-controls-tabs host-trainer-picker" role="group" aria-label="Trainers">${options.trainers.map(row => btn(row.id, row.name, "data-host-trainer", row.id === playerId)).join("")}</div>${renderRepair()}`;
     footerActions.innerHTML = "";
@@ -488,6 +512,7 @@ window.RivalSagaHostControls = (() => {
   dialog.querySelector("[data-host-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     if (!session?.advancing) els.gameMenuToggle?.focus();
+    body.replaceChildren();
     session = null;
   });
   dialog.addEventListener("click", event => {

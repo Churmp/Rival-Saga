@@ -26499,6 +26499,31 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
 .host-controls-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-inline-start: auto; }
 .host-controls-actions .host-release-button { background: color-mix(in srgb, var(--danger) 22%, var(--surface)); color: var(--ink); border-color: var(--danger); }
 .host-controls-dialog :is(button, input, textarea, select, summary):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (max-height: 560px) {
+  #hostControlsAreas { flex-wrap: nowrap; overflow-x: auto; }
+  #hostControlsAreas button { flex-shrink: 0; }
+}
+.host-kit-history { min-width: 0; overflow-wrap: anywhere; }
+.host-kit-history article { padding-block: 1rem; border-bottom: 1px solid var(--line); }
+.host-kit-history article > header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem; margin-bottom: .6rem; }
+.host-kit-history header span, .host-kit-history p { color: var(--muted); font-size: .9rem; }
+.host-kit-offers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.host-kit-offer { display: flex; flex-direction: column; gap: .2rem; padding: .8rem; border-radius: .9rem; background: var(--surface-2); font-size: .9rem; }
+.host-kit-offer.chosen {
+  background: linear-gradient(125deg, color-mix(in srgb, var(--gold) 21%, var(--surface)), var(--surface-2));
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.host-kit-offer:only-child { grid-column: 1 / -1; margin-bottom: .45rem; }
+.host-kit-offer small { font-weight: 800; text-transform: uppercase; letter-spacing: .09em; }
+.host-kit-offer b { font-size: 1rem; }
+.host-kit-offer > div { display: flex; align-items: center; gap: .4rem; }
+.host-kit-offer img { width: 3.5rem; height: 3.5rem; object-fit: contain; }
+@media (max-width: 640px) {
+  .host-kit-offers { grid-template-columns: minmax(0, 1fr); }
+  .host-kit-offer.chosen { order: -1; }
+  .host-kit-offer { position: relative; padding-right: 4.3rem; }
+  .host-kit-offer img { position: absolute; right: .5rem; top: .6rem; }
+}
 .host-phase-path { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .host-phase-path li { position: relative; min-width: 0; }
 .host-phase-path li:not(:last-child)::after { content: ""; position: absolute; inset: 1.17rem -50% auto 50%; height: 2px; background: var(--line); pointer-events: none; }

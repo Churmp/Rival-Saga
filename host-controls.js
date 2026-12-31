@@ -26,11 +26,28 @@ const repairTickets = require("./shop-data").utilityShopData.filter(item =>
 const fail = (status, error) => ({ ok: false, status, error });
 const text = (value, length) => typeof value === "string" && value.trim().length > 0 && value.length <= length;
 
+function kitPicks(game) {
+  const picks = [...(game.starterKitHistory || [])];
+  // Older rooms retained only the selected kit. A later Series replaces the rolls.
+  const starter = game.state?.seriesStarter;
+  for (const roll of starter?.rolls || []) {
+    if (!roll.kit || picks.some(row => row.playerId === roll.playerId && row.series === starter.series)) continue;
+    picks.push({ playerId: roll.playerId, series: starter.series, starter: roll.name,
+      selected: roll.kit.name, offers: [roll.kit] });
+  }
+  for (const receipt of game.seriesStarterReceipts || []) {
+    if (!receipt.kitName || picks.some(row => row.playerId === receipt.playerId && row.series === receipt.series)) continue;
+    picks.push({ playerId: receipt.playerId, series: receipt.series, selected: receipt.kitName, offers: [] });
+  }
+  return picks;
+}
+
 function metadata(game, user, { logOnly = false } = {}) {
   if (!authority.members(game).some(member => member.userId === user.id)) return fail(403, "Join this room to view its Host Log.");
   const canRepair = authority.ownerId(game) === user.id;
   return { ok: true, canRepair, entries: (game.hostAudit || []).map(({ reason, ...entry }) => entry),
     ...(canRepair && !logOnly ? { options: {
+      kitPicks: kitPicks(game),
       trainers: (game.state?.players || []).map(({ id, name }) => ({ id, name })),
       tokens: [...tokens.list.filter(grantable), ...repairTickets].map(({ id, name }) => ({ id, name })),
       context: context(game.state || {}),
