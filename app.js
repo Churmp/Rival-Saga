@@ -28399,7 +28399,7 @@ function liveRefereeIncinerateTargetScreenMarkup({ prompt, tokenName, metadata, 
   const noTargetCount = rivals.length - requiredCount;
   return `
     <section class="live-referee-game-screen live-referee-effect-screen live-referee-incinerate-screen" data-live-referee-effect-form data-incinerate-target-form data-incinerate-required-count="${requiredCount}">
-      ${liveRefereeSituationMarkup(`Choose one target from each opposing player.${noTargetCount ? ` ${noTargetCount} ${noTargetCount === 1 ? "player has" : "players have"} no legal target.` : ""}`)}
+      ${refereeEffectHeading(tokenName, `Choose one target from each opposing player.${noTargetCount ? ` ${noTargetCount} ${noTargetCount === 1 ? "player has" : "players have"} no legal target.` : ""}`)}
       ${liveRefereeEffectHiddenFields(tokenName, metadata)}
       <div class="live-referee-incinerate-grid">
         ${rivals.map((player) => liveRefereeIncineratePlayerCardMarkup(player, draft)).join("") || `<p class="empty-state compact">There are no opposing players.</p>`}
@@ -28761,7 +28761,7 @@ function liveRefereeWickedBlowTargetScreenMarkup({ tokenName, metadata, actor } 
   const legalCount = legalIds.size;
   return `
     <section class="live-referee-game-screen live-referee-effect-screen live-referee-wicked-screen" data-live-referee-effect-form data-wicked-blow-target-form>
-      ${liveRefereeSituationMarkup("Choose a Pokémon from the last Battle Phase.")}
+      ${refereeEffectHeading(tokenName, "Choose a Pokémon from the last Battle Phase.")}
       ${rivalDeclarationOption(draft,metadata.id)}
       ${liveRefereeEffectHiddenFields(tokenName, metadata)}
       <input type="hidden" data-live-referee-effect-field="targetPokemonId" value="${escapeHtml(selectedId)}">
@@ -28974,7 +28974,7 @@ function liveRefereeStandardCurseTargetScreenMarkup({ tokenName, metadata, actor
   draft.targetPokemonId = selectedId;
   return `
     <section class="live-referee-game-screen live-referee-effect-screen live-referee-wicked-screen" data-live-referee-effect-form data-standard-curse-target-form>
-      ${liveRefereeSituationMarkup(`Choose the Pokemon whose species ${tokenName} will affect.`)}
+      ${refereeEffectHeading(tokenName, `Choose the Pokémon whose species ${tokenName} will affect.`)}
       ${rivalDeclarationOption(draft,metadata.id)}
       ${liveRefereeEffectHiddenFields(tokenName, metadata)}
       <input type="hidden" data-live-referee-effect-field="targetPokemonId" value="${escapeHtml(selectedId)}">
@@ -29098,13 +29098,16 @@ function liveRefereeEffectNavigationChoices(tokenName, {
   ];
 }
 
+function refereeEffectHeading(tokenName, situation, detail = "", id = "") {
+  const token = {type: "TOKEN", id: id || slugify(tokenName), name: tokenName};
+  return '<div class="ref-token-heading">' + renderTokenVisual(token, "ref-token-hero") +
+    liveRefereeSituationMarkup(situation, detail) + '</div>';
+}
+
 function liveRefereeEffectTargetScreenMarkup({ prompt, tokenName, metadata, situation, fields = "", submitLabel = "Use Effect", submitDisabled = false, className = "" } = {}) {
   return `
     <section class="live-referee-game-screen live-referee-effect-screen ${className}" data-live-referee-effect-form>
-      <div class="ref-token-heading">
-        ${renderTokenVisual({ type: "TOKEN", id: metadata.id, name: tokenName }, "ref-token-hero")}
-        ${liveRefereeSituationMarkup(situation)}
-      </div>
+      ${refereeEffectHeading(tokenName, situation, "", metadata.id)}
       ${liveRefereeEffectHiddenFields(tokenName, metadata)}
       ${ruleTextMarkup(metadata?.rulesText||tokenEffectMetadataByName(tokenName)?.rulesText)}
       ${fields ? `<div class="live-referee-menu-form">${fields}</div>` : ""}
@@ -30931,8 +30934,15 @@ function tradeLoanNotice(pokemonId){
   const text=rosterLoanNotice(pokemonId);
   return text?'<small class="trade-loan-notice">'+escapeHtml(text)+'</small>':'';
 }
-function liveTradeResourceChoices(player, resourceType, held) {
-  if (!player) return "";
+function liveTradeVisual(kind, name, item, pokemon) {
+  if (kind === "pokemon") return pokemon ? '<span class="live-trade-sprite">' + renderPokemonSpriteContent(pokemon) + '</span>' : "";
+  if (kind === "token") return renderTokenVisual({type: "TOKEN", name, id: item?.tokenDefinitionId || slugify(name)}, "ref-token-medallion");
+  if (kind === "tm") return renderShopEntryVisual(shopTmMoveData({name, type: item?.moveType || "Unknown"}), "tms");
+  return renderShopEntryVisual(item || {name, type: "ITEM"}, "items");
+}
+
+function liveTradeEntries(player, resourceType, held) {
+  if (!player) return [];
   let entries = [];
   if (resourceType === "pokemon") {
     entries = (state.pokemonRecords || [])
@@ -30946,18 +30956,30 @@ function liveTradeResourceChoices(player, resourceType, held) {
         : resourceType === "tm"
           ? item.type === "TM"
           : itemIsTokenLike(item) && !isKeyItemTicket(item))
-      .map((item) => ({ id: item.id, name: item.name || "Unnamed resource" }));
+      .map((item) => ({ id: item.id, name: item.name || "Unnamed resource", item }));
   }
+  const totals = new Map(), copies = new Map();
+  for (const {name} of entries) totals.set(name, (totals.get(name) || 0) + 1);
+  for (const entry of entries) {
+    const number = (copies.get(entry.name) || 0) + 1;
+    copies.set(entry.name, number);
+    entry.copyLabel = totals.get(entry.name) > 1 ? " · Copy " + number : "";
+  }
+  return entries;
+}
+
+function liveTradeResourceChoices(player, resourceType, held) {
+  const entries = liveTradeEntries(player, resourceType, held);
   if (!entries.length) return "";
   return `
     <fieldset class="live-trade-resource-group" data-trade-category="${resourceType}">
       <legend>${escapeHtml({ pokemon: "Pokemon", item: "Items", tm: "TMs", token: "Tokens" }[resourceType] || resourceType)}</legend>
       <div>
-        ${entries.map((entry, index) => `
+        ${entries.map(entry => `
           <label data-trade-search-name="${escapeHtml(entry.name.toLowerCase())}">
             <input type="checkbox" value="${escapeHtml(entry.id)}" data-live-transaction-resource="${escapeHtml(resourceType)}">
-            ${entry.pokemon ? `<span class="live-trade-sprite">${renderPokemonSpriteContent(entry.pokemon)}</span>` : ""}
-            <span>${escapeHtml(entry.name)}${entries.filter(other => other.name === entry.name).length > 1 ? ` · Copy ${entries.slice(0,index + 1).filter(other => other.name === entry.name).length}` : ""}${entry.pokemon?tradeLoanNotice(entry.id):''}</span>
+            ${liveTradeVisual(resourceType, entry.name, entry.item, entry.pokemon)}
+            <span>${escapeHtml(entry.name)}${entry.copyLabel}${entry.pokemon ? tradeLoanNotice(entry.id) : ""}</span>
           </label>
         `).join("")}
       </div>
@@ -31025,10 +31047,10 @@ function liveRefereePendingTradeScreenMarkup(transaction) {
     situation: canDecide
         ? `${from?.name || "A player"} offered you ${transaction.seasonal?'a Seasonal '+(transaction.counterOf?'counteroffer':'change'):transaction.secondChance?'Second Chance':transaction.helpingHand?'an extra Action':'a trade'}.`
       : `Waiting for ${to?.name || "the recipient"} to review this trade.`,
-    body: notice + liveTradeTermsMarkup(transaction, review.unavailable) + (transaction.counterOf ? '<details><summary>Previous offer</summary>'+liveTradeTermsMarkup((state.transactions||[]).find(t=>t.id===transaction.counterOf)||{})+'</details>' : ''),
+    body: notice + liveTradeTermsMarkup(transaction, review.unavailable, true) + (transaction.counterOf ? '<details><summary>Previous offer</summary>'+liveTradeTermsMarkup((state.transactions||[]).find(t=>t.id===transaction.counterOf)||{})+'</details>' : ''),
     choices: liveRefereeNavActionsMarkup([
-      canDecide ? liveRefereeChoiceButtonMarkup({ label: "No", attrs: `data-live-transaction-decline="${escapeHtml(transaction.id)}"` }) : "",
-      canDecide ? liveRefereeChoiceButtonMarkup({ label: "Yes", attrs: `data-live-transaction-accept="${escapeHtml(transaction.id)}"`, variant: "primary", disabled: !!review.reason }) : "",
+      canDecide ? liveRefereeChoiceButtonMarkup({ label: "Decline", attrs: `data-live-transaction-decline="${escapeHtml(transaction.id)}"` }) : "",
+      canDecide ? liveRefereeChoiceButtonMarkup({ label: "Accept", attrs: `data-live-transaction-accept="${escapeHtml(transaction.id)}"`, variant: "primary", disabled: !!review.reason }) : "",
       canDecide && !transaction.helpingHand && !transaction.secondChance ? liveRefereeChoiceButtonMarkup({label:"Counter Offer",attrs:`data-live-trade-counter="${escapeHtml(transaction.id)}"`,disabled:review.closed,variant:review.reason&&!review.closed?'primary':'ghost'}) : liveRefereeChoiceButtonMarkup({ label: "Back", screen: "play" })
     ].filter(Boolean))
   });
@@ -31063,12 +31085,27 @@ let liveTradeCounter = null;
 function liveTradeSideMarkup(player, side) {
   const requested = side === 'requested';
   const held = provisionalDeclarationRuntime.pendingTradeTargets(state);
-  return '<section class="live-trade-side" data-trade-side="'+side+'"><h3>'+(requested?'You request':'You give')+' <small>'+escapeHtml(player?.name || 'Trainer')+'</small></h3>'+
-    '<label><span>Money</span><input type="number" min="0" step="1" data-live-transaction-field="'+(requested?'requestedMoneyAmount':'moneyAmount')+'" placeholder="0"></label>'+
-    '<div class="live-trade-browse"><div class="live-trade-category-tabs" aria-label="Offer categories">'+[['pokemon','Pokémon'],['item','Items'],['tm','TMs'],['token','Tokens']].map(([id,label])=>'<button type="button" data-trade-filter="'+id+'">'+label+'</button>').join('')+'</div><input type="search" data-trade-search placeholder="Search resources…" aria-label="Search '+(requested?'requested':'offered')+' resources"></div>'+
-    '<div class="live-trade-resource-picker">'+['pokemon','item','tm','token'].map(kind=>liveTradeResourceChoices(player,kind,held)).join('')+'</div></section>';
+  return '<section class="live-trade-side" data-trade-side="'+side+'"><h3>'+liveRefereePlayerAvatarMarkup(player,"compact")+'<span>'+(requested?'You request':'You give')+' <small>'+escapeHtml(player?.name || 'Trainer')+'</small></span></h3>'+
+    '<label><span>Money</span><input type="number" min="0" step="'+SagaCashIncome.CASH_INCREMENT+'" data-live-transaction-field="'+(requested?'requestedMoneyAmount':'moneyAmount')+'" placeholder="0"></label>'+
+    '<div class="live-trade-browse"><div class="live-trade-category-tabs" aria-label="Offer categories">'+[['pokemon','Pokémon'],['item','Items'],['tm','TMs'],['token','Tokens']].map(([id,label])=>'<button type="button" data-trade-filter="'+id+'">'+label+'</button>').join('')+'<button type="button" data-trade-filter="selected">Selected</button></div><input type="search" data-trade-search placeholder="Search resources" aria-label="Search '+(requested?'requested':'offered')+' resources"></div>'+
+    '<div class="live-trade-resource-picker">'+['pokemon','item','tm','token'].map(kind=>liveTradeResourceChoices(player,kind,held)).join('')+'<p class="ref-trade-empty" hidden></p></div></section>';
 }
-function liveTradeTermsMarkup(trade, unavailable) {
+function liveTradeTermsMarkup(trade, unavailable, artwork = false) {
+  const held = artwork ? provisionalDeclarationRuntime.pendingTradeTargets(state) : null;
+  const reviewEntries = new Map();
+  const reviewResource = (key, row, name) => {
+    const [kind, idKey] = {pokemon:["pokemon","pokemonRecordId"], items:["item","itemId"], tms:["tm","moveId"], tokens:["token","tokenRecordId"]}[key];
+    const cacheKey = kind + ":" + row.fromPlayerId;
+    if (!reviewEntries.has(cacheKey)) {
+      const owner = state.players.find(player => player.id === row.fromPlayerId);
+      reviewEntries.set(cacheKey, new Map(liveTradeEntries(owner, kind, held).map(entry => [entry.id, entry])));
+    }
+    const entry = reviewEntries.get(cacheKey).get(row[idKey]);
+    return {
+      art: liveTradeVisual(kind, row[name] || "Resource", entry?.item, entry?.pokemon),
+      copy: entry?.copyLabel || ""
+    };
+  };
   const badge = row => unavailable?.has(row) ? ' <small class="live-trade-unavailable">'+escapeHtml(unavailable.get(row))+'</small>' : '';
   const resourceName = (key, row, name) => {
     const original = escapeHtml(row[name] || 'Resource');
@@ -31084,9 +31121,13 @@ function liveTradeTermsMarkup(trade, unavailable) {
     const amount=value.moneyAmount || value.money?.amount || 0;
     const money=amount?'<div class="live-trade-payment"><span>Money'+badge(value)+'</span><strong>$'+formatMoney(amount)+'</strong></div>':'';
     const resources=[['pokemon','Pokémon','displayName'],['items','Items','itemName'],['tms','TMs','moveName'],['tokens','Tokens','tokenName']]
-      .map(([key,title,name])=>value[key]?.length?'<h3>'+title+'</h3><ul>'+value[key].map(row=>
-        '<li>'+resourceName(key,row,name)+badge(row)+(key==='pokemon'?tradeLoanNotice(row.pokemonRecordId):'')+'</li>'
-      ).join('')+'</ul>':'').join('');
+      .map(([key,title,name])=>value[key]?.length?'<h3>'+title+'</h3><ul>'+value[key].map(row => {
+        const label = resourceName(key,row,name);
+        const notices = badge(row) + (key === 'pokemon' ? tradeLoanNotice(row.pokemonRecordId) : '');
+        if (!artwork) return '<li>' + label + notices + '</li>';
+        const {art, copy} = reviewResource(key, row, name);
+        return '<li>' + art + '<span>' + label + copy + notices + '</span></li>';
+      }).join('')+'</ul>':'').join('');
     return '<section><h3>'+escapeHtml(label)+'</h3>'+(money+resources||'<span>Nothing</span>')+'</section>';
   };
   if(trade.seasonal){
@@ -31250,19 +31291,19 @@ function liveRefereeResolutionAnnouncementMarkup(announcement) {
   const chainNodes = announcement.resultSummary?.chainNodes || [];
   const chainMarkup = chainNodes.length > 1 ? `
     <div class="live-referee-result-chain" aria-label="Resolved effect chain">
-      ${chainNodes.map((node) => {
+      ${chainNodes.map((node, index) => {
         if (node.kind === "final") return `<span class="final"><small>Final</small><strong>${escapeHtml(tokenResultSummary?.outcomeLabel?.(node.outcome) || liveRefereeTitleCase(node.outcome || "resolved"))}</strong></span>`;
         const nodeActor = livePlayerName(node.actorId, node.kind === "response" ? "Responder" : "Actor");
         const target = node.selectedRosterInstanceId
           ? tokenResultSummary?.rosterInstancePresentation?.(state, node.selectedRosterInstanceId)?.label || "Selected Pokemon"
           : node.selectedSpeciesId || "Current effect";
-        return `<span><small>${escapeHtml(nodeActor)}</small><strong>${escapeHtml(node.effectName || "Effect")} -> ${escapeHtml(target)}</strong></span>`;
-      }).join("<i aria-hidden=\"true\">›</i>")}
+        return `<span><small>${index + 1} · ${escapeHtml(nodeActor)}</small><strong>${escapeHtml(node.effectName || "Effect")}</strong><em>${escapeHtml(target)}</em></span>`;
+      }).join("")}
     </div>
   ` : "";
   return liveRefereeGameScreenMarkup({
     className: `live-referee-resolution-announcement ${announcement.tone || "resolved"}`,
-    situation: String(announcement.title || "Effect resolved").toUpperCase(),
+    situation: announcement.title || "Effect resolved",
     detail: announcement.detail,
     body: cards.length ? `
       <div class="live-referee-resolution-summary" aria-label="Resolution summary">
@@ -31270,7 +31311,7 @@ function liveRefereeResolutionAnnouncementMarkup(announcement) {
       </div>
       ${chainMarkup}
     ` : "",
-    choices: liveRefereeChoiceGridMarkup([
+    choices: liveRefereeNavActionsMarkup([
       liveRefereeChoiceButtonMarkup({ label: "Continue", attrs: "data-live-resolution-continue", variant: "primary" }),
       liveRefereeChoiceButtonMarkup({ label: "History", screen: "history" })
     ], { compact: true })
@@ -31285,7 +31326,7 @@ function liveRefereeSmokescreenResolutionScreenMarkup(prompt, activity, step) {
   if (!wheelPlayer) {
     return `
       <section class="live-referee-game-screen live-referee-resolution-result-screen" data-smokescreen-resolution-form="${escapeHtml(activity?.id || "")}">
-        ${liveRefereeSituationMarkup("Spin the Smokescreen wheel.", "Every player appears exactly once.")}
+        ${refereeEffectHeading("Smokescreen", "Spin the Smokescreen wheel.", "Every player appears exactly once.")}
         ${liveRefereeNavActionsMarkup([
           liveRefereeChoiceButtonMarkup({ label: "Back", screen: "host" }),
           liveRefereeChoiceButtonMarkup({ label: "Spin Wheel", attrs: "data-smokescreen-spin", variant: "primary", disabled: !wheelPlayers.length })
@@ -31312,7 +31353,7 @@ function liveRefereeSmokescreenResolutionScreenMarkup(prompt, activity, step) {
     : plan.reason;
   return `
     <section class="live-referee-game-screen live-referee-resolution-result-screen" data-smokescreen-resolution-form="${escapeHtml(activity?.id || "")}">
-      ${liveRefereeSituationMarkup(`The wheel landed on ${wheelPlayer.name}.`, detail)}
+      ${refereeEffectHeading("Smokescreen", `The wheel landed on ${wheelPlayer.name}.`, detail)}
       ${targetField}
       ${liveRefereeNavActionsMarkup([
         liveRefereeChoiceButtonMarkup({ label: "Back", screen: "host" }),
@@ -31342,7 +31383,7 @@ function liveRefereeResolutionResultScreenMarkup(prompt) {
   const submitLabel = task?.confirmationLabel || (isGuided ? "Apply Result" : "Confirm Completed");
   return `
     <section class="live-referee-game-screen live-referee-resolution-result-screen" data-live-resolution-result-form="${escapeHtml(activity?.id || "")}">
-      ${liveRefereeSituationMarkup(instruction, `${effectApplicationLabel(metadata.resolutionMode)} resolution`)}
+      ${refereeEffectHeading(effectName, effectName, instruction)}
       <div class="live-referee-menu-form">
         <label class="wide">
           <span>${escapeHtml(resultLabel)}</span>
@@ -32514,9 +32555,12 @@ function refereeResultMarkup(result, expanded=false) {
   const outcome=expanded ? '' : lines.shift();
   const list=(lines.length ? '<ul>'+lines.map(line=>'<li>'+escapeHtml(line)+'</li>').join('')+'</ul>' : '')+
     (responses.length ? '<strong>Earlier responses</strong><ol>'+responses.map(line=>'<li>'+escapeHtml(line)+'</li>').join('')+'</ol>' : '');
-  if(expanded) return '<section class="referee-recap"><strong>'+title+'</strong>'+list+'</section>';
+  const tokenName = result.event?.payload?.tokenName;
+  const icon = tokenName ? renderTokenVisual({type:"TOKEN", name:tokenName, id:slugify(tokenName)}, "ref-token-medallion")
+    : '<img src="assets/status-emblems/resolving.png" width="36" height="36" alt="">';
+  if(expanded) return '<section class="referee-recap"><strong>'+icon+title+'</strong>'+list+'</section>';
   const preview=outcome?'<small>'+escapeHtml(outcome)+'</small>':'';
-  return '<details class="referee-recap" data-referee-disclosure="last-result"><summary><span>Last result</span> '+
+  return '<details class="referee-recap" data-referee-disclosure="last-result"><summary>'+icon+'<span>Last result</span> '+
     title+(lines.length+responses.length?' · +'+(lines.length+responses.length):'')+preview+'</summary>'+list+'</details>';
 }
 
@@ -35042,8 +35086,74 @@ function renderLiveRefereePanel() {
 function wireLiveTradeUi() {
   const form=els.liveRefereePanel.querySelector('.live-referee-deal-screen[data-live-transaction-form]');if(!form)return;
   if(form.hasAttribute('data-seasonal-counter'))return;
-  const summary=()=>{const side=id=>{const node=form.querySelector('[data-trade-side="'+id+'"]');return node.querySelectorAll('[data-live-transaction-resource]:checked').length+' selected · $'+formatMoney(Number(node.querySelector('input[type="number"]').value||0));};form.querySelector('[data-trade-selection-summary]').textContent='Give: '+side('offered')+' / Request: '+side('requested');};
-  const wire=panel=>{let category=panel.querySelector('[data-trade-category]')?.dataset.tradeCategory||'pokemon';const update=()=>{const query=panel.querySelector('[data-trade-search]').value.toLowerCase().trim();panel.querySelectorAll('[data-trade-category]').forEach(group=>{group.hidden=group.dataset.tradeCategory!==category;group.querySelectorAll('[data-trade-search-name]').forEach(row=>row.hidden=!row.dataset.tradeSearchName.includes(query));});panel.querySelectorAll('[data-trade-filter]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.tradeFilter===category));button.disabled=!panel.querySelector('[data-trade-category="'+button.dataset.tradeFilter+'"]');});summary();};panel.querySelectorAll('[data-trade-filter]').forEach(button=>button.addEventListener('click',()=>{category=button.dataset.tradeFilter;update();}));panel.addEventListener('input',update);panel.addEventListener('change',update);update();};
+  const tradeAmount = input => {
+    const raw = Number(input.value || 0);
+    if (input.validity.badInput || raw < 0 || raw > Number.MAX_SAFE_INTEGER - SagaCashIncome.CASH_INCREMENT) return null;
+    return SagaCashIncome.roundCost(raw);
+  };
+  const summary = () => {
+    const side = (id, label) => {
+      const node = form.querySelector('[data-trade-side="'+id+'"]');
+      const count = node.querySelectorAll('[data-live-transaction-resource]:checked').length;
+      const input = node.querySelector('input[type="number"]');
+      const amount = tradeAmount(input);
+      const cash = amount === null ? 'Check amount' : (amount !== Number(input.value) ? 'Rounds to ' : '') + '$' + formatMoney(amount);
+      node.querySelector('[data-trade-filter="selected"]').textContent = "Selected (" + count + ")";
+      return '<span>' + label + ': ' + count + ' selected <strong>' + cash + '</strong></span>';
+    };
+    form.querySelector('[data-trade-selection-summary]').innerHTML = side('offered','Give') + side('requested','Request');
+  };
+  const wire = panel => {
+    const groups = [...panel.querySelectorAll('[data-trade-category]')];
+    const search = panel.querySelector('[data-trade-search]');
+    const empty = panel.querySelector('.ref-trade-empty');
+    const tabs = panel.querySelectorAll('[data-trade-filter]');
+    let category = groups[0]?.dataset.tradeCategory || 'pokemon';
+    const filter = () => {
+      const query = search.value.trim().toLowerCase();
+      let count = 0;
+      for (const group of groups) {
+        group.hidden = category !== 'selected' && group.dataset.tradeCategory !== category;
+        if (group.hidden) continue;
+        let shown = 0;
+        for (const row of group.querySelectorAll('[data-trade-search-name]')) {
+          row.hidden = (category === 'selected' && !row.querySelector('input').checked) || !row.dataset.tradeSearchName.includes(query);
+          if (!row.hidden) shown++;
+        }
+        group.hidden = !shown;
+        count += shown;
+      }
+      empty.hidden = count > 0;
+      if (!count) empty.textContent = query ? 'No matches in this category.' : category === 'selected' ? 'Nothing selected.' : 'No resources available.';
+    };
+    for (const button of tabs) {
+      const key = button.dataset.tradeFilter;
+      button.disabled = key !== 'selected' && !groups.some(group => group.dataset.tradeCategory === key);
+      button.setAttribute('aria-pressed', String(key === category));
+      button.onclick = () => {
+        if (category !== key) search.value = '';
+        category = key;
+        for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab === button));
+        filter();
+        panel.querySelector('.live-trade-resource-picker').scrollTop = 0;
+      };
+    }
+    search.oninput = filter;
+    const money = panel.querySelector('input[type="number"]');
+    money.oninput = summary;
+    money.onchange = () => {
+      const amount = tradeAmount(money);
+      if (money.value && amount !== null) money.value = amount;
+      summary();
+    };
+    panel.onchange = event => {
+      if (!event.target.matches('[data-live-transaction-resource]')) return;
+      if (category === 'selected') filter();
+      summary();
+    };
+    filter();
+    summary();
+  };
   form.querySelectorAll('[data-trade-side]').forEach(wire);
   form.querySelector('[data-live-transaction-field="toPlayerId"]').addEventListener('change',event=>{const player=state.players.find(p=>p.id===event.target.value),old=form.querySelector('[data-trade-side="requested"]');old.outerHTML=liveTradeSideMarkup(player,'requested');wire(form.querySelector('[data-trade-side="requested"]'));});
   const counter=(state.transactions||[]).find(t=>t.id===form.dataset.tradeCounter);
@@ -35071,6 +35181,12 @@ function keepLiveRefereeActionsVisible() {
     content.prepend(...stage.querySelectorAll(':scope > [data-actor-panel][data-mode="steal"]'));
   }
   screen.prepend(content);
+  // Keep the original Clear action and accessible name with a single confirmed target.
+  if (screen.matches('[data-live-referee-effect-form], [data-smokescreen-resolution-form]') &&
+      screen.querySelectorAll('.token-choice-picker').length === 1) {
+    const selection = content.querySelector('.token-choice-picker > .token-choice-summary.has-selection');
+    if (selection) footer.prepend(selection);
+  }
   footer.classList.add('live-referee-persistent-actions');
   screen.classList.add('live-referee-fixed-actions-screen');
   els.liveRefereePanel.classList.add('has-persistent-actions');

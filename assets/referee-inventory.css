@@ -523,3 +523,230 @@
   #liveRefereePanel:has(.ref-response.priority-turn) .live-referee-context-header { display: none; }
   #liveRefereePanel .priority-turn .live-referee-choice-grid > button.live-referee-choice-button { padding: 5px 8px; }
 }
+/* Trade composition, review and effect receipts. */
+#liveRefereePanel .live-referee-stage :is(.live-referee-deal-screen,.live-referee-trade-review-screen,.live-referee-resolution-announcement) .live-referee-situation {
+  background: linear-gradient(100deg,var(--surface) 8%,color-mix(in srgb,var(--surface) 92%,transparent) 44%,transparent 95%),
+    var(--ref-arena,none) right 46% / 80% auto no-repeat, var(--surface);
+  padding: 12px 14px;
+  border-radius: 0 12px 12px 0;
+  box-shadow: inset 0 -1px color-mix(in srgb,var(--brand) 25%,transparent);
+  text-align: start;
+}
+#liveRefereePanel .live-referee-stage :is(.live-referee-deal-screen,.live-referee-trade-review-screen,.live-referee-resolution-announcement) .live-referee-situation > * {
+  max-width: 74%;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 3px var(--surface);
+}
+#liveRefereePanel .live-referee-deal-screen .live-referee-scroll-content { gap: 8px; grid-auto-rows: max-content; }
+#liveRefereePanel .live-trade-recipient {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 750;
+}
+#liveRefereePanel .live-trade-recipient select { flex: 1; min-width: 0; }
+#liveRefereePanel .live-trade-side {
+  grid-template-columns: minmax(0,1fr) minmax(124px,40%);
+  gap: 7px;
+  padding-block-start: 8px;
+  border-top: 1px solid color-mix(in srgb,var(--brand) 35%,transparent);
+}
+#liveRefereePanel .live-trade-side h3,
+#liveRefereePanel .live-trade-side > label:not([data-trade-search-name]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#liveRefereePanel .live-trade-side h3 small { color: var(--brand); font-size: .79rem; }
+#liveRefereePanel .live-trade-side :is(.live-trade-browse,.live-trade-resource-picker) { grid-column: 1/-1; gap: 6px; }
+#liveRefereePanel .live-trade-side :is(input[type=number],input[type=search]),
+#liveRefereePanel .live-trade-recipient select { padding: 6px 10px; min-height: 36px; min-width: 0; }
+#liveRefereePanel .live-trade-side > label > span { white-space: nowrap; flex: none; }
+#liveRefereePanel .live-trade-side input[type=number] { flex: 1; width: 0; font-variant-numeric: tabular-nums; }
+#liveRefereePanel .live-trade-category-tabs { gap: 2px; }
+#liveRefereePanel .live-trade-side [data-trade-filter] {
+  flex: auto;
+  background: none;
+  border: none;
+  padding: 6px 4px;
+  border-radius: 7px;
+  font-weight: 750;
+  font-size: clamp(.7rem,1.6cqi,.81rem);
+}
+#liveRefereePanel .live-trade-side [data-trade-filter][aria-pressed=true] {
+  color: var(--ink);
+  background: linear-gradient(0deg,color-mix(in srgb,var(--brand) 23%,transparent),transparent);
+  box-shadow: inset 0 -2px var(--brand);
+}
+#liveRefereePanel .live-trade-side [data-trade-filter]:disabled { opacity: .56; }
+#liveRefereePanel .live-trade-resource-picker { max-height: clamp(150px,30vh,330px); overflow-y: auto; scrollbar-width: thin; }
+#liveRefereePanel .live-trade-resource-group { min-width: 0; border: none; padding: 0; margin: 0; }
+#liveRefereePanel .live-trade-side .live-trade-resource-group > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill,minmax(min(100%,148px),1fr));
+  gap: 6px;
+}
+#liveRefereePanel .live-trade-resource-group label,
+#liveRefereePanel .live-trade-review li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(128deg,color-mix(in srgb,var(--brand) 13%,var(--surface)),transparent);
+  box-shadow: inset 0 1px color-mix(in srgb,var(--brand) 22%,transparent);
+  text-align: left;
+}
+#liveRefereePanel .live-trade-resource-group label { cursor: pointer; }
+#liveRefereePanel .live-trade-resource-group :is(label:hover,label:has(:checked)) {
+  background: color-mix(in srgb,var(--brand) 18%,var(--surface));
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+#liveRefereePanel .live-trade-resource-group input[type=checkbox] { flex: none; accent-color: var(--brand); margin: 0; }
+#liveRefereePanel .live-trade-resource-group label > span:last-child,
+#liveRefereePanel .live-trade-review li > span:last-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: .8rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+#liveRefereePanel :is(.live-trade-resource-group,.live-trade-review) :is(.live-trade-sprite,.shop-entry-visual,.ref-token-medallion) {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 3px 4px #0005);
+  pointer-events: none;
+}
+
+#liveRefereePanel .ref-trade-empty { color: var(--muted); font-size: .81rem; text-align: center; }
+#liveRefereePanel .live-trade-confirmation [data-trade-selection-summary] {
+  display: flex;
+  gap: 4px 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: .82rem;
+  color: var(--ink);
+}
+#liveRefereePanel [data-trade-selection-summary] strong {
+  font-size: 1em;
+  margin-left: 4px;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+#liveRefereePanel .live-trade-review > section {
+  gap: 6px;
+  padding: 10px 12px;
+  background: linear-gradient(145deg,color-mix(in srgb,var(--brand) 9%,transparent),transparent 70%);
+  border-radius: 12px;
+}
+#liveRefereePanel .live-trade-review h3 { margin: 0; }
+#liveRefereePanel .live-trade-review h3:first-child { font-size: 1.02rem; color: var(--ink); }
+#liveRefereePanel .live-trade-review .live-trade-payment { padding: 8px 10px; }
+#liveRefereePanel .live-trade-review .live-trade-payment strong { color: var(--brand); }
+#liveRefereePanel :is(.live-referee-deal-screen,.live-referee-trade-review-screen) summary {
+  padding-block: 6px;
+  font-size: .8rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+#liveRefereePanel :is(.live-referee-deal-screen,.live-referee-trade-review-screen,.live-referee-resolution-announcement,.live-referee-resolution-result-screen) .live-referee-nav-actions {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+}
+#liveRefereePanel .live-referee-trade-review-screen .live-referee-nav-actions:has(> :nth-child(3)) {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+}
+#liveRefereePanel :is(.live-referee-deal-screen,.live-referee-trade-review-screen,.live-referee-resolution-announcement,.live-referee-resolution-result-screen) .live-referee-nav-actions button {
+  min-width: 0;
+  width: 100%;
+  padding-inline: 6px;
+}
+#liveRefereePanel .live-referee-persistent-actions > .token-choice-summary.has-selection {
+  grid-column: 1/-1;
+  width: 100%;
+  margin: 0;
+  padding: 5px 10px;
+  border-inline-start: 3px solid var(--brand);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+#liveRefereePanel :is(.live-referee-wicked-confirmation,.live-referee-incinerate-confirmation) {
+  padding: 8px;
+  background: linear-gradient(105deg,color-mix(in srgb,var(--brand) 13%,var(--surface)),var(--surface));
+  border-radius: 12px;
+}
+#liveRefereePanel .live-referee-resolution-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(140px,100%),1fr));
+  gap: 8px;
+}
+#liveRefereePanel .live-referee-resolution-summary > span {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  padding: 12px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(120deg,color-mix(in srgb,var(--brand) 15%,var(--surface)),transparent);
+  overflow-wrap: anywhere;
+}
+#liveRefereePanel .live-referee-resolution-summary strong { font-size: 1.06rem; }
+#liveRefereePanel .live-referee-resolution-summary small { color: var(--muted); }
+#liveRefereePanel .live-referee-resolution-announcement .live-referee-scroll-content { grid-auto-rows: max-content; }
+#liveRefereePanel .live-referee-result-chain {
+  display: grid;
+  overflow: visible;
+  grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr));
+  gap: 8px;
+}
+#liveRefereePanel .live-referee-result-chain span { align-content: start; gap: 4px; }
+#liveRefereePanel .live-referee-result-chain :is(small,strong,em) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: .81rem;
+}
+#liveRefereePanel .live-referee-result-chain :is(small,em) { color: var(--muted); font-size: .74rem; font-style: normal; }
+#liveRefereePanel .live-referee-result-chain .final strong { color: var(--brand); font-size: 1rem; }
+#liveRefereePanel .live-referee-hud-shell:has(.live-referee-resolution-announcement) .live-referee-table-announcement.result {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+#liveRefereePanel .referee-recap {
+  margin-top: 6px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(110deg,color-mix(in srgb,var(--brand) 12%,var(--surface)),transparent);
+  padding: 9px 12px;
+}
+#liveRefereePanel .referee-recap > :is(summary,strong) {
+  padding: 4px 20px 4px 50px;
+  position: relative;
+  min-height: 40px;
+}
+#liveRefereePanel .referee-recap > :is(summary,strong) > :is(.ref-token-medallion,img) {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+}
+@container (max-width: 500px) {
+  #liveRefereePanel .live-trade-confirmation [data-trade-selection-summary] { font-size: .71rem; }
+  #liveRefereePanel .live-trade-side [data-trade-filter] { padding-inline: 2px; }
+  #liveRefereePanel .live-trade-side .live-trade-resource-group > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #liveRefereePanel .live-trade-resource-group label { gap: 5px; padding-inline: 5px; }
+}

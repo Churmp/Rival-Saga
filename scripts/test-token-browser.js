@@ -6331,6 +6331,7 @@ test('[REF-CHOICE-UI] shared searchable Token cards preserve exact targets and m
  assert.match(await evaluate('els.liveRefereePanel.innerText'),/Copy 1/i);
  await evaluate("els.liveRefereePanel.querySelector(\'[data-choice-value=\"red-copy-private-identifier\"]').click()");
  assert.equal(await evaluate('state.liveRefereeEffectDraft.targetPokemonId'),'red-copy-private-identifier');
+ assert.ok(await evaluate("els.liveRefereePanel.querySelector('.live-referee-persistent-actions .token-choice-clear')?.checkVisibility()"));
  const pickerShot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-open-effect-picker.png'),Buffer.from(pickerShot.data,'base64'));
  assert.match(await evaluate("els.liveRefereePanel.querySelector('.token-choice-summary').innerText"),/Copy 3.*Red/);
  assert.equal(await evaluate("els.liveRefereePanel.querySelector(\'[data-live-referee-effect-submit]').disabled"),false);
@@ -10314,6 +10315,39 @@ test('[TRADE-SCHOOL] after reload the recipient passes on one Pokémon, develops
  assert.equal(await evaluate("state.pokemonRecords.find(p=>p.id==='gold-garchomp').trainerId"),'gold');
  assertNoNewBrowserErrors(errorStart);
 });
+test('[REF-RECEIPT] long resolution keeps Continue in view and escapes card text',async()=>{
+ const marker='ref-receipt',start=browserErrors.length;
+ await navigateProduction(controlStateFixture(marker),marker);
+ await evaluate(`(()=>{
+   backendSync.enabled=false;
+   state.interactionEvents=[];
+   state.liveTable.resolutionAnnouncements=[];
+   queueLiveResolutionAnnouncement({id:'receipt',title:'Restrict negated',detail:'Immunity prevented Restrict.',tone:'negated',
+     resultSummary:{chainNodes:[
+       {kind:'original',effectName:'Restrict',actorId:'steevee',selectedSpeciesId:'Abra'},
+       {kind:'response',effectName:'Immunity',actorId:'gold'},
+       {kind:'final',outcome:'negated'}
+     ]},
+     cards:[{label:'Target',value:'<Abra>'},{label:'Outcome',value:'Negated'},...Array.from({length:12},(_,i)=>({label:'Response',value:'Trainer '+(i+1)}))]});
+   state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel();
+   els.liveRefereePanel.style.width='380px';els.liveRefereePanel.style.height='500px';
+ })()`);
+ assert.equal(await evaluate("els.liveRefereePanel.querySelector('.live-referee-resolution-summary strong')?.textContent"),'<Abra>');
+ assert.equal(await evaluate(`(()=>{
+   const screen=els.liveRefereePanel.querySelector('.live-referee-resolution-announcement');
+   const chain=screen.querySelector('.live-referee-result-chain');
+   if ([...chain.querySelectorAll('strong')].map(el=>el.textContent).join('/')!=='Restrict/Immunity/Negated') return false;
+   const scroll=screen.querySelector('.live-referee-scroll-content');
+   scroll.scrollTop=scroll.scrollHeight;
+   const final=chain.querySelector('.final strong'),f=final.getBoundingClientRect();
+   if (!final.contains(document.elementFromPoint(f.x+f.width/2,f.y+f.height/2))) return false;
+   const b=screen.querySelector('[data-live-resolution-continue]'),r=b.getBoundingClientRect();
+   return scroll.scrollHeight>scroll.clientHeight && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+ })()`),true);
+ await evaluate("els.liveRefereePanel.querySelector('[data-live-resolution-continue]').click()");
+ assert.equal(await evaluate('currentLiveResolutionAnnouncement()'),null);
+ assertNoNewBrowserErrors(start);
+});
 test('[REF-B2-TRADE] production offer, recipient acceptance, reload and duplicate-safe resources', async()=>{
  const errorStart=browserErrors.length, marker='b2-trade-production',fixture={...controlStateFixture(marker),perkSystem:{}};
 
@@ -10339,9 +10373,18 @@ test('[REF-B2-TRADE] production offer, recipient acceptance, reload and duplicat
  await waitUntil(`!!els.liveRefereePanel.querySelector(\'[data-live-transaction-field="fromPlayerId"]')`);
  assert.equal(await evaluate(`els.liveRefereePanel.querySelector(\'[data-live-transaction-field="fromPlayerId"]').value`),'steevee');
  await evaluate(`(()=>{const form=els.liveRefereePanel.querySelector(\'[data-live-transaction-form]');form.querySelector(\'[data-live-transaction-field="toPlayerId"]').value='gold';form.querySelector(\'[data-live-transaction-field="moneyAmount"]').value='200';form.querySelector(\'[data-trade-filter="token"]').click();const search=form.querySelector(\'[data-trade-search]');search.value='Incinerate';search.dispatchEvent(new Event('input',{bubbles:true}));form.querySelector('[value="steevee-incinerate-1"]').click();})()`);
- const requestedId=await evaluate(`(()=>{const side=els.liveRefereePanel.querySelector(\'[data-trade-side="requested"]');side.querySelector(\'[data-trade-filter="token"]').click();const input=side.querySelector(\'[data-live-transaction-resource="token"]');input.click();side.querySelector('input[type="number"]').value='25';side.querySelector('input[type="number"]').dispatchEvent(new Event('input',{bubbles:true}));return input.value;})()`);
- assert.match(await evaluate(`els.liveRefereePanel.querySelector(\'[data-trade-selection-summary]').innerText`),/Request: 1 selected/);
+ const requestedId=await evaluate(`(()=>{const side=els.liveRefereePanel.querySelector(\'[data-trade-side="requested"]');side.querySelector(\'[data-trade-filter="token"]').click();const input=side.querySelector(\'[data-live-transaction-resource="token"]');input.click();side.querySelector('input[type="number"]').value='75';side.querySelector('input[type="number"]').dispatchEvent(new Event('input',{bubbles:true}));return input.value;})()`);
+ assert.match(await evaluate(`els.liveRefereePanel.querySelector(\'[data-trade-selection-summary]').innerText`),/Request: 1 selected\s+Rounds to \$100/);
  assert.doesNotMatch(await evaluate('els.liveRefereePanel.innerText'),/steevee-incinerate-1/);
+ assert.deepEqual(await evaluate(`(()=>{
+   const side=els.liveRefereePanel.querySelector('[data-trade-side=offered]');
+   const search=side.querySelector('[data-trade-search]');
+   search.value='not-in-this-bag';search.dispatchEvent(new Event('input',{bubbles:true}));
+   const empty=side.querySelector('.ref-trade-empty').checkVisibility();
+   side.querySelector('[data-trade-filter=selected]').click();
+   const shown=[...side.querySelectorAll('[data-live-transaction-resource]')].filter(el=>el.checkVisibility());
+   return [empty,search.value,shown.length,shown[0]?.value,!!shown[0]?.closest('label').querySelector('.ref-token-medallion')];
+ })()`),[true,'',1,'steevee-incinerate-1',true]);
  await evaluate(`(()=>{const form=els.liveRefereePanel.querySelector(\'[data-live-transaction-form]');form.querySelector(\'[data-trade-filter="pokemon"]').click();form.querySelector(\'[data-trade-filter="token"]').click();})()`);
  assert.equal(await evaluate(`els.liveRefereePanel.querySelector('[value="steevee-incinerate-1"]').checked`),true);
  assert.equal(await evaluate(`[...els.liveRefereePanel.querySelector(\'[data-live-transaction-field="toPlayerId"]').options].some(o=>o.value==='steevee')`),false);
@@ -10359,9 +10402,12 @@ test('[REF-B2-TRADE] production offer, recipient acceptance, reload and duplicat
  await evaluate('state.activePlayerId="gold";state.liveRefereeSelectedPlayerId="gold"');
  await evaluate(`liveRefereeQaSeat='gold';state.liveRefereeCollapsed=false;liveRefereeSetScreen('deal');`);
  assert.match(await evaluate('els.liveRefereePanel.innerText'),/Incinerate/);
+ assert.equal(await evaluate("els.liveRefereePanel.querySelectorAll('.live-trade-review .ref-token-medallion').length"),2);
+ assert.match(await evaluate("els.liveRefereePanel.querySelector('.live-trade-review').innerText"),/Incinerate · Copy 1/);
+ assert.equal(await evaluate("els.liveRefereePanel.querySelector('[data-live-transaction-accept]').textContent"),'Accept');
  const originalOfferId=offered.id;
  await evaluate(`els.liveRefereePanel.querySelector(\'[data-live-trade-counter]').click()`);
- assert.equal(await evaluate(`els.liveRefereePanel.querySelector(\'[data-trade-side="offered"] input[type="number"]').value`),'25');
+ assert.equal(await evaluate(`els.liveRefereePanel.querySelector(\'[data-trade-side="offered"] input[type="number"]').value`),'100');
  assert.equal(await evaluate(`els.liveRefereePanel.querySelector(\'[data-trade-side="requested"] input[type="number"]').value`),'200');
  assert.match(await evaluate('els.liveRefereePanel.innerText'),/Previous offer/);
  await evaluate(`els.liveRefereePanel.querySelector(\'[data-trade-side="offered"] input[type="number"]').value='50';els.liveRefereePanel.querySelector(\'[data-live-transaction-submit]').click()`);

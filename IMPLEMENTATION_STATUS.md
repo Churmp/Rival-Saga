@@ -8,6 +8,12 @@ New cash costs round up and income rounds down in $50 increments. Quotes and set
 
 When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only.
 
+### Live Referee Trade and effect results, December 30
+
+Trade now shows selected resources across categories, duplicate copy numbers, artwork and the rounded cash on each side. Offer review uses the same copies and names. Single-target confirmation keeps Clear beside the decision. Resolution shows the response order and final ruling above persistent Continue and History buttons. No changes to transactions, visibility or effect rules.
+
+Verified in isolated copies of connected GitHub main with app.js, index.html, assets/referee-inventory.css and scripts/test-token-browser.js overlays. 84 Node checks passed on 4ee1b9e2. After the artwork loader update, 15 browser cases passed on fe6b6858 with temporary screenshot capture. Coverage included counter, accept, undo, decline, reload, concurrent trades, reconnect, Clear Smog, Wicked Blow, Incinerate, Smokescreen, Counterspell and a long synthetic resolution with a visible final ruling. Reviewed 380px and 900px panels. No full campaign.
+
 ### Live Referee Class Abilities and responses, December 30
 
 The Class menu uses the controlled Trainer's primary and secondary Class names. Type Package training shows recipient and donor portraits. Maroon presents compact type choices with the release count beside Back. Response windows identify priority and counter-responses, show Token artwork and separate Emergency Escape charges from the balance after payment. All controls reuse existing commands.
