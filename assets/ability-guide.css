@@ -1,0 +1,180 @@
+/* The same activation cue appears on offers, owned abilities and in the guide. */
+.guide-link, .ability-guide :is(button,input,select) {
+  color:var(--ink);
+  border:0;
+  border-radius:12px;
+  background:color-mix(in srgb,var(--surface) 90%,var(--ink));
+  font:inherit;
+  font-size:14px;
+  padding:10px 14px;
+  min-width:0;
+}
+.guide-link, .ability-guide button {
+  cursor:pointer;
+  font-weight:800;
+}
+.guide-link {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--brand) 17%,var(--surface)),transparent);
+}
+.guide-link::before {
+  content:"";
+  width:26px;
+  height:26px;
+  flex:none;
+  background:url("../assets/status-emblems/battle-report.png") center/contain no-repeat;
+}
+.guide-link:hover, .ability-guide button:hover { color:var(--brand); }
+#liveRefereePanel .guide-link { grid-column:1/-1; padding:5px 10px; justify-self:center; font-size:13px; }
+#liveRefereePanel .ref-inventory-options [data-review-ability] { height:auto; text-align:left; white-space:normal; }
+#liveRefereePanel .ref-inventory-options .ref-response-note { display:block; font-size:13px; line-height:1.45; }
+#sheetAbilities .ability-heading .guide-link { margin-top:12px; font-size:13px; padding:6px 8px; }
+#sheetAbilities .ability-heading .guide-link::before { display:none; }
+#sheetAbilities .ability-heading { position:relative; isolation:isolate; padding:12px 0 18px; }
+#sheetAbilities .ability-heading::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0 -10px -38px;
+  background:linear-gradient(100deg,var(--surface),transparent 175%),url("../assets/trainer-backgrounds/sky-pillar.png") center/cover;
+  mask-image:linear-gradient(black 45%,transparent);
+  border-radius:12px;
+}
+#sheetAbilities .sheet-ability:has(.ability-instruction), .perk-choice-card:has(.ability-instruction) {
+  background:linear-gradient(115deg,color-mix(in srgb,var(--brand) 10%,var(--surface)),color-mix(in srgb,var(--surface) 74%,transparent));
+  border:none;
+  border-radius:16px;
+  box-shadow:inset 0 1px color-mix(in srgb,var(--brand) 24%,transparent),0 10px 28px color-mix(in srgb,var(--surface) 25%,transparent);
+}
+#sheetAbilities .sheet-ability[data-status=ready] h4 { color:var(--success); }
+.perk-choice-card:has(.ability-instruction) { padding:16px; align-content:start; gap:8px; }
+.perk-choice-card:has(.ability-instruction):is(:hover,:focus-visible) { box-shadow:inset 0 0 0 2px var(--brand); }
+.perk-choice-card:has(.ability-instruction) small { font-size:14px; line-height:1.45; color:var(--ink); font-weight:500; }
+.perk-choice-card .ability-instruction, .perk-choice-card .ability-instruction span {
+  padding:0; border:0; border-radius:0; background:none; text-transform:none; font:inherit; color:inherit;
+}
+.ability-instruction, .perk-choice-card .ability-instruction {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  margin-top:9px;
+  font-size:14px;
+  font-weight:550;
+  line-height:1.45;
+  text-align:left;
+  text-wrap:pretty;
+}
+.ability-instruction img { flex:none; object-fit:contain; filter:drop-shadow(0 2px 6px color-mix(in srgb,var(--brand) 26%,transparent)); }
+.ability-instruction b { color:var(--brand); margin-right:5px; font-weight:850; }
+.ability-guide[open] {
+  --guide-pad:clamp(14px,3.5vw,40px);
+  display:grid;
+  grid-template-rows:auto auto auto minmax(0,1fr);
+  width:min(920px,96vw);
+  height:min(850px,92dvh);
+  max-width:none;
+  max-height:none;
+  padding:0;
+  margin:auto;
+  overflow:hidden;
+  border:none;
+  border-radius:24px;
+  background:radial-gradient(ellipse at 95% 15%,color-mix(in srgb,var(--brand) 13%,transparent),transparent 62%),var(--surface);
+  color:var(--ink);
+  box-shadow:0 24px 95px color-mix(in srgb,var(--surface) 60%,transparent),inset 0 0 0 1px var(--line);
+}
+.ability-guide::backdrop { background:color-mix(in srgb,var(--surface) 68%,transparent); backdrop-filter:blur(7px); }
+.ability-guide :is(h2,h3,h4,p) { margin:0; overflow-wrap:anywhere; }
+.ability-guide header {
+  --scene:url("../assets/trainer-backgrounds/sky-pillar.png");
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:clamp(20px,4vh,42px) var(--guide-pad);
+  background:linear-gradient(to top,var(--surface),transparent 55%),linear-gradient(100deg,var(--surface),transparent 100%),var(--scene) center 46%/cover;
+}
+.ability-guide[data-book=perks] header { --scene:url("../assets/trainer-backgrounds/lumiose-prism-sunset.png"); }
+.ability-guide header p { font-size:12px; font-weight:850; letter-spacing:.16em; text-transform:uppercase; color:var(--brand); }
+.ability-guide h2 { font-size:clamp(26px,4vw,40px); letter-spacing:-.035em; line-height:1.15; }
+.ability-guide [data-close-guide] { width:42px; height:42px; padding:0; border-radius:50%; font-size:26px; }
+.guide-tools {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) minmax(0,28%);
+  margin:0 var(--guide-pad);
+  gap:10px;
+}
+.guide-tools div { display:flex; gap:4px; }
+.guide-tools button { flex:1; background:none; }
+.guide-tools [aria-pressed=true] { background:color-mix(in srgb,var(--brand) 18%,var(--surface)); color:var(--brand); }
+.ability-guide :is(button,input,select):focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+.ability-guide output { padding:12px var(--guide-pad); color:var(--muted); font-size:13px; }
+.guide-results { min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 var(--guide-pad) 36px; }
+.guide-results section {
+  display:grid;
+  grid-template-columns:minmax(130px,22%) minmax(0,1fr);
+  column-gap:4%;
+  align-items:start;
+  border-top:1px solid var(--line);
+}
+.guide-results h3 { position:sticky; top:0; padding:18px 0; color:var(--brand); font-size:21px; letter-spacing:-.03em; }
+.guide-results article { grid-column:2; padding:18px 0; }
+.guide-results article+article { border-top:1px solid var(--line); }
+.guide-results h4 { font-size:19px; letter-spacing:-.015em; }
+.guide-results small { color:var(--muted); font-size:13px; line-height:1.6; }
+.guide-results p { margin-top:8px; line-height:1.55; font-size:15px; text-wrap:pretty; }
+@media (max-width:640px) {
+  .ability-guide[open] { height:96dvh; border-radius:16px; }
+  .guide-tools { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:7px; }
+  .guide-tools input { grid-column:1/-1; grid-row:2; }
+  .guide-tools button { padding-inline:6px; }
+  .guide-results section { display:block; }
+  .guide-results h3 { padding:10px 0; z-index:1; background:var(--surface); font-size:18px; }
+  .guide-results article { padding:10px 0 16px; }
+}
+@media (max-height:510px) {
+  .ability-guide header { padding-block:5px; }
+  .ability-guide header p { display:none; }
+  .ability-guide output { padding-block:4px; }
+}
+
+#sheetAbilities .ability-filters { align-items:start; gap:8px; }
+#sheetAbilities .ability-timings[open] { flex-basis:100%; }
+#sheetAbilities .ability-timings summary {
+  width:fit-content;
+  min-height:38px;
+  cursor:pointer;
+  padding:10px 14px;
+  border-radius:12px;
+  font-size:13px;
+  font-weight:800;
+  color:var(--ink);
+  background:color-mix(in srgb,var(--brand) 15%,var(--surface));
+}
+#sheetAbilities .ability-timings[open] summary { margin-bottom:6px; }
+#sheetAbilities .ability-heading:has([data-perk-controls])::before {
+  background-image:linear-gradient(100deg,var(--surface),transparent 175%),url("../assets/trainer-backgrounds/lumiose-prism-sunset.png");
+}
+#sheetAbilities .sheet-ability .ability-instruction { line-height:1.5; }
+#sheetAbilities .sheet-ability p { text-wrap:pretty; }
+#sheetAbilities .sheet-ability [data-perk-controls] { margin-top:12px; }
+.ability-guide input::placeholder { color:var(--muted); }
+
+[data-perk-destination] > header {
+  background:linear-gradient(100deg,var(--surface),transparent 145%),url("../assets/trainer-backgrounds/lumiose-prism-sunset.png") center 46%/cover;
+}
+[data-perk-destination] .host-controls-body { grid-template-columns:minmax(0,1fr); line-height:1.5; }
+[data-perk-destination] select { display:block; width:100%; margin-top:6px; }
+.master-preview:empty { display:none; }
+.master-preview small { color:var(--muted); }
+.master-preview p { margin-top:8px; }
+.perk-shuffle-options {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));
+  gap:12px;
+}
+.perk-shuffle-options .perk-shuffle-loadout { background:linear-gradient(150deg,color-mix(in srgb,var(--brand) 12%,var(--surface)),transparent); box-shadow:none; }
+.perk-shuffle-options h3 { color:var(--brand); }
+.perk-shuffle-options p+p { border-top:1px solid var(--line); padding-top:14px; }

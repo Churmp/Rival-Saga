@@ -93,9 +93,9 @@
   // The catalogue supplies the rules. Only the viewer's current projection can
   // supply a personal status or open a decision.
   const filters = { timing: "all", availability: "all" };
-  const labels = { ready:"Ready", decision:"Your choice", choose:"Select targets", waiting:"Waiting",
+  const labels = { owned:"Owned", ready:"Ready", decision:"Your choice", choose:"Select targets", waiting:"Waiting",
     passive:"Passive", blocked:"Unavailable", expired:"Expired", spent:"Used", empty:"No charges", reference:"Reference" };
-  const timings = { acquisition:"Class acquisition", trigger:"On trigger", gymStart:"Gym opening",preGym:"Pre-Gym Control", rivalBattles:"Before battle", action:"Action Phase", response:"When threatened", replacement:"During resolution", battle:"End of Battle Phase",
+  const timings = { perkGain:"Perk acquisition", banList:"Ban List", battlePhase:"Battle Phase", acquisition:"Class acquisition", trigger:"On trigger", gymStart:"Gym opening",preGym:"Pre-Gym Control", rivalBattles:"Before battle", action:"Action Phase", response:"When threatened", replacement:"During resolution", battle:"End of Battle Phase",
     teamBuild:"Team Building", teamLock:"Team Lock", teamPreview:"Team Preview", sabotage:"Sabotage", victoryRoad:"Victory Road", shopping:"Shopping", endGym:"Gym End" };
   // Only launcher selectors may be clicked. Inline pickers receive focus.
   // The original confirmations own costs, targeting, response priority and undo.
@@ -244,12 +244,18 @@
   function renderAbility(row, player) {
     const esc = escapeHtml;
     const meta = [...[row.timing].flat().map(t=>timings[t]),labels[row.status]].filter(Boolean);
+    if (row.tier) meta.unshift(row.tier);
+    if (row.legacy) meta.push("Excluded from new offers");
+    if (row.remaining!=null) meta.push(row.remaining+(row.remaining===1?" use left":" uses left"));
+    const guide = row.guide || (row.key.startsWith("class:") && SagaAbilityGuide.classGuide(row));
     const usedLabel = "Used this " + (row.usePeriod || "Gym");
     if (row.used && !row.maximumCharges && row.uses==null) meta.push(usedLabel);
     const badge = row.uses != null ? row.uses+" used this Gym" : row.count != null ? "×" + row.count : row.remainingCharges != null ?
       row.remainingCharges + (row.maximumCharges ? " / " + row.maximumCharges + " left" : " Presence") :
       row.used ? usedLabel : "";
     let body = row.detail?'<p class="ability-guidance">'+esc(row.detail)+'</p>':"";
+    if (row.guide?.perkControls && row.status==="owned")
+      body='<button class="ghost-button" type="button" data-perk-controls>Open Perk Rolls</button>';
     if (row.bonuses?.length) {
       const amounts = new Map(row.bonuses.map(b=>[b.pokemonId,b.amount]));
       const owned = sortPokemonLikePlayerSheet([...amounts.keys()].map(findPokemonRecord).filter(p=>p?.trainerId===player.id));
@@ -275,9 +281,19 @@
     return '<article class="sheet-ability" data-ability-key="'+esc(row.key)+'" data-status="'+esc(row.status || "public")+'">'+
       '<header>'+(row.art || '')+'<h4>'+esc(row.name)+'</h4>'+(badge?'<strong>'+esc(badge)+'</strong>':'')+'</header>'+
       '<div class="ability-meta">'+meta.map(label=>'<span>'+esc(label)+'</span>').join("")+'</div>'+
-      '<p>'+esc(row.rule)+'</p>'+(row.reason && (row.status!=="passive" || row.showPassiveReason)?'<p class="ability-guidance">'+esc(row.reason)+'</p>':'')+
+      (guide?SagaAbilityGuide.line(guide):"")+'<p>'+esc(row.rule)+'</p>'+(row.reason && (row.status!=="passive" || row.showPassiveReason)?'<p class="ability-guidance">'+esc(row.reason)+'</p>':'')+
       body+'</article>';
   }
+  document.addEventListener("click", event=>{
+    const guide=event.target.closest?.("[data-ability-guide]");
+    if (guide) SagaAbilityGuide.open(pilots,timings,guide.dataset.abilityGuide,activePlayer()?.trainerClass);
+    if (!event.target.closest?.("#sheetAbilities [data-perk-controls]")) return;
+    const player = activePlayer();
+    if (!canInspect(player,currentPrivateGameplayView())) return;
+    els.infoPerkPlayer.replaceChildren(new Option(player.name,player.id));
+    openGlobalGameDestination("info");
+    els.infoPerkPlayer.focus();
+  });
   function renderAbilities(panel) {
     const player = activePlayer();
     const view = currentPrivateGameplayView();
@@ -318,6 +334,8 @@
           !sections.some(section=>section.rows.some(row=>row.key===p.key)));
         if(pending.length)sections.push({label:"Follow-up",name,rows:pending.map(p=>({...p,...statuses.get(p.key)}))});
       }
+      const owned = SagaAbilityGuide.owned(player);
+      if (owned.length) sections.push({label:"Personal",name:"Perks",rows:owned,perks:true});
       const rows = tokenEntries(player,statuses);
       if(rows.length)sections.push({label:"Inventory",name:"Tokens",rows});
     }
@@ -333,7 +351,8 @@
     for (const group of panel.querySelectorAll("[data-filter-group]")) {
       const key = group.dataset.filterGroup;
       const options = key==="timing" ? {all:"All timings",...timings} :
-        {all:"All statuses",available:"Available",passive:"Passive",waiting:"Waiting",unavailable:"Unavailable",reference:"Reference"};
+        {all:"All statuses",available:"Available",owned:"My Perks",passive:"Passive",waiting:"Waiting",unavailable:"Unavailable",reference:"Reference"};
+      if (key==="timing") group.previousElementSibling.textContent=options[filters.timing];
       group.hidden = key==="availability" && !inspect;
       if (!group.children.length) group.innerHTML = Object.entries(options).map(([id,name])=>
         '<button type="button" data-filter="'+id+'">'+name+'</button>').join("");
@@ -343,10 +362,11 @@
     const category = s=>["ready","decision","choose"].includes(s)?"available":["spent","expired","empty","blocked"].includes(s)?"unavailable":s;
     const html = sections.map(section=>{
       const visible = section.rows.filter(r=>(filters.timing==="all" || [r.timing].flat().includes(filters.timing)) &&
-        (filters.availability==="all" || filters.availability===category(r.status)));
+        (filters.availability==="all" || (filters.availability==="owned"?section.perks:filters.availability===category(r.status))));
       if(!visible.length)return "";
       return '<section class="ability-section"><div class="ability-heading"><p class="eyebrow">'+section.label+'</p><h3>'+
-        escapeHtml(section.name)+'</h3></div><div class="ability-list">'+visible.map(r=>renderAbility(r,player)).join("")+'</div></section>';
+        escapeHtml(section.name)+'</h3>'+(section.perks?'<button type="button" class="guide-link" data-perk-controls>Open Perk Rolls</button>':"")+
+        '</div><div class="ability-list">'+visible.map(r=>renderAbility(r,player)).join("")+'</div></section>';
     }).join("");
     const empty = sections.length ? 'No abilities match these filters. <button type="button" class="ghost-button" data-clear-abilities>Clear filters</button>' :
       'No tracked abilities to show for this Trainer yet.';
@@ -394,7 +414,11 @@
       if(button.dataset.filter)filters[button.parentElement.dataset.filterGroup]=button.dataset.filter;
       else filters.availability=filters.timing="all";
       renderAbilities(panel);
-      if(!button.isConnected)panel.querySelector("[data-filter]").focus();
+      const timings = panel.querySelector(".ability-timings");
+      if(timings.contains(button) || !button.isConnected) {
+        timings.open=false;
+        timings.querySelector("summary").focus({preventScroll:true});
+      }
       return;
     }
     const player = activePlayer();
@@ -664,7 +688,7 @@
       const when=[entry.timing].flat().map(t=>timings[t]).filter(Boolean).join(' · ');
       const row=status.get(entry.key);
       return '<p><b>'+escapeHtml(entry.name)+'</b> · '+escapeHtml([when,labels[row.status]].filter(Boolean).join(' · '))+
-        '<br>'+escapeHtml(entry.rule)+'</p>';
+        SagaAbilityGuide.line(SagaAbilityGuide.classGuide(entry))+escapeHtml(entry.rule)+'</p>';
     }).join('');
     return {buttons:reminderButtons(prompt,true,items).join(''),rules:rules?'<details><summary>Class timing and triggers</summary>'+rules+'</details>':''};
   }
@@ -677,6 +701,7 @@
       const attrs = 'data-review-ability="'+escapeHtml(key)+'" data-review-seat="'+escapeHtml(playerId)+'"';
       if (live) return liveRefereeChoiceButtonMarkup({
         label:(required?"Collect ":"")+label+" ›",variant:required?"primary":"ghost",
+        note:key.startsWith("class:") && !required ? manual.find(entry=>entry.key===key)?.rule : "",
         attrs:attrs+' aria-label="Open '+escapeHtml(label)+' choices'+(required?' before advancing':'')+'"'
       });
       return '<button type="button" class="ghost-button" '+attrs+'>'+escapeHtml(label)+'<span aria-hidden="true">›</span></button>';
@@ -916,6 +941,12 @@
     picker.closest("article").scrollIntoView({block:"start"});
   }
 
-  window.SagaPlayerSheet = { update, sync, battleAbilityButtons, decisionDetail, reminders, reminderButtons, renderReminders, requiredRewards, bindInventoryEntry,
+  function classPreview(id) {
+    const row = pilots.find(p=>p.key==="class:"+id);
+    if (!row) return "";
+    return '<small>'+escapeHtml([row.timing].flat().map(t=>timings[t]).join(" · "))+'</small>'+
+      SagaAbilityGuide.line(SagaAbilityGuide.classGuide(row))+'<p>'+escapeHtml(row.rule)+'</p>';
+  }
+  window.SagaPlayerSheet = { update, sync, classPreview, battleAbilityButtons, decisionDetail, reminders, reminderButtons, renderReminders, requiredRewards, bindInventoryEntry,
     get sortMode() { return sortMode; } };
 })();

@@ -8,6 +8,12 @@ New cash costs round up and income rounds down in $50 increments. Quotes and set
 
 When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only.
 
+### Class and Perk activation guide, December 30
+
+Player → Abilities and Live Referee open a searchable public guide with timing, activation and effects. The personal sheet also lists owned Perks using the existing inspection and ownership checks. Normal offers, Lucky Break comparisons, Master Class selection and current Perk Shuffle loadouts include guidance. Excluded Perks are labeled. No new activation, save or authority path.
+
+Isolated connected main 6adfa5c6 with app, index, Player Sheet, guide JS/CSS and Action browser overlay passed 23 cases including registration, ownership, rival privacy, desktop and 390 px browsing, navigation, connected declarations, reload and undo. On 9275c91e the same scoped overlays with the Master Class preview and Shuffle updates passed eight cases including six additional scenarios. Temporary browser instrumentation captured layouts and checked a Master Class selection. Catalog coverage checks rendered text and counts, not an end-to-end playthrough of every effect.
+
 ### Action Phase ability placement and Treasure Island, December 30
 
 The destination board opens directly to locations. Class reviews open one private dialog at a time. Appraisal uses its existing Player Sheet picker. Treasure Island explains discovery even at zero Plates and distinguishes it from Find a Passage. Payment and claim use the existing server commands.

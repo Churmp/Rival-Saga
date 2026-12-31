@@ -1360,7 +1360,7 @@ test('Seasonal return · private Egg Move in Live Referee after Teleport, reload
   assert.deepEqual(read().state.seasonalAdaptations,game.state.seasonalAdaptations);
 });
 
-async function openAbilityChoices(marker) {
+async function openAbilityChoices(marker,customize) {
   const gameId=await openRouteGame(marker);
   await linkOwnerToGold(marker);
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
@@ -1381,10 +1381,71 @@ async function openAbilityChoices(marker) {
     (route.encounterResults||=[]).push({resultId:id,finalizedAcquisitionId:id,revisions:[{revisionNumber:1,displayName:name,battleTier:{id:'lc'}}]});
     s.rosterAcquisitions.push({playerId:trainerId,pokemonId:id,decisionId:'get'+id,types:['Fighting'],species:name.toLowerCase(),series:'Kanto',gym:3,phase:'action',rewardKeys:[]});
   }
+  customize?.(s,p);
   store.write(file,game);
   await evaluate('loadBackendState()');
   return {store,file,p};
 }
+
+test('Ability guide covers every Class and Perk without spending or changing the turn',async()=>{
+  const {store,file}=await openAbilityChoices('EM-GUIDE',(s,p)=>{
+    p.perks=['Lucky Break','Cool Move','Market Watcher'];
+    (s.perkSystem||={}).assignments=[
+      {id:'expired',perkId:'market-watcher',playerId:p.id,status:'replaced'},
+      {id:'granted',perkId:'extra-action',playerId:p.id,status:'active'}
+    ];
+  });
+  const before=store.read(file);
+  const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+  const read=code=>evaluate('(()=>{const d=document.querySelector("dialog.ability-guide[open]");'+code+'})()');
+  const search=value=>read('const q=d.querySelector("input");q.value='+JSON.stringify(value)+';q.dispatchEvent(new Event("input"));');
+  const coverage=()=>read(`const rows=[...d.querySelectorAll('article')];
+    return [rows.length,rows.filter(r=>!r.querySelector('p')?.innerText.trim() ||
+      !r.querySelector('.ability-instruction')?.innerText.trim() || r.innerText.includes('undefined')).length]`);
+  await click('[data-game-ribbon="sheet"]');
+  await click('#sheet-tab-abilities');
+  assert.equal(await evaluate('document.querySelectorAll("#sheetAbilities [data-ability-key^=\\"perk:\\"]").length'),3);
+  assert.equal(await evaluate('document.querySelector(\'[data-ability-key="perk:market-watcher"]\')'),null);
+  await click('#sheetAbilities [data-filter=owned]');
+  assert.equal(await evaluate('document.querySelectorAll("#sheetAbilities .sheet-ability").length'),3);
+  await click('#sheetAbilities [data-ability-guide]');
+  assert.deepEqual(await coverage(),[229,0]);
+  assert.equal(await read('return d.querySelector("h3").textContent'),'Collector');
+  assert.equal(await read('return d.querySelectorAll("section").length'),await evaluate('new Set(Object.values(SagaClassCopyRegistry).map(r=>r.className)).size'));
+  await search("Winstrate Family");
+  assert.match(await read('return d.innerText'),/Family Visit/);
+  await search("Treasure Island");
+  assert.match(await read('return d.innerText'),/select your Plates/);
+  await click('button[data-book="perks"]');
+  assert.deepEqual(await coverage(),[167,0]);
+  assert.equal(await read('return d.querySelectorAll("article .ability-instruction b").length'),167);
+  assert.equal(await read('return [...d.querySelectorAll("article small")].filter(n=>n.textContent.includes("Excluded")).length'),15);
+  assert.equal(await read('return [...d.querySelectorAll("article")].filter(n=>n.innerText.includes("Reference only") && !n.innerText.includes("Excluded from new offers")).length'),0);
+  await read('const f=d.querySelector("select"); f.value="Gold"; f.dispatchEvent(new Event("change"));');
+  assert.deepEqual(await coverage(),[await evaluate('perkDefinitions().filter(d=>d.tier==="B").length'),0]);
+  await read('const f=d.querySelector("select"); f.value=""; f.dispatchEvent(new Event("change"));');
+  await search('deja vu');
+  assert.match(await read('return d.innerText'),/free duplicate reroll/);
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+  try {
+    await search("Cool Move");
+    assert.ok(await read('return d.scrollWidth<=d.clientWidth && d.querySelector(".guide-results").scrollWidth<=d.querySelector(".guide-results").clientWidth'));
+    await search("no such ability");
+    await click('[data-clear-guide]');
+    assert.deepEqual(await coverage(),[167,0]);
+    await click('[data-close-guide]');
+  } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+  await click('[data-perk-controls]');
+  assert.ok(await evaluate('document.querySelector("#infoPerkStatus").offsetWidth>0 && els.infoPerkPlayer.value==="gold"'));
+  await click('#liveRefereeLauncher');
+  await click('#liveRefereePanel [data-ability-guide]');
+  assert.deepEqual(await coverage(),[229,0]);
+  await click('[data-close-guide]');
+  const after=store.read(file);
+  assert.equal(after.version,before.version);
+  assert.deepEqual(after.state.players,before.state.players);
+  assert.deepEqual(after.state.perkSystem,before.state.perkSystem);
+});
 
 test('Ability reminders · Agenda and Referee open the exact picker without changing the turn or spending',async()=>{
   const {store,file}=await openAbilityChoices('EM-REMINDERS');
@@ -1494,6 +1555,7 @@ test('Abilities sheet · Presence opens the existing Referee and rival sheets sh
       presence:id==='gold'?2:1,presencePreviousWins:4};
   }
   s.players.find(p=>p.id==='red').siteUserId='rival-account';
+  s.players.find(p=>p.id==='red').perks=['Cool Move'];
   game.members.push({userId:'rival-account',role:'player'});
   s.testingTools={freeMode:false,ignoreTurnOrder:false};
   s.phaseState={'Kanto:G3':{currentPhase:'action'}};
@@ -1513,7 +1575,7 @@ test('Abilities sheet · Presence opens the existing Referee and rival sheets sh
   assert.match(publicText,/PUBLIC VIEW/i);
   assert.match(publicText,/1 Presence/);
   assert.match(publicText,/Used this Gym/);
-  assert.doesNotMatch(publicText,/Open Live Referee|The Live Referee will prompt|Inventory|Choose whether/);
+  assert.doesNotMatch(publicText,/Open Live Referee|The Live Referee will prompt|Inventory|Choose whether|Cool Move|Open Perk Rolls/);
   await evaluate(`document.querySelector('#sheet-tab-collection').click()`);
 });
 

@@ -28156,7 +28156,7 @@ function liveRefereeEffectsSourceMarkup(prompt, selectedPlayerId = liveRefereeCo
     className: canUseManual ? "live-referee-effects-screen" : "live-referee-effects-screen ref-perks",
     situation: canUseManual ? "Respond" : "Perks",
     detail: perkChoices || canUseManual ? player?.name || "" : "No Perks available right now.",
-    body: liveRefereePickerScrollMarkup('<div class="ref-perk-options">' + perkChoices + manual + '</div>', "Perk choices"),
+    body: liveRefereePickerScrollMarkup('<div class="ref-perk-options">' + perkChoices + manual + (canUseManual ? '' : '<button type="button" class="guide-link" data-ability-guide="perks">Perk guide</button>') + '</div>', "Perk choices"),
     choices: liveRefereeNavActionsMarkup([
       liveRefereeChoiceButtonMarkup({ label: "Back", screen: "play" })
     ])
@@ -32082,6 +32082,7 @@ function liveRefereeInventoryMarkup(prompt, { training = "", abilities, tokenScr
     ${classMenu}
     ${link("Perks", "status-emblems/fame", perks ? "effects" : "", perks ? "View choices" : "None available")}
     ${preGym ? "" : link("Trade", "status-emblems/loaned", "deal", "Make an offer")}
+    <button type="button" class="guide-link" data-ability-guide="classes">Class &amp; Perk guide</button>
   </section>`;
 }
 
@@ -37791,7 +37792,7 @@ function renderPerkTestRoller() {
               <span>${escapeHtml(perkTierShortLabel(choice.tier))}</span>
               <strong>${escapeHtml(choice.perkName)}</strong>
               <em>${escapeHtml(perkAvailabilityLabel(choice))}</em>
-              <small>${escapeHtml(choice.description)}</small>
+              ${SagaAbilityGuide.offer(choice)}
             </button>
           `).join("") : `<p class="empty-state compact">No valid perk choices generated. Check that perk definitions are loaded.</p>`}
         </div>
@@ -38009,15 +38010,19 @@ function choosePerkDestination(player,perkId,onConfirm){
   }
   const scope=modal.querySelector('#franchiseRouteScope');
   const hint=document.createElement('p');
+  const preview=document.createElement('div');
   if(perkId==='master-class'){
+    preview.className="master-preview";
+    preview.setAttribute("aria-live","polite");
     hint.className='action-context-alert';hint.setAttribute('role','status');hint.hidden=true;
-    select.closest('label').after(hint);
+    select.closest('label').after(preview,hint);
   }
   select.onchange=()=>{
     confirm.disabled=!select.value;
     if(scope)scope.hidden=select.value!=='routes';
     if(perkId==='master-class'){
       const ability=SagaClassCopyRegistry[select.value];
+      preview.innerHTML=SagaPlayerSheet.classPreview(select.value);
       const warning=ability?.id==='blackbelt.limit-break-training'?'The EV cap lasts while you own this Perk. Losing it leaves the Restrict Contract in place.':
         ability?.copyRestrictions.slice(3).join(' ');
       const duplicate=ability&&SagaClassAbilitySource.forNative(state,player.id,ability.id);
@@ -38103,7 +38108,7 @@ function luckyPerkControls(rollId, comparison=false) {
     <div class="perk-choice-grid perk-comparison">${[original,reroll].map((c,i)=>`
       <button ${attrs} class="perk-choice-card perk-choice-${escapeHtml(c.tier.toLowerCase())}" data-command="keep-offer-${i?'reroll':'original'}">
         <span>${i?'Reroll':'Original'} · ${escapeHtml(perkTierShortLabel(c.tier))}</span>
-        <strong>${escapeHtml(c.perkName)}</strong><small>${escapeHtml(c.description)}</small>
+        <strong>${escapeHtml(c.perkName)}</strong>${SagaAbilityGuide.offer(c)}
       </button>`).join('')}</div>`;
 }
 
@@ -69392,7 +69397,7 @@ function renderPendingPerkRolls(player) {
             <span>${escapeHtml(perkTierShortLabel(choice.tier))}</span>
             <strong>${escapeHtml(choice.perkName)}</strong>
             <em>${escapeHtml(perkAvailabilityLabel(choice))}</em>
-            <small>${escapeHtml(choice.description)}</small>
+            ${SagaAbilityGuide.offer(choice)}
           </button>
         `).join("") : `<p class="empty-state compact">No valid perk choices generated. Import perk definitions, then use Check Thresholds again.</p>`}
       </div>
@@ -69450,7 +69455,8 @@ function renderPerkLibrary() {
             <article>
               <strong>${escapeHtml(perk.name)}</strong>
               <span>${escapeHtml(perkAvailabilityLabel(perk))}</span>
-              <p>${escapeHtml(perk.description)}</p>
+              ${SagaAbilityGuide.line(SagaAbilityGuide.perkGuide(perk))}
+              <p>${escapeHtml(SagaAbilityGuide.perkGuide(perk).rule)}</p>
             </article>
           `).join("") || `<p class="empty-state compact">No perks in this tier.</p>`}
         </div>
@@ -75407,7 +75413,7 @@ async function sendBlackMarketCommand(command){
 const perkShuffleFlights=new Set();
 function renderPerkShuffleChoice(event){
  const pending=event.payload.perkShufflePending,canAct=currentProfileCanControlPlayer(state.players.find(p=>p.id===pending.playerId));
- const body='<div class="vr-shiny-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">'+pending.alternatives.map(a=>'<section class="perk-shuffle-loadout"><h3>Loadout '+(a.index+1)+'</h3>'+a.perks.map(p=>'<p><strong>'+escapeHtml(p.name)+'</strong><br><small>'+escapeHtml({A:'Crystal',B:'Gold',C:'Silver'}[p.tier])+'</small>'+(p.description?'<span class="perk-shuffle-description">'+escapeHtml(p.description)+'</span>':'')+'</p>').join('')+'</section>').join('')+'</div>';
+ const body='<div class="perk-shuffle-options">'+pending.alternatives.map(a=>'<section class="perk-shuffle-loadout"><h3>Loadout '+(a.index+1)+'</h3>'+a.perks.map(p=>'<p><strong>'+escapeHtml(p.name)+'</strong><br><small>'+escapeHtml({A:'Crystal',B:'Gold',C:'Silver'}[p.tier])+'</small>'+SagaAbilityGuide.shuffle(p)+'</p>').join('')+'</section>').join('')+'</div>';
  return liveRefereeGameScreenMarkup({situation:'Choose your Perks',detail:canAct?'Keep one complete loadout.':'Waiting for '+livePlayerName(pending.playerId)+'.',body,choices:liveRefereeNavActionsMarkup(pending.alternatives.map(a=>liveRefereeChoiceButtonMarkup({label:'Keep loadout '+(a.index+1),attrs:'data-perk-shuffle-confirm="'+escapeHtml(event.id)+'" data-loadout-index="'+a.index+'"',variant:'primary',disabled:!canAct})),{compact:true})});
 }
 document.addEventListener('click',async e=>{
