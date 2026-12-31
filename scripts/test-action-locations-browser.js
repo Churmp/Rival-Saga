@@ -6734,7 +6734,7 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   const gameId = await prepareLocation(marker, "department-store");
   await linkOwnerToGold(marker);
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),seed=store.read(file);
-  seed.state.players.find(p=>p.id==='gold').perks=['Shop Regular'];store.write(file,seed);
+  const gold=seed.state.players.find(p=>p.id==='gold');gold.perks=['Shop Regular'];gold.inventory.push({id:'department-test-sale-one',catalogId:'item-leftovers',name:'Leftovers',type:'ITEM',price:4000},{id:'department-test-sale-two',catalogId:'item-choice-scarf',name:'Choice Scarf',type:'ITEM',price:4000});store.write(file,seed);
   await evaluate("loadBackendState();");await evaluate("v2SetSelectedActionDestination('department-store');render();document.querySelector('[data-action-preview=department-store]')?.click()");
 
   await evaluate("document.querySelector('[data-department-tab=tms]').click()");
@@ -6752,6 +6752,11 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
     return {tm,treatment,metadataReady, locked:tabs.every(b=>b.disabled),used:actionUsedByPlayer('gold')-before,previewBuy:!!document.querySelector('[data-department-product]')};
   })()`);
   assert.deepEqual(browse,{tm:true,treatment:true,metadataReady:true,locked:true,used:0,previewBuy:false});
+  await evaluate("document.querySelector('[data-department-tab=tms]').click();document.querySelector('[data-department-type=Fire]').click()");
+  assert.equal(await evaluate("(()=>{const cards=[...document.querySelectorAll('.department-tm-card')];return cards.length>0&&cards.every(c=>c.classList.contains('tm-type-fire'))})()"),true);
+  await evaluate("(()=>{document.querySelector('[data-department-type=All]').click();state.activeShop='tms';document.querySelector('[data-department-tab=items]').click();const input=document.querySelector('[data-department-search]');input.value='Leftovers';input.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await waitUntil("[...document.querySelectorAll('.department-item-card img[data-shop-sprite]')].some(img=>img.complete&&img.naturalWidth>0&&img.getAttribute('src').includes('leftovers'))");
+  await evaluate("(()=>{state.activeShop='items';const input=document.querySelector('[data-department-search]');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}))})()");
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1773,height:900,deviceScaleFactor:1,mobile:false});
   const bar=await evaluate(`(()=>{
     const header=document.querySelector('.department-shop-header'),parts=[...header.children].filter(e=>e.getBoundingClientRect().width);
@@ -6775,6 +6780,8 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   })()`);
   assert.equal(initial.tokens.length, 3);
   assert.equal(initial.used, 1);
+  await evaluate("document.querySelector('[data-department-area=clearance]').click()");
+  assert.ok(await evaluate("document.querySelectorAll('.clearance-product .department-offer-price').length===activeDepartmentStoreVisit('gold').clearanceProducts.length"));
   await evaluate("document.querySelector('[data-department-area=tokens]').click()");
   assert.equal(await evaluate("document.querySelector('.department-shop').hidden && !document.querySelector('[data-department-buy-token]').closest('.department-special-shelf').hidden"),true);
   await evaluate('document.querySelector("[data-department-buy-token]").click()');
@@ -6805,6 +6812,12 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   assert.deepEqual(reloaded.rolls, initial.rolls);
   assert.deepEqual(reloaded.tokens, initial.tokens);
   assert.equal(reloaded.inventory, true);
+  await evaluate("document.querySelector('[data-department-area=sales]').click();document.querySelector('[data-department-sell-choice=department-test-sale-two]').click()");
+  assert.equal(await evaluate("document.querySelector('#departmentSellSelect').value"),'department-test-sale-two');
+  assert.match(await evaluate("document.querySelector('.department-sale-inspector h3').textContent"),/Choice Scarf/);
+  await evaluate("document.querySelector('[data-department-sell]').click()");
+  await waitUntil("activeDepartmentStoreVisit('gold')?.soldProducts?.some(s=>s.inventoryId==='department-test-sale-two')");
+  assert.equal(await evaluate("activePlayer().inventory.some(i=>i.id==='department-test-sale-one')&&!activePlayer().inventory.some(i=>i.id==='department-test-sale-two')"),true);
   await evaluate('document.querySelector("[data-action-visit-finish]").click()');
   await waitUntil('!currentActionOperation()');
   const finished = await evaluate('({ session: state.departmentStoreVisits[0].status, used: actionUsedByPlayer("gold") })');
@@ -6812,7 +6825,7 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   assert.match(await evaluate("document.querySelector('.action-last-visit')?.innerText || ''"),/Visit complete/);
   await persistAndReload(gameId,marker);
   await evaluate("v2SetSelectedActionDestination('department-store');render()");
-  assert.match(await evaluate("document.querySelector('.action-last-visit')?.innerText || ''"),/Bought/);
+  assert.match(await evaluate("document.querySelector('.action-last-visit')?.innerText || ''"),/Sold Choice Scarf/);
   assert.equal(await evaluate(`(()=>{const user=siteShellState.authenticatedUserId;
     try {siteShellState.authenticatedUserId='spectator';return renderLastVisit('department-store',activePlayer());}
     finally {siteShellState.authenticatedUserId=user;}})()`),'');
