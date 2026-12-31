@@ -21860,6 +21860,7 @@ const tokenImageRegistry = Object.freeze({
   "class-change-token": "assets/tokens/class-change.png",
   "cleanse-tag": "assets/tokens/cleanse-tag.png",
   "clear-smog": "assets/tokens/clear-smog.png",
+  "cold-wave": "assets/tokens/cold-wave.png",
   "common-candy": "assets/tokens/common-candy.png",
   "counterspell": "assets/tokens/counterspell.png",
   "devolve": "assets/tokens/devolve-token.png",
