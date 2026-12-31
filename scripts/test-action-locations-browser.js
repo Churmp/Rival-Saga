@@ -4353,7 +4353,12 @@ test("Series choice waits for the host and the saved region reaches both account
     await waitUntil(`typeof backendSync !== "undefined" && backendSync.hydrated && document.body.classList.contains("site-game-active")`);
   };
 
+  const checkSeriesSeats = async index => {
+    assert.deepEqual(await evaluate("state.players.slice(0, 2).map(playerOwnerProfileId)"), ["series-chooser-host", "series-chooser-player"]);
+    assert.equal(await evaluate("state.activePlayerId === state.players[" + index + "].id"), true);
+  };
   await reopen("series-chooser-player");
+  await checkSeriesSeats(1);
   assert.equal(await evaluate('document.querySelector("#advancePhase").disabled'), true);
   assert.equal(await evaluate('document.querySelector("#advancePhase").textContent'), "Waiting for host");
   assert.equal(await evaluate('document.querySelector("#gameHeaderContext").textContent'), "Series not started");
@@ -4364,6 +4369,7 @@ test("Series choice waits for the host and the saved region reaches both account
   await waitUntil('document.querySelector("#liveRefereePanel").textContent.includes("Waiting for the host to choose the starting region.")');
 
   await reopen("series-chooser-host");
+  await checkSeriesSeats(0);
   assert.equal(await evaluate('document.querySelector("#advancePhase").disabled'), false);
   assert.equal(await evaluate('canChooseSeries({ phase: "nextGym", requiresSeriesChoice: true })'), true);
   await evaluate(`(() => {
@@ -4373,6 +4379,7 @@ test("Series choice waits for the host and the saved region reaches both account
   })()`);
   await waitUntil('state.seriesStarter?.series === "Kalos" && backendSync.saveStatus === "saved"');
   await reopen("series-chooser-player");
+  await checkSeriesSeats(1);
   assert.equal(await evaluate("state.series"), "Kalos");
   assert.equal(await evaluate("state.seriesChoiceRequired"), false);
   assert.equal(await evaluate('document.querySelector("#gameHeaderContext").textContent'), "Kalos · Gym 1");

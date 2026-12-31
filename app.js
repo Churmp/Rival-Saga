@@ -20102,6 +20102,12 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
         ...(state.ruleset.supportedActionPhaseVersions || []),
         ACTION_PHASE_VERSION_V2
       ].map(normalizeActionPhaseVersion))];
+      // Preview reserved seats before the first save, preserving the lobby queue.
+      window.SagaRoomAuthority.initializePlayerSeats({
+        members: window.SagaRoomAuthority.members(payload),
+        maxPlayers: siteGame?.maxPlayers,
+        state
+      });
       restoreViewedTrainer(payload.members || []);
       writeStoredState(state);
       backendSync.applyingRemote = false;
