@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 43 of 50 approved · Haze up next**
+**Art review · 44 of 50 approved · Clear Smog up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -75,7 +75,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 41 | [Devolve](../assets/tokens/devolve-token.png) | Bewilderment | **Approved · B, Back to Splash.** A startled Magikarp flops in the surf as the last traces of Gyarados dissolve into violet sparks overhead. |
 | 42 | [Move Deleter](../assets/tokens/move-deleter-curse.png) | Mischief | **Approved · B, Paint it out.** A grinning Smeargle sweeps a streak of green paint across Thunderbolt with its brush tail. |
 | 43 | [Cold Wave](../assets/tokens/cold-wave.png) | Disbelief | **Approved · B2, Festival at dusk.** A Firebreather watches his flame freeze in midair above a mountain town. A single drop hangs from an icicle just above his fingertips. |
-| 44 | Haze | Unease | A low fog blankets a meadow. The glowing markings on two kinds of Pokémon go dim wherever the fog touches them. Through a thin patch we can still see the light underneath. |
+| 44 | [Haze](../assets/tokens/haze-curse.png) | Unease | **Approved · E, Volcarona.** A bank of teal fog dims Volcarona’s lower wings mid–Quiver Dance. The upper wings still blaze gold above the mist. |
 | 45 | Clear Smog | Loss | In a shaft of white vapor, layers of gilding peel off one Pokémon’s training statue, exposing the plain stone underneath. The gold dust is already disappearing down a drain. |
 
 ## 46–50 · Consequences
