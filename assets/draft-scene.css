@@ -1,0 +1,19 @@
+.draft-scene { width: 100%; max-width: 1100px; margin: 0 auto 1rem; }
+.draft-scene-stage { position: relative; isolation: isolate; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: #251e32; }
+.draft-scene-room { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.draft-scene-figure { position: absolute; transform: translateX(-50%); pointer-events: none; }
+.draft-scene-role-a { left: 25%; bottom: 14%; width: 39%; height: 63%; z-index: 2; }
+.draft-scene-role-b { left: 77%; bottom: 13%; width: 35%; height: 79%; z-index: 2; }
+.draft-scene-mirrored { transform: translateX(-50%) scaleX(-1); }
+.draft-scene-figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+.draft-scene-actor { filter: brightness(.93) saturate(.92) sepia(.08); }
+.draft-scene-reflection { transform: scaleY(-.38); transform-origin: center bottom; filter: blur(3px) brightness(.65) saturate(.65); opacity: .16; mask-image: linear-gradient(to top,#000 5%,transparent 72%); }
+.draft-scene-shadow { position: absolute; bottom: -1.5%; left: 22%; right: 22%; height: 4%; background: #170f20; border-radius: 50%; transform: skewX(-20deg); filter: blur(5px); opacity: .72; }
+.draft-scene-role-b .draft-scene-shadow { left: 34%; right: 33%; }
+.draft-scene-roster { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; padding-top: 8px; text-align: center; }
+.draft-scene-name { overflow-wrap: anywhere; font-weight: 650; font-size: clamp(.65rem,1.3vw,.92rem); color: var(--text, #eee5ed); }
+.draft-scene-name small { display: block; font-weight: 400; opacity: .72; }
+.draft-scene-name.is-picking { color: #edbc73; }
+.draft-scene-name.is-empty { opacity: .48; }
+.draft-scene-preview-link { text-align: center; font-size: .82rem; margin: 0 0 .75rem; }
+.draft-scene-preview-link a { color: inherit; text-underline-offset: 3px; }

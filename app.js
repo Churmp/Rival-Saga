@@ -33931,7 +33931,8 @@ function openingProcedureMarkup(opening,prompt) {
       if(!draft.completed){
         const remaining=draft.pool.filter(name=>!draft.awards.some(a=>a.name===name)),choices=[];
         if(currentProfileCanControlPlayer(state.players.find(p=>p.id===draft.turn)))for(const name of remaining)choices.push(liveRefereeChoiceButtonMarkup({label:name,attrs:'data-opening-flow="draft-pick" data-opening-player="'+escapeHtml(draft.turn)+'" data-opening-target="'+escapeHtml(name)+'"'}));
-        return liveRefereeGameScreenMarkup({situation:'Draft Night',detail:livePlayerName(draft.turn)+' picks next.',body:'<p>'+remaining.map(escapeHtml).join(' · ')+'</p>',choices:liveRefereeNavActionsMarkup([...choices,...smogCorrections],{compact:true})});
+        const draftScene=window.SagaDraftScene?.live(state.players,TrainerCoinUI.portrait,livePlayerName,draft.turn,draft.awards)||'';
+        return liveRefereeGameScreenMarkup({situation:'Draft Night',detail:livePlayerName(draft.turn)+' picks next.',body:draftScene+'<p>'+remaining.map(escapeHtml).join(' · ')+'</p>',choices:liveRefereeNavActionsMarkup([...choices,...smogCorrections],{compact:true})});
       }
     }
     if(opening.contest){
