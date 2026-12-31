@@ -50818,7 +50818,7 @@ function refreshActionPayment(select) {
 }
 
 function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
-  const selects = root.querySelectorAll('select:not([data-action-grid-ready])');
+  const selects = root.querySelectorAll('select:not([data-action-grid-ready]):not([data-v2-rail-injection-primary])');
   if (!selects.length) return;
   const records = state.pokemonRecords || [];
   const pokemonById = new Map(records.map(pokemon => [pokemon.id, pokemon]));

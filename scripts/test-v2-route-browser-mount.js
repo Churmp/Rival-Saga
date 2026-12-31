@@ -453,8 +453,8 @@ test("V2 Action destination selector geometry is stable across previews", () => 
     assert.ok(fs.existsSync(path.join(projectRoot, "assets", "action-phase", `${plateName}-plate.webp`)), `${plateName} plate should be copied into repo assets`);
     assert.match(appJs, new RegExp(`assets/action-phase/${plateName}-plate\\.webp`));
   });
-  assert.match(functionBody("v2ActionDestinationStageArt"), /routes:\s*\{\s*image:\s*"\/assets\/action-phase\/route-encounter-plate\.webp", position:\s*"63% center"/);
-  assert.match(functionBody("v2ActionDestinationStageArt"), /"battle-tent":\s*\{\s*image:\s*"\/assets\/action-phase\/battle-frontier-plate\.webp", position:\s*"64% center"/);
+  assert.match(functionBody("v2ActionDestinationStageArt"), /routes:\s*\{\s*image:\s*"\/assets\/action-phase\/route-encounter-plate\.webp(?:\?v=[\w-]+)?", position:\s*"63% center"/);
+  assert.match(functionBody("v2ActionDestinationStageArt"), /"battle-tent":\s*\{\s*image:\s*"\/assets\/action-phase\/battle-frontier-plate\.webp(?:\?v=[\w-]+)?", position:\s*"64% center"/);
   assert.doesNotMatch(cssSource, /\.v2-route-scenery\s*\{/);
   assert.doesNotMatch(cssSource, /\.v2-action-location-landing::before\s*\{[^}]*repeating-linear-gradient/);
   assert.doesNotMatch(cssSource, /\.v2-battle-tent-op\s*\{/);

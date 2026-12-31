@@ -1609,14 +1609,14 @@ test('Battle-form acquisition: loaded browser pools and stale Route rewards enfo
 
 test('Route Pass: browser creates two linked encounters without a second Action or inventory Token',async()=>{
   await prepareLocation('ROUTE-PASS-PAIR','routes');
-  const result=await evaluate(`(()=>{
+  const result=await evaluate(`(async()=>{
     const snapshot=structuredClone(state);
     try {
       const player=activePlayer();
       state.temporaryVendingEffects=[{type:'upgrade',playerId:player.id,locationId:'routes',series:state.series,gym:state.gym,status:'active'}];
       const before=actionUsedByPlayer(player.id),inventory=JSON.stringify(player.inventory);
-      const first=v2CommitRouteAction(player.id,1),phase=v2EnsureActionPhase(state.series),child=phase.actions.find(a=>a.routePassParentId===first.action.actionId);
-      let earlyBlocked=false;try{v2DrawRouteActionEncounter(child.actionId);}catch(error){earlyBlocked=/previous Route encounter/.test(error.message);}
+      const first=await v2CommitRouteAction(player.id,1),phase=v2EnsureActionPhase(state.series),child=phase.actions.find(a=>a.routePassParentId===first.action.actionId);
+      let earlyBlocked=false;try{await v2DrawRouteActionEncounter(child.actionId);}catch(error){earlyBlocked=/previous Route encounter/.test(error.message);}
       return {used:actionUsedByPlayer(player.id)-before,paired:!!child,earlyBlocked,sameInventory:inventory===JSON.stringify(player.inventory),pending:child.settlementStatus};
     } finally {state=snapshot;}
   })()`);
@@ -11301,4 +11301,34 @@ test('Performance: snapshot team level indexing and Referee size reads',async()=
   assert.equal(result.rentalReads,1);
   assert.deepEqual(result.explicit,[0,0]);assert.deepEqual(result.implicit,[1,1]);
   console.log('SNAPSHOT INDEX PROFILE '+JSON.stringify({before:result.baseline,after:result.reads,rentalReads:result.rentalReads}));
+});
+
+test('Routes panorama keeps the field and tools within the available stage', async()=>{
+  await openRouteGame('PANORAMA');
+  await evaluate(`(()=>{const w=v2RouteWorkspaceState(); w.screen='route-list';w.selectedRouteNumber=1;v2SetSelectedActionDestination('routes');state.activePage='actionPhase';render();return true})()`);
+  try {
+    for(const [width,height] of [[1920,1080],[1366,768],[390,844],[320,640]]){
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+      await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+      const layout=await evaluate(`(()=>{
+        const browser=document.querySelector('[data-v2-route-browser]');
+        const preview=browser.querySelector('.v2-route-browser-preview.active');
+        const rail=preview.querySelector('[data-v2-route-encounter-rail]');
+        return {
+          full:browser.clientWidth>=browser.parentElement.clientWidth-2,
+          fits:preview.scrollWidth<=preview.clientWidth+1,
+          tools:rail.offsetHeight>0 && !rail.querySelector('[data-v2-rail-injection-primary]').hidden,
+          field:preview.querySelectorAll('.v2-route-preview-slot').length,
+          scroll:preview.scrollHeight-preview.clientHeight
+        }
+      })()`);
+      assert.ok(layout.full && layout.fits && layout.tools && layout.field>0,width+'px '+JSON.stringify(layout));
+      if(width>=1366)assert.ok(layout.scroll<=1,width+'px '+JSON.stringify(layout));
+      if(process.env.ROUTE_SCREEN){
+        await new Promise(resolve=>setTimeout(resolve,500));
+        const shot=await cdp.send('Page.captureScreenshot',{format:'png',clip:{x:0,y:0,width,height,scale:Math.min(1,940/width)}});
+        fs.writeFileSync(path.join(process.env.ROUTE_SCREEN,'route-'+width+'.png'),Buffer.from(shot.data,'base64'));
+      }
+    }
+  } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
 });
