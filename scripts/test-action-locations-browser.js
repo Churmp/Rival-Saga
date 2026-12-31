@@ -7221,8 +7221,13 @@ test("Bulletin Board: Batch 2 tracks visit wins separately, pays and rolls back 
     const corner={...ctx,locationId:'gamecorner',status:'completed'};
     state.actionServiceSessions=[{...corner,id:'first',roulette:{status:'completed',rewards:[{name:'Token'}]}},
       {...corner,id:'second',hunt:{status:'completed',claimed:{id:'one'}}}];
-    await saveState({immediate:true,immediateBackend:true});renderActiveBulletinQuests(activePlayer());
-    return [activePlayer().balance,els.activeBulletinQuests.textContent.includes('1/3 games'),Object.values(SagaBulletin.pool).flat().length];
+    await saveState({immediate:true,immediateBackend:true});closeActiveBulletinPopover();
+    const original=SagaBulletin.evidence;let calls=0;SagaBulletin.evidence=(...args)=>{calls++;return original(...args);};
+    try{renderActiveBulletinQuests(activePlayer());const closed=calls===0 && !els.activeBulletinQuests.querySelector('[data-quest-popover]').textContent.trim();
+      els.activeBulletinQuests.querySelector('[data-toggle-quest-popover]').click();const opened=calls===1 && els.activeBulletinQuests.textContent.includes('1/3 games');
+      renderActiveBulletinQuests(activePlayer());const retained=calls===2 && !els.activeBulletinQuests.querySelector('[data-quest-popover]').classList.contains('hidden');
+      closeActiveBulletinPopover();renderActiveBulletinQuests(activePlayer());return [activePlayer().balance,closed&&opened&&retained&&calls===2,Object.values(SagaBulletin.pool).flat().length];
+    }finally{SagaBulletin.evidence=original;}
   })()`);
   assert.deepEqual(result,[103000,true,80]);
   await evaluate(`(async()=>{
@@ -11175,4 +11180,43 @@ test('Performance: shared facility roster picker hydrates only browsed Trainers'
   console.log('FACILITY PICKER PROFILE '+JSON.stringify(result));
   assert.ok(result.every(s=>s.initial.visible===30&&s.after.visible===30&&s.revisit.visible===30&&s.revisit.cleared&&s.pressed==='true'&&s.chosen));
   if(!process.env.FACILITY_PROFILE_BASELINE) assert.ok(result.every(s=>s.initial.sprites===30&&s.after.sprites===60&&s.revisit.sprites===60));
+});
+
+test('Performance: snapshot team level indexing and Referee size reads',async()=>{
+  await openRouteGame('PERF-SNAPSHOT-INDEX');
+  const result=await evaluate(`(()=>{
+    const oldRecords=state.pokemonRecords,oldBuilder=state.teambuilder,oldVisits=state.actionServiceSessions;
+    const oldLevel=teambuilderEffectiveLevelForPokemon;
+    let reads=0,rentalReads=0;
+    const oldRentals=currentRangerRentalPokemon;
+    const roster=Array.from({length:150},(_,i)=>({get id(){reads++;return 'indexed-'+i;},level:i+1}));
+    const rental={id:'rental-test',level:100,trainerId:activePlayer().id,status:'Active'};
+    const builds=Array.from({length:15},(_,i)=>({series:state.series,gym:state.gym,slots:Array.from({length:6},(_,j)=>({pokemonRecordId:j===5?(i%2?'rental-test':''):'indexed-'+(i*7+j),slotIndex:j,level:0}))}));
+    const column=els.liveRefereeColumn,panel=els.liveRefereePanel,oldWidth=Object.getOwnPropertyDescriptor(column,'offsetWidth'),oldHeight=Object.getOwnPropertyDescriptor(panel,'offsetHeight');
+    let widthReads=0,heightReads=0;
+    try{
+      state.pokemonRecords=roster;state.teambuilder={...oldBuilder,buildsByPlayerId:{test:builds}};
+      state.actionServiceSessions=[{locationId:'ranger-base',playerId:activePlayer().id,series:state.series,gym:state.gym,rental:{pokemon:rental}}];
+      teambuilderEffectiveLevelForPokemon=(p,slot)=>p.level+slot;
+      currentRangerRentalPokemon=()=>{rentalReads++;return oldRentals();};
+      for(const build of builds)for(const slot of build.slots){const pokemon=findPokemonRecord(slot.pokemonRecordId);if(pokemon)slot.level=teambuilderEffectiveLevelForPokemon(pokemon,slot.slotIndex);}
+      const baseline=reads,expected=builds.flatMap(b=>b.slots.map(s=>s.level));
+      for(const build of builds)for(const slot of build.slots)slot.level=0;
+      reads=0;reconcileLoadedTeamLevels();const actual=builds.flatMap(b=>b.slots.map(s=>s.level));
+      Object.defineProperty(column,'offsetWidth',{configurable:true,get(){widthReads++;return 450;}});
+      Object.defineProperty(panel,'offsetHeight',{configurable:true,get(){heightReads++;return 400;}});
+      const bounds=liveRefereeSizeBounds();clampLiveRefereeSize(500,500,bounds);
+      const explicit=[widthReads,heightReads];clampLiveRefereeSize(null,null,bounds);
+      return {baseline,reads,rentalReads,expected,actual,explicit,implicit:[widthReads,heightReads]};
+    } finally {
+      state.pokemonRecords=oldRecords;state.teambuilder=oldBuilder;state.actionServiceSessions=oldVisits;teambuilderEffectiveLevelForPokemon=oldLevel;currentRangerRentalPokemon=oldRentals;
+      if(oldWidth)Object.defineProperty(column,'offsetWidth',oldWidth);else delete column.offsetWidth;
+      if(oldHeight)Object.defineProperty(panel,'offsetHeight',oldHeight);else delete panel.offsetHeight;
+    }
+  })()`);
+  assert.deepEqual(result.actual,result.expected);
+  assert.ok(result.reads<result.baseline/10);
+  assert.equal(result.rentalReads,1);
+  assert.deepEqual(result.explicit,[0,0]);assert.deepEqual(result.implicit,[1,1]);
+  console.log('SNAPSHOT INDEX PROFILE '+JSON.stringify({before:result.baseline,after:result.reads,rentalReads:result.rentalReads}));
 });

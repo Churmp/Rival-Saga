@@ -20012,6 +20012,25 @@ function pushV2RoutePublicActivity(activity = {}) {
   });
 }
 
+// One accepted snapshot only: normal roster records take precedence over rentals.
+function reconcileLoadedTeamLevels() {
+  let roster, rentals;
+  const index=records=>{
+    const map=new Map();
+    for(const pokemon of records)if(!map.has(pokemon.id))map.set(pokemon.id,pokemon);
+    return map;
+  };
+  for (const builds of Object.values(state.teambuilder?.buildsByPlayerId || {})) for (const build of builds) {
+    if (build.series !== state.series || Number(build.gym) !== Number(state.gym)) continue;
+    for (const slot of build.slots || []) {
+      if (!slot.pokemonRecordId) continue;
+      roster ??= index(state.pokemonRecords || []);
+      const pokemon=roster.get(slot.pokemonRecordId) || (rentals ??= index(currentRangerRentalPokemon())).get(slot.pokemonRecordId);
+      if (pokemon) slot.level = teambuilderEffectiveLevelForPokemon(pokemon, slot.slotIndex);
+    }
+  }
+}
+
 async function loadBackendState({ renderAfter = true, background = false, onTransientFailure, coalesceConcurrentRead = false } = {}) {
   if (tokenScenarioSandboxActive() || !backendSync.enabled) return false;
   const loadingGameId = backendSync.gameId;
@@ -20131,13 +20150,7 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
     // Initial normalization may still see the previously open game's roster.
     // Derive current draft Levels from the newly accepted state before capturing
     // the save baseline, just as the editor does when it renders those slots.
-    for (const builds of Object.values(state.teambuilder?.buildsByPlayerId || {})) for (const build of builds) {
-      if (build.series !== state.series || Number(build.gym) !== Number(state.gym)) continue;
-      for (const slot of build.slots || []) {
-        const pokemon = findPokemonRecord(slot.pokemonRecordId);
-        if (pokemon) slot.level = teambuilderEffectiveLevelForPokemon(pokemon, slot.slotIndex);
-      }
-    }
+    reconcileLoadedTeamLevels();
     // Player and team views also read the current turn during Actions. Capture
     // those defaults before comparing a private draft with the room snapshot.
     const onRoutes = state.activePage === "actionPhase" && state.v2?.routeEncounterBySeriesId?.[state.series];
@@ -30739,12 +30752,9 @@ function liveRefereeSizeBounds() {
   return { minWidth, minHeight, maxWidth, maxHeight, top };
 }
 
-function clampLiveRefereeSize(width, height) {
-  const bounds = liveRefereeSizeBounds();
-  const fallbackWidth = els.liveRefereeColumn?.offsetWidth || bounds.maxWidth;
-  const fallbackHeight = els.liveRefereePanel?.offsetHeight || bounds.minHeight;
-  const rawWidth = liveRefereeNumber(width) ?? fallbackWidth;
-  const rawHeight = liveRefereeNumber(height) ?? fallbackHeight;
+function clampLiveRefereeSize(width, height, bounds = liveRefereeSizeBounds()) {
+  const rawWidth = liveRefereeNumber(width) ?? (els.liveRefereeColumn?.offsetWidth || bounds.maxWidth);
+  const rawHeight = liveRefereeNumber(height) ?? (els.liveRefereePanel?.offsetHeight || bounds.minHeight);
   return {
     width: Math.round(Math.min(Math.max(rawWidth, bounds.minWidth), bounds.maxWidth)),
     height: Math.round(Math.min(Math.max(rawHeight, bounds.minHeight), bounds.maxHeight)),
@@ -30809,7 +30819,7 @@ function applyLiveRefereeSize() {
   if (!column || !panel) return;
   const width = liveRefereeNumber(state.liveRefereeWidth);
   const height = liveRefereeNumber(state.liveRefereeHeight);
-  const { bounds } = clampLiveRefereeSize(width, height);
+  const bounds = liveRefereeSizeBounds();
   column.style.setProperty("--live-referee-top", `${bounds.top}px`);
   column.style.setProperty("--live-referee-min-width", `${bounds.minWidth}px`);
   column.style.setProperty("--live-referee-max-width", `${bounds.maxWidth}px`);
@@ -30822,7 +30832,7 @@ function applyLiveRefereeSize() {
     syncLiveRefereeDensityClasses();
     return;
   }
-  const clamped = clampLiveRefereeSize(width, height);
+  const clamped = clampLiveRefereeSize(width, height, bounds);
   state.liveRefereeWidth = clamped.width;
   state.liveRefereeHeight = clamped.height;
   column.classList.add("user-sized");
@@ -54138,29 +54148,13 @@ function placeSharedTrainerCard(activePage = state.activePage || "playerHub", ac
   els.playerSummary.classList.toggle("hidden", !slot);
 }
 
-function renderActiveBulletinQuests(player) {
-  if (!els.activeBulletinQuests) return;
-  const session = currentBulletinSession(player.id);
-  if (!session || !session.confirmed || !(session.quests || []).length) {
-    els.activeBulletinQuests.innerHTML = "";
-    els.activeBulletinQuestSection?.classList.add("hidden");
-    return;
-  }
-  els.activeBulletinQuestSection?.classList.remove("hidden");
-  const quests = session.quests || [];
-  const activeCount = quests.filter((quest) => bulletinQuestStatusLabel(quest) === "Active").length;
-  const completedCount = quests.filter((quest) => bulletinQuestStatusLabel(quest) === "Completed").length;
-  const failedCount = quests.filter((quest) => bulletinQuestStatusLabel(quest) === "Failed").length;
-  const earned = quests.filter((quest) => quest.paid).reduce((total, quest) => total + Number(quest.reward || 0), 0);
-  const rerollTokenCount = (player.inventory || []).filter(isRerollToken).length;
-  const summaryParts = [
-    `${activeCount} Active`,
-    completedCount ? `${completedCount} Complete` : "",
-    failedCount ? `${failedCount} Failed` : ""
-  ].filter(Boolean);
-  const chips = quests.map((quest) => `<span class="trainer-quest-tier ${bulletinQuestStatusLabel(quest).toLowerCase()}">${escapeHtml(bulletinDifficultyLabel(quest.difficulty))}</span>`).join("");
+function bulletinPopoverKey(player,session) {
+  return JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch,player.id,state.series,state.gym,state.activePage,state.activeView,session.id]);
+}
+
+function renderActiveBulletinQuestDetails(session) {
   const evidence = SagaBulletin.evidence(state, session);
-  const details = quests.map((quest) => {
+  return (session.quests || []).map((quest) => {
     const status = bulletinQuestStatusLabel(quest);
     return `
       <article class="trainer-quest-chip ${status.toLowerCase()}">
@@ -54172,15 +54166,45 @@ function renderActiveBulletinQuests(player) {
       </article>
     `;
   }).join("");
-  els.activeBulletinQuests.innerHTML = `
-    <button class="trainer-quest-summary" type="button" data-toggle-quest-popover="true">
-      <strong>${escapeHtml(summaryParts.join(" / ") || "Quests")}</strong>
+}
+
+function closeActiveBulletinPopover() {
+  const root=els.activeBulletinQuests,popover=root?.querySelector("[data-quest-popover]");
+  if(!popover || popover.classList.contains("hidden"))return;
+  popover.classList.add("hidden");
+  popover.replaceChildren();
+  root.querySelector("[data-toggle-quest-popover]")?.setAttribute("aria-expanded","false");
+}
+
+function renderActiveBulletinQuests(player) {
+  const root=els.activeBulletinQuests;
+  if (!root) return;
+  const session = currentBulletinSession(player.id);
+  if (!session || !session.confirmed || !(session.quests || []).length) {
+    if(root.firstChild)root.replaceChildren();
+    delete root.dataset.questContext;
+    els.activeBulletinQuestSection?.classList.add("hidden");
+    return;
+  }
+  const key=bulletinPopoverKey(player,session);
+  const open=root.dataset.questContext===key && Boolean(root.querySelector("[data-quest-popover]:not(.hidden)"));
+  root.dataset.questContext=key;
+  els.activeBulletinQuestSection?.classList.remove("hidden");
+  const quests=session.quests||[],counts={};
+  let earned=0;
+  const chips=quests.map(quest=>{
+    const status=bulletinQuestStatusLabel(quest);counts[status]=(counts[status]||0)+1;
+    if(quest.paid)earned+=Number(quest.reward||0);
+    return `<span class="trainer-quest-tier ${status.toLowerCase()}">${escapeHtml(bulletinDifficultyLabel(quest.difficulty))}</span>`;
+  }).join("");
+  const summaryParts=[`${counts.Active||0} Active`,counts.Completed?`${counts.Completed} Complete`:"",counts.Failed?`${counts.Failed} Failed`:""].filter(Boolean);
+  root.innerHTML=`
+    <button class="trainer-quest-summary" type="button" data-toggle-quest-popover="true" aria-expanded="${open}">
+      <strong>${escapeHtml(summaryParts.join(" / "))}</strong>
       <span>${formatMoney(earned)} earned</span>
       <span class="trainer-quest-chip-row">${chips}</span>
     </button>
-    <div class="trainer-quest-popover hidden" data-quest-popover="true">
-      ${details}
-    </div>
+    <div class="trainer-quest-popover${open?'':' hidden'}" data-quest-popover="true">${open?renderActiveBulletinQuestDetails(session):''}</div>
   `;
 }
 
@@ -72752,8 +72776,14 @@ function bindEvents() {
     const toggleButton = event.target.closest("[data-toggle-quest-popover]");
     if (toggleButton) {
       event.stopPropagation();
-      const popover = els.activeBulletinQuests.querySelector("[data-quest-popover]");
-      popover?.classList.toggle("hidden");
+      const root=els.activeBulletinQuests,popover=root.querySelector("[data-quest-popover]");
+      if(!popover)return;
+      if(!popover.classList.contains("hidden")){closeActiveBulletinPopover();return;}
+      const player=activePlayer(),session=currentBulletinSession(player.id);
+      if(!session?.confirmed || root.dataset.questContext!==bulletinPopoverKey(player,session)){renderActiveBulletinQuests(player);return;}
+      popover.innerHTML=renderActiveBulletinQuestDetails(session);
+      popover.classList.remove("hidden");
+      toggleButton.setAttribute("aria-expanded","true");
       return;
     }
     const rerollButton = event.target.closest("[data-bulletin-reroll-quest]");
@@ -72772,7 +72802,7 @@ function bindEvents() {
     }
     if (!event.target.closest(".action-players-control")) closeActionPlayersPopover();
     if (!event.target.closest("#activeBulletinQuests")) {
-      els.activeBulletinQuests?.querySelector("[data-quest-popover]")?.classList.add("hidden");
+      closeActiveBulletinPopover();
     }
     if (!event.target.closest("#trainerProfileToggle") && !event.target.closest("#trainerProfilePanel")) {
       els.trainerProfilePanel?.classList.add("hidden");
