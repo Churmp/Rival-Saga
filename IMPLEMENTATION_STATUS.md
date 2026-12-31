@@ -6,7 +6,11 @@ When the Referee is collapsed, eligible current and upcoming responders see the 
 
 ### Live Referee inventory, December 30
 
-During ordinary play, the controlled Trainer can open Tokens, Class Abilities, Perks and Trade directly. Required choices and response priority stay on the main screen. Pre-Gym Control retains its own shared declaration flow. Class review opens the matching Type Package, and the existing training form preserves donor choices across redraws. No gameplay or persistence change.
+Cool Move, Cool Ability, Coaching, Roid Rage and Substitute Doll now have recipient pickers in Live Referee. Selections stay local to the current decision and clear on Back. The existing Player Sheet commands still handle confirmation. Token choices and targets use the current Gym arena and existing emblems.
+
+Isolated GitHub main with scoped client, CSS, test and screenshot overlays. Eleven browser scenarios passed on 899112f8. On c75109e7, seven browser scenarios covered ordered Action entry, exact Token targets and all five Perks. Four browser checks after the final styling pass covered the arena header, clickable Token descriptions, declaration, redraw, Back and withdrawal. Thirteen distinct browser cases overall. All 447 opening, controlled context, owned Perk and provisional declaration cases passed on c75109e7. Desktop and 390px captures reviewed. The campaign Promotion selectors were updated for the separate Perks entry. The full campaign was not rerun.
+
+During ordinary play, the controlled Trainer can open Tokens, Class Abilities, Perks and Trade directly. Required choices and response priority stay on the main screen. Pre-Gym Control shows the current Trainer, consecutive passes, Tokens, Class Abilities and Perks. Pass stays visible and the final pass signals Action entry. Trade remains outside this window. Class review opens the matching Type Package, and the existing training form preserves donor choices across redraws. No gameplay or persistence change.
 
 Verified against connected main with client, stylesheet and targeted browser test overlays, temporary Chromium launch flags for the Class suite and screenshot capture. Ten cases on e90a83cb covered Token activation, Perk declarations, reload, undo and five-Trainer response handoff with a spectator. Thirteen cases on e54eafa7 covered keyboard reminders, primary and Classy donor retry after a lost response, one ledger charge, reload, undo, eight Class reviews, dual-package navigation and Birdkeeper. Desktop and 390px inventory layouts reviewed.
 

@@ -27222,6 +27222,10 @@ function liveRefereeCurrentDecisionPlayerId(prompt = getCurrentLivePrompt(), tar
     }
   }
   if (prompt?.currentPriorityPlayerId) return prompt.currentPriorityPlayerId;
+  const opening = targetState.openingFlow;
+  if (!prompt?.pendingEvent && opening?.stage === "pre-gym" && opening.currentPlayerId
+    && opening.gymKey === targetState.series + ":G" + targetState.gym && targetState.classWindow?.status === "complete"
+    && !pendingSeriesStarter(targetState)) return opening.currentPlayerId;
   if (!prompt?.pendingEvent && prompt?.currentActorPlayerId) return prompt.currentActorPlayerId;
   if (currentPhase() === "action") {
     const operation = currentActionOperation(targetState.series, targetState.gym);
@@ -27602,6 +27606,7 @@ function normalizeLiveRefereeScreenName(screen) {
   return [
     "play",
     "declareEffects",
+    "perkTarget",
     "promotion",
     "effects",
     "tokens",
@@ -27702,7 +27707,7 @@ function liveRefereeCanShowScreen(screen, prompt = getCurrentLivePrompt()) {
   if (screen === "format-replacement") return true;
   if (!state.players?.length) return false;
   if (!prompt?.pendingEvent && currentBlockingBattleRevisionOperation()
-    && ["effects", "promotion", "tokens", "tokenTarget", "manualEffect"].includes(screen)) return false;
+    && ["effects", "perkTarget", "promotion", "tokens", "tokenTarget", "manualEffect"].includes(screen)) return false;
   if (!["history", "host"].includes(screen) && !liveRefereeControlAccess(prompt).allowed) return false;
   if (!liveRefereeNavigationActive) {
     const draft = normalizeLiveRefereeEffectDraft(state.liveRefereeEffectDraft);
@@ -27724,6 +27729,7 @@ function liveRefereeCanShowScreen(screen, prompt = getCurrentLivePrompt()) {
     const selectedPlayerId = liveRefereeResponderId(prompt);
     return Boolean(liveRefereeSelectedEffectGroup(prompt, selectedPlayerId));
   }
+  if (screen === "perkTarget") return !prompt.pendingEvent;
   if (screen === "promotion") return !prompt.pendingEvent && !!availablePromotion(liveRefereeControlledPlayerId(prompt));
   if (screen === "declareEffects") {
     return ordinaryControlTimingStatusForState(state, false, liveRefereeControlledPlayerId(prompt),['postBattleControl']).open;
@@ -28092,13 +28098,18 @@ function perkDeclarationMarkup(playerId){
   }).join('');
 }
 
+function hasRefereePerkChoices(playerId) {
+  return !!(perkDeclarationOptions(playerId).length || inventoryControlOptions(playerId).length ||
+    availablePromotion(playerId) || SagaRefereeActivation.offers(playerId).length);
+}
+
 function liveRefereeEffectsSourceMarkup(prompt, selectedPlayerId = liveRefereeControlledPlayerId()) {
   const player = state.players.find((entry) => entry.id === selectedPlayerId) || null;
   const canUseManual = Boolean(prompt?.pendingEvent && prompt.responsesAllowed);
-  const perkChoices = prompt?.pendingEvent ? "" : perkDeclarationMarkup(selectedPlayerId);
+  const perkChoices = prompt?.pendingEvent ? "" : SagaRefereeActivation.menu(selectedPlayerId) + perkDeclarationMarkup(selectedPlayerId);
   const manual = canUseManual ? liveRefereeChoiceButtonMarkup({ label: "Manual", screen: "manualEffect" }) : "";
   return liveRefereeGameScreenMarkup({
-    className: "live-referee-effects-screen",
+    className: canUseManual ? "live-referee-effects-screen" : "live-referee-effects-screen ref-perks",
     situation: canUseManual ? "Respond" : "Perks",
     detail: perkChoices || canUseManual ? player?.name || "" : "No Perks available right now.",
     body: liveRefereePickerScrollMarkup('<div class="ref-perk-options">' + perkChoices + manual + '</div>', "Perk choices"),
@@ -28135,18 +28146,16 @@ function liveRefereeProvisionalEffectChooserMarkup(prompt, selectedPlayerId = li
     }));
   });
   const actionPlayer = state.players.find((entry) => entry.id === timing.decision?.currentPlayerId);
-  // Pre-Gym Control shares a declaration button. The ordinary inventory separates Perks.
-  const perks = currentPhase() === "start" ? perkDeclarationMarkup(selectedPlayerId) : "";
   return liveRefereeGameScreenMarkup({
     className: "live-referee-declare-effects-screen",
-    situation: timing.open ? "Choose an effect to declare." : "Control Timing has closed.",
+    situation: timing.open ? "Declare a Token" : "Control Timing has closed.",
     detail: timing.open
-      ? (timing.provisionalDestinationRace ? `Selecting an effect pauses ${actionPlayer?.name || "the Action player"}'s destination decision.` : "Select the effect you want to use.")
+      ? (timing.provisionalDestinationRace ? `Selecting an effect pauses ${actionPlayer?.name || "the Action player"}'s destination decision.` : "Choose a Token, then review its targets before confirming.")
       : timing.reason,
     body: liveRefereePickerScrollMarkup(
-      perks+(buttons.length
+      buttons.length
         ? liveRefereeSubmenuOptionsMarkup(buttons, { compact: buttons.length > 5 })
-        : perks?'':`<p class="empty-state compact">${escapeHtml(player?.name || "This player")} has no legal Control effect to begin now.</p>`),
+        : `<p class="empty-state compact">No Tokens available now.</p>`,
       `${player?.name || "Player"}'s legal Control effects`
     ),
     choices: liveRefereeNavActionsMarkup([
@@ -29048,7 +29057,10 @@ function liveRefereeEffectNavigationChoices(tokenName, {
 function liveRefereeEffectTargetScreenMarkup({ prompt, tokenName, metadata, situation, fields = "", submitLabel = "Use Effect", submitDisabled = false, className = "" } = {}) {
   return `
     <section class="live-referee-game-screen live-referee-effect-screen ${className}" data-live-referee-effect-form>
-      ${liveRefereeSituationMarkup(situation)}
+      <div class="ref-token-heading">
+        ${renderTokenVisual({ type: "TOKEN", id: metadata.id, name: tokenName }, "ref-token-hero")}
+        ${liveRefereeSituationMarkup(situation)}
+      </div>
       ${liveRefereeEffectHiddenFields(tokenName, metadata)}
       ${ruleTextMarkup(metadata?.rulesText||tokenEffectMetadataByName(tokenName)?.rulesText)}
       ${fields ? `<div class="live-referee-menu-form">${fields}</div>` : ""}
@@ -30713,7 +30725,7 @@ function syncLiveRefereeDensityClasses() {
 function liveRefereeSurfaceType(prompt, screen = liveRefereeCurrentScreen(), resolutionAnnouncement = null) {
   if (resolutionAnnouncement || screen === "resolutionResult") return "resolution";
   if(screen==='play'&&!prompt.pendingEvent&&sharedRewardPicker.isOpen())return "collection";
-  if (["effects", "promotion", "tokens", "tokenTarget", "deal", "manualEffect"].includes(screen)) return "collection";
+  if (["effects", "perkTarget", "promotion", "tokens", "tokenTarget", "deal", "manualEffect"].includes(screen)) return "collection";
   if (["history", "host", "chat"].includes(screen)) return "reading";
   if (screen === "play" && (!prompt.currentActorPlayerId || (prompt.pendingEvent && (!prompt.responsesAllowed || prompt.priorityComplete)))) return "waiting";
   return "decision";
@@ -31962,7 +31974,7 @@ document.addEventListener('click',event=>{
   const button=event.target.closest?.('[data-route-screech]');
   if(button)requestServerTeamChange(button.dataset.routeScreech,button.dataset.screechPlayer,'','',JSON.parse(button.dataset.screechDetails));
 });
-function liveRefereeInventoryMarkup(prompt, { training, abilities, tokenScreen, perks }) {
+function liveRefereeInventoryMarkup(prompt, { training = "", abilities, tokenScreen, perks, preGym = false }) {
   const title = (label, art, status) => `
     <img alt="" src="assets/${art}.png" width="38" height="38">
     <span><strong>${label}</strong><small>${status}</small></span>`;
@@ -31981,7 +31993,7 @@ function liveRefereeInventoryMarkup(prompt, { training, abilities, tokenScreen, 
     ${link("Tokens", "status-emblems/house-credit", tokenScreen, tokenScreen === "declareEffects" ? "Declare a Token" : tokenScreen ? "Choose a Token" : "None available")}
     ${classMenu}
     ${link("Perks", "status-emblems/fame", perks ? "effects" : "", perks ? "View choices" : "None available")}
-    ${link("Trade", "status-emblems/loaned", "deal", "Make an offer")}
+    ${preGym ? "" : link("Trade", "status-emblems/loaned", "deal", "Make an offer")}
   </section>`;
 }
 
@@ -32281,7 +32293,7 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
     LIVE_REFEREE_FLOW_STATES.SABOTAGE,
     LIVE_REFEREE_FLOW_STATES.TEAM_PREVIEW
   ].includes(flowState);
-  const perkDeclarations=!pending&&(perkDeclarationOptions(liveRefereeControlledPlayerId(prompt)).length>0||inventoryControlOptions(liveRefereeControlledPlayerId(prompt)).length>0||!!availablePromotion(liveRefereeControlledPlayerId(prompt)));
+  const perkDeclarations = !pending && hasRefereePerkChoices(liveRefereeControlledPlayerId(prompt));
   const canDeclareEffects = (proactiveEffects.length > 0||perkDeclarations)
     && !currentBlockingBattleRevisionOperation()
     && (ordinaryControlTiming.open || phaseSpecificEffectFlow || perkDeclarations);
@@ -32514,9 +32526,9 @@ let classWindowBusy = false;
 let pendingSeriesStarterRoll = null;
 let seriesStarterBusy = false;
 
-function pendingSeriesStarter() {
-  const starter = state.seriesStarter;
-  return Number(state.gym) === 1 && starter?.series === state.series
+function pendingSeriesStarter(targetState = state) {
+  const starter = targetState.seriesStarter;
+  return Number(targetState.gym) === 1 && starter?.series === targetState.series
     && starter.rolls.length < starter.playerIds.length ? starter : null;
 }
 
@@ -33950,28 +33962,42 @@ function openingProcedureMarkup(opening,prompt) {
     if (opening.stage==='pre-gym' && player) {
       if (canPass && globalThis.SagaJuggleUI?.isOpen()) return globalThis.SagaJuggleUI.render();
       if (canPass && sharedRewardPicker.isOpen()) return sharedRewardPicker.render();
-      const count=state.players.length;
-      const passes=opening.consecutivePasses ?? 0;
-      const legal=canPass && ordinaryControlTimingStatusForState(state,false,player.id).open;
-      const effects=legal && (liveRefereeAvailableTokenGroups(prompt,player.id).groups.some(group =>
-        group.definition?.usesControlTiming && group.definition.legalControlContexts?.includes('gymStartPreparationControl'))
-        || perkDeclarationOptions(player.id).length || inventoryControlOptions(player.id).length || availablePromotion(player.id));
+      const count = state.players.length;
+      const passes = opening.consecutivePasses ?? 0;
+      const legal = canPass && ordinaryControlTimingStatusForState(state, false, player.id).open;
+      const tokenCount = legal ? liveRefereeAvailableTokenGroups(prompt, player.id).groups.filter(group =>
+        group.definition?.usesControlTiming && !group.definition.isResponse
+        && group.definition.legalControlContexts?.includes("gymStartPreparationControl") && group.items?.length).length : 0;
+      const abilities = legal ? [globalThis.SagaJuggleUI?.launchButton(), sharedRewardPicker.launch(),
+        renderShardFusionWicked(player.id), ...window.SagaPlayerSheet.reminderButtons(prompt, true)].filter(Boolean) : [];
+      const perks = legal && hasRefereePerkChoices(player.id);
+      const inventory = legal ? liveRefereeInventoryMarkup(prompt, {
+        abilities, tokenScreen: tokenCount ? "declareEffects" : "", perks, preGym: true
+      }) : "";
+      const finalPass = passes + 1 === count;
+      const instruction = !canPass ? "Waiting for " + player.name + " to declare an effect or pass."
+        : finalPass ? "Pass to begin Action, or declare an effect to reset the count."
+        : "Everyone must pass in a row to begin Action. Any declaration resets the count.";
+      const meter = `<div class="ref-pass-meter">
+        <div><strong>${passes} / ${count}</strong> consecutive passes</div>
+        <div aria-hidden="true">${Array.from({ length: count }, (_, i) =>
+          `<i class="${i < passes ? "filled" : i === passes ? "current" : ""}"></i>`).join("")}</div>
+      </div>`;
       return liveRefereeGameScreenMarkup({
-        situation:'Pre-Gym Control',
-        detail:player.name+' has priority. '+passes+' of '+count+' consecutive passes.',
-        body:'<p>'+(canPass
-          ? 'Declare one eligible effect or pass. You can also use available abilities from your player sheet.'
-          :'Waiting for '+escapeHtml(player.name)+' to declare an effect or pass.')+
-          ' A declaration resets the count. Action begins when everyone passes in a row.</p>'+
-          '<details><summary>Gym rules</summary>'+gymSummaryMarkup(opening)+'</details>',
-        choices:liveRefereeNavActionsMarkup([
-          ...(effects?[liveRefereeChoiceButtonMarkup({label:'Declare effect',screen:'declareEffects',variant:'primary'})]:[]),
-          ...(legal ? [globalThis.SagaJuggleUI?.launchButton(),sharedRewardPicker.launch(),
-            renderShardFusionWicked(player.id),...window.SagaPlayerSheet.reminderButtons(prompt,true)] : []),
-          liveRefereeChoiceButtonMarkup({label:passes+1===count?'Pass and begin Action':'Pass',
-            attrs:'data-opening-flow="pass" data-opening-player="'+escapeHtml(player.id)+'"',variant:effects?'ghost':'primary',disabled:!canPass}),
-          ...smogCorrections,liveRefereeChoiceButtonMarkup({label:'History',screen:'history'})
-        ].filter(Boolean),{compact:true})
+        className: "ref-pre-gym",
+        situation: "Pre-Gym Control",
+        detail: canPass ? player.name + " has priority. " + instruction : instruction,
+        body: meter + inventory +
+          '<details class="ref-opening-rules" data-referee-disclosure="openingRules"><summary>Gym rules</summary>' +
+          gymSummaryMarkup(opening) + '</details>' +
+          (smogCorrections.length ? '<details class="ref-opening-rules"><summary>Host corrections</summary>' +
+            smogCorrections.join("") + '</details>' : ""),
+        choices: liveRefereeNavActionsMarkup([
+          liveRefereeChoiceButtonMarkup({ label: "History", screen: "history" }),
+          liveRefereeChoiceButtonMarkup({ label: finalPass ? "Pass and begin Action" : "Pass",
+            attrs: `data-opening-flow="pass" data-opening-player="${escapeHtml(player.id)}"`,
+            variant: tokenCount || perks || abilities.length ? "ghost" : "primary", disabled: !canPass })
+        ], { compact: true })
       });
     }
     const latest=opening.stage==='modifiers' && opening.modifiers.at(-1);
@@ -34285,6 +34311,7 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
   if (["arenaTrapAbility", "arenaTrapMove"].includes(screen)) return liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen);
   if (screen === "declareEffects") return liveRefereeProvisionalEffectChooserMarkup(prompt, selectedActingId);
   if (screen === "promotion") return promotionScreen(selectedActingId);
+  if (screen === "perkTarget") return SagaRefereeActivation.render(selectedActingId);
   if (screen === "effects") return liveRefereeEffectsSourceMarkup(prompt, selectedActingId);
   if (screen === "tokens") return liveRefereeTokenListScreenMarkup(prompt, selectedActingId);
   if (screen === "tokenTarget") return liveRefereeEffectUseScreenMarkup(prompt, selectedActingId);
@@ -34893,6 +34920,7 @@ function renderLiveRefereePanel() {
   `;
   const stage = els.liveRefereePanel.querySelector(".live-referee-stage");
   SagaTypePackageTrainingUI.restore(els.liveRefereePanel, trainingDrafts);
+  SagaRefereeActivation.bind(els.liveRefereePanel, refereeScreen, selectedActingId);
   const takeControl = window.RivalSagaHostControls.controlButton(controlAccess.currentDecisionPlayerId);
   if (takeControl && ["play", "host"].includes(refereeScreen)) {
     const nav = stage.querySelector(".live-referee-nav-actions, .live-referee-choice-grid") || stage;

@@ -120,3 +120,186 @@
   #liveRefereePanel .ref-inventory-link small { font-size: 11px; }
   #liveRefereePanel .ref-inventory-class:not([open]) > summary::after { display: none; }
 }
+
+/* Pre-Gym priority and activation pickers share the Referee's pinned command row. */
+#liveRefereePanel .ref-pass-meter,
+#liveRefereePanel .ref-activation-bar,
+#liveRefereePanel .ref-token-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--brand) 18%, transparent), transparent);
+  padding: 10px 14px;
+  border-radius: 12px;
+}
+#liveRefereePanel .ref-token-heading .live-referee-situation {
+  flex: 1 1 150px;
+  border: none;
+  background: none;
+  padding: 0;
+}
+#liveRefereePanel .ref-token-hero {
+  width: clamp(44px, 8cqi, 60px);
+  height: clamp(44px, 8cqi, 60px);
+  box-shadow: 0 4px 16px #0005, 0 0 14px color-mix(in srgb, var(--brand) 19%, transparent);
+}
+#liveRefereePanel .ref-pass-meter strong {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  margin-right: 5px;
+}
+#liveRefereePanel .ref-pass-meter > div:last-child {
+  display: flex;
+  gap: 5px;
+  flex: 1 1 125px;
+}
+#liveRefereePanel .ref-pass-meter i {
+  flex: 1;
+  min-width: 0;
+  height: 9px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--muted) 27%, transparent);
+  transform: skewX(-20deg);
+}
+#liveRefereePanel .ref-pass-meter i.current { box-shadow: inset 0 0 0 2px var(--brand); }
+#liveRefereePanel .ref-pass-meter i.filled {
+  background: linear-gradient(to right, var(--brand), color-mix(in srgb, var(--ink) 25%, var(--brand)));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--brand) 35%, transparent);
+}
+#liveRefereePanel .ref-pre-gym .ref-inventory { grid-template-columns: repeat(3, minmax(0,1fr)); }
+#liveRefereePanel .ref-opening-rules summary {
+  cursor: pointer;
+  padding: 8px 4px;
+  color: var(--muted);
+  font-weight: 700;
+}
+#liveRefereePanel .ref-pre-gym .live-referee-persistent-actions,
+#liveRefereePanel .ref-activation .live-referee-persistent-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+#liveRefereePanel :is(.ref-pre-gym,.ref-activation) .live-referee-persistent-actions button {
+  width: auto;
+  min-width: 0;
+  padding: 10px 16px;
+}
+#liveRefereePanel .ref-pre-gym [data-opening-flow=pass] {
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+#liveRefereePanel .ref-perk-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 8px;
+}
+#liveRefereePanel .ref-perk-list b,
+#liveRefereePanel .ref-activation-bar span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+}
+#liveRefereePanel .ref-activation-bar strong { overflow-wrap: anywhere; }
+#liveRefereePanel .ref-trait {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+  min-width: 0;
+}
+#liveRefereePanel .ref-trait select { width: 100%; min-height: 44px; }
+#liveRefereePanel .ref-recipients {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 118px), 1fr));
+  gap: 8px;
+}
+#liveRefereePanel .ref-recipient {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 8px 5px;
+  border: none;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--brand) 18%, transparent), transparent 72%),
+    color-mix(in srgb, var(--surface) 80%, transparent);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#liveRefereePanel .ref-recipient img { width: 62px; height: 56px; object-fit: contain; filter: drop-shadow(0 4px 5px #0005); }
+#liveRefereePanel .ref-recipient:is(:hover,:focus-visible,[aria-pressed=true]) { box-shadow: inset 0 0 0 2px var(--brand); }
+#liveRefereePanel .ref-recipient[aria-pressed=true]::after {
+  content: "✓";
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  font-weight: bold;
+}
+@container (max-width: 550px) {
+  #liveRefereePanel .ref-pre-gym .ref-inventory-link {
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px 3px;
+    text-align: center;
+  }
+  #liveRefereePanel .ref-pre-gym .ref-inventory-class > summary::after { display: none; }
+  #liveRefereePanel .ref-pre-gym .ref-inventory-class[open] > summary { flex-direction: row; }
+  #liveRefereePanel .ref-pre-gym .ref-inventory-class[open] > summary::after { display: block; margin-left: 4px; }
+}
+/* Keep the current Gym visible behind the decision without covering the text. */
+#liveRefereePanel .live-referee-stage :is(.ref-pre-gym, .ref-activation, .ref-perks, .live-referee-declare-effects-screen) .live-referee-situation,
+#liveRefereePanel .live-referee-stage .ref-token-heading {
+  background:
+    linear-gradient(95deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 94%, transparent) 39%, color-mix(in srgb, var(--surface) 76%, transparent) 61%, transparent 92%),
+    var(--ref-arena, none) right 46% / 76% auto no-repeat,
+    var(--surface);
+  padding: clamp(10px, 2cqi, 18px) 14px;
+  border-radius: 0 12px 12px 0;
+  box-shadow: inset 0 -1px color-mix(in srgb, var(--brand) 24%, transparent);
+}
+#liveRefereePanel .live-referee-stage :is(.ref-pre-gym, .ref-activation, .ref-perks, .live-referee-declare-effects-screen) .live-referee-situation > :is(h3,p),
+#liveRefereePanel .ref-token-heading > .live-referee-situation {
+  max-width: 65%;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+#liveRefereePanel .ref-token-heading > .live-referee-situation { flex-basis: 0; }
+#liveRefereePanel .live-referee-declare-effects-screen .gym-rule-option {
+  position: relative;
+  isolation: isolate;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--brand) 14%, var(--surface)), transparent 125%);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--brand) 36%, transparent);
+}
+#liveRefereePanel .live-referee-declare-effects-screen .gym-rule-option:is(:hover,:focus-within) {
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+#liveRefereePanel .live-referee-declare-effects-screen .gym-rule-option > button {
+  position: static;
+  padding: 0;
+  min-height: 38px;
+  background: none;
+  color: var(--ink);
+  box-shadow: none;
+  border: none;
+  transform: none;
+  filter: none;
+}
+#liveRefereePanel .live-referee-declare-effects-screen .gym-rule-option > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: pointer;
+}
+#liveRefereePanel .live-referee-declare-effects-screen .effect-rule {
+  margin-block: 5px 0;
+  line-height: 1.36;
+  color: color-mix(in srgb, var(--ink) 70%, var(--muted));
+}

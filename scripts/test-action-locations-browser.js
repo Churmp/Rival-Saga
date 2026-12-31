@@ -7460,13 +7460,13 @@ test('offline Frontier Pass confirms the selected predecessor and restores it on
   assert.deepEqual(observed,[3,'legacy-perk:gold:breeder-pass',0,['R&D Trial'],[['Breeder Pass',1],['R&D Trial',2]],false]);
   assert.deepEqual(runtimeErrors,[]);
 });
-for(const perkId of ['roid-rage','substitute-doll'])test('[OWNED-PERK] '+perkId+' control resolves through the Referee after reload and supports host undo',async()=>{
-  const marker='OWNED-'+perkId,gameId=await prepareLocation(marker,'routes');
+for(const perkId of ['roid-rage','substitute-doll'])for(const surface of ['sheet','referee'])test('[OWNED-PERK] '+surface+' '+perkId+' control resolves through the Referee after reload and supports host undo',async()=>{
+  const marker='OWNED-'+surface+'-'+perkId,gameId=await prepareLocation(marker,'routes');
   await evaluate(`(async()=>{
-    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'host-${perkId}',password:'stockpile-password',createOnly:true})});
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'host-${surface}-${perkId}',password:'stockpile-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
     const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
-    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'host-${perkId}',requestId:'seat',expectedVersion:room.version})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'host-${surface}-${perkId}',requestId:'seat',expectedVersion:room.version})});
     await loadSiteShellData();await loadBackendState();
   })()`);
   const file=path.join(server.dataDir,'games',gameId+'.json'),g=JSON.parse(fs.readFileSync(file));
@@ -7475,7 +7475,20 @@ for(const perkId of ['roid-rage','substitute-doll'])test('[OWNED-PERK] '+perkId+
   g.state.players[0].perks=[perkId];
   const pokemon=g.state.pokemonRecords.find(p=>p.trainerId==='gold'&&p.status==='Active'&&p.rosterType==='Active');
   fs.writeFileSync(file,JSON.stringify(g));
-  await evaluate(`(async()=>{await loadBackendState();renderPerkRollStatus(activePlayer());
+  if(surface==='referee'){
+    await evaluate("loadBackendState({renderAfter:true})");
+    await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel()");
+    const click=async selector=>{
+      const el='document.querySelector('+JSON.stringify('#liveRefereePanel '+selector)+')';
+      assert.ok(await evaluate(el+'?.getClientRects().length && !'+el+'.disabled'),selector);
+      await evaluate(el+'.click()');
+    };
+    await click('[data-live-referee-screen=effects]');
+    await click('[data-ref-perk="'+perkId+'"]');
+    assert.equal(await evaluate("document.querySelector('#liveRefereePanel [data-ref-declare]').disabled"),true);
+    await click('[data-ref-recipient="'+pokemon.id+'"]');
+    await click('[data-ref-declare]');
+  }else  await evaluate(`(async()=>{await loadBackendState();renderPerkRollStatus(activePlayer());
     const panel=els.infoPerkStatus.querySelector('[data-owned-control]');const target=panel.querySelector('select');target.value=${JSON.stringify(pokemon.id)};target.dispatchEvent(new Event('change'));
     panel.querySelector('button').click();
   })()`);

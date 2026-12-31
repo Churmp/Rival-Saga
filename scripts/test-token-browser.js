@@ -469,7 +469,7 @@ for(const perkId of ['promotion','imposter'])require('node:test').test('[C8-CLAS
   }
   assertNoNewBrowserErrors(errors);
 });
-for(const perkId of ['cool-move','cool-ability','coaching'])for(const phase of ['action','shop'])require('node:test').test('[DEVELOPMENT-PERK] '+perkId+' owner declaration and connected resolution during '+phase,async()=>{
+for(const perkId of ['cool-move','cool-ability','coaching'])for(const phase of ['start','action','shop'])require('node:test').test('[DEVELOPMENT-PERK] '+perkId+' owner declaration and connected resolution during '+phase,async()=>{
   const marker='development-perk-'+perkId+'-'+phase,errorStart=browserErrors.length;
   const gameId=await navigateProduction(controlStateFixture(marker),marker);
   await enableFixtureHost(gameId);
@@ -479,6 +479,13 @@ for(const perkId of ['cool-move','cool-ability','coaching'])for(const phase of [
   g.state.testingTools.controlledPlayerId=owner.id;
   const gymKey='Kanto:G'+g.state.gym;
   Object.assign(g.state,{currentPhase:phase,phaseState:{[gymKey]:{...g.state.phaseState?.[gymKey],currentPhase:phase}},interactionEvents:[]});
+  if(phase==='start'){
+    Object.assign(g.state,{phase:'start',classWindow:{gymKey,status:'complete'},classAcquisitions:[],seriesChoiceRequired:false,
+      openingFlow:{id:'opening',gymKey,stage:'pre-gym',modifiers:[],currentPlayerId:owner.id,consecutivePasses:1}});
+    g.state.phaseState[gymKey].flowState='preGym';
+    g.openingFlowLedger={id:'opening',gymKey,profile:'forecasts',stage:'pre-gym',history:[],receipts:[],
+      cursor:0,order:g.state.players.map(p=>p.id),consecutivePasses:1,generation:{instances:[]}};
+  }
   if(phase==='shop'){
     g.state.phaseState[gymKey].flowState='shopping';
     const result={id:'settled-gym',key:gymKey,series:g.state.series,gym:g.state.gym,paymentId:'paid',finalizedAt:'2026-12-13T12:00:00Z'};
@@ -490,16 +497,52 @@ for(const perkId of ['cool-move','cool-ability','coaching'])for(const phase of [
   const pokemon=g.state.pokemonRecords.find(p=>p.trainerId===owner.id);
   store.write(file,g);
   await evaluate('loadBackendState({renderAfter:true})');
-  const selector='[data-development-perk="'+perkId+'"]';
-  await evaluate('renderPerkRollStatus(state.players[0])');
-  assert.ok(await evaluate('!!document.querySelector('+JSON.stringify(selector)+')'));
   const trait=perkId==='cool-ability'?'Levitate':'Ice Beam';
-  const selected=await evaluate(`(()=>{const panel=document.querySelector(${JSON.stringify(selector)}),p=panel.querySelector('[data-recipient]'),t=panel.querySelector('[data-trait]');p.value=${JSON.stringify(pokemon.id)};p.onchange();t.value=${JSON.stringify(trait)};t.onchange();if(panel.querySelector('button').disabled)return false;panel.querySelector('button').click();return true;})()`);
-  assert.equal(selected,true);
+  if(phase==='start'){
+    await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel()");
+    const panel="document.querySelector('#liveRefereePanel')";
+    const el=selector=>panel+".querySelector("+JSON.stringify(selector)+")";
+    assert.deepEqual(await evaluate("Array.from("+panel+".querySelectorAll('.ref-pre-gym .ref-inventory-link strong'),e=>e.textContent)"),['Tokens','Class Abilities','Perks']);
+    assert.equal(await evaluate(el('.ref-pass-meter strong')+'.textContent'),'1 / '+g.state.players.length);
+    assert.match(await evaluate("getComputedStyle("+el('.ref-pre-gym .live-referee-situation')+").backgroundImage"),/team-arenas\/kanto\/gym-01/);
+    assert.equal(await evaluate(el('[data-opening-flow=pass]')+'.disabled'),false);
+    await evaluate(el('[data-live-referee-screen=declareEffects]')+'.click()');
+    assert.ok(await evaluate(el('[data-provisional-effect-claim]')+'?.getClientRects().length'));
+    assert.ok(await evaluate("(()=>{const r="+el('.gym-rule-option .effect-rule')+".getBoundingClientRect();return !!document.elementFromPoint(r.x+10,r.y+6)?.closest('[data-provisional-effect-claim]')})()"));
+    await evaluate(el('[data-live-referee-screen=play]')+'.click()');
+    await evaluate(el('[data-live-referee-screen=effects]')+'.click()');
+    await evaluate(el('[data-ref-perk="'+perkId+'"]')+'.click()');
+    const declare=el('[data-ref-declare]');
+    assert.equal(await evaluate(declare+'.disabled'),true);
+    await evaluate(el('[data-ref-recipient="'+pokemon.id+'"]')+'.click()');
+    assert.equal(await evaluate(declare+'.disabled'),true);
+    await evaluate("(()=>{const t="+el('[data-ref-trait]')+";t.value="+JSON.stringify(trait)+";t.onchange();renderLiveRefereePanel()})()");
+    assert.equal(await evaluate(el('[data-ref-trait]')+'.value'),trait);
+    assert.equal(await evaluate(declare+'.disabled'),false);
+    if(perkId==='coaching'){
+      await evaluate(el('[data-live-referee-screen=effects]')+'.click()');
+      await evaluate(el('[data-ref-perk=coaching]')+'.click()');
+      assert.equal(await evaluate(declare+'.disabled'),true);
+      await evaluate(el('[data-ref-recipient="'+pokemon.id+'"]')+'.click()');
+      await evaluate("(()=>{const t="+el('[data-ref-trait]')+";t.value="+JSON.stringify(trait)+";t.onchange()})()");
+    }
+    assert.equal(store.read(file).state.openingFlow.consecutivePasses,1);
+    await evaluate(declare+'.click()');
+  }else{
+    const selector='[data-development-perk="'+perkId+'"]';
+    await evaluate('renderPerkRollStatus(state.players[0])');
+    assert.ok(await evaluate('!!document.querySelector('+JSON.stringify(selector)+')'));
+    const selected=await evaluate(`(()=>{const panel=document.querySelector(${JSON.stringify(selector)}),p=panel.querySelector('[data-recipient]'),t=panel.querySelector('[data-trait]');p.value=${JSON.stringify(pokemon.id)};p.onchange();t.value=${JSON.stringify(trait)};t.onchange();if(panel.querySelector('button').disabled)return false;panel.querySelector('button').click();return true;})()`);
+    assert.equal(selected,true);
+  }
   await waitUntil('state.interactionEvents.some(e=>e.payload?.perkId==='+JSON.stringify(perkId)+')&&!perkCommandBusy');
   await reloadProduction(marker);
   const opened=store.read(file),event=opened.state.interactionEvents.find(e=>e.payload?.perkId===perkId);
   assert.equal(event.payload.trait,trait);
+  if(phase==='start'){
+    assert.equal(opened.state.openingFlow.consecutivePasses,0);
+    assert.equal(opened.state.openingFlow.currentPlayerId,g.openingFlowLedger.order[1]);
+  }
   // Use the normal authenticated pass and advance routes for every controlled seat.
   for(let i=0;i<8;i++){
     const saved=store.read(file),e=saved.state.interactionEvents.find(row=>row.id===event.id);

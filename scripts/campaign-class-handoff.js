@@ -43,7 +43,7 @@ async function professor(room){
   assert.ok(original);
   await switchBrowserSeat(seat('blue'),{page:'actionPhase',panel:null});
   await evaluate(live);
-  await click('#liveRefereePanel [data-live-referee-screen=declareEffects],#liveRefereePanel [data-live-referee-screen=effects]');
+  await click('#liveRefereePanel [data-live-referee-screen=effects]');
   await click('[data-live-referee-screen=promotion]');
   await click('[data-promotion-class=Professor]');
   await click('[data-promotion-confirm]');
@@ -99,7 +99,7 @@ async function play(room){
   await switchBrowserSeat(seat('green'),{page:'actionPhase',panel:null});
   await evaluate(live);
   const enter=async()=>{
-    await click('#liveRefereePanel [data-live-referee-screen=declareEffects],#liveRefereePanel [data-live-referee-screen=effects]');
+    await click('#liveRefereePanel [data-live-referee-screen=effects]');
     await click('[data-live-referee-screen=promotion]');
     await waitUntil('!!document.querySelector("[data-promotion-search]")');
   };
