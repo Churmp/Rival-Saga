@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Draft Night · Soft Cinematic A/B</title>
+  <link rel="stylesheet" href="cinematic-preview.css?v=1">
+  <script defer src="cinematic-preview.js?v=1"></script>
+</head>
+<body>
+  <main>
+    <header><h1>Draft Night</h1><p>Soft cinematic · A/B art test</p></header>
+    <div class="stage" role="img" aria-label="The Draft Night room with two interchangeable characters">
+      <img class="room" src="cinematic/room.png" alt="" decoding="async">
+      <div class="role role-a" id="role-a"></div>
+      <div class="role role-b" id="role-b"></div>
+    </div>
+    <div class="controls">
+      <label>A · Considering a pick <select id="a"></select></label>
+      <label>B · Showing a choice <select id="b"></select></label>
+    </div>
+    <footer><button id="swap" type="button">Swap roles</button><button id="clear" type="button">Empty room</button><button id="reset" type="button">Restore cast</button><a href="preview.html">Original A/B prototype</a><a href="/">Return to Rival Saga</a></footer>
+  </main>
+</body>
+</html>

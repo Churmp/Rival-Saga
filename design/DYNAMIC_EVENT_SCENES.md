@@ -21,3 +21,10 @@ Steven marked the soft cinematic study as his preferred image. [Approved referen
 - Author a specific interaction around roles A and B; use matched perspective, grounded contact shadows, subtle surface reflections and foreground overlap where appropriate. Do not force the entire participating roster into each image.
 - Select the two relevant played identities per event; random or top-two casting is a candidate for league-wide scenes, while direct interactions should represent the actual participants. Exact casting rules remain event-specific and must be stable across refreshes and viewers.
 - Next checkpoint: recreate the approved C look as independently composited room and two role poses, verify the blend when identities swap, then seek review before mass-producing other events or character poses.
+
+## Soft cinematic layer pack — review
+
+- [Interactive Draft Night C preview](../assets/event-scenes/draft-night/cinematic-preview.html) uses one empty room and eight separate transparent PNGs: seated A and inward-facing standing B for each of Cynthia, Steven, and both Ace Trainer identities. The seated pose includes a matching chair prop. Surface lighting, grounding and reflections are applied on top of the permanent room.
+- All eight poses and the room decoded in the local manual browser review. Both Legendary and Ace arrangements, a mixed-class cast, empty room, restore and role-swapping operated correctly with no browser console errors. No live event gameplay or casting rule changed.
+- [City Development A/B reference](event-scene-studies/city-development-cinematic-ab.png): a shared architectural plan connects a seated reviewer and the standing advisor. This is a full-scene study only; a future layer pack must align table edges and hands naturally.
+- Await visual review of the composited pack before using it in live Draft Night or producing the complete cast. Preserve the approved C reference and older prototype for comparison.
