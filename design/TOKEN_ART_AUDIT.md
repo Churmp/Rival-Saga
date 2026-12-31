@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 41 of 50 approved · Move Deleter up next**
+**Art review · 42 of 50 approved · Cold Wave up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -73,7 +73,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 39 | [Silencing](../assets/tokens/silencing-curse.png) | Frustration | **Approved · C, Two moves left.** Two bright TM discs remain usable while a chain and violet padlock seal the other two. |
 | 40 | [Imprison](../assets/tokens/imprison-curse.png) | Helplessness | **Approved · H, Cleffa.** A tearful Cleffa watches the city blur past from a swinging golden birdcage. A purple padlock bounces against the bars. The circular frame uses 108% zoom. |
 | 41 | [Devolve](../assets/tokens/devolve-token.png) | Bewilderment | **Approved · B, Back to Splash.** A startled Magikarp flops in the surf as the last traces of Gyarados dissolve into violet sparks overhead. |
-| 42 | Move Deleter | Uncanny absence | The same illustrated technique lifts off the pages of every open manual in a training hall. The ink gathers into one black bird shape and escapes through the skylight. |
+| 42 | [Move Deleter](../assets/tokens/move-deleter-curse.png) | Mischief | **Approved · B, Paint it out.** A grinning Smeargle sweeps a streak of green paint across Thunderbolt with its brush tail. |
 | 43 | Cold Wave | Helplessness | An Ace Trainer tries to open a case of specialist gear frozen solid in clear blue ice. Their ordinary belt and the rest of the room are untouched. Show one choice of what gets shut down. |
 | 44 | Haze | Unease | A low fog blankets a meadow. The glowing markings on two kinds of Pokémon go dim wherever the fog touches them. Through a thin patch we can still see the light underneath. |
 | 45 | Clear Smog | Loss | In a shaft of white vapor, layers of gilding peel off one Pokémon’s training statue, exposing the plain stone underneath. The gold dust is already disappearing down a drain. |
