@@ -388,6 +388,32 @@ const runtimeErrors = [];
 beforeEach(() => { runtimeErrors.length = 0; });
 afterEach(() => { assert.deepEqual(runtimeErrors, [], 'Scenario must not produce browser errors'); });
 
+test('Token Shop descriptions appear above neighboring tokens', async () => {
+  await openRouteGame('TOKEN-HOVER');
+  await evaluate(`setCurrentGymPhase('shop');document.querySelector('[data-game-ribbon="shop"]').click()`);
+  await waitUntil(`document.querySelector('#shopView').offsetWidth > 0 && !document.querySelector('#shopView').classList.contains('private-prep-locked')`);
+  await evaluate(`document.querySelector('[data-shop="tokens"]').click()`);
+  await waitUntil(`!!document.querySelector('#shopGrid .token-lane-lower .shop-entry-info')`);
+  const info = 'document.querySelector("#shopGrid .token-lane-upper .shop-entry-info")';
+  const point = await evaluate(`(() => {
+    const button = ${info};
+    button.scrollIntoView({block:'center', behavior:'instant'});
+    const rect = button.getBoundingClientRect();
+    return {x:rect.left + rect.width / 2, y:rect.top + rect.height / 2};
+  })()`);
+  await cdp.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
+  await waitUntil(`getComputedStyle(${info}, '::after').opacity === '1'`, 3000);
+  if (process.env.SAGA_SHOP_CAPTURE) require('node:fs').writeFileSync(process.env.SAGA_SHOP_CAPTURE, Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  assert.ok(await evaluate(`(() => {
+    const card = ${info}.closest('.shop-row');
+    const lower = document.querySelector('#shopGrid .token-lane-lower');
+    return Number(getComputedStyle(card).zIndex) > Number(getComputedStyle(lower).zIndex)
+      && getComputedStyle(card).opacity === '1';
+  })()`), 'Token description must stack above the lower lane');
+  await cdp.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:0, y:0});
+  assert.deepEqual(runtimeErrors, []);
+});
+
 test('League storefront keeps all three scenic departments usable',async()=>{
   await openRouteGame('SHOP-CINEMA');
   await evaluate(`setCurrentGymPhase('shop');document.querySelector('[data-game-ribbon="shop"]').click()`);

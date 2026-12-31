@@ -13349,6 +13349,15 @@ button.item-shop-folder-card {
   z-index: 2;
 }
 
+/* Each transformed card stacks independently. Lift the description above both lanes. */
+.token-shop-mode .shop-row:has(.shop-entry-info:focus-visible) {
+  z-index: 3;
+}
+
+.token-shop-mode .shop-row:has(.shop-entry-info:hover) {
+  z-index: 4;
+}
+
 .token-shop-mode .shop-row:hover {
   border-color: transparent;
   box-shadow: none;
@@ -13375,6 +13384,11 @@ button.item-shop-folder-card {
 .token-shop-mode .shop-row.locked {
   opacity: .58;
   filter: saturate(.72);
+}
+
+.token-shop-mode .shop-row.locked:has(.shop-entry-info:is(:hover, :focus-visible)) {
+  opacity: 1;
+  filter: none;
 }
 
 .token-shop-mode .shop-row.locked .shop-card-visual-wrap::before {
@@ -13407,6 +13421,16 @@ button.item-shop-folder-card {
   gap: 0;
   min-height: 0;
   text-align: center;
+}
+
+/* Dense shelves overlap adjacent headings. Only the info button needs a hit area. */
+.token-shop-mode .shop-card-heading,
+.token-shop-mode .shop-card-heading .shop-name-cell {
+  pointer-events: none;
+}
+
+.token-shop-mode .shop-card-heading .shop-entry-info {
+  pointer-events: auto;
 }
 
 .token-shop-mode .shop-card-heading {
