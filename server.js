@@ -2267,6 +2267,13 @@ async function handleApi(req, res, url) {
   if (req.method==='GET' && url.pathname==='/api/gym-modifier-guide') {
     return sendJson(res,200,require('./modifier-catalog.json').entries.map(({id,name,displayEffect,tags})=>({id,name,displayEffect,tag:tags?.[0]})));
   }
+  const exportRoom = url.pathname.match(/^\/api\/game-archives\/([a-z0-9_-]+)$/);
+  if ((req.method === 'GET' && exportRoom) || (req.method === 'POST' && url.pathname === '/api/game-archives')) {
+    return require('./campaign-archive').handle(req, res, exportRoom?.[1], {
+      dir: DATA_DIR, store: gameRecordStore, gamePath, readUsers, writeUsers,
+      authenticate: requestAuthenticatedUser, sendJson, sendError
+    });
+  }
   const deliveryGame = url.pathname.match(/^\/api\/games\/([^/]+)(?:\/|$)/);
   if (deliveryGame) res.playerDraftContext = { gameId: safeGameId(deliveryGame[1]), req };
   if (req.method === "OPTIONS") return sendJson(res, 204, {});

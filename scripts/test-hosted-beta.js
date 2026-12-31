@@ -93,7 +93,18 @@ test('Hosted beta proxy sessions, private gate, room authority and restart persi
   assert.equal((await request('/api/games/beta-test')).status, 401);
   assert.equal((await request('/api/games/beta-test/test-members', { method: 'POST', headers, body: '{}' })).status, 403);
   assert.equal((await request('/api/games/beta-test/development-reset', { method: 'POST', headers, body: '{}' })).status, 403);
+  const backup = await request('/api/game-archives/beta-test', { headers });
+  assert.equal(backup.status, 200);
+  const archive = Buffer.from(await backup.arrayBuffer());
+  assert.equal((await request('/campaign-archive.key')).status, 404);
   await stop(); await start();
+  const restore = await request('/api/game-archives', {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: archive
+  });
+  assert.equal(restore.status, 201);
+  const copy = await restore.json();
+  const restored = await request('/api/games/' + copy.id, { headers });
+  assert.equal((await restored.json()).game.name, 'Beta test (Restored)');
   const after = await collection();
   assert.equal(after.equippedId, chosen.id);
   assert.deepEqual(after.progress, before.progress);

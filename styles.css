@@ -4142,6 +4142,21 @@ body.site-shell-active .live-referee-column {
   padding-top: 12px;
 }
 
+.site-game-backups:not([hidden]) {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--brand) 12%, var(--surface)), var(--surface));
+  box-shadow: inset 3px 0 var(--brand);
+  font-size: 13px;
+}
+
+.site-game-backups p { margin: 0; line-height: 1.45; }
+.site-game-backups > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.site-game-backups [role="status"]:empty { display: none; }
+
 .site-lobby-settings > summary {
   cursor: pointer;
   font-size: 13px;

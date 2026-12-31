@@ -47,7 +47,7 @@ function ownershipPeriods(game, playerId, userId) {
 
 function eligibleGame(game) {
   const testing = game.state?.testingTools;
-  return !shell.isIsolatedGameRecord(game) && !testing?.demoMode && !testing?.freeMode && !testing?.ignoreTurnOrder;
+  return !game.archiveId && !shell.isIsolatedGameRecord(game) && !testing?.demoMode && !testing?.freeMode && !testing?.ignoreTurnOrder;
 }
 
 function couldContribute(game, userId) {

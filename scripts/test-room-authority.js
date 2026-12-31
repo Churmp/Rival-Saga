@@ -172,3 +172,77 @@ test("password admission protects joining while public viewing and existing memb
   game.state.testingTools={freeMode:false,ignoreTurnOrder:false};
   assert.deepEqual(authority.controlledTrainerIds(game,'host'),['own']);
  });
+
+test('Host campaign archive protects private data and restores a separate playable room', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const owner = await account('backup-owner');
+  const guest = await account('backup-player');
+  const id = 'host-backup';
+  const url = '/api/games/' + id;
+  await request('/api/games', { cookie: owner, body: { id, readyHost: true } });
+  await request(url + '/members', { cookie: guest, body: {} });
+  const room = await request(url + '/room-authority', { cookie: owner });
+  const state = controlStateFixture(id);
+  const saved = await request(url + '/state', { cookie: owner, method: 'PUT', body: { state, expectedVersion: room.body.version } });
+  assert.equal(saved.status, 200);
+  const store = require('../game-record-store').createStore({ threshold: 1 });
+  const file = gameId => path.join(server.dataDir, 'games', gameId + '.json');
+  const game = store.read(file(id));
+  game.undoFoundation = { decisions: [{ id: 'before-backup', snapshot: structuredClone(game.state) }] };
+  game.state.moneyLedger = [{ id: 'backup-payment', amount: 250 }];
+  game.starterKitDeals = { private: 'private hand' };
+  game.state.tokenArtLibrary = { coin: { src: url + '/token-art/coin/image' } };
+  const art = path.join(server.dataDir, 'token-art', id);
+  fs.mkdirSync(art, { recursive: true });
+  fs.writeFileSync(path.join(art,'coin.json'), JSON.stringify({ gameId: id, setting: { src: 'data:image/png;base64,AAAA' } }));
+  store.write(file(id), game);
+  const endpoint = server.baseUrl + '/api/game-archives';
+  const download = cookie => fetch(endpoint + '/' + id, { headers: { cookie } });
+  const upload = (cookie, body) => fetch(endpoint, { method: 'POST', headers: { cookie, 'content-type': 'application/octet-stream' }, body });
+  assert.equal((await download('')).status, 401);
+  assert.equal((await download(guest)).status, 403);
+  const response = await download(owner);
+  assert.equal(response.status, 200);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.ok(!bytes.includes('private hand'));
+  assert.equal((await upload(guest, bytes)).status, 403);
+  const broken = Buffer.from(bytes);
+  broken[broken.length - 1] ^= 1;
+  assert.equal((await upload(owner, broken)).status, 400);
+  const imported = await upload(owner, bytes);
+  assert.equal(imported.status, 201);
+  const copyId = (await imported.json()).id;
+  assert.notEqual(copyId, id);
+  assert.deepEqual(store.read(file(id)), game);
+  const copy = store.read(file(copyId));
+  assert.deepEqual(copy.members, game.members);
+  assert.deepEqual(copy.state.players, game.state.players);
+  assert.deepEqual(copy.state.moneyLedger, game.state.moneyLedger);
+  assert.deepEqual(copy.state.log, game.state.log);
+  assert.deepEqual(copy.undoFoundation, game.undoFoundation);
+  assert.deepEqual(copy.starterKitDeals, game.starterKitDeals);
+  assert.equal(copy.state.tokenArtLibrary.coin.src, '/api/games/' + copyId + '/token-art/coin/image');
+  assert.ok(fs.existsSync(path.join(server.dataDir,'token-art',copyId,'coin.json')));
+  assert.equal(require('../trainer-coin-account').couldContribute(copy, 'backup-owner'), false);
+  const loaded = await request('/api/games/' + copyId + '/state', { cookie: guest });
+  assert.equal(loaded.status, 200);
+  assert.deepEqual(loaded.body.state.players.map(p => p.siteUserId), game.state.players.map(p => p.siteUserId));
+  assert.ok(!JSON.stringify(loaded.body).includes('private hand'));
+  const copyUrl = '/api/games/' + copyId + '/room-authority';
+  const change = await request(copyUrl, { cookie: owner, body: {
+    command: 'set-participation', userId: 'backup-player', participation: 'spectator',
+    expectedVersion: copy.version, requestId: 'edit-copy'
+  }});
+  assert.equal(change.status, 200);
+  assert.equal(store.read(file(copyId)).state.players[1].siteUserId, '');
+  assert.equal(store.read(file(id)).state.players[1].siteUserId, 'backup-player');
+  const retry = await upload(owner, bytes);
+  assert.deepEqual(await retry.json(), { id: copyId, duplicate: true });
+  assert.equal(store.read(file(copyId)).state.players[1].siteUserId, '');
+  const transfer = await request(url + '/room-authority', {cookie: owner, body: {
+    command: 'transfer-owner', userId: 'backup-player', expectedVersion: game.version, requestId: 'backup-transfer'
+  }});
+  assert.equal(transfer.status, 200);
+  assert.equal((await upload(owner, bytes)).status, 403);
+});

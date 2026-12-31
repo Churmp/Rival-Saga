@@ -388,6 +388,38 @@ const runtimeErrors = [];
 beforeEach(() => { runtimeErrors.length = 0; });
 afterEach(() => { assert.deepEqual(runtimeErrors, [], 'Scenario must not produce browser errors'); });
 
+test('Host campaign buttons download and reopen a separate room', async () => {
+  await openRouteGame('ARCHIVE-UI');
+  await evaluate(`(async () => {
+    await backendFetch('/api/users', { method:'POST', body:JSON.stringify({loginId:'archive-ui-host',password:'archive-password',createOnly:true}) });
+    await backendFetch('/api/games', { method:'POST', body:JSON.stringify({id:'archive-ui',name:'Backup table',readyHost:true}) });
+    setSiteShellVisible(true);
+    await loadSiteShellData();
+    openSiteGameLobby('archive-ui');
+    document.querySelector('#siteLobbySettings').open = true;
+    document.querySelector('#siteExportGame').scrollIntoView({block:'center'});
+  })()`);
+  await waitUntil("document.querySelector('#siteExportGame').offsetWidth > 0", 5000);
+  const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'campaign-download-'));
+  await cdp.send('Page.setDownloadBehavior', {behavior:'allow', downloadPath:downloads});
+  try {
+    if (process.env.SAGA_BACKUP_SHOT) fs.writeFileSync(process.env.SAGA_BACKUP_SHOT, Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await evaluate("document.querySelector('#siteExportGame').click()");
+    for (let i=0; i<100 && !fs.readdirSync(downloads).some(name=>name.endsWith('.rivalsaga')); i++) await delay(50);
+    const name = fs.readdirSync(downloads).find(name=>name.endsWith('.rivalsaga'));
+    assert.ok(name, await evaluate("document.querySelector('#siteBackupStatus').textContent"));
+    await evaluate("document.querySelector('#siteImportFile').addEventListener('click', e=>e.preventDefault(), {once:true}); document.querySelector('#siteImportGame').click()");
+    const {root} = await cdp.send('DOM.getDocument');
+    const {nodeId} = await cdp.send('DOM.querySelector', {nodeId:root.nodeId, selector:'#siteImportFile'});
+    await cdp.send('DOM.setFileInputFiles', {nodeId, files:[path.join(downloads,name)]});
+    await waitUntil("!document.querySelector('#siteImportGame').disabled", 5000);
+    assert.equal(await evaluate("document.querySelector('#siteLobbyTitle').textContent"), 'Backup table (Restored)', await evaluate("document.querySelector('#siteBackupStatus').textContent"));
+    assert.deepEqual(runtimeErrors, []);
+  } finally {
+    await cdp.send('Page.setDownloadBehavior', {behavior:'default'});
+  }
+});
+
 test('Token Shop descriptions appear above neighboring tokens', async () => {
   await openRouteGame('TOKEN-HOVER');
   await evaluate(`setCurrentGymPhase('shop');document.querySelector('[data-game-ribbon="shop"]').click()`);

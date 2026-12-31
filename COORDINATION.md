@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Host game backups | Lobby buttons, encrypted room archives and copy-only imports. | Browser download and file import verified on e2337cb3 with candidate. 34 hosted, authority, storage and coin cases passed including restart. Backend restart and refresh required. Keep the volume key. |
 | Token Shop Dec 31 | Raise active descriptions across staggered rows and keep adjacent headings clear of info buttons. | Focused hover case and screenshot passed on 15a23c76 with CSS, cache and test overlays. Broader storefront test has stale helper and header assumptions. Refresh only. |
 | Hosted portraits Dec 31 | Beta-only Trainer Coin availability in server.js. | All 13 hosted and coin tests passed on 4bb78c0f with server and hosted test overlays. Deploy during a pause. No save migration. |
 | Live QA Dec 31 | New room account links in loadBackendState, app cache key and Series choice browser coverage. | Reproduced blank links on 93a9f84d. Three focused cases passed with candidate including first save, reload and overflow. Refresh clients. No restart. |

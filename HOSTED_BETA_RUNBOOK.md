@@ -10,6 +10,14 @@ Development continues on `main`. Railway should deploy a separate `production` b
 
 This is a trusted-group beta, not a public registration service or adversarial security certification. Each player uses a separate ordinary Saga account. The browser first asks for the shared beta credential (username `rival-saga`, random group password); use a different password for every individual Saga account. Do not publish the group credential or put it in Git. Anyone who receives it can reach the private site's account registration and spectator views. Rotate it in Railway if it leaks. Site-admin elevation is not automatic: game creators own their own rooms; no public route grants site-admin privileges.
 
+## Back up a single campaign
+
+1. Pause play and wait for every client to show Saved. The host opens **Games → Details → Room settings → Export Game**. Keep the downloaded .rivalsaga file private.
+2. To recover, sign in as the exporting host on the same server. Choose **Import Game** under Room settings in a room you own and select the file. If the original was deleted, another room you host works. Existing member accounts are required. Transferring ownership of the original prevents the prior host from restoring its file.
+3. Open the room marked **(Restored)** and verify seats, balances and current phase. Tell players which room to use. Importing the same file again opens the existing copy without rolling back subsequent edits. Export a new file for each recovery point. Copies do not earn Trainer Coin credit.
+
+The file limit is 96 MiB. The first export creates campaign-archive.key in the persistent data directory. Protect that key and include it in encrypted off-server volume backups. Losing it makes existing downloads unreadable. Retain full volume backups for accounts, the key and other server data.
+
 ## Railway settings
 
 1. Connect `Churmp/Rival-Saga`, choose the verified `production` branch, and use one service/one replica. Do not attach the same data volume to a second writer.

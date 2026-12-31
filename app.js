@@ -19177,6 +19177,13 @@ function renderSiteGameLobby() {
   const canClaim = Boolean(activeSiteUser() && !siteGameHasAdminMember(game));
   const canManage = hasSiteAdminAccessForGame(game);
   els.siteLobbySettings.hidden = !canClaim && !canManage;
+  const backups = document.getElementById("siteGameBackups");
+  backups.hidden = !siteShellState.authenticatedUserId ||
+    window.SagaRoomAuthority.ownerId(game) !== siteShellState.authenticatedUserId;
+  if (backups.dataset.room !== game.id || backups.hidden) {
+    backups.dataset.room = game.id;
+    document.getElementById("siteBackupStatus").textContent = "";
+  }
   els.siteLobbyClaimGame.hidden = !canClaim;
   els.siteLobbyAddTestAccounts.hidden = !canManage;
   window.SagaRoomAuthorityUI.mount(roomAuthority, game.id, {
@@ -19371,6 +19378,53 @@ async function logoutSiteProfile() {
   if (els.siteProfileStatus) els.siteProfileStatus.textContent = "Logged out.";
   setSiteShellNotice(`Logged out of ${previousName}.`);
   renderSiteShell();
+}
+
+async function transferGameBackup(file = null) {
+  const id = siteShellState.openLobbyId;
+  const owner = siteShellState.authenticatedUserId;
+  const buttons = document.querySelectorAll("#siteGameBackups button");
+  const status = document.getElementById("siteBackupStatus");
+  if (!id || !owner || buttons[0].disabled) return;
+  const current = () => siteShellState.openLobbyId === id && siteShellState.authenticatedUserId === owner;
+  buttons.forEach(button => { button.disabled = true; });
+  status.textContent = file ? "Checking backup…" : "Preparing download…";
+  try {
+    if (!file && id === currentBackendGameId() && backendSync.hydrated &&
+        (backendStateSaveIsDirty() || backendSync.pendingGameplayWrites.size || ["error", "conflict"].includes(backendSync.saveStatus))) {
+      throw Error("Wait for Saved before exporting this game.");
+    }
+    if (file && file.size > 96 * 1024 * 1024) throw Error("Choose a backup no larger than 96 MB.");
+    const response = file
+      ? await backendFetch("/api/game-archives", { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file })
+      : await backendFetch("/api/game-archives/" + encodeURIComponent(id));
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw Error(result.error || "Backup request failed. Please try again.");
+    }
+    if (file) {
+      const result = await response.json();
+      if (!current()) return;
+      await loadSiteShellData();
+      if (!current()) return;
+      if (!siteShellState.games.some(game => game.id === result.id)) throw Error("Imported. Refresh the game list to open your copy.");
+      setSiteShellNotice(result.duplicate ? "This backup was already imported. Opening its room." : "Game imported into a separate room.");
+      openSiteGameLobby(result.id);
+    } else {
+      const blob = await response.blob();
+      if (!current()) return;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = id.slice(0, 80) + "-" + new Date().toISOString().replace(/[:.]/g, "-") + ".rivalsaga";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      status.textContent = "Download requested. Keep the .rivalsaga file private.";
+    }
+  } catch (error) {
+    if (current()) status.textContent = error.message;
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
 }
 
 async function createSiteGame() {
@@ -73051,6 +73105,14 @@ function bindEvents() {
   els.siteLobbyJoinForm.addEventListener("submit", (event) => {
     event.preventDefault();
     joinSiteGame(siteShellState.openLobbyId, { password: els.siteRoomPassword.value });
+  });
+  const backupFile = document.getElementById("siteImportFile");
+  document.getElementById("siteExportGame").addEventListener("click", () => transferGameBackup());
+  document.getElementById("siteImportGame").addEventListener("click", () => backupFile.click());
+  backupFile.addEventListener("change", () => {
+    const file = backupFile.files[0];
+    backupFile.value = "";
+    if (file) transferGameBackup(file);
   });
   els.siteLobbyClaimGame?.addEventListener("click", claimSelectedSiteGame);
   els.siteLobbyAddTestAccounts?.addEventListener("click", addTestAccountsToSelectedGame);
