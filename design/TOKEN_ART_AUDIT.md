@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 44 of 50 approved · Clear Smog up next**
+**Art review · 45 of 50 approved · Incinerate up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -76,7 +76,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 42 | [Move Deleter](../assets/tokens/move-deleter-curse.png) | Mischief | **Approved · B, Paint it out.** A grinning Smeargle sweeps a streak of green paint across Thunderbolt with its brush tail. |
 | 43 | [Cold Wave](../assets/tokens/cold-wave.png) | Disbelief | **Approved · B2, Festival at dusk.** A Firebreather watches his flame freeze in midair above a mountain town. A single drop hangs from an icicle just above his fingertips. |
 | 44 | [Haze](../assets/tokens/haze-curse.png) | Unease | **Approved · E, Volcarona.** A bank of teal fog dims Volcarona’s lower wings mid–Quiver Dance. The upper wings still blaze gold above the mist. |
-| 45 | Clear Smog | Loss | In a shaft of white vapor, layers of gilding peel off one Pokémon’s training statue, exposing the plain stone underneath. The gold dust is already disappearing down a drain. |
+| 45 | [Clear Smog](../assets/tokens/clear-smog.png) | Panic | **Approved · A, Cloyster.** Cloyster loses its grin as thick violet smog tears the last golden streaks of its Shell Smash boost away. |
 
 ## 46–50 · Consequences
 
