@@ -16795,25 +16795,55 @@ function pokemonRecordSpriteCandidates(pokemon) {
   return pokemonSpriteImageCandidates(pokemon.name, pokemon.spriteUrl, pokemon.chosenSpriteKey);
 }
 
+// Transient image errors are presentation-only. Remember the exact failing URL
+// briefly so a roster or picker re-render doesn't repeat the same request.
+const pokemonSpriteUrlFailures = new Map();
+const pokemonSpriteLookupResults = new Map();
+const pokemonSpriteLookupsInFlight = new Map();
+const POKEMON_SPRITE_RETRY_MS = 30000;
+function rememberPokemonSpriteEntry(cache, key, value) {
+  cache.delete(key);
+  if (cache.size >= 512) cache.delete(cache.keys().next().value);
+  cache.set(key, value);
+}
+
+function availablePokemonSpriteCandidates(candidates, now = Date.now()) {
+  return [...new Set(candidates.filter(Boolean))].filter(url => {
+    const until = pokemonSpriteUrlFailures.get(url);
+    if (until === undefined) return true;
+    if (until > now) return false;
+    pokemonSpriteUrlFailures.delete(url);
+    return true;
+  });
+}
+
+function renderPokemonSpriteCandidates(candidates, { alt = "", loading = "lazy", fallbackText = "?" } = {}) {
+  const available = availablePokemonSpriteCandidates(candidates);
+  if (!available.length) return `<span>${escapeHtml(fallbackText)}</span>`;
+  return `<img src="${escapeHtml(available[0])}" alt="${escapeHtml(alt)}" loading="${escapeHtml(loading)}" decoding="async" data-fallback-srcs="${escapeHtml(JSON.stringify(available.slice(1)))}" data-fallback-text="${escapeHtml(fallbackText)}" onerror="handlePokemonSpriteImageError(this);">`;
+}
+
 function renderPokemonSpriteContent(pokemon, options = {}) {
   const name = pokemon?.name || options.name || "Pokemon";
-  const candidates = pokemonRecordSpriteCandidates(pokemon);
-  const fallbackText = pokemonSpriteInitial(name);
-  if (!candidates.length) return `<span>${escapeHtml(fallbackText)}</span>`;
-  return `<img src="${escapeHtml(candidates[0])}" alt="${escapeHtml(options.alt ?? "")}" loading="${escapeHtml(options.loading || "lazy")}" decoding="async" data-fallback-srcs="${escapeHtml(JSON.stringify(candidates.slice(1)))}" data-fallback-text="${escapeHtml(fallbackText)}" onerror="handlePokemonSpriteImageError(this);">`;
+  return renderPokemonSpriteCandidates(pokemonRecordSpriteCandidates(pokemon), {
+    alt: options.alt ?? "", loading: options.loading || "lazy", fallbackText: pokemonSpriteInitial(name)
+  });
 }
 
 function pokemonSpriteClassSuffix(pokemon) {
-  return pokemonRecordSpriteCandidates(pokemon).length ? " has-sprite" : "";
+  return availablePokemonSpriteCandidates(pokemonRecordSpriteCandidates(pokemon)).length ? " has-sprite" : "";
 }
 
 function handlePokemonSpriteImageError(img) {
   if (!img) return;
+  const failed = img.getAttribute("src");
+  if (failed) rememberPokemonSpriteEntry(pokemonSpriteUrlFailures, failed, Date.now() + POKEMON_SPRITE_RETRY_MS);
   let fallbacks = [];
   try {
-    fallbacks = JSON.parse(img.dataset.fallbackSrcs || "[]");
+    const parsed = JSON.parse(img.dataset.fallbackSrcs || "[]");
+    if (Array.isArray(parsed)) fallbacks = availablePokemonSpriteCandidates(parsed);
   } catch {
-    fallbacks = [];
+    // A malformed fallback list should not leave a broken image behind.
   }
   const next = fallbacks.shift();
   if (next) {
@@ -16823,7 +16853,7 @@ function handlePokemonSpriteImageError(img) {
   }
   const fallback = document.createElement("span");
   fallback.textContent = img.dataset.fallbackText || "?";
-  img.parentElement?.classList.remove("has-sprite");
+  img.parentElement?.classList.remove("has-sprite", "loading-sprite");
   img.replaceWith(fallback);
 }
 
@@ -16851,14 +16881,16 @@ function pokemonIndexSpriteMarkup(entry) {
   const cachedSprite = localPokemonArtworkForKey(lookupKey) || (lookupKey ? pokemonIndexSpriteCache[lookupKey] : "");
   const fallbackSprite = pokemonSpeciesPreviewSprite(entry);
   const needsHydration = lookupKey && shouldHydratePokemonIndexSprite(entry) && !cachedSprite;
-  const directSprite = needsHydration ? pokemonIndexDirectSpriteUrl(entry) : "";
-  const sprite = cachedSprite || directSprite || (needsHydration ? "" : fallbackSprite);
+  const directSprite = pokemonIndexDirectSpriteUrl(entry);
   const hydrationAttrs = needsHydration
     ? ` data-pokemon-index-sprite-key="${escapeHtml(lookupKey)}" data-pokemon-index-sprite-name="${escapeHtml(entry.displayName)}" data-pokemon-index-fallback-sprite="${escapeHtml(fallbackSprite)}"`
     : "";
+  const markup = renderPokemonSpriteCandidates([cachedSprite, directSprite, fallbackSprite], {
+    alt: entry.displayName, fallbackText: pokemonSpriteInitial(entry.displayName)
+  });
   return `
     <div class="banlist-card-image${needsHydration ? " loading-sprite" : ""}"${hydrationAttrs}>
-      ${sprite ? `<img src="${escapeHtml(sprite)}" alt="${escapeHtml(entry.displayName)}" loading="lazy" onerror="this.onerror=null; if (this.parentElement?.dataset?.pokemonIndexFallbackSprite) this.src=this.parentElement.dataset.pokemonIndexFallbackSprite;">` : `<span>${escapeHtml(entry.displayName.slice(0, 1).toUpperCase())}</span>`}
+      ${markup}
     </div>
   `;
 }
@@ -16866,8 +16898,17 @@ function pokemonIndexSpriteMarkup(entry) {
 function setPokemonIndexSpriteElement(element, spriteUrl) {
   if (!element || !spriteUrl) return;
   const displayName = element.dataset.pokemonIndexSpriteName || "";
-  element.innerHTML = `<img src="${escapeHtml(spriteUrl)}" alt="${escapeHtml(displayName)}" loading="lazy">`;
-  element.classList.add("has-sprite");
+  const candidates = availablePokemonSpriteCandidates([
+    spriteUrl, pokemonDbSpriteUrlForLookup(element.dataset.pokemonIndexSpriteKey), element.dataset.pokemonIndexFallbackSprite
+  ]);
+  const current = element.querySelector("img");
+  // If discovery returned the already displayed sprite, don't replace its
+  // decoded image or start another request.
+  if (!current || current.getAttribute("src") !== candidates[0] ||
+      current.dataset.fallbackSrcs !== JSON.stringify(candidates.slice(1))) {
+    element.innerHTML = renderPokemonSpriteCandidates(candidates, { alt: displayName, fallbackText: pokemonSpriteInitial(displayName) });
+  }
+  element.classList.toggle("has-sprite", candidates.length > 0);
   element.classList.remove("loading-sprite");
 }
 
@@ -16880,22 +16921,18 @@ function hydratePokemonIndexSpriteElement(element) {
   }
   if (pendingPokemonIndexSpriteLookups.has(lookupKey)) return;
   pendingPokemonIndexSpriteLookups.add(lookupKey);
-  fetchPokemonSpriteUrlForLookup(lookupKey).then((spriteUrl) => {
+  const settle = spriteUrl => {
     pendingPokemonIndexSpriteLookups.delete(lookupKey);
-    if (!spriteUrl) {
-      const fallbackSprite = element.dataset.pokemonIndexFallbackSprite || "";
-      if (fallbackSprite) setPokemonIndexSpriteElement(element, fallbackSprite);
-      return;
-    }
-    pokemonIndexSpriteCache[lookupKey] = spriteUrl;
-    document.querySelectorAll("[data-pokemon-index-sprite-key]").forEach((node) => {
-      if (node.dataset.pokemonIndexSpriteKey === lookupKey) setPokemonIndexSpriteElement(node, spriteUrl);
+    if (spriteUrl) pokemonIndexSpriteCache[lookupKey] = spriteUrl;
+    // The original card may have been replaced by a filter change. Settle
+    // every current matching card, not just the detached request origin.
+    document.querySelectorAll("[data-pokemon-index-sprite-key]").forEach(node => {
+      if (node.dataset.pokemonIndexSpriteKey !== lookupKey) return;
+      if (spriteUrl) setPokemonIndexSpriteElement(node, spriteUrl);
+      else node.classList.remove("loading-sprite"); // Keep a working direct form image.
     });
-  }).catch(() => {
-    pendingPokemonIndexSpriteLookups.delete(lookupKey);
-    const fallbackSprite = element.dataset.pokemonIndexFallbackSprite || "";
-    if (fallbackSprite) setPokemonIndexSpriteElement(element, fallbackSprite);
-  });
+  };
+  fetchPokemonSpriteUrlForLookup(lookupKey).then(settle, () => settle(""));
 }
 
 function queuePokemonIndexSpriteHydration(cards) {
@@ -17615,6 +17652,8 @@ let perkTestRollerPreviousFocus = null;
 let perkTestRollerPlayerId = "";
 let pendingEventGuardAction = null;
 let pokemonBuildDataLoadPromise = null;
+let pokemonBuildDataRetryAt = 0;
+let pokemonBuildDataRenderRequested = false;
 let liveRefereeWickedBlowDataState = "idle";
 let liveRefereeWickedBlowDataPromise = null;
 let liveRefereeWickedBlowDataError = "";
@@ -29079,12 +29118,12 @@ function liveRefereeEffectTargetScreenMarkup({ prompt, tokenName, metadata, situ
 
 function liveRefereeMoveDeleterTargetScreenMarkup({ prompt, tokenName, metadata, actor } = {}) {
   if (!pokemonBuildDataReady()) {
-    ensurePokemonBuildDataLoaded({ renderOnLoad: false }).then(() => render()).catch((error) => console.warn("Move Deleter move data failed to load.", error));
+    ensurePokemonBuildDataLoaded();
     return liveRefereeEffectTargetScreenMarkup({
       prompt,
       tokenName,
       metadata,
-      situation: "Loading the move list.",
+      situation: pokemonBuildDataRetryAt > Date.now() ? "Move data unavailable. Reopen this effect shortly to retry." : "Loading the move list.",
       submitLabel: `Confirm ${tokenName}`,
       submitDisabled: true,
       className: "move-deleter-target"
@@ -36419,16 +36458,33 @@ async function fetchPokemonSpriteUrlForLookup(lookupKey) {
   if (directPokemonDbKeys.has(apiName)) {
     return pokemonDbSpriteUrlForLookup(apiName);
   }
-  try {
-    const response = await fetch(`https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(apiName)}`);
-    if (!response.ok) return "";
-    const data = await response.json();
-    return data?.sprites?.other?.["official-artwork"]?.front_default
-      || data?.sprites?.front_default
-      || "";
-  } catch {
-    return "";
-  }
+  const cached = pokemonSpriteLookupResults.get(apiName);
+  if (cached?.expiresAt > Date.now()) return cached.url;
+  pokemonSpriteLookupResults.delete(apiName);
+  if (pokemonSpriteLookupsInFlight.has(apiName)) return pokemonSpriteLookupsInFlight.get(apiName);
+  const lookup = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    let url = "";
+    try {
+      const response = await fetch(`https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(apiName)}`, { signal: controller.signal });
+      if (response.ok) {
+        const data = await response.json();
+        url = data?.sprites?.other?.["official-artwork"]?.front_default || data?.sprites?.front_default || "";
+      }
+    } catch {
+      // Sprite discovery is optional; the existing image candidates still work.
+    } finally {
+      clearTimeout(timer);
+    }
+    rememberPokemonSpriteEntry(pokemonSpriteLookupResults, apiName, {
+      url, expiresAt: Date.now() + (url ? 15 * 60 * 1000 : POKEMON_SPRITE_RETRY_MS)
+    });
+    return url;
+  })();
+  pokemonSpriteLookupsInFlight.set(apiName, lookup);
+  try { return await lookup; }
+  finally { pokemonSpriteLookupsInFlight.delete(apiName); }
 }
 
 async function fetchPokemonJson(url) {
@@ -40369,25 +40425,41 @@ function pokemonBuildDataReady() {
 function ensurePokemonBuildDataLoaded({ renderOnLoad = true } = {}) {
   if (pokemonBuildDataReady()) return Promise.resolve(window.rivalSagaBuildData);
   if (typeof document === "undefined") return Promise.resolve(EMPTY_POKEMON_BUILD_DATA);
+  if (pokemonBuildDataRetryAt > Date.now()) return Promise.resolve(EMPTY_POKEMON_BUILD_DATA);
+  pokemonBuildDataRenderRequested ||= renderOnLoad;
   if (pokemonBuildDataLoadPromise) return pokemonBuildDataLoadPromise;
-  const existingScript = document.querySelector('script[data-rival-saga-build-data], script[src*="pokemon-build-data.js"]');
+  let existingScript = document.querySelector('script[data-rival-saga-build-data], script[src*="pokemon-build-data.js"]');
+  // An earlier failed or empty script cannot emit another load event. A new
+  // attempt must create a fresh element, not attach listeners to the old one.
+  if (["error", "loaded"].includes(existingScript?.dataset.rivalSagaBuildDataStatus)) {
+    existingScript.remove();
+    existingScript = null;
+  }
   pokemonBuildDataLoadPromise = new Promise((resolve) => {
+    const settle = (data) => {
+      const shouldRender = pokemonBuildDataRenderRequested;
+      pokemonBuildDataRenderRequested = false;
+      resolve(data);
+      if (shouldRender) render();
+    };
     const finish = () => {
       script.dataset.rivalSagaBuildDataStatus = "loaded";
       if (!pokemonBuildDataReady()) {
         fail("Pokemon build data loaded without registering its dataset.");
         return;
       }
+      pokemonBuildDataRetryAt = 0;
       const data = window.rivalSagaBuildData;
       if (!connectedUndoRoom() && state.bulletinBoardSessions?.some(v => v.confirmed && v.quests.some(q => SagaBulletinGameplay.needsSpecies(q.title)))) saveState();
-      if (renderOnLoad) render();
-      resolve(data);
+      settle(data);
     };
     const fail = (reason = "Pokemon build data failed to load.") => {
       script.dataset.rivalSagaBuildDataStatus = "error";
+      script.remove();
       pokemonBuildDataLoadPromise = null;
+      pokemonBuildDataRetryAt = Date.now() + 3000;
       console.warn(`${reason} Continuing with lightweight fallback data.`);
-      resolve(EMPTY_POKEMON_BUILD_DATA);
+      settle(EMPTY_POKEMON_BUILD_DATA);
     };
     const script = existingScript || document.createElement("script");
     script.dataset.rivalSagaBuildData = "true";
@@ -40398,10 +40470,6 @@ function ensurePokemonBuildDataLoaded({ renderOnLoad = true } = {}) {
       script.src = new URL(POKEMON_BUILD_DATA_SCRIPT_SRC, document.baseURI).href;
       script.defer = true;
       document.body.appendChild(script);
-    } else if (existingScript.dataset.rivalSagaBuildDataStatus === "loaded") {
-      queueMicrotask(finish);
-    } else if (existingScript.dataset.rivalSagaBuildDataStatus === "error") {
-      queueMicrotask(() => fail());
     }
   });
   return pokemonBuildDataLoadPromise;

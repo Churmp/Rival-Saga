@@ -8121,7 +8121,7 @@ test("[BROWSER-017] Move Deleter rejects current-Gym selection, import, export, 
     const alertMessages = [];
     const originalAlert = window.alert;
     window.alert = (message) => alertMessages.push(String(message || ""));
-    const imported = importShowdownTeamToActiveBuild("Lucario\\n- Recover", player);
+    const imported = await importShowdownTeamToActiveBuild("Lucario\\n- Recover", player);
     window.alert = originalAlert;
     const exported = teambuilderExportShowdownText(build, player);
     return {

@@ -10777,3 +10777,119 @@ test('Performance: Referee evaluates each eligible Token timing only once', asyn
   assert.ok(result.blocked.every(Boolean));
 });
 
+
+test('Performance: sprite lookup coalescing, failure recovery and retry',async()=>{
+ await openRouteGame('PERF-SPRITE-CACHE');
+ const result=await evaluate(`(async()=>{
+ const original=window.fetch,counts={};
+ let recovered=false,finishLookup;
+ window.fetch=async(url,...args)=>{
+ const key=String(url);if(!key.includes('perf-sprite-'))return original(url,...args);
+ counts[key]=(counts[key]||0)+1;
+ if(key.includes('detached'))await new Promise(resolve=>finishLookup=resolve);
+ else await Promise.resolve();
+ return {ok:true,json:async()=>({sprites:key.includes('missing')&&!recovered||key.includes('detached')?{}:{front_default:'assets/dex-artwork/25.webp'}})};
+ };
+ const mount=document.createElement('div');document.body.append(mount);
+ try{
+ const results=[];
+ for(const key of ['perf-sprite-known','perf-sprite-missing']){
+ const concurrent=await Promise.all([1,2,3].map(()=>fetchPokemonSpriteUrlForLookup(key)));
+ results.push([...concurrent,await fetchPokemonSpriteUrlForLookup(key),await fetchPokemonSpriteUrlForLookup(key)]);
+ }
+ const initial={...counts};
+ // Retry a previously failed optional lookup after its finite cooldown.
+ pokemonSpriteLookupResults.get('perf-sprite-missing').expiresAt=Date.now()-1;recovered=true;
+ const retry=await fetchPokemonSpriteUrlForLookup('perf-sprite-missing');
+ const key='perf-sprite-detached',makeCard=()=>{
+ const card=document.createElement('div');card.className='loading-sprite';
+ card.dataset.pokemonIndexSpriteKey=key;card.dataset.pokemonIndexSpriteName='Test Form';
+ card.dataset.pokemonIndexFallbackSprite='assets/dex-artwork/25.webp';
+ card.innerHTML=renderPokemonSpriteCandidates(['assets/dex-artwork/25.webp'],{alt:'Test Form',fallbackText:'T'});
+ mount.append(card);return card;
+ };
+ const first=makeCard();hydratePokemonIndexSpriteElement(first);first.remove();
+ const second=makeCard(),direct=second.firstElementChild;hydratePokemonIndexSpriteElement(second);finishLookup();
+ await new Promise(resolve=>setTimeout(resolve,20));
+ const settled=!second.classList.contains('loading-sprite')&&second.firstElementChild===direct;
+ // Discovery of the same already selected source and fallbacks must preserve DOM.
+ const same='assets/dex-artwork/25.webp';
+ second.innerHTML=renderPokemonSpriteCandidates([same,pokemonDbSpriteUrlForLookup(key)],{alt:'Test Form',fallbackText:'T'});
+ const image=second.firstElementChild;setPokemonIndexSpriteElement(second,same);
+ return {initial,counts,results,retry,settled,retained:image===second.firstElementChild};
+ }finally{mount.remove();window.fetch=original}
+ })()`);
+ assert.deepEqual(Object.values(result.initial),[1,1],'five concurrent/repeated lookups make one request per key');
+ assert.deepEqual(result.results,[Array(5).fill('assets/dex-artwork/25.webp'),Array(5).fill('')]);
+ assert.equal(result.retry,'assets/dex-artwork/25.webp');assert.equal(result.counts['https://pokeapi.co/api/v2/pokemon/perf-sprite-missing'],2);
+ assert.equal(result.counts['https://pokeapi.co/api/v2/pokemon/perf-sprite-detached'],1);
+ assert.equal(result.settled,true);assert.equal(result.retained,true);
+});
+
+test('Performance: failed Pokemon art advances to local fallback, skips retries and recovers after cooldown',async()=>{
+ await openRouteGame('PERF-SPRITE-FALLBACK');
+ const before=await evaluate('JSON.stringify(state.pokemonRecords)');
+ await evaluate(`(()=>{
+ const root=document.createElement('div');root.id='perf-sprite-root';root.className='has-sprite';document.body.append(root);
+ root.innerHTML=renderPokemonSpriteCandidates(['data:image/png;base64,not-a-png','assets/dex-artwork/25.webp'],{alt:'Test sprite',loading:'eager',fallbackText:'T'});
+ })()`);
+ await waitUntil("document.querySelector('#perf-sprite-root img')?.complete && document.querySelector('#perf-sprite-root img')?.naturalWidth>0");
+ const result=await evaluate(`(()=>{
+ const root=document.getElementById('perf-sprite-root'),bad='data:image/png;base64,not-a-png',good='assets/dex-artwork/25.webp';
+ const decoded=root.firstElementChild.getAttribute('src');
+ root.innerHTML=renderPokemonSpriteCandidates([bad,good],{loading:'eager'});
+ const skipped=root.firstElementChild.getAttribute('src');
+ root.innerHTML=renderPokemonSpriteCandidates([bad],{fallbackText:'T'});
+ const initial=root.firstElementChild.tagName==='SPAN'&&root.textContent==='T';
+ pokemonSpriteUrlFailures.set(bad,Date.now()-1);
+ const retry=availablePokemonSpriteCandidates([bad,good])[0];
+ root.remove();return {decoded,skipped,initial,retry};
+ })()`);
+ assert.equal(result.decoded,'assets/dex-artwork/25.webp');assert.equal(result.skipped,result.decoded);
+ assert.equal(result.initial,true);assert.equal(result.retry,'data:image/png;base64,not-a-png');
+ assert.equal(await evaluate('JSON.stringify(state.pokemonRecords)'),before,'art display does not alter roster records');
+});
+
+test('Performance: failed lazy build data retries without duplicate scripts or render loop',async()=>{
+ await openRouteGame('PERF-BUILD-DATA-RETRY');
+ await evaluate("pokemonBuildDataLoadPromise || Promise.resolve()");
+ let requests=0;
+ const listener=event=>{
+   const first=++requests===1;
+   const body=first?'':'window.rivalSagaBuildData={pokemon:{},species:{},moves:{},marker:"recovered"};';
+   return cdp.send('Fetch.fulfillRequest',{requestId:event.requestId,responseCode:first?503:200,
+     responseHeaders:[{name:'Content-Type',value:'text/javascript'},{name:'Cache-Control',value:'no-store'}],
+     body:Buffer.from(body).toString('base64')}).catch(()=>{});
+ };
+ cdp.on('Fetch.requestPaused',listener);
+ await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*pokemon-build-data.js*'}]});
+ try{
+ const result=await evaluate(`(async()=>{
+ const original=render,prior=window.rivalSagaBuildData;let renders=0;
+ const scripts=()=>[...document.querySelectorAll('script[data-rival-saga-build-data],script[src*="pokemon-build-data.js"]')];
+ scripts().forEach(script=>script.remove());window.rivalSagaBuildData=undefined;
+ pokemonBuildDataLoadPromise=null;pokemonBuildDataRenderRequested=false;pokemonBuildDataRetryAt=0;
+ render=()=>{renders++};
+ try{
+ const first=ensurePokemonBuildDataLoaded({renderOnLoad:false}),join=ensurePokemonBuildDataLoaded();
+ const same=first===join;const failed=await first;
+ const afterFailure={empty:failed===EMPTY_POKEMON_BUILD_DATA,scriptCount:scripts().length,retry: pokemonBuildDataRetryAt>Date.now(),renders};
+ await Promise.all([ensurePokemonBuildDataLoaded(),ensurePokemonBuildDataLoaded(),ensurePokemonBuildDataLoaded()]);
+ const cooldown={scriptCount:scripts().length,renders};
+ pokemonBuildDataRetryAt=Date.now()-1;
+ const retry=ensurePokemonBuildDataLoaded({renderOnLoad:false}),second=ensurePokemonBuildDataLoaded();
+ const data=await retry;
+ return {same,afterFailure,cooldown,joined:retry===second,recovered:data.marker,scriptCount:scripts().length,renders};
+ }finally{render=original;window.rivalSagaBuildData=prior;pokemonBuildDataLoadPromise=null;pokemonBuildDataRetryAt=0;pokemonBuildDataRenderRequested=false;scripts().forEach(script=>script.remove());}
+ })()`);
+ assert.equal(requests,2,'one failed network request and one successful retry');
+ assert.equal(result.same,true);assert.equal(result.joined,true);
+ assert.deepEqual(result.afterFailure,{empty:true,scriptCount:0,retry:true,renders:1});
+ assert.deepEqual(result.cooldown,{scriptCount:0,renders:1});
+ assert.equal(result.recovered,'recovered');assert.equal(result.scriptCount,1);assert.equal(result.renders,2);
+ }finally{
+ await cdp.send('Fetch.disable');
+ cdp.listeners.set('Fetch.requestPaused',(cdp.listeners.get('Fetch.requestPaused')||[]).filter(fn=>fn!==listener));
+ }
+});
+
