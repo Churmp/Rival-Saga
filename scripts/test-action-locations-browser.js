@@ -3231,7 +3231,7 @@ test('Temporary transfers: Repo and Swap buttons, exact instances, reload and ho
   const balance=await evaluate('activePlayer().balance');
   await evaluate('document.querySelector("[data-temp-visit]").click()');
   await waitUntil('!temporaryActionBusy && activePlayer().inventory.some(i=>i.id==="repo-test")');
-  assert.equal(await evaluate('activePlayer().balance'),balance-625);
+  assert.equal(await evaluate('activePlayer().balance'),balance-650);
   assert.equal(await evaluate('state.players.find(p=>p.id==="red").balance'),rivalBalance+3000);
   assert.equal(await evaluate('activePlayer().inventory.find(i=>i.id==="repo-test").cooldownUntilGym'),7);
   await persistAndReload(gameId,marker);

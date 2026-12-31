@@ -1660,8 +1660,8 @@ test('Elite Sponsor pays base win cash once at Gym Start with normal income redu
   const retry={requestId:'sponsor-once',expectedVersion:freshRead(id).version};
   await flowStep(id,'advance',retry);assert.equal((await flowCommand(id,'advance',retry)).body.duplicate,true);
   const saved=freshRead(id),rows=saved.state.moneyLedger.filter(r=>r.sourceType==='elite-sponsor');
-  assert.equal(rows.length,1);assert.equal(rows[0].grossAmount,1250);assert.equal(rows[0].amount,625);
-  assert.deepEqual(saved.state.players.map(p=>p.balance),[owner.balance+625,blocked.balance]);
+  assert.equal(rows.length,1);assert.equal(rows[0].grossAmount,1250);assert.equal(rows[0].amount,600);
+  assert.deepEqual(saved.state.players.map(p=>p.balance),[owner.balance+600,blocked.balance]);
   const perks=require('../perk-runtime');
   assert.deepEqual(perks.eliteSponsorPayments(saved.state,'again'),[]);
   const nextGym=structuredClone(saved.state);nextGym.gym++;

@@ -94,6 +94,7 @@
     const source=active(state).find(row=>row.modifierId==='open-season');
     return source?{amount:1500,modifierId:source.id}:{amount:2500};
   }
+  const cash = () => typeof module === 'object' && module.exports ? require('./cash-income') : globalThis.SagaCashIncome;
   function actionPrice(state, listedPrice) {
     const basePrice=Number(listedPrice);
     if(!Number.isSafeInteger(basePrice)||basePrice<0)throw Error('Invalid Action location price.');
@@ -105,8 +106,9 @@
         if(row){modifierIds.push(row.id);adjustment+=amount;}
       }
     }
-    const finalPrice=Math.max(0,basePrice+adjustment);
-    return {listedPrice:basePrice,modifierAdjustment:finalPrice-basePrice,finalPrice,modifierIds};
+    const adjusted=Math.max(0,basePrice+adjustment);
+    const finalPrice=cash().roundCost(adjusted);
+    return {listedPrice:basePrice,modifierAdjustment:adjusted-basePrice,finalPrice,modifierIds,...(finalPrice===adjusted?{}:{roundingAdjustment:finalPrice-adjusted})};
   }
   // Center previews and authoritative visits share the same order of discounts.
   const eligibleLocations = new Set(['battle-tent', 'graveyard', 'gamecorner', 'ranger-base', 'pokemon-center']);
@@ -135,7 +137,9 @@
       }
     }
     if (!cityDiscount && !loyaltyDiscount) return price;
-    return { ...price, finalPrice: price.finalPrice - cityDiscount - loyaltyDiscount,
+    const settled=cash().purchasePrice(price.finalPrice,cityDiscount+loyaltyDiscount);
+    loyaltyDiscount=Math.max(0,settled.discount-cityDiscount);
+    return { ...price, finalPrice: settled.finalPrice,
       modifierIds: [...price.modifierIds, ...(cityDiscount ? [city.id] : []), ...(loyaltyDiscount ? [loyalty.id] : [])],
       facilityDiscount: { locationId, city: cityDiscount, loyalty: loyaltyDiscount } };
   }

@@ -6,6 +6,7 @@
   if(server)module.exports=api;else root.SagaClassBreederDiscount=api;
 })(typeof globalThis==='object'?globalThis:this,function(classes,timing,momentum){
   'use strict';
+  const cash=()=>typeof module==='object'&&module.exports?require('./cash-income'):globalThis.SagaCashIncome;
   // Derive use from the purchase's existing ledger so its ordinary inverse restores it.
   function available(state,playerId){
     if(timing.phaseFor(state)!=='shop'||timing.phaseStateRecord(state)?.flowState==='endGym')return false;
@@ -33,9 +34,12 @@
           receipt={catalogId:line.id,lineIndex,unit,savings:discount.source==='breeder'?saving:0};
           pending=false;
         }
+        const settled=cash().purchasePrice(price,discount.amount);
+        discount={...discount,amount:settled.discount};
+        if(receipt?.lineIndex===lineIndex&&receipt.unit===unit)receipt.savings=discount.source==='breeder'?discount.amount:0;
         if(discount.source==='firesale')remaining-=discount.amount;
-        prices.push({lineIndex,unit,price:price-discount.amount,savings:discount.amount,source:discount.source});
-        total+=price-discount.amount;
+        prices.push({lineIndex,unit,price:settled.finalPrice,savings:discount.amount,source:discount.source});
+        total+=settled.finalPrice;
       }
     }
     return {total,prices,receipt,firesaleSavings:Math.max(0,firesaleRemaining)-remaining};

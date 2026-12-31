@@ -213,7 +213,7 @@ module.exports = {
       lifecycle:'victory-road-tax-season.js#advance'
     },riskSpin),
   'victory-road:risk/advance-payment': {
-    ...grant('Collect $40,000 immediately. Overlapping awards halve gains once for their covered Gyms, rounding down to the nearest $5. Each lasts four Gyms.',
+    ...grant('Collect $40,000 immediately. Overlapping awards halve gains once for their covered Gyms, rounding down to the nearest $50. Each lasts four Gyms.',
       ['credit-money','reduce-income'],{eligibility:'victory-road-eligibility.js#forRoll',
         resolution:'advance-payment.js#award',usage:'cash-income.js#quote',lifecycle:'cash-income.js#active'},
       ['scripts/test-advance-payment.js',riskSpin],['required-choice','passive']),

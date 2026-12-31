@@ -55,9 +55,9 @@ test('Heist applies once after payout, never steals debt or credit, and saves ex
   g.state.players[2].inventory.push({id:'credit',type:'SHOP_CREDIT',amount:10000});
   const original=reload(g),paid=pay(g);
   assert.deepEqual(g,original);
-  assert.deepEqual(balances(paid),[-477,0,-100]);
-  assert.deepEqual(result(paid),{gross:123,net:123,rivals:[
-    {playerId:'aroma',attempted:123,prevented:0,transferred:123},{playerId:'third',attempted:0,prevented:0,transferred:0}]});
+  assert.deepEqual(balances(paid),[-500,23,-100]);
+  assert.deepEqual(result(paid),{gross:100,net:100,rivals:[
+    {playerId:'aroma',attempted:100,prevented:0,transferred:100},{playerId:'third',attempted:0,prevented:0,transferred:0}]});
   assert.equal(rows(paid).length,2);
   const fake=reload(paid);rows(fake)[0].amount++;
   assert.ok(api.snapshotConflict(paid,fake.state));assert.equal(undo(fake).ok,false);
@@ -68,8 +68,8 @@ test('Advance Payment halves total proceeds once before rounding down to $5',()=
   (g.state.lingeringStatuses||=[]).push({id:'reduction',type:'advance-payment',sourceType:'victory-road',status:'active',targetPlayerId:'ninja',series:'Kanto',gym:2});
   prepare(g,[-200,129,139]);
   const paid=pay(g);
-  assert.equal(result(paid).gross,268);assert.equal(result(paid).net,130);
-  assert.deepEqual(balances(paid),[-70,0,0]);assert.deepEqual(balances(ok(undo(paid))),balances(g));
+  assert.equal(result(paid).gross,200);assert.equal(result(paid).net,100);
+  assert.deepEqual(balances(paid),[-100,29,39]);assert.deepEqual(balances(ok(undo(paid))),balances(g));
 });
 for(const perk of ['Sticky Hold','Safeguard','Max Guard'])test(perk+' protects only its owner while real theft triggers Insurance Fraud',()=>{
   const g=game(),s=g.state;
@@ -151,7 +151,7 @@ test('Heist records fully prevented attempts without consuming a rival’s optio
   assert.equal(paid.state.classStateByPlayerId.aroma.presence,2);
   assert.ok(!pending(paid.state));assert.deepEqual(balances(ok(undo(paid))),balances(g));
 });
-for(const [first,protect,barbs] of [[5,false,'pass'],[495,false,'use'],[505,true,'pass']])
+for(const [first,protect,barbs] of [[55,false,'pass'],[495,false,'use'],[505,true,'pass']])
 test('Two Heists with Guardian, Presence, Insurance Fraud, Iron Barbs and overlapping advances '+[first,protect,barbs],()=>{
  const g=game(),s=g.state;
  presence(g);
@@ -162,17 +162,17 @@ test('Two Heists with Guardian, Presence, Insurance Fraud, Iron Barbs and overla
  ...s.players.flatMap(p=>[1,2].map(gym=>({id:'advance-'+p.id+gym,type:'advance-payment',sourceType:'victory-road',status:'active',series:'Kanto',gym,targetPlayerId:p.id}))));
  prepare(g,[-100,first,145]);
  let current=answer(answer(pay(g),false),protect);
- const gross=145+(protect?0:Math.min(first,500));
+ const cash=require('../cash-income'),gross=100+(protect?0:cash.roundIncome(Math.min(first,500)));
  assert.equal(result(current).gross,gross);
- assert.equal(result(current).net,Math.floor(gross/10)*5);
+ assert.equal(result(current).net,cash.roundIncome(gross/2));
  if(!protect){
   const e=pending(current.state);
   const c={command:'iron-barbs',choice:barbs,playerId:'aroma',requestId:barbs,activityId:e.id,expectedVersion:current.version};
   current=ok(require('../perk-commands').execute(current,'aroma-user',c,now));
  }
- const available=Math.max(0,-100+Math.floor(gross/10)*5-(barbs==='use'?1000:0));
+ const available=cash.roundIncome(Math.max(0,-100+cash.roundIncome(gross/2)-(barbs==='use'?1000:0)));
  assert.equal(result(current,'aroma').gross,500+available);
- assert.equal(result(current,'aroma').net,Math.floor((500+available)/10)*5);
+ assert.equal(result(current,'aroma').net,cash.roundIncome((500+available)/2));
  assert.ok(!pending(current.state));
  assert.ok(balances(current).every(v=>v%5===0));
  for(let i=0;i<(protect?2:3);i++)current=undoChoice(current);

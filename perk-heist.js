@@ -17,7 +17,7 @@ function groups(state,paymentId){
   }]:[]);
 }
 const player=(s,id)=>s.players.find(p=>p.id===id);
-const amount=(s,id)=>Math.min(500,cash.available(player(s,id).balance));
+const amount=(s,id)=>Math.min(500,cash.roundIncome(cash.available(player(s,id).balance)));
 function blocked(s,actor,target){
   return effects.playerHasStickyHold(s,target)||require('./class-street-performance').blocked(s,actor,target);
 }

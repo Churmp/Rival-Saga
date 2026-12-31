@@ -159,7 +159,7 @@ test('a nine-Gym Class must be replaced before the incoming starter and the old 
 test('Advance Payment survives authoritative Series finalization',()=>{
  const g=fixture();g.state.players[0].balance=1000;g.state=require('../advance-payment').award(g.state,{id:'advance',gateId:'risk',sliceId:'advance-payment',playerId:'a',riskMode:'reward',sliceAcceptedAt:'now',rewardStatus:'pending'},'now').state;
  const r=commands.execute(g,'host',c,'now');assert.equal(r.ok,true,r.error);
- const s=JSON.parse(JSON.stringify(r.game.state));assert.equal(require('../cash-income').quote(s,'a',115).amount,55);assert.equal(s.lingeringStatuses.find(x=>x.id==='vr-advance:advance').series,'Kanto');assert.equal(commands.execute(r.game,'host',c,'later').duplicate,true);
+ const s=JSON.parse(JSON.stringify(r.game.state));assert.equal(require('../cash-income').quote(s,'a',115).amount,50);assert.equal(s.lingeringStatuses.find(x=>x.id==='vr-advance:advance').series,'Kanto');assert.equal(commands.execute(r.game,'host',c,'later').duplicate,true);
 });
 test("finalizing the prior Series opens the incoming regional starter pool", () => {
   const result = commands.execute(fixture(), "host", c, "now");

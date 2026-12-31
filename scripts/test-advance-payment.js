@@ -20,10 +20,23 @@ test('Award undo requires unchanged payment, source status and award Gym',()=>{
  r.state.players[0].balance--;assert.ok(A.reason(r.state,r.patch));r.state.players[0].balance++;r.state.gym++;assert.ok(A.reason(r.state,r.patch));
 });
 
-test('Income is halved once, rounded down to $5; outgoings and unaffected cash remain exact',()=>{
+test('Income is halved once, rounded down to $50; committed outgoings remain exact',()=>{
  const C=require('../cash-income'),s=A.award(fixture(),roll,'now').state;s.gym=9;
- for(const [gross,net] of [[101,50],[115,55],[9,0],[4000,2000],[0,0],[-101,-101]])assert.equal(C.quote(s,'a',gross).amount,net);
- s.lingeringStatuses.push({...s.lingeringStatuses[0],id:'overlap'});assert.equal(C.quote(s,'a',1000).amount,500);assert.equal(C.quote(s,'b',101).amount,101);
+ for(const [gross,net] of [[101,50],[115,50],[9,0],[4000,2000],[0,0],[-101,-101]])assert.equal(C.quote(s,'a',gross).amount,net);
+ s.lingeringStatuses.push({...s.lingeringStatuses[0],id:'overlap'});assert.equal(C.quote(s,'a',1000).amount,500);assert.equal(C.quote(s,'b',101).amount,100);
+});
+test('Global $50 rounding quotes costs, income, free, discounts and exact historical reversals',()=>{
+ const C=require('../cash-income'),s=fixture();
+ for(const [raw,up,down] of [[0,0,0],[1,50,0],[49,50,0],[50,50,50],[51,100,50],[562.5,600,550],[750,750,750]]){
+  assert.equal(C.roundCost(raw),up);assert.equal(C.roundIncome(raw),down);
+ }
+ assert.deepEqual(C.purchasePrice(750,187.5),{finalPrice:600,discount:150});
+ assert.deepEqual(C.purchasePrice(750,750),{finalPrice:0,discount:750});
+ assert.equal(C.payment(625,562,C.activationCost).balanceAfter,25);
+ assert.throws(()=>C.payment(575,562,C.activationCost),/Insufficient/);
+ assert.equal(C.quote(s,'a',115).amount,100);
+ assert.equal(C.quote(s,'a',115,{exact:true}).amount,115);
+ assert.equal(C.quote(s,'a',-115).amount,-115);
 });
 test('Production Advance Payment claim authorizes, persists, retries and reverses its exact award',()=>{
  let g=require('./pandaemonium-test-fixture').fixture('risk',3,'advance-payment');g.state.players.forEach(p=>p.balance=1000);const api=require('../victory-road-rewards'),id=g.victoryRoad.rolls[0].id;

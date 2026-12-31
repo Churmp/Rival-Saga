@@ -169,7 +169,7 @@ test('Repeated swaps cap Hiker, Type Bounty and Middleman rewards and undo resto
     const transactionId=send('a',{command:'offer',draft:{fromPlayerId:'a',toPlayerId:'b',
       pokemon:[{pokemonRecordId:'mon-'+(i%2)}],requested:{pokemon:[{pokemonRecordId:'mon-'+(1-i%2)}]}}});
     send('b',{command:'accept',transactionId});
-    assert.deepEqual(game.state.players.map(p=>p.balance),i===0?[10625,11250,-700]:[11250,12500,-700]);
+    assert.deepEqual(game.state.players.map(p=>p.balance),i===0?[10600,11250,-700]:[11200,12500,-700]);
     assert.equal(game.state.rosterAcquisitions.length,2*(i+1));
   }
   assert.equal(game.state.moneyLedger.length,9);

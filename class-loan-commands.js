@@ -7,7 +7,7 @@ function due(s,id){const d=debt(s,id);return Boolean(d?.remaining>0&&d.lastPayme
 function view(game,id,copy){const s=game.state,p=s.players.find(p=>p.id===id),d=debt(s,id),phase=timing.phaseFor(s);if(!p)return null;
  const repay=phase==='shop'&&s.phaseState?.[key(s)]?.flowState==='endGym'&&due(s,id);const c=s.classStateByPlayerId?.[id];
  const borrow=phase==='action'&&!(d?.remaining>0)&&!!(copy||require('./class-ability-source').forAbility(s,id,'rich-kid.loan'))?.record;
- if(!borrow&&!repay)return null;return {playerId:id,borrow:Boolean(borrow),repay,remaining:d?.remaining||0,paydayCost:borrow?require('./payday-costs').quote(s,{payerId:id}).reduce((sum,row)=>sum+row.amount,0):0,minimum:repay?Math.min(3000,Math.max(0,p.balance),d.remaining):0,maximum:repay?Math.min(Math.max(0,p.balance),d.remaining):0};}
+ if(!borrow&&!repay)return null;const maximum=repay?(d.remaining<=p.balance?d.remaining:require('./cash-income').roundIncome(Math.max(0,p.balance))):0;return {playerId:id,borrow:Boolean(borrow),repay,remaining:d?.remaining||0,paydayCost:borrow?require('./payday-costs').quote(s,{payerId:id}).reduce((sum,row)=>sum+row.amount,0):0,minimum:Math.min(3000,maximum),maximum};}
 function checkpoint(s,id){return {debt:debt(s,id)||null,balance:s.players.find(p=>p.id===id)?.balance,ledger:(s.moneyLedger||[]).filter(r=>r.sourceType==='class-loan'&&r.playerId===id)};}
 function execute(game,userId,c,now,copy){const fail=(error,status=409)=>({ok:false,status,error});if(!require('./room-authority').controlledTrainerIds(game,userId).includes(c.playerId))return fail('Only the Trainer account may manage this Loan.',403);
  if(c.command!=='class-loan'||!['borrow','repay'].includes(c.choice)||typeof c.requestId!=='string'||!c.requestId||c.requestId.length>160)return fail('Invalid Loan command.',400);
@@ -16,7 +16,7 @@ function execute(game,userId,c,now,copy){const fail=(error,status=409)=>({ok:fal
  const option=view(game,c.playerId,copy);if(!option?.[c.choice])return fail('This Loan choice is not available now.');
  if(timing.blockingActivity(game.state))return fail('Finish the current interaction first.');
  const old=game.state.players.find(p=>p.id===c.playerId);if(!Number.isSafeInteger(old.balance)||old.balance<0)return fail('A valid nonnegative balance is required.');
- if(c.choice==='repay'&&(!Number.isSafeInteger(c.amount)||c.amount<option.minimum||c.amount>option.maximum))return fail('Choose a repayment within the displayed limits.');
+ if(c.choice==='repay'&&(!Number.isSafeInteger(c.amount)||c.amount<option.minimum||c.amount>option.maximum||(c.amount%50!==0&&c.amount!==option.remaining)))return fail('Choose a repayment within the displayed limits.');
  if(c.choice==='borrow'&&!Number.isSafeInteger(old.balance+10000))return fail('The Loan would exceed the balance limit.');
  const next=structuredClone(game),s=next.state,p=s.players.find(p=>p.id===c.playerId),id='class-loan:'+require('node:crypto').randomUUID();
  let payment;

@@ -17,7 +17,7 @@ function quote(state, activity, step, playerId, purchase) {
   if (!source?.record) throw Error('Emergency Escape requires an active Mystic Class.');
   if (effects.tokenActivationBlocked(state, playerId)) throw Error('Embargo prevents Token responses until Gym End.');
   const {product, tokenId} = purchase;
-  const price = Number(product?.price) / 2;
+  const price = product?.price>0 ? require('./cash-income').roundCost(Number(product.price)/2) : 0;
   if (!Number.isSafeInteger(price) || price <= 0 || product.disabled || product.retired)
     throw Error('This Protection Token has no current price.');
   if (activity.status !== 'open' || activity.payload?.declarationStage !== 'confirmed' || activity.payload?.responsesAllowed !== true)

@@ -7,7 +7,7 @@ const effects = require('./token-control-effects');
 const payday = require('./payday-costs');
 const product = require('./token-shop-data').find(row => row.id === 'smokescreen');
 const sourceType = 'smoke-bomb';
-const price = Number(product?.price) / 2;
+const price = product?.price>0 ? require('./cash-income').roundCost(Number(product.price)/2) : 0;
 const ledgerRows = state => (state?.moneyLedger || []).filter(row => row.sourceType === sourceType);
 
 function quote(state, activity, step, playerId) {

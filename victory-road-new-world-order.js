@@ -3,7 +3,7 @@ const effects=require('./token-control-effects');
 const supported=r=>r?.gateId==='chaos'&&r.sliceId==='new-world-order';
 function candidates(state,playerId){return state.players.filter(p=>p.id!==playerId).map(p=>{
  if(!Number.isSafeInteger(p.balance))throw Error('New World Order requires valid cash balances.');
- return {playerId:p.id,name:p.name||'Trainer',amount:Math.floor(Math.max(0,p.balance)/25)*5};
+ return {playerId:p.id,name:p.name||'Trainer',amount:require('./cash-income').roundIncome(Math.max(0,p.balance)/5)};
 });}
 function choices(state,playerId,input){if(!Array.isArray(input)||input.length)throw Error('New World Order calculates its own amounts.');return candidates(state,playerId).filter(p=>p.amount>0).map(({playerId,amount})=>({playerId,amount}));}
 function apply(game,roll,selected,now,{confirmed=false,excludedPlayerIds=[],presenceChoices={},guardianChoices={},sourceId=roll.id}={}){
@@ -16,7 +16,7 @@ function apply(game,roll,selected,now,{confirmed=false,excludedPlayerIds=[],pres
  for(const c of selected){
   const p=state.players.find(p=>p.id===c.playerId);if(!p||excludedPlayerIds.includes(c.playerId))continue;
   if(!Number.isSafeInteger(c.amount)||c.amount<0||!Number.isSafeInteger(p.balance)||p.id===receiver.id)throw Error('Invalid committed cash transfer.');
-  const amount=Math.min(c.amount,Math.max(0,p.balance));
+  const amount=Math.min(c.amount,require('./cash-income').roundIncome(Math.max(0,p.balance)));
   if(!amount||effects.opposingPlayerEffectReason(state,roll.playerId,p.id)||effects.playerHasActiveSafeguard(state,p.id,'moneySteal',{series:state.series,gym:state.gym})||require('./universal-defense').protectTrainer(state,p.id,sourceId,now,guardianChoices))continue;
   threatened.push({player:p,amount});
  }

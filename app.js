@@ -23479,7 +23479,7 @@ function transactionDraftFromForm(form) {
     fromPlayerId: read("fromPlayerId"),
     toPlayerId: read("toPlayerId"),
     status: read("status"),
-    moneyAmount: Number(read("moneyAmount") || 0),
+    moneyAmount: SagaCashIncome.roundCost(Number(read("moneyAmount") || 0)),
     pokemonText: read("pokemonText"),
     itemText: read("itemText"),
     tmText: read("tmText"),
@@ -37014,8 +37014,9 @@ function cartFiresaleSavings(player) {
   if(!remaining)return 0;
   return currentCart().items.reduce((total,item)=>{
     const product=trainerResourceItemShopData.find(row=>row.id===item.id)||item;
-    return total+(SagaMomentumEntitlements.eligible(item.shopType,product)
-      ?Math.min(remaining-total,SagaMomentumEntitlements.savings(item.price,remaining)*item.quantity):0);
+    if(!SagaMomentumEntitlements.eligible(item.shopType,product))return total;
+    for(let i=0;i<item.quantity;i++)total+=SagaCashIncome.purchasePrice(item.price,SagaMomentumEntitlements.savings(item.price,remaining-total)).discount;
+    return total;
   },0);
 }
 
@@ -37027,10 +37028,14 @@ function directShopPrice(item,shop,player,quantity=1,price=discountedShopPrice(i
       return SagaShopOrders.quote(state,player.id,after).total-SagaShopOrders.quote(state,player.id,before).total;
     }catch{return Infinity;}
   }
-  const total=price*quantity;
-  if(!SagaMomentumEntitlements.eligible(shop,item))return total;
+  if(!SagaMomentumEntitlements.eligible(shop,item))return SagaCashIncome.roundCost(price)*quantity;
   const {remaining}=shopFiresale(player);
-  return total-Math.min(remaining,SagaMomentumEntitlements.savings(price,remaining)*quantity);
+  let total=0,used=0;
+  for(let i=0;i<quantity;i++){
+    const quote=SagaCashIncome.purchasePrice(price,SagaMomentumEntitlements.savings(price,remaining-used));
+    total+=quote.finalPrice;used+=quote.discount;
+  }
+  return total;
 }
 
 function marketWatcherProduct({id,shopType,name}) {
@@ -37065,7 +37070,7 @@ function renderMarketWatcher(player) {
       if(!item||item.cannotPurchase)continue;
       seen.add(key);
       const discount=SagaClassBreederDiscount.withDiscount(item.price,SagaMomentumEntitlements.purchaseDiscount(item.price,remaining,true),product.shopType==='tms'&&SagaClassBreederDiscount.available(state,player.id));
-      const total=item.price-discount.amount;
+      const total=SagaCashIncome.purchasePrice(item.price,discount.amount).finalPrice;
       const button=document.createElement('button');
       button.type='button';button.className='ghost-button';button.dataset.marketProduct=product.id;
       button.textContent=item.name+' · '+formatMoney(total)+' · '+(discount.source==='breeder'?'Breeder':discount.source==='firesale'?'Firesale':'Market Watcher');
@@ -37075,7 +37080,7 @@ function renderMarketWatcher(player) {
       const best=SagaShopCheckout.withRegularDiscount(item.price,discount,SagaShopCheckout.regularAvailable(state,player.id));
       if(best.source==='shop-regular'){
         const regular=button.cloneNode(false);delete regular.dataset.marketProduct;regular.dataset.marketRegular=product.id;
-        const cost=item.price-best.amount;
+        const cost=SagaCashIncome.purchasePrice(item.price,best.amount).finalPrice;
         regular.disabled=!unlocked||cost>player.balance;
         regular.textContent=item.name+' · $'+formatMoney(cost)+' · Shop Regular';
         regular.onclick=()=>buyItem(item,1,{shopType:product.shopType,sourceId:source.id,playerId:player.id,useShopRegular:true});
@@ -37084,7 +37089,7 @@ function renderMarketWatcher(player) {
       const market=SagaShopCheckout.withBlackMarket(item.price,discount,SagaShopCheckout.blackMarketAvailable(state,player.id)&&SagaShopCheckout.blackMarketEligible(product.shopType,item.id));
       if(market.source==='black-market'){
         const copy=button.cloneNode(false);delete copy.dataset.marketProduct;copy.dataset.marketBlackMarket=product.id;
-        const cost=item.price-market.amount;
+        const cost=SagaCashIncome.purchasePrice(item.price,market.amount).finalPrice;
         copy.disabled=!unlocked||cost>player.balance;
         copy.textContent=item.name+' · '+formatMoney(cost)+' · Black Market';
         copy.onclick=()=>buyItem(item,1,{shopType:product.shopType,sourceId:source.id,playerId:player.id,useBlackMarket:true});
@@ -67600,7 +67605,7 @@ document.addEventListener('click',async event=>{
   button.disabled=true;
   try{
     if(pick.owner===playerId)await requestServerTeamChange('seasonal',playerId,'','',{...seasonal,move:pick.move||''});
-    else await sendTransactionCommand('offer',playerId,{draft:{fromPlayerId:playerId,toPlayerId:pick.owner,seasonal,requested:{moneyAmount:Number(price.value)}}});
+    else await sendTransactionCommand('offer',playerId,{draft:{fromPlayerId:playerId,toPlayerId:pick.owner,seasonal,requested:{moneyAmount:SagaCashIncome.roundCost(Number(price.value))}}});
   }finally{button.disabled=false;}
 });
 function renderScientistLabPreview(player){
@@ -67651,7 +67656,7 @@ function renderClassLoanCard(player) {
     '$'+formatMoney(option.remaining)+' remaining. '+(option.minimum===option.maximum?'Pay $'+formatMoney(option.minimum)+' this Gym.':
       'Choose a payment between $'+formatMoney(option.minimum)+' and $'+formatMoney(option.maximum)+'.');
   return '<details open class="action-visit-feature manual-class-form" data-loan-form data-player="'+playerId+'"><summary>Loan</summary><p>'+terms+'</p><section class="inline-actions">'+
-    (option.repay?'<input type="number" aria-label="Loan repayment" data-loan-amount min="'+option.minimum+'" max="'+option.maximum+'" step="1" value="'+option.minimum+'">':'')+
+    (option.repay?'<input type="number" aria-label="Loan repayment" data-loan-amount min="'+option.minimum+'" max="'+option.maximum+'" step="'+(option.remaining%50===0?50:1)+'" value="'+option.minimum+'">':'')+
     '<button class="buy-button" type="button" data-class-loan="'+(option.borrow?'borrow':'repay')+'" data-loan-player="'+playerId+'">'+
     (option.borrow?'Borrow $10,000':'Confirm repayment')+'</button></section></details>';
 }
@@ -69638,7 +69643,8 @@ async function finalizeCartPurchase() {
   let remainingSavings=firesale.remaining;
   cart.items.forEach((entry) => {
     for (let count = 0; count < entry.quantity; count += 1) {
-      const saving=SagaMomentumEntitlements.eligible(entry.shopType,marketWatcherProduct(entry)||entry)?SagaMomentumEntitlements.savings(entry.price,remainingSavings):0;
+      const settled=SagaCashIncome.purchasePrice(entry.price,SagaMomentumEntitlements.eligible(entry.shopType,marketWatcherProduct(entry)||entry)?SagaMomentumEntitlements.savings(entry.price,remainingSavings):0);
+      const saving=settled.discount;
       remainingSavings-=saving;
       player.inventory.unshift({
         purchaseId,
@@ -69649,7 +69655,7 @@ async function finalizeCartPurchase() {
         moveType: entry.shopType === "tms" ? entry.type || "" : undefined,
         tokenType: entry.tokenType || (entry.shopType === "tokens" ? "token" : undefined),
         tier: entry.tier,
-        price: entry.price-saving,
+        price: settled.finalPrice,
         originalPrice: entry.originalPrice ?? entry.price,
         discountPercent: saving?Math.round(saving*100/entry.price):entry.discountPercent||0,
         description: entry.description || "",
@@ -69711,8 +69717,10 @@ function buyItem(item, quantity = 1, follow=null) {
   const breederEligible=shopType==='tms'&&SagaClassBreederDiscount.available(state,player.id);
   if(follow?.useBlackMarket&&(!SagaShopCheckout.blackMarketAvailable(state,player.id)||!SagaShopCheckout.blackMarketEligible(shopType,item.id)))return;
   const automatic=SagaClassBreederDiscount.withDiscount(listed,SagaMomentumEntitlements.purchaseDiscount(listed,eligible?firesale.remaining:0,!!follow&&eligible),breederEligible);
-  const discount=SagaShopCheckout.withBlackMarket(listed,SagaShopCheckout.withRegularDiscount(listed,automatic,follow?.useShopRegular),follow?.useBlackMarket);
-  const total=follow?listed-discount.amount:directShopPrice(item,shopType,player,quantity,listed);
+  const rawDiscount=SagaShopCheckout.withBlackMarket(listed,SagaShopCheckout.withRegularDiscount(listed,automatic,follow?.useShopRegular),follow?.useBlackMarket);
+  const settled=SagaCashIncome.purchasePrice(listed,rawDiscount.amount);
+  const discount={...rawDiscount,amount:settled.discount};
+  const total=follow?settled.finalPrice:directShopPrice(item,shopType,player,quantity,listed);
   if (connectedUndoRoom() && item.shopAction !== 'badge-point') {
     return sendShopCommand('checkout',player.id,{expectedTotal:total,lines:[{id:item.id,shopType,quantity}],...(follow?{marketWatcherSourceId:source.id}:{}),...(follow?.useShopRegular?{useShopRegular:true}:{}),...(follow?.useBlackMarket?{useBlackMarket:true}:{})});
   }
@@ -69761,8 +69769,10 @@ function buyItem(item, quantity = 1, follow=null) {
       ...(discount.source==='market-watcher'?{marketWatcher:{sourceLedgerId:source.id,savings:discount.amount}}:{}),
       ...(discount.source==='firesale'?{firesale:{entitlementIds:firesale.entitlementIds,savings:listed*quantity-total}}:{}) }
   });
+  let remainingSavings=firesale.remaining;
   for (let count = 0; count < quantity; count += 1) {
-    const saving=discount.source==='firesale'?SagaMomentumEntitlements.savings(listed,Math.max(0,firesale.remaining-count*Math.floor(listed/2))):discount.amount;
+    const unit=SagaCashIncome.purchasePrice(listed,discount.source==='firesale'?SagaMomentumEntitlements.savings(listed,remainingSavings):discount.amount);
+    const saving=unit.discount;remainingSavings-=discount.source==='firesale'?saving:0;
     player.inventory.unshift({
       purchaseId,
       id: createInventoryEntryId(item.id),
@@ -69772,7 +69782,7 @@ function buyItem(item, quantity = 1, follow=null) {
       moveType: shopType === "tms" ? item.type || "" : undefined,
       tokenType: item.tokenType || (shopType === "tokens" ? "token" : undefined),
       tier: item.tier,
-      price:listed-saving,
+      price:unit.finalPrice,
       originalPrice: item.price,
       discountPercent:saving?Math.round(saving*100/listed):0,
       description: item.description || "",

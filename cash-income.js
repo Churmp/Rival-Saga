@@ -14,11 +14,29 @@
    return age>=1&&age<=4;
   });
  }
- function quote(state,playerId,grossAmount){
+ const CASH_INCREMENT=50;
+ function roundCost(value){
+  if(!Number.isFinite(value)||value<0)throw Error('Invalid cash cost.');
+  const amount=Math.ceil(value/CASH_INCREMENT)*CASH_INCREMENT;
+  if(!Number.isSafeInteger(amount))throw Error('Cash cost exceeds the supported range.');
+  return amount;
+ }
+ function roundIncome(value){
+  if(!Number.isFinite(value)||value<0)throw Error('Invalid cash income.');
+  const amount=Math.floor(value/CASH_INCREMENT)*CASH_INCREMENT;
+  if(!Number.isSafeInteger(amount))throw Error('Cash income exceeds the supported range.');
+  return amount;
+ }
+ function purchasePrice(listed,saving=0){
+  if(!Number.isFinite(listed)||listed<0||!Number.isFinite(saving)||saving<0)throw Error('Invalid purchase price.');
+  const finalPrice=roundCost(Math.max(0,listed-saving));
+  return {finalPrice,discount:Math.max(0,listed-finalPrice)};
+ }
+ function quote(state,playerId,grossAmount,{exact=false}={}){
   if(!Number.isSafeInteger(grossAmount))throw Error('Cash changes require whole-dollar amounts.');
   const ids=grossAmount>0?active(state,playerId).map(s=>s.id):[];
-  const amount=ids.length?Math.floor(grossAmount/10)*5:grossAmount;
-  return {amount,...(ids.length?{grossAmount,incomeReduction:grossAmount-amount,advancePaymentIds:ids}:{})};
+  const amount=grossAmount>0&&(!exact||ids.length)?roundIncome(ids.length?grossAmount/2:grossAmount):grossAmount;
+  return {amount,...(ids.length?{grossAmount,incomeReduction:grossAmount-amount,advancePaymentIds:ids}:amount!==grossAmount?{grossAmount,roundingAdjustment:grossAmount-amount}:{})};
  }
  // A signed balance already nets future income against debt. Only positive funds can be spent.
  const activationCost='Activation Cost',forcedPayment='Forced Payment';
@@ -30,9 +48,10 @@
   const funds=available(balance);
   if(!Number.isSafeInteger(amount)||amount<0||![activationCost,forcedPayment].includes(paymentType))
    throw Error('Invalid monetary obligation.');
+  amount=roundCost(amount);
   if(paymentType===activationCost&&amount>funds)throw Error('Insufficient available funds for this Activation Cost.');
   if(!Number.isSafeInteger(balance-amount))throw Error('Payment exceeds the supported balance range.');
   return {paymentType,amount:-amount,balanceBefore:balance,balanceAfter:balance-amount};
  }
- return Object.freeze({active,quote,available,payment,activationCost,forcedPayment});
+ return Object.freeze({CASH_INCREMENT,roundCost,roundIncome,purchasePrice,active,quote,available,payment,activationCost,forcedPayment});
 });

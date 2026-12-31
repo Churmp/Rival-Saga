@@ -15,12 +15,14 @@ function party(state, id) {
   if (matches.length !== 1) throw Error("Choose two existing, unique Trainers.");
   return matches[0];
 }
-function plan(game, trade) {
+function plan(game, trade, round=false) {
   const s = game.state, from = party(s, trade.fromPlayerId), to = party(s, trade.toPlayerId);
   if (from.id === to.id) throw Error("Choose two different Trainers.");
   if ([from.id, to.id].some(id => effects.playerHasEmbargo(s, id))) throw Error("Embargo prevents this voluntary transaction until Gym End.");
-  const amount = Number(trade.moneyAmount ?? trade.money?.amount ?? 0);
-  if (!Number.isSafeInteger(amount) || amount < 0 || (amount > 0 && amount > Number(from.balance || 0))) throw Error("The offered payment is invalid or no longer affordable.");
+  const rawAmount = Number(trade.moneyAmount ?? trade.money?.amount ?? 0);
+  if (!Number.isSafeInteger(rawAmount) || rawAmount < 0) throw Error('The offered payment is invalid.');
+  const amount=round?require('./cash-income').roundCost(rawAmount):rawAmount;
+  if (amount > 0 && amount > Number(from.balance || 0)) throw Error("The offered payment is invalid or no longer affordable.");
   if (!Number.isSafeInteger(Number(to.balance || 0) + amount)) throw Error("The receiving balance is invalid.");
   const selected = [], ids = new Set();
   const held = require('./provisional-declaration-runtime').pendingTradeTargets(s);
@@ -184,7 +186,7 @@ function execute(game, userId, c, now = new Date().toISOString(), copySource) {
         series: s.series, gym: Number(s.gym), phase: require("./provisional-declaration-runtime.js").phaseFor(s), eventOrder, createdAt: now, submittedByPlayerId: c.playerId };
       for (const kind of Object.keys(groups)) trade[kind] = draft[kind] || [];
       if (Array.isArray(draft.services)) trade.services = draft.services.map(serviceDescription).filter(Boolean).map(description => ({ description }));
-      const chosen = plan(next, trade), requested = plan(next, requestedTrade(trade));
+      const chosen = plan(next, trade, true), requested = plan(next, requestedTrade(trade), true);
       if (parent?.seasonal) {
         const origin = seasonalOrigin(s,parent);
         const rangerPays = origin.fromPlayerId === c.playerId ? chosen.amount : requested.amount;
@@ -203,6 +205,7 @@ function execute(game, userId, c, now = new Date().toISOString(), copySource) {
       trade.requested = canonicalSide(requested, trade.toPlayerId, trade.fromPlayerId);
       for (const [kind, [idKey, nameKey]] of Object.entries(groups)) trade[kind] = chosen.selected.filter(row => row.kind === kind).map(row => ({ [idKey]: row.id, [nameKey]: row.name, fromPlayerId: trade.fromPlayerId, toPlayerId: trade.toPlayerId }));
       requireTradeContent(trade, chosen, requested);
+      trade.moneyAmount=chosen.amount;
       trade.money = { amount: chosen.amount, appliedAutomatically: false, ledgerEntryIds: [] };
       trade.status = "pendingAcceptance";
       before = checkpoint(s, trade);
@@ -229,7 +232,7 @@ function execute(game, userId, c, now = new Date().toISOString(), copySource) {
         }
         for (const chosen of [offered, requested]) {
         for (const [player, grossAmount] of [[chosen.from, -chosen.amount], [chosen.to, chosen.amount]]) {
-          const income=require('./cash-income').quote(s,player.id,grossAmount),amount=income.amount;
+          const income=require('./cash-income').quote(s,player.id,grossAmount,{exact:true}),amount=income.amount;
           const oldBalance = Number(player.balance || 0); player.balance = oldBalance + amount;
           if (grossAmount) { const id = randomUUID(); ledgerIds.push(id); (s.moneyLedger ||= []).unshift({ ...income, id, playerId: player.id, amount, direction: amount < 0 ? "spend" : "gain", sourceType: "transaction", sourceLabel: "Trade", transactionId: trade.id, series: s.series, gym: s.gym, phase: trade.phase, timestamp: now, balanceBefore: oldBalance, balanceAfter: player.balance }); }
         }

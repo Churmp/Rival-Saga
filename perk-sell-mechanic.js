@@ -38,7 +38,7 @@
           tokens.find(t=>t.name===entry.name||t.legacyNames?.includes(entry.name));
         const price=token?.price??tokenValue.listedValue(entry,tokens);
         if(!entry.inventoryCategoryContainer&&Number.isSafeInteger(price)&&price>0)
-          result.set(entry.id,{id:entry.id,name:token?.name||entry.name,listedPrice:price,salePrice:Math.floor(price/2),available});
+          result.set(entry.id,{id:entry.id,name:token?.name||entry.name,listedPrice:price,salePrice:cash.roundIncome(price/2),available});
         continue;
       }
       if(!tm&&!type.includes('ITEM'))continue;
@@ -47,7 +47,7 @@
         : list.find(p=>p.name===entry.name);
       if(!product||product.cannotPurchase||product.shopAction||!Number.isSafeInteger(product.price)||product.price<0)continue;
       if(!tm&&!list.some(p=>p.id===product.id||product.id.startsWith(p.id+'--')))continue;
-      result.set(entry.id,{id:entry.id,name:product.name,listedPrice:product.price,salePrice:salvage?Math.floor(product.price/2):pricing.salePrice(product.price),...(salvage?{available}:{})});
+      result.set(entry.id,{id:entry.id,name:product.name,listedPrice:product.price,salePrice:salvage?cash.roundIncome(product.price/2):pricing.salePrice(product.price),...(salvage?{available}:{})});
     }
     return result;
   }

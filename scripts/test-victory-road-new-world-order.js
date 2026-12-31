@@ -18,13 +18,13 @@ function respond(g,name){
 }
 
 test('New World Order production response, exact cash, reload and undo',()=>{
- const g=production(),before=structuredClone(g.state.players),r=resolve(g);assert.deepEqual(r.state.players.map(p=>p.balance),[4020,8095,4000]);assert.equal(r.victoryRoad.rolls[0].rewardStatus,'completed');
+ const g=production(),before=structuredClone(g.state.players),r=resolve(g);assert.deepEqual(r.state.players.map(p=>p.balance),[4000,8115,4000]);assert.equal(r.victoryRoad.rolls[0].rewardStatus,'completed');
  const saved=JSON.parse(JSON.stringify(r)),u=require('../referee-resolution-undo'),d=saved.undoFoundation.decisions.at(-1);assert.equal(u.reason(saved,d),'');u.reverse(saved,d);assert.deepEqual(saved.state.players,before);
 });
 test('New World Order personal Immunity leaves other rival transfers intact',()=>{const r=resolve(respond(production(),'Immunity'));assert.deepEqual(r.state.players.map(p=>p.balance),[2000,10115,4000]);});
 test('New World Order Teleport preserves original amount and caps at available return cash',()=>{
  let g=resolve(respond(production(),'Teleport'));assert.deepEqual(g.state.players.map(p=>p.balance),[2000,10115,4000]);g.state.gym=2;g.state.phaseState={'Kanto:G2':{currentPhase:'battle-results',flowState:'victoryRoad'}};g.state.players[1].balance=115;
- require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'later');assert.equal(g.state.interactionEvents.find(e=>e.status==='open').payload.responsesAllowed,false);g=resolve(g,'return');assert.deepEqual(g.state.players.map(p=>p.balance),[2115,0,4000]);assert.equal(g.state.delayedEffects[0].status,'resolved');
+ require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'later');assert.equal(g.state.interactionEvents.find(e=>e.status==='open').payload.responsesAllowed,false);g=resolve(g,'return');assert.deepEqual(g.state.players.map(p=>p.balance),[2100,15,4000]);assert.equal(g.state.delayedEffects[0].status,'resolved');
 });
 test('New World Order zero/debt and Advance Payment',()=>{let g=production();g.state.players[1].balance=-10;require('./advance-payment-fixture')(g.state,'a');g=resolve(g);assert.deepEqual(g.state.players.map(p=>p.balance),[1500,-10,4000]);});
 
@@ -40,7 +40,7 @@ for(const available of [0,115])test('Insurance Fraud settles the Teleport return
  require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'later');
  g=JSON.parse(JSON.stringify(resolve(g,'return')));
  assert.deepEqual(payments(g.state),available?[['b',2],['c',1]]:[['c',1]]);
- assert.equal(g.state.players[1].balance,available?3000:0);
+ assert.equal(g.state.players[1].balance,available?3015:0);
  const undo=require('../referee-resolution-undo'),decision=g.undoFoundation.decisions.at(-1);
  assert.equal(undo.reason(g,decision),'');
  undo.reverse(g,decision);
@@ -56,14 +56,14 @@ test('New World Order protects cash with Witness/Safeguard before consuming Guar
 });
 test('New World Order exact retries and authoritative commitment resist forged amounts and snapshots',()=>{
  const g=production(),e=g.state.interactionEvents[0],done=resolve(structuredClone(g));const r=require('../referee-resolution-command').apply(done,{activityId:e.id,promptId:'event:'+e.id,playerId:'a',requestId:'resolve-'+e.id,expectedVersion:g.version});assert.equal(r.duplicate,true);assert.equal(r.game.state.moneyLedger.length,4);
- const forged=structuredClone(done.state);forged.players[1].balance+=2020;assert.ok(require('../referee-save-guard').snapshotConflict(done,forged));
+ const forged=structuredClone(done.state);forged.players[1].balance+=2000;assert.ok(require('../referee-save-guard').snapshotConflict(done,forged));
  e.payload.rewardCommitment.choices[0].amount=999999;assert.throws(()=>require('../victory-road-hostile-response').verify(g,e));
  const fresh=require('./pandaemonium-test-fixture').fixture('chaos',4,'new-world-order');fresh.state.players.forEach(p=>p.balance=1000);const c={command:'claim',playerId:'a',rollId:fresh.victoryRoad.rolls[0].id,choices:[],requestId:'bad',expectedVersion:fresh.version},api=require('../victory-road-rewards');assert.equal(api.execute(fresh,'b',c,'now').ok,false);assert.equal(api.execute(fresh,'a',{...c,choices:[{playerId:'b',amount:1000}]},'now').ok,false);
 });
 
 test('New World Order delayed portion never scales up and can be corrected exactly',()=>{
  let g=resolve(respond(production(),'Teleport'));g.state.gym=2;g.state.phaseState={'Kanto:G2':{currentPhase:'battle-results',flowState:'victoryRoad'}};g.state.players[1].balance=50000;
- require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'later');const before=structuredClone(g.state.players);g=resolve(g,'rich-return');assert.deepEqual(g.state.players.map(p=>p.balance),[4020,47980,4000]);
+ require('../victory-road-hostile-response').settleDelayed(g,g.state.delayedEffects[0],{log:[]},'later');const before=structuredClone(g.state.players);g=resolve(g,'rich-return');assert.deepEqual(g.state.players.map(p=>p.balance),[4000,48000,4000]);
  const u=require('../referee-resolution-undo'),d=g.undoFoundation.decisions.at(-1);assert.equal(u.reason(g,d),'');u.reverse(g,d);assert.deepEqual(g.state.players,before);assert.equal(g.state.delayedEffects[0].status,'awaitingReturnResolution');
 });
 

@@ -38,7 +38,7 @@ test("M5.4 Seller's Market pays full value only for eligible Gym Start inventory
   game=buy.game;
   const bought=game.state.players[0].inventory.find(item=>!['old','final','during-opening'].includes(item.id));
   assert.equal(commands.execute(game,'actor',command(game,'sell','final'),'now').ok,false);
-  for(const [id,amount] of [['old',product.price],['during-opening',Math.floor(product.price*.75)],[bought.id,Math.floor(product.price*.75)]]){
+  for(const [id,amount] of [['old',product.price],['during-opening',require('../cash-income').roundIncome(product.price*.75)],[bought.id,require('../cash-income').roundIncome(product.price*.75)]]){
     const sale=command(game,'sell',id), result=commands.execute(game,'actor',sale,'now');
     assert.equal(result.ok,true,result.error);
     assert.equal(result.game.state.players[0].balance-game.state.players[0].balance,amount);
@@ -174,11 +174,11 @@ test('M5.2 Department Store VIP applies 40% normal savings with an $8,000 visit 
  let result=commands.execute(game,'actor',{command:'start',playerId:'a',requestId:'start-vip',expectedVersion:game.version},'now');assert.equal(result.ok,true,result.error);let next=result.game,visit=next.state.departmentStoreVisits[0];
  assert.equal(visit.normalDiscountRate,.4);assert.equal(visit.normalSavingsCap,8000);assert.equal(visit.departmentVip,false);
  const before=next.state.players[0].balance;result=commands.execute(next,'actor',{command:'buy',playerId:'a',visitId:visit.id,selection:`items:${product.id}`,requestId:'buy-vip',expectedVersion:next.version},'now');assert.equal(result.ok,true,result.error);
- visit=result.game.state.departmentStoreVisits[0];assert.equal(visit.normalPurchases[0].discount,Math.round(product.price*.4));assert.equal(result.game.state.players[0].balance,before-(product.price-Math.round(product.price*.4)));
+ visit=result.game.state.departmentStoreVisits[0];assert.equal(visit.normalPurchases[0].discount,product.price-require('../cash-income').roundCost(product.price*.6));assert.equal(result.game.state.players[0].balance,before-require('../cash-income').roundCost(product.price*.6));
 });
 
 test('Advance Payment reduces sale proceeds while retaining the listed sale value',()=>{
- const g=fixture();g.state.players[0].inventory=[{id:'sale',type:'ITEM',name:product.name,catalogId:product.id}];const normal=commands.execute(g,'actor',command(g,'sell','sale'),'now');assert.equal(normal.ok,true,normal.error);require('./advance-payment-fixture')(g.state,'a');const r=commands.execute(g,'actor',command(g,'sell','sale'),'now');assert.equal(r.ok,true,r.error);assert.equal(r.game.state.moneyLedger[0].amount,Math.floor(normal.game.state.moneyLedger[0].amount/10)*5);assert.equal(r.game.state.moneyLedger[0].grossAmount,normal.game.state.moneyLedger[0].amount);
+ const g=fixture();g.state.players[0].inventory=[{id:'sale',type:'ITEM',name:product.name,catalogId:product.id}];const normal=commands.execute(g,'actor',command(g,'sell','sale'),'now');assert.equal(normal.ok,true,normal.error);require('./advance-payment-fixture')(g.state,'a');const r=commands.execute(g,'actor',command(g,'sell','sale'),'now');assert.equal(r.ok,true,r.error);assert.equal(r.game.state.moneyLedger[0].amount,require('../cash-income').roundIncome(normal.game.state.moneyLedger[0].amount/2));assert.equal(r.game.state.moneyLedger[0].grossAmount,normal.game.state.moneyLedger[0].amount);
 });
 test('Shop Regular can cover a free Department Store item in debt without funding a second purchase',()=>{
   const game=fixture(),owner=game.state.players[0];
@@ -212,13 +212,13 @@ test('Store fractional savings and proceeds cannot mint money across the Item an
     const price=product.price;
     if(product.cannotPurchase||product.shopAction||!price)continue;
     const purchase=pricing.normalDepartmentPrice(price);
-    assert.equal(purchase.discount,Math.min(Math.floor(price/4),5000),product.name);
-    assert.equal(pricing.salePrice(price),Math.floor(price*3/4),product.name);
+    assert.equal(purchase.discount,price-require('../cash-income').roundCost(price-Math.min(Math.floor(price/4),5000)),product.name);
+    assert.equal(pricing.salePrice(price),require('../cash-income').roundIncome(price*3/4),product.name);
     assert.ok(purchase.finalPrice>=pricing.salePrice(price),product.name);
   }
   assert.equal(checkout.regularSavings(10050),1507);
-  assert.equal(pricing.clearancePrice(751).discount,375);
-  assert.equal(pricing.tokenCounterPrice(750).discount,187);
+  assert.equal(pricing.clearancePrice(751).discount,351);
+  assert.equal(pricing.tokenCounterPrice(750).discount,150);
 });
 
 for(const reduced of [false,true])test('Snore buy, resale, retry and ordered undo with Advance Payment '+reduced,()=>{
@@ -227,15 +227,15 @@ for(const reduced of [false,true])test('Snore buy, resale, retry and ordered und
   const load=r=>{assert.ok(r.ok,r.error);return JSON.parse(JSON.stringify(r.game));};
   const buy=command(g,'buy','tms:tm-snore');
   g=load(commands.execute(g,'actor',buy,'now'));
-  assert.equal(g.state.players[0].balance,100000-563);
-  assert.equal(g.state.departmentStoreVisits[0].normalSavingsUsed,187);
+  assert.equal(g.state.players[0].balance,100000-600);
+  assert.equal(g.state.departmentStoreVisits[0].normalSavingsUsed,150);
   const sale=command(g,'sell',g.state.players[0].inventory[0].id);
   g=load(commands.execute(g,'actor',sale,'later'));
   assert.ok(commands.execute(g,'actor',sale,'retry').duplicate);
-  const proceeds=reduced?280:562;
+  const proceeds=reduced?250:550;
   assert.equal(g.state.moneyLedger[0].amount,proceeds);
   assert.equal(g.state.departmentStoreVisits[0].soldProduct.salePrice,proceeds);
-  assert.equal(g.state.players[0].balance,100000-563+proceeds);
+  assert.equal(g.state.players[0].balance,100000-600+proceeds);
   for(const d of [...g.undoFoundation.decisions].reverse())
     g=load(undo.execute(g,'host',{command:'undo',decisionId:d.id,expectedVersion:g.version,requestId:'undo-'+d.id},'end'));
   assert.equal(g.state.players[0].balance,100000);

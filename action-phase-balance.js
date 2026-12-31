@@ -5,6 +5,12 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function createActionPhaseBalance() {
   "use strict";
 
+  const cash = () => typeof module === 'object' && module.exports ? require('./cash-income') : globalThis.SagaCashIncome;
+  function discountQuote(listed, rawDiscount) {
+    const {finalPrice, discount} = cash().purchasePrice(listed, rawDiscount);
+    return {listedPrice:listed, discount, finalPrice, ...(discount===rawDiscount?{}:{rawDiscount})};
+  }
+
   const CONSOLIDATED_TIERS = Object.freeze(["safari", "poke", "great", "ultra", "master"]);
   const TIER_LABELS = Object.freeze({ safari: "Safari", poke: "Poké", great: "Great", ultra: "Ultra", master: "Master" });
   const TICKET_TIERS = Object.freeze([
@@ -63,17 +69,18 @@
     const cap = Number.isFinite(options.savingsCap) ? options.savingsCap : 5000;
     const remaining = Math.max(0, cap - Math.max(0, Number(savingsUsed) || 0));
     const discount = Math.min(Math.floor(listed * rate), remaining);
-    return { listedPrice: listed, discount, finalPrice: listed - discount, remainingAllowance: remaining - discount };
+    const quote = discountQuote(listed, discount);
+    return {...quote, remainingAllowance: remaining - quote.discount};
   }
 
   function clearancePrice(listedPrice, vip = false) {
     const listed = Math.max(0, Number(listedPrice) || 0);
     const discount = vip ? listed : Math.min(Math.floor(listed * 0.5), 3000);
-    return { listedPrice: listed, discount, finalPrice: listed - discount };
+    return discountQuote(listed, discount);
   }
 
   function salePrice(listedPrice, vip = false) {
-    return Math.floor(Math.max(0, Number(listedPrice) || 0) * (vip ? 1 : 0.75));
+    return cash().roundIncome(Math.max(0, Number(listedPrice) || 0) * (vip ? 1 : 0.75));
   }
 
   function resaleEligible(item) {
@@ -84,7 +91,7 @@
   function tokenCounterPrice(listedPrice) {
     const listed = Math.max(0, Number(listedPrice) || 0);
     const discount = Math.min(Math.floor(listed * 0.25), 3000);
-    return { listedPrice: listed, discount, finalPrice: listed - discount };
+    return discountQuote(listed, discount);
   }
 
   function curseRolls(totalDestroyValue) {

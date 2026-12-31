@@ -288,7 +288,7 @@
  }
  function advancePayment(card,entry,onCommit){
   let busy=false,requestId='';
-  function draw(){card.innerHTML='<h3>Advance Payment</h3><p><strong>$40,000 now</strong> · Half cash income for the next four Gyms.</p><p>Includes prizes, sales and transfers. Overlapping awards stay at 50%; reduced gains round down to the nearest $5.</p><div class="vr-claim-actions">'+(entry.completed?(entry.canUndo?'<button data-advance-undo>Undo reward</button>':'Reward collected.'): '<button data-advance-confirm '+(busy?'disabled':'')+'>Collect $40,000</button>')+'</div><p data-advance-message role="status"></p>';}
+  function draw(){card.innerHTML='<h3>Advance Payment</h3><p><strong>$40,000 now</strong> · Half cash income for the next four Gyms.</p><p>Includes prizes, sales and transfers. Overlapping awards stay at 50%; reduced gains round down to the nearest $50.</p><div class="vr-claim-actions">'+(entry.completed?(entry.canUndo?'<button data-advance-undo>Undo reward</button>':'Reward collected.'): '<button data-advance-confirm '+(busy?'disabled':'')+'>Collect $40,000</button>')+'</div><p data-advance-message role="status"></p>';}
   draw();card.onclick=async e=>{if(busy)return;const undo=e.target.closest('[data-advance-undo]');if(!undo&&!e.target.closest('[data-advance-confirm]'))return;busy=true;requestId||=crypto.randomUUID();draw();try{await onCommit({command:undo?'undo-reward':'claim',rollId:entry.rollId,requestId,...(!undo?{choices:[]}:{})});}catch(error){busy=false;draw();card.querySelector('[data-advance-message]').textContent=error.message;}};
  }
  function risk(card,entry,onCommit){

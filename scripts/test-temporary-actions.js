@@ -208,7 +208,7 @@ test('Repo transfers the exact cooldown-bearing asset at canonical quarter price
   g.state.players.push({id:'b',name:'B',inventory:[item]});
   const c={...command(g),ownerId:'b',inventoryId:'asset'};
   const r=commands.execute(g,'actor',c,'now',{random:()=>0.2});assert.equal(r.ok,true,r.error);
-  assert.equal(r.game.state.players[0].balance,9375); assert.deepEqual(r.game.state.players[0].inventory[0],item);
+  assert.equal(r.game.state.players[0].balance,9350); assert.deepEqual(r.game.state.players[0].inventory[0],item);
   assert.equal(r.game.state.players[1].inventory.length,0); assert.equal(r.outcome.closed,true);
   assert.equal(commands.execute(r.game,'actor',c,'later').duplicate,true);
   const reloaded=JSON.parse(JSON.stringify(r.game)),d=reloaded.undoFoundation.decisions[0];

@@ -570,6 +570,10 @@ Quick Guard (Crystal) lets its owner resolve Immunity once per Gym when an eligi
 
 **Lucky Break, owner ruling December 28, 2026.** After all calls are locked and the coins are revealed, the owner may reroll one individual flip. The original call stays locked. Keep either face and leave all other flips untouched. Only then count correct calls, determine the exact Item level and charge $1,000 for each miss. Comparing spends Lucky Break even if the owner keeps the original or the two faces match. Scoring without comparing leaves the charge available.
 
+## Global cash rounding
+
+**Owner ruling, December 30, 2026.** New cash costs and payments round up to the next $50; new cash gains round down to the nearest $50. Apply discounts and income modifiers before rounding the final amount. Free remains free. Savings caps and purchase receipts use the actual rounded savings, not discarded fractions. Do not round existing balances, exact refunds, undo, or historical ledger entries. A positive cash cap cannot be exceeded by rounding, so capped theft and forced collection from available funds take only complete $50 increments. A legacy debt may be repaid exactly to close it. This supersedes earlier $5 cash rounding rules.
+
 ## Black Market
 
 **Owner ruling, December 27, 2026.** Once per Gym, select one eligible Item, TM or Token unit in ordinary Shopping, a Department Store purchase or a Market Watcher purchase. Save 50% of the unit’s listed price with no savings cap. Apply the [largest eligible discount](#purchase-discounts) without stacking. Spend the use only when a purchase successfully settles with Black Market applied. Service fees and private trades are excluded.
@@ -584,7 +588,7 @@ Allow edits through settlement and clear invalid unit selections. Show savings b
 
 **C10 approval.** Check ownership at confirmed payout regardless of placement. Resolve once per eligible owner in established order after ordinary payouts and required adjustments. Duplicate access gives no additional theft. Check each rival’s current available cash, excluding credit and restricted currency. No owner opt-out, selective targeting, Action, Token or Payday charge. Apply passive and eligible personal defenses separately. Max Guard supplies Safeguard. No blanket Immunity or Quick Guard cancellation of this automatic procedure.
 
-Apply income modifiers to total actual proceeds. Advance Payment halves that sum, rounded down to $5. Income reduces existing debt normally. Each rival who loses cash may trigger Iron Barbs once. No direct Overextension credit. Finish defenses and resulting reactions before optional rewards. No retroactive activation or refund on later ownership changes. Record attempted, prevented and transferred amounts per rival and the final income adjustment. Reload and retry must not repeat transfers. Correct payout in dependency order including spent protections.
+Apply income modifiers to total actual proceeds. Advance Payment halves that sum, rounded down to $50. Income reduces existing debt normally. Each rival who loses cash may trigger Iron Barbs once. No direct Overextension credit. Finish defenses and resulting reactions before optional rewards. No retroactive activation or refund on later ownership changes. Record attempted, prevented and transferred amounts per rival and the final income adjustment. Reload and retry must not repeat transfers. Correct payout in dependency order including spent protections.
 
 ## Champion’s Path
 
@@ -1693,11 +1697,11 @@ Separate Infestation activations stack as independent hazards. Each contributes 
 
 ### Advance Payment — approved December 1, 2026
 
-The recipient gets the full $40,000 immediately. All cash gains during the next four Gyms are halved, then rounded down to the nearest $5 ($101 becomes $50; $115 becomes $55). Overlapping awards do not compound: income remains 50% while any penalty applies. Each award pays the full $40,000 and retains its own duration across Series transitions. Existing balances, prices and cash outside the penalty are unchanged. This records the explicit user rulings alongside the canonical Risk Gate rule; it does not redefine refunds as income.
+The recipient gets the full $40,000 immediately. All cash gains during the next four Gyms are halved, then rounded down to the nearest $50 ($101 becomes $50; $115 becomes $50). Overlapping awards do not compound: income remains 50% while any penalty applies. Each award pays the full $40,000 and retains its own duration across Series transitions. Existing balances are unchanged; cash outside the penalty follows the global cash rounding rule. This records the explicit user rulings alongside the canonical Risk Gate rule; it does not redefine refunds as income.
 
 ## New World Order — approved December 1, 2026
 
-Chaos Gate steals 20% of each rival's positive cash, calculated authoritatively at confirmation and rounded down to $5. Zero/debt contributes nothing. Personal hostile Victory Road protections/responses apply. Teleport delays only the responding Trainer's portion, preserving its original amount and capping collection at available cash on return. No percentage recalculation or new response window. Recipient income modifiers apply normally.
+Chaos Gate steals 20% of each rival's positive cash, calculated authoritatively at confirmation and rounded down to $50. Zero/debt contributes nothing. Personal hostile Victory Road protections/responses apply. Teleport delays only the responding Trainer's portion, preserving its original amount and capping collection at available cash on return. No percentage recalculation or new response window. Recipient income modifiers apply normally.
 
 ## Class Shuffle responses — approved December 1, 2026
 

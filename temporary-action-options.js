@@ -46,7 +46,7 @@
   function repoOptions(state, playerId) {
     return theftOptions(state,playerId,item=>{
       const listedValue=assetValue(item);
-      return listedValue===null ? null : {listedValue,cost:listedValue*0.25};
+      return listedValue===null ? null : {listedValue,cost:(typeof module==='object'&&module.exports?require('./cash-income'):globalThis.SagaCashIncome).roundCost(listedValue*0.25)};
     });
   }
   // The visit trigger supplies eligible rivals. Never infer co-visitation from inventory.

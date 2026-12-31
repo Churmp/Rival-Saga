@@ -4,6 +4,7 @@
  if(server)module.exports=api;else root.SagaShopCheckout=api;
 })(globalThis,function(server,root){
 'use strict';
+const cash=server?require('./cash-income'):root.SagaCashIncome;
 const shop=server?require('./shop-data'):root.rivalSagaShopData;
 const choices=(server?require('./shop-choice-data'):root.rivalSagaShopChoiceData).staticShopChoiceDefinitions;
 const timing=server?require('./provisional-declaration-runtime'):root.rivalSagaProvisionalDeclarationRuntime;
@@ -45,14 +46,15 @@ function withRegularDiscount(price,current,selected){
  return amount>current.amount?{amount,source:'shop-regular'}:current;
 }
 function departmentPrice(state,base,productId,selected,blackMarket=false){
- const choice=withBlackMarket(base.listedPrice,withRegularDiscount(base.listedPrice,{amount:base.discount,source:'department-store'},selected),blackMarket);
+ const choice=withBlackMarket(base.listedPrice,withRegularDiscount(base.listedPrice,{amount:base.rawDiscount??base.discount,source:'department-store'},selected),blackMarket);
  const limited=choice.source!=='department-store';
- const adjusted=(server?require('./modifier-action-rules'):root.SagaModifierActionRules).actionPrice(state,base.listedPrice-choice.amount);
- return {...base,discount:choice.amount,finalPrice:adjusted.finalPrice,modifierBasePrice:adjusted.listedPrice,
+ const settled=cash.purchasePrice(base.listedPrice,choice.amount);
+ const adjusted=(server?require('./modifier-action-rules'):root.SagaModifierActionRules).actionPrice(state,settled.finalPrice);
+ return {...base,discount:settled.discount,finalPrice:adjusted.finalPrice,modifierBasePrice:adjusted.listedPrice,
    modifierAdjustment:adjusted.modifierAdjustment,modifierIds:adjusted.modifierIds,
-   ...(limited?{[choice.source==='black-market'?'blackMarket':'shopRegular']:{id:productId,unit:1,savings:choice.amount,
-     ...(choice.source==='black-market'?{listedPrice:base.listedPrice,paid:adjusted.finalPrice}:{})},
-     ...(base.remainingAllowance===undefined?{}:{remainingAllowance:base.remainingAllowance+base.discount})}:{})};
+   ...(base.remainingAllowance===undefined?{}:{remainingAllowance:base.remainingAllowance+base.discount-(limited?0:settled.discount)}),
+   ...(limited?{[choice.source==='black-market'?'blackMarket':'shopRegular']:{id:productId,unit:1,savings:settled.discount,
+     ...(choice.source==='black-market'?{listedPrice:base.listedPrice,paid:adjusted.finalPrice}:{})}}:{})};
 }
 function quote(s,c){
  const p=s.players.find(p=>p.id===c.playerId),phase=timing.phaseFor(s);
@@ -98,10 +100,14 @@ function quote(s,c){
      discount=withBlackMarket(price,discount,true);
      if(discount.source==='black-market')blackMarket={...market,listedPrice:price,savings:discount.amount,paid:price-discount.amount};
    }
+   const settled=cash.purchasePrice(price,discount.amount);
+   discount={...discount,amount:settled.discount};
+   if(breederTm?.catalogId===l.id&&breederTm.unit===i+1)breederTm.savings=discount.source==='breeder'?discount.amount:0;
+   if(blackMarket?.id===l.id&&blackMarket.shopType===l.shopType&&blackMarket.unit===i+1){blackMarket.savings=discount.amount;blackMarket.paid=settled.finalPrice;}
    if(discount.source==='shop-regular')shopRegular={...selected,savings:discount.amount};
    if(discount.source==='firesale')firesaleSavings+=discount.amount;
    if(discount.source==='market-watcher')marketWatcher={sourceLedgerId:follow,savings:discount.amount};
-   total+=price-discount.amount;prices.push({price:price-discount.amount,savings:discount.amount});
+   total+=settled.finalPrice;prices.push({price:settled.finalPrice,savings:discount.amount});
  }
  return {...l,item,prices};});
  if(c.expectedTotal!==undefined&&c.expectedTotal!==total)throw Error('Shop prices changed. Rebuild the cart before purchasing.');
