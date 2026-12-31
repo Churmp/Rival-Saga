@@ -32650,6 +32650,8 @@ function gymRuleOutcome(row) {
   return '';
 }
 function gymRuleIcon(definition) {
+  const art=window.SagaModifierEmblems?.glyph(definition?.id,definition?.name);
+  if (art) return art;
   return ({Teambuilding:'◆',BattleExecution:'⚔',Economy:'◉',Actions:'➜'})[definition?.tag]||'✦';
 }
 function gymSummaryMarkup(opening) {
@@ -32680,9 +32682,14 @@ function renderGymGuide() {
   const opening=state.openingFlow?.gymKey===state.series+':G'+state.gym?state.openingFlow:null;
   const rows=gymGuideRows(opening);
   const count=rows.length;
-  gymGuideButton.querySelector('span').textContent=rows.slice(0,3).map(row=>
+  const iconStrip=gymGuideButton.querySelector('span');
+  const iconMarkup=rows.slice(0,3).map(row=>
     gymRuleIcon(gymGuideCatalog?.find(d=>d.id===row.modifierId || d.name===row.name))).join('')||'✦';
 
+  if (iconStrip.dataset.modifierIcons!==iconMarkup) {
+    iconStrip.innerHTML=iconMarkup;
+    iconStrip.dataset.modifierIcons=iconMarkup;
+  }
   gymGuideButton.querySelector('strong').textContent=count;
   gymGuideButton.setAttribute('aria-label','Gym Modifiers ('+count+') and opening summary');
   if (!gymGuidePanel.matches(':popover-open')) return;
@@ -33150,7 +33157,7 @@ function hostGymSetupMarkup() {
       if (scheduledCeasefire||(state.modifierInstances||[]).some(row=>row.gymKey===gymKey&&row.modifierId===id&&row.parentInstanceId&&row.status==='active'))return '';
       const active = (state.modifierInstances || []).some(row => row.gymKey === gymKey && row.modifierId === id && row.status === 'resolved');
       const staged = (state.modifierInstances || []).some(row => row.gymKey === gymKey && row.modifierId === id && row.status === 'active');
-      return '<div class="gym-rule-option">'+liveRefereeChoiceButtonMarkup({ label: `${active || staged ? 'Undo' : 'Activate'} ${name}`,
+      return '<div class="gym-rule-option">'+(window.SagaModifierEmblems?.glyph(id,name)||'')+liveRefereeChoiceButtonMarkup({ label: `${active || staged ? 'Undo' : 'Activate'} ${name}`,
         attrs: `data-gym-modifier="${active || staged ? 'undo' : 'apply'}" data-modifier-id="${id}"` })+gymRuleMarkup(id)+'</div>';
     });
     const activeModifierDefinitions = modifierDefinitions.filter(([id]) => (state.modifierInstances || []).some(row => row.gymKey === gymKey && row.modifierId === id && ['resolved','active'].includes(row.status)));
@@ -33169,7 +33176,7 @@ function hostGymSetupMarkup() {
         roll ? `${roll} · ${license.options[roll]}` :
         ['type-tax','sponsored-types','type-rivalry','type-lock'].includes(id) && params?.types ? `${params.types.join(' / ')} · ${reward}` :
         id==='route-festival' && params ? 'Route '+params.routeNumber+' · '+reward : id==='trail-closure' && params ? 'Route '+params.routeNumber+' closed' : params?.seasonalCount ? params.seasonalCount+' seasonal residents' : id==='type-bounty' && params?.types ? params.types.join(' · ') : params?.replacedCount ? `${params.replacedCount} residents migrated` : params?.closedLocationIds ? params.closedLocationIds.map(location => SagaModifierActionRules.locations[location]).join(' · ') : target ? target+' · '+reward : reward;
-      return `<span><small>${suppressed ? 'Suppressed' : active ? 'Active' : 'Ready'} · ${escapeHtml(name)}</small><strong>${escapeHtml(detail)}${params || ['item-rental','move-tutor-day','trade-deadline','token-embargo','ceasefire'].includes(id) || window.SagaTeamBuildValidation.isPartyClause(id) ? '' : ' per Trainer'}</strong>${gymRuleMarkup(id)}</span>`;
+      return `<span>${window.SagaModifierEmblems?.glyph(id,name)||''}<small>${suppressed ? 'Suppressed' : active ? 'Active' : 'Ready'} · ${escapeHtml(name)}</small><strong>${escapeHtml(detail)}${params || ['item-rental','move-tutor-day','trade-deadline','token-embargo','ceasefire'].includes(id) || window.SagaTeamBuildValidation.isPartyClause(id) ? '' : ' per Trainer'}</strong>${gymRuleMarkup(id)}</span>`;
     }).join('')}</div>`;
     const controlledId = liveRefereeControlledPlayerId(), controlled = state.players.find(player => player.id === controlledId);
     const itemRental = (state.modifierInstances || []).find(row => row.gymKey === gymKey && row.modifierId === 'item-rental' && row.status === 'active');
@@ -34166,7 +34173,7 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
   if(master&&currentPhase()==='start'&&!prompt.pendingEvent&&['play','host'].includes(liveRefereeCurrentScreen())){
     const setup=master.payload.setup,owner=state.players.find(p=>p.id===master.targetPlayerId),canChoose=owner&&currentProfileCanControlPlayer(owner);
     return liveRefereeGameScreenMarkup({situation:'Shape the next Gym',detail:`${owner?.name||'Game Master'} chooses the Event and Modifiers.`,
-      body:canChoose&&setup.modifierOffers?`<div data-master-choices><label>Gym Event<select data-master-event>${(setup.eventOptions||[]).map(e=>`<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join('')}</select></label><p>Enable any of these Modifiers, or leave all off.</p><div class="token-choice-grid">${setup.modifierOffers.map(o=>`<label class="token-choice-summary"><input type="checkbox" data-master-modifier value="${escapeHtml(o.modifierId)}"> ${escapeHtml(o.name||o.modifierId)}${gymRuleMarkup(o.modifierId)}</label>`).join('')}</div></div>`:'',
+      body:canChoose&&setup.modifierOffers?`<div data-master-choices><label>Gym Event<select data-master-event>${(setup.eventOptions||[]).map(e=>`<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join('')}</select></label><p>Enable any of these Modifiers, or leave all off.</p><div class="token-choice-grid">${setup.modifierOffers.map(o=>`<label class="token-choice-summary"><input type="checkbox" data-master-modifier value="${escapeHtml(o.modifierId)}"> ${window.SagaModifierEmblems?.decorate(o.modifierId,o.name||o.modifierId)||escapeHtml(o.name||o.modifierId)}${gymRuleMarkup(o.modifierId)}</label>`).join('')}</div></div>`:'',
       choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:setup.modifierOffers?'Confirm Gym setup':'Reveal Modifier options',attrs:`data-master-command="${setup.modifierOffers?'confirm':'prepare'}" data-master-effect="${escapeHtml(master.id)}" data-master-player="${escapeHtml(master.targetPlayerId)}"`,disabled:!canChoose,variant:'primary'})])});
   }
   const classWindow=state.classWindow?.gymKey===`${state.series}:G${state.gym}`?state.classWindow:null;

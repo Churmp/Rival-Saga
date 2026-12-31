@@ -1025,7 +1025,7 @@ function renderModifierRoulette(session, player){
   const wheel=RivalSagaGameCornerRules.modifierWheel.map(({id,weight})=>
     `<span class="${(play?.rolled||play?.wheel)===id?'selected':''}">${labels[id]} <strong>${weight}%</strong></span>`).join("");
   const choices=play?.options?.map(option=>
-    `<button class="ghost-button" data-corner-modifier-choice="${escapeHtml(option.id)}">${escapeHtml(option.label)}</button>`).join("")||"";
+    `<button class="ghost-button" data-corner-modifier-choice="${escapeHtml(option.id)}">${window.SagaModifierEmblems?.decorate(window.SagaGymRules?.modifiers?.find(def=>def.id===option.id||def.name===option.label)?.id,option.label)||escapeHtml(option.label)}</button>`).join("")||"";
   const content = `<div class="action-roulette-spaces corner-odds">${wheel}</div>
     ${play?`<p class="corner-result" role="status"><strong>${escapeHtml(labels[play.rolled]||play.label)}</strong>${play.converted?' · Converted to Add because the Gym had no active Modifiers.':''}</p>
       ${play.message?`<p>${escapeHtml(play.message)}</p>`:play.step==='presence'?'<p>Waiting for the affected Trainer’s Presence choice in Live Referee.</p>':

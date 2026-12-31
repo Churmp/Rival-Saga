@@ -1,0 +1,25 @@
+.modifier-emblem-image {
+  width: var(--modifier-emblem-size, 1.7rem);
+  height: var(--modifier-emblem-size, 1.7rem);
+  flex: 0 0 var(--modifier-emblem-size, 1.7rem);
+  object-fit: contain;
+  vertical-align: middle;
+}
+.modifier-emblem-heading {
+  display: inline-flex;
+  gap: .35rem;
+  align-items: center;
+  min-width: 0;
+  vertical-align: middle;
+}
+.modifier-emblem-heading > span { min-width: 0; }
+#gymGuideToggle > span { display: inline-flex; align-items: center; gap: 1px; }
+#gymGuideToggle .modifier-emblem-image { --modifier-emblem-size: 1.4rem; }
+.gym-rule:has(> b > .modifier-emblem-image) > b { flex-basis: 2.6rem; }
+.gym-rule > b > .modifier-emblem-image { --modifier-emblem-size: 2.6rem; }
+.gym-rule-option > .modifier-emblem-heading { margin-bottom: .25rem; }
+.gym-rule-option > .modifier-emblem-image { --modifier-emblem-size: 2.15rem; margin-bottom: .25rem; }
+@media (max-width: 760px) {
+  #gymGuideToggle > span:has(.modifier-emblem-image) { max-width: none; }
+  #gymGuideToggle > span .modifier-emblem-image:not(:first-child) { display: none; }
+}

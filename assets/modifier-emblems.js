@@ -1,0 +1,17 @@
+// Approved Gym Modifier medallions; canonical catalog IDs only.
+(function(root){
+  'use strict';
+  const available = Object.freeze(["aaa-exhibition","ability-clause","ability-draft","ability-embargo","ability-research-grant","all-out-offense","alphabet-cup-exhibition","badge-grant","battle-ready-week","berry-season","bluntmons-exhibition","buyback-program","casino-night","catch-release","ceasefire","center-subsidy","choice-embargo","city-festival","city-pass","classless-gym","clean-sweep","conservation-order","cost-of-living","cross-regional-migration","curse-bounty","curse-insurance","curse-purge","dark-moon","department-store-vip","detour","discovery-bonus","double-major","encounter-grant","equal-road","event-forecast","event-surge","explorers-luck","express-service","extended-hours","false-alarm","family-forecast","free-agency","free-exploration","fresh-faces","frontier-vip","gate-breach","gate-closure","gate-spotlight","golden-road","half-monotype","hazard-pay","hidden-information","high-stakes","identity-crisis","inheritance-exhibition","intensive-training","inventory-purge","item-clause","item-rental","knockout-bonus","late-registration","league-stimulus","level-equalizer","lingering-curses","loaner-program","long-match","loyalty-program","maintenance-day","migration-shift","modifier-jackpot","monotype-cup","move-draft","move-embargo","move-research-grant","move-tutor-day","mystery-adoption","native-season","natural-league","new-arrivals","no-held-items","no-recovery","no-setup","old-reliables","open-books","open-enrollment","open-equipment","open-format","open-leads","open-preparation","open-season","open-teamsheets","partial-preview","power-creep","power-outage","power-recession","priority-ban","prize-money","prospect-showcase","protect-embargo","public-inventory","public-transit","ranger-mobilization","repel-grant","reroll-grant","rescue-week","research-breakthrough","restricted-division","restricted-list","road-toll","roster-amnesty","roster-audit","route-festival","route-rush","route-survey","rule-echo","sale-week","scouting-report","sellers-market","short-match","sponsored-types","stabmons-exhibition","technical-battle","tera-embargo","tera-festival","terrain-license","tier-diversity","tier-showcase","tm-giveaway","token-drop","token-embargo","token-holiday","torment","total-amnesty","trade-deadline","trading-season","trail-closure","transit-strike","type-bounty","type-clause","type-diversity","type-draft","type-injection","type-lock","type-rivalry","type-specialization","type-tax","victory-road-festival","weather-license"]);
+  const known = new Set(available);
+  const escape = value => String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  function glyph(id, label='') {
+    return known.has(id) ? `<img class="modifier-emblem-image" src="assets/modifier-emblems/${id}.png" alt="" title="${escape(label)}" loading="lazy" decoding="async" draggable="false">` : '';
+  }
+  function decorate(id, label) {
+    const art = glyph(id, label);
+    return art ? `<span class="modifier-emblem-heading">${art}<span>${escape(label)}</span></span>` : escape(label);
+  }
+  const api = Object.freeze({ available, has: id => known.has(id), glyph, decorate });
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.SagaModifierEmblems = api;
+})(typeof globalThis === 'object' ? globalThis : this);

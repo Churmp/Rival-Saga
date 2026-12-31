@@ -1,0 +1,345 @@
+{
+  "assetSize": 256,
+  "sources": [
+    {
+      "file": "Rival Saga Enamel Emblem Sheet.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "all-out-offense",
+        "torment",
+        "technical-battle",
+        "item-clause",
+        "ability-clause",
+        "no-setup",
+        "tier-diversity",
+        "restricted-division"
+      ]
+    },
+    {
+      "file": "Competitive League Gym Modifier Medallions.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "tier-showcase",
+        "natural-league",
+        "open-preparation",
+        "hidden-information",
+        "tera-festival",
+        "tera-embargo",
+        "weather-license",
+        "terrain-license"
+      ]
+    },
+    {
+      "file": "Rival Saga eight-medallion modifier grid.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "ability-draft",
+        "move-draft",
+        "type-tax",
+        "sponsored-types",
+        "monotype-cup",
+        "type-diversity",
+        "type-rivalry",
+        "clean-sweep"
+      ]
+    },
+    {
+      "file": "Rival Saga Eight-Medallion Modifier Review.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "prospect-showcase",
+        "fresh-faces",
+        "old-reliables",
+        "open-format",
+        "move-embargo",
+        "ability-embargo",
+        "power-creep",
+        "power-recession"
+      ]
+    },
+    {
+      "file": "Rival Saga Modifier Medallion Sheet.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "restricted-list",
+        "type-lock",
+        "ceasefire",
+        "migration-shift",
+        "loaner-program",
+        "buyback-program",
+        "trading-season",
+        "type-injection"
+      ]
+    },
+    {
+      "file": "Rival Saga Modifier Medallion Grid.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "new-arrivals",
+        "cross-regional-migration",
+        "open-season",
+        "conservation-order",
+        "route-survey",
+        "repel-grant",
+        "mystery-adoption",
+        "type-bounty"
+      ]
+    },
+    {
+      "file": "Rival Saga League Modifier Medallions.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "type-draft",
+        "extended-hours",
+        "maintenance-day",
+        "power-outage",
+        "city-festival",
+        "move-research-grant",
+        "ability-research-grant",
+        "frontier-vip"
+      ]
+    },
+    {
+      "file": "Eight enamel league modifier medallions.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "department-store-vip",
+        "center-subsidy",
+        "ranger-mobilization",
+        "casino-night",
+        "high-stakes",
+        "curse-purge",
+        "lingering-curses",
+        "roster-amnesty"
+      ]
+    },
+    {
+      "file": "Rival Saga Modifier Medallion Review.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "total-amnesty",
+        "roster-audit",
+        "inventory-purge",
+        "trade-deadline",
+        "identity-crisis",
+        "victory-road-festival",
+        "gate-breach",
+        "event-forecast"
+      ]
+    },
+    {
+      "file": "Rival Saga league modifier review sheet.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "family-forecast",
+        "league-stimulus",
+        "prize-money",
+        "hazard-pay",
+        "cost-of-living",
+        "sale-week",
+        "encounter-grant",
+        "reroll-grant"
+      ]
+    },
+    {
+      "file": "Rival Saga enamel league badges.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "token-drop",
+        "badge-grant",
+        "battle-ready-week",
+        "stabmons-exhibition",
+        "bluntmons-exhibition",
+        "alphabet-cup-exhibition",
+        "aaa-exhibition",
+        "inheritance-exhibition"
+      ]
+    },
+    {
+      "file": "Eight gold-rimmed league modifier badges.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "half-monotype",
+        "type-clause",
+        "late-registration",
+        "free-agency",
+        "no-recovery",
+        "priority-ban",
+        "protect-embargo",
+        "route-rush"
+      ]
+    },
+    {
+      "file": "Rival Saga modifier badge grid.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "transit-strike",
+        "express-service",
+        "free-exploration",
+        "native-season",
+        "token-holiday",
+        "token-embargo",
+        "curse-bounty",
+        "curse-insurance"
+      ]
+    },
+    {
+      "file": "Rival Saga competitive modifier badge sheet.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "gate-closure",
+        "false-alarm",
+        "event-surge",
+        "item-rental",
+        "tm-giveaway",
+        "move-tutor-day",
+        "modifier-jackpot",
+        "knockout-bonus"
+      ]
+    },
+    {
+      "file": "Rival Saga league medallion sheet.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "no-held-items",
+        "choice-embargo",
+        "open-equipment",
+        "berry-season",
+        "classless-gym",
+        "double-major",
+        "open-enrollment",
+        "open-books"
+      ]
+    },
+    {
+      "file": "Rival Saga Eight-Pin UI Review.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "scouting-report",
+        "partial-preview",
+        "public-inventory",
+        "open-leads",
+        "equal-road",
+        "gate-spotlight",
+        "detour",
+        "golden-road"
+      ]
+    },
+    {
+      "file": "Rival Saga Enamel Medallion Review Sheet.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "road-toll",
+        "loyalty-program",
+        "city-pass",
+        "public-transit",
+        "rescue-week",
+        "sellers-market",
+        "research-breakthrough",
+        null
+      ]
+    },
+    {
+      "file": "Rival Saga League Medallion Showcase.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cells": [
+        "dark-moon",
+        "trail-closure",
+        "explorers-luck",
+        "discovery-bonus",
+        "route-festival",
+        "catch-release",
+        null,
+        null
+      ]
+    },
+    {
+      "file": "Rival Saga League Pin Review.png",
+      "grid": [
+        4,
+        1
+      ],
+      "cells": [
+        "open-teamsheets",
+        "level-equalizer",
+        "rule-echo",
+        "type-specialization"
+      ]
+    },
+    {
+      "file": "Intensive training +4 modifier medallion.png",
+      "grid": [
+        1,
+        1
+      ],
+      "cells": [
+        "intensive-training"
+      ]
+    },
+    {
+      "file": "4v4 and 8v8 match medallions.png",
+      "grid": [
+        2,
+        1
+      ],
+      "cells": [
+        "short-match",
+        "long-match"
+      ]
+    }
+  ]
+}
