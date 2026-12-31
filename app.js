@@ -21939,6 +21939,7 @@ const tokenImageRegistry = Object.freeze({
   "safari-gc-ticket": "assets/tokens/safari-zone-token.png",
   "safeguard": "assets/tokens/safeguard.png",
   "seven-tools": "assets/tokens/brick-break.png",
+  "silencing": "assets/tokens/silencing-curse.png",
   "silencing-curse": "assets/tokens/silencing-curse.png",
   "smokescreen": "assets/tokens/smokescreen.png",
   "soul-seal": "assets/tokens/soul-seal.png",
