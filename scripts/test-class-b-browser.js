@@ -1528,6 +1528,16 @@ for(const budget of [10000,3000,6000])test('Mass Liberation Trainer tabs, Payday
   await click('[data-mass-trainer=third]');
   assert.equal(await evaluate("!!document.querySelector('[data-mass-pick=n-1]')"),false);
   await click('[data-mass-pick=t-1]');
+  assert.equal(await evaluate("document.querySelectorAll('[data-mass-remove]').length"),3);
+  if(budget===10000){
+    const version=read().version;
+    await click('[data-mass-remove=n-1]');
+    assert.equal(await evaluate("document.querySelector('[data-mass-pick=t-1]').getAttribute('aria-pressed')"),'true');
+    await click('[data-mass-trainer=ninja]');
+    await click('[data-mass-pick=n-1]');
+    await click('[data-mass-trainer=third]');
+    assert.equal(read().version,version);
+  }
   assert.match(await evaluate("document.querySelector('[data-mass-confirm]').innerText"),/\$1,000 Payday/i);
   await click('[data-mass-trainer=ninja]');
   assert.equal(await evaluate("document.querySelectorAll('[data-mass-pick][aria-pressed=true]').length"),2);
@@ -1551,6 +1561,7 @@ for(const budget of [10000,3000,6000])test('Mass Liberation Trainer tabs, Payday
   }
   assert.match(await evaluate("document.querySelector('[data-mass-confirm]').innerText"),both?/\$6,000/:/\$3,000/);
   assert.equal(await evaluate("!!document.querySelector('[data-mass-pick=t-1]')"),false);
+  assert.equal(await evaluate("document.querySelectorAll('[data-mass-remove]').length"),both?2:1);
   await click('[data-mass-confirm]');
   await waitUntil("state.interactionEvents.some(e=>e.payload?.massPaymentOwner==='third')");
   await open(host);
@@ -1637,6 +1648,22 @@ for(const pair of [false,true])test('Scrap Metal picker, reload and host declara
     await evaluate("document.querySelector('[data-mass-pick=a-1]').click()");
     assert.equal(await evaluate("document.querySelectorAll('[data-mass-pick][aria-pressed=true]').length"),2);
     assert.match(await evaluate("document.querySelector('[data-mass-confirm]').textContent"),/2 Infamy/);
+    for(const width of [1440,390]){
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+      try{
+        assert.ok(await evaluate(`(()=>{
+          const panel=document.querySelector('.mass-screen');
+          const buttons=[...panel.querySelectorAll('.live-referee-nav-actions button')];
+          const row=buttons[0].getBoundingClientRect();
+          const summary=panel.querySelector('.release-summary');
+          return summary.scrollWidth<=summary.clientWidth+1 && summary.scrollHeight<=summary.clientHeight+1 &&
+            buttons.length===3 && buttons.every(b=>{
+            const r=b.getBoundingClientRect();
+            return Math.abs(r.y-row.y)<4 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth && b.scrollWidth<=b.clientWidth+1;
+          });
+        })()`),'Keep all three Scrap Metal controls visible in a single row at '+width);
+      }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+    }
     assert.equal(read().state.doubleMajor.byPlayerId.ninja.infamy.current,3);
   }
   await evaluate("document.querySelector('[data-mass-confirm]').click()");
@@ -2834,10 +2861,16 @@ test('Maroon owner picker commits five releases and host Activity Log restores t
     }
   }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
   await click('[data-maroon-id=donor0][data-maroon-type=Ghost]');
+  await click('[data-maroon-remove=donor0]');
+  assert.equal(await evaluate("document.querySelector('[data-maroon-id=donor1][data-maroon-type=Ghost]').disabled"),false);
+  assert.equal(room.read().version,version);
+  await click('[data-maroon-id=donor0][data-maroon-type=Ghost]');
   assert.equal(await evaluate("document.querySelector('[data-maroon-id=donor1][data-maroon-type=Ghost]').disabled"),true);
   await evaluate("renderLiveRefereePanel()");
   for(const [pid,type] of Object.entries({donor1:'Poison',donor2:'Bug',donor3:'Ground',stone:'Electric'}))
     await click('[data-maroon-id='+pid+'][data-maroon-type='+type+']:not(:disabled)');
+  assert.equal(await evaluate("document.querySelectorAll('[data-maroon-remove]').length"),5);
+  assert.equal(room.read().version,version);
   await click('[data-maroon-confirm]:not(:disabled)');
   await waitUntil("state.interactionEvents.some(e=>e.payload?.classAbility==='maroon'&&e.status==='open')",7000);
   const saved=room.read(),d=saved.undoFoundation.decisions.at(-1);

@@ -19,30 +19,39 @@
     const groups = [...new Set(offer.candidates.map(row => row.trainerId))];
     if (key !== nextKey) { key = nextKey; picks = []; pair = false; trainer = groups[0]; }
     const selected=picks.map(id=>offer.candidates.find(r=>r.pokemonId===id));
-    const tabs=groups.length<2?'':'<div class="token-choice-tabs" aria-label="Trainers">'+groups.map(id=>{
+    const tabs=payment?'':'<div class="release-trainers" role="group" aria-label="Trainers">'+groups.map(id=>{
       const count=selected.filter(row=>row.trainerId===id).length;
+      const owner=state.players.find(p=>p.id===id);
+      const name=offer.candidates.find(row=>row.trainerId===id).trainerName;
       return '<button type="button" data-mass-trainer="'+escapeHtml(id)+'" aria-pressed="'+(trainer===id)+'">'+
-        escapeHtml(offer.candidates.find(row=>row.trainerId===id).trainerName)+(count?' · '+count+' selected':'')+'</button>';
+        liveRefereePlayerAvatarMarkup(owner)+'<span>'+escapeHtml(name)+'<small>'+
+        (count?count+' selected':offer.candidates.filter(r=>r.trainerId===id).length+' eligible')+'</small></span></button>';
     }).join('')+'</div>';
     const rows=offer.candidates.filter(row=>row.trainerId===trainer);
     const count=selected.filter(row=>row.trainerId===trainer).length;
-    const cards='<div class="surging-target-grid" tabindex="0" aria-label="Pokémon">'+rows.map((row,index)=>{
+    const cards='<div class="release-pool" role="group" aria-label="Pokémon">'+rows.map((row,index)=>{
       const picked=picks.includes(row.pokemonId);
       const disabled=!picked&&!payment&&(scrap?pair&&picks.length===2:count>=2);
       const pokemon=findPokemonRecord(row.pokemonId)||{name:row.name};
-      return `<button type="button" class="live-referee-choice-button" data-mass-pick="${escapeHtml(row.pokemonId)}"
+      return `<button type="button" class="release-candidate" data-mass-pick="${escapeHtml(row.pokemonId)}"
         aria-pressed="${picked}" ${disabled?'disabled':''}>
         ${renderPokemonSpriteContent(pokemon,{loading:index<8?'eager':'lazy'})}
-        <strong>${escapeHtml(copyName(row,rows))}</strong></button>`;
+        <strong>${escapeHtml(copyName(row,rows))}</strong>
+        <small>${payment?(picked?'Keep · $'+offer.price.toLocaleString('en-US'):'At risk'):picked?'Selected':disabled?'Limit reached':'Select'}</small></button>`;
     }).join('')+'</div>';
     const buttons = [];
-    let summary='';
-    if(scrap && picks.length){
-      summary='<div class="token-choice-summary has-selection" aria-live="polite">'+(pair?'<span>'+picks.length+'/2</span>':'')+selected.map(row=>
-        '<strong>'+escapeHtml(row.trainerName+' · '+copyName(row,offer.candidates))+'</strong>').join('')+'</div>';
-      if(offer.dirtyTricks)buttons.push(liveRefereeChoiceButtonMarkup({label:pair?'Remove second target':'Dirty Tricks · Add a target for 2 Infamy',attrs:'data-mass-pair'}));
-    }
     const owners=[...new Set(selected.map(row=>row.trainerId))];
+    const status=payment?picks.length+' of '+offer.count+' to keep':scrap?picks.length+' of '+(pair?2:1)+' selected':
+      picks.length+' selected · '+owners.length+(owners.length===1?' Trainer':' Trainers');
+    const summary='<div class="release-summary" aria-live="polite"><strong>'+escapeHtml(status)+'</strong>'+
+      selected.map(row=>{
+        const name=(payment?'':row.trainerName+' · ')+copyName(row,offer.candidates);
+        return '<button type="button" data-mass-remove="'+escapeHtml(row.pokemonId)+'" aria-label="Remove '+escapeHtml(name)+'">'+
+          escapeHtml(name)+' <span aria-hidden="true">×</span></button>';
+      }).join('')+'</div>';
+    if(scrap && picks.length){
+      if(offer.dirtyTricks)buttons.push(liveRefereeChoiceButtonMarkup({label:pair?'Single target':'Dirty Tricks · +1 target for 2 Infamy',attrs:'data-mass-pair'}));
+    }
     const fee=payment?0:scrap?owners.reduce((sum,id)=>sum+(offer.fees?.[id]||0),0)
       :localPaydayCharges(offer.playerId,owners).reduce((sum,row)=>sum+row.amount,0);
     const affordable=!fee||state.players.find(p=>p.id===offer.playerId).balance>=fee;
@@ -52,11 +61,15 @@
     if (!payment) buttons.push(liveRefereeChoiceButtonMarkup({label:'Back',attrs:'data-mass-close'}));
     buttons.push(liveRefereeChoiceButtonMarkup({label:payment?(picks.length?'Pay $'+(offer.price*picks.length).toLocaleString():'Pass payment'):confirm,
       attrs:'data-mass-confirm',disabled:!payment&&(!picks.length||pair&&picks.length!==2||!affordable),variant:'primary'}));
-    return liveRefereeGameScreenMarkup({situation:title(offer),detail:scrap?(pair?'Choose two Steel types':'Choose one Steel type')+' brought to battle. If at least one is released, gain $3,000 and one Iron Ball Curse.':payment?'Choose which Pokémon to keep for $3,000 each. Unpaid Pokémon proceed to protection.':'Choose up to two active Pokémon per rival.',
-      body:liveRefereePickerScrollMarkup(tabs+cards,'Threatened Pokémon')+summary,choices:liveRefereeNavActionsMarkup(buttons)});
+    const detail=payment?'Choose up to '+offer.count+' to keep for $'+offer.price.toLocaleString('en-US')+' each. Unpaid Pokémon face release after protection checks.':
+      scrap?(pair?'Choose two Steel types':'Choose one Steel type')+' brought to battle. If at least one is released, gain $3,000 and one Iron Ball Curse.':
+      'Target up to two active Pokémon per rival for release. Rivals can pay you $3,000 each to keep them before protection checks.';
+    return liveRefereeGameScreenMarkup({className:'mass-screen',situation:payment?'Mass Liberation · Save your Pokémon':title(offer),detail,
+      body:'<div class="release-workspace">'+liveRefereePickerScrollMarkup(tabs+cards,payment?'Choose Pokémon to keep':'Release targets')+summary+'</div>',
+      choices:liveRefereeNavActionsMarkup(buttons)});
   }
   document.addEventListener('click',async event => {
-    const el = event.target.closest?.('[data-mass-open],[data-mass-close],[data-mass-pick],[data-mass-confirm],[data-mass-pair],[data-mass-trainer],[data-mass-both]');
+    const el = event.target.closest?.('[data-mass-open],[data-mass-close],[data-mass-pick],[data-mass-remove],[data-mass-confirm],[data-mass-pair],[data-mass-trainer],[data-mass-both]');
     if (!el || el.disabled) return;
     if (el.hasAttribute('data-mass-open') || el.hasAttribute('data-mass-close')) {
       opened = el.hasAttribute('data-mass-open'); key = ''; liveRefereeSetScreen('play'); renderLiveRefereePanel(); return;
@@ -79,12 +92,20 @@
       if(payment?.count===2)picks=[...payment.pokemonIds];
       renderLiveRefereePanel(); return;
     }
-    if (el.dataset.massPick) {
-      const id = el.dataset.massPick;
+    if (el.dataset.massPick || el.dataset.massRemove) {
+      const id = el.dataset.massPick || el.dataset.massRemove;
       const single=model().payment?.count===1 || (!pair&&launcher()?.ability==='scrap-metal');
       picks = picks.includes(id) ? picks.filter(value => value !== id) : single ? [id] : [...picks,id];
       if(!picks.length)pair=false;
-      renderLiveRefereePanel(); return;
+      const scroll=el.closest('.mass-screen').querySelector('.live-referee-picker-scroll').scrollTop;
+      renderLiveRefereePanel();
+      const panel=document.querySelector('.mass-screen');
+      if(panel){
+        panel.querySelector('.live-referee-picker-scroll').scrollTop=scroll;
+        const focus=Array.from(panel.querySelectorAll('[data-mass-pick]')).find(b=>b.dataset.massPick===id);
+        (focus || panel.querySelector('[data-mass-remove],[data-mass-trainer][aria-pressed=true]'))?.focus({preventScroll:true});
+      }
+      return;
     }
     const payment = model().payment, offer = payment || launcher();
     if (!offer) return;

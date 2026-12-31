@@ -67521,26 +67521,40 @@ const maroonPicker=(()=>{
   const selectedType=(id,type)=>picked.get(id)===type;
   const disabledType=(id,type)=>!selectedType(id,type)&&([...picked.values()].includes(type)||picked.size===5&&!picked.has(id));
   const label=()=>picked.size===5?'Release 5 · Declare Maroon':'Release '+picked.size+'/5';
+  const badge=type=>'<span class="pokemon-type-badge type-'+escapeHtml(normalizePokemonName(type))+'">'+escapeHtml(type)+'</span>';
+  function lineup(names){
+    const types=[...picked];
+    return Array.from({length:5},(_,index)=>{
+      if(!types[index])return '<span class="release-vacancy" aria-hidden="true">'+(index+1)+'</span>';
+      const [id,type]=types[index],name=names.get(id);
+      const description=escapeHtml('Remove '+name+' · '+type);
+      return '<button type="button" data-maroon-remove="'+escapeHtml(id)+'" title="'+description+'" aria-label="'+description+'">'+
+        badge(type)+'<small>'+escapeHtml(name)+'</small></button>';
+    }).join('');
+  }
   const button=()=>native()?liveRefereeChoiceButtonMarkup({label:'Maroon',attrs:'data-maroon-open'}):'';
   function render(){
     const rows=new Map(offer().materials.map(m=>[m.id,m]));
     const mons=sortPokemonLikePlayerSheet(state.pokemonRecords.filter(p=>rows.has(p.id)));
+    const names=new Map();
     const cards=mons.map((p,i)=>{
       const row=rows.get(p.id);
       const duplicate=mons.filter(m=>rows.get(m.id).name===row.name).length>1;
       const number=duplicate?' · Copy '+mons.slice(0,i+1).filter(m=>rows.get(m.id).name===row.name).length:'';
-      return `<div class="action-visit-feature">${renderPokemonSpriteContent(p)}<strong>${escapeHtml(row.name+number)}</strong>
-        <div class="premium-choice-grid">${row.types.map(t=>`<button type="button" class="${selectedType(row.id,t)?'':'ghost-button'}" data-maroon-id="${escapeHtml(row.id)}" data-maroon-type="${escapeHtml(t)}" aria-pressed="${selectedType(row.id,t)}" ${disabledType(row.id,t)?'disabled':''}>${escapeHtml(t)}</button>`).join('')}</div></div>`;
+      names.set(row.id,row.name+number);
+      return `<div class="release-candidate" data-release-name="${escapeHtml(row.name+number)}">${renderPokemonSpriteContent(p,{loading:i<10?'eager':'lazy'})}<strong>${escapeHtml(row.name+number)}</strong>
+        <div class="release-types">${row.types.map(t=>`<button type="button" data-maroon-id="${escapeHtml(row.id)}" data-maroon-type="${escapeHtml(t)}" aria-pressed="${selectedType(row.id,t)}" ${disabledType(row.id,t)?'disabled':''}>${badge(t)}</button>`).join('')}</div></div>`;
     }).join('');
     const prefix=copy?(copy.mode==='support'?'Supporting Cast · ':'Quick Change · '):'';
     return liveRefereeGameScreenMarkup({className:'maroon-screen',situation:prefix+'Maroon',
-      detail:'Choose one natural type from each of five Pokémon. Matching Pokémon on every team lose effective EVs this Battle Phase. Negation does not refund releases.',
-      body:liveRefereePickerScrollMarkup('<div class="premium-choice-grid">'+(cards||'No eligible releases.')+'</div>','Release choices'),
+      detail:'Pick five Pokémon and a different natural type for each. Matching Pokémon on all teams have zero effective EVs this Battle Phase. All five releases are final even if negated.',
+      body:'<div class="release-workspace"><div class="maroon-lineup" aria-label="Selected releases. Select again to remove." aria-live="polite">'+lineup(names)+'</div>'+
+        liveRefereePickerScrollMarkup('<div class="release-pool">'+(cards||'No eligible releases.')+'</div>','Choose one type per Pokémon')+'</div>',
       choices:liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({label:'Back',attrs:'data-maroon-close'}),
         liveRefereeChoiceButtonMarkup({label:label(),variant:'primary',attrs:'data-maroon-confirm'+(picked.size===5?'':' disabled')})])});
   }
   document.addEventListener('click',async e=>{
-    const b=e.target.closest?.('[data-maroon-open],[data-maroon-close],[data-maroon-type],[data-maroon-confirm]');
+    const b=e.target.closest?.('[data-maroon-open],[data-maroon-close],[data-maroon-type],[data-maroon-remove],[data-maroon-confirm]');
     if(!b||b.disabled||busy)return;
     if(b.hasAttribute('data-maroon-open')){
       const panel=b.closest('[data-actor-panel]')?.dataset;
@@ -67549,17 +67563,21 @@ const maroonPicker=(()=>{
     }
     else if(b.hasAttribute('data-maroon-close'))opened='';
     else if(!isOpen())return;
-    else if(b.dataset.maroonType){
-      const {maroonId:id,maroonType:type}=b.dataset;
-      if(picked.get(id)===type)picked.delete(id);else picked.set(id,type);
-      const panel=b.closest('.maroon-screen');
+    else if(b.dataset.maroonType || b.dataset.maroonRemove){
+      const {maroonId:id,maroonType:type,maroonRemove:remove}=b.dataset;
+      if(remove)picked.delete(remove);
+      else if(picked.get(id)===type)picked.delete(id);
+      else picked.set(id,type);
+      const panel=b.closest('.maroon-screen'),names=new Map();
       for(const t of panel.querySelectorAll('[data-maroon-type]')){
+        if(picked.has(t.dataset.maroonId))names.set(t.dataset.maroonId,t.closest('[data-release-name]').dataset.releaseName);
         const selected=picked.get(t.dataset.maroonId)===t.dataset.maroonType;
         t.setAttribute('aria-pressed',String(selected));
-        t.classList.toggle('ghost-button',!selected);
         t.disabled=disabledType(t.dataset.maroonId,t.dataset.maroonType);
       }
+      panel.querySelector('.maroon-lineup').innerHTML=lineup(names);
       const confirm=panel.querySelector('[data-maroon-confirm]');
+      if(remove)(panel.querySelector('[data-maroon-remove]') || panel.querySelector('[data-maroon-type]:not(:disabled)'))?.focus({preventScroll:true});
       confirm.disabled=picked.size!==5;
       confirm.textContent=label();
       return;

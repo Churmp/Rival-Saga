@@ -8,6 +8,12 @@ New cash costs round up and income rounds down in $50 increments. Quotes and set
 
 When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only.
 
+### Live Referee release choices, December 30
+
+Maroon groups the five selected natural types and Pokémon above the roster. Mass Liberation shows each Trainer’s targets across rosters, the Payday fee and a private save-or-risk choice. Scrap Metal shares the roster controls and shows Dirty Tricks cost. Removing a choice changes the local draft only. The Action board and server commands are unchanged.
+
+On `2b8bef468` with scoped client and Class B test overlays, isolated browser checks exercised Maroon and both Actor copies, Mass Liberation at three payment budgets and both Scrap Metal modes. Checks included privacy, undo, reload, no writes during review and mobile layout. The runs used the Action suite’s Chromium startup options and temporary screenshot capture.
+
 ### Live Referee contextual Perks, December 30
 
 The Referee shares Player Sheet eligibility for 18 in-play Perks. Eligible owners can select Trainers, Pokémon or species, review costs and confirm or pass where allowed. Five acquisition choices reuse their original setup dialog, including search for Call of the Goated. No forms are added to the Action board. Drafts stay local and use existing server commands. Required decisions still take priority.
