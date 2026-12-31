@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Starter kits, December 31
+
+New first Series setups deal three private kits per Trainer. The original non-undoable starter roll commits both Pokémon and the kit together. Existing staged rolls are unchanged. Fresh main da8dcec7 with starter, server, client, styles, index and focused test overlays passed nine distinct checks across the kit picker, 36 payouts, privacy, retries, host delegation, acquisition effects and later Series. Reviewed 390px and 1280px layouts. No campaign balance results yet. Restart the backend and refresh before creating a new game.
+
 ### Global cash rounding, December 30
 
 New cash costs round up and income rounds down in $50 increments. Quotes and settlement share the calculator; Shop and Department Store discounts use actual savings against allowances, while exact balance reversals and already committed historical transactions are preserved. Advance Payment, resale, Heist, New World Order, Repo Office, discounted protection purchases and Loan/Trade payments follow the same rule. No runtime saves were migrated. Fresh isolated main `3deabfe1` with scoped candidate overlays ran 439 Node cases (432 passed initially); the seven failures identified changed expectations and one trade canonicalization bug. After correction, all 68 cases in the affected suites passed on fresh main `c269b4d2`. Published implementation `8c7a4b4a`. Browser end-to-end validation was not run; restart the shared backend when idle and refresh clients.

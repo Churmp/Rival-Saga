@@ -908,6 +908,12 @@ Gym Events have no response window. During the Clear Smog Event, each Trainer ma
 
 Catch And Release's $500 duplicate bonus counts matching Pokémon in the Trainer's Active Roster, Legacy and Battle Box. Normal random Route Active Roster exclusion remains unchanged. This is the user's explicit clarification of the duplicate check, not a change to encounter pools.
 
+## Starter kits · first playtest
+
+When starting the first Series, each Trainer gets three private offers from the [starter kit catalog](starter-kits.js). Deal one from each of the Token, TM and equipment pools without replacement across the room. Reopening keeps the same offers. At the Trainer's first regional starter roll, choose one kit permanently. The chosen kit becomes public. The other two stay private.
+
+Grant the listed cash, inventory and one additional LC Pokémon on the Active Roster alongside the normal regional starter. Normal team rules apply. Aim for $15,000 total with a $17,000 ceiling. For this playtest count the kit Pokémon as $5,000, use catalog prices and give at least $3,000 cash. This estimate has no resale effect. Later Series only grant the normal starter.
+
 ## Series starter rolls — approved December 1, 2026
 
 At the start of each Series, each Trainer rolls one starter from the current region's three starter Pokémon. Add the rolled base form to that Trainer's Active Roster.

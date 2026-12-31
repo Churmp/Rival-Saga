@@ -32643,6 +32643,33 @@ function pendingSeriesStarter(targetState = state) {
     && starter.rolls.length < starter.playerIds.length ? starter : null;
 }
 
+function chooseStarterKit(offers, playerId) {
+  return new Promise(resolve => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "starter-kits";
+    dialog.setAttribute("aria-labelledby", "kit-heading");
+    dialog.innerHTML = `<form method="dialog">
+      <button class="kit-close" value="">Back</button>
+      <small>${escapeHtml(livePlayerName(playerId))} · Private offers</small>
+      <h2 id="kit-heading">Choose your starter kit</h2>
+      <p>Keep one kit and roll your regional starter. Both Pokémon join your roster. Your pick is final.</p>
+      <div class="kit-options">${offers.map(kit => `<button value="${escapeHtml(kit.name)}" class="kit-option">
+        <strong>${escapeHtml(kit.name)}</strong>
+        ${renderPokemonSpriteContent({ name: kit.pokemon }, { loading: "eager" })}
+        <b>${escapeHtml(kit.pokemon)}</b>
+        <strong>${formatMoney(kit.cash)} cash</strong>
+        ${kit.contents.map(label => `<span>${escapeHtml(label)}</span>`).join("")}
+        <em>Choose &amp; roll</em>
+      </button>`).join("")}</div></form>`;
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(dialog.returnValue);
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 async function rollSeriesStarter(playerId, hostDecision = false) {
   if (seriesStarterBusy) return;
   seriesStarterBusy = true;
@@ -32651,13 +32678,23 @@ async function rollSeriesStarter(playerId, hostDecision = false) {
   try {
     await ensureBackendStateSavedBeforeAuthoritativeMutation();
     if (!current()) return;
-    const identity = JSON.stringify([gameId, epoch, series, playerId, hostDecision]);
+    let kitName;
+    if (pendingSeriesStarter()?.kits) {
+      const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/series-starter`, {
+        method: "POST", body: JSON.stringify({ command: "offers", series, playerId, ...(hostDecision ? { hostDecision } : {}),
+          requestId: crypto.randomUUID(), expectedVersion: backendSync.version })
+      });
+      const { offers } = await readAuthoritativeTimingResponse(response, { isCurrent: current });
+      kitName = await chooseStarterKit(offers, playerId);
+      if (!kitName || !current()) return;
+    }
+    const identity = JSON.stringify([gameId, epoch, series, playerId, hostDecision, kitName]);
     if (pendingSeriesStarterRoll?.identity !== identity) {
       pendingSeriesStarterRoll = { identity, requestId: crypto.randomUUID() };
     }
     const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/series-starter`, {
       method: "POST", deferVersionForRefereeUpdate: true,
-      body: JSON.stringify({ command: "roll", series, playerId, requestId: pendingSeriesStarterRoll.requestId, ...(hostDecision ? { hostDecision } : {}),
+      body: JSON.stringify({ command: "roll", series, playerId, kitName, requestId: pendingSeriesStarterRoll.requestId, ...(hostDecision ? { hostDecision } : {}),
         expectedVersion: backendSync.version, clientId: backendSync.clientId })
     });
     if (!current()) return;
@@ -32776,7 +32813,7 @@ function gymSummaryMarkup(opening) {
       ${ruleTextMarkup(def?.displayEffect)}${pending?'':gymRuleOutcome(row)}</div></div>`;
   }).join('');
   const starter=Number(state.gym)===1 && state.seriesStarter?.series===state.series ? state.seriesStarter.rolls : [];
-  const results=[...starter.map(r=>({playerId:r.playerId,label:r.name})),...(opening?.summary||[])];
+  const results=[...starter.map(r=>({playerId:r.playerId,label:r.kit ? [r.name, r.kit.name, r.kit.pokemon, formatMoney(r.kit.cash) + " cash", ...r.kit.contents].join(" · ") : r.name})),...(opening?.summary||[])];
   const trainers=state.players.map(p=>{
     const items=results.filter(r=>r.playerId===p.id).map(r=>r.label);
     if (p.trainerClass) items.unshift(p.trainerClass);
@@ -34321,14 +34358,17 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
     const owner = state.players.find(player => player.id === starter.playerIds[starter.rolls.length]);
     const host = connectedUndoRoom() && currentUserCanUndo();
     const hostDecision = host && liveRefereeCurrentScreen() === "host";
-    const canRoll = owner && (hostDecision || currentProfileCanControlPlayer(owner));
+    const assigned = playerOwnerProfileId(owner);
+    const hostCanPick = hostDecision && (!starter.kits || !assigned ||
+      activeSiteGame()?.members?.some(row => row.userId === assigned && row.testAccount === true));
+    const canRoll = owner && (hostCanPick || currentProfileCanControlPlayer(owner));
     return liveRefereeGameScreenMarkup({
       situation: `${starter.series} Starter Rolls`,
       detail: `${owner?.name || "Trainer"} · ${starter.rolls.length + 1} of ${starter.playerIds.length}`,
       body: `<div class="token-choice-summary"><strong>${escapeHtml(starter.choices.join(" · "))}</strong>
-        ${starter.rolls.map(roll => `<p>${escapeHtml(livePlayerName(roll.playerId))} rolled ${escapeHtml(roll.name)}.</p>`).join("")}</div>`,
+        ${starter.rolls.map(roll => `<p>${escapeHtml(livePlayerName(roll.playerId))} rolled ${escapeHtml(roll.name)}${roll.kit ? ` · ${escapeHtml(roll.kit.name)} + ${escapeHtml(roll.kit.pokemon)}` : ""}.</p>`).join("")}</div>`,
       choices: liveRefereeNavActionsMarkup([liveRefereeChoiceButtonMarkup({
-        label: hostDecision && owner ? `Roll Starter for ${owner.name}` : canRoll ? "Roll Starter" : `Waiting for ${owner?.name || "Trainer"}`,
+        label: starter.kits && canRoll ? "Choose starter kit" : hostDecision && owner && canRoll ? `Roll Starter for ${owner.name}` : canRoll ? "Roll Starter" : `Waiting for ${owner?.name || "Trainer"}`,
         attrs: `data-series-starter="${escapeHtml(owner?.id || "")}"${hostDecision ? " data-starter-host" : ""}`,
         disabled: !canRoll || seriesStarterBusy, variant: "primary"
       }), ...(hostDecision ? [liveRefereeChoiceButtonMarkup({ label: "Back", screen: "play" })]

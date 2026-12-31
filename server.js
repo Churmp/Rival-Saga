@@ -1239,6 +1239,7 @@ function readBody(req) {
 
 const omittedDeliveryKeys = new Set(["presenceChoiceReceipts", "oldFriendsReceipts", "warStoriesReceipts", "classLoanReceipts", "premiumSelectionReplay", "premiumRouteReceipts", "metamorphosisReceipts", "bugNetReplay", "bugRouteReceipts", "pandaemoniumBallots", "blackMarketExchanges","victoryRoadLoadoutResults","victoryRoadDowngradeRolls","guardianChoiceReceipts", "insuranceChoiceReceipts", "postRollWindows", "postRollReplay", "revengeSources", "declarationRollbackArchives", "surgingStrikesSources", "surgingStrikesRolls", "wickedBlowSources", "wickedBlowRolls", "wickedBlowOwnerChoices", "wickedBlowChoiceReceipts", "rebrandOrigins", "rebrandReceipts", "rebrandUndo", "temporaryOfferReplays", "temporaryOfferReceipts", "temporaryActionReceipts", "temporaryActionClosureOutcomes", "roomAccessSecret", "roomCommandReceipts", "playerDraftReceipts", "battlePreparationReceipts", "playerTeamReceipts", "arenaTrapChoiceReceipts", "silencingRepairReceipts", "graveyardRitualReceipts", "graveyardRitualUndo", "serverLockedTeams", "privateGameplayRecords", "privateGameplayReceipts", "undoFoundation", "routeActionReceipts", "routeRollReceipts", "encounterTokenReceipts", "departmentStoreReceipts", "departmentStoreReplay", "trainerChoiceReceipts", "frontierReceipts", "frontierReplay", "frontierVisitReplayKeys", "frontierResearchReplay", "centerReceipts", "graveyardVisitReceipts", "graveyardSacrificeReplay", "graveyardCurseReplay", "gameCornerReceipts", "rouletteReplay", "huntReplay", "rangerVisitReceipts", "shopReceipts", "inventoryReceipts", "transactionReceipts", "paydayPaymentReceipts", "bulletinReceipts", "bulletinReplay", "bulletinRerollReplay", "rosterReceipts", "legacyReceipts", "seriesTransitionReceipts", "seriesDraftArchives", "legacyReplay", "routeDrawReplay"]);
 
+omittedDeliveryKeys.add('starterKitDeals');
 omittedDeliveryKeys.add('teamConfirmations');
 omittedDeliveryKeys.add('coinBattleEvidence');
 omittedDeliveryKeys.add('coinSeatHistory');
@@ -3058,6 +3059,7 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     const game = readGame(gameId);
     const viewerId = requestAuthenticatedUser(req)?.id || "";
     const result = require("./series-starter").execute(game, viewerId, body, nowIso());
+    if (result.offers) return sendJson(res, 200, { offers: result.offers });
     if (!result.ok) return sendJson(res, result.status, { error: result.error, currentVersion: game.version });
     if (result.duplicate) return sendJson(res, 200, { ok: true, duplicate: true, version: game.version });
     declarationUpdateBases.set(result.game, { state: game.state, version: game.version, viewerId,
@@ -4253,6 +4255,9 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
       const previousStarter = incomingState.seriesStarter;
       incomingState = require("./series-starter").initialize(game.state, incomingState);
       initializedSeriesStarter = incomingState.seriesStarter !== previousStarter;
+      if (initializedSeriesStarter && incomingState.seriesStarter?.kits) {
+        game.starterKitDeals = require("./starter-kits").deal(incomingState.seriesStarter.playerIds);
+      }
     }
     catch(error){return sendError(res,409,error.message);}
     game.state = compactGameStateForStorage(game.id, incomingState, { compactUndoSnapshots: true }).state;

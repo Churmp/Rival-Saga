@@ -10458,6 +10458,44 @@ test('offline Tax Collector follows a Frontier purchase and its pending reward t
  assert.deepEqual(undone,{error:'',undone:true,charges:0,payer:before.payer,presence:2,collector:before.collector,open:false,answers:0});assert.deepEqual(runtimeErrors,[]);
 });
 
+test("Starter kits show three private picks, cancel, reopen and award both Pokemon",async()=>{
+  const id=await prepareLocation("KIT-CHOICE","battle-tent");
+  await evaluate(`(async()=>{
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'kit-host',password:'test-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    await loadSiteShellData();
+  })()`);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const game=store.read(file),s=game.state,gymKey=s.series+':G1';
+  Object.assign(s,{gym:1,currentPhase:'start',phase:'start',phaseState:{[gymKey]:{currentPhase:'start',flowState:'preGym'}},
+    classWindow:{gymKey,status:'complete'},interactionEvents:[],lingeringStatuses:[],classAcquisitions:[],seriesChoiceRequired:false});
+  s.seriesStarter={series:s.series,choices:require('../series-starter').pool(s.series),playerIds:['gold'],rolls:[],kits:true};
+  game.starterKitDeals=require('../starter-kits').deal(['gold']);
+  store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel()");
+  for(const pick of ['.kit-close','.kit-option:nth-child(2)']){
+    await waitUntil("!seriesStarterBusy && !document.querySelector('[data-series-starter=gold]')?.disabled && !!document.querySelector('[data-series-starter=gold]')");
+    await evaluate("document.querySelector('[data-series-starter=gold]').click()");
+    await waitUntil("document.querySelectorAll('.kit-option').length===3");
+    assert.equal(await evaluate("document.querySelector('.kit-option:nth-child(2)').value"),game.starterKitDeals[0].offers[1].name);
+    const width=pick==='.kit-close'?390:1280;
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+    assert.ok(await evaluate("document.querySelector('.starter-kits').scrollWidth<=document.querySelector('.starter-kits').clientWidth+1"));
+    if(process.env.KIT_SCREEN){
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(process.env.KIT_SCREEN,'kits-'+width+'.png'),Buffer.from(shot.data,'base64'));
+    }
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+    await evaluate("document.querySelector("+JSON.stringify(pick)+").click()");
+  }
+  await waitUntil('state.seriesStarter.rolls.length===1');
+  const saved=store.read(file).state;
+  assert.equal(saved.seriesStarter.rolls[0].kit.name,game.starterKitDeals[0].offers[1].name);
+  assert.equal(saved.pokemonRecords.length,s.pokemonRecords.length+2);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
 test("Opening host picker rolls a linked starter and completes a pre-Gym turn",async()=>{
   const id=await prepareLocation("OPENING-HOST-PICKER","battle-tent");
   await evaluate(`(async()=>{

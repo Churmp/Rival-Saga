@@ -125,6 +125,64 @@ test.before(async () => {
 });
 test.after(async () => { await new Promise(resolve => server.close(resolve)); fs.rmSync(root, { recursive: true, force: true }); });
 const freshRead = id => require('../game-record-store').createStore().read(path.join(root, 'games', `${id}.json`));
+test("starter kits deal 36 distinct partners within budget", () => {
+  const hands = require("../starter-kits").deal(Array.from({length:12}, (_,i)=>String(i)));
+  const kits = hands.flatMap(hand => hand.offers);
+  assert.equal(new Set(kits.map(k => k.name)).size, 36);
+  assert.equal(new Set(kits.map(k => k.pokemon)).size, 36);
+  for (const kit of kits) {
+    const total = kit.cash + 5000 + kit.rewards.reduce((sum,r)=>sum+r.product.price,0);
+    assert.ok(total >= 15000 && total <= 17000);
+  }
+});
+
+test("starter kit host delegation covers vacant and generated seats only", () => {
+  const api = require("../series-starter");
+  const base = seed("kit-seats");
+  base.state.classWindow = {gymKey:"Kanto:G1",status:"complete"};
+  base.state.testingTools.freeMode = false;
+  const player = base.state.players[0];
+  player.siteUserId = "";
+  api.stage(base.state);
+  base.state.seriesStarter.kits = true;
+  base.starterKitDeals = require("../starter-kits").deal(["p1","p2"]);
+  const ask = {command:"offers",hostDecision:true,playerId:"p1",series:"Kanto",expectedVersion:1,requestId:"host"};
+  assert.equal(api.execute(base,"host",ask,"now").offers.length,3);
+  player.siteUserId = "guest";
+  base.members.push({userId:"guest",role:"player",playerId:"p1"});
+  assert.equal(api.execute(base,"host",ask,"now").status,403);
+  base.members[1].testAccount = true;
+  const kitName = api.execute(base,"host",ask,"now").offers[0].name;
+  assert.ok(api.execute(base,"host",{...ask,command:"roll",kitName},"now").ok);
+});
+
+test("all starter kit payouts survive reload and reject another trainer's hand", () => {
+  const api = require("../series-starter");
+  const base = seed("kit-deck");
+  base.state.classWindow = {gymKey:"Kanto:G1",status:"complete"};
+  base.state.testingTools.freeMode = false;
+  base.state.players[1].siteUserId = "guest";
+  base.members.push({ userId:"guest", role:"player", playerId:"p2" });
+  api.stage(base.state);
+  base.state.seriesStarter.kits = true;
+  for (const hand of require("../starter-kits").deal(Array(12).fill("p1"))) {
+    base.starterKitDeals = [hand, { playerId:"p2", offers:hand.offers }];
+    for (const kit of hand.offers) {
+      const body = {command:"roll",playerId:"p1",series:"Kanto",expectedVersion:1,requestId:"test",kitName:kit.name};
+      const result = api.execute(base,"host",body,"now");
+      assert.ok(result.ok,result.error);
+      const saved = JSON.parse(JSON.stringify(result.game));
+      const player = saved.state.players[0];
+      assert.equal(player.balance,10 + kit.cash);
+      assert.deepEqual(player.inventory.map(i=>[i.type,i.catalogId]),kit.rewards.map(r=>[r.type,r.product.id]));
+      assert.equal(saved.state.pokemonRecords[1].name,kit.pokemon);
+      assert.equal(saved.state.pokemonRecords[1].trainerId,"p1");
+      assert.equal(api.execute(saved,"host",{...body,command:"offers",playerId:"p2",requestId:"next",hostDecision:true},"now").status,403);
+      assert.equal(api.execute(saved,"guest",{...body,command:"offers",playerId:"p2",requestId:"next"},"now").offers.length,3);
+    }
+  }
+});
+
 test("first Series setup stages starter rolls and the owner collects exactly one through HTTP", async () => {
   const id = "series-starter";
   const unstarted = seed(id, game => {
@@ -161,9 +219,26 @@ test("first Series setup stages starter rolls and the owner collects exactly one
     targetPokemonName: name, applicationScope: "globalSpecies", affectedRosterInstanceIds: ["earlier-" + name]
   }));
   store.write(path.join(root, "games", id + ".json"), game);
+  const ask = {...roll, command:"offers"};
+  assert.equal((await request(route, ask, "guest")).status,403);
+  const offers = (await request(route, ask)).body.offers;
+  assert.equal(offers.length,3);
+  assert.deepEqual((await request(route, ask)).body.offers,offers);
+  const view = (await request("/api/games/"+id+"/state",null,"guest","GET")).body;
+  assert.equal(JSON.stringify(view).includes("starterKitDeals"),false);
+  assert.equal((await request(route, roll)).status,409);
+  const other = freshRead(id).starterKitDeals[1].offers[0].name;
+  assert.equal((await request(route, {...roll,kitName:other})).status,409);
+  roll.kitName=offers[0].name;
   response = await request(route, roll);
   assert.equal(response.status, 200, JSON.stringify(response.body));
   game = freshRead(id);
+  assert.deepEqual(game.state.seriesStarter.rolls[0].kit,offers[0]);
+  assert.equal(game.state.pokemonRecords[1].name,offers[0].pokemon);
+  assert.equal(game.state.players[0].inventory.length,offers[0].contents.length);
+  assert.equal(game.state.players[0].inventory[0].type,"TOKEN");
+  assert.equal(game.state.moneyLedger.filter(row=>row.sourceType==="starter-kit").length,1);
+  assert.equal((await request(route,{...roll,kitName:offers[1].name})).status,409);
   const result = game.state.seriesStarter.rolls[0];
   assert.ok(game.state.seriesStarter.choices.includes(result.name));
   assert.equal(game.state.pokemonRecords[0].id, result.pokemonId);
@@ -175,11 +250,11 @@ test("first Series setup stages starter rolls and the owner collects exactly one
   const forged = structuredClone(game.state);
   forged.seriesStarter.rolls.length = 0;
   assert.equal((await request(`/api/games/${id}/state`, { state: forged, expectedVersion: game.version }, "host", "PUT")).status, 409);
-  assert.equal(freshRead(id).state.pokemonRecords.length, 1);
+  assert.equal(freshRead(id).state.pokemonRecords.length, 2);
   const saved = freshRead(id).state;
   assert.deepEqual(saved.moneyLedger.filter(row => row.sourceType === "insurance-fraud")
     .map(row => [row.playerId, row.sourceEffectId, row.amount]), [["p1", "source-" + result.name, 3000]]);
-  assert.equal(saved.players[0].balance, startingBalance + 3000);
+  assert.equal(saved.players[0].balance, startingBalance + 3000 + offers[0].cash);
   assert.equal(saved.log.find(row => row.type === "series-starter").undoable, false);
 });
 

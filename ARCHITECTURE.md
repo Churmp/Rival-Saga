@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### First Series starter kits
+
+[Series starter](series-starter.js) marks new first Series setups. The server persists [kit deals](starter-kits.js) outside the shared state and excludes them from delivery. A read-only offers request checks the current turn and seat. The existing roll command binds the selected kit to its receipt and applies cash, inventory and both roster entries together. Successful rolls remove the private hand. Old staged starters and later Series keep their original flow.
+
 ### Cash rounding and receipts
 
 [Cash income](cash-income.js) owns the $50 cash increment, directional rounding, purchase quotes and monetary obligation checks. Resolve discounts before rounding the final unit price; track effective savings against allowance and use receipts. Round new capped cash theft down to available complete increments, not beyond the victim's balance. Persist exact settled amounts and reverse them without recalculation. Historical balances, ledger entries and committed transfers remain intact.
