@@ -43,3 +43,30 @@
 @media(prefers-reduced-motion:reduce) {
   #actionLocationBoard[data-action-menu-mode=focused] > .v2-action-destination-shell,.action-destination-menu-toggle::after { transition:none; }
 }
+
+/* Reuse the reclaimed header space for the location, rather than centering the
+   whole interior halfway down the enlarged stage. Keep the pull-tab clearance. */
+#actionLocationBoard[data-action-menu-mode=focused] {
+  --action-focused-inset:clamp(4px,.55vw,8px);
+}
+#actionLocationBoard[data-action-menu-mode=focused] > .v2-action-destination-stage > .action-visit-workspace {
+  align-self:start;
+  margin-block:0;
+  max-height:100%;
+  padding-block-start:var(--action-focused-inset);
+}
+#actionLocationBoard[data-action-menu-mode=focused] > .v2-action-destination-stage >
+  :is(.graveyard-layout,.ranger-layout,.center-layout,.department-layout) > .action-visit-workspace {
+  padding-block-start:var(--action-focused-inset);
+}
+#actionLocationBoard[data-action-menu-mode=focused] > .v2-action-destination-stage > .v2-route-browser {
+  padding-block-start:var(--action-focused-inset);
+}
+#actionLocationBoard[data-action-menu-mode=focused] .action-visit-workspace > [data-preview-block]:not([hidden]) {
+  margin-block:0 6px;
+}
+@media(min-width:761px) and (min-height:700px) {
+  #actionLocationBoard[data-action-menu-mode=focused] > .v2-action-destination-stage > .hero-copy {
+    top:44%;
+  }
+}

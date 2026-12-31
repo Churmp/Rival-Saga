@@ -6082,6 +6082,8 @@ test('Action navigation opens and returns from every standard preview by pointer
         })()`);
         assert.ok(scene.ok, JSON.stringify({id,width,scene}));
         await click(stage + ' .hero-copy .cta');
+        const raised = await evaluate(`(()=>{const s=document.querySelector('${stage}'),w=s.querySelector('.action-visit-workspace,.v2-route-browser');if(!w)return null;const sr=s.getBoundingClientRect(),wr=w.getBoundingClientRect();const headings=[...w.querySelectorAll('.action-visit-heading,.department-title,.v2-route-browser-homebar,[data-preview-block]:not([hidden])')].filter(el=>el.getBoundingClientRect().height>0);if(!headings.length&&w.querySelector('h1,header'))headings.push(w.querySelector('h1,header'));return {top:wr.top-sr.top,heading:headings.length?Math.min(...headings.map(el=>el.getBoundingClientRect().top-sr.top)):0,bottom:wr.bottom-sr.bottom}})()`);
+        assert.ok(raised && raised.top>=-1 && raised.top<=12 && raised.heading>=-1 && raised.heading<=76 && raised.bottom<=2,JSON.stringify({id,width,raised}));
         if (width === 1366 && ['department-store','gamecorner'].includes(id) && process.env.RIVAL_ACTION_CINEMA_SCREENSHOTS) {
           const shot = await cdp.send('Page.captureScreenshot', { format:'png' });
           require('node:fs').writeFileSync(require('node:path').join(process.env.RIVAL_ACTION_CINEMA_SCREENSHOTS,id+'.png'), Buffer.from(shot.data,'base64'));
