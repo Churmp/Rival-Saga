@@ -283,11 +283,77 @@ window.SagaAbilityGuide = (() => {
           tier:perkTierShortLabel(d.tier),legacy:d.offerBanned};
       });
   }
+  // Reading order only. Never reorder the activation and response pickers.
+  const systems = new Map();
+  function system(owner, title, abilities) {
+    const group = {title, order:systems.size};
+    abilities.split(" ").forEach((id,index)=>systems.set("class:"+owner+"."+id,{group,index}));
+  }
+  system("sage","Blessings","blessing intercession divine-favor");
+  system("sage","Sabotage and sacrifice","indulgence sanctuary martyrdom");
+  system("protagonist","Fame","fame rising-star star-power save-the-day");
+  system("protagonist","Shared benefits","shared-reward second-chance fan-favorite");
+  system("protagonist","Supporting Cast and Plot Twist","supporting-cast plot-twist");
+  system("veteran","Best Friend","best-friend war-stories");
+  system("veteran","Legacy access","old-friends legacy-discount");
+  system("rival","Infamy","infamy notorious bad-reputation dirty-tricks trash-talk later-loser");
+  system("youngster","Your Partner","partner-pokemon partner-promise partner-bond");
+  system("youngster","Battle rewards","beginners-grit role-model breakout-performance");
+  system("scientist","Fusion","fusion fusion-lab specimen-procurement field-research experimental-stability contingency-protocol");
+  system("gambler","Bet Slip","bet-slip hedge hot-streak parlay full-house-jackpot");
+  system("gambler","Rerolls","casino-regular house-odds");
+  system("guitarist","Screech","screech improved-screech win-recharge");
+  system("guitarist","Sound moves","sound-tm encore-training sound-ko-silence");
+  system("hiker","Trail Counters","trail-experience field-work trailside-trading");
+  system("snowboarder-skier","Frost Counters and stances","frost-counters cold-front powder-trail stance-swap cold-tax downhill-target permafrost");
+  system("professor","Starter research","starter-research starter-trial graduate-research");
+  system("parasol-lady","Castform","forecast-partner castform-forecast");
+  system("parasol-lady","Weather training","weather-institute weather-ball-coverage forecast-pairing forecast-transfer");
+  system("actor","Roles and performances","casting-call role quick-change steal-the-spotlight");
+  system("juggler","Juggling","juggle catch-juggle roster-juggle keep-one-in-the-air prop-juggle hot-potato street-performance");
+  system("firebreather","Flame Orb Curses","flame-act smoke-signal feed-the-flame");
+  system("mechanic","Iron Ball Curses","iron-ball-supply scrap-metal overload-loop");
+  system("fairy-tale-girl","Silence","vow-of-silence silencing-aura curtain-call fairy-tale-transformation");
+  system("hex-maniac","Curses and marks","double-grave ability-hex hexproof-breaker cursed-mark");
+  system("sailor","Voyages and Plates","life-on-the-seas smuggled-technique treasure-island");
+  system("rich-kid","Rentals","rental-stable secret-rental");
+  system("ruin-maniac","Shards","excavation field-research workshop shard-fusion");
+  system("winstrate-family","Battle Box","family-archive family-visit legacy-substitute family-memory");
+  system("breeder","Day Care","daycare-pairing selective-breeding");
+  system("ranger","Seasonal changes","seasonal natural-adaptation");
+  system("engineer","Paralysis","thunder-wave paralysis-bounty fully-paralyzed");
+  system("aroma-lady","Berries","berry-access berry-market berry-harvest shared-garden bitter-fragrance");
+  system("fisherman","Water and Ice encounters","chosen-catch catch-and-release school-of-fish");
+  system("fisherman","Releasing Pokémon","drag-under cold-storage");
+  system("blackbelt","Training","priority-training limit-break-training unshaken");
+  system("rocket-grunt","Theft","stick-up team-rocket-supply");
+  system("birdkeeper","Flying Pokémon","fly flock-bonus shared-movepool");
+  system("painter","Sketch","class-smeargle sketch-access sketch-training");
+  system("bug-catcher","Webs","web-spinner spider-web web-harvest");
+  system("ninja","Poison and status rewards","toxic venom-seal hazard-pay toxic-cultivation");
+
+  function renderSystems(rows,renderRow) {
+    const groups = new Map(), other = [];
+    for (const row of rows) {
+      const link = systems.get(row.key);
+      if (!link) { other.push(row); continue; }
+      if (!groups.has(link.group)) groups.set(link.group,[]);
+      groups.get(link.group)[link.index] = row;
+    }
+    const cards = list=>list.map(renderRow).join("");
+    if (!groups.size) return cards(other);
+    const heading = title=>'<div class="ability-system"><strong>'+escapeHtml(title)+'</strong>'+
+      (title==="Blessings" ? '<span>Permanent totals for each Pokémon</span><ol><li><b>1 Blessing</b> +1 Level</li><li><b>2 Blessings</b> +2 Levels and an Egg Move</li><li><b>3 Blessings</b> +3 Levels, the Egg Move and an Ability</li></ol>' : '')+'</div>';
+    return [...groups.keys()].sort((a,b)=>a.order-b.order).map(group=>
+      heading(group.title)+cards(groups.get(group))).join("")+
+      (other.length ? heading("Other abilities")+cards(other) : "");
+  }
+
   function open(pilots,timings,tab,firstClass) {
     if (document.querySelector("dialog.ability-guide")) return;
     const esc = escapeHtml;
     const entries = pilots.map(row=>({
-      ...classGuide(row), name:row.name,rule:row.rule,timing:[row.timing].flat(),
+      ...classGuide(row), key:row.key, name:row.name,rule:row.rule,timing:[row.timing].flat(),
       group:window.SagaClassCopyRegistry[row.key.slice(6)].className
     }));
     const library = perkDefinitions().map(d=>({
@@ -323,15 +389,15 @@ window.SagaAbilityGuide = (() => {
         if (filter.value && row.group!==filter.value) continue;
         const when = row.timing.map(t=>timings[t]).filter(Boolean);
         const meta = [...when,row.stock,row.legacy?"Excluded from new offers":""].filter(Boolean).join(" · ");
-        if (needle && !normalize([row.name,row.group,row.mode,row.how,row.rule,meta].join(" ")).includes(needle)) continue;
+        if (needle && !normalize([row.name,row.group,row.mode,row.how,row.rule,systems.get(row.key)?.group.title,meta].join(" ")).includes(needle)) continue;
         if (!groups.has(row.group)) groups.set(row.group,[]);
-        groups.get(row.group).push('<article><h4>'+esc(row.name)+'</h4><small>'+esc(meta)+'</small>'+
-          line(row)+'<p>'+esc(row.rule)+'</p></article>');
+        groups.get(row.group).push({key:row.key,html:'<article><h4>'+esc(row.name)+'</h4><small>'+esc(meta)+'</small>'+
+          line(row)+'<p>'+esc(row.rule)+'</p></article>'});
         count++;
       }
       dialog.querySelector("output").textContent = count+" of "+rows.length+(book==="perks"?" Perks":" Class abilities");
       results.innerHTML = Array.from(filter.options).filter(o=>groups.has(o.value)).map(o=>
-        '<section><h3>'+esc(o.value)+'</h3>'+groups.get(o.value).join("")+'</section>').join("") ||
+        '<section><h3>'+esc(o.value)+'</h3>'+renderSystems(groups.get(o.value),row=>row.html)+'</section>').join("") ||
         '<p>No matches. <button type="button" data-clear-guide>Clear search and filters</button></p>';
       results.scrollTop = 0;
     }
@@ -358,5 +424,5 @@ window.SagaAbilityGuide = (() => {
     document.body.append(dialog);
     dialog.showModal();
   }
-  return {classGuide,perkGuide,line,offer,shuffle,owned,open};
+  return {renderSystems,classGuide,perkGuide,line,offer,shuffle,owned,open};
 })();

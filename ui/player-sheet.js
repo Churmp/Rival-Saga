@@ -366,7 +366,7 @@
       if(!visible.length)return "";
       return '<section class="ability-section"><div class="ability-heading"><p class="eyebrow">'+section.label+'</p><h3>'+
         escapeHtml(section.name)+'</h3>'+(section.perks?'<button type="button" class="guide-link" data-perk-controls>Open Perk Rolls</button>':"")+
-        '</div><div class="ability-list">'+visible.map(r=>renderAbility(r,player)).join("")+'</div></section>';
+        '</div><div class="ability-list">'+SagaAbilityGuide.renderSystems(visible,r=>renderAbility(r,player))+'</div></section>';
     }).join("");
     const empty = sections.length ? 'No abilities match these filters. <button type="button" class="ghost-button" data-clear-abilities>Clear filters</button>' :
       'No tracked abilities to show for this Trainer yet.';

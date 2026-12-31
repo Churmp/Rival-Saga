@@ -1483,6 +1483,16 @@ test('Ability guide covers every Class and Perk without spending or changing the
     await search(name);
     assert.match(await read('return d.innerText'),detail);
   }
+  const titles=()=>read('return [...d.querySelectorAll("article h4")].map(h=>h.textContent)');
+  await search("Blessings");
+  assert.deepEqual(await titles(),["Blessing","Intercession","Divine Favor"]);
+  assert.equal(await read('return d.querySelectorAll(".ability-system li").length'),3);
+  await search("Theft");
+  assert.ok(!(await titles()).includes("Grunt Muscle"));
+  await search("Protagonist");
+  assert.deepEqual((await titles()).slice(0,4),["Fame","Rising Star","Star Power","Save the Day"]);
+  await search("Veteran");
+  assert.deepEqual((await titles()).slice(0,2),["Best Friend","War Stories"]);
   await search("Winstrate Family");
   assert.match(await read('return d.innerText'),/Family Visit/);
   await search("Treasure Island");
@@ -1519,6 +1529,25 @@ test('Ability guide covers every Class and Perk without spending or changing the
   assert.equal(after.version,before.version);
   assert.deepEqual(after.state.players,before.state.players);
   assert.deepEqual(after.state.perkSystem,before.state.perkSystem);
+});
+
+test('Sage keeps the two Blessing sources and their rewards together on the sheet and guide',async()=>{
+  await openAbilityChoices('EM-BLESSINGS',(s,p)=>{
+    p.trainerClass=s.classStateByPlayerId.gold.className='Sage';
+  });
+  const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+  await click('[data-game-ribbon="sheet"]');
+  await click('#sheet-tab-abilities');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("#sheetAbilities [data-ability-key]")].filter(el=>el.dataset.abilityKey.startsWith("class:sage.")).map(el=>el.dataset.abilityKey.slice(11))'),
+    ['blessing','intercession','divine-favor','indulgence','sanctuary','martyrdom']);
+  assert.equal(await evaluate('document.querySelectorAll("#sheetAbilities .ability-system li").length'),3);
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+  try {
+    await click('#sheetAbilities [data-ability-guide]');
+    assert.equal(await evaluate('document.querySelector(".guide-results .ability-system strong").textContent'),'Blessings');
+    assert.ok(await evaluate('document.querySelector(".guide-results").scrollWidth<=document.querySelector(".guide-results").clientWidth'));
+    await click('[data-close-guide]');
+  } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
 });
 
 test('Ability reminders · Agenda and Referee open the exact picker without changing the turn or spending',async()=>{

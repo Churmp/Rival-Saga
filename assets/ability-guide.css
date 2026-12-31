@@ -120,6 +120,30 @@
   border-top:1px solid var(--line);
 }
 .guide-results h3 { position:sticky; top:0; padding:18px 0; color:var(--brand); font-size:21px; letter-spacing:-.03em; }
+.ability-system {
+  grid-column:1/-1;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:6px 14px;
+  margin-top:12px;
+  padding:10px 14px;
+  border-radius:14px;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--brand) 15%,var(--surface)),transparent);
+  color:var(--ink);
+  font-size:14px;
+}
+.ability-system strong { color:var(--brand); font-size:16px; }
+.ability-system ol {
+  flex:1 0 100%;
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 24px;
+  padding:4px 0;
+  list-style:none;
+}
+.ability-system li b { display:block; color:var(--brand); font-weight:800; }
+.guide-results .ability-system { grid-column:2; }
 .guide-results article { grid-column:2; padding:18px 0; }
 .guide-results article+article { border-top:1px solid var(--line); }
 .guide-results h4 { font-size:19px; letter-spacing:-.015em; }

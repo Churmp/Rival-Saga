@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| Ability text Dec 31 | Player sheet and guide, Sage, Protagonist, Veteran and 11 Perks. | Guide browser case passed on 944a22b9 with client and test overlays, including phone width. Refresh only. |
+| Ability text Dec 31 | Shared system groups in player sheet and guide for 33 Classes, including cumulative Blessing rewards. | Two focused browser cases passed on 1efe1ef3 with client and test overlays. Verified ordering, guide coverage and mobile width. Refresh only. |
 | Host game backups | Lobby buttons, encrypted room archives and copy-only imports. | Browser download and file import verified on e2337cb3 with candidate. 34 hosted, authority, storage and coin cases passed including restart. Backend restart and refresh required. Keep the volume key. |
 | Live play Dec 31 | Stream recovery, wait indicators, standard Route queue and Auto-pass. | See implementation status. Deploy backend when idle and refresh clients. Other locations remain manual. |
 | Token Shop Dec 31 | Raise active descriptions across staggered rows and keep adjacent headings clear of info buttons. | Focused hover case and screenshot passed on 15a23c76 with CSS, cache and test overlays. Broader storefront test has stale helper and header assumptions. Refresh only. |
