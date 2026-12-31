@@ -125,11 +125,15 @@ test.before(async () => {
 });
 test.after(async () => { await new Promise(resolve => server.close(resolve)); fs.rmSync(root, { recursive: true, force: true }); });
 const freshRead = id => require('../game-record-store').createStore().read(path.join(root, 'games', `${id}.json`));
-test("starter kits deal 36 distinct partners within budget", () => {
-  const hands = require("../starter-kits").deal(Array.from({length:12}, (_,i)=>String(i)));
+test("starter kits cover 72 distinct partners within budget", () => {
+  const hands = require("../starter-kits").deal(Array.from({length:24}, (_,i)=>String(i)));
+  for (const {offers} of hands) {
+    assert.equal(offers.length, 3);
+    ["TOKEN", "TM", "ITEM"].forEach((type,i) => assert.ok(offers[i].rewards.some(r => r.type === type)));
+  }
   const kits = hands.flatMap(hand => hand.offers);
-  assert.equal(new Set(kits.map(k => k.name)).size, 36);
-  assert.equal(new Set(kits.map(k => k.pokemon)).size, 36);
+  assert.equal(new Set(kits.map(k => k.name)).size, 72);
+  assert.equal(new Set(kits.map(k => k.pokemon)).size, 72);
   for (const kit of kits) {
     const total = kit.cash + 5000 + kit.rewards.reduce((sum,r)=>sum+r.product.price,0);
     assert.ok(total >= 15000 && total <= 17000);
@@ -165,7 +169,7 @@ test("all starter kit payouts survive reload and reject another trainer's hand",
   base.members.push({ userId:"guest", role:"player", playerId:"p2" });
   api.stage(base.state);
   base.state.seriesStarter.kits = true;
-  for (const hand of require("../starter-kits").deal(Array(12).fill("p1"))) {
+  for (const hand of require("../starter-kits").deal(Array(24).fill("p1"))) {
     base.starterKitDeals = [hand, { playerId:"p2", offers:hand.offers }];
     for (const kit of hand.offers) {
       const body = {command:"roll",playerId:"p1",series:"Kanto",expectedVersion:1,requestId:"test",kitName:kit.name};

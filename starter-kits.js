@@ -19,7 +19,19 @@ const decks = [
     ["Pickpocket", "Poochyena", "Snatch", "Thief"],
     ["Smoke Screen", "Koffing", "Smokescreen", "Pain Split"],
     ["Fortune Teller", "Natu", "Reroll", "Future Sight", "Wide Lens"],
-    ["Field Research", "Chinchou", "Extra Encounter Token", "Water Pulse", "Air Balloon"]
+    ["Field Research", "Chinchou", "Extra Encounter Token", "Water Pulse", "Air Balloon"],
+    ["Dream Catcher", "Munna", "Dream Ball Token", "Dream Eater"],
+    ["Trickster", "Zorua", "Counterspell", "Fake Tears"],
+    ["Web Weaver", "Joltik", "Infestation", "Struggle Bug"],
+    ["Cold Snap", "Snom", "Cold Wave", null, "Focus Band"],
+    ["Buried Ambush", "Sandile", "Arena Trap", "Sand Tomb", "Binding Band"],
+    ["Night Light", "Litwick", "Flame Curse", "Fire Spin"],
+    ["Time Traveler", "Dreepy", "Foresight Curse", "Breaking Swipe", "Quick Claw"],
+    ["Spore Patrol", "Foongus", "Toxic Curse", "Clear Smog", "Black Sludge"],
+    ["Sweet Tooth", "Milcery", "Rage Candy Bar"],
+    ["Mirror Match", "Inkay", "Inverse Candy", null, "Mirror Herb"],
+    ["Storm Warning", "Wattrel", "Haze Curse", "Rain Dance", "Utility Umbrella"],
+    ["Locksmith", "Klink", "Imprison Curse", "Metal Sound"]
   ],
   [
     ["Prizefighter", "Riolu", null, "Power-Up Punch", "Punching Glove"],
@@ -33,7 +45,19 @@ const decks = [
     ["Mind Games", "Ralts", null, "Future Sight", "Wise Glasses"],
     ["Seed Vault", "Shroomish", null, "Bullet Seed", "Loaded Dice"],
     ["Sandstorm", "Gible", null, "Stomping Tantrum", "Bright Powder"],
-    ["Frostbite", "Swinub", null, "Icicle Spear", "Wide Lens"]
+    ["Frostbite", "Swinub", null, "Icicle Spear", "Wide Lens"],
+    ["Dragon Barrage", "Axew", null, "Scale Shot", "Loaded Dice"],
+    ["After Hours", "Phantump", null, "Leech Seed", "Big Root"],
+    ["Rocket Fist", "Timburr", null, "Drain Punch", "Punching Glove"],
+    ["Reef Diver", "Finizen", null, "Liquidation", "Expert Belt"],
+    ["Backwards Clock", "Solosis", null, "Trick Room", "Room Service"],
+    ["Moonlit Bakery", "Fidough", null, "Dazzling Gleam", "Wise Glasses"],
+    ["Stunt Pilot", "Archen", null, "Dual Wingbeat", "Wide Lens"],
+    ["Steel Foundry", "Tinkatink", null, "Flash Cannon", "Air Balloon"],
+    ["Blizzard Pass", "Frigibax", null, "Icicle Crash", "Clear Amulet"],
+    ["Solar Flare", "Charcadet", null, "Heat Wave", "Wise Glasses"],
+    ["Stone Mason", "Nacli", null, "Iron Defense", "Rocky Helmet"],
+    ["Ancient Jaw", "Tyrunt", null, "Crunch", "Muscle Band"]
   ],
   [
     ["Dragon Nursery", "Dratini", null, null, "Eviolite"],
@@ -47,7 +71,19 @@ const decks = [
     ["Storm Chaser", "Magnemite", "Reroll", null, "Assault Vest"],
     ["Mountain Trek", "Bagon", null, null, "Heavy-Duty Boots"],
     ["Counterplay", "Onix", "Safeguard", null, "Weakness Policy"],
-    ["Treasure Hunter", "Cubone", "Extra Encounter Token", null, "Expert Belt"]
+    ["Treasure Hunter", "Cubone", "Extra Encounter Token", null, "Expert Belt"],
+    ["Iron Hedge", "Ferroseed", null, null, "Rocky Helmet"],
+    ["Knight Errant", "Honedge", "Reroll", null, "Weakness Policy"],
+    ["Silver Screen", "Impidimp", "Safeguard", null, "Light Clay"],
+    ["Quick Draw", "Clauncher", null, null, "Choice Scarf"],
+    ["Royal Guard", "Pawniard", null, null, "Assault Vest"],
+    ["Home Stretch", "Wimpod", "Repel", null, "Eject Button"],
+    ["Silk Road", "Larvesta", null, null, "Heavy-Duty Boots"],
+    ["Dragon Hoard", "Goomy", "Extra Encounter Token", null, "Eviolite"],
+    ["Lucky Seven", "Minccino", "Reroll", null, "Loaded Dice"],
+    ["Ghost Ship", "Frillish", "Teleport", null, "Covert Cloak"],
+    ["Wild Card", "Rockruff", "Parting Shot", null, "Red Card"],
+    ["Gold Rush", "Gimmighoul", "Snatch", null, "Big Nugget"]
   ]
 ];
 
