@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 49 of 50 approved · Purge up next**
+**Art review · 50 of 50 approved**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -88,8 +88,4 @@ The male Veteran on Revenge and the female Hex Maniac on Counterspell have had t
 | 47 | [Surging Strikes](../assets/tokens/surging-strikes.png) | Intensity | **Approved · I, Full extension.** Rapid Strike Urshifu drives a fist through the surf toward the lower left, keeping the other paw tucked beside its jaw. |
 | 48 | [Wicked Blow](../assets/tokens/wicked-blow.png) | Dread | **Approved · A2, Close-up.** A crimson eclipse frames Single Strike Urshifu’s narrowed eye. One paw guards its jaw as the strike cuts across the foreground and out of frame. |
 | 49 | [Revenge](../assets/tokens/revenge.png) | Cold anger | **Approved · A, Score settled.** In the rain, the male Veteran looks down at two open Poké Balls. Twin blue trails rise above the shattered curse on the bench. |
-| 50 | Purge | The end of the world | Seen from the highest seat in the stadium, the horizon has split open. The floodlights are bending toward a white wound in the sky. Every side of the field is emptying into it, including the team beside the Trainer who caused it. Their hand is still on the trigger. In the bottom corner, almost lost in the glare, one Best Friend presses against its Trainer’s leg. |
-
-## First six to paint
-
-Start with Rare Candy and Purge at opposite ends of the scale. Then try Honey for warmth, Rebrand for character comedy, Steal for a personal loss and Brick Break for an action that has to read in one glance. Compare the six at thumbnail size before deciding how to frame the rest. No changes to game screens are needed for this review.
+| 50 | [Purge](../assets/tokens/purge-curse.png) | The end of the world | **Approved · A2, The Void.** A black rift splits the sky above an empty stadium. Pink trails from both sides of the field spiral into the opening. |
