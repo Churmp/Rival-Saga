@@ -395,29 +395,43 @@ function renderFrontierVisit(location, player, passId = '') {
     const vip = session ? session.vip : SagaVendingRules.upgradeActive(state,player.id,'battle-tent',passId ? 0 : undefined);
     const count = session?.offers?.length || (vip ? 5 : currentGymFacilityModifier('frontier-vip') ? 4 : 3);
     const copies = state.pokemonRecords.filter(p=>p.trainerId===player.id);
-    return `<section class="action-visit-feature">
+    return `<section class="action-visit-feature frontier-enrollment">
       <h3>Choose one Pokémon</h3>
-      <p>Confirm to give it Battle Ready (−1 Badge this Gym) and reveal ${count} training offers.</p>
+      <p>Enroll a Pokémon to reveal <strong>${count} training offers</strong> and grant ${statusEmblemLabel("Battle Ready","battle-ready")} (−1 Badge this Gym).</p>
       <input type="hidden" id="frontierReadyPokemon" value="">
-      <div class="frontier-choice-grid">${roster.map(p=>`<button type="button" class="ghost-button frontier-choice" data-frontier-pokemon="${escapeHtml(p.id)}" aria-pressed="false"><span class="visit-portrait" aria-hidden="true">${renderPokemonSpriteContent(p)}</span><strong>${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,copies))}</strong></button>`).join('')}</div>
+      <div class="frontier-choice-grid frontier-roster" tabindex="0" aria-label="Eligible Pokémon">${roster.map(p=>`<button type="button" class="ghost-button frontier-choice" data-frontier-pokemon="${escapeHtml(p.id)}" aria-pressed="false"><span class="visit-portrait" aria-hidden="true">${renderPokemonSpriteContent(p)}</span><strong>${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,copies))}</strong></button>`).join('')}</div>
+      <div class="frontier-enroll-actions">
       ${roster.length ? passSelector : '<p role="status">You need an eligible Pokémon on your Active Roster to train here.</p>'}
       <button class="buy-button" ${session?'data-frontier-ready':'data-modern-start="battle-tent"'} data-frontier-confirm disabled>Confirm <span data-frontier-target>Pokémon</span> · ${session?'Apply Battle Ready & Reveal Offers':actionPaymentLabel(cost)}</button>
+      </div>
     </section>`;
   }
-  return `<section class="action-visit-feature"><p class="eyebrow">Step 2 · Training offers</p>
-    <h3>${escapeHtml(findPokemonRecord(session.battleReadyPokemonId)?.name || "Chosen Pokémon")} · −1 Badge this Gym</h3><p>Training applies to this Pokémon${SagaClassAbilitySource.forAbility(state,player.id,'breeder.daycare-pairing')?'; Daycare Pairing can include a second Pokémon.':' for the entire visit.'}</p>
-    <p>${statusEmblemLabel("Training Credit","training-credit")} <strong>${formatMoney(session.trainingCredit)}</strong> · ${session.trainingAccount ? "Training Account: split across revealed offers" : "Applies to one offer"}; expires when you leave.</p></section>
+  const trainee = findPokemonRecord(session.battleReadyPokemonId);
+  const purchasedCount = session.offers.filter(id => session.purchases.some(entry => entry.offerId === id)).length;
+  return `<section class="action-visit-feature frontier-briefing" aria-label="Training visit">
+    <div class="frontier-trainee">
+      ${trainee ? `<span class="visit-portrait" aria-hidden="true">${renderPokemonSpriteContent(trainee)}</span>` : ''}
+      <div><h3>${escapeHtml(trainee ? SagaTemporaryActionOptions.pokemonLabel(trainee,state.pokemonRecords.filter(p=>p.trainerId===player.id)) : "Chosen Pokémon")}</h3>
+      <span class="frontier-ready">${statusEmblemLabel("Battle Ready","battle-ready")} · −1 Badge this Gym</span>
+      <p>Training applies to this Pokémon${SagaClassAbilitySource.forAbility(state,player.id,'breeder.daycare-pairing')?'; Daycare Pairing can include a second Pokémon.':' for the entire visit.'}</p></div>
+    </div>
+    <div class="frontier-credit"><span>${statusEmblemLabel("Training Credit","training-credit")}</span><strong>${String.fromCharCode(36) + formatMoney(session.trainingCredit)}</strong><small>${session.trainingAccount ? "Training Account: split across offers" : "Applies to one offer"} · Expires on exit</small></div>
+    </section>
     ${session.pending ? renderFrontierRewardGrid(session) : ""}
-    <div class="action-training-offers">${session.offers.map((offerId) => {
+    <div class="frontier-offers-heading"><h2>Training offers</h2><span>${purchasedCount} / ${session.offers.length} purchased</span></div>
+    <div class="action-training-offers frontier-offers">${session.offers.map((offerId) => {
       const offer = frontierTrainingOffers.find((entry) => entry.id === offerId);
       if (!offer) return "";
       const purchased = session.purchases.some((entry) => entry.offerId === offerId);
-      return `<article class="action-training-offer${offer.rare ? " rare" : ""}" data-frontier-offer="${offer.id}"><p class="eyebrow">${offer.rare ? "Rare Training" : "Training Offer"}</p><h3>${offer.name}</h3><strong>${formatMoney(rangerFieldServicePrice(offer.price, player.id))}</strong>
-        <p>${escapeHtml(frontierOfferDescription(offer, offer.id === "day-care" && session.intensiveTrainingId ? offer.levels + 1 : offer.levels))}</p>
+      return `<article class="action-training-offer${offer.rare ? " rare" : ""}${purchased ? " frontier-purchased" : ""}" data-frontier-offer="${offer.id}">
+        <div class="frontier-offer-main"><div class="frontier-offer-title"><h3>${escapeHtml(offer.name)}</h3>${offer.rare ? '<span class="frontier-rare-label">Rare Training</span>' : ''}</div>
+        <p>${escapeHtml(frontierOfferDescription(offer, offer.id === "day-care" && session.intensiveTrainingId ? offer.levels + 1 : offer.levels))}</p></div>
+        <div class="frontier-offer-price"><strong>${String.fromCharCode(36) + formatMoney(rangerFieldServicePrice(offer.price, player.id))}</strong></div>
         ${offer.id==='day-care'&&!purchased&&!session.pending?renderBreederDaycareChoices(session,player,roster):''}
         ${!purchased && offer.id === "move-research" ? '<fieldset class="frontier-category"><legend>Move Category</legend><label><input type="radio" name="frontierCategory" value="Physical" checked> Physical</label><label><input type="radio" name="frontierCategory" value="Special"> Special</label><label><input type="radio" name="frontierCategory" value="Status"> Status</label></fieldset>' : ""}
+        <div class="frontier-offer-actions">
         ${!purchased && !offer.unavailable && session.trainingCredit ? '<label><input type="checkbox" data-frontier-credit checked> Use Training Credit</label>' : ""}
-        <button class="buy-button" data-frontier-buy="${offer.id}" ${purchased || session.pending || offer.unavailable ? "disabled" : ""}>${purchased ? "Purchased" : offer.unavailable ? "Unavailable" : "Purchase Offer"}</button></article>`;
+        <button class="buy-button" data-frontier-buy="${offer.id}" ${purchased || session.pending || offer.unavailable ? "disabled" : ""}>${purchased ? "Purchased" : offer.unavailable ? "Unavailable" : "Purchase Offer"}</button></div></article>`;
     }).join("")}</div>`;
 }
 
@@ -1246,7 +1260,8 @@ function renderFrontierRewardCards(choice) {
   return choice.options.map((option,i)=>({option,i})).sort((a,b)=>a.option.name.localeCompare(b.option.name)).map(({option,i})=>{
    const move=option.kind==='move'?teambuilderMoveData(option.name):null;
    const detail=move?[move.type,move.category,move.power?'Power '+move.power:''].filter(Boolean).join(' · '):'Ability';
-   return '<button type="button" class="ghost-button frontier-choice" data-frontier-option="'+i+'" data-frontier-search="'+escapeHtml((option.name+' '+detail).toLowerCase())+'" aria-pressed="false"><strong>'+escapeHtml(option.name)+'</strong><small>'+escapeHtml(detail)+'</small></button>';
+   const metadata=move?renderTeambuilderMoveType(move)+renderTeambuilderMoveCategory(move)+(move.power?'<span>Power '+escapeHtml(String(move.power))+'</span>':''):'<span>Ability</span>';
+   return '<button type="button" class="ghost-button frontier-choice" data-frontier-option="'+i+'" data-frontier-search="'+escapeHtml((option.name+' '+detail).toLowerCase())+'" aria-pressed="false"><strong>'+escapeHtml(option.name)+'</strong><small class="frontier-reward-meta">'+metadata+'</small></button>';
   }).join('');
 }
 
@@ -1267,10 +1282,11 @@ document.addEventListener("toggle",event=>{
 
 function renderFrontierRewardGrid(session) {
  const pending=session.pending;
- return '<section class="action-visit-feature"><h3>Choose your training reward</h3>'+pending.choices.map((choice,index)=>{
+ const offer=frontierTrainingOffers.find(entry=>entry.id===pending.offerId);
+ return '<section class="action-visit-feature frontier-rewards"><div class="frontier-reward-heading"><h3>Choose your training reward</h3>'+(offer?'<span>'+escapeHtml(offer.name)+'</span>':'')+'</div>'+pending.choices.map((choice,index)=>{
   const large=choice.options.length>6;
-  const grid=large ? '<div class="frontier-choice-grid" data-frontier-lazy data-frontier-session="'+escapeHtml(String(session.id))+'" data-frontier-offer="'+escapeHtml(pending.offerId)+'"></div>' : '<div class="frontier-choice-grid">'+renderFrontierRewardCards(choice)+'</div>';
-  return '<div data-frontier-reward-group><input type="hidden" data-frontier-choice="'+index+'" value=""><p>'+escapeHtml(choice.pokemonName)+' · <span data-frontier-selected>Choose a reward</span></p>'+(large?'<details class="frontier-picker"><summary>Open reward grid · '+choice.options.length+' choices</summary><label>Search name, move type or category<input type="search" data-frontier-filter placeholder="Search rewards…"></label>'+grid+'</details>':grid)+'</div>';
+  const grid=large ? '<div class="frontier-choice-grid frontier-reward-grid" tabindex="0" aria-label="Training rewards" data-frontier-lazy data-frontier-session="'+escapeHtml(String(session.id))+'" data-frontier-offer="'+escapeHtml(pending.offerId)+'"></div>' : '<div class="frontier-choice-grid frontier-reward-grid" tabindex="0" aria-label="Training rewards">'+renderFrontierRewardCards(choice)+'</div>';
+  return '<div data-frontier-reward-group><input type="hidden" data-frontier-choice="'+index+'" value=""><p class="frontier-reward-target"><strong>'+escapeHtml(choice.pokemonName)+'</strong><span data-frontier-selected aria-live="polite">Choose a reward</span></p>'+(large?'<details class="frontier-picker"><summary>Open reward grid · '+choice.options.length+' choices</summary><label>Search name, move type or category<input type="search" data-frontier-filter placeholder="Search rewards…"></label>'+grid+'</details>':grid)+'</div>';
  }).join('')+'<div class="cta-row">'+(pending.offerId==='ability-research'?'<button class="ghost-button" data-frontier-research-reroll '+(pending.rerollUsed?'disabled':'')+'>Reroll all 4 Abilities · '+(pending.rerollUsed?'Used':'Free, once')+'</button>':'')+'<button class="buy-button" data-frontier-resolve disabled>Confirm Reward</button></div></section>';
 }
 function selectFrontierPokemon(pokemon) {

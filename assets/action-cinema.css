@@ -1685,3 +1685,218 @@
 @media(prefers-reduced-motion:reduce) {
   .corner-game-screen .corner-premium-wheel.corner-spinning > span.corner-roulette-space,.corner-premium-wheel.corner-spinning .corner-roulette-dial::before { animation:none; }
 }
+
+/* Battle Frontier — a training concourse on the left of the illuminated arena. */
+.v2-action-phase-screen[data-action-scene]:has(> .stage-battle-tent > .action-visit-workspace .action-visit-controls[data-visit-location="battle-tent"])::after {
+  background: linear-gradient(180deg, #07101ed9 0, #07101e55 100px, transparent 210px),
+    linear-gradient(90deg, #080e22f0 0, #101832c7 31%, #10183270 46%, transparent 69%);
+}
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent {
+  --visit-light: #c6c5ff;
+  --frontier-gold: #ffd99a;
+  --visit-width: 820px;
+}
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent > .action-visit-workspace:has(.action-visit-controls[data-visit-location="battle-tent"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-self: stretch;
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 6px;
+  width: min(820px, max(51%, 655px));
+  margin: 0 auto 0 clamp(8px, 2vw, 36px);
+  max-width: calc(100% - 2 * clamp(8px, 2vw, 36px));
+  max-height: 100%;
+  padding: clamp(10px, 1.25vw, 20px);
+  text-shadow: 0 1px 4px #050d1b;
+  container-type: inline-size;
+}
+.stage-battle-tent .action-visit-workspace > * { grid-column: 1 / -1; min-width: 0; }
+.stage-battle-tent .action-visit-workspace > .action-visit-heading {
+  grid-column: 1; grid-row: 1 / span 2; align-self: center;
+  margin: 0; padding: 0 0 7px;
+}
+.stage-battle-tent .action-visit-heading::after { display: none; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-heading h1 {
+  font-size: clamp(1.45rem, 2.2vw, 2.15rem); margin: 0 0 3px; letter-spacing: -.025em;
+}
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-heading .eyebrow {
+  color: var(--visit-light); margin: 0 0 4px; opacity: 1;
+}
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-heading > p:not(.eyebrow) {
+  font-size: .83rem; line-height: 1.35; margin: 4px 0 0; color: var(--muted);
+}
+.stage-battle-tent .action-visit-workspace > [data-action-preview-back] {
+  grid-column: 2; grid-row: 1; justify-self: end; float: none; margin: 0; min-height: 34px; padding: 5px 12px;
+}
+.stage-battle-tent .action-visit-workspace > [data-action-guide] {
+  grid-column: 2; grid-row: 2; justify-self: end; margin: 0; min-height: 34px;
+  padding: 5px 12px; font-size: .78rem; white-space: normal;
+}
+.stage-battle-tent .action-visit-workspace:not(:has(> [data-action-preview-back])) > [data-action-guide] { grid-row: 1; }
+.stage-battle-tent .action-visit-controls[data-visit-location="battle-tent"] {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 9px;
+  padding: 0; margin: 0; min-width: 0;
+}
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-controls > .action-visit-feature {
+  margin: 0; padding: 10px 0; border: 0; border-top: 1px solid #c6c5ff45;
+  background: transparent; box-shadow: none; border-radius: 0;
+}
+.stage-battle-tent .frontier-enrollment h3 { font-size: 1.15rem; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-enrollment > p {
+  margin: 4px 0 12px; color: var(--muted); font-size: .9rem; line-height: 1.42;
+}
+.stage-battle-tent .frontier-roster {
+  grid-template-columns: repeat(auto-fill, minmax(min(105px,100%), 1fr));
+  justify-content: start; gap: 7px; padding: 4px; margin: 0;
+  max-height: min(42vh, 320px); overflow: auto;
+}
+.stage-battle-tent .frontier-roster:focus-visible,
+.stage-battle-tent .frontier-reward-grid:focus-visible { outline: 2px solid var(--visit-light); outline-offset: -2px; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-roster > .frontier-choice {
+  min-height: 100px; padding: 7px 4px; gap: 2px; border: 0; border-radius: 12px;
+  text-align: center; background: radial-gradient(ellipse at 50% 42%, #a8b8ff36, transparent 70%), #151e36b5;
+}
+.stage-battle-tent .frontier-roster .visit-portrait, .stage-battle-tent .frontier-roster .visit-portrait img { width: 68px; height: 66px; }
+.stage-battle-tent .frontier-roster strong { font-size: .78rem; line-height: 1.2; overflow-wrap: anywhere; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-roster > .frontier-choice[aria-pressed="true"] {
+  background: radial-gradient(ellipse at 50% 45%, #b1bfec65, #202e4c99 68%);
+  box-shadow: inset 0 0 0 2px var(--visit-light), 0 0 14px #acb7ff39;
+}
+.stage-battle-tent .frontier-enroll-actions { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.stage-battle-tent .frontier-enroll-actions > [data-frontier-confirm] { margin-left: auto; }
+.stage-battle-tent .frontier-enroll-actions .action-pass-picker { margin: 0; flex: 1 1 170px; min-width: 0; }
+.stage-battle-tent .frontier-enroll-actions .action-pass-picker select { margin: 4px 0 0; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-controls > .frontier-briefing {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(145px, .57fr);
+  align-items: center; gap: 10px; padding: 10px 12px;
+  background: linear-gradient(115deg,#27375cbb,#19233c80 67%,#23305a9c);
+  border-block: 1px solid #c6c5ff60; border-radius: 0;
+}
+.stage-battle-tent .frontier-trainee { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.stage-battle-tent .frontier-trainee > .visit-portrait {
+  flex: 0 0 86px; width: 86px; height: 82px; margin: 0;
+  background: radial-gradient(ellipse at center,#9fafff40,transparent 72%);
+}
+.stage-battle-tent .frontier-trainee > .visit-portrait img { width: 86px; height: 82px; object-fit: contain; filter: drop-shadow(0 6px 8px #0009); }
+.stage-battle-tent .frontier-trainee > div { min-width: 0; }
+.stage-battle-tent .frontier-trainee h3 { font-size: 1.22rem; margin: 0 0 4px; overflow-wrap: anywhere; }
+.stage-battle-tent .frontier-ready { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; font-size: .78rem; color: #e5dcff; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-trainee p { color: var(--muted); font-size: .78rem; margin: 4px 0 0; }
+.stage-battle-tent .frontier-credit { display: grid; align-content: center; gap: 3px; border-left: 1px solid #c6c5ff36; padding-left: 14px; }
+.stage-battle-tent .frontier-credit > span { font-size: .82rem; color: #dfdffb; }
+.stage-battle-tent .frontier-credit > strong { color: var(--frontier-gold); font-size: clamp(1.55rem, 3vw, 2.1rem); line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 0 18px #ffcd7345; }
+.stage-battle-tent .frontier-credit > small { color: var(--muted); font-size: .73rem; line-height: 1.3; }
+.stage-battle-tent .frontier-offers-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.stage-battle-tent .frontier-offers-heading h2 { margin: 0; font-size: 1.12rem; }
+.stage-battle-tent .frontier-offers-heading > span { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-controls .frontier-offers {
+  display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 6px;
+}
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-offers > .action-training-offer {
+  display: grid; grid-template-columns: minmax(0,1fr) auto minmax(124px,auto); align-items: center;
+  gap: 6px 12px; border: 0; border-inline-start: 2px solid #b1bdff80; outline: none;
+  background: linear-gradient(100deg,#253352c9,#16243cc4 57%,#18243990);
+  box-shadow: 0 4px 15px #07101b45; border-radius: 0 10px 10px 0; padding: 10px 12px;
+}
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-offers > .action-training-offer.rare {
+  border-inline-start-color: var(--frontier-gold); background: linear-gradient(100deg,#54412fbb,#292d48b0 56%,#18243990);
+}
+.stage-battle-tent .frontier-offer-title { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; }
+.stage-battle-tent .frontier-offer-title h3 { font-size: 1rem; line-height: 1.2; margin: 0; }
+.stage-battle-tent .frontier-rare-label { color: var(--frontier-gold); font-size: .66rem; font-weight: 800; text-transform: uppercase; letter-spacing: .045em; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-offer-main p { font-size: .8rem; line-height: 1.4; color: var(--muted); margin: 4px 0 0; }
+.stage-battle-tent .frontier-offer-price { color: var(--frontier-gold); font-size: 1.13rem; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.stage-battle-tent .frontier-offer-actions { display: grid; justify-items: stretch; gap: 4px; grid-column: 3; grid-row: 1; }
+.stage-battle-tent .frontier-offer-actions > label { font-size: .74rem; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.stage-battle-tent .frontier-offer-actions > button { min-height: 35px; padding: 6px 11px; font-size: .79rem; }
+.stage-battle-tent .frontier-offers > .action-training-offer.frontier-purchased { border-inline-start-color: #78cdaa; }
+.stage-battle-tent .frontier-offers > .action-training-offer.frontier-purchased [data-frontier-buy] {
+  color: #b2ebd3; border-color: #78cdaa60; background: #153a37; opacity: 1;
+}
+.stage-battle-tent .frontier-offers > .action-training-offer > :is(fieldset,p) { grid-column: 1 / -1; margin: 0; min-width: 0; }
+.stage-battle-tent .frontier-offers > .action-training-offer > fieldset { padding: 5px 0; border: 0; border-top: 1px solid var(--line); }
+.stage-battle-tent .frontier-offers legend { color: var(--muted); font-size: .8rem; padding-right: 6px; }
+.stage-battle-tent .frontier-offers fieldset .frontier-choice-grid { grid-template-columns: repeat(auto-fit,minmax(min(140px,100%),1fr)); gap: 4px; margin: 0; }
+.stage-battle-tent .frontier-offers fieldset .frontier-choice { flex-direction: row; min-height: 0; align-items: center; justify-content: start; text-align: left; padding: 8px; font-size: .78rem; }
+.stage-battle-tent .frontier-category { gap: 6px 12px; align-items: center; }
+.stage-battle-tent .frontier-category label { display: flex; align-items: center; gap: 5px; font-size: .82rem; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-controls > .frontier-rewards {
+  padding: 12px; background: linear-gradient(135deg,#383657df,#132037e8); border-block: 1px solid #c6c5ff80;
+  box-shadow: 0 8px 25px #0004;
+}
+.stage-battle-tent .frontier-reward-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
+.stage-battle-tent .frontier-reward-heading h3 { margin: 0; font-size: 1.14rem; }
+.stage-battle-tent .frontier-reward-heading > span { font-size: .8rem; color: var(--visit-light); }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-reward-target {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 10px;
+  font-size: .83rem; color: var(--muted); margin: 8px 0 6px;
+}
+.stage-battle-tent .frontier-reward-target strong { color: var(--ink); }
+.stage-battle-tent .frontier-reward-target [data-frontier-selected] { color: var(--frontier-gold); }
+.stage-battle-tent .frontier-picker { border: 0; padding: 0; margin: 3px 0; }
+.stage-battle-tent .frontier-picker summary { font-size: .85rem; color: var(--visit-light); padding: 7px 0; }
+.stage-battle-tent .frontier-picker > label { display: grid; gap: 4px; font-size: .78rem; color: var(--muted); }
+.stage-battle-tent .frontier-picker input[type="search"] { width: 100%; margin: 0; }
+.stage-battle-tent .frontier-reward-grid {
+  grid-template-columns: repeat(auto-fit,minmax(min(142px,100%),1fr)); justify-content: start;
+  margin: 4px 0; padding: 4px; gap: 6px; max-height: min(37vh,320px);
+}
+.stage-battle-tent .frontier-reward-grid .frontier-choice:not([hidden]) { min-height: 62px; padding: 8px; gap: 4px; line-height: 1.25; text-align: center; }
+.stage-battle-tent .frontier-reward-grid .frontier-choice strong { font-size: .85rem; }
+.stage-battle-tent .frontier-reward-meta { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; align-items: center; font-size: .72rem; color: var(--muted); }
+.stage-battle-tent .frontier-reward-meta > span { font-size: .7rem; }
+.stage-battle-tent .frontier-rewards > .cta-row { justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.stage-battle-tent .frontier-rewards > .cta-row button { min-height: 36px; padding: 7px 12px; font-size: .82rem; }
+.stage-battle-tent .action-reference-list { grid-template-columns: repeat(auto-fit,minmax(min(225px,100%),1fr)); gap: 7px; margin-top: 10px; }
+.stage-battle-tent .action-reference-entry { padding: 11px; border-radius: 0 10px 10px 0; border-inline-start: 2px solid #b1bdff80; background: #192745cc; box-shadow: none; }
+.stage-battle-tent .action-reference-entry .action-reference-title { gap: 8px; }
+.stage-battle-tent .action-reference-entry h3 { margin: 0; font-size: 1rem; }
+.stage-battle-tent .action-reference-entry strong { color: var(--frontier-gold); white-space: nowrap; }
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-reference-entry p { margin: 5px 0 0; color: var(--muted); font-size: .82rem; line-height: 1.42; }
+@container (max-width: 570px) {
+  .stage-battle-tent .frontier-credit { padding-left: 8px; }
+  .stage-battle-tent .frontier-trainee > .visit-portrait, .stage-battle-tent .frontier-trainee > .visit-portrait img { width: 60px; height: 64px; flex-basis: 60px; }
+  .v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-offers > .action-training-offer { grid-template-columns: minmax(0,1fr) auto; gap: 6px 9px; }
+  .stage-battle-tent .frontier-offer-actions { grid-column: 1 / -1; grid-row: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+}
+@container (max-width: 400px) {
+  .v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-controls > .frontier-briefing { grid-template-columns: minmax(0,1fr); gap: 9px; padding: 8px; }
+  .stage-battle-tent .frontier-credit { border-left: 0; border-top: 1px solid var(--line); padding: 8px 0 0; grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+  .stage-battle-tent .frontier-credit > small { grid-column: 1 / -1; }
+  .stage-battle-tent .frontier-roster { grid-template-columns: repeat(auto-fill,minmax(min(88px,100%),1fr)); }
+  .stage-battle-tent .frontier-reward-grid { grid-template-columns: repeat(auto-fit,minmax(min(110px,100%),1fr)); }
+  .stage-battle-tent .frontier-enroll-actions { display: grid; grid-template-columns: minmax(0,1fr); }
+  .stage-battle-tent .frontier-enroll-actions > [data-frontier-confirm] { margin: 0; }
+}
+@media (max-width: 760px), (max-height: 620px) {
+  .v2-action-phase-screen[data-action-scene]:has(> .stage-battle-tent > .action-visit-workspace .action-visit-controls[data-visit-location="battle-tent"])::after {
+    background: linear-gradient(180deg,#07101ee8,#111a32b8 32%,#07101ee0);
+  }
+  .v2-action-phase-screen[data-action-scene] .stage-battle-tent > .action-visit-workspace:has(.action-visit-controls[data-visit-location="battle-tent"]) {
+    width: 100%; max-width: 100%; margin: 0; padding: 9px 12px; column-gap: 6px;
+  }
+}
+@media (max-width: 440px) {
+  .stage-battle-tent .action-visit-workspace > .action-visit-heading { grid-column: 1 / -1; grid-row: 2; }
+  .stage-battle-tent .action-visit-workspace > [data-action-preview-back] { grid-column: 1; grid-row: 1; justify-self: start; }
+  .stage-battle-tent .action-visit-workspace > [data-action-guide] { grid-column: 2; grid-row: 1; font-size: .73rem; padding-inline: 6px; }
+}
+/* Fit standard three-offer visits above the sticky completion controls on shorter desktops. */
+@media (min-width: 761px) and (max-height: 900px) {
+  .v2-action-phase-screen[data-action-scene] .stage-battle-tent > .action-visit-workspace:has(.action-visit-controls[data-visit-location="battle-tent"]) { padding-block: 8px; row-gap: 4px; }
+  .v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-controls > .frontier-briefing { padding: 7px 10px; }
+  .stage-battle-tent .frontier-trainee > .visit-portrait, .stage-battle-tent .frontier-trainee > .visit-portrait img { width: 68px; height: 66px; flex-basis: 68px; }
+  .v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-controls[data-visit-location="battle-tent"] { gap: 6px; }
+  .v2-action-phase-screen[data-action-scene] .stage-battle-tent .frontier-offers > .action-training-offer { padding: 7px 10px; }
+  .stage-battle-tent .frontier-offer-actions > button { min-height: 32px; padding-block: 5px; }
+}
+
+/* The Frontier's inset differs from the generic visit footer; keep its sticky
+   confirmation rail entirely inside the scrollable workspace. */
+.v2-action-phase-screen[data-action-scene] .stage-battle-tent .action-visit-workspace > footer.action-visit-progress {
+  bottom: 0; margin: 6px 0 0; padding: 7px 10px;
+  background: #17243ce8; border: 1px solid #c6c5ff40;
+}
+.stage-battle-tent .action-visit-progress button { min-height: 35px; padding: 6px 10px; }
