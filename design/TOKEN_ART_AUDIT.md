@@ -1,12 +1,14 @@
 # Fifty Token illustrations
 
-**Art review · 48 of 50 approved · Revenge up next**
+**Art review · 49 of 50 approved · Purge up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
 Keep square source paintings. Show every candidate through the circular Token frame at portrait size and at 108, 42 and 34 px. Keep the rim separate from the painting. When a person helps tell the story, draw from the approved cast. A familiar sleeve or hand can be enough.
 
 Let the effect decide how big the picture feels. Give each image one thing players can pick out at a glance. Keep a second detail for anyone who opens it. Use the cast when a face makes the joke or carries the emotion. When Pokémon appear, use recognizable species and keep the encounter in focus. Leave lettering, timing marks and interface elements out of the painting.
+
+The male Veteran on Revenge and the female Hex Maniac on Counterspell have had their turns. Leave both out of future Token art.
 
 ## 01–05 · Candy
 
@@ -85,7 +87,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 46 | [Incinerate](../assets/tokens/incinerate.png) | Gleeful destruction | **Approved · C, Ring of fire.** A ring of fire consumes a blue Choice Scarf, a golden TM and a Life Orb over the arena. |
 | 47 | [Surging Strikes](../assets/tokens/surging-strikes.png) | Intensity | **Approved · I, Full extension.** Rapid Strike Urshifu drives a fist through the surf toward the lower left, keeping the other paw tucked beside its jaw. |
 | 48 | [Wicked Blow](../assets/tokens/wicked-blow.png) | Dread | **Approved · A2, Close-up.** A crimson eclipse frames Single Strike Urshifu’s narrowed eye. One paw guards its jaw as the strike cuts across the foreground and out of frame. |
-| 49 | Revenge | Cold anger | After the crowd has gone home, a Trainer with the fading mark of a curse watches two opposing partners dissolve into departing trails of light. Their two held items crumble on the empty bench. |
+| 49 | [Revenge](../assets/tokens/revenge.png) | Cold anger | **Approved · A, Score settled.** In the rain, the male Veteran looks down at two open Poké Balls. Twin blue trails rise above the shattered curse on the bench. |
 | 50 | Purge | The end of the world | Seen from the highest seat in the stadium, the horizon has split open. The floodlights are bending toward a white wound in the sky. Every side of the field is emptying into it, including the team beside the Trainer who caused it. Their hand is still on the trigger. In the bottom corner, almost lost in the glare, one Best Friend presses against its Trainer’s leg. |
 
 ## First six to paint

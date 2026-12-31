@@ -21984,6 +21984,7 @@ const tokenImageRegistry = Object.freeze({
   "reroll-token": "assets/tokens/reroll-token.png",
   "restrict": "assets/tokens/restrict-token.png",
   "restrict-token": "assets/tokens/restrict-token.png",
+  "revenge": "assets/tokens/revenge.png",
   "roll-greatball-wheel": "assets/tokens/roll-greatball-wheel.png",
   "roll-masterball-wheel": "assets/tokens/roll-masterball-wheel.png",
   "roll-pokeball-wheel": "assets/tokens/roll-pokeball-wheel.png",
