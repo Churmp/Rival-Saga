@@ -6822,7 +6822,12 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
     return {tm,treatment,metadataReady, locked:tabs.every(b=>b.disabled),used:actionUsedByPlayer('gold')-before,previewBuy:!!document.querySelector('[data-department-product]')};
   })()`);
   assert.deepEqual(browse,{tm:true,treatment:true,metadataReady:true,locked:true,used:0,previewBuy:false});
-  await evaluate("document.querySelector('[data-department-tab=tms]').click();document.querySelector('[data-department-type=Fire]').click()");
+  const browseRenders=await evaluate(`(()=>{
+    const original=render;let calls=0;render=(...args)=>{calls++;return original(...args)};
+    try{document.querySelector('[data-department-tab=tms]').click();document.querySelector('[data-department-type=Fire]').click();return calls;}
+    finally{render=original;}
+  })()`);
+  assert.equal(browseRenders,0,'local catalog browsing should not rerender the whole application');
   assert.equal(await evaluate("(()=>{const cards=[...document.querySelectorAll('.department-tm-card')];return cards.length>0&&cards.every(c=>c.classList.contains('tm-type-fire'))})()"),true);
   await evaluate("(()=>{document.querySelector('[data-department-type=All]').click();state.activeShop='tms';document.querySelector('[data-department-tab=items]').click();const input=document.querySelector('[data-department-search]');input.value='Leftovers';input.dispatchEvent(new Event('input',{bubbles:true}))})()");
   await waitUntil("[...document.querySelectorAll('.department-item-card img[data-shop-sprite]')].some(img=>img.complete&&img.naturalWidth>0&&img.getAttribute('src').includes('leftovers'))");
@@ -6882,7 +6887,14 @@ test("Department Store: real buttons, fixed offers, separate caps, reload, finis
   assert.deepEqual(reloaded.rolls, initial.rolls);
   assert.deepEqual(reloaded.tokens, initial.tokens);
   assert.equal(reloaded.inventory, true);
-  await evaluate("document.querySelector('[data-department-area=sales]').click();document.querySelector('[data-department-sell-choice=department-test-sale-two]').click()");
+  const retainedSaleGrid=await evaluate(`(()=>{
+    document.querySelector('[data-department-area=sales]').click();
+    const grid=document.querySelector('.department-sale-grid'), search=document.querySelector('[data-department-sale-search]');
+    search.value='Choice';search.dispatchEvent(new Event('input',{bubbles:true}));
+    const card=grid.querySelector('[data-department-sell-choice=department-test-sale-two]');card.focus();card.click();
+    return {grid:grid===document.querySelector('.department-sale-grid'),search:search===document.querySelector('[data-department-sale-search]'),value:search.value,focus:document.activeElement===card,pressed:card.getAttribute('aria-pressed')};
+  })()`);
+  assert.deepEqual(retainedSaleGrid,{grid:true,search:true,value:'Choice',focus:true,pressed:'true'});
   assert.equal(await evaluate("document.querySelector('#departmentSellSelect').value"),'department-test-sale-two');
   assert.match(await evaluate("document.querySelector('.department-sale-inspector h3').textContent"),/Choice Scarf/);
   await evaluate("document.querySelector('[data-department-sell]').click()");
@@ -10945,4 +10957,61 @@ test('Performance: Action Route browser and destination switching', async()=>{
     assert.equal(result.initialMounted,1);assert.equal(result.resetMounts,1);
     assert.equal(result.hits,0,'pointer moves outside Actions or already handled by the Action board should not hit-test');
   }
+});
+test('Performance: Department Store interiors with large sale inventory', async()=>{
+  await prepareLocation('PERF-FACILITY-STORE','department-store');
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false}).then(()=>true)');
+  const result=await evaluate(`(()=>{
+    const player=activePlayer(), catalog=departmentStoreCatalog(), items=catalog.filter(p=>p.shopType==='items'), tms=catalog.filter(p=>p.shopType==='tms');
+    const prevInventory=player.inventory,prevVisits=state.departmentStoreVisits,prevUi={...departmentShopUi};
+    const inventory=Array.from({length:120},(_,i)=>{const pool=i%2?items:tms;const product=pool[(i*7)%pool.length];return {id:'perf-sale-'+i,catalogId:product.id,name:product.name,type:i%2?'ITEM':'TM',price:product.price};});
+    player.inventory=inventory;
+    const visit={id:'perf-store',playerId:player.id,series:state.series,gym:state.gym,status:'active',normalDiscountRate:0.25,normalSavingsCap:5000,normalSavingsUsed:0,normalPurchases:[],soldProducts:[],clearanceProducts:catalog.slice(0,3).map(p=>({productKey:p.productKey,name:p.name,listedPrice:p.price})),tokenProducts:activeTokenCatalog().slice(0,3).map(p=>({catalogId:p.id,name:p.name,price:p.price})),tokenPurchases:[]};
+    state.departmentStoreVisits=[visit];
+    const original={},names=['departmentStoreCatalog','departmentStoreSellableInventory','departmentInventoryProduct','departmentSaleQuote','departmentVisualProduct','renderDepartmentShop','renderDepartmentSales','tmShopShelfCounts','tmBrowsePlacementShelf','renderShopEntryVisual'];let counts={};
+    for(const name of names){const fn=eval(name);original[name]=fn;const wrap=(...args)=>{counts[name]=(counts[name]||0)+1;return fn(...args)};eval(name+'=wrap');}
+    const root=document.createElement('div'),rows=[];
+    try{
+      currentDepartmentShopUi(player,visit);Object.assign(departmentShopUi,{tab:'tms',category:'all',shelf:'staples',search:'',types:[]});
+      for(const area of ['catalog','clearance','tokens','sales']){
+        departmentShopUi.area=area;root.innerHTML=renderDepartmentStoreDetails({},player);counts={};const times=[];
+        for(let i=0;i<3;i++){const start=performance.now();root.innerHTML=renderDepartmentStoreDetails({},player);times.push(+(performance.now()-start).toFixed(1));}
+        rows.push({area,times,counts:{...counts},nodes:root.querySelectorAll('*').length,products:root.querySelectorAll('.department-product').length,sales:root.querySelectorAll('.department-sale-card').length,clearance:root.querySelectorAll('.clearance-product').length,tokens:root.querySelectorAll('.department-token-card').length});
+      }
+      return {rows,inventory:inventory.length};
+    }finally{for(const [name,fn] of Object.entries(original))eval(name+'=fn');player.inventory=prevInventory;state.departmentStoreVisits=prevVisits;Object.assign(departmentShopUi,prevUi);}
+  })()`,60000);
+  console.log('FACILITY STORE PROFILE '+JSON.stringify(result));
+  assert.equal(result.inventory,120);assert.ok(result.rows[0].products>0);assert.equal(result.rows[3].sales,120);
+  if(!process.env.FACILITY_PROFILE_BASELINE){
+    for(const row of result.rows){assert.equal(row.counts.departmentStoreCatalog,3,'one catalog snapshot per render');assert.equal(row.area==='catalog',row.products>0);assert.equal(row.area==='sales',row.sales>0);assert.equal(row.area==='clearance',row.clearance>0);assert.equal(row.area==='tokens',row.tokens>0);}
+    assert.equal(result.rows[0].counts.tmShopShelfCounts,3,'one shelf count per render');
+  }
+});
+test('Performance: shared facility roster picker hydrates only browsed Trainers',async()=>{
+  await prepareLocation('PERF-FACILITY-PICKER','graveyard');
+  const result=await evaluate(`(()=>{
+    const oldPlayers=state.players,oldRecords=state.pokemonRecords;
+    const template=oldRecords[0];state.players=Array.from({length:5},(_,i)=>({...oldPlayers[i%oldPlayers.length],id:'perf-picker-'+i,name:'Trainer '+i}));
+    state.pokemonRecords=Array.from({length:150},(_,i)=>({...structuredClone(template),id:'perf-pick-'+i,trainerId:state.players[i%5].id,name:'Partner '+i,currentSpecies:'Gible',spriteUrl:'',chosenSpriteKey:''}));
+    const root=document.createElement('section');root.className='action-visit-controls';document.body.append(root);
+    const original=renderPokemonSpriteContent;let sprites=0;renderPokemonSpriteContent=(...args)=>{sprites++;return original(...args)};
+    const samples=[];
+    try{
+      for(let i=0;i<4;i++){
+        root.innerHTML='<select aria-label="Choose a target" data-player-picker>'+state.pokemonRecords.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join('')+'</select>';
+        sprites=0;const start=performance.now();enhanceActionChoiceGrids(root);const elapsed=performance.now()-start;
+        const wrapper=root.querySelector('.action-choice-picker'),select=root.querySelector('select');const visible=()=>[...wrapper.querySelectorAll('.action-choice-card:not([hidden])')];
+        const initial={sprites,visible:visible().length,nodes:wrapper.querySelectorAll('*').length};
+        wrapper.querySelector('[data-target-player="perf-picker-1"]').click();const after={sprites,visible:visible().length};
+        const target=visible()[0];target.click();const chosen=select.value,pressed=target.getAttribute('aria-pressed');
+        wrapper.querySelector('[data-target-player="perf-picker-0"]').click();const revisit={sprites,visible:visible().length,cleared:!select.value};
+        samples.push({ms:+elapsed.toFixed(1),initial,after,revisit,chosen,pressed});
+      }
+      return samples;
+    }finally{renderPokemonSpriteContent=original;state.players=oldPlayers;state.pokemonRecords=oldRecords;root.remove();}
+  })()`);
+  console.log('FACILITY PICKER PROFILE '+JSON.stringify(result));
+  assert.ok(result.every(s=>s.initial.visible===30&&s.after.visible===30&&s.revisit.visible===30&&s.revisit.cleared&&s.pressed==='true'&&s.chosen));
+  if(!process.env.FACILITY_PROFILE_BASELINE) assert.ok(result.every(s=>s.initial.sprites===30&&s.after.sprites===60&&s.revisit.sprites===60));
 });

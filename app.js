@@ -42246,8 +42246,8 @@ function departmentStoreCatalog() {
   ].filter((product) => !product.cannotPurchase && Number(product.price || 0) >= 0);
 }
 
-function departmentStoreProduct(productKey) {
-  return departmentStoreCatalog().find((product) => product.productKey === productKey) || null;
+function departmentStoreProduct(productKey, catalog = departmentStoreCatalog()) {
+  return catalog.find((product) => product.productKey === productKey) || null;
 }
 
 function activeDepartmentStoreVisit(playerId = activePlayer().id) {
@@ -42255,14 +42255,17 @@ function activeDepartmentStoreVisit(playerId = activePlayer().id) {
     && visit.series === state.series && Number(visit.gym) === Number(state.gym) && visit.status === "active") || null;
 }
 
-function departmentStoreSellableInventory(player) {
-  return (player.inventory || []).filter((entry) => {
-    if (!rivalSagaActionPhaseBalance.resaleEligible(entry)) return false;
-    const type = String(entry.type || "").toUpperCase();
-    if (!type.includes("TM") && !type.includes("ITEM")) return false;
-    return Boolean(departmentStoreCatalog().find((product) => product.id === entry.catalogId
-      || (product.shopType === (type.includes("TM") ? "tms" : "items") && slugify(product.name) === slugify(entry.name))));
-  });
+function departmentStoreSaleEligible(entry, catalog) {
+  if (!rivalSagaActionPhaseBalance.resaleEligible(entry)) return false;
+  const type = String(entry.type || "").toUpperCase();
+  if (!type.includes("TM") && !type.includes("ITEM")) return false;
+  const name = slugify(entry.name);
+  return catalog.some(product => product.id === entry.catalogId
+    || (product.shopType === (type.includes("TM") ? "tms" : "items") && slugify(product.name) === name));
+}
+
+function departmentStoreSellableInventory(player, catalog = departmentStoreCatalog()) {
+  return (player.inventory || []).filter(entry => departmentStoreSaleEligible(entry, catalog));
 }
 
 function updateDepartmentStoreLog(visit) {
@@ -42450,15 +42453,16 @@ function currentDepartmentShopUi(player, visit) {
   if (!visit) departmentShopUi.area = "catalog";
   return departmentShopUi;
 }
-function renderDepartmentShop(player, visit) {
+function renderDepartmentShop(player, visit, sourceCatalog = departmentStoreCatalog()) {
   const ui = currentDepartmentShopUi(player, visit);
   if (ui.tab === "tms" && ui.area === "catalog" && !pokemonBuildDataReady()) ensurePokemonBuildDataLoaded();
-  const catalog = departmentStoreCatalog().filter(p => p.shopType === ui.tab);
+  const catalog = sourceCatalog.filter(p => p.shopType === ui.tab);
+  const shelfCounts = ui.tab === "tms" ? tmShopShelfCounts(ui.category) : null;
   const folderId = ui.category === "all" ? "root" : ui.category;
   const children = ui.tab === "items" ? itemShopFolderChildIds(folderId) : [];
   const collectionCards = children.map(id => createShopFolderCard(itemShopFolderById(id), player).outerHTML.replace('data-item-shop-folder=', 'data-department-category=')).join("");
   const browse = ui.tab === "tms"
-    ? '<nav class="department-shop-tabs" aria-label="TM roles">' + TM_BROWSE_FOLDERS.map(folder => '<button class="ghost-button" data-department-category="'+folder.id+'" aria-pressed="'+(ui.category===folder.id)+'">'+folder.label+'</button>').join('') + '</nav><nav class="department-shop-tabs" aria-label="TM shelves">' + TM_BROWSE_SHELVES.map(shelf => '<button class="ghost-button" data-department-shelf="'+shelf.id+'" aria-pressed="'+(ui.shelf===shelf.id)+'">'+shelf.label+' '+tmShopShelfCounts(ui.category)[shelf.id]+'</button>').join('')+'</nav>'
+    ? '<nav class="department-shop-tabs" aria-label="TM roles">' + TM_BROWSE_FOLDERS.map(folder => '<button class="ghost-button" data-department-category="'+folder.id+'" aria-pressed="'+(ui.category===folder.id)+'">'+folder.label+'</button>').join('') + '</nav><nav class="department-shop-tabs" aria-label="TM shelves">' + TM_BROWSE_SHELVES.map(shelf => '<button class="ghost-button" data-department-shelf="'+shelf.id+'" aria-pressed="'+(ui.shelf===shelf.id)+'">'+shelf.label+' '+shelfCounts[shelf.id]+'</button>').join('')+'</nav>'
     : '<nav class="department-shop-tabs" aria-label="Item collection breadcrumb"><button class="ghost-button" data-department-category="all">Main Shop</button>' + itemShopFolderPathForId(folderId).map(id => '<button class="ghost-button" data-department-category="'+id+'">'+escapeHtml(itemShopFolderById(id).title)+'</button>').join('')+'</nav>';
   const typeFilters = ui.tab === "tms" ? '<nav class="department-type-rail" aria-label="Filter TM types"><button type="button" data-department-type="All" aria-pressed="'+(!ui.types.length)+'" class="tm-type-filter-chip">All Types</button>'+TM_DAMAGE_QUICK_TYPES.map(type=>'<button type="button" class="tm-type-filter-chip tm-type-'+slugify(type)+'" data-department-type="'+type+'" aria-pressed="'+ui.types.includes(type)+'" title="'+type+'" aria-label="'+type+'"><img alt="" src="assets/shop/tera-types/'+slugify(type)+'.png"></button>').join("")+'</nav>' : "";
   const collections = ui.tab === "items" && !ui.search && children.length ? '<section class="department-collections"><div class="shop-card-grid">'+collectionCards+'</div></section>' : '';
@@ -42486,17 +42490,18 @@ function departmentVisitSales(visit) {
   return visit?.soldProducts || (visit?.soldProduct ? [visit.soldProduct] : []);
 }
 
-function departmentSaleQuote(entry, visit = activeDepartmentStoreVisit(activePlayer().id)) {
+function departmentSaleQuote(entry, visit = activeDepartmentStoreVisit(activePlayer().id), catalog = departmentStoreCatalog()) {
   const type = String(entry?.type || "").toUpperCase();
-  const product = departmentStoreCatalog().find(product => product.id === entry?.catalogId
-    || (product.shopType === (type.includes("TM") ? "tms" : "items") && slugify(product.name) === slugify(entry?.name || "")));
+  const name = slugify(entry?.name || "");
+  const product = catalog.find(product => product.id === entry?.catalogId
+    || (product.shopType === (type.includes("TM") ? "tms" : "items") && slugify(product.name) === name));
   const listedPrice = Number(product?.price || 0);
   const gross = globalThis.rivalSagaActionPhaseBalance.salePrice(listedPrice, visit?.departmentVip);
   const income = SagaCashIncome.quote(state, visit?.playerId || activePlayer().id, gross);
   return { listedPrice, salePrice: income.amount, reduction: income.incomeReduction || 0 };
 }
-function renderDepartmentSaleQuote(entry, visit = activeDepartmentStoreVisit(activePlayer().id)) {
-  const quote = departmentSaleQuote(entry, visit);
+function renderDepartmentSaleQuote(entry, visit = activeDepartmentStoreVisit(activePlayer().id), catalog = departmentStoreCatalog()) {
+  const quote = departmentSaleQuote(entry, visit, catalog);
   if (!visit?.departmentVip && currentGymFacilityModifier('sellers-market')) {
     return '<span>Seller’s Market pays full value on Items and TMs you owned at Gym Start.</span><span>Standard resale <strong>'+formatMoney(quote.salePrice)+'</strong></span>';
   }
@@ -42505,35 +42510,41 @@ function renderDepartmentSaleQuote(entry, visit = activeDepartmentStoreVisit(act
 }
 
 
-function departmentInventoryProduct(entry) {
+function departmentInventoryProduct(entry, catalog = departmentStoreCatalog()) {
   const shopType = String(entry.type || "").toUpperCase().includes("TM") ? "tms" : "items";
-  return departmentStoreCatalog().find(product => product.shopType === shopType && (product.id === entry.catalogId || slugify(product.name) === slugify(entry.name))) || {...entry,shopType};
+  const name = slugify(entry.name);
+  return catalog.find(product => product.shopType === shopType && (product.id === entry.catalogId || slugify(product.name) === name)) || {...entry,shopType};
 }
 
-function departmentVisualProduct(product) {
+function departmentVisualProduct(product, visualOnly = false) {
   const tm = product.shopType === "tms";
   const move = tm ? shopTmMoveData(product) : null;
   const type = tm ? (move.type && move.type !== "Unknown" ? move.type : displayTmType(product.type || "TM")) : "";
-  return { visual:renderShopEntryVisual(tm?{...product,type}:product,product.shopType), identity:tm?renderShopTmIdentity(type,shopTmDamageClass(product)):"", stats:tm?renderShopTmStats(product):"", description:tm?teambuilderMoveDescription(move):product.description||product.effect||"" };
+  const visual = renderShopEntryVisual(tm?{...product,type}:product,product.shopType);
+  if (visualOnly) return { visual };
+  return { visual, identity:tm?renderShopTmIdentity(type,shopTmDamageClass(product)):"", stats:tm?renderShopTmStats(product):"", description:tm?teambuilderMoveDescription(move):product.description||product.effect||"" };
 }
 
 function renderDepartmentOfferPrice(pricing) {
   return '<div class="department-offer-price"><span><s>$'+formatMoney(pricing.listedPrice)+'</s> <b>Save $'+formatMoney(pricing.discount)+'</b></span><strong>'+ (pricing.finalPrice===0?'FREE':'$'+formatMoney(pricing.finalPrice)) +'</strong>'+(pricing.modifierAdjustment?'<small>Gym adjustment '+(pricing.modifierAdjustment>0?'+':'−')+'$'+formatMoney(Math.abs(pricing.modifierAdjustment))+'</small>':'')+'</div>';
 }
 
-function renderDepartmentSales(player, visit, sellable) {
+function renderDepartmentSaleInspector(selected, visit, catalog) {
+  const presentation = departmentVisualProduct(departmentInventoryProduct(selected, catalog));
+  return '<aside class="department-sale-inspector"><div class="department-sale-feature">'+presentation.visual+'<h3>'+escapeHtml(selected.name)+'</h3>'+presentation.identity+presentation.stats+'</div><p class="department-offer-description">'+escapeHtml(presentation.description)+'</p><div class="department-sale-quote" aria-live="polite">'+renderDepartmentSaleQuote(selected,visit,catalog)+'</div><input type="hidden" id="departmentSellSelect" value="'+escapeHtml(selected.id)+'"><button class="buy-button" data-department-sell>Confirm Sale</button></aside>';
+}
+
+function renderDepartmentSales(player, visit, sellable, catalog = departmentStoreCatalog()) {
   const ui=currentDepartmentShopUi(player,visit), sales=departmentVisitSales(visit), cap=visit.departmentVip?3:1;
   const selected=sellable.find(entry=>entry.id===ui.saleId)||sellable[0];
   const limit=sales.length>=cap;
-  const product=selected?departmentInventoryProduct(selected):null;
-  const presentation=product?departmentVisualProduct(product):null;
   const saleHistory=sales.length?'<div class="department-sale-history">'+sales.map(sale=>'<span>Sold '+escapeHtml(sale.name)+' <strong>+$'+formatMoney(sale.salePrice)+'</strong></span>').join('')+'</div>':'';
   return '<div class="department-special-shelf department-sales" '+(ui.area==='sales'?'':'hidden')+'><div class="department-counter-title"><div><h2>'+(visit.departmentVip?'VIP Sales':'Sales Counter')+'</h2><p>Choose an owned Item or TM to sell. '+(visit.departmentVip?'Receive full catalog value.':'Receive 75% of catalog value.')+'</p></div><strong>'+sales.length+' / '+cap+' sold</strong></div>'+saleHistory+
     (limit?'<div class="department-counter-empty">Sale limit reached for this visit.</div>':!selected?'<div class="department-counter-empty">No sellable Items or TMs.</div>':
       '<div class="department-sale-desk"><div class="department-sale-inventory"><label class="department-sale-search"><span class="sr-only">Find inventory product</span><input type="search" data-department-sale-search placeholder="Find an Item or TM" value="'+escapeHtml(ui.saleSearch||"")+'"></label><div class="department-sale-grid">'+sellable.map(entry=>{
-        const p=departmentInventoryProduct(entry),v=departmentVisualProduct(p),quote=departmentSaleQuote(entry,visit);
+        const p=departmentInventoryProduct(entry,catalog),v=departmentVisualProduct(p,true),quote=departmentSaleQuote(entry,visit,catalog);
         return '<button type="button" class="department-sale-card" data-department-sell-choice="'+escapeHtml(entry.id)+'" data-sale-name="'+escapeHtml((entry.name+' '+p.shopType).toLowerCase())+'" aria-pressed="'+(selected.id===entry.id)+'" '+(ui.saleSearch&&!((entry.name+' '+p.shopType).toLowerCase().includes(ui.saleSearch.toLowerCase()))?'hidden':'')+'>'+v.visual+'<span><strong>'+escapeHtml(entry.name)+'</strong><small>'+(p.shopType==='tms'?'TM':'Item')+' · $'+formatMoney(quote.listedPrice)+' value</small></span><b>+$'+formatMoney(quote.salePrice)+'</b></button>';
-      }).join('')+'</div></div><aside class="department-sale-inspector"><div class="department-sale-feature">'+presentation.visual+'<h3>'+escapeHtml(selected.name)+'</h3>'+presentation.identity+presentation.stats+'</div><p class="department-offer-description">'+escapeHtml(presentation.description)+'</p><div class="department-sale-quote" aria-live="polite">'+renderDepartmentSaleQuote(selected,visit)+'</div><input type="hidden" id="departmentSellSelect" value="'+escapeHtml(selected.id)+'"><button class="buy-button" data-department-sell>Confirm Sale</button></aside></div>')+'</div>';
+      }).join('')+'</div></div>'+renderDepartmentSaleInspector(selected,visit,catalog)+'</div>')+'</div>';
 }
 
 
@@ -42556,24 +42567,24 @@ function renderDepartmentStoreDetails(location, player, chrome = {}) {
   </header>${chrome.result || ""}<p class="department-visit-terms">${vip ? '40% off regular purchases (up to $8,000).' : '25% off regular purchases (up to $5,000).'} ${platinum ? 'Sell up to three Items or TMs at full value and choose one of five free Clearance offers.' : 'Sell one Item or TM and choose one final-sale Clearance product.'} ${visit?'Use any department during this visit.':'Browse prices for free; start a visit to buy.'}</p>`;
   if (!visit) return header+renderDepartmentShop(player,null);
   const catalog = departmentStoreCatalog();
-  const sellable = departmentStoreSellableInventory(player);
+  if (ui.area === "catalog") return header + renderDepartmentShop(player, visit, catalog) + '<section class="department-store-composition" hidden></section>';
   if (["clearance","sales"].includes(ui.area) && !pokemonBuildDataReady()) ensurePokemonBuildDataLoaded();
   return `
     ${header}
-    ${renderDepartmentShop(player, visit)}
-    <section class="department-store-composition" ${ui.area==='catalog'?'hidden':''}>
-      <div class="department-store-feature department-special-shelf" ${ui.area==='clearance'?'':'hidden'}>
+    <section class="department-shop" aria-label="Department Store shop" hidden></section>
+    <section class="department-store-composition">
+      ${ui.area === "clearance" ? `<div class="department-store-feature department-special-shelf">
         <div class="department-counter-title"><div><h2>Clearance Drop</h2><p>One final-sale product. ${visit.departmentVip?"Free VIP claim":"50% off, up to $3,000 savings"}.</p></div><strong>${visit.clearancePurchase?"Claimed":(visit.clearanceProducts||[]).length+" fixed offers"}</strong></div>
         ${visit.appliedPerks?.some(p=>p.perkId==='clearance-hunter')?'<small>Clearance Hunter · Choose one product</small>':''}
         <div class="department-special-grid">${(visit.clearanceProducts || []).map((roll) => {
-          const product = departmentStoreProduct(roll.productKey);
+          const product = departmentStoreProduct(roll.productKey,catalog);
           const base = globalThis.rivalSagaActionPhaseBalance.clearancePrice(product?.price || roll.listedPrice, visit.departmentVip);
           const pricing=SagaShopCheckout.departmentPrice(state,base,product?.id,false);
           const p=departmentVisualProduct(product||roll);
           return `<article class="location-service-card department-counter-card clearance-product"><div class="department-special-visual">${p.visual}</div><h3>${escapeHtml(roll.name)}</h3>${p.identity}${p.stats}<p class="department-offer-description">${escapeHtml(p.description)}</p>${renderDepartmentOfferPrice(pricing)}<button class="buy-button mini-button" data-department-buy-clearance="${escapeHtml(roll.productKey)}" ${visit.clearancePurchase || Math.max(0,player.balance||0)<pricing.finalPrice ? "disabled" : ""}>${visit.clearancePurchase?.productKey === roll.productKey ? "Purchased" : visit.departmentVip ? "Claim Free · No Resale" : "Buy Final Sale"}</button>${departmentDiscountButtons(player,base,product?.id,"data-department-buy-clearance",roll.productKey,!visit.clearancePurchase)}</article>`;
         }).join("")}</div>
-      </div>
-      <div class="department-store-workbench department-special-shelf" ${ui.area==='tokens'?'':'hidden'}>
+      </div>` : ""}
+      ${ui.area === "tokens" ? `<div class="department-store-workbench department-special-shelf">
         <div class="department-counter-title"><div><h2>Token Counter</h2><p>25% off each revealed Token, up to $3,000 savings per Token. Separate allowance.</p></div><strong>${(visit.tokenPurchases||[]).length} / ${(visit.tokenProducts||[]).length} purchased</strong></div>
         <div class="department-special-grid">${(visit.tokenProducts || []).map((product) => {
           const base = globalThis.rivalSagaActionPhaseBalance.tokenCounterPrice(product.price);
@@ -42582,8 +42593,8 @@ function renderDepartmentStoreDetails(location, player, chrome = {}) {
           const token=activeTokenCatalog().find(t=>t.id===product.catalogId)||product;
           return `<article class="location-service-card department-counter-card department-token-card"><div class="department-special-visual">${renderShopEntryVisual({...token,type:"TOKEN"},'tokens')}</div><h3>${escapeHtml(product.name)}</h3><p class="department-offer-description">${escapeHtml(token.description||product.description||"")}</p>${renderDepartmentOfferPrice(pricing)}<button class="buy-button mini-button" data-department-buy-token="${escapeHtml(product.catalogId)}" ${purchased || Math.max(0,player.balance || 0) < pricing.finalPrice ? "disabled" : ""}>${purchased ? "Purchased" : "Buy Token"}</button>${departmentDiscountButtons(player,base,product.catalogId,"data-department-buy-token",product.catalogId,!purchased)}</article>`;
         }).join("") || '<p class="empty-state compact">No Token Counter offers were rolled for this older visit.</p>'}</div>
-      </div>
-      ${renderDepartmentSales(player,visit,sellable)}
+      </div>` : ""}
+      ${ui.area === "sales" ? renderDepartmentSales(player,visit,departmentStoreSellableInventory(player,catalog),catalog) : ""}
     </section>`;
 }
 
@@ -50839,9 +50850,19 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
     const ownerIds=new Set([...select.options].map(o=>o.dataset.playerId).filter(Boolean));
     const groupedTargets = ownerIds.size>1 || (select.hasAttribute('data-player-picker') || ['draftGraveyardTargets','draftGraveyardToken'].includes(select.id)) && ownerIds.size>0;
     const grid = document.createElement('div'); grid.className = 'action-choice-grid'; grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', label);
+    const deferredSprites = new WeakMap();
     const filterChoices = () => {
       const query = wrapper.querySelector('input')?.value.toLowerCase() || '';
-      [...grid.children].forEach((button,index) => { button.hidden = (groupedTargets && (!selectedTargetPlayer || select.options[index].dataset.playerId && select.options[index].dataset.playerId !== selectedTargetPlayer)) || !button.textContent.toLowerCase().includes(query); });
+      for(let index=0;index<grid.children.length;index++) {
+        const button=grid.children[index], owner=select.options[index].dataset.playerId;
+        const hidden=Boolean(groupedTargets && (!selectedTargetPlayer || owner && owner !== selectedTargetPlayer)) || !button.textContent.toLowerCase().includes(query);
+        if(button.hidden!==hidden)button.hidden=hidden;
+        if(!hidden&&deferredSprites.has(button)) {
+          const sprite=button.querySelector('.visit-portrait');
+          if(sprite)sprite.innerHTML=renderPokemonSpriteContent(deferredSprites.get(button));
+          deferredSprites.delete(button);
+        }
+      }
     };
     if (groupedTargets) {
       const players = document.createElement('nav'); players.className='action-target-players'; players.setAttribute('aria-label','Choose target player');
@@ -50869,7 +50890,15 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
       search.addEventListener('input', filterChoices);
       container.append(search);
     }
-    const sync = () => { [...grid.children].forEach((button,index) => { const option=select.options[index]; button.setAttribute('aria-pressed', String(option.selected)); button.disabled=select.matches(':disabled') || option.disabled || Boolean(option.parentElement?.disabled); }); };
+    const sync = () => {
+      const disabled=select.matches(':disabled');
+      for(let index=0;index<grid.children.length;index++) {
+        const button=grid.children[index],option=select.options[index];
+        const pressed=String(option.selected),blocked=disabled||option.disabled||Boolean(option.parentElement?.disabled);
+        if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+        if(button.disabled!==blocked)button.disabled=blocked;
+      }
+    };
     for (const option of select.options) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost-button action-choice-card'; button.textContent = option.textContent;
       if (select.closest('.temp-action-workspace, .action-visit-controls, [data-package-training]')) {
@@ -50877,7 +50906,8 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
         if(pokemon) {
           button.classList.add(select.closest('.temp-action-workspace') ? 'temp-pokemon-choice' : 'visit-pokemon-choice');
           const loan = select.matches('[data-temp-own], [data-temp-rival]') ? tradeLoanNotice(pokemon.id) : '';
-          button.innerHTML=`<span class="temp-pokemon-sprite visit-portrait" aria-hidden="true">${renderPokemonSpriteContent(pokemon)}</span><span>${escapeHtml(option.textContent)}${loan}</span>`;
+          button.innerHTML=`<span class="temp-pokemon-sprite visit-portrait" aria-hidden="true">${groupedTargets ? "" : renderPokemonSpriteContent(pokemon)}</span><span>${escapeHtml(option.textContent)}${loan}</span>`;
+          if(groupedTargets)deferredSprites.set(button,pokemon);
         }
         if (option.dataset.centerPokemon && pokemon) {
           const caption=button.lastElementChild;
@@ -66582,10 +66612,12 @@ function tmShopEntriesForFolderShelf(folderId = "all", shelfId = "staples") {
 }
 
 function tmShopShelfCounts(folderId = "all") {
-  return TM_BROWSE_SHELVES.reduce((counts, shelf) => {
-    counts[shelf.id] = tmShopEntriesForFolderShelf(folderId, shelf.id).length;
-    return counts;
-  }, {});
+  const counts = Object.fromEntries(TM_BROWSE_SHELVES.map(shelf => [shelf.id, 0]));
+  for (const item of tmShopAllEntries()) {
+    const shelf = tmBrowsePlacementShelf(item, folderId);
+    if (Object.hasOwn(counts,shelf)) counts[shelf]++;
+  }
+  return counts;
 }
 
 function tmShopActiveFilterChips(filters = tmShopBrowseState(), player = activePlayer()) {
@@ -73201,7 +73233,18 @@ function bindEvents() {
     if (saleChoice) {
       departmentShopUi.saleId=saleChoice.dataset.departmentSellChoice;
       const visit=activeDepartmentStoreVisit(activePlayer().id), section=saleChoice.closest(".department-sales");
-      if(visit&&section) section.outerHTML=renderDepartmentSales(activePlayer(),visit,departmentStoreSellableInventory(activePlayer()));
+      const inspector=section?.querySelector(".department-sale-inspector");
+      if(visit&&inspector){
+        const catalog=departmentStoreCatalog();
+        const selected=(activePlayer().inventory||[]).find(entry=>entry.id===departmentShopUi.saleId);
+        if(selected&&departmentStoreSaleEligible(selected,catalog)&&departmentVisitSales(visit).length<(visit.departmentVip?3:1)){
+          for(const card of section.querySelectorAll("[data-department-sell-choice]")){
+            const pressed=String(card===saleChoice);
+            if(card.getAttribute("aria-pressed")!==pressed)card.setAttribute("aria-pressed",pressed);
+          }
+          inspector.outerHTML=renderDepartmentSaleInspector(selected,visit,catalog);
+        }
+      }
       return;
     }
     const shopControl = event.target.closest("[data-department-tab], [data-department-area], [data-department-category], [data-department-shelf], [data-department-sort], [data-department-type]");
@@ -73212,7 +73255,7 @@ function bindEvents() {
       if (shopControl.dataset.departmentShelf) departmentShopUi.shelf = shopControl.dataset.departmentShelf;
       if (shopControl.dataset.departmentCategory) departmentShopUi.category = shopControl.dataset.departmentCategory;
       if (shopControl.hasAttribute("data-department-sort")) departmentShopUi.sort = departmentShopUi.sort === "name" ? "price" : "name";
-      render(); return;
+      renderActionPhase(); return;
     }
     const preparation = event.target.closest("[data-action-preview], [data-action-preview-back]");
     if (preparation) {
