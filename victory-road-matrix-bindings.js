@@ -255,7 +255,7 @@ module.exports = {
   'victory-road:roster/pandaemonium': ballot(),
   'victory-road:chaos/pandaemonium': ballot(),
   'victory-road:chaos/new-world-order': chaosHostile('victory-road-new-world-order',
-    'Take twenty percent of each rival’s positive cash rounded down to five dollars; a delayed portion retains its original amount capped at cash available on return.',
+    'Take twenty percent of each rival’s positive cash rounded down to fifty dollars; a delayed portion retains its original amount capped at complete fifty-dollar increments of cash available on return.',
     ['transfer-money'],['scripts/test-victory-road-new-world-order.js'],{targets:'victory-road-new-world-order.js#choices'}),
   'victory-road:chaos/game-master': {
     ...grant('Collect three covered Gyms of City access and bonus Action entitlements under the global cap; next-Gym Event and compatible Modifier setup uses its own command.',

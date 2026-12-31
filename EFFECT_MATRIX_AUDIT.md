@@ -20,7 +20,7 @@ See [EM1 findings and EM2 contract](EFFECT_MATRIX.md). This counts catalog recor
 
 751 records, 737 reviewed bindings, 14 without an individual EM2 binding. Unbound records can already have working gameplay.
 
-Definition snapshot (SHA-256) `4aaaf47777bfd5e3ea3643b64472bc06509bb5b8a30ae1bb919aa5a79dd8b561`
+Definition snapshot (SHA-256) `58126a265035ea8112de72cfb7e51c10e177e9521e2bb27a7f8db96c9477abf7`
 
 ## Migration findings
 
