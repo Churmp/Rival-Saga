@@ -16,10 +16,12 @@ window.SagaAbilityGuide = (() => {
   ability("breeder.rescue-shelter professor.sent-to-the-professor","Response","Answer the release prompt in Live Referee.");
   ability("actor.role","Access","Follow the copied ability’s own activation instructions.");
   ability("actor.casting-call rival.bully","Choice","Make your opening choice in Live Referee.");
-  ability("actor.quick-change protagonist.supporting-cast","Choice","Review the eligible performances in Live Referee when offered.");
+  ability("protagonist.supporting-cast","Choice","Choose a Trainer at Gym opening. Watch Live Referee for the chance to copy them.");
+  ability("protagonist.second-chance","Choice","In Live Referee, offer another draw before the Trainer takes their encounter.");
+  ability("actor.quick-change","Choice","Review the eligible performances in Live Referee when offered.");
   ability("hex-maniac.double-grave","Choice","Collect your Curse Wheel results after Preview.");
-  ability("sage.martyrdom","Choice","Review the sacrifice when Sabotage closes.");
-  ability("sage.intercession","Response","Choose a Blessing recipient when the Curse is declared.");
+  ability("sage.martyrdom","Choice","Review the effects you would take before confirming in Live Referee.");
+  ability("sage.intercession","Choice","Choose your Pokémon in Live Referee before Curse responses.");
   ability("sage.blessing bug-catcher.metamorphosis","Choice","Choose from the Pokémon offered at payout in Live Referee.");
   ability("mystic.foresight-preview","Manual","Open Live Referee → Tokens after Preview and choose Foresight.");
   ability("mystic.shrine","Manual","Open Dragon’s Den in Actions and choose Shrine to unlock it.");
@@ -44,9 +46,9 @@ window.SagaAbilityGuide = (() => {
   ability("sailor.treasure-island","Manual","Between Actions, open Player → Abilities → Treasure Island and select your Plates.");
   ability("gambler.hedge gambler.hot-streak","Manual","Open your Bet Slip from Player → Abilities before the matchup starts.");
   ability("snowboarder-skier.cold-tax snowboarder-skier.downhill-target snowboarder-skier.permafrost","Choice","Follow the Live Referee prompts after Stance Swap.");
-  ability("protagonist.second-chance gambler.house-odds","Choice","Use the reroll option in Live Referee while the result is pending.");
+  ability("gambler.house-odds","Choice","Use the reroll option in Live Referee while the result is pending.");
   ability("ranger.seasonal scientist.fusion-lab snowboarder-skier.stance-swap","Manual","Open Player → Abilities during open control and select Review.");
-  ability("veteran.war-stories","Choice","Review the Battle Box choice on acquisition or at Gym End.");
+  ability("veteran.war-stories","Choice","Rebuild in Live Referee on acquisition. Review retirement in Player → Abilities at Gym end.");
   ability("rich-kid.secret-rental veteran.old-friends snowboarder-skier.shared-technique","Manual","Open Player → Abilities to review the choice for your battle team.");
   ability("ruin-maniac.workshop","Manual","Open Workshop in Shops and choose your Shards.");
   ability("professor.graduate-research","Manual","Review the eligible graduate from your roster during Actions.");
@@ -197,19 +199,19 @@ window.SagaAbilityGuide = (() => {
   controls("a-bigger-blacker-market-unban","teamBuild endGym","Select banned species, then choose one permanent Unban at Gym End.");
   // Older offers use title-case copy or refer to former destinations.
   const effects = {
-    "threat-assessment":"Choose one Pokémon at Team Preview to reveal its submitted set publicly.",
-    "master-class":"Copy one eligible Class ability. Use it at that ability’s normal timing.",
+    "threat-assessment":"Once per Gym at Team Preview, pick one revealed opposing Pokémon, including a Reserve. Everyone can inspect its full submitted set and any alternate sets through Gym end. The opponent’s choice for each battle stays private. Hidden Information skips this opportunity.",
+    "master-class":"Choose one eligible ability from any Class, even one nobody is playing. Keep your own Class and use the ability while you own this Perk. Its usual timing, costs and limits apply. You get no Class starting rewards or extra uses of an ability you already have.",
     imposter:"You may reroll your Trainer Class at the start of each Gym.",
     "shadow-realm":"After winning a Gym, you may Ban one Pokémon and Unban one Pokémon.",
-    "champion-s-path":"Roll Victory Road twice and choose which result to keep.",
+    "champion-s-path":"On each normal Victory Road spin, privately compare two complete results and keep one Gate with its reward. Both results can match. You cannot mix them or double any bonus spins.",
     "minor-inconvenience":"Once per Gym, require one Trainer to reveal a Pokémon they will submit.",
     "sticky-hold":"Other Trainers cannot Steal from you.",
-    heist:"Steal $500 from each other Trainer after the Battle Phase.",
-    "bench-boss":"Once per Gym after Preview, swap one team member with a benched Pokémon.",
-    "black-market":"Once per Gym, save 50% on one eligible unit.",
+    heist:"After each Battle Payout, automatically steal up to $500 from each rival. Theft protections apply separately. A rival with $200 can lose only $200. You receive only what you steal.",
+    "bench-boss":"Once per Gym after Preview and Format swaps, before the first Rival Battle, replace one submitted Pokémon with one from your Active Roster outside the party. Keep required team members, respect Badge limits and leave the other sets unchanged.",
+    "black-market":"Once per Gym, take 50% off one Item, TM or Token in Shops, the Department Store or Market Watcher. Discounts cannot stack on that copy. You spend the use only if checkout succeeds with this discount. Services, rentals, Legacy Tickets, Perks and private trades are excluded.",
     reroll:"Use up to three free Rerolls per Gym without spending Reroll Tokens.",
-    "call-of-the-goated":"Add one obtainable Pokémon to your Active Roster. Losing this Perk removes it. A rival’s qualifying negative effect on it removes both.",
-    "champion-s-tribute":"After a Gym win, release a Pokémon another Trainer brought. Teach one of your team members a move it learned.",
+    "call-of-the-goated":"Add any obtainable Pokémon to your Active Roster regardless of tier. Normal battle restrictions still apply. You cannot trade it away, release it, put it in Legacy or use it as a donor. If a rival’s negative effect gets through its defenses, permanently lose both the Pokémon and this Perk. Losing the Perk also removes the Pokémon.",
+    "champion-s-tribute":"After winning a Gym, choose a Pokémon a rival brought and still has on their Active Roster. Pick a move from its permanent movepool that you can legally teach to one of your Active Roster Pokémon. Attempt to release the rival’s Pokémon. Yours permanently learns the move only if the release succeeds.",
     "move-maniac":"Your Pokémon have access to their full movepools.",
     "mr-beast":"Gain one Beast Ball if you have fewer than three.",
     dreamer:"Gain one Dream Ball if you have fewer than three.",
@@ -217,13 +219,13 @@ window.SagaAbilityGuide = (() => {
     interest:"Earn $2,000 if you spent no money this Gym.",
     "counter-team":"Delay team submission until Team Preview. Sneak Peek resolves first.",
     homegrown:"Bring at least three returning Pokémon from last Gym. Each gains one Level and loses these Levels if it misses the next Gym.",
-    "dark-sage":"Call a coin flip for each rival. Each correct call lets you destroy an Item from that rival. Your total correct calls determine the Item level. Each miss costs $1,000 and can cause debt.",
+    "dark-sage":"At Gym start, call one coin flip per rival before seeing any results. Each miss costs $1,000, even into debt. For each correct call, destroy one Item or TM from that rival. Its level must equal your total correct calls. For example, two correct calls let you destroy a Level 2 Item or TM from each of those two rivals. Skip rivals with no match.",
     "secret-badge":"Gain one Badge until you lose this Perk.",
     "family-business":"Gain one Legacy Ticket if you have fewer than two.",
     promotion:"Immediately change to the Trainer Class you choose.",
     middleman:"Once per Gym, earn $1,000 when two other Trainers make a transaction.",
-    birthright:"Release the donor to replace another Pokémon’s Move and Ability access. Confirmation spends the use even if negated.",
-    "roid-rage":"Once every two Gyms, give one owned Pokémon +3 Levels, +252 EV capacity and Restrict immunity for two Gyms. Reuse extends the duration.",
+    birthright:"Once during Actions, choose two Pokémon on your Active Roster. Release one to replace the other’s Move and Ability access with the released Pokémon’s, overwriting any previous Inheritance. This costs no Action or cash. If blocked, you keep both Pokémon unchanged but still spend the Perk.",
+    "roid-rage":"Give one of your Pokémon +3 Levels, +252 EV capacity and immunity to Restrict for two Gyms. Use this immediately or save it. After use, wait two Gyms, even across Series. A Gym 2 use is ready again in Gym 4. Repeating the effect extends its duration without increasing the bonuses.",
     stabmons:"Your first two slots may use normally illegal STAB moves for the next Battle Phase.",
     bluntmons:"Rivals cannot bring STAB moves in their first two slots for the next Battle Phase.",
     "graveyard-pass":"Visit the Graveyard without spending an Action.",

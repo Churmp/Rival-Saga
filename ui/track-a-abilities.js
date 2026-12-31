@@ -13,8 +13,8 @@
   add('ace-trainer.elite-recruit','acquisition','Unban one Pokémon, then recruit one exactly one tier above the current cap. Normal team eligibility still applies.');
   add('ace-trainer.momentum-mastery','battle','Each Momentum pays $750 instead of $500 at Gym payout. Momentum gain and decay stay the same.');
   add('ace-trainer.badge-case','acquisition battle','Gain two Badges when you obtain Ace Trainer and one more for each Gym win.');
-  add('veteran.best-friend','acquisition endGym','Choose a Pokémon up to Great tier. Your Best Friend gains 50 EV capacity each Gym, caps at Level 105 and survives negative effects, including Purge. Losing Veteran removes its bonus EV capacity.');
-  add('veteran.legacy-discount','shopping','Pay half price for Legacy Tickets. Each purchase still raises the next ticket’s base price.');
+  add('veteran.best-friend','acquisition endGym','When you become Veteran, take any Pokémon from Great Ball tier or lower in addition to your Starter. Your Best Friend ignores Bans, Restrict and negative effects, even Purge. Its Level caps at 105. Its EV cap grows by 50 at each Gym end. If you lose Veteran, keep the Pokémon and remove only the EV growth from Veteran.');
+  add('veteran.legacy-discount','shopping','While you are Veteran, each Legacy Ticket costs half its current price. Buying a ticket still raises the base price of your next one.');
   add('fisherman.chosen-catch','action','Before drawing, name a known permanent Water or Ice resident. If you roll Water or Ice, you may take your pick instead. Premium residents count.',
     {form:'[data-v2-chosen-draw],[data-v2-chosen-acquire]',reviewRoute:true});
   add('fisherman.catch-and-release','action victoryRoad','You may immediately reroll a Water or Ice encounter. Accepting or rerolling a duplicate earns $500. Your Active Roster, Legacy and Battle Box count.',

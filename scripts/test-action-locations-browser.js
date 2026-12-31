@@ -1479,6 +1479,10 @@ test('Ability guide covers every Class and Perk without spending or changing the
   assert.deepEqual(await coverage(),[229,0]);
   assert.equal(await read('return d.querySelector("h3").textContent'),'Collector');
   assert.equal(await read('return d.querySelectorAll("section").length'),await evaluate('new Set(Object.values(SagaClassCopyRegistry).map(r=>r.className)).size'));
+  for (const [name,detail] of [["Martyrdom",/Two Curses cost .4,000/],["Save the Day",/including yourself/],["Second Chance",/They choose one of the two/],["War Stories",/inactive Legacy/]]) {
+    await search(name);
+    assert.match(await read('return d.innerText'),detail);
+  }
   await search("Winstrate Family");
   assert.match(await read('return d.innerText'),/Family Visit/);
   await search("Treasure Island");
@@ -1495,6 +1499,9 @@ test('Ability guide covers every Class and Perk without spending or changing the
   assert.match(await read('return d.innerText'),/free duplicate reroll/);
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
   try {
+    await search("Birthright");
+    assert.match(await read('return d.innerText'),/still spend the Perk/);
+    assert.ok(await read('return d.querySelector(".guide-results").scrollWidth<=d.querySelector(".guide-results").clientWidth'));
     await search("Cool Move");
     assert.ok(await read('return d.scrollWidth<=d.clientWidth && d.querySelector(".guide-results").scrollWidth<=d.querySelector(".guide-results").clientWidth'));
     await search("no such ability");
