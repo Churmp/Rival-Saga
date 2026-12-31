@@ -20919,18 +20919,24 @@ function connectBackendEvents() {
   let refreshing = false;
   let retryTimer;
   let retryDelay = 500;
+  // A received revision is not necessarily a successfully applied snapshot.
+  // Recover clean application failures even when the heartbeat repeats that revision.
+  const needsRefresh = () => pendingVersion > Number(backendSync.version || 0)
+    || (pendingVersion > 0 && pendingVersion >= Number(backendSync.version || 0)
+      && backendSync.loadStatus === "failed" && !backendStateSaveIsDirty());
   const retry = () => {
     if (source !== backendSync.eventSource || source.readyState === EventSource.CLOSED) return;
+    clearTimeout(retryTimer);
     retryTimer = setTimeout(refresh, retryDelay);
     retryDelay = Math.min(15000, retryDelay * 2);
   };
   const refresh = async () => {
-    if (refreshing || tokenScenarioSandboxActive() || source.readyState === EventSource.CLOSED) return;
+    if (refreshing || tokenScenarioSandboxActive() || source !== backendSync.eventSource || source.readyState === EventSource.CLOSED) return;
     clearTimeout(retryTimer);
     refreshing = true;
-    if (pendingVersion > Number(backendSync.version || 0)) showConnection("Syncing");
+    if (needsRefresh()) showConnection("Syncing");
     try {
-      while (backendSync.enabled && source === backendSync.eventSource && pendingVersion > Number(backendSync.version || 0)) {
+      while (backendSync.enabled && source === backendSync.eventSource && needsRefresh()) {
         // A remote action can commit after our write but before its reply.
         // Let the save settle, then recheck the room, revision and any newer edits.
         if (backendSync.stateSaveInFlight) {
@@ -20949,12 +20955,15 @@ function connectBackendEvents() {
           markBackendRemoteConflict("Another client updated the game. Your local edits have been kept; refresh to reconcile.", { version: pendingVersion });
           break;
         }
-        if (!await loadBackendState({ renderAfter: true, background: true, onTransientFailure: retry, coalesceConcurrentRead: true })) break;
+        if (!await loadBackendState({ renderAfter: true, background: true, onTransientFailure: retry, coalesceConcurrentRead: true })) {
+          if (backendSync.loadStatus === "failed" && !backendStateSaveIsDirty()) retry();
+          break;
+        }
         retryDelay = 500;
       }
     } finally {
       refreshing = false;
-      if (source.readyState === EventSource.OPEN && pendingVersion <= Number(backendSync.version || 0)) showConnection("");
+      if (source.readyState === EventSource.OPEN && !needsRefresh()) showConnection("");
     }
   };
   backendSync.eventSource.onmessage = async (message) => {

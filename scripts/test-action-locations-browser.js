@@ -2285,11 +2285,15 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
     }
     await Promise.all([...clients.keys()].map(reconnect));
     const attention="document.querySelector('#phaseAgendaToggle').classList.contains('needs-attention')";
-    const check=async()=>{
+    const check=async(publicOnly=false)=>{
       const actor=await read('gold','getCurrentLivePrompt().currentPriorityPlayerId');
       assert.ok(seats.includes(actor));
       const order=await read('gold',`(()=>{const p=getCurrentLivePrompt();return p.priorityOrderPlayerIds.slice(p.priorityOrderPlayerIds.indexOf(p.currentPriorityPlayerId)).filter(id=>id===p.currentPriorityPlayerId||p.waitingOnPlayerIds.includes(id));})()`);
+      const projection="(()=>{const p=getCurrentLivePrompt();return [p.currentPendingEventId,p.currentPromptId,p.currentPriorityPlayerId,p.priorityOrderPlayerIds,p.waitingOnPlayerIds,p.passedPlayerIds,p.respondedPlayerIds]})()";
+      const expected=await read('gold',projection);
       for(const seat of clients.keys()){
+        assert.deepEqual(await read(seat,projection),expected,seat+' public referee prompt');
+        if(publicOnly) continue;
         assert.equal(await read(seat,'siteShellState.authenticatedUserId'),seat==='gold'?'agenda-room':'agenda-room-'+seat);
         assert.equal(await read(seat,attention),seat===actor,seat);
         assert.equal(await read(seat,"document.getElementById('agendaChime').hidden"),seat==='spectator',seat);
@@ -2309,9 +2313,13 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
       if (seat!==first) assert.match(await read(seat,"document.getElementById('agendaDetail').textContent"),/has response priority/);
       await read(seat,"Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))");
     }
+    const faultSeats=seats.filter(seat=>seat!==first&&seat!=='gold');
+    const [missedSeat,failedSeat]=faultSeats;
+    await read(missedSeat,`window.missedUpdates=0;window.savedStreamHandler=backendSync.eventSource.onmessage;backendSync.eventSource.onmessage=event=>{if(JSON.parse(event.data).type==='state-updated'){window.missedUpdates++;return;}return window.savedStreamHandler(event)};true`);
+    await read(failedSeat,`window.failedLoads=0;window.savedNormalize=normalizeState;normalizeState=(...args)=>{normalizeState=window.savedNormalize;window.failedLoads++;throw new Error('Simulated one-time snapshot normalization failure')};true`);
     await read(first,`sendRefereeCommand('pass',{activityId:'root',promptId:'event:root',playerId:'${first}'})`);
     async function waitForDelivery(count) {
-      for (let attempt=0;attempt<80;attempt++) {
+      for (let attempt=0;attempt<180;attempt++) {
         const ready=await Promise.all([...clients.keys()].map(seat=>read(seat,
           "state.interactionEvents.find(e=>e.id==='root')?.responses.length==="+count)));
         if (ready.every(Boolean)) return;
@@ -2322,6 +2330,11 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
       assert.fail('Expected '+count+' responses at version '+store.read(file).version+' · '+JSON.stringify(status));
     }
     await waitForDelivery(1);
+    assert.ok(await read(missedSeat,'window.missedUpdates>0'));
+    assert.equal(await read(failedSeat,'window.failedLoads'),1);
+    assert.equal(await read(failedSeat,'backendSync.loadStatus'),'success');
+    await read(missedSeat,'backendSync.eventSource.onmessage=window.savedStreamHandler;true');
+    await check(true);
     // Auto-pass intentionally hides while the tab is away. Recheck its controls on return.
     const second=await read('gold','getCurrentLivePrompt().currentPriorityPlayerId');
     assert.notEqual(first,second);
