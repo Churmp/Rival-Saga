@@ -57112,6 +57112,8 @@ function renderTeambuilderPartyStrip(build, selectedIndex, validation) {
 
 function renderTeambuilderBattleSubmissionBar(build, player, validation) {
   const team = currentPhaseTeams()[player.id];
+  const alternate=loadoutAlternateContext(build);
+  if(alternate&&!team?.locked)return renderLoadoutAlternateToolbar(build,player,alternate);
   const selectedCount = (build.slots || []).filter(teambuilderSlotHasPokemon).length;
   const latePool=window.SagaTeamRuleContext.gymPartyModifier(state,'late-registration')&&window.SagaTeamRuleContext.awaitingLateParty(state,player.id);
   const hasErrors = (validation?.issues || []).some(teambuilderIssueIsError);
@@ -57142,6 +57144,7 @@ function renderTeambuilderBattleSubmissionBar(build, player, validation) {
       <div class="teambuilder-draft-title-anchor"></div>
       <div class="teambuilder-draft-actions" data-teambuilder-legality-anchor>
         ${renderTeambuilderImportExportPanel(build, player)}
+        ${renderTeambuilderLoadoutControl(player,team,build)}
         ${earlyLock?`<button class="buy-button mini-button" type="button" data-open-preparation-lock ${partyReady?'':'disabled'}>${ownLock?.needsRepair?'Repair Party Lock':ownLock?.locked?'Party Locked':'Lock Party'}</button>`:team?.locked
           ? openRevision
             ? `<button class="buy-button mini-button" type="button" data-teambuilder-confirm-revision="${escapeHtml(openRevision.id)}" ${validateBattleRevisionWindow(openRevision).valid ? "" : "disabled"}>Reconfirm Team</button>`
@@ -59875,6 +59878,7 @@ function submitAndLockTeambuilderTeam(playerId) {
     alert("Create a team draft before locking it.");
     return false;
   }
+  if(loadoutAlternateContext(build)){alert("Return to Set 1 and link the alternate before confirming your team.");return false;}
   if (teamReadyWindow()) return requestServerTeamChange("ready-team",playerId,build.id);
   const setValidation = validateTeamBuildDraft(build, playerId);
   if (SagaBattlePerkChoices.slotChosen(state,playerId,build) && build.slots.slice(battleTeamSlotCount(playerId)).some(teambuilderSlotHasPokemon)) {
@@ -59987,6 +59991,7 @@ document.addEventListener('click',async event=>{
 });
 
 function renderTeamLockCards() {
+  const openPreparations=new Set([...els.teamLockCards.querySelectorAll("[data-battle-preparations][open]")].map(detail=>detail.dataset.battlePreparations));
   const teams = currentPhaseTeams();
   const viewer = battleViewerContext();
   const readyWindow=teamReadyWindow();
@@ -60002,6 +60007,7 @@ function renderTeamLockCards() {
     const revisionWindows = openBattleRevisionWindows({ playerId: player.id });
     const card = document.createElement("article");
     card.className = `team-lock-card battle-team-overview-card${team.locked ? " locked" : ""}${validation.valid ? "" : " invalid"}`;
+    const auxiliary=access.allowed?[["Reserve",renderRangerReservePreparation(player,team)],["Downhill",renderDownhillExport(player,team)],["Costume Change",renderCostumeChange(player,team)],["Plot Twist",globalThis.PlotTwistUI?.render(player)||""],["Battle Reports",renderPrivateBattleReports(player)]].filter(([,markup])=>markup):[];
     card.innerHTML = `
       <div class="team-lock-card-header">
         <div>
@@ -60011,17 +60017,13 @@ function renderTeamLockCards() {
         </div>
         <div class="inline-actions">
           ${access.allowed ? `<button class="ghost-button team-edit" type="button" data-player-id="${player.id}">${team.locked ? "View in Teambuilder" : "Build in Teambuilder"}</button>` : ""}
-          ${readyWindow && !team.locked && access.allowed && !SagaTeamRuleContext.delayedLock(state,player.id) ? `<button class="buy-button" type="button" data-ready-trainer="${escapeHtml(player.id)}">${ready?'Unready':'Confirm Ready'}</button>`:''}
+          ${readyWindow && !team.locked && access.allowed && !loadoutAlternateContext(draft) && !SagaTeamRuleContext.delayedLock(state,player.id) ? `<button class="buy-button" type="button" data-ready-trainer="${escapeHtml(player.id)}">${ready?'Unready':'Confirm Ready'}</button>`:''}
           <span class="battle-team-state ${team.locked ? "locked" : ready ? "ready" : "waiting"}">${team.locked ? "Locked" : ready ? "Ready" : "Waiting"}</span>
         </div>
       </div>
       ${team.locked ? renderBattleTeamStrip(view) : readyWindow ? "" : `<div class="battle-team-awaiting"><span>${draftCount || 0}/${battleTeamSlotCount(player.id)} slots prepared</span><small>Team contents remain private until locked and revealed.</small></div>`}
-      ${access.allowed ? renderRangerReservePreparation(player, team) : ""}
-      ${access.allowed ? renderDownhillExport(player,team) : ""}
       ${renderAdaptiveLoadout(player, team, access.allowed)}
-      ${access.allowed ? renderCostumeChange(player,team) : ""}
-      ${access.allowed ? globalThis.PlotTwistUI?.render(player) || "" : ""}
-      ${access.allowed ? renderPrivateBattleReports(player) : ""}
+      ${auxiliary.length?`<details class="battle-preparations" data-battle-preparations="${escapeHtml(player.id)}" ${openPreparations.has(player.id)?"open":""}><summary>${auxiliary.map(([name])=>escapeHtml(name)).join(" · ")}</summary><div class="battle-preparation-content">${auxiliary.map(([,markup])=>markup).join("")}</div></details>`:""}
       ${access.allowed && validation.errors.length && !team.locked ? `<p class="battle-rule-warning">${validation.errors.slice(0, 2).map(escapeHtml).join(" ")}</p>` : ""}
     `;
     return card;
@@ -60309,7 +60311,7 @@ async function selectScheduledBattle(scheduleBattleId) {
     return;
   }
   if (!rangerReserveBattleReady(battle)) return alert("Each registered trainer must lock their battle six in the team card before this battle begins.");
-  if (!adaptiveBattleReady(battle)) return alert("Each Adaptive Loadout must be selected on its Trainer's team card before this battle begins.");
+  if (!adaptiveBattleReady(battle)) return alert("Each Trainer must choose their private battle loadout in Teambuilder before this battle begins.");
   state.pendingBattle.scheduledBattleId = battle.id;
   state.pendingBattle.player1Id = battle.player1Id;
   state.pendingBattle.player2Id = battle.player2Id;

@@ -4862,6 +4862,8 @@ async function seedLoadoutBattle(file){
   fs.writeFileSync(file,JSON.stringify(room));
   await evaluate('loadBackendState({renderAfter:false})');
   await evaluate("state.activePage='battlePhase';render()");
+  await evaluate("document.querySelector('[data-open-loadout=gold]').click()");
+  await waitUntil("state.activeView==='teambuilder' && !!document.querySelector('[data-loadout-disclosure][open]')");
 }
 test("Adaptive Loadout: Ranger purchase, two frozen drafts, private battle choice, export and reload", async () => {
   const marker = "ADAPTIVE-LOADOUT";
@@ -4897,24 +4899,25 @@ test("Adaptive Loadout: Ranger purchase, two frozen drafts, private battle choic
     const primary=activeTeamBuildDraftForPlayer('gold',{create:true});
     primary.slots=Array.from({length:6},(_,slotIndex)=>normalizeTeamBuildSlot({slotIndex},'gold'));
     primary.slots[0]=normalizeTeamBuildSlot({pokemonRecordId:'adaptive-mon',selectedBattleSpecies:'Gible',moves:['Tackle'],ability:'Sand Veil'},'gold');
-    const alternate=structuredClone(primary);alternate.id='adaptive-alternate';alternate.name='Alternate Sand Attack';alternate.slots[0].moves=['Sand Attack','','',''];
-    state.teambuilder.buildsByPlayerId.gold.push(alternate);
     state.activePage='battlePhase';
     if(!await saveState({immediate:true,immediateBackend:true}))throw Error(backendSync.saveError);
     render();
-    const panel=document.querySelector('[data-adaptive-panel="gold"]');
-    panel.querySelector('[data-adaptive-pokemon]').value='adaptive-mon';panel.querySelector('[data-adaptive-build]').value='adaptive-alternate';
-    panel.querySelector('[data-adaptive-configure]').click();
+    if(document.querySelector('#battlePhaseView [data-adaptive-pokemon]'))throw Error('Private set controls leaked into the Battle layout');
+    document.querySelector('[data-open-loadout=gold]').click();
   })()`);
-  await waitUntil('activeTeamBuildDraftForPlayer("gold").adaptiveLoadout?.alternateBuildId === "adaptive-alternate" && !backendSync.stateSaveInFlight');
+  await waitUntil("!!document.querySelector('#teambuilderView [data-loadout-edit]')");
+  await evaluate(`(()=>{const panel=document.querySelector('#teambuilderView [data-loadout-source=adaptiveLoadout]');panel.querySelector('[data-adaptive-pokemon]').value='adaptive-mon';panel.querySelector('[data-loadout-edit]').click();})()`);
+  await waitUntil('!!loadoutAlternateContext(activeTeamBuildDraftForPlayer("gold")) && !loadoutNavigationBusy && !backendSync.stateSaveInFlight');
+  await evaluate(`(async()=>{updateTeamBuildSlot(0,{moves:['Sand Attack','','','']},'gold');await saveState({immediate:true,immediateBackend:true});render();document.querySelector('[data-loadout-link]').click()})()`);
+  await waitUntil('!!activeTeamBuildDraftForPlayer("gold").adaptiveLoadout?.alternateBuildId && !loadoutNavigationBusy && !backendSync.stateSaveInFlight');
   assert.equal(await evaluate('submitAndLockTeambuilderTeam("gold")'), true);
   assert.deepEqual(await evaluate('currentPhaseTeams().gold.lockedSlots[0].adaptiveSets.map(set=>set.moves)'), [["Tackle"], ["Sand Attack"]]);
   await evaluate(`(async () => {
     const build=activeTeamBuildDraftForPlayer('gold');
     battlePhaseStateMeta().revisionWindows=[{id:'adaptive-repair',status:'open',revisionType:'sabotageSetRevision',affectedPlayerId:'gold',affectedPokemonRecordId:'adaptive-mon',
       scopeBaseline:{teamPokemonRecordIds:build.slots.map(slot=>slot.pokemonRecordId||''),badgeAssignments:build.slots.map(slot=>slot.assignedBadgePoints||0),unrelatedSlots:[]}}];
-    await saveState({immediate:true,immediateBackend:true});render();
-    const text=document.querySelector('[data-adaptive-repair-text]');
+    await saveState({immediate:true,immediateBackend:true});state.activePage='playerHub';state.activeView='teambuilder';render();
+    const text=document.querySelector('#teambuilderView [data-adaptive-repair-text]');
     if(!text)throw new Error('Adaptive repair editor is missing.');
     text.value=text.value.replace(/Hardy Nature/,'Jolly Nature');
     document.querySelector('[data-adaptive-repair]').click();
@@ -8839,8 +8842,8 @@ for(const dual of [false,true])test('Equipment Manager shares both Items across 
   const {file,s}=await prepareConnectedSlotEditor(marker,['Showboat','Equipment Manager'],['Gible'],[{},{},{},
     {pokemonRecordId:'Gible',moves:['Tackle'],nature:'Adamant',ability:'Sand Veil',item:'Leftovers',itemInventoryItemId:'left'}]);
   await evaluate(`(()=>{
-    state.activePage='battlePhase';render();
-    const panel=document.querySelector('[data-loadout-source="equipmentManager"]');
+    state.activePage='playerHub';state.activeView='teambuilder';render();
+    const panel=document.querySelector('#teambuilderView [data-loadout-source="equipmentManager"]');
     panel.querySelector('[data-equipment-alternate]').value='scarf';
     panel.querySelector('[data-adaptive-configure]').click();
   })()`);
@@ -8880,8 +8883,8 @@ for(const marker of ['SHOWBOAT-DUAL','SHOWBOAT-FLEX','SHOWBOAT-PAIRED'])test('co
   const {file,s}=await prepareConnectedSlotEditor(marker,flex?['Showboat','Flex Slot']:['Showboat'],['Gible','Pichu'],slots);
   const source=flex?'flexSlot':'adaptiveLoadout';
   await evaluate(`(()=>{
-    state.activePage='battlePhase';render();
-    const panel=document.querySelector('[data-loadout-source="${source}"]');
+    state.activePage='playerHub';state.activeView='teambuilder';render();
+    const panel=document.querySelector('#teambuilderView [data-loadout-source="${source}"]');
     panel.querySelector('[data-adaptive-pokemon]').value='Gible';
     panel.querySelector('[data-adaptive-build]').value='draft-two';
     panel.querySelector('[data-adaptive-configure]').click();

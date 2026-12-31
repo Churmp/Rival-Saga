@@ -12,7 +12,7 @@ async function purchaseAdaptiveLoadout() {
   const money = applyPlayerMoneyChange(player, -price, { direction: "spend", sourceType: "ranger-base", sourceLabel: "Adaptive Loadout", actionVisitId: session.actionVisitId });
   session.adaptiveLoadout = { purchasedAt: new Date().toISOString() };
   session.purchases.push({ name: "Adaptive Loadout", paid: price, ledgerEntryId: money.ledgerEntry?.id || "" });
-  session.results.push("Adaptive Loadout: submit two legal sets for one Pokémon from your Battle team card.");
+  session.results.push("Adaptive Loadout: submit two legal sets for one Pokémon in Teambuilder. Choose one privately before each Rival Battle.");
   saveModernActionSession(session);
 }
 function adaptiveSetSummary(set) {
@@ -102,7 +102,7 @@ function renderLoadoutChoice(player,team,slot,slots,battle,selected){
     ${slot.equipmentManager?select('item','Held Item',[slot.setSnapshot.item,slot.equipmentManager.item]):''}
     ${last?`<button class="ghost-button" data-adaptive-select="paired" ${attrs}>Lock battle choices</button>`:''}`;
 }
-function renderAdaptiveLoadout(player, team, allowed) {
+function renderAdaptiveLoadoutControls(player, team, allowed) {
   if (team.locked) {
     const slots=(team.lockedSlots||[]).filter(slot=>slot.adaptiveLoadout || slot.equipmentManager);
     const battle = rangerReserveBattle(player.id), selected = team.adaptiveSelections?.[battle?.id];
@@ -138,10 +138,11 @@ function renderAdaptiveLoadout(player, team, allowed) {
     const locked=reveal?.source===key;
     return `<section class="action-visit-feature" data-adaptive-panel="${escapeHtml(player.id)}" data-loadout-source="${key}"><p class="eyebrow">${label}</p>
       <h3>${isFlex?'Two sets for Slot 5':'Two sets, one Pokémon'}</h3>
-      ${locked?`<p>Showboat locked both sets for ${escapeHtml(reveal.species)}. Choose one before each Rival Battle.</p>`:`<p>Save a second draft with the same form and Badge assignment. Both sets freeze at Team Lock or when revealed by Showboat.</p>
+      ${locked?`<p>Showboat locked both sets for ${escapeHtml(reveal.species)}. Choose one before each Rival Battle.</p>`:`<p>Choose a party member and edit Set 2 in the normal Teambuilder. Its form and Badge assignment must match Set 1. Both sets freeze at Team Lock or Showboat.</p>
       <label>Pokémon<select data-adaptive-pokemon><option value="">${isFlex?'Choose Slot 5':'Choose Pokémon'}</option>${eligible.map(slot => `<option value="${escapeHtml(slot.pokemonRecordId)}" ${build[key]?.pokemonRecordId === slot.pokemonRecordId ? "selected" : ""}>${escapeHtml(slot.selectedBattleSpecies || findPokemonRecord(slot.pokemonRecordId)?.name || "Pokémon")}</option>`).join("")}</select></label>
-      <label>Alternate draft<select data-adaptive-build><option value="">Choose second draft</option>${drafts.map(draft => `<option value="${escapeHtml(draft.id)}" ${build[key]?.alternateBuildId === draft.id ? "selected" : ""}>${escapeHtml(draft.name)}</option>`).join("")}</select></label>
-      <button class="ghost-button" data-adaptive-configure="${escapeHtml(player.id)}">Save Loadout Selection</button><button class="ghost-button" data-adaptive-clear="${escapeHtml(player.id)}">Use One Set</button>`}</section>`;
+      <div class="inline-actions"><button type="button" class="buy-button" data-loadout-edit="${escapeHtml(player.id)}">${build[key]?'Edit Set 2':'Create Set 2'}</button>${build[key]?`<button type="button" class="ghost-button" data-adaptive-clear="${escapeHtml(player.id)}">Use One Set</button>`:''}</div>
+      ${build[key]?'<p class="loadout-link-status">Set 2 linked. Both sets are checked at Team Lock.</p>':''}
+      ${drafts.length?`<details class="loadout-existing"><summary>Use an existing alternate draft</summary><label>Alternate draft<select data-adaptive-build><option value="">Choose second draft</option>${drafts.map(draft => `<option value="${escapeHtml(draft.id)}" ${build[key]?.alternateBuildId === draft.id ? "selected" : ""}>${escapeHtml(draft.name)}</option>`).join("")}</select></label><button type="button" class="ghost-button" data-adaptive-configure="${escapeHtml(player.id)}">Link selected draft</button></details>`:''}`}</section>`;
   }).join('');
 }
 // Local games use the same source, position, form and Badge checks as connected Team Lock.

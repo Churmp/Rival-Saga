@@ -268,3 +268,112 @@
 #battlePhaseView .battle-schedule-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 #battlePhaseView .battle-schedule-row em { text-align: end; }
 #battlePhaseView .battle-complete-state { min-height: 180px; }
+
+/* One table, not a stack of nested cards. Use accent lines and open space. */
+#battlePhaseView .battle-form,
+#battlePhaseView .battle-side-stack > .leaderboard-panel,
+#battlePhaseView #battleSubstepView {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding-inline: 0;
+}
+#battlePhaseView .battle-side-stack > .leaderboard-panel { border-block-start: 1px solid var(--line); padding-block: 10px; }
+#battlePhaseView .battle-card-layout {
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(108deg,color-mix(in srgb,var(--brand) 13%,transparent),transparent 48%,color-mix(in srgb,var(--gold) 12%,transparent));
+}
+#battlePhaseView .battle-player-card { border-block-start: 0; background: none; }
+#battlePhaseView .battle-center-card { background: transparent; border-inline: 0; }
+#battlePhaseView .battle-form .battle-replay-panel { border-radius: 0; background: none; box-shadow: none; border-block-start: 1px solid var(--line); padding-inline: 4px; }
+#battlePhaseView .battle-stat-entry { border-radius: 0; background: none; border-block-end: 1px solid color-mix(in srgb,var(--line) 70%,transparent); }
+#battlePhaseView .battle-stat-entry:focus-within { background: color-mix(in srgb,var(--brand) 6%,transparent); }
+#battlePhaseView .battle-schedule-row { border-radius: 0; background: none; border-block-end: 1px solid var(--line); }
+#battlePhaseView .battle-schedule-row.active { background: linear-gradient(90deg,color-mix(in srgb,var(--brand) 15%,transparent),transparent); }
+#battlePhaseView #teamLockCards { display: flex; flex-wrap: wrap; justify-content: center; align-items: start; gap: 10px 16px; }
+#battlePhaseView #teamLockCards .battle-team-overview-card {
+  flex: 1 1 min(100%, 290px);
+  max-width: 420px;
+  min-width: 0;
+  background: none;
+  color: var(--ink);
+  border: 0;
+  border-block-start: 2px solid var(--line);
+  box-shadow: none;
+  border-radius: 0;
+  padding: 10px 0;
+}
+#battlePhaseView #teamLockCards .battle-team-overview-card.locked { border-block-start-color: var(--brand); }
+#battlePhaseView #teamLockCards .battle-team-overview-card .team-lock-card-header { flex-wrap: wrap; align-items: center; gap: 6px; }
+#battlePhaseView #teamLockCards .battle-team-overview-card .eyebrow,
+#battlePhaseView #teamLockCards .battle-team-overview-card .team-badge-summary { color: var(--muted); }
+#battlePhaseView #teamLockCards .battle-team-strip { grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
+#battlePhaseView #teamLockCards .battle-team-strip:has(> :nth-child(7)) { grid-template-columns: repeat(4,minmax(0,1fr)); }
+#battlePhaseView .battle-team-awaiting { background: none; border: 0; box-shadow: none; }
+#battlePhaseView #battleEffectChoices { border: 0; border-radius: 0; background: none; padding: 8px 0; border-block-start: 1px solid var(--line); }
+#battlePhaseView #battleEffectChoices .battle-effect-actions { gap: 6px; }
+#battlePhaseView .battle-revision-operation-header,
+#battlePhaseView .battle-revision-window-card { border: 0; border-inline-start: 3px solid var(--warning); border-radius: 0; box-shadow: none; background: linear-gradient(90deg,color-mix(in srgb,var(--warning) 8%,transparent),transparent); }
+#battlePhaseView .battle-revision-window-card.ready { border-inline-start-color: var(--success); background: transparent; }
+#battlePhaseView .battle-loadout-link { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; padding-block: 7px; border-block-start: 1px solid var(--line); }
+#battlePhaseView .battle-loadout-link > span, #battlePhaseView .battle-loadout-public { color: var(--muted); font-size: 12px; font-weight: 750; }
+#battlePhaseView .battle-loadout-link > button { min-height: 32px; font-size: 12px; }
+#battlePhaseView .battle-preparations { border-block-start: 1px solid var(--line); padding-block: 6px; min-width: 0; }
+#battlePhaseView .battle-preparations > summary { cursor: pointer; font-weight: 850; font-size: 12px; color: var(--ink); line-height: 1.5; }
+#battlePhaseView .battle-preparation-content { min-width: 0; display: grid; gap: 7px; padding-block: 5px; }
+#battlePhaseView .battle-preparation-content :is(.action-visit-feature,.battle-report-selection,.battle-report-result,.battle-report-panel,fieldset,article) {
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 8px 0;
+  min-width: 0;
+}
+#battlePhaseView .battle-preparation-content :is(input,select,textarea,button) { max-width: 100%; min-width: 0; }
+#battlePhaseView .battle-preparation-content .battle-report-opponents { grid-template-columns: minmax(0,1fr); }
+
+/* The loadout workspace uses the existing Teambuilder command rail. */
+#teambuilderView .teambuilder-loadout { position: relative; min-width: 0; }
+#teambuilderView .teambuilder-loadout > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  cursor: pointer;
+  font-weight: 850;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb,var(--brand) 45%,var(--line));
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+}
+#teambuilderView .teambuilder-loadout > summary::after { content: '⌄'; margin-inline-start: 7px; }
+#teambuilderView .teambuilder-loadout[open] > summary { box-shadow: inset 0 -2px var(--brand); }
+#teambuilderView .teambuilder-loadout-content {
+  position: absolute;
+  z-index: 18;
+  inset: calc(100% + 6px) 0 auto auto;
+  width: min(520px,calc(100vw - 32px));
+  max-height: min(70vh,650px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 14px 40px color-mix(in srgb,var(--shadow) 50%,transparent);
+  padding: 14px;
+}
+#teambuilderView .teambuilder-loadout-content > h3 { margin: 0 0 10px; }
+#teambuilderView .teambuilder-loadout-content .action-visit-feature { background: none; box-shadow: none; border: 0; border-block-start: 1px solid var(--line); border-radius: 0; padding: 10px 0; display: grid; gap: 8px; }
+#teambuilderView .teambuilder-loadout-content :is(h3,p) { margin: 0; }
+#teambuilderView .teambuilder-loadout-content :is(label,select,textarea) { min-width: 0; width: 100%; }
+#teambuilderView .teambuilder-loadout-content .inline-actions { flex-wrap: wrap; }
+#teambuilderView .loadout-existing { border-block-start: 1px solid var(--line); padding-block: 6px; }
+#teambuilderView .loadout-existing summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+#teambuilderView .loadout-link-status { color: var(--success); font-size: 12px; }
+#teambuilderView .loadout-edit-toolbar .teambuilder-draft-context { border-inline-start-color: var(--gold); }
+@media (max-width: 760px) {
+  #teambuilderView .teambuilder-loadout[open] { flex-basis: 100%; }
+  #teambuilderView .teambuilder-loadout-content { position: static; width: 100%; max-height: none; }
+}

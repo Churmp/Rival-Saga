@@ -265,6 +265,7 @@ function draftNormalizer(context) {
     normalizeBuildMoveName:move => String(typeof move === "string" ? move : move?.name || "").trim()});
 }
 function buildLockedTeam(state,playerId,build,now,{loanGame}={}) {
+  if(String(build?.id||'').startsWith('loadout-alt|'))return {ok:false,error:'Return to the primary draft and link Set 2 before Team Lock.'};
   const draftError=require('./modifier-battle-drafts').lockError(state,playerId);
   if(draftError)return {ok:false,error:draftError};
   const context=createValidationContext(state,Date.parse(now));
