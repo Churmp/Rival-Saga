@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Global cash rounding, December 30
+
+New cash costs round up and income rounds down in $50 increments. Quotes and settlement share the calculator; Shop and Department Store discounts use actual savings against allowances, while exact balance reversals and already committed historical transactions are preserved. Advance Payment, resale, Heist, New World Order, Repo Office, discounted protection purchases and Loan/Trade payments follow the same rule. No runtime saves were migrated. Fresh isolated main `3deabfe1` with scoped candidate overlays ran 439 Node cases (432 passed initially); the seven failures identified changed expectations and one trade canonicalization bug. After correction, all 68 cases in the affected suites passed on fresh main `c269b4d2`. Published implementation `8c7a4b4a`. Browser end-to-end validation was not run; restart the shared backend when idle and refresh clients.
+
 ### Live Referee interaction preview, December 30
 
 When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only.

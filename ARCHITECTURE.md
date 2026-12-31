@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Cash rounding and receipts
+
+[Cash income](cash-income.js) owns the $50 cash increment, directional rounding, purchase quotes and monetary obligation checks. Resolve discounts before rounding the final unit price; track effective savings against allowance and use receipts. Round new capped cash theft down to available complete increments, not beyond the victim's balance. Persist exact settled amounts and reverse them without recalculation. Historical balances, ledger entries and committed transfers remain intact.
+
 ### Hosted private beta
 
 The hosted deployment uses the same Node server and save codec as local development. [Hosted beta configuration](hosted-beta.js) validates the HTTPS origin, shared entry credential and persistent directory before startup. The production request boundary applies in addition to ordinary Saga session and room authorization, with an anonymous health endpoint and production-only protections. The [deployment runbook](HOSTED_BETA_RUNBOOK.md) owns the release, backup, promotion and hosted acceptance gates; `main` remains the development branch and `production` is a fast-forward-only tested release pointer. Local and private Tailscale workflows retain their existing behavior.
