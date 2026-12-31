@@ -8,6 +8,12 @@ New cash costs round up and income rounds down in $50 increments. Quotes and set
 
 When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only.
 
+### Live Referee contextual Perks, December 30
+
+The Referee shares Player Sheet eligibility for 18 in-play Perks. Eligible owners can select Trainers, Pokémon or species, review costs and confirm or pass where allowed. Five acquisition choices reuse their original setup dialog, including search for Call of the Goated. No forms are added to the Action board. Drafts stay local and use existing server commands. Required decisions still take priority.
+
+Isolated browser checks on `eb94d2b35` and `4fb02a8f8` with the candidate client and test changes covered Smog Stockpile, STABMons, Bluntmons, Forced Retirement, Birthright at 390px, Champion’s Tribute, Shadow Realm, Small Sponsor, Bench Warmer and Power Limiter through the Referee. Checks included Back without spending, reload, response windows, Payday confirmation and selected undo paths. Master Class and Call of the Goated were exercised at acquisition. Remaining Referee paths need individual browser checks. No change to effect completion status.
+
 ### Class and Perk activation guide, December 30
 
 Player → Abilities and Live Referee open a searchable public guide with timing, activation and effects. The personal sheet also lists owned Perks using the existing inspection and ownership checks. Normal offers, Lucky Break comparisons, Master Class selection and current Perk Shuffle loadouts include guidance. Excluded Perks are labeled. No new activation, save or authority path.

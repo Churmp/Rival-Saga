@@ -117,7 +117,7 @@ window.SagaAbilityGuide = (() => {
 
   const perk = (ids,timing,mode,how) => register(perks,ids,mode,how,timing.split(" "));
   const controls = (ids,timing,how) => {
-    perk(ids,timing,"Manual","Player → Abilities → Open Perk Rolls · " + how);
+    perk(ids,timing,"Manual","Live Referee → Perks · " + how);
     for (const id of ids.split(" ")) perks.get(id).perkControls=true;
   };
   const referee = (ids,timing,how) => perk(ids,timing,"Manual","Live Referee → Perks · " + how);
@@ -134,7 +134,7 @@ window.SagaAbilityGuide = (() => {
   perk("rules-lawyer adaptable field-specialist showboat wildcard tera-specialist mega-specialist z-move-specialist fresh-blood limit-removal gimmick-guy limit-testing","teamBuild","Manual","Select the eligible slot or Pokémon in Team Builder before locking.");
   perk("move-maniac competitive-battler","teamBuild","Access","Select the unlocked option on the set in Team Builder.");
   choose("career-counselor","acquisition","Pick from the two Classes shown for a random Class result.");
-  controls("franchise-owner vip-card road-scholar master-class call-of-the-goated","perkGain","Confirm the selection when claiming the Perk.");
+  choose("franchise-owner vip-card road-scholar master-class call-of-the-goated","perkGain","Choose when claiming the Perk. Finish any missing setup in Live Referee → Perks.");
   choose("equipment-manager flex-slot","teamBuild rivalBattles","Prepare both options in Team Builder. Select one before each matchup.");
   auto("rental-scout","gymStart action","Check your private rental option at Ranger Base.");
   choose("full-service","action","Visit the Pokémon Center and select an eligible treatment.");

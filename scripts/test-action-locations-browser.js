@@ -7787,13 +7787,13 @@ for(const perkId of ['roid-rage','substitute-doll'])for(const surface of ['sheet
   assert.equal(await evaluate("currentPrivateGameplayView().ownedControlPerks[0].wait"),0);
   assert.deepEqual(runtimeErrors,[]);
 });
-test('Smog Stockpile Perk control resolves through the Referee after reload and supports host undo',async()=>{
-  const marker='STOCKPILE-WINDOW',gameId=await prepareLocation(marker,'routes');
+for(const referee of [false,true])test((referee?'[REF-PICK] ':'')+'Smog Stockpile Perk control resolves through the Referee after reload and supports host undo',async()=>{
+  const marker=referee?'REF-STOCKPILE':'STOCKPILE-WINDOW',gameId=await prepareLocation(marker,'routes');
   await evaluate(`(async()=>{
-    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'stockpile-host',password:'stockpile-password',createOnly:true})});
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:${JSON.stringify(marker.toLowerCase())},password:'stockpile-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
     const room=await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
-    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'stockpile-host',requestId:'seat',expectedVersion:room.version})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:${JSON.stringify(marker.toLowerCase())},requestId:'seat',expectedVersion:room.version})});
     await loadSiteShellData();await loadBackendState();
   })()`);
   const file=path.join(server.dataDir,'games',gameId+'.json'),g=JSON.parse(fs.readFileSync(file));
@@ -7804,6 +7804,18 @@ test('Smog Stockpile Perk control resolves through the Referee after reload and 
     {id:'stockpile-temporary',type:'levelBonus',duration:'gym',clearable:true,status:'active'}];
   fs.writeFileSync(file,JSON.stringify(g));
   await evaluate(`(async()=>{await loadBackendState();renderPerkRollStatus(activePlayer());
+    if(${referee}){
+      state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');
+      const panel=els.liveRefereePanel;
+      panel.querySelector('[data-live-referee-screen=effects]').click();
+      panel.querySelector('[data-ref-choice="the-great-reset"]').click();
+      panel.querySelector('[data-pick=gold]').click();
+      const first=panel.querySelector('[data-perk-field=pokemon]');
+      if(first.dataset.pick!==${JSON.stringify(pokemon.id)} || !first.innerText.includes('Removable buffs'))throw Error(panel.innerText);
+      first.click();
+      panel.querySelector('[data-perk-commit]').click();
+      return;
+    }
     const target=els.infoPerkStatus.querySelector('[data-stockpile-target]');target.value=${JSON.stringify(pokemon.id)};target.dispatchEvent(new Event('change'));
     els.infoPerkStatus.querySelector('[data-stockpile-use]').click();
   })()`);
@@ -8043,8 +8055,8 @@ test('connected Fresh Blood announces a public Move in the slot editor and reloa
   assert.equal(await evaluate("SagaBattlePerkChoices.freshChoice(state,'gold').move"),'Ice Beam');
   assert.deepEqual(runtimeErrors,[]);
 });
-test('connected STABMons and Bluntmons declarations survive backend reload',async()=>{
-  const marker='CONNECTED-MOVE-FORMATS';
+for(const referee of [false,true])test((referee?'[REF-PICK] ':'')+'connected STABMons and Bluntmons declarations survive backend reload',async()=>{
+  const marker=referee?'REF-MOVE-FORMATS':'CONNECTED-MOVE-FORMATS';
   const {file}=await prepareConnectedSlotEditor(marker,['STABMons','Bluntmons'],['Pikachu'],[{pokemonRecordId:'Pikachu'}]);
   const read=()=>JSON.parse(fs.readFileSync(file)),game=read(),s=game.state;
   s.currentPhase='action';
@@ -8054,7 +8066,18 @@ test('connected STABMons and Bluntmons declarations survive backend reload',asyn
   fs.writeFileSync(file,JSON.stringify(game));
   await evaluate('loadBackendState()');
   for(const id of ['stabmons','bluntmons']){
-    await evaluate(`renderPerkRollStatus(state.players.find(p=>p.id==='gold'));els.infoPerkStatus.querySelector('[data-move-format="${id}"]').click()`);
+    if(referee){
+      const open=()=>evaluate(`(()=>{state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');
+        const panel=els.liveRefereePanel;
+        panel.querySelector('[data-live-referee-screen=effects]')?.click();
+        panel.querySelector('[data-ref-choice="${id}"]')?.click();
+        return panel.innerText;})()`);
+      assert.match(await open(),/Slots 1 & 2/);
+      await evaluate("els.liveRefereePanel.querySelector('[data-live-referee-screen=effects]').click()");
+      assert.ok(!Object.values(read().moveFormatDeclarations||{}).some(d=>d.perkId===id));
+      await open();
+      await evaluate("els.liveRefereePanel.querySelector('[data-perk-commit]').click()");
+    }else await evaluate(`renderPerkRollStatus(state.players.find(p=>p.id==='gold'));els.infoPerkStatus.querySelector('[data-move-format="${id}"]').click()`);
     await waitUntil('!perkCommandBusy');
     assert.ok(Object.values(read().moveFormatDeclarations||{}).some(d=>d.perkId===id));
   }
@@ -9234,8 +9257,8 @@ test('offline Meta Maker shortfall persists at Gym Start and undo restores the c
   assert.deepEqual(result,[true,true,true,false]);assert.deepEqual(runtimeErrors,[]);
 });
 
-test('connected Power Limiter owner picks the fielded Fast Track species and reloads its Restrict',async()=>{
-  const marker='CONNECTED-POWER-LIMITER';
+for(const referee of [false,true])test((referee?'[REF-PICK] ':'')+'connected Power Limiter owner picks the fielded Fast Track species and reloads its Restrict',async()=>{
+  const marker=referee?'REF-POWER-LIMITER':'CONNECTED-POWER-LIMITER';
   const {file}=await prepareConnectedSlotEditor(marker,['Power Limiter'],['Gible'],[{pokemonRecordId:'Gible'}]);
   const game=JSON.parse(fs.readFileSync(file)),s=game.state;
   s.gym=2;s.currentPhase='battle-results';const gym=s.series+':G2';
@@ -9245,14 +9268,33 @@ test('connected Power Limiter owner picks the fielded Fast Track species and rel
   s.lingeringStatuses=[{id:'fast',type:'victory-road-fast-track',targetPlayerId:'red',status:'active',series:s.series,gym:1}];s.gymResults=[];
   const rich=s.players.find(p=>p.id==='red');Object.assign(rich,{trainerClass:'Sage',trainerClassInstanceId:'power-rich',balance:5000});
   (s.classStateByPlayerId||={}).red={className:'Sage',instanceId:'power-rich',lifetimeGyms:9,obtainedSeries:s.series,obtainedGym:1};
+  // The incomplete archived party would give Sage Blessing priority over the inventory.
+  if(referee)rich.trainerClass=s.classStateByPlayerId.red.className='Lass';
   require('./double-major-test-fixture')(s,'red','Rich Kid');
   s.pokemonRecords.push({id:'rich-copy',name:'Pikachu',currentSpecies:'Pikachu',trainerId:'red',status:'Active',rosterType:'Active'});
   require('../token-control-effects').resolvePayday(s,{actorPlayerId:'red',targetPlayerId:'red',sourceEffectId:'tax'},{series:s.series,gym:2});
   const startingGold=s.players.find(p=>p.id==='gold').balance;
   fs.writeFileSync(file,JSON.stringify(game));await evaluate('loadBackendState()');
-  assert.deepEqual(await evaluate(`(()=>{renderPerkRollStatus(activePlayer());const select=els.infoPerkStatus.querySelector('[data-limiter-species]');
+  if(referee){
+    const fee=await evaluate(`(()=>{
+      state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');
+      const panel=els.liveRefereePanel;
+      if(!panel.querySelector('[data-live-referee-screen=effects]'))throw Error(panel.innerText);
+      panel.querySelector('[data-live-referee-screen=effects]').click();
+      panel.querySelector('[data-ref-choice=power-limiter]').click();
+      panel.querySelector('[data-pick=Pikachu]').click();
+      const b=panel.querySelector('[data-perk-commit]');
+      if(!b || b.disabled)throw Error(panel.innerText);
+      const label=b.innerText;b.click();return label;
+    })()`);
+    assert.match(fee,/\$1,000/);
+  }else assert.deepEqual(await evaluate(`(()=>{renderPerkRollStatus(activePlayer());const select=els.infoPerkStatus.querySelector('[data-limiter-species]');
     const options=Array.from(select.options).map(o=>o.value);select.value='Pikachu';select.dispatchEvent(new Event('change'));
     els.infoPerkStatus.querySelector('[data-limiter-use]').click();return options;})()`),['','Pikachu']);
+  await waitUntil("!!document.querySelector('.saga-dialog-accept')",3000);
+  assert.match(await evaluate("document.querySelector('.saga-dialog-message').innerText"),/Payday fee: \$1,000/);
+  assert.equal(JSON.parse(fs.readFileSync(file)).state.players.find(p=>p.id==='gold').balance,startingGold);
+  await evaluate("document.querySelector('.saga-dialog-accept').click()");
   await waitUntil("!perkCommandBusy && SagaBattlePerkChoices.choice(state,'gold','power-limiter')?.species==='Pikachu'");
   await persistAndReload(await evaluate('backendSync.gameId'),marker);
   assert.deepEqual(await evaluate(`(()=>{renderPerkRollStatus(activePlayer());return [state.globalPokemonRules.pikachu.status,

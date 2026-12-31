@@ -1,0 +1,112 @@
+/* One decision at a time, within the existing resizable Referee stage. */
+#liveRefereePanel .ref-perk-decision .perk-step { min-width:0; margin:0; }
+#liveRefereePanel .ref-perk-decision .perk-step h4 {
+  margin:4px 0 10px;
+  font-size:14px;
+  font-weight:800;
+  color:var(--brand);
+}
+#liveRefereePanel .ref-perk-decision .ref-recipients {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),145px));
+  justify-content:center;
+  max-width:100%;
+  gap:6px;
+}
+#liveRefereePanel .ref-perk-decision .ref-recipient {
+  background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--brand) 16%,transparent),transparent 73%);
+  padding:9px 8px;
+  min-width:0;
+}
+#liveRefereePanel .ref-perk-decision .ref-recipient:is(:hover,:focus-visible,[aria-pressed=true]) {
+  background:radial-gradient(ellipse at 50% 35%,color-mix(in srgb,var(--brand) 36%,transparent),transparent 78%);
+  box-shadow:inset 0 -2px var(--brand);
+}
+#liveRefereePanel .ref-perk-decision .ref-recipient:disabled { opacity:.45; cursor:default; }
+#liveRefereePanel .ref-perk-decision .ref-recipient small { color:var(--muted); font-size:12px; }
+#liveRefereePanel .ref-perk-decision .perk-trainers { display:flex; flex-wrap:wrap; }
+#liveRefereePanel .ref-perk-decision .perk-trainers button {
+  flex:0 1 144px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:8px;
+}
+#liveRefereePanel .ref-perk-decision .perk-trainers button small { flex-basis:100%; }
+#liveRefereePanel .ref-perk-decision .live-referee-player-avatar { width:38px; height:38px; flex:none; }
+#liveRefereePanel .ref-perk-decision .live-referee-player-avatar img { width:100%; height:100%; object-fit:cover; }
+#liveRefereePanel .ref-perk-decision .perk-format {
+  display:grid;
+  justify-items:center;
+  gap:10px;
+  text-align:center;
+  padding:18px 8px;
+  background:radial-gradient(ellipse at center,color-mix(in srgb,var(--brand) 12%,transparent),transparent 70%);
+}
+#liveRefereePanel .ref-perk-decision .perk-format > img { width:76px; height:76px; }
+#liveRefereePanel .ref-perk-decision .perk-format strong { font-size:19px; }
+#liveRefereePanel .ref-perk-decision .live-referee-persistent-actions { flex-wrap:wrap; }
+#liveRefereePanel .ref-perk-decision .live-referee-persistent-actions button { white-space:normal; overflow-wrap:anywhere; }
+#liveRefereePanel .ref-perk-decision .ref-trait select { max-width:100%; }
+
+#liveRefereePanel .ref-perk-decision .perk-workspace {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:8px 12px;
+}
+#liveRefereePanel .ref-perk-decision .perk-step,
+#liveRefereePanel .ref-perk-decision .ref-trait { flex:1 0 100%; text-align:center; }
+#liveRefereePanel .ref-perk-decision .perk-workspace > .ref-recipient {
+  display:inline-flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  padding:4px 10px;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--brand) 14%,transparent),transparent);
+  box-shadow:none;
+  border-radius:24px;
+}
+#liveRefereePanel .ref-perk-decision .perk-workspace > .ref-recipient::after { display:none; }
+#liveRefereePanel .ref-perk-decision .perk-workspace > .ref-recipient :is(.live-referee-player-avatar,img) {
+  width:32px;
+  height:32px;
+}
+#liveRefereePanel .ref-perk-decision .perk-workspace > .ref-recipient small { color:var(--brand); }
+#liveRefereePanel .ref-perk-decision .perk-trainers { justify-content:center; }
+@container (max-width:490px) {
+  #liveRefereePanel .ref-perk-decision .ref-recipients:not(.perk-trainers) {
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,92px),1fr));
+  }
+  #liveRefereePanel .ref-perk-decision .live-referee-persistent-actions button { padding:8px; }
+}
+
+/* Perk setup can open from a roll, the sheet or the Referee. */
+.host-controls-dialog[data-perk-destination] {
+  width:min(42rem,calc(100vw - 1.5rem));
+  overflow:hidden;
+}
+.host-controls-dialog[data-perk-destination] > header {
+  min-height:7rem;
+  padding:clamp(1rem,3vw,1.5rem);
+  background:
+    linear-gradient(95deg,var(--surface),color-mix(in srgb,var(--surface) 90%,transparent) 40%,transparent 95%),
+    var(--ref-arena,url("team-arenas/kanto/gym-01.webp")) right 45% / cover no-repeat,
+    var(--surface);
+  box-shadow:inset 4px 0 var(--brand);
+}
+.host-controls-dialog[data-perk-destination] [data-cancel] { background:var(--surface); }
+.host-controls-dialog[data-perk-destination] .host-controls-body {
+  grid-template-columns:minmax(0,1fr);
+  line-height:1.5;
+}
+.host-controls-dialog[data-perk-destination] label { display:grid; gap:6px; min-width:0; }
+.host-controls-dialog[data-perk-destination] :is(select,input) { width:100%; min-width:0; }
+.host-controls-dialog[data-perk-destination] .host-controls-footer {
+  justify-content:flex-end;
+  background:transparent;
+  border:0;
+  padding-top:0;
+}

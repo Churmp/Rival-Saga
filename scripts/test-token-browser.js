@@ -278,8 +278,28 @@ for(const mode of ['hazard','normal','pair','single'])require('node:test').test(
   const correction=await evaluate(`fetch('/api/games/${gameId}/undo',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(${JSON.stringify({command:'undo-action',decisionId:group.id,expectedVersion:saved.version,requestId:'undo-deja'})})}).then(async r=>({ok:r.ok,body:await r.json()}))`);
   assert.ok(correction.ok,JSON.stringify(correction.body));assertNoNewBrowserErrors(errorStart);
 });
-require('node:test').test('[C9-WINNER] payout opens Tribute and Shadow Realm, then preserves all three choices on reload',async()=>{
-  const marker='winner-perks',errors=browserErrors.length,fixture=controlStateFixture(marker),key='Kanto:G2';
+async function openRefereePerk(perk){
+  const result=await evaluate(`(()=>{state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');
+    const panel=els.liveRefereePanel;
+    panel.querySelector('[data-live-referee-screen=effects]')?.click();
+    panel.querySelector('[data-ref-choice="${perk}"]')?.click();
+    return panel.querySelector('[data-perk-commit]')?'ready':panel.innerText;
+  })()`);
+  assert.equal(result,'ready',perk+' · '+result);
+}
+async function pickRefereePerk(field,value){
+  await evaluate(`(()=>{const panel=els.liveRefereePanel;
+    const option=[...panel.querySelectorAll('[data-perk-field="${field}"]')].find(b=>b.dataset.pick===${JSON.stringify(value)});
+    if(!option || option.disabled)throw Error(panel.innerText);
+    option.click();})()`);
+}
+async function confirmRefereePerk(){
+  await evaluate(`(()=>{const panel=els.liveRefereePanel,b=panel.querySelector('[data-perk-commit]');
+    if(!b || b.disabled)throw Error(panel.innerText);
+    b.click();})()`);
+}
+for(const referee of [false,true])require('node:test').test((referee?'[REF-PICK] ':'')+'[C9-WINNER] payout opens Tribute and Shadow Realm, then preserves all three choices on reload',async()=>{
+  const marker=referee?'ref-winner-perks':'winner-perks',errors=browserErrors.length,fixture=controlStateFixture(marker),key='Kanto:G2';
   for(const player of fixture.players)player.shopLevels={items:1,tms:1,tokens:0};
   Object.assign(fixture,{scoringResetVersion:1,perkSystem:{},gym:2,currentPhase:'battle-results',
     phaseState:{[key]:{currentPhase:'battle-results',flowState:'gymPayout'}},battleRecords:[],gymResults:[]});
@@ -304,7 +324,16 @@ require('node:test').test('[C9-WINNER] payout opens Tribute and Shadow Realm, th
     await evaluate(show);
     const box='document.querySelector("[data-winner-step='+step+']")';
     assert.ok(await evaluate('!!'+box),step+' unavailable');
-    await evaluate('(()=>{const box='+box+',pick=(field,value)=>{const el=box.querySelector("[data-winner-"+field+"]");el.value=value||el.options[1].value;el.onchange()};'+
+    if(referee){
+      await openRefereePerk(step==='tribute'?'champion-s-tribute':'shadow-realm');
+      if(step!=='unban')await pickRefereePerk('trainer',ids[step==='tribute'?1:0]);
+      await pickRefereePerk('pokemon',step==='tribute'?'donor':step==='ban'?'student':'legacy-ban:abra');
+      if(step==='tribute'){
+        await pickRefereePerk('recipient','student');
+        await evaluate("(()=>{const m=document.querySelector('[data-tribute-trait]');m.value='Thunderbolt';m.onchange()})()");
+      }
+      await confirmRefereePerk();
+    }else await evaluate('(()=>{const box='+box+',pick=(field,value)=>{const el=box.querySelector("[data-winner-"+field+"]");el.value=value||el.options[1].value;el.onchange()};'+
       (step==='tribute'?'pick("target","donor");pick("recipient","student");pick("move","Thunderbolt");':
         step==='ban'?'pick("target","student");':'pick("target","legacy-ban:abra");')+
       'const b=box.querySelector("[data-winner-confirm]");if(b.disabled)throw Error(box.innerText);b.click()})()');
@@ -323,8 +352,8 @@ require('node:test').test('[C9-WINNER] payout opens Tribute and Shadow Realm, th
   assertNoNewBrowserErrors(errors);
 });
 
-for(const perkId of ['call-of-the-goated','master-class','birthright'])require('node:test').test('[C78-PERKS] '+perkId+' selection, resolution and reload',async()=>{
-  const marker='perk-'+perkId,errors=browserErrors.length,id=await navigateProduction(controlStateFixture(marker),marker);
+for(const perkId of ['call-of-the-goated','master-class','birthright'])for(const viaRef of perkId==='birthright'?[false,true]:[false])require('node:test').test((viaRef?'[REF-PICK] ':'')+'[C78-PERKS] '+perkId+' selection, resolution and reload',async()=>{
+  const marker=(viaRef?'ref-perk-':'perk-')+perkId,errors=browserErrors.length,id=await navigateProduction(controlStateFixture(marker),marker);
   await enableFixtureHost(id);await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),g=store.read(file);
   const s=g.state,p=s.players[0],key=s.series+':G'+s.gym,master=perkId==='master-class',goated=perkId==='call-of-the-goated';
@@ -370,7 +399,19 @@ for(const perkId of ['call-of-the-goated','master-class','birthright'])require('
     await waitUntil('window.perkError||state.classLoans?.[state.players[0].id]?.remaining===11000');
     assert.equal(await evaluate('window.perkError||null'),null);
   }else{
-    await evaluate('(()=>{const box=document.querySelector("[data-birthright]"),a=box.querySelector("[data-donor]"),b=box.querySelector("[data-recipient]");a.value="birth-0";a.onchange();if(b.querySelector("option[value=birth-0]"))throw Error("Donor selectable");b.value="birth-1";b.onchange();box.querySelector("button").click()})()');
+    if(viaRef){
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+      try{
+        await openRefereePerk('birthright');
+        await pickRefereePerk('pokemon','birth-0');
+        assert.equal(await evaluate("!!els.liveRefereePanel.querySelector('[data-perk-field=recipient][data-pick=birth-0]')"),false);
+        await pickRefereePerk('recipient','birth-1');
+        assert.ok(await evaluate(`(()=>{const w=els.liveRefereePanel.querySelector('.perk-workspace'),
+          r=els.liveRefereePanel.querySelector('[data-perk-commit]').getBoundingClientRect();
+          return w.scrollWidth<=w.clientWidth+1 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight})()`));
+        await confirmRefereePerk();
+      }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+    }else await evaluate('(()=>{const box=document.querySelector("[data-birthright]"),a=box.querySelector("[data-donor]"),b=box.querySelector("[data-recipient]");a.value="birth-0";a.onchange();if(b.querySelector("option[value=birth-0]"))throw Error("Donor selectable");b.value="birth-1";b.onchange();box.querySelector("button").click()})()');
     await waitUntil("window.perkError||state.interactionEvents.some(e=>e.payload?.perkId==='birthright')");
     assert.equal(await evaluate('window.perkError||null'),null);
     await finishBrowserResponses(await evaluate("state.interactionEvents.find(e=>e.payload?.perkId==='birthright').id"));
@@ -7015,6 +7056,17 @@ for(const linked of [false,true])test('[C7-RETIRE] Forced Retirement nominations
     await evaluate("state.liveRefereeCollapsed=false;state.liveRefereeScreen='play';window.alert=m=>window.perkError=m;render()");
   };
   await reload();
+  if(linked){
+    await openRefereePerk('forced-retirement');
+    await pickRefereePerk('trainer','red');
+    const picks=await evaluate("[...els.liveRefereePanel.querySelectorAll('[data-perk-field=pokemon]')].map(b=>b.dataset.pick)");
+    assert.equal(picks.length,3);
+    for(const pick of picks) await pickRefereePerk('pokemon',pick);
+    await evaluate('renderLiveRefereePanel()');
+    assert.equal(await evaluate("els.liveRefereePanel.querySelectorAll('[data-perk-field=pokemon][aria-pressed=true]').length"),3);
+    assert.equal(store.read(file).state.players.find(p=>p.id==='gold').balance,5000);
+    await confirmRefereePerk();
+  }else{
   const count=await evaluate(`(()=>{
     state.activePlayerId='gold';renderPerkRollStatus(state.players.find(p=>p.id==='gold'));
     const el=document.querySelector('[data-retirement]'),pick=el?.querySelector('select');
@@ -7024,6 +7076,7 @@ for(const linked of [false,true])test('[C7-RETIRE] Forced Retirement nominations
     return boxes.length;
   })()`);
   assert.equal(count,3);
+  }
   await waitUntil("window.perkError||!perkCommandBusy&&state.interactionEvents.some(e=>e.payload?.perkId==='forced-retirement')");
   assert.equal(await evaluate("window.perkError||null"),null);
   const id=store.read(file).state.interactionEvents.find(e=>e.payload?.perkId==='forced-retirement').id;
@@ -15258,8 +15311,8 @@ test('Team Building entry feeds Punching Up and Underdog Story through browser p
  assert.match(table,/Punching Up \+1 Badge/);assert.ok(table.includes('Underdog Story'));
  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');assertNoNewBrowserErrors(errors);
 });
-test('Small Sponsor and Bench Warmer owner controls declare, reload and settle with connected Gym Results',async()=>{
- const marker='battle-perk-choices',errors=browserErrors.length,fixture=controlStateFixture(marker),key='Kanto:G1';
+for(const referee of [false,true])test((referee?'[REF-PICK] ':'')+'Small Sponsor and Bench Warmer owner controls declare, reload and settle with connected Gym Results',async()=>{
+ const marker=referee?'ref-battle-choices':'battle-perk-choices',errors=browserErrors.length,fixture=controlStateFixture(marker),key='Kanto:G1';
  Object.assign(fixture,{series:'Kanto',gym:1,currentPhase:'battle',phase:'battle',phaseState:{[key]:{currentPhase:'battle'}},perkSystem:{},scoringResetVersion:1,battleRecords:[],gymResults:[]});
  const id=await navigateProduction(fixture,marker);await enableFixtureHost(id);
  const file=path.join(server.dataDir,'games',id+'.json'),store=require('../game-record-store').createStore(),g=store.read(file),p=g.state.players[0],rival=g.state.players[1];
@@ -15269,7 +15322,13 @@ test('Small Sponsor and Bench Warmer owner controls declare, reload and settle w
  store.write(file,g);await evaluate('loadBackendState({renderAfter:true})');
  const panel=()=>evaluate('renderPerkRollStatus(state.players[0])');
  await panel();
- await evaluate(`(()=>{const r=document.querySelector('[data-sponsor-rival]'),m=document.querySelector('[data-sponsor-pokemon]');r.value=${JSON.stringify(rival.id)};m.value='sponsored';m.onchange();document.querySelector('[data-sponsor-confirm]').click();})()`);
+ if(referee){
+   await evaluate("state.liveRefereeCollapsed=false;renderLiveRefereePanel();els.liveRefereePanel.querySelector('[data-live-qa-seat=gold]').click()");
+   await openRefereePerk('small-sponsor');
+   await pickRefereePerk('trainer',rival.id);
+   await pickRefereePerk('pokemon','sponsored');
+   await confirmRefereePerk();
+ }else await evaluate(`(()=>{const r=document.querySelector('[data-sponsor-rival]'),m=document.querySelector('[data-sponsor-pokemon]');r.value=${JSON.stringify(rival.id)};m.value='sponsored';m.onchange();document.querySelector('[data-sponsor-confirm]').click();})()`);
  await waitUntil('!perkCommandBusy && !!SagaBattlePerkChoices.choice(state,state.players[0].id,"small-sponsor")');
  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await panel();assert.equal(await evaluate('!!document.querySelector("[data-sponsor-confirm]")'),false);
  const next=store.read(file),s=next.state,ids=s.players.map(row=>row.id);
@@ -15279,7 +15338,12 @@ test('Small Sponsor and Bench Warmer owner controls declare, reload and settle w
  next.version++;store.write(file,next);await evaluate('loadBackendState({renderAfter:true})');await panel();
  const options=await evaluate('[...document.querySelector("[data-bench-first]").options].map(o=>o.value)');
  assert.ok(options.includes('bench-a') && options.includes('bench-b') && !options.includes('sponsored'));
- await evaluate(`(()=>{const a=document.querySelector('[data-bench-first]'),b=document.querySelector('[data-bench-second]');a.value='bench-a';a.onchange();b.value='bench-b';b.onchange();document.querySelector('[data-bench-confirm]').click();})()`);
+ if(referee){
+   await openRefereePerk('bench-warmer');
+   await pickRefereePerk('pokemon','bench-a');
+   await pickRefereePerk('pokemon','bench-b');
+   await confirmRefereePerk();
+ }else await evaluate(`(()=>{const a=document.querySelector('[data-bench-first]'),b=document.querySelector('[data-bench-second]');a.value='bench-a';a.onchange();b.value='bench-b';b.onchange();document.querySelector('[data-bench-confirm]').click();})()`);
  await waitUntil('!perkCommandBusy && !!SagaBattlePerkChoices.choice(state,state.players[0].id,"bench-warmer")');
  await evaluate('finalizeGymResults()');await waitUntil('!!finalizedGymResult()?.paymentId && !gymPaymentBusy');
  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:true})');

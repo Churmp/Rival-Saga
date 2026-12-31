@@ -28159,13 +28159,13 @@ function perkDeclarationMarkup(playerId){
 
 function hasRefereePerkChoices(playerId) {
   return !!(perkDeclarationOptions(playerId).length || inventoryControlOptions(playerId).length ||
-    availablePromotion(playerId) || SagaRefereeActivation.offers(playerId).length);
+    availablePromotion(playerId) || SagaRefereeActivation.offers(playerId).length || SagaRefereePerks.available(playerId));
 }
 
 function liveRefereeEffectsSourceMarkup(prompt, selectedPlayerId = liveRefereeControlledPlayerId()) {
   const player = state.players.find((entry) => entry.id === selectedPlayerId) || null;
   const canUseManual = Boolean(prompt?.pendingEvent && prompt.responsesAllowed);
-  const perkChoices = prompt?.pendingEvent ? "" : SagaRefereeActivation.menu(selectedPlayerId) + perkDeclarationMarkup(selectedPlayerId);
+  const perkChoices = prompt?.pendingEvent ? "" : SagaRefereePerks.menu(selectedPlayerId) + SagaRefereeActivation.menu(selectedPlayerId) + perkDeclarationMarkup(selectedPlayerId);
   const manual = canUseManual ? liveRefereeChoiceButtonMarkup({ label: "Manual", screen: "manualEffect" }) : "";
   return liveRefereeGameScreenMarkup({
     className: canUseManual ? "live-referee-effects-screen" : "live-referee-effects-screen ref-perks",
@@ -34429,7 +34429,7 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
   if (["arenaTrapAbility", "arenaTrapMove"].includes(screen)) return liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen);
   if (screen === "declareEffects") return liveRefereeProvisionalEffectChooserMarkup(prompt, selectedActingId);
   if (screen === "promotion") return promotionScreen(selectedActingId);
-  if (screen === "perkTarget") return SagaRefereeActivation.render(selectedActingId);
+  if (screen === "perkTarget") return SagaRefereePerks.render(selectedActingId) || SagaRefereeActivation.render(selectedActingId);
   if (screen === "effects") return liveRefereeEffectsSourceMarkup(prompt, selectedActingId);
   if (screen === "tokens") return liveRefereeTokenListScreenMarkup(prompt, selectedActingId);
   if (screen === "tokenTarget") return liveRefereeEffectUseScreenMarkup(prompt, selectedActingId);
@@ -35043,6 +35043,7 @@ function renderLiveRefereePanel() {
   const stage = els.liveRefereePanel.querySelector(".live-referee-stage");
   SagaTypePackageTrainingUI.restore(els.liveRefereePanel, trainingDrafts);
   SagaRefereeActivation.bind(els.liveRefereePanel, refereeScreen, selectedActingId);
+  SagaRefereePerks.bind(els.liveRefereePanel, refereeScreen, selectedActingId);
   const takeControl = window.RivalSagaHostControls.controlButton(controlAccess.currentDecisionPlayerId);
   if (takeControl && ["play", "host"].includes(refereeScreen)) {
     const nav = stage.querySelector(".live-referee-nav-actions, .live-referee-choice-grid") || stage;
@@ -37945,6 +37946,7 @@ async function sendPerkCommand(command, playerId, selection = {}) {
     if (current()) {
       render(); renderPerkTestRoller();
       if (result.outcome === 'refreshed') alert('This offer changed because a Perk became unavailable. Please choose again.');
+      return true;
     }
   } catch (error) { if (current()) alert(error.message || 'Unable to choose the Perk. Retry the same selection.'); }
   finally { perkCommandBusy = false; }
@@ -38001,6 +38003,8 @@ function choosePerkDestination(player,perkId,onConfirm){
   const modal=document.createElement('dialog'),epoch=backendSync.saveIdentityEpoch,game=currentBackendGameId();
   modal.className='host-controls-dialog';
   modal.setAttribute('data-perk-destination',perkId);
+  const arena=els.liveRefereePanel?.style.getPropertyValue('--ref-arena');
+  if(arena)modal.style.setProperty('--ref-arena',arena);
   modal.setAttribute('aria-labelledby','perkDestinationTitle');
   modal.innerHTML=`<header><div><span class="eyebrow">${escapeHtml(perkDefinitionById(perkId).name)} · ${escapeHtml(player.name)}</span><h2 id="perkDestinationTitle">Choose your ${title}</h2></div>
     <button type="button" class="ghost-button" data-cancel>Cancel</button></header>
@@ -69079,10 +69083,11 @@ function bindWinnerReward(row){
   confirm.onclick=()=>submit(step==='unban'?{selectedStatusId:target.value}:
     {targetPokemonId:target.value,...(recipient?{recipientId:recipient.value,trait:move.value}:{})});
 }
-function renderPerkRollStatus(player) {
-  if (!els.infoPerkStatus || !player) return;
-  const progress = perkCheckpointProgress(player);
-  const pending = (state.perkSystem?.pendingRolls || []).filter((roll) => roll.playerId === player.id && !roll.claimed).length;
+function smogStockpileTargets(player) {
+  return (state.pokemonRecords||[]).filter(p=>p.status==='Active'&&p.rosterType==='Active'&&!p.breederStatus?.status&&!p.dragonDenStatus?.status
+    && !controlTokenEffects.ceasefirePokemonReason(state,'clear-smog',player.id,[p.id]));
+}
+function perkControlOptions(player) {
   const assignments = activePerkAssignments(player.id);
   const marketOwner = connectedUndoRoom() && currentProfileCanControlPlayer(player);
   const marketGrant = marketOwner && currentPhase()==='battle' && ['teamBuild','teamPreparation'].includes(currentGymPhaseState().flowState)
@@ -69105,6 +69110,34 @@ function renderPerkRollStatus(player) {
   const banditTargets=marketOwner ? SagaBattlePerkChoices.badgeBanditTargets(state,player.id) : [];
   const limiterSpecies=canChoose ? (backendSync.enabled ? currentPrivateGameplayView()?.powerLimiterOptions?.[player.id] :
     SagaBattlePerkChoices.options(state,player.id,'power-limiter',null,pokemonSagaTier)?.candidates.map(row=>row.species)) : null;
+  const retirement=currentPrivateGameplayView()?.forcedRetirement?.find(r=>r.playerId===player.id);
+  const birthright=marketOwner&&currentPhase()==='action'&&
+    provisionalDeclarationRuntime.ordinaryControlTimingStatus(state,{playerId:player.id}).open&&
+    SagaPerkRuntime.recoverConsumables(state,player.id,'birthright','Birthright',1,'B')[0];
+  const inheritanceRoster=birthright?SagaTemporaryActionOptions.estatePokemon(state,player.id)
+    .filter(p=>(p.rosterType||'Active')==='Active'):[];
+  const piles=connectedUndoRoom() && currentProfileCanControlPlayer(player) && ordinaryControlTimingStatusForState(state,false,player.id).open
+    ? SagaPerkRuntime.smogStockpiles(state,player.id) : [];
+  const winnerRewards=marketOwner&&currentLiveRefereeFlowState()===LIVE_REFEREE_FLOW_STATES.GYM_PAYOUT?
+    (currentPrivateGameplayView()?.winnerRewards||[]).filter(r=>r.playerId===player.id):[];
+  const rocketTargets=currentLiveRefereeFlowState()===LIVE_REFEREE_FLOW_STATES.GYM_PAYOUT && currentProfileCanControlPlayer(player) &&
+    currentPrivateGameplayView()?.teamRocketOptions?.[player.id];
+  const finish=marketOwner&&currentPrivateGameplayView()?.battleFinish?.[player.id];
+  const donors=inheritanceRoster.filter(p=>!SagaPerkRuntime.linkedAssignment(state,p.id)&&!p.unrecoverable&&p.fusionHistory?.instantGym!==currentPhaseKey());
+  const formatsAvailable=connectedUndoRoom() && currentProfileCanControlPlayer(player) && ['action','shop'].includes(currentPhase())
+    && ordinaryControlTimingStatusForState(state,false,player.id).open
+    ? ['stabmons','bluntmons'].flatMap(id=>SagaPerkRuntime.moveFormatUses(state,player.id,id).map(pass=>({id,pass}))) : [];
+  return {assignments,marketOwner,marketGrant,marketOptions,pendingMarkets,beatdown,grudge,designated,
+    beatdownTarget,canChoose,bench,sponsor,menace,menaceChoice,banditTargets,limiterSpecies,retirement,birthright,
+    inheritanceRoster,donors,formatsAvailable,piles,winnerRewards,rocketTargets,finish};
+}
+function renderPerkRollStatus(player) {
+  if (!els.infoPerkStatus || !player) return;
+  const progress = perkCheckpointProgress(player);
+  const pending = (state.perkSystem?.pendingRolls || []).filter((roll) => roll.playerId === player.id && !roll.claimed).length;
+  const {assignments,marketOwner,marketGrant,marketOptions,pendingMarkets,beatdown,grudge,designated,
+    beatdownTarget,canChoose,bench,sponsor,menace,menaceChoice,banditTargets,limiterSpecies,retirement,birthright,
+    inheritanceRoster,donors,formatsAvailable,piles,winnerRewards,rocketTargets,finish}=perkControlOptions(player);
   const pokemonOptions=pokemon=>pokemon.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(tmShopPokemonDisplayLabel(p,pokemon))+'</option>').join('');
   const battleChoiceText=perkId=>{
     const saved=canChoose && SagaBattlePerkChoices.choice(state,player.id,perkId);
@@ -69131,24 +69164,18 @@ function renderPerkRollStatus(player) {
         '<label>Pokémon <select><option value="">Choose a Pokémon</option>'+targets.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(tmShopPokemonDisplayLabel(p,targets))+'</option>').join('')+
         '</select></label><button class="ghost-button" type="button" disabled>Declare '+title+'</button></fieldset>';
     }).join(''):'';
-  const retirement=currentPrivateGameplayView()?.forcedRetirement?.find(r=>r.playerId===player.id);
   const retirementPanel=retirement?'<fieldset data-retirement><legend>Forced Retirement · Once per Gym</legend>'+
     (retirement.rivals.length?'<p>Nominate up to three Pokémon. Your rival chooses one to sit out this Gym.</p>'+
       '<label>Rival <select><option value="">Choose a Trainer</option>'+retirement.rivals.map(r=>
         '<option value="'+escapeHtml(r.playerId)+'">'+escapeHtml(livePlayerName(r.playerId))+' · $'+formatMoney(r.cost)+'</option>').join('')+
       '</select></label><div data-nominees></div><button type="button" class="ghost" disabled>Confirm nominations</button>':
       '<p>No eligible rivals.</p>')+'</fieldset>':'';
-  const birthright=marketOwner&&currentPhase()==='action'&&
-    provisionalDeclarationRuntime.ordinaryControlTimingStatus(state,{playerId:player.id}).open&&
-    SagaPerkRuntime.recoverConsumables(state,player.id,'birthright','Birthright',1,'B')[0];
-  const inheritanceRoster=birthright?SagaTemporaryActionOptions.estatePokemon(state,player.id)
-    .filter(p=>(p.rosterType||'Active')==='Active'):[];
   const inheritanceChoices=roster=>roster.map(p=>'<option value="'+escapeHtml(p.id)+'">'+
     escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,inheritanceRoster))+'</option>').join('');
   const birthrightPanel=birthright?'<fieldset data-birthright><legend>Birthright · Single use</legend>'+
     '<p>Release the donor to replace another Pokémon’s Move and Ability access. Confirming spends Birthright even if negated.</p>'+
     '<label>Donor · released <select data-donor><option value="">Choose a donor</option>'+
-    inheritanceChoices(inheritanceRoster.filter(p=>!SagaPerkRuntime.linkedAssignment(state,p.id)&&!p.unrecoverable&&p.fusionHistory?.instantGym!==currentPhaseKey()))+'</select></label>'+
+    inheritanceChoices(donors)+'</select></label>'+
     '<label>Recipient <select data-recipient disabled><option value="">Choose a recipient</option></select></label>'+
     '<button type="button" class="buy-button" disabled>Confirm Birthright</button></fieldset>':'';
   const promotion=marketOwner&&availablePromotion(player.id);
@@ -69167,20 +69194,11 @@ function renderPerkRollStatus(player) {
       <label>${id==='cool-ability'?'Ability':'Move'} <select data-trait disabled><option value="">Choose a Pokémon first</option></select></label>
       <button class="ghost-button" type="button" disabled>Declare ${escapeHtml(name)}</button></fieldset>`);
   }).join('') : '';
-  const formats=connectedUndoRoom() && currentProfileCanControlPlayer(player) && ['action','shop'].includes(currentPhase())
-    && ordinaryControlTimingStatusForState(state,false,player.id).open
-    ? ['stabmons','bluntmons'].flatMap(id=>SagaPerkRuntime.moveFormatUses(state,player.id,id).map(pass=>
+  const formats=formatsAvailable.map(({id,pass})=>
       `<div><button class="ghost-button" data-move-format="${id}" data-assignment="${escapeHtml(pass.id)}">Use ${id==='stabmons'?'STABMons':'Bluntmons'} · ${pass.usesRemaining} left</button>
-        <p>Next Battle, slots 1–2 · ${id==='stabmons'?'Your Pokémon can use any Move matching either natural type.':'Rivals cannot use Moves matching either natural type. Opens Live Referee.'}</p></div>`)).join('') : '';
-  const piles=connectedUndoRoom() && currentProfileCanControlPlayer(player) && ordinaryControlTimingStatusForState(state,false,player.id).open
-    ? SagaPerkRuntime.smogStockpiles(state,player.id) : [];
-  const winnerRewards=marketOwner&&currentLiveRefereeFlowState()===LIVE_REFEREE_FLOW_STATES.GYM_PAYOUT?
-    (currentPrivateGameplayView()?.winnerRewards||[]).filter(r=>r.playerId===player.id):[];
-  const rocketTargets=currentLiveRefereeFlowState()===LIVE_REFEREE_FLOW_STATES.GYM_PAYOUT && currentProfileCanControlPlayer(player) &&
-    currentPrivateGameplayView()?.teamRocketOptions?.[player.id];
+        <p>Next Battle, slots 1–2 · ${id==='stabmons'?'Your Pokémon can use any Move matching either natural type.':'Rivals cannot use Moves matching either natural type. Opens Live Referee.'}</p></div>` ).join('');
   const rocketLabel=p=>tmShopPokemonDisplayLabel({id:p.pokemonId,name:p.name},(state.pokemonRecords||[]).filter(r=>r.trainerId===p.trainerId &&
     (r.rosterType||'Active')==='Active' && !['Removed','Released'].includes(r.status)));
-  const finish=marketOwner&&currentPrivateGameplayView()?.battleFinish?.[player.id];
   const spotlight=(state.spotlightChallenges||[]).find(r=>r.gymId===currentPhaseKey()&&r.status==='accepted');
   const finishPicker=(action,title,label,rows,button)=>rows?.length?`<fieldset><legend>${title}</legend>
     <label>${label}<select data-finish-pick="${action}"><option value="">Choose ${action==='challenge'?'a rival':'a Pokémon'}</option>
@@ -69188,8 +69206,7 @@ function renderPerkRollStatus(player) {
       '<option value="'+escapeHtml(p.pokemonId)+'">'+escapeHtml(livePlayerName(p.trainerId))+' · '+escapeHtml(rocketLabel(p))+(p.kos?' · '+p.kos+' KOs':'')+'</option>').join('')}</select></label>
     <button class="ghost-button" data-finish="${action}" disabled>${button}</button>
     ${action==='smog'?'<button class="ghost-button" data-finish="pass">Pass this Gym</button>':''}</fieldset>`:'';
-  const targets=piles.length ? (state.pokemonRecords||[]).filter(p=>p.status==='Active'&&p.rosterType==='Active'&&!p.breederStatus?.status&&!p.dragonDenStatus?.status
-    && !controlTokenEffects.ceasefirePokemonReason(state,'clear-smog',player.id,[p.id])) : [];
+  const targets=piles.length ? smogStockpileTargets(player) : [];
   els.infoPerkStatus.innerHTML = `
     ${[SagaPerkRuntime.goatedId,'master-class','road-scholar','vip-card','franchise-owner'].map(id=>perkDestinationControl(player,id)).join('')}
     <span><b>${Number(player.sagaPoints || 0)}</b> Saga Points</span>
