@@ -6054,7 +6054,12 @@ test('Action navigation opens and returns from every standard preview by pointer
     for (const width of [1366,390]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 844 : 768, deviceScaleFactor: .65, mobile: false });
       for (const id of destinations) {
+        if (await evaluate("document.querySelector('#actionLocationBoard').dataset.actionMenuOpen==='false'")) {
+          await click('#actionDestinationMenuToggle');
+          await waitUntil("document.querySelector('.v2-action-destination-shell').getAnimations().every(a=>a.playState==='finished')");
+        }
         await click('[data-v2-action-destination-select="' + id + '"]');
+        await waitUntil("document.querySelector('#actionLocationBoard').dataset.actionMenuOpen==='false'");
         const stage = '[data-v2-action-destination-workspace="' + id + '"]';
         await waitUntil(`Boolean(document.querySelector('${stage} .hero-copy'))`, 3000);
         const scene = await evaluate(`(async()=>{
@@ -6068,7 +6073,8 @@ test('Action navigation opens and returns from every standard preview by pointer
           try { if(url) await image.decode(); } catch {}
           const outer = board.getBoundingClientRect(), bar = nav.getBoundingClientRect();
           return {ok:Boolean(url && image.naturalWidth && new URL(url, location.href).origin===location.origin
-            && outer.top <= bar.top && outer.bottom >= bar.bottom && getComputedStyle(workspace,'::before').display==='none'), art};
+            && outer.bottom >= workspace.getBoundingClientRect().bottom && nav.inert
+            && board.dataset.actionMenuOpen==='false' && getComputedStyle(workspace,'::before').display==='none'), art};
         })()`);
         assert.ok(scene.ok, JSON.stringify({id,width,scene}));
         await click(stage + ' .hero-copy .cta');
@@ -6086,6 +6092,72 @@ test('Action navigation opens and returns from every standard preview by pointer
     await cdp.send('Emulation.clearDeviceMetricsOverride');
   }
   assert.equal(await evaluate('JSON.stringify(createPersistableStateSnapshot(state)) === ' + JSON.stringify(before)), true);
+});
+
+test("Action destination drawer retracts, reveals on top scroll, preserves visit and reload", async () => {
+  const marker="DRAWER-FOCUS";
+  const gameId=await prepareLocation(marker,"gamecorner");
+  await linkOwnerToGold(marker);
+  const b="document.querySelector('#actionLocationBoard')";
+  const t="document.querySelector('#actionDestinationMenuToggle')";
+  const n="document.querySelector('.v2-action-destination-shell')";
+  const stage="document.querySelector('[data-v2-action-destination-workspace]')";
+  const closed=b+".dataset.actionMenuOpen==='false'&&"+n+".inert";
+  const opened=b+".dataset.actionMenuOpen==='true'&&!"+n+".inert";
+  await waitUntil(closed);
+  assert.ok(await evaluate(t+".getAttribute('aria-expanded')==='false'"));
+  const snapshot=await evaluate('JSON.stringify(createPersistableStateSnapshot(state))');
+  const metrics=()=>evaluate(`(()=>{const r=${stage}.getBoundingClientRect();return [r.top,r.height]})()`);
+  const wheel=delta=>evaluate(`${stage}.dispatchEvent(new WheelEvent("wheel",{deltaY:${delta},bubbles:true}))`);
+  const initial=await metrics();
+  await wheel(-80);
+  await waitUntil(opened);
+  assert.deepEqual(await metrics(),initial,'Drawer opening must not resize the stage');
+  assert.ok(await evaluate(t+".getAttribute('aria-expanded')==='true'"));
+  await wheel(80);
+  await waitUntil(closed);
+  assert.deepEqual(await metrics(),initial);
+  assert.equal(await evaluate('JSON.stringify(createPersistableStateSnapshot(state))'),snapshot);
+  await evaluate(t+".click()");
+  await waitUntil(opened);
+  await evaluate(n+".querySelector('[data-v2-action-destination-select=gamecorner]').focus()");
+  await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await waitUntil(closed);
+  assert.ok(await evaluate("document.activeElement==="+t));
+  await evaluate('document.querySelector("[data-modern-start]").click()');
+  await waitUntil('Boolean(modernActionSession("gamecorner","gold"))&&!actionServiceInProgress');
+  await waitUntil(closed);
+  const visit=await evaluate('JSON.stringify(currentActionOperation())');
+  for(const width of [1600,1155,390]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    // The global header measures and publishes its resized height asynchronously.
+    await delay(300);
+    const rect=await metrics();
+    await wheel(-90);
+    await waitUntil(opened);
+    await delay(280);
+    assert.deepEqual(await metrics(),rect);
+    assert.ok(await evaluate(`(()=>{const menu=${n},r=menu.getBoundingClientRect(),board=${b}.getBoundingClientRect();return r.top>=board.top&&r.bottom<=board.bottom&&r.left>=-1&&r.right<=innerWidth+1})()`));
+    if(process.env.ACTION_DRAWER_SCREEN){
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(os.tmpdir(),'action-drawer-open-'+width+'.png'),Buffer.from(shot.data,'base64'));
+    }
+    await wheel(90);
+    await waitUntil(closed);
+    await delay(280);
+    if(process.env.ACTION_DRAWER_SCREEN){
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(os.tmpdir(),'action-drawer-closed-'+width+'.png'),Buffer.from(shot.data,'base64'));
+    }
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  assert.equal(await evaluate('JSON.stringify(currentActionOperation())'),visit);
+  assert.ok(await evaluate("Boolean(document.querySelector('[data-action-visit-finish]'))"));
+  await persistAndReload(gameId,marker);
+  await waitUntil(closed);
+  assert.ok(await evaluate('Boolean(modernActionSession("gamecorner","gold"))'));
+  assert.deepEqual(runtimeErrors,[]);
 });
 
 test("Ranger rentals: shared fixed pool, one rental, normal builds, expiry, reload and undo", async () => {
