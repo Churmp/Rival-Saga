@@ -848,6 +848,10 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
   box-shadow: inset 0 0 0 4px rgb(0 0 0 / .46), 0 8px 14px rgb(0 0 0 / .5);
 }
 .v2-route-browser .v2-route-preview-slot.mystery.premium .v2-route-sprite-chip > span { color: var(--gold); }
+/* Intrinsic artwork dimensions must not enlarge the grid inside a slot. */
+.v2-route-browser .revealed .v2-route-sprite-chip {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
 .v2-route-browser .revealed .v2-route-sprite-chip img { filter: drop-shadow(0 6px 6px black); }
 .v2-route-browser .v2-route-slot-meta {
   background: rgb(0 0 0 / .72);

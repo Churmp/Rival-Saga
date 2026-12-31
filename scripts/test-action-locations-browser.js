@@ -11356,11 +11356,24 @@ test('Performance: snapshot team level indexing and Referee size reads',async()=
 
 test('Routes panorama keeps the field and tools within the available stage', async()=>{
   await openRouteGame('PANORAMA');
-  await evaluate(`(()=>{const w=v2RouteWorkspaceState(); w.screen='route-list';w.selectedRouteNumber=1;v2SetSelectedActionDestination('routes');state.activePage='actionPhase';render();return true})()`);
+  await evaluate(`(()=>{const w=v2RouteWorkspaceState(); w.screen='route-list';w.selectedRouteNumber=1;v2SetSelectedActionDestination('routes');state.activePage='actionPhase';
+    const route=v2EnsureRouteSeriesState().routes.find(r=>r.routeNumber===1);
+    route.publicDiscoveryResidentIds=['Chimecho','Pikachu','Dragonite'].map((displayName,i)=>{
+      const resident=route.residents[i];
+      resident.displayName=displayName;
+      return resident.residentId;
+    });
+    render();return true})()`);
   try {
     for(const [width,height] of [[1920,1080],[1366,768],[390,844],[320,640]]){
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+      const sprites=await evaluate(`Promise.all([...document.querySelectorAll('.v2-route-browser-preview.active .revealed img')].map(async img=>{
+        await img.decode();
+        return {name:img.alt,w:img.width,h:img.height,slot:img.parentElement.clientWidth};
+      }))`);
+      assert.equal(sprites.length,3);
+      for(const sprite of sprites) assert.ok(sprite.w<=sprite.slot && sprite.h<=sprite.slot,width+"px "+JSON.stringify(sprite));
       const layout=await evaluate(`(()=>{
         const browser=document.querySelector('[data-v2-route-browser]');
         const preview=browser.querySelector('.v2-route-browser-preview.active');
