@@ -6009,10 +6009,24 @@ test('Frontier artwork stays centered and local without saved sprite URLs', asyn
       v2SetSelectedActionDestination('battle-tent');
       v2RouteWorkspaceState().screen = 'route-list';
       render();
-      document.querySelector('[data-frontier-preview="enter"]').click();
-      document.querySelector('[data-frontier-pokemon=art3]').click();
       return true;
     })()`);
+    for (const width of [1872, 390, 320]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {width, height: width === 1872 ? 970 : 844, deviceScaleFactor: 1, mobile: false});
+      await delay(150);
+      const landing = await evaluate(`(() => {
+        const hero = document.querySelector('.v2-battle-tent-copy');
+        const box = hero.getBoundingClientRect(), stage = hero.parentElement.getBoundingClientRect();
+        const button = hero.querySelector('[data-frontier-preview="enter"]').getBoundingClientRect();
+        return {offset: box.top-stage.top, center: Math.abs(box.left+box.width/2-stage.left-stage.width/2), visible: button.bottom<=innerHeight};
+      })()`);
+      assert.ok(landing.offset >= 0 && landing.offset <= 24 && landing.center < 3 && landing.visible, JSON.stringify({width,...landing}));
+      if (process.env.FRONTIER_LAYOUT_SCREENSHOTS) {
+        const screenshot = await cdp.send('Page.captureScreenshot', {format: 'png'});
+        fs.writeFileSync(path.join(process.env.FRONTIER_LAYOUT_SCREENSHOTS, 'frontier-landing-'+width+'.png'), Buffer.from(screenshot.data,'base64'));
+      }
+    }
+    await evaluate(`document.querySelector('[data-frontier-preview="enter"]').click();document.querySelector('[data-frontier-pokemon=art3]').click()`);
     await waitUntil(`[...document.querySelectorAll('.frontier-choice img')].every(i => i.complete)`);
     for (const width of [1872, 390, 320]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: width === 1872 ? 970 : 844, deviceScaleFactor: 1, mobile: false });
