@@ -1686,10 +1686,10 @@
   .corner-game-screen .corner-premium-wheel.corner-spinning > span.corner-roulette-space,.corner-premium-wheel.corner-spinning .corner-roulette-dial::before { animation:none; }
 }
 
-/* Battle Frontier — a training concourse on the left of the illuminated arena. */
+/* Battle Frontier — a centered training concourse framed by the illuminated arena. */
 .v2-action-phase-screen[data-action-scene]:has(> .stage-battle-tent > .action-visit-workspace .action-visit-controls[data-visit-location="battle-tent"])::after {
   background: linear-gradient(180deg, #07101ed9 0, #07101e55 100px, transparent 210px),
-    linear-gradient(90deg, #080e22f0 0, #101832c7 31%, #10183270 46%, transparent 69%);
+    radial-gradient(ellipse at 50% 51%, #080e22e8 0, #101832bd 32%, #10183255 56%, transparent 80%);
 }
 .v2-action-phase-screen[data-action-scene] .stage-battle-tent {
   --visit-light: #c6c5ff;
@@ -1705,7 +1705,7 @@
   column-gap: 12px;
   row-gap: 6px;
   width: min(820px, max(51%, 655px));
-  margin: 0 auto 0 clamp(8px, 2vw, 36px);
+  margin: 0 auto;
   max-width: calc(100% - 2 * clamp(8px, 2vw, 36px));
   max-height: 100%;
   padding: clamp(10px, 1.25vw, 20px);

@@ -6005,8 +6005,11 @@ test('Frontier artwork stays centered and local without saved sprite URLs', asyn
       const layout = await evaluate(`(() => {
         const confirm = document.querySelector('[data-frontier-confirm]');
         const cards = [...document.querySelectorAll('.frontier-choice')];
+        const stage=confirm.closest('.stage-battle-tent').getBoundingClientRect();
+        const workspace=confirm.closest('.action-visit-workspace').getBoundingClientRect();
         return {
           count: cards.length,
+          centered: Math.abs(stage.left+stage.width/2-workspace.left-workspace.width/2)<2,
           visible: !confirm.disabled && confirm.getBoundingClientRect().bottom <= innerHeight,
           selected: document.querySelector('[data-frontier-pokemon=art3] img').src,
           aligned: cards.every(card => {
@@ -6020,7 +6023,7 @@ test('Frontier artwork stays centered and local without saved sprite URLs', asyn
       })()`);
       assert.equal(layout.count, 4);
       assert.match(layout.selected, /\/252\.webp/);
-      assert.ok(layout.aligned && layout.visible, JSON.stringify({ width, ...layout }));
+      assert.ok(layout.centered && layout.aligned && layout.visible, JSON.stringify({ width, ...layout }));
     }
   } finally {
     await cdp.send('Emulation.clearDeviceMetricsOverride');
