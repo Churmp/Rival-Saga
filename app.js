@@ -20247,7 +20247,13 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
     if (!sameLoadContext() || tokenScenarioSandboxActive()) return false;
     // A dropped live read says nothing about the validity of the last snapshot.
     if (background && reading && (!error.status || error.status === 408 || error.status >= 500)) {
-      onTransientFailure?.();
+      if (onTransientFailure) onTransientFailure();
+      else if (backendSync.hydrated && !backendStateSaveIsDirty() && startingVersion === Number(backendSync.version)) {
+        // A command receipt may already have advanced the version. Keep the last
+        // view and retry only the read, even if the next heartbeat is identical.
+        backendSync.loadStatus = "failed";
+        backendSync.eventSource?.retrySnapshot?.();
+      }
       return false;
     }
     resetPrivateGameplayView();
@@ -20507,6 +20513,13 @@ async function sendRefereeCommand(command, { activityId, promptId, playerId, pay
     let pending;
     try { pending = JSON.parse(sessionStorage.getItem(storageKey) || "null"); } catch { pending = null; }
     // Leave uncertain receipts for explicit retries. Never retry them on a timer.
+    // A confirmed response followed by a failed read can outlive an undo.
+    // Only a newer installed snapshot makes the same choice a new command.
+    if (pending?.confirmedVersion && backendSync.loadedStateGameId === gameId
+      && backendSync.hydratedBaselineVersion > pending.confirmedVersion && backendSync.loadStatus === "success") {
+      sessionStorage.removeItem(storageKey);
+      pending = null;
+    }
     if (beforePass && pending?.body?.requestId) throw new Error("Check the previous pass in Live Referee.");
     if (!pending || pending.fingerprint !== fingerprint || !pending.body?.requestId) {
       const authoritative = await prepareAuthoritativeTimingMutation({ refresh: false });
@@ -20535,7 +20548,14 @@ async function sendRefereeCommand(command, { activityId, promptId, playerId, pay
       throw error;
     }
     const updatedDirectly = command === "pass" && applyRefereePassUpdate(result.refereeUpdate, pending.body, result);
-    if (!updatedDirectly && !await loadBackendState({ renderAfter: false, background: true })) throw new Error("The response was saved, but refreshing needs attention. Your local edits were kept; reconcile them before retrying.");
+    if (!updatedDirectly && !await loadBackendState({ renderAfter: false, background: true })) {
+      if (current() && Number.isInteger(result.version) && result.version > 0) {
+        sessionStorage.setItem(storageKey, JSON.stringify({ ...pending, confirmedVersion: result.version }));
+      }
+      throw new Error(backendSync.eventSource?.liveStatus === "Syncing"
+        ? "The response was saved. Live Referee is reconnecting to fetch the latest game."
+        : "The response was saved, but refreshing needs attention. Your local edits were kept; reconcile them before retrying.");
+    }
     if (!current()) throw new Error("The active game or account changed.");
     sessionStorage.removeItem(storageKey);
     if (renderAfter) render();
@@ -20965,6 +20985,11 @@ function connectBackendEvents() {
       refreshing = false;
       if (source.readyState === EventSource.OPEN && !needsRefresh()) showConnection("");
     }
+  };
+  source.retrySnapshot = () => {
+    pendingVersion = Math.max(pendingVersion, Number(backendSync.version || 0));
+    showConnection("Syncing");
+    retry();
   };
   backendSync.eventSource.onmessage = async (message) => {
     try {

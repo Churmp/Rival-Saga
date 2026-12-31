@@ -2349,6 +2349,18 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
       }
       return actor;
     };
+    const destinations=['department-store','gamecorner','pokemon-center','graveyard','ranger-base'];
+    const beforeBrowsing=store.read(file).version;
+    await Promise.all(seats.map(async(seat,i)=>{
+      const dest=destinations[i];
+      assert.deepEqual(await read(seat,`(()=>{
+        v2SetSelectedActionDestination('${dest}');
+        render();
+        document.querySelector('[data-action-preview="${dest}"]')?.click();
+        return [!!document.querySelector('[data-action-preview-back]'),backendStateSaveIsDirty()];
+      })()`),[true,false],seat+' '+dest);
+    }));
+    assert.equal(store.read(file).version,beforeBrowsing);
     const first=await check();
     const upcoming=await read('gold',`getCurrentLivePrompt().waitingOnPlayerIds.find(id=>id!==getCurrentLivePrompt().currentPriorityPlayerId)`);
     if(upcoming){
@@ -2359,10 +2371,49 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
       await read(seat,"Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))");
     }
     const faultSeats=seats.filter(seat=>seat!==first&&seat!=='gold');
+    // A stale command receives a conflict, then its reconciliation read drops.
+    const staleSeat=faultSeats[2];
+    await read(staleSeat,`window.savedStream=backendSync.eventSource.onmessage;
+      backendSync.eventSource.onmessage=event=>{if(!['state-updated','heartbeat'].includes(JSON.parse(event.data).type))return window.savedStream(event)};
+      window.droppedReads=0;true`);
     const [missedSeat,failedSeat]=faultSeats;
     await read(missedSeat,`window.missedUpdates=0;window.savedStreamHandler=backendSync.eventSource.onmessage;backendSync.eventSource.onmessage=event=>{if(JSON.parse(event.data).type==='state-updated'){window.missedUpdates++;return;}return window.savedStreamHandler(event)};true`);
     await read(failedSeat,`window.failedLoads=0;window.savedNormalize=normalizeState;normalizeState=(...args)=>{normalizeState=window.savedNormalize;window.failedLoads++;throw new Error('Simulated one-time snapshot normalization failure')};true`);
-    await read(first,`sendRefereeCommand('pass',{activityId:'root',promptId:'event:root',playerId:'${first}'})`);
+    // Lose the accepted pass reply, retry the same receipt, then drop the state read.
+    const retryResult=await read(first,`(async()=>{
+      const original=window.fetch;
+      const requests=[];
+      let reads=0;
+      window.fetch=async(url,options)=>{
+        if(String(url).endsWith('/referee/pass')){
+          requests.push(JSON.parse(options.body).requestId);
+          const response=await original(url,options);
+          if(requests.length===1 && response.ok)throw new Error('Lost pass receipt');
+          return response;
+        }
+        if(String(url).endsWith('/state') && ++reads===1)throw new Error('Lost retry read');
+        return original(url,options);
+      };
+      try {
+        const pass=()=>sendRefereeCommand('pass',{activityId:'root',promptId:'event:root',playerId:'${first}'}).catch(e=>e.message);
+        const lost=await pass(),retry=await pass();
+        return [lost,retry,requests.length,new Set(requests).size,reads];
+      } finally {window.fetch=original;}
+    })()`);
+    assert.equal(retryResult[0],'Lost pass receipt');
+    assert.match(retryResult[1],/response was saved/);
+    assert.deepEqual(retryResult.slice(2),[2,1,1]);
+    const conflict=await read(staleSeat,`(async()=>{
+      const original=window.fetch;
+      window.fetch=(url,...args)=>{
+        if(String(url).endsWith('/state')){window.droppedReads++;return Promise.reject(new Error('Lost reconciliation read'))}
+        return original(url,...args);
+      };
+      try {await sendRefereeCommand('pass',{activityId:'root',promptId:'event:root',playerId:'${staleSeat}'});}
+      catch(e){return [e.status,window.droppedReads];}
+      finally {window.fetch=original;backendSync.eventSource.onmessage=window.savedStream;}
+    })()`);
+    assert.deepEqual(conflict,[409,1]);
     async function waitForDelivery(count) {
       for (let attempt=0;attempt<180;attempt++) {
         const ready=await Promise.all([...clients.keys()].map(seat=>read(seat,
