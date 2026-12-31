@@ -3190,3 +3190,5 @@ Portrait selection is an account setting containing one catalog ID. The authenti
 ### Alter Ego linked Pokémon lifecycle
 
 Call Of The Goated overlays retain the unrevealed deck and pause the visit for a species selection. The normal Goated grant links the exact roster record to the beyond-slot assignment; expiration uses the normal loss resolver and includes all changed roster, ownership and draft fields in the Gym-end boundary inverse. Permanent Identity Draft remains independent.
+
+The Alter Ego replay now retains the privately pre-dealt named outcomes. Resolved visits store an unordered summary of missed faces only, so reloading or undoing cannot reconstruct positions. The result summary belongs to the same visit and Perk undo snapshots. Legendary Hunt retains its existing separate persisted advance/roll commands; a browser-local animation holds a stable expedition scene across both responses and reveals server-owned rewards only after completion.

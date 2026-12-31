@@ -124,17 +124,26 @@ async function rollLegendaryHunt() {
 }
 
 let pendingHuntAdvance=null;
-async function continueAndRollLegendaryHunt(button) {
-  const session=modernActionSession('gamecorner',activePlayer()?.id);
-  if(!session||session.hunt?.stage!=='choice'||session.hunt.round>=4)return;
-  const key=cornerScreenKey(session),round=session.hunt.round;
-  if(pendingHuntAdvance?.key===key)return;
-  const pending={key,round};pendingHuntAdvance=pending;button.disabled=true;button.textContent='Continuing…';
-  try{
-    await continueLegendaryHunt();
+function legendaryHuntAnimation(session) {
+  return session&&pendingHuntAdvance?.key===cornerScreenKey(session)?pendingHuntAdvance:null;
+}
+async function animateLegendaryHunt(button,advance=false) {
+  const session=modernActionSession('gamecorner',activePlayer()?.id),hunt=session?.hunt;
+  if(!hunt||hunt.status!=='playing'||button.disabled||legendaryHuntAnimation(session)
+    ||(advance?(hunt.stage!=='choice'||hunt.round>=4):hunt.stage!=='ready'))return;
+  const key=cornerScreenKey(session),round=hunt.round+(advance?1:0);
+  const pending={key,round,started:performance.now()};pendingHuntAdvance=pending;
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const minimum=new Promise(resolve=>setTimeout(resolve,reduced?0:1650));
+  render();
+  try {
+    if(advance)await continueLegendaryHunt();
     const next=modernActionSession('gamecorner',activePlayer()?.id);
-    if(next&&cornerScreenKey(next)===key&&next.hunt?.status==='playing'&&next.hunt.stage==='ready'&&next.hunt.round===round+1)await rollLegendaryHunt();
-  }finally{if(pendingHuntAdvance===pending){pendingHuntAdvance=null;const next=modernActionSession('gamecorner',activePlayer()?.id);if(next&&cornerScreenKey(next)===key)render();}}
+    if(next&&cornerScreenKey(next)===key&&next.hunt?.status==='playing'&&next.hunt.stage==='ready'&&next.hunt.round===round)await rollLegendaryHunt();
+  }finally{
+    await minimum;
+    if(pendingHuntAdvance===pending){pendingHuntAdvance=null;const next=modernActionSession('gamecorner',activePlayer()?.id);if(next&&cornerScreenKey(next)===key)render();}
+  }
 }
 
 function continueLegendaryHunt() {
@@ -225,32 +234,64 @@ function claimLegendaryHunt(index, pokemonId = "", tokenIndex = 0,useFlockBonus=
   saveModernActionSession(session);
 }
 
+function huntTokenFace(token,quantity=1) {
+  return `<span class="hunt-token-face">${cornerTokenIcon(token)}<strong>${escapeHtml(pendingTokenRewardLabel(token))}${quantity>1?' ×'+quantity:''}</strong></span>`;
+}
+function huntRewardArt(reward) {
+  const catalog=activeTokenCatalog(),groups=new Map();
+  for(const id of reward.tokens||[])groups.set(id,(groups.get(id)||0)+1);
+  const tokens=[...groups].map(([id,count])=>huntTokenFace(catalog.find(t=>t.id===id)||{id,name:id},count));
+  if(reward.candies)tokens.unshift(huntTokenFace({id:'rare-candy',name:'Rare Candy'},reward.candies));
+  if(tokens.length)return `<div class="hunt-reward-art hunt-token-art">${tokens.join('')}</div>`;
+  const icon=reward.shopCredit?'shop-credit':reward.training?'level-bonus':reward.certification?'badge-reduction':reward.badges?'badge-reduction':reward.actions?'momentum':'';
+  return `<div class="hunt-reward-art">${icon?`<img src="assets/status-emblems/${icon}.png" alt="">`:'<span class="hunt-cash-mark" aria-hidden="true">$</span>'}</div>`;
+}
+function huntOfferCard(offer,index,player,hunt,roster) {
+  const reward=legendaryHuntRewards[offer.id]||{},tokens=offer.tokens||[],single=tokens.length===1;
+  const title=single?pendingTokenRewardLabel(tokens[0]):offer.label;
+  return `<article class="hunt-reward-card" style="--hunt-card-index:${index}" data-hunt-offer="${index}">
+    ${offer.pokemon?`<div class="hunt-reward-art hunt-legendary-art">${renderPokemonSpriteContent({name:offer.pokemon.name,chosenSpriteKey:offer.pokemon.key},{loading:'eager'})}</div>`:
+      single?`<div class="hunt-reward-art">${cornerTokenIcon(tokens[0])}</div>`:tokens.length?'':huntRewardArt(reward)}
+    <h3>${escapeHtml(title)}</h3>
+    ${single?`<p class="hunt-reward-detail">${escapeHtml(offer.label)}</p>`:''}
+    ${offer.pokemon?`<p class="hunt-reward-detail">${escapeHtml(pokemonBattleTierDefinition(offer.pokemon.tier)?.label||offer.pokemon.tier)} · ${offer.bonuses.length} bonuses</p><div class="hunt-bonus-list">${offer.bonuses.map(id=>`<span>${escapeHtml(legendaryHuntRewards[id].label)}</span>`).join('')||'<span>Legendary only</span>'}</div>`:''}
+    ${reward.target?`<label class="hunt-target">Owned Pokémon<select data-hunt-target>${roster}</select></label>`:''}
+    ${tokens.length>1?`<div class="hunt-token-options" role="group" aria-label="Choose one Token">${tokens.map((token,i)=>`<label class="hunt-token-option"><input type="radio" name="hunt-token-${index}" data-hunt-token value="${i}" ${i===0?'checked':''}>${huntTokenFace(token)}</label>`).join('')}</div>`:''}
+    <div class="hunt-card-actions"><button class="buy-button" data-hunt-claim="${index}">${hunt.round===4?'Claim Package':'Cash Out'}</button>
+    ${offer.pokemon&&canOfferFlockBonus(player,getPokemonTypes(offer.pokemon.name))?`<button class="ghost-button" data-hunt-claim="${index}" data-flock-bonus>Claim with Flock Bonus</button>`:''}</div>
+  </article>`;
+}
+function huntExpeditionStage(roundNumber,animation) {
+  const round=legendaryHuntRounds[roundNumber-1];
+  const elapsed=Math.max(0,performance.now()-animation.started);
+  return `<div class="hunt-expedition" data-hunt-animation="${roundNumber}" style="--hunt-elapsed:-${Math.floor(elapsed)}ms" role="status" aria-live="polite">
+    <div class="hunt-expedition-scene" aria-hidden="true"><div class="hunt-expedition-ring"></div><div class="hunt-expedition-beam"></div><div class="hunt-expedition-orb">✦</div><div class="hunt-expedition-trail"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="hunt-expedition-caption"><strong>${escapeHtml(round.name)}</strong><span>Searching for the next reward…</span><small>${round.odds} chance of success</small></div>
+  </div>`;
+}
 function renderLegendaryHunt(session, player) {
-  const hunt = session.hunt;
-  const round = legendaryHuntRounds[(hunt?.round || 1) - 1];
-  const roster = activeRosterForPlayer(player.id).map(pokemon => `<option value="${escapeHtml(pokemon.id)}">${escapeHtml(pokemon.name)}</option>`).join("");
-  const content = `<div class="corner-hunt-stage">${cornerHuntRoute(hunt)}
-    ${hunt ? `<h3>Round ${hunt.round} · ${round.name}</h3>` : ""}
-    ${!hunt ? cornerEntry(session,player,"legendary-hunt","Start Hunt",legendaryHuntPlayed(player.id) ? "Already played this Gym." : "")
-      : hunt.status !== "playing" ? `<p role="status">${hunt.status === "failed" ? "Expedition failed. See the visit log for any loss credit awarded." : "Claimed: " + escapeHtml(hunt.claimed?.label || "Reward")}</p>`
-      : hunt.stage === "ready" ? `<button class="buy-button" data-hunt-roll ${pendingHuntAdvance?.key===cornerScreenKey(session)?'disabled':''}>Attempt Round ${hunt.round} · ${round.odds} success</button>`
-      : `<p class="corner-note">${hunt.round === 4 ? "Choose one Legendary package to claim." : "Choose one reward to cash out, or surrender these offers to continue."}</p><div class="action-training-offers corner-hunt-offers">${hunt.offers.map((offer, index) => `<article class="action-training-offer" data-hunt-offer="${index}"><h3>${escapeHtml(offer.label)}</h3>
-        ${offer.pokemon ? `<p>${escapeHtml(pokemonBattleTierDefinition(offer.pokemon.tier)?.label || offer.pokemon.tier)} · ${offer.bonuses.length} bonuses</p><p>${offer.bonuses.map(id => escapeHtml(legendaryHuntRewards[id].label)).join("<br>") || "Legendary only"}</p>` : ""}
-        ${legendaryHuntRewards[offer.id]?.target ? `<label>Owned Pokémon<select data-hunt-target>${roster}</select></label>` : ""}
-        ${offer.tokens?.length ? `<label>Token prize<select data-hunt-token>${offer.tokens.map((token, i) => `<option value="${i}">${escapeHtml(pendingTokenRewardLabel(token))}</option>`).join("")}</select></label>` : ""}
-        <button class="buy-button" data-hunt-claim="${index}">${hunt.round === 4 ? "Claim Package" : "Cash Out"}</button>
-        ${offer.pokemon&&canOfferFlockBonus(player,getPokemonTypes(offer.pokemon.name))?`<button class="ghost-button" data-hunt-claim="${index}" data-flock-bonus>Claim with Flock Bonus</button>`:""}</article>`).join("")}</div>${hunt.round < 4 ? `<button class="ghost-button" data-hunt-continue ${pendingHuntAdvance?.key===cornerScreenKey(session)?'disabled':''}>Skip rewards & attempt Round ${hunt.round+1} · ${legendaryHuntRounds[hunt.round].odds}</button>` : ""}`}
+  const hunt=session.hunt,animation=legendaryHuntAnimation(session);
+  const displayRound=animation?.round||hunt?.round||1,round=legendaryHuntRounds[displayRound-1];
+  const roster=activeRosterForPlayer(player.id).map(pokemon=>`<option value="${escapeHtml(pokemon.id)}">${escapeHtml(pokemon.name)}</option>`).join('');
+  const content=`<div class="corner-hunt-stage" data-hunt-stage="${animation?'expedition':hunt?.stage||'entry'}">
+    ${cornerHuntRoute(hunt?{...hunt,round:displayRound}:null)}
+    ${hunt?`<h3>Round ${displayRound} · ${round.name}</h3>`:''}
+    ${animation?huntExpeditionStage(displayRound,animation):
+    !hunt?cornerEntry(session,player,'legendary-hunt','Start Hunt',legendaryHuntPlayed(player.id)?'Already played this Gym.':''):
+    hunt.status!=='playing'?`<div class="hunt-result-panel ${hunt.status==='failed'?'hunt-failed':'hunt-success'}" role="status"><strong>${hunt.status==='failed'?'Expedition ended':'Reward claimed'}</strong><h3>${hunt.status==='failed'?'The trail went cold':escapeHtml(hunt.claimed?.label||'Reward')}</h3>${hunt.status==='failed'?'<p>Unclaimed rewards are lost. Any earned House Credit is in the balance above.</p>':cornerRewardChips(hunt.rewards)}</div>`:
+    hunt.stage==='ready'?`<div class="hunt-ready-panel"><span aria-hidden="true">✦</span><p>Will you find the next reward?</p><button class="buy-button" data-hunt-roll>Attempt Round ${hunt.round} · ${round.odds}</button></div>`:
+    `<p class="hunt-cleared" role="status"><strong>Round cleared!</strong> ${hunt.round===4?'Choose a Legendary package.':'Claim one reward, or risk them all for the next round.'}</p><div class="corner-hunt-rewards">${hunt.offers.map((offer,index)=>huntOfferCard(offer,index,player,hunt,roster)).join('')}</div>${hunt.round<4?`<button class="ghost-button hunt-next" data-hunt-continue>Skip rewards & attempt Round ${hunt.round+1} · ${legendaryHuntRounds[hunt.round].odds}</button>`:''}`}
     </div>`;
-  return cornerStation("legendary-hunt","Legendary Hunt",session.fullHouseJackpot?"Free":"$"+formatMoney(RivalSagaGameCornerRules.prices["legendary-hunt"]),"Clear up to four rounds. Claim a revealed reward or risk it for a greater prize.",content,hunt?.status);
+  return cornerStation('legendary-hunt','Legendary Hunt',session.fullHouseJackpot?'Free':'$'+formatMoney(RivalSagaGameCornerRules.prices['legendary-hunt']),'Clear up to four rounds. Claim a revealed reward or risk it for a greater prize.',content,hunt?.status);
 }
 
 function handleLegendaryHuntClick(button) {
   if (Object.hasOwn(button.dataset, "huntStart")) { startLegendaryHunt(); return true; }
-  if (Object.hasOwn(button.dataset, "huntRoll")) { if(!button.disabled)rollLegendaryHunt(); return true; }
-  if (Object.hasOwn(button.dataset, "huntContinue")) { continueAndRollLegendaryHunt(button); return true; }
+  if (Object.hasOwn(button.dataset, "huntRoll")) { animateLegendaryHunt(button); return true; }
+  if (Object.hasOwn(button.dataset, "huntContinue")) { animateLegendaryHunt(button,true); return true; }
   if (Object.hasOwn(button.dataset, "huntClaim")) {
     const card = button.closest("[data-hunt-offer]");
-    claimLegendaryHunt(Number(button.dataset.huntClaim), card.querySelector("[data-hunt-target]")?.value || "", Number(card.querySelector("[data-hunt-token]")?.value || 0),button.hasAttribute("data-flock-bonus"));
+    claimLegendaryHunt(Number(button.dataset.huntClaim), card.querySelector("[data-hunt-target]")?.value || "", Number(card.querySelector("[data-hunt-token]:checked")?.value || 0),button.hasAttribute("data-flock-bonus"));
     return true;
   }
   return false;

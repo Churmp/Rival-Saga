@@ -4496,3 +4496,7 @@ WORKING: Fourth Game Corner station, $3,000 House Credit-first entry, all five c
 ### Alter Ego — Call Of The Goated follow-up (Dec 30)
 
 Temporary Call Of The Goated is now eligible; Perk Overlay and Double Life pause for the existing legal-species picker, grant the linked Pokémon without consuming a permanent slot, and remove it at Gym End with exact lifecycle undo. Permanent Identity Draft is unaffected. 48 focused tests passed on connected main `19d5c68739d775490b2a47dbdee98eca52a8670a` with scoped candidate overlays.
+
+### Named Alter Ego deal and Legendary Hunt presentation (Dec 30)
+
+Verified: each new Alter Ego deal stores distinct eligible overlay rewards privately, shows all eleven actual missed faces after resolution, and preserves named results through reload/retry/Undo, including Goated and permanent Perk inverses. Hunt's initial roll and one-click next round hold an animated expedition stage while commands settle; illustrated reward cards display exact Token prizes and a radio-card draft. Thirteen focused cases passed on connected main `fec865ff619a24efb78f3afba19ee14b50170edb` with seven scoped implementation/test overlays. Older completed Alter Ego visits retain the previous type-only summary. Backend restart required for pre-dealing.

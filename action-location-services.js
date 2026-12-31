@@ -516,7 +516,7 @@ function modernActionFinishBlockReason(session) {
   if (session.locationId === "graveyard" && (session.pendingEffectId || currentGraveyardRite(session))) return "Resolve the Graveyard Rites and pending effect before leaving.";
   if (session.roulette?.status === "playing") return "Finish all Token Roulette spins before leaving.";
   if (session.modifierRoulette?.status === "playing") return "Finish Gym Modifier Roulette before leaving.";
-  if (session.hunt?.status === "playing") return "Finish Legendary Hunt before leaving.";
+  if (session.hunt?.status === "playing" || legendaryHuntAnimation(session)) return "Finish Legendary Hunt before leaving.";
   if (session.locationId === "battle-tent" && !session.battleReadyPokemonId) return "Choose a Pokémon for Battle Ready before finishing this visit.";
   return "";
 }
@@ -858,6 +858,7 @@ const cornerScreenKey=session=>JSON.stringify([currentBackendGameId(),backendSyn
 function setCornerFocus(session,id){cornerScreenSelection={key:cornerScreenKey(session),id};}
 function focusCornerGame(id){const session=modernActionSession('gamecorner',activePlayer()?.id);if(session)setCornerFocus(session,id);}
 function cornerFocusedGame(session){
+  if(legendaryHuntAnimation(session))return 'legendary-hunt';
   const active=cornerGames(session).find(([,game])=>game?.status==='playing');
   if(active){setCornerFocus(session,active[0]);return active[0];}
   const selected=cornerScreenSelection?.key===cornerScreenKey(session)?cornerScreenSelection.id:'';
@@ -955,14 +956,27 @@ function cornerIdentityFace(type) {
   const [label,art]=cornerIdentityArt[type]||['Unknown','choice-required.png'];
   return `<img src="assets/status-emblems/${art}" alt=""><span>${label}</span>`;
 }
+function cornerMissedCardFace(card,index,replaced=false) {
+  const [label]=cornerIdentityArt[card.result]||['Unknown'];
+  const names=[card.className,card.perk?.name].filter(Boolean);
+  const choices=(card.choices||[]).map(choice=>choice.name);
+  return `<article class="corner-missed-card" data-missed-type="${escapeHtml(card.result)}" style="--missed-index:${index}">
+    <div class="corner-missed-card-inner"><div class="corner-missed-front"><span aria-hidden="true">♠</span></div><div class="corner-missed-back">${cornerIdentityFace(card.result)}
+      ${names.length?`<strong>${names.map(escapeHtml).join(' + ')}</strong>`:choices.length?`<strong>${choices.map(escapeHtml).join(' · ')}</strong>`:''}
+      ${replaced?'<small>Original card · rerolled</small>':''}
+    </div></div></article>`;
+}
 function cornerMissedCards(session) {
   const a=session.alterEgo;
-  // The server's shuffled deck stays private: revealing cell positions would expose
-  // the exact future result after an Undo. Show the real remaining type counts instead.
-  if(a?.status!=='completed'||!a.result||session.casinoRerollUsed)return '';
+  if(a?.status!=='completed'||!a.result)return '';
+  if(Array.isArray(a.missedCards)&&a.missedCards.length){
+    return `<div class="corner-missed"><h4>Cards you passed · ${a.missedCards.length}</h4><div class="corner-missed-real-deck">${a.missedCards.map((card,i)=>cornerMissedCardFace(card,i)).join('')}${a.replacedCard?cornerMissedCardFace(a.replacedCard,a.missedCards.length,true):''}</div></div>`;
+  }
+  // Older completed saves did not pre-deal the actual names; never invent them.
+  if(session.casinoRerollUsed)return '';
   const cards=[...RivalSagaGameCornerRules.alterEgoCards];
   cards.splice(cards.indexOf(a.result),1);
-  return `<div class="corner-missed"><h4>Cards you passed</h4><div class="corner-missed-deck">${Object.keys(cornerIdentityArt).map(type=>{const count=cards.filter(card=>card===type).length;return count?`<div class="corner-missed-face" data-missed-type="${type}">${cornerIdentityFace(type)}<b>×${count}</b></div>`:'';}).join('')}</div></div>`;
+  return `<div class="corner-missed"><h4>Cards you passed (types only for older visits)</h4><div class="corner-missed-deck">${Object.keys(cornerIdentityArt).map(type=>{const count=cards.filter(card=>card===type).length;return count?`<div class="corner-missed-face" data-missed-type="${type}">${cornerIdentityFace(type)}<b>×${count}</b></div>`:'';}).join('')}</div></div>`;
 }
 function renderAlterEgo(session,player) {
   const a=session.alterEgo;
@@ -1028,7 +1042,7 @@ function renderCurrentGameCorner(location, player) {
     ensurePokemonBuildDataLoaded();
     return '<p class="gc-rule-note" role="status">Loading Game Corner reward pools.</p>';
   }
-  if(session.casinoReview){
+  if(session.casinoReview&&!legendaryHuntAnimation(session)){
     const eligible=SagaClassAbilitySource.forAbility(state,player.id,'gambler.casino-regular',undefined,session.casinoRoleDecisionId);
     return `<div class="corner-floor">${command}<section class="corner-station corner-token-roulette corner-active"><h2>Casino Regular</h2>
       <h3 role="status">${escapeHtml(session.casinoReview.label)}</h3>
@@ -1052,7 +1066,7 @@ function renderCurrentGameCorner(location, player) {
     'alter-ego':()=>renderAlterEgo(session,player)
   };
   if(focused){
-    const running=RivalSagaGameCornerRules.busy(session)||cornerSpinActive(session,focused);
+    const running=RivalSagaGameCornerRules.busy(session)||cornerSpinActive(session,focused)||Boolean(legendaryHuntAnimation(session));
     return `<div class="corner-floor corner-focused" data-corner-screen="${focused}">${command}<div class="corner-game-screen corner-scene-${focused}">
       <div class="corner-screen-bar">${running?'<span>Game in progress · finish before returning to the floor</span>':'<button class="ghost-button" data-corner-view="lobby">← Back to Game Corner</button>'}</div>${screens[focused]()}
       ${running?'':'<div class="corner-scene-footer"><button class="buy-button" data-corner-view="lobby">Return to Game Corner</button></div>'}</div></div>`;

@@ -21,10 +21,13 @@ function drawPerk(s,temporary,excluded=[]){
   const d=pick(matching.length?matching:pool);
   return {kind:'perk',id:d.id,name:d.name,tier:d.tier,description:d.description||''};
 }
-function drawResult(s,p,result){
+function drawResult(s,p,result,used={classes:[],perks:[]}){
   const out={result};
-  if(['class-overlay','double-life'].includes(result))out.className=pick(classPool(s));
-  if(['perk-overlay','double-life'].includes(result))out.perk=drawPerk(s,true);
+  if(['class-overlay','double-life'].includes(result)){
+    const pool=classPool(s),remaining=pool.filter(name=>!used.classes.includes(name));
+    out.className=pick(remaining.length?remaining:pool);
+  }
+  if(['perk-overlay','double-life'].includes(result))out.perk=drawPerk(s,true,used.perks)||drawPerk(s,true);
   if(result==='identity-draft'){
     const pool=require('./victory-road-promotion').candidates(s,p.id).map(c=>c.name);
     out.choices=[];
@@ -33,6 +36,30 @@ function drawResult(s,p,result){
     if(!out.choices.length)throw Error('No eligible Identity Draft choices remain.');
   }
   return out;
+}
+// Deal all outcomes privately before input. Preserve prior reveals on legacy/replayed
+// visits, and exhaust distinct eligible overlays before allowing pool shortfalls.
+function dealOutcomes(s,p,replay){
+  const used={classes:[],perks:[]};
+  const remember=card=>{if(card?.className)used.classes.push(card.className);if(card?.perk?.id)used.perks.push(card.perk.id);};
+  Object.values(replay.reveals||{}).forEach(remember);
+  return replay.deck.map((type,index)=>{
+    if(replay.reveals?.[index])return structuredClone(replay.reveals[index]);
+    const card=drawResult(s,p,type,used);remember(card);return card;
+  });
+}
+function cardSummary(card){
+  return {result:card.result,...(card.className?{className:card.className}:{}),
+    ...(card.perk?{perk:{id:card.perk.id,name:card.perk.name,tier:card.perk.tier}}:{}),
+    ...(card.choices?{choices:card.choices.map(({kind,id,name,tier})=>({kind,id,name,...(tier?{tier}:{})}))}:{})};
+}
+function revealMissedCards(visit,replay){
+  const a=visit.alterEgo;
+  if(a?.status!=='completed'||!replay.dealt||!Number.isInteger(a.cardIndex))return;
+  // An unordered list shows every actual missed face without leaking future
+  // deck positions if the host undoes a completed selection.
+  a.missedCards=replay.dealt.flatMap((card,index)=>index===a.cardIndex?[]:[cardSummary(replay.reveals?.[index]||card)])
+    .sort((left,right)=>left.result.localeCompare(right.result)||JSON.stringify(left).localeCompare(JSON.stringify(right)));
 }
 function active(game,id){
   const s=game.state,op=timing.actionDecisionContext(s).operation;
@@ -67,6 +94,7 @@ function apply(game,c,now){
     if(!eligible(s))throw Error('Alter Ego needs an eligible Class and Perk pool.');
     const quote=require('./modifier-facilities').cornerPrice(s,v,'alter-ego',p.balance);
     replay.deck||=rules.shuffleAlterEgo(random);replay.reveals||={};
+    replay.dealt||=dealOutcomes(s,p,replay);
     d.beforeBalance=p.balance;p.balance-=quote.paid;d.afterBalance=p.balance;v.houseCredit-=quote.credit;v.playedGames.push('alter-ego');
     const payment={id:randomUUID(),playerId:p.id,amount:-quote.paid,direction:'spend',sourceType:'game-corner',sourceLabel:'Alter Ego',actionVisitId:v.actionVisitId,series:s.series,gym:s.gym,phase:'action',timestamp:now,balanceBefore:d.beforeBalance,balanceAfter:p.balance,...quote.evidence};
     (s.moneyLedger||=[]).unshift(payment);d.ledger.push(payment);
@@ -77,11 +105,13 @@ function apply(game,c,now){
     const a=v.alterEgo;if(a?.stage!=='cards'||a.status!=='playing'||!replay.deck)throw Error('Choose one face-down Alter Ego card.');
     const index=c.casinoChoice?a.cardIndex:c.cardIndex;
     if(!Number.isInteger(index)||index<0||index>=12)throw Error('Choose one of the twelve cards.');
-    const saved=replay.reveals[index]||=(drawResult(s,p,replay.deck[index]));
+    replay.dealt||=dealOutcomes(s,p,replay);
+    const saved=replay.reveals[index]||=structuredClone(replay.dealt[index]);
     a.cardIndex=index;
     if(!casino.review(s,v,c,'Alter Ego: '+titles[saved.result])){
       const result=c.casinoChoice==='reroll'?(saved.replacement||=drawResult(s,p,pick(rules.alterEgoCards))):saved;
       a.result=result.result;a.resultLabel=titles[result.result];
+      if(c.casinoChoice==='reroll')a.replacedCard=cardSummary(saved);
       if(result.result==='identity-draft'){
         a.stage='draft';a.choices=structuredClone(result.choices);v.results.push('Alter Ego: Identity Draft revealed.');
       }else if(result.perk?.id===perks.goatedId){
@@ -111,6 +141,7 @@ function apply(game,c,now){
       delete d.perkCopy;
       a.linkedPokemonId=pokemon.id;a.goatedSpecies=c.destinationId;a.stage='resolved';a.status='completed';
       v.results.push('Alter Ego: '+a.resultLabel+' — '+c.destinationId+' linked until Gym End.');
+      revealMissedCards(v,replay);
       d.perkDecision=require('./perk-undo').capture(acquisitionBefore,game,{id:d.id,playerId:p.id});
     }else{
     if(a?.status!=='playing'||a.stage!=='draft'||!choice)throw Error('Choose one revealed Identity Draft reward.');
@@ -128,6 +159,7 @@ function apply(game,c,now){
       game.state=result.state;({s,v,p}=active(game,c.playerId));
       v.alterEgo.claimed=structuredClone(choice);v.alterEgo.stage='resolved';v.alterEgo.status='completed';
       v.results.push('Identity Draft: permanently gained '+choice.name);
+      revealMissedCards(v,replay);
       d.perkDecision=require('./perk-undo').capture(before,game,{id:d.id,playerId:p.id,sourceRollId:result.rollId});
       if(result.assignmentId&&game.state.perkSystem.assignments.some(x=>x.id===result.assignmentId&&x.linkedPokemonId))acquisitionBefore=before;
     }
@@ -137,6 +169,7 @@ function apply(game,c,now){
     }
     }
   }else throw Error('Unknown Alter Ego command.');
+  revealMissedCards(v,replay);
   d.afterSession=structuredClone(v);
   (s.log||=[]).unshift({id:d.id,playerId:p.id,player:p.name,action:'gamecorner',category:'action',type:'alter-ego-command',item:c.command==='alter-ego-start'?'Started Alter Ego':casino.logLabel(v,c,'Alter Ego: '+(v.alterEgo.claimed?.name||v.alterEgo.resultLabel||'Card revealed')),series:s.series,gym:s.gym,phase:'action',timestamp:now,actionServiceSessionId:v.id,actionVisitId:v.actionVisitId,undoable:true,undoData:{actionType:d.type,playerId:p.id}});
   if(acquisitionBefore)require('./acquisition-history').record(acquisitionBefore,game,'perk',d);

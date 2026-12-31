@@ -59,6 +59,27 @@ test('Identity Draft Goated permanent acquisition survives Gym End and can be un
  g=reverse(g);assert.equal(g.state.pokemonRecords.length,0);assert.equal(a(g).stage,'draft');
 });
 
+test('Alter Ego privately pre-deals distinct overlay rewards and reveals eleven unordered missed faces after completion',()=>{
+ let g=run(fixture(),'alter-ego-start');
+ const replay=Object.values(g.alterEgoReplay)[0],dealt=structuredClone(replay.dealt);
+ assert.equal(dealt.length,12);
+ assert.deepEqual(dealt.map(card=>card.result),replay.deck);
+ assert.equal(new Set(dealt.flatMap(card=>card.className?[card.className]:[])).size,5);
+ assert.equal(new Set(dealt.flatMap(card=>card.perk?[card.perk.id]:[])).size,4);
+ assert.equal(Object.hasOwn(a(g),'missedCards'),false);
+ assert.equal(Object.hasOwn(a(g),'dealt'),false);
+ const i=dealt.findIndex(card=>card.result==='class-overlay');
+ g=run(JSON.parse(JSON.stringify(g)),'alter-ego-reveal',{cardIndex:i});
+ assert.equal(a(g).className,dealt[i].className);
+ assert.equal(a(g).missedCards.length,11);
+ assert.ok(a(g).missedCards.every(card=>!Object.hasOwn(card,'index')&&!Object.hasOwn(card,'cardIndex')));
+ const names=a(g).missedCards.flatMap(card=>card.className?[card.className]:[]);
+ assert.equal(names.length,4);assert.ok(!names.includes(dealt[i].className));
+ const missed=structuredClone(a(g).missedCards);
+ g=reverse(g);assert.equal(Object.hasOwn(a(g),'missedCards'),false);
+ g=run(g,'alter-ego-reveal',{cardIndex:i});assert.deepEqual(a(g).missedCards,missed);
+});
+
 test('Alter Ego server owns a full deck, funds entry, rejects foreign and invalid cards, retries and refunds',()=>{
  let g=fixture();const cmd={command:'alter-ego-start',playerId:'a',requestId:'paid',expectedVersion:g.version};
  assert.equal(corner.execute(g,'host',cmd,now).status,403);

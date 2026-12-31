@@ -6227,12 +6227,27 @@ test("Legendary Hunt: four persisted rounds, packages, permanent ownership, Gym 
     await evaluate('window.huntOriginalRandom=Math.random; Math.random=()=>0;');
     try {
       await evaluate(round===1?'document.querySelector("[data-hunt-roll]").click()':'document.querySelector("[data-hunt-continue]").click()');
+      assert.equal(await evaluate('document.querySelector("[data-hunt-animation]").dataset.huntAnimation'),String(round));
+      assert.equal(await evaluate('document.querySelectorAll("[data-hunt-claim], [data-hunt-roll], [data-hunt-continue]").length'),0);
       await waitUntil('modernActionSession("gamecorner","gold").hunt.round==='+round+' && modernActionSession("gamecorner","gold").hunt.stage==="choice" && !pendingHuntAdvance');
     } finally { await evaluate('Math.random=window.huntOriginalRandom; delete window.huntOriginalRandom'); }
     const hunt = await evaluate('structuredClone(modernActionSession("gamecorner", "gold").hunt)');
     assert.equal(hunt.round, round);
     assert.equal(hunt.offers.length, 3);
     assert.equal(hunt.stage, "choice");
+    assert.equal(await evaluate('document.querySelectorAll(".hunt-reward-card").length'),3);
+    assert.equal(await evaluate('document.querySelectorAll("[data-hunt-animation]").length'),0);
+    assert.equal(await evaluate('document.querySelectorAll("select[data-hunt-token]").length'),0);
+    if (round===1) {
+      assert.deepEqual(await evaluate(`(() => {
+        const token=activeTokenCatalog().find(t=>t.id==='class-change'||t.id==='class-change-token');
+        const draft=activeTokenCatalog().filter(t=>t.id!==token.id).slice(0,3);
+        const root=document.createElement('div');
+        root.innerHTML=huntOfferCard({id:'token3000',label:'Token Prize',tokens:[token]},0,activePlayer(),{round:1},'')
+          +huntOfferCard({id:'draft',label:'Premium Token Draft',tokens:draft},1,activePlayer(),{round:3},'');
+        return {title:root.querySelector('h3').textContent,hasArt:!!root.querySelector('.corner-token-art'),radio:root.querySelectorAll('input[type=radio]').length};
+      })()`),{title:'Class Change',hasArt:true,radio:3});
+    }
     assert.equal(new Set(hunt.offers.map(offer => offer.id || offer.pokemon.speciesKey)).size, 3);
     await persistAndReload(gameId, marker);
     assert.deepEqual(await evaluate('modernActionSession("gamecorner", "gold").hunt'), hunt);
@@ -6717,7 +6732,8 @@ test("Alter Ego: twelve face-down cards and persistent Identity Draft selection"
   await waitFor(session+'?.alterEgo?.status==="completed"');
   assert.equal(await evaluate(session+'.alterEgo.claimed.id'),'secret-badge');
   assert.match(await evaluate('document.querySelector(".corner-reveal-reward").textContent'),/Secret Badge/);
-  assert.equal(await evaluate('Array.from(document.querySelectorAll(".corner-missed-face b")).reduce((n,el)=>n+Number(el.textContent.slice(1)),0)'),11);
+  assert.equal(await evaluate('document.querySelectorAll(".corner-missed-card").length'),11);
+  assert.equal(await evaluate('modernActionSession("gamecorner","gold").alterEgo.missedCards.length'),11);
   assert.ok(await evaluate('document.querySelector(".corner-reveal-sigil img").complete'));
   const version=await evaluate("backendSync.version");
   await evaluate('document.querySelector("[data-corner-view=lobby]").click()');
