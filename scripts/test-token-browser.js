@@ -10877,9 +10877,13 @@ test('[REF-PERF-USE] large-history production Use measurement',{skip:!process.en
  const marker='large-history-use',source=require('../game-record-store').createStore().read(path.resolve(process.env.RIVAL_PERF_SOURCE));
  const fixture={...controlStateFixture(marker),perkSystem:{},currentPhase:'action',phaseState:{'Kanto:G1':{currentPhase:'action'}}};
  fixture.players[0].inventory=[{id:'perf-curse',type:'TOKEN',name:'Flame Orb',tokenDefinitionId:'flame-curse'}];
- fixture.interactionEvents=source.state.interactionEvents.filter(entry=>entry.status!=='open');fixture.log=source.state.log;
  const gameId=await navigateProduction(fixture,marker),file=path.join(server.dataDir,'games',gameId+'.json'),store=require('../game-record-store').createStore();
- const seeded=store.read(file);seeded.undoFoundation=source.undoFoundation;store.write(file,seeded);
+ // Historical authority records are fixture data, not a client import. Seed them
+ // in the isolated server store before timing to keep current write guards intact.
+ const seeded=store.read(file);seeded.state.interactionEvents=source.state.interactionEvents.filter(entry=>entry.status!=='open');seeded.state.log=source.state.log;
+ seeded.undoFoundation=source.undoFoundation;seeded.version++;store.write(file,seeded);
+ await evaluate('loadBackendState({renderAfter:false})');
+ assert.equal(await evaluate('state.interactionEvents.length'),seeded.state.interactionEvents.length,'historical fixture hydrated before measurement');
  await evaluate("window.refPerf={};window.refPerfOriginals={};for(const name of ['normalizeState','writeStoredState','render','createPersistableStateSnapshot','clientLocalStateSnapshot']){const fn=eval(name);window.refPerfOriginals[name]=fn;const wrapped=(...args)=>{const start=performance.now();try{return fn(...args);}finally{const stat=window.refPerf[name]||={calls:0,ms:0};stat.calls++;stat.ms+=performance.now()-start;}};eval(name+'=wrapped');}");
  const result=await evaluate("(async()=>{const rows=[],original=backendFetch;backendFetch=async(url,options)=>{const start=performance.now(),r=await original(url,options);const packet=await r.json();rows.push({url:String(url),method:options?.method||'GET',ms:Math.round(performance.now()-start),encoding:r.headers.get('X-Saga-Encoding'),delta:!!packet.stateUpdate,full:!!packet.state,characters:JSON.stringify(packet).length});return r;};try{const start=performance.now();await claimProvisionalEffect({playerId:'gold',inventoryRecordId:'perf-curse',effectContractId:'flame-curse'});return {ms:Math.round(performance.now()-start),requests:rows};}finally{backendFetch=original;}})()",60000);
  assert.equal(result.requests.filter(r=>r.url.endsWith('/state')).length,0);
@@ -10904,7 +10908,8 @@ test('[REF-PERF-USE] large-history production Use measurement',{skip:!process.en
  assert.equal(cacheProof.journal,'referee-recovery-cache-v1');assert.equal(cacheProof.history,true);assert.equal(cacheProof.players,true);assert.equal(cacheProof.consumptions,true);
  await reloadProduction(marker);
  assert.equal(await evaluate("state.players[0].inventory.some(row=>row.id==='perf-curse')"),false);
- assert.equal(await evaluate('localStorage.getItem('+JSON.stringify(cacheProof.baseKey)+')'),null,'Reload full checkpoint removes old journal base');
+ await waitUntil('backendSync.loadStatus === "success" && backendSync.hydratedBaselineVersion === backendSync.version',30000);
+ assert.equal(await evaluate('localStorage.getItem('+JSON.stringify(cacheProof.baseKey)+')===null'),true,'Reload full checkpoint removes old journal base');
 
 
 });
