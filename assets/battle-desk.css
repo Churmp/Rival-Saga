@@ -1,0 +1,270 @@
+/* Battle Phase only. Keep the existing reporting and viewer-safe team controls. */
+#battlePhaseView { container: battle-page / inline-size; }
+
+#battlePhaseView .battle-phase-workspace {
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(12px, 1.4vw, 24px);
+}
+
+#battlePhaseView .battle-recording-panel,
+#battlePhaseView .battle-side-stack {
+  min-width: 0;
+}
+
+#battlePhaseView .battle-side-stack {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  align-items: start;
+}
+
+@container battle-page (min-width: 1240px) {
+  #battlePhaseView .battle-phase-workspace:not(:has(.battle-recording-panel.hidden)) {
+    grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr);
+  }
+  #battlePhaseView .battle-phase-workspace:not(:has(.battle-recording-panel.hidden)) .battle-side-stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#battlePhaseView .battle-form {
+  min-width: 0;
+  container: battle-desk / inline-size;
+  gap: 14px;
+  padding: clamp(12px, 1.5vw, 24px);
+  border-radius: 18px;
+  background: radial-gradient(ellipse at top, color-mix(in srgb, var(--brand) 10%, transparent), transparent 48%), var(--surface);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--shadow) 28%, transparent);
+}
+
+#battlePhaseView .battle-form > .panel-header {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#battlePhaseView .battle-form > .panel-header .inline-actions {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+#battlePhaseView .battle-card-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "first second" "result result";
+  align-items: stretch;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--brand) 26%, var(--line));
+  border-radius: 16px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--brand) 16%, var(--surface-2)), var(--surface) 48%, color-mix(in srgb, var(--gold) 13%, var(--surface-2)));
+}
+
+#battlePhaseView .battle-player-card.p1 { grid-area: first; --match-accent: var(--brand); }
+#battlePhaseView .battle-player-card.p2 { grid-area: second; --match-accent: var(--gold); }
+#battlePhaseView .battle-player-card {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 5px;
+  padding: clamp(10px, 1.2vw, 22px);
+  border: 0;
+  border-radius: 0;
+  border-block-start: 3px solid var(--match-accent);
+  background: radial-gradient(ellipse at top, color-mix(in srgb, var(--match-accent) 17%, transparent), transparent 76%);
+}
+
+#battlePhaseView .battle-player-card > .eyebrow { color: var(--match-accent); margin: 0; }
+#battlePhaseView .battle-player-card h3 {
+  margin: 0;
+  font-size: clamp(19px, 2.1vw, 32px);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+#battlePhaseView .battle-matchup-team-strip { min-width: 0; }
+#battlePhaseView .battle-matchup-team-strip .battle-team-strip {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 5px 0 0;
+}
+
+#battlePhaseView .battle-matchup-team-strip .battle-team-strip:has(> :nth-child(7)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#battlePhaseView .battle-matchup-team-strip .battle-team-slot {
+  width: 100%;
+  max-width: 100px;
+  justify-self: center;
+}
+
+#battlePhaseView .battle-center-card {
+  grid-area: result;
+  align-content: center;
+  min-width: 0;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  border-block-start: 1px solid var(--line);
+  padding: 12px;
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+
+#battlePhaseView .battle-center-card select { width: 100%; min-width: 0; max-width: 100%; }
+#battlePhaseView .battle-differential-preview {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 850;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+@container battle-desk (min-width: 760px) {
+  #battlePhaseView .battle-card-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(148px, .46fr) minmax(0, 1fr);
+    grid-template-areas: "first result second";
+  }
+  #battlePhaseView .battle-center-card {
+    border-block-start: 0;
+    border-inline: 1px solid var(--line);
+  }
+}
+
+@container battle-desk (min-width: 1050px) {
+  #battlePhaseView .battle-matchup-team-strip .battle-team-strip:not(:has(> :nth-child(7))) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+#battlePhaseView .battle-team-stat-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@container battle-desk (min-width: 760px) {
+  #battlePhaseView .battle-team-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+#battlePhaseView .battle-team-stat-column {
+  min-width: 0;
+  container: battle-lineup / inline-size;
+  gap: 6px;
+  align-content: start;
+}
+
+#battlePhaseView .battle-team-stat-column > span {
+  padding: 8px 4px;
+  border-block-end: 2px solid var(--brand);
+  font-size: 14px;
+  letter-spacing: .025em;
+}
+
+#battlePhaseView .battle-team-stat-column:nth-child(2) > span { border-block-end-color: var(--gold); }
+#battlePhaseView .battle-stat-entry-list { max-height: none; overflow: visible; gap: 4px; }
+
+#battlePhaseView .battle-stat-entry {
+  grid-template-columns: 34px minmax(0, 1fr) auto auto;
+  grid-template-areas: "sprite identity kos fainted";
+  gap: 6px;
+  min-height: 48px;
+  padding: 6px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface-2) 82%, transparent);
+}
+
+#battlePhaseView .battle-stat-entry:has(.battle-active-toggle) {
+  grid-template-areas: "sprite identity kos fainted" "sprite active kos fainted";
+  row-gap: 2px;
+}
+
+#battlePhaseView .battle-stat-entry:focus-within {
+  outline: 1px solid var(--brand);
+  outline-offset: -1px;
+}
+
+#battlePhaseView .battle-stat-entry .battle-pokemon-avatar {
+  grid-area: sprite;
+  width: 34px;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+#battlePhaseView .battle-pokemon-name { grid-area: identity; justify-items: start; text-align: start; }
+#battlePhaseView .battle-pokemon-name strong { max-width: 100%; font-size: 12px; }
+#battlePhaseView .battle-active-toggle { grid-area: active; justify-content: start; }
+#battlePhaseView .battle-ko-control { grid-area: kos; }
+#battlePhaseView .fainted-toggle { grid-area: fainted; }
+#battlePhaseView .battle-active-toggle, #battlePhaseView .fainted-toggle { min-height: 30px; cursor: pointer; }
+#battlePhaseView .battle-ko-step { width: 30px; height: 30px; }
+#battlePhaseView .battle-stat-entry.benched { opacity: .72; }
+#battlePhaseView .battle-stat-entry.benched .battle-active-toggle { opacity: 1; }
+
+@container battle-lineup (min-width: 410px) {
+  #battlePhaseView .battle-stat-entry:has(.battle-active-toggle) {
+    grid-template-columns: 34px minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "sprite identity active kos fainted";
+    row-gap: 6px;
+  }
+}
+
+@container battle-desk (min-width: 760px) and (max-width: 831px) {
+  #battlePhaseView .battle-team-stat-grid:has(.battle-active-toggle) .battle-stat-entry { min-height: 76px; }
+}
+
+@container battle-lineup (max-width: 350px) {
+  #battlePhaseView .battle-stat-entry,
+  #battlePhaseView .battle-stat-entry:has(.battle-active-toggle) {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-areas: "sprite identity identity" "active kos fainted";
+    row-gap: 4px;
+  }
+  #battlePhaseView .battle-stat-entry:not(:has(.battle-active-toggle)) {
+    grid-template-areas: "sprite identity identity" "kos kos fainted";
+  }
+  #battlePhaseView .battle-active-toggle { font-size: 10px; }
+  #battlePhaseView .battle-ko-control { justify-content: end; }
+  #battlePhaseView .battle-stat-entry:not(:has(.battle-active-toggle)) .battle-ko-control { justify-content: start; }
+  #battlePhaseView .battle-ko-step { width: 28px; height: 28px; }
+}
+
+@container battle-lineup (max-width: 285px) {
+  #battlePhaseView .battle-stat-entry:has(.battle-active-toggle) {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    grid-template-areas: "sprite identity active" "kos kos fainted";
+  }
+  #battlePhaseView .battle-stat-entry:has(.battle-active-toggle) .battle-ko-control { justify-content: start; }
+}
+
+#battlePhaseView .battle-form > button[type="submit"] {
+  width: 100%;
+  min-height: 46px;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+#battlePhaseView .battle-order-panel { min-width: 0; }
+#battlePhaseView .seed-order-display { border: 0; padding: 6px 0; background: transparent; }
+#battlePhaseView .battle-schedule-list { max-height: min(48vh, 540px); gap: 4px; }
+#battlePhaseView .battle-schedule-row {
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, auto);
+  column-gap: 8px;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  border-radius: 7px;
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+#battlePhaseView .battle-schedule-row.active {
+  border-inline-start-color: var(--brand);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--brand) 18%, var(--surface-2)), var(--surface-2));
+  box-shadow: none;
+}
+#battlePhaseView .battle-schedule-row.completed { border-inline-start-color: var(--success); }
+#battlePhaseView .battle-schedule-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+#battlePhaseView .battle-schedule-row em { text-align: end; }
+#battlePhaseView .battle-complete-state { min-height: 180px; }
