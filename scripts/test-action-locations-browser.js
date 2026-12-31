@@ -10727,3 +10727,49 @@ test('Performance: shared Action picker ranking and stable Team Builder roster',
   assert.equal(result.repaired, true);
 });
 
+
+test('Performance: five-Trainer roster screen profile', async()=>{
+ await openRouteGame('PERF-FULL-ROSTER');
+ const profile=await evaluate(`(async()=>{
+ const template=state.pokemonRecords[0], names=['Garchomp','Dragonite','Metagross','Gengar','Tyranitar','Lapras','Scizor','Arcanine','Milotic','Lucario','Heracross','Flygon','Gible','Abra','Pikachu','Eevee','Ralts','Mareep','Pidgey','Bagon','Riolu','Shuckle','Snorlax','Raichu','Machamp','Starmie','Vaporeon','Jolteon','Flareon','Crobat','Clefable'];
+ for(const id of ['blue','green'])state.players.push({...structuredClone(state.players[1]),id,name:id,inventory:[],pokemonIds:[],siteUserId:''});
+ state.pokemonRecords=Array.from({length:151},(_,i)=>({...structuredClone(template),id:'perf-mon-'+i,name:names[Math.floor(i/5)],currentSpecies:names[Math.floor(i/5)],trainerId:state.players[i%5].id,spriteUrl:'',chosenSpriteKey:'',status:'Active',rosterType:'Active'}));
+ state.players.forEach(p=>p.pokemonIds=state.pokemonRecords.filter(m=>m.trainerId===p.id).map(m=>m.id));
+ state.liveRefereeCollapsed=false;state.activityLogCollapsed=true;
+ const namesToTrace=['renderPhaseControl','renderLiveRefereePanel','renderBattlePhase','renderTeamLockCards','renderVictoryRoadPage','renderSheet','renderTeambuilder','renderActionPhase','renderTrainerDecisions','renderActiveBulletinQuests','renderMarketWatcher','renderOpponentDrawer','renderActivityToasts','renderCart','renderSiteShell','renderWheelPanel','renderRandomPokemonPanel','renderTrainerSheetIdentity','renderBattleHistory','renderTeamRevealChoices','renderBattleSchedule','renderBattleSubstepPanel','renderBattleHandoff','renderBattleTesting','renderBattleStatInputs','renderBattleRevisionWindows','pokemonRecordSpriteCandidates','renderGymGuide','getCurrentLivePrompt','renderPlayerAgenda','renderGymEventsPage','renderPandaemoniumRoad','liveRefereeCurrentScreen','liveRefereeControlAccess','deriveLiveRefereeHudViewModel','renderLiveRefereeScreenBody','renderLiveRefereeMainPromptScreen','liveRefereePersistentHeaderMarkup','publicTokenInventoriesMarkup','liveRefereePlayerPentagonMarkup','liveRefereePhaseRailMarkup','applyLiveRefereeSize','applyLiveRefereePosition','syncLiveRefereePlayerTargetHooks','enhanceTokenChoiceUi','keepLiveRefereeActionsVisible','scheduleRefereeCompletion','teamPreparationProgress','liveRefereeControlledPlayerId','liveRefereeResponderId','liveRefereeSurfaceType','liveRefereeContextChipsMarkup','openLeadProgress','activeArenaTrapCustomizationStatus','metamorphosisOption','blackbeltTrainingOption','fullyParalyzedOption','renderBattleTeamStrip','renderBattleTeamPreparation'];
+ let stats={},originals={};for(const name of namesToTrace){try{const fn=eval(name);if(typeof fn!=='function')continue;originals[name]=fn;const wrap=(...args)=>{const t=performance.now();try{return fn(...args)}finally{const s=stats[name]||={n:0,ms:0};s.n++;s.ms+=performance.now()-t;}};eval(name+'=wrap')}catch{}}
+ const rows=[];try{
+ for(const [page,view] of [['playerHub','sheet'],['playerHub','teambuilder'],['actionPhase','sheet'],['battlePhase','sheet'],['victoryRoad','sheet']]){
+ state.activePage=page;state.activeView=view;
+ if(page==='battlePhase'){const phase=ensureGymPhaseState();phase.currentPhase='battle';phase.flowState='teamPreparation';state.currentPhase='battle';}
+ if(page==='victoryRoad'){const phase=ensureGymPhaseState();phase.currentPhase='battle-results';phase.flowState='victoryRoad';state.currentPhase='battle-results';}
+ render();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+ stats={};const times=[];for(let i=0;i<3;i++){const t=performance.now();render();times.push(Math.round(performance.now()-t));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}
+ rows.push({page,view,times,functions:Object.entries(stats).sort((a,b)=>b[1].ms-a[1].ms).slice(0,16).map(([name,s])=>[name,s.n,Math.round(s.ms*10)/10])});
+ }
+ }finally{for(const [name,fn] of Object.entries(originals))eval(name+'=fn')}
+ return {rows,count:state.pokemonRecords.length,players:state.players.length};
+ })()`,60000);
+ console.log('FULL ROSTER PROFILE '+JSON.stringify(profile));
+ assert.equal(profile.count,151);assert.equal(profile.players,5);
+});
+
+
+test('Performance: Referee evaluates each eligible Token timing only once', async()=>{
+  await openRouteGame('PERF-TOKEN-TIMING');
+  const result=await evaluate(`(()=>{
+    const player=activePlayer(), original=tokenUseTimingCheck, calls={};
+    tokenUseTimingCheck=(args)=>{calls[args.tokenName]=(calls[args.tokenName]||0)+1;return original(args)};
+    let groups;
+    try{groups=getUsableEffectsForContext({playerId:player.id});}finally{tokenUseTimingCheck=original;}
+    return {counts:Object.values(calls),allowed:groups.groups.length,
+      matches:groups.groups.every(group=>liveRefereeTokenCanUseNow(group,getCurrentLivePrompt(),player)),
+      blocked:groups.blockedGroups.map(group=>group.usability.reason)};
+  })()`);
+  assert.ok(result.counts.length>0,'fixture actually evaluates Token timing');
+  assert.ok(result.counts.every(count=>count===1),'one timing check per eligible Token');
+  assert.ok(result.allowed>0,'fixture includes at least one legal Token');
+  assert.equal(result.matches,true);
+  assert.ok(result.blocked.every(Boolean));
+});
+

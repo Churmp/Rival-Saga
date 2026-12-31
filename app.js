@@ -27460,9 +27460,9 @@ function liveRefereePromptHasPokemonResult(prompt) {
   return Boolean(prompt?.resultSession || liveResultSessionForActivity(activity));
 }
 
-function liveRefereeTokenCanUseNow(group, prompt, player) {
+function liveRefereeTokenCanUseNow(group, prompt, player, timingCheck = null) {
   if (!group || !player) return false;
-  const timingCheck = tokenUseTimingCheck({
+  timingCheck ||= tokenUseTimingCheck({
     player,
     tokenName: group.name,
     metadata: group.metadata,
@@ -27553,12 +27553,6 @@ function getUsableEffectsForContext({
   const evaluated = (player ? liveRefereeTokenInventoryGroups(player) : [])
     .filter(group => !definitionId || group.definition.id === definitionId).map((group) => {
     const runtime = tokenRuntimeUsabilityCheck(group.metadata, { playerId, pendingEvent });
-    const timing = tokenUseTimingCheck({
-      player,
-      tokenName: group.name,
-      metadata: group.metadata,
-      context: { pendingEvent }
-    });
     let reason = runtime.ok ? "" : runtime.reason;
     if (!reason && !group.count && group.unavailableItems.length) {
       reason = group.unavailableItems[0].availability.reason || "No usable copy of this exact Token is currently available.";
@@ -27574,8 +27568,13 @@ function getUsableEffectsForContext({
       reason = "This effect is not permitted during the Sabotage Curse Window.";
     }
     if(!reason&&group.definition?.id==='revenge'&&!currentPrivateGameplayView()?.revengeOptions?.find(r=>r.playerId===playerId)?.offenders?.length)reason='No qualifying completed Battle targets.';
-    if (!reason && !timing.ok) reason = timing.reason;
-    if (!reason && !liveRefereeTokenCanUseNow(group, prompt, player)) reason = "This effect cannot answer the current prompt.";
+    // Preserve the first blocking reason, and reuse the exact timing verdict
+    // for the subsequent prompt/response compatibility check.
+    if (!reason) {
+      const timing = tokenUseTimingCheck({ player, tokenName: group.name, metadata: group.metadata, context: { pendingEvent } });
+      if (!timing.ok) reason = timing.reason;
+      else if (!liveRefereeTokenCanUseNow(group, prompt, player, timing)) reason = "This effect cannot answer the current prompt.";
+    }
     if (!reason && !liveRefereeEffectHasRequiredTargets(group, player)) reason = "No legal target currently exists.";
     return {
       ...group,
@@ -27626,7 +27625,7 @@ function normalizeLiveRefereeScreenName(screen) {
   ].includes(normalized) ? normalized : "play";
 }
 
-function liveRefereeNavigationKey(prompt = getCurrentLivePrompt()) {
+function liveRefereeNavigationKey(prompt = getCurrentLivePrompt(), controlContext = null) {
   return [
     currentBackendGameId?.() || "",
     state.series || "",
@@ -27635,8 +27634,8 @@ function liveRefereeNavigationKey(prompt = getCurrentLivePrompt()) {
     prompt?.type || "",
     prompt?.currentPendingEventId || "",
     prompt?.currentPromptId || "",
-    liveRefereeCurrentDecisionPlayerId(prompt) || "",
-    liveRefereeControlledPlayerId(prompt) || ""
+    (controlContext ? controlContext.currentDecisionPlayerId : liveRefereeCurrentDecisionPlayerId(prompt)) || "",
+    (controlContext ? controlContext.controlledPlayerId || activePlayer().id : liveRefereeControlledPlayerId(prompt)) || ""
   ].join("|");
 }
 
@@ -31977,7 +31976,7 @@ document.addEventListener('click',event=>{
   const button=event.target.closest?.('[data-route-screech]');
   if(button)requestServerTeamChange(button.dataset.routeScreech,button.dataset.screechPlayer,'','',JSON.parse(button.dataset.screechDetails));
 });
-function liveRefereeInventoryMarkup(prompt, { training = "", abilities, tokenScreen, perks, preGym = false }) {
+function liveRefereeInventoryMarkup(prompt, { training = "", abilities, tokenScreen, perks, preGym = false, controlContext = null }) {
   const title = (label, art, status) => `
     <img alt="" src="assets/${art}.png" width="38" height="38">
     <span><strong>${label}</strong><small>${status}</small></span>`;
@@ -31986,7 +31985,7 @@ function liveRefereeInventoryMarkup(prompt, { training = "", abilities, tokenScr
       ${title(label, art, status)}
     </button>`;
   const classBody = abilities.filter(Boolean).join("") + training;
-  const key = escapeHtml("abilities:" + liveRefereeNavigationKey(prompt));
+  const key = escapeHtml("abilities:" + liveRefereeNavigationKey(prompt, controlContext));
   const classMenu = classBody ? `
     <details class="ref-inventory-class" data-referee-disclosure="${key}">
       <summary class="ref-inventory-link">${title("Class Abilities", "status-emblems/class-bound", training ? "Training available" : "View choices")}</summary>
@@ -32281,32 +32280,33 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
   }
   const flowState = currentLiveRefereeFlowState();
   const primaryFlowChoice = agendaDestinationButton(guidance);
+  const playerId = context.selectedActingId || liveRefereeControlledPlayerId(prompt);
   const proactiveEffects = !pending
     ? getUsableEffectsForContext({
-      playerId: liveRefereeControlledPlayerId(prompt),
+      playerId,
       gymId: Number(state.gym || 1),
       phase: currentPhase(),
       subwindow: flowState === LIVE_REFEREE_FLOW_STATES.SABOTAGE ? "sabotageCurseWindow" : ""
     }).groups
     : [];
-  const ordinaryControlTiming = ordinaryControlTimingStatusForState(state, false, liveRefereeControlledPlayerId(prompt),
+  const ordinaryControlTiming = ordinaryControlTimingStatusForState(state, false, playerId,
     proactiveEffects.flatMap(group => group.definition?.legalControlContexts || []));
   const phaseSpecificEffectFlow = [
     LIVE_REFEREE_FLOW_STATES.GYM_START,
     LIVE_REFEREE_FLOW_STATES.SABOTAGE,
     LIVE_REFEREE_FLOW_STATES.TEAM_PREVIEW
   ].includes(flowState);
-  const perkDeclarations = !pending && hasRefereePerkChoices(liveRefereeControlledPlayerId(prompt));
+  const perkDeclarations = !pending && hasRefereePerkChoices(playerId);
   const canDeclareEffects = (proactiveEffects.length > 0||perkDeclarations)
     && !currentBlockingBattleRevisionOperation()
     && (ordinaryControlTiming.open || phaseSpecificEffectFlow || perkDeclarations);
-  const playerId = liveRefereeControlledPlayerId(prompt);
   const reminders = pending ? [] : window.SagaPlayerSheet.reminders(prompt, true);
   const claim = ordinaryControlTiming.provisionalDestinationRace ||
     (ordinaryControlTiming.context === "postBattleControl" && proactiveEffects.some(group => group.temporarySteal));
   const tokenScreen = canDeclareEffects && proactiveEffects.length ? (claim ? "declareEffects" : "tokens") : "";
   const inventory = pending ? "" : liveRefereeInventoryMarkup(prompt, {
     training: context.trainingMarkup || "",
+    controlContext: context.controlAccess,
     tokenScreen,
     perks: canDeclareEffects && perkDeclarations,
     abilities: [
@@ -32327,7 +32327,7 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
     primaryFlowChoice,
     ...window.SagaPlayerSheet.reminderButtons(prompt, true, reminders.filter(item => item.required || !item.key.startsWith('class:'))),
     routeScreechButtons(),
-    previewCurseView(liveRefereeControlledPlayerId(prompt))?.waiting?liveRefereeChoiceButtonMarkup({
+    previewCurseView(playerId)?.waiting?liveRefereeChoiceButtonMarkup({
       label:'Finish Preview Curses',attrs:'data-finish-preview-curses',disabled:!!openBattleRevisionWindows().length||perkCommandBusy}):'',
     liveRefereeChoiceButtonMarkup({ label: "History", screen: "history" }),
     liveRefereeChoiceButtonMarkup({ label: "Host", screen: "host" })
@@ -34784,8 +34784,9 @@ function renderLiveRefereePanel() {
   const collapsed = Boolean(state.liveRefereeCollapsed);
   const waitingCount = prompt.waitingOnPlayerIds?.length || 0;
   const refereeScreen = liveRefereeCurrentScreen(prompt);
-  const trainingPlayer = !pending && refereeScreen === "play" && liveRefereeControlAccess(prompt).allowed
-    ? liveRefereeControlledPlayer(prompt) : null;
+  const controlAccess = liveRefereeControlAccess(prompt);
+  const trainingPlayer = !pending && refereeScreen === "play" && controlAccess.allowed
+    ? controlAccess.controlledPlayer : null;
   const trainingMarkup = trainingPlayer && !collapsed ? SagaTypePackageTrainingUI.render(trainingPlayer) : "";
   const trainingAvailable = collapsed && trainingPlayer
     ? (currentPrivateGameplayView()?.typePackageTraining || []).some(offer=>offer.playerId===trainingPlayer.id)
@@ -34842,8 +34843,7 @@ function renderLiveRefereePanel() {
   const passableIds = pending && prompt.responsesAllowed
     ? (prompt.waitingOnPlayerIds || []).filter((playerId) => playerCanRespondToActivity(pending, playerId))
     : [];
-  const selectedActingId = liveRefereeResponderId(prompt);
-  const controlAccess = liveRefereeControlAccess(prompt);
+  const selectedActingId = controlAccess.controlledPlayerId || activePlayer().id;
   const selectedCanRespond = passableIds.includes(selectedActingId);
   const whatHappenedText = pending ? liveRefereeWhatHappenedText(prompt) : prompt.body || liveHostNextStepText(prompt);
   const screenContext = {
