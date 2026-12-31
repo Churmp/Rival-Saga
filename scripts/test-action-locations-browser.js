@@ -10893,3 +10893,43 @@ test('Performance: failed lazy build data retries without duplicate scripts or r
  }
 });
 
+
+test('Performance: Action Route browser and destination switching', async()=>{
+  await openRouteGame('PERF-ACTION-SWITCH');
+  const result=await evaluate(`(async()=>{
+    const workspace=v2RouteWorkspaceState(), player=activePlayer();
+    workspace.screen='route-list';workspace.selectedRouteNumber=1;
+    v2SetSelectedActionDestination('routes');
+    state.activePage='actionPhase';render();
+    const routes=v2EnsureRouteSeriesState();
+    const tracked=['v2EnsureRouteSeriesState','v2NormalizeRouteEncounterState','v2RepairRouteEffectOperationsFromRouteState','v2RoutePendingOpportunityForPlayer','v2RouteResidentFieldPreview','renderV2RouteBrowserCommands','renderV2RoutePreviewSlots','renderV2RouteBrowser','renderV2ActionDestinationWorkspace','renderV2BattleTentPreview','renderActionPhase','renderLiveRefereePanel','renderPhaseControl','renderBattlePhase','renderTeambuilder','renderVictoryRoadPage'];
+    const originals={},rows=[];let stats={};
+    for(const name of tracked){const fn=eval(name);originals[name]=fn;const wrap=(...args)=>{const t=performance.now();try{return fn(...args)}finally{const s=stats[name]||={n:0,ms:0};s.n++;s.ms+=performance.now()-t;}};eval(name+'=wrap');}
+    try{
+      for(const destination of ['routes','battle-tent','department-store','graveyard','gamecorner','pokemon-center','ranger-base','bulletin-board']){
+        v2SetSelectedActionDestination(destination);state.routeUiState.hoveredActionDestination='';
+        renderActionPhase();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        stats={};const times=[];for(let i=0;i<3;i++){const t=performance.now();renderActionPhase();times.push(performance.now()-t);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}
+        rows.push({destination,times:times.map(t=>+t.toFixed(1)),stats:Object.fromEntries(Object.entries(stats).map(([k,s])=>[k,[s.n,+s.ms.toFixed(1)]])),nodes:els.actionLocationBoard.querySelectorAll('*').length});
+      }
+      v2SetSelectedActionDestination('routes');renderActionPhase();
+      const browser=els.actionLocationBoard.querySelector('[data-v2-route-browser]');
+      const buttons=[...browser.querySelectorAll('[data-v2-route-preview-target]')];
+      const panels=[...browser.querySelectorAll('[data-v2-route-preview]')];
+      const initialMounted=panels.filter(p=>p.querySelector('[data-v2-route-resident-field]')).length;
+      const selected=buttons.map(b=>{setV2RouteBrowserPreview(b.dataset.v2RoutePreviewTarget);const panel=browser.querySelector('[data-v2-route-preview].active');return {route:panel?.dataset.v2RoutePreview,slots:!!panel?.querySelector('[data-v2-route-resident-field]'),title:!!panel?.querySelector('h3')}});
+      resetV2RouteBrowserPreview();const restored=browser.dataset.v2RouteBrowserPreview===browser.dataset.v2RouteBrowserPinned;
+      renderActionPhase();const resetMounts=els.actionLocationBoard.querySelectorAll('[data-v2-route-resident-field]').length;
+      let hits=0;const originalHit=document.elementFromPoint;const oldPage=state.activePage;
+      try{document.elementFromPoint=()=>{hits++;return null};state.activePage='battlePhase';document.dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));state.activePage='playerHub';document.dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));state.activePage='victoryRoad';document.dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));state.activePage='actionPhase';els.actionLocationBoard.dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));}finally{state.activePage=oldPage;document.elementFromPoint=originalHit;}
+      return {rows,routes:routes.routes.length,buttons:buttons.length,panels:panels.length,initialMounted,resetMounts,restored,hits,selected,expected:buttons.map(b=>b.dataset.v2RoutePreviewTarget),player:player.id};
+    }finally{for(const [name,fn] of Object.entries(originals))eval(name+'=fn');}
+  })()`,60000);
+  console.log('ACTION PROFILE '+JSON.stringify(result));
+  assert.ok(result.routes>1);assert.equal(result.buttons,result.routes);assert.equal(result.panels,result.routes);assert.deepEqual(result.selected.map(row=>row.route),result.expected);assert.ok(result.selected.every(row=>row.slots&&row.title));assert.equal(result.restored,true);
+  if(!process.env.ACTION_PROFILE_BASELINE){
+    assert.equal(result.rows[0].stats.v2EnsureRouteSeriesState[0],3,'one series normalization per Action render');
+    assert.equal(result.initialMounted,1);assert.equal(result.resetMounts,1);
+    assert.equal(result.hits,0,'pointer moves outside Actions or already handled by the Action board should not hit-test');
+  }
+});

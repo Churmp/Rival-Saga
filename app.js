@@ -49237,11 +49237,10 @@ function getRouteEncounterRailCapabilitiesForPlayer(routeState, routeNumber, pla
   };
 }
 
-function renderV2RouteEncounterRail(route, player) {
+function renderV2RouteEncounterRail(route, player, routeState = v2EnsureRouteSeriesState(state.series)) {
   if (!route || !player) return "";
   if (currentPrivateGameplayView()?.dragonCallingOptions?.some(v => v.playerId === player.id && v.pending?.routeNumber === route.routeNumber)) return "";
   if (currentPrivateGameplayView()?.flyOptions?.some(v => v.playerId === player.id && v.pending?.routeNumber === route.routeNumber)) return "";
-  const routeState = v2EnsureRouteSeriesState(state.series);
   const capabilities = getRouteEncounterRailCapabilitiesForPlayer(routeState, route.routeNumber, player.id);
   const extra = capabilities.extra;
   const injection = capabilities.typeInjection;
@@ -49368,10 +49367,8 @@ function v2RoutePreviewDensityClass(slotCount) {
   return "stress";
 }
 
-function renderV2RouteBrowserCommands(route, player, remaining, blockedReason, workspace = v2RouteWorkspaceState(state.series)) {
+function renderV2RouteBrowserCommands(route, player, remaining, blockedReason, workspace, routeState, pendingOpportunity) {
   if (!route) return "";
-  const routeState = v2EnsureRouteSeriesState(state.series);
-  const pendingOpportunity = v2RoutePendingOpportunityForPlayer(routeState, route.routeNumber, player.id, workspace.activeOpportunityId);
   const family=currentPrivateGameplayView()?.familyVisitOptions?.find(row=>row.playerId===player.id);
   if(family?.options && route.pendingEncounterOpportunities?.some(o=>o.opportunityId===family.opportunityId))return renderFamilyVisitChoices(family);
   if(route.routeNumber===SagaModifierActionRules.closedRoute(state))return renderV2RouteBlockAlert('Trail Closure closes this Route for the Gym.');
@@ -49484,8 +49481,8 @@ function renderV2RouteEffectsWindow(route, player, capabilities) {
   `;
 }
 
-function renderV2RouteBrowserTools(route, player) {
-  return renderV2RouteEncounterRail(route, player);
+function renderV2RouteBrowserTools(route, player, routeState) {
+  return renderV2RouteEncounterRail(route, player, routeState);
 }
 
 function renderV2RouteBlockAlert(message) {
@@ -49514,6 +49511,31 @@ function renderV2RouteLanding(routeState, player, remaining) {
   `;
 }
 
+function renderV2RouteBrowserPreviewBody(routeState, route, player, remaining, blockedReason, workspace, pendingOpportunity, preview, personal, selected = false) {
+  const titleId = `v2RoutePreviewTitle${route.routeNumber}`;
+  const unknownLabel = preview.unknownCount === 1 ? "unknown slot" : "unknown slots";
+  const slotLabel = `Route ${route.routeNumber} encounter slots: ${preview.discoveries.length} discovered, ${preview.unknownCount} ${unknownLabel}, ${preview.slotCount} total.`;
+  return `
+                <div class="v2-route-browser-path" aria-hidden="true"></div>
+                <div class="v2-route-preview-head">
+                  <div class="v2-route-preview-copy">
+                    <span class="v2-route-kicker">Selected Route</span>
+                    <h3 id="${escapeHtml(titleId)}">Route ${escapeHtml(route.routeNumber)}</h3>
+                    <p>${escapeHtml(preview.discoveries.length)} / ${escapeHtml(preview.slotCount)} discovered</p>
+                  </div>
+                  ${renderV2RouteBrowserCommands(route, player, remaining, blockedReason, workspace, routeState, pendingOpportunity)}
+                </div>
+                <div class="v2-route-preview-slots" aria-label="${escapeHtml(slotLabel)}">
+                  ${renderV2RoutePreviewSlots(routeState, route, player, pendingOpportunity, personal?preview:null)}
+                </div>
+                ${selected ? renderV2RouteBrowserTools(route, player, routeState) : ""}
+  `;
+}
+
+function v2RouteBrowserViewKey(player) {
+  return JSON.stringify([currentBackendGameId(), siteShellState.authenticatedUserId, player.id, state.series, state.gym]);
+}
+
 function renderV2RouteBrowser(routeState, workspace, player, remaining, blockedReason) {
   const routes = [...(routeState.routes || [])].sort((a, b) => Number(a.routeNumber || 0) - Number(b.routeNumber || 0));
   const selectedRoute = v2FindRoute(routeState, workspace.selectedRouteNumber) || routes[0] || null;
@@ -49534,7 +49556,7 @@ function renderV2RouteBrowser(routeState, workspace, player, remaining, blockedR
     `;
   }
   return `
-    <section class="v2-route-browser${committedPending ? " committed" : ""}" data-v2-route-browser data-v2-route-browser-pinned="${escapeHtml(selectedRouteNumber)}" data-v2-route-browser-preview="${escapeHtml(selectedRouteNumber)}" aria-label="Choose a Route">
+    <section class="v2-route-browser${committedPending ? " committed" : ""}" data-v2-route-browser data-v2-route-browser-view-key="${escapeHtml(v2RouteBrowserViewKey(player))}" data-v2-route-browser-pinned="${escapeHtml(selectedRouteNumber)}" data-v2-route-browser-preview="${escapeHtml(selectedRouteNumber)}" aria-label="Choose a Route">
       <div class="v2-route-browser-homebar">
         <button class="ghost-button mini-button v2-route-browser-home" type="button" data-v2-routes-landing>Routes Home</button>
         <span>${committedPending ? "Action committed — finish your encounter" : "Preview only — browsing spends no Actions"}</span>
@@ -49561,24 +49583,9 @@ function renderV2RouteBrowser(routeState, workspace, player, remaining, blockedR
           ${views.map(({route,pendingOpportunity,preview}) => {
             const selected = route.routeNumber === selectedRouteNumber;
             const titleId = `v2RoutePreviewTitle${route.routeNumber}`;
-            const unknownLabel = preview.unknownCount === 1 ? "unknown slot" : "unknown slots";
-            const discoveredLabel = preview.discoveries.length === 1 ? "discovered" : "discovered";
-            const slotLabel = `Route ${route.routeNumber} encounter slots: ${preview.discoveries.length} ${discoveredLabel}, ${preview.unknownCount} ${unknownLabel}, ${preview.slotCount} total.`;
             return `
-              <section class="v2-route-browser-preview density-${escapeHtml(v2RoutePreviewDensityClass(preview.slotCount))}${selected ? " active" : ""}" data-v2-route-preview="${escapeHtml(route.routeNumber)}" aria-labelledby="${escapeHtml(titleId)}" aria-hidden="${selected ? "false" : "true"}" style="--route-slot-count: ${escapeHtml(preview.slotCount)};">
-                <div class="v2-route-browser-path" aria-hidden="true"></div>
-                <div class="v2-route-preview-head">
-                  <div class="v2-route-preview-copy">
-                    <span class="v2-route-kicker">Selected Route</span>
-                    <h3 id="${escapeHtml(titleId)}">Route ${escapeHtml(route.routeNumber)}</h3>
-                    <p>${escapeHtml(preview.discoveries.length)} / ${escapeHtml(preview.slotCount)} discovered</p>
-                  </div>
-                  ${renderV2RouteBrowserCommands(route, player, remaining, blockedReason, workspace)}
-                </div>
-                <div class="v2-route-preview-slots" aria-label="${escapeHtml(slotLabel)}">
-                  ${renderV2RoutePreviewSlots(routeState, route, player, pendingOpportunity, personal?preview:null)}
-                </div>
-                ${selected ? renderV2RouteBrowserTools(route, player) : ""}
+              <section class="v2-route-browser-preview density-${escapeHtml(v2RoutePreviewDensityClass(preview.slotCount))}${selected ? " active" : ""}" data-v2-route-preview="${escapeHtml(route.routeNumber)}" aria-labelledby="${escapeHtml(titleId)}" aria-hidden="${selected ? "false" : "true"}" style="--route-slot-count: ${escapeHtml(preview.slotCount)};"${selected ? "" : " data-v2-route-lazy"}>
+                ${selected ? renderV2RouteBrowserPreviewBody(routeState, route, player, remaining, blockedReason, workspace, pendingOpportunity, preview, personal, true) : ""}
               </section>
             `;
           }).join("")}
@@ -50938,6 +50945,20 @@ function setV2RouteBrowserPreview(routeNumber) {
   const preview = [...browser.querySelectorAll("[data-v2-route-preview]")]
     .find((panel) => panel.dataset.v2RoutePreview === normalized);
   if (!preview) return false;
+  if (preview.hasAttribute("data-v2-route-lazy")) {
+    const player = activePlayer();
+    if (browser.dataset.v2RouteBrowserViewKey !== v2RouteBrowserViewKey(player)) return false;
+    const routeState = v2EnsureRouteSeriesState(state.series);
+    const route = v2FindRoute(routeState, normalized);
+    if (!route) return false;
+    const workspace = v2RouteWorkspaceState(state.series);
+    const remaining = Math.max(0, provisionalDeclarationRuntime.actionAllowance(state, player.id) - actionUsedByPlayer(player.id));
+    const pendingOpportunity = v2RoutePendingOpportunityForPlayer(routeState, route.routeNumber, player.id, workspace.activeOpportunityId);
+    const personal = currentProfileCanControlPlayer(player);
+    const field = personal ? v2RouteResidentFieldPreview(routeState, route, player.id, pendingOpportunity) : v2RoutePublicPreview(route);
+    preview.innerHTML = renderV2RouteBrowserPreviewBody(routeState, route, player, remaining, v2RouteExploreBlockReason(player, remaining), workspace, pendingOpportunity, field, personal);
+    preview.removeAttribute("data-v2-route-lazy");
+  }
   browser.dataset.v2RouteBrowserPreview = normalized;
   browser.querySelectorAll("[data-v2-route-preview]").forEach((panel) => {
     const active = panel.dataset.v2RoutePreview === normalized;
@@ -72946,6 +72967,7 @@ function bindEvents() {
     setV2RouteBrowserPreview(routeButton.dataset.v2RoutePreviewTarget);
   });
   document.addEventListener("mousemove", (event) => {
+    if (state.activePage !== "actionPhase" || siteShellState.open || els.actionLocationBoard?.contains(event.target)) return;
     const hoverTarget = document.elementFromPoint(event.clientX, event.clientY);
     if (!hoverTarget || !els.actionLocationBoard?.contains(hoverTarget)) return;
     const destinationButton = hoverTarget.closest("button[data-v2-action-destination-preview]");
