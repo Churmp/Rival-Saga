@@ -106,7 +106,8 @@
   border-radius: 0;
   box-shadow: none;
   backdrop-filter: none;
-  padding: clamp(12px, 1.45vw, 22px);
+  --visit-inset: clamp(12px, 1.45vw, 22px);
+  padding: var(--visit-inset);
 }
 .v2-action-phase-screen[data-action-scene] .action-visit-controls > :is(.location-services, .action-visit-feature) {
   border: 0;

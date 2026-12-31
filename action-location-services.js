@@ -1242,22 +1242,41 @@ async function sendRosterCommand(command,playerId,selection={}) {
 
 
 
-function renderFrontierRewardGrid(session) {
- const pending=session.pending;
- return '<section class="action-visit-feature"><h3>Choose your training reward</h3>'+pending.choices.map((choice,index)=>{
-  const large=choice.options.length>6;
-  const cards=choice.options.map((option,i)=>({option,i})).sort((a,b)=>a.option.name.localeCompare(b.option.name)).map(({option,i})=>{
+function renderFrontierRewardCards(choice) {
+  return choice.options.map((option,i)=>({option,i})).sort((a,b)=>a.option.name.localeCompare(b.option.name)).map(({option,i})=>{
    const move=option.kind==='move'?teambuilderMoveData(option.name):null;
    const detail=move?[move.type,move.category,move.power?'Power '+move.power:''].filter(Boolean).join(' · '):'Ability';
    return '<button type="button" class="ghost-button frontier-choice" data-frontier-option="'+i+'" data-frontier-search="'+escapeHtml((option.name+' '+detail).toLowerCase())+'" aria-pressed="false"><strong>'+escapeHtml(option.name)+'</strong><small>'+escapeHtml(detail)+'</small></button>';
   }).join('');
-  const grid='<div class="frontier-choice-grid">'+cards+'</div>';
+}
+
+function hydrateFrontierRewardGrid(details) {
+  const grid=details.querySelector("[data-frontier-lazy]");
+  if (!grid || !details.open) return;
+  const session=modernActionSession("battle-tent",activePlayer().id);
+  const index=Number(details.closest("[data-frontier-reward-group]").querySelector("[data-frontier-choice]").dataset.frontierChoice);
+  const choice=session?.pending?.choices?.[index];
+  if (!choice || String(session.id)!==grid.dataset.frontierSession || session.pending.offerId!==grid.dataset.frontierOffer) return;
+  grid.innerHTML=renderFrontierRewardCards(choice);
+  grid.removeAttribute("data-frontier-lazy");
+}
+
+document.addEventListener("toggle",event=>{
+  if(event.target.matches?.(".frontier-picker[open]")) hydrateFrontierRewardGrid(event.target);
+},true);
+
+function renderFrontierRewardGrid(session) {
+ const pending=session.pending;
+ return '<section class="action-visit-feature"><h3>Choose your training reward</h3>'+pending.choices.map((choice,index)=>{
+  const large=choice.options.length>6;
+  const grid=large ? '<div class="frontier-choice-grid" data-frontier-lazy data-frontier-session="'+escapeHtml(String(session.id))+'" data-frontier-offer="'+escapeHtml(pending.offerId)+'"></div>' : '<div class="frontier-choice-grid">'+renderFrontierRewardCards(choice)+'</div>';
   return '<div data-frontier-reward-group><input type="hidden" data-frontier-choice="'+index+'" value=""><p>'+escapeHtml(choice.pokemonName)+' · <span data-frontier-selected>Choose a reward</span></p>'+(large?'<details class="frontier-picker"><summary>Open reward grid · '+choice.options.length+' choices</summary><label>Search name, move type or category<input type="search" data-frontier-filter placeholder="Search rewards…"></label>'+grid+'</details>':grid)+'</div>';
  }).join('')+'<div class="cta-row">'+(pending.offerId==='ability-research'?'<button class="ghost-button" data-frontier-research-reroll '+(pending.rerollUsed?'disabled':'')+'>Reroll all 4 Abilities · '+(pending.rerollUsed?'Used':'Free, once')+'</button>':'')+'<button class="buy-button" data-frontier-resolve disabled>Confirm Reward</button></div></section>';
 }
 function selectFrontierPokemon(pokemon) {
   const panel=pokemon.closest('.action-visit-feature');panel.querySelector('#frontierReadyPokemon').value=pokemon.dataset.frontierPokemon;
-  panel.querySelectorAll('[data-frontier-pokemon]').forEach(b=>b.setAttribute('aria-pressed',String(b===pokemon)));
+  panel.querySelector('[data-frontier-pokemon][aria-pressed=true]')?.setAttribute('aria-pressed','false');
+  pokemon.setAttribute('aria-pressed','true');
   panel.querySelector('[data-frontier-target]').textContent=pokemon.querySelector('strong').textContent;
   panel.querySelector('[data-frontier-confirm]').disabled=false;
 }
@@ -1268,12 +1287,14 @@ document.addEventListener('click',event=>{
  if(option&&!option.matches(':disabled')){
   const group=option.closest('[data-frontier-reward-group]');group.querySelector('[data-frontier-choice]').value=option.dataset.frontierOption;
   group.querySelector('[data-frontier-selected]').textContent=option.querySelector('strong').textContent;
-  group.querySelectorAll('[data-frontier-option]').forEach(b=>b.setAttribute('aria-pressed',String(b===option)));
+  group.querySelector('[data-frontier-option][aria-pressed=true]')?.setAttribute('aria-pressed','false');
+  option.setAttribute('aria-pressed','true');
   const panel=group.closest('.action-visit-feature');panel.querySelector('[data-frontier-resolve]').disabled=[...panel.querySelectorAll('[data-frontier-choice]')].some(i=>i.value==='');
  }
 });
 document.addEventListener('input',event=>{
  if(!event.target.matches('[data-frontier-filter]'))return;
+ hydrateFrontierRewardGrid(event.target.closest('details'));
  const query=event.target.value.toLowerCase().trim();
- event.target.closest('[data-frontier-reward-group]').querySelectorAll('[data-frontier-search]').forEach(card=>{card.hidden=!card.dataset.frontierSearch.includes(query);});
+ event.target.closest('[data-frontier-reward-group]').querySelectorAll('[data-frontier-search]').forEach(card=>{const hidden=!card.dataset.frontierSearch.includes(query);if(card.hidden!==hidden)card.hidden=hidden;});
 });

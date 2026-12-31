@@ -43520,9 +43520,10 @@ function chooseLuckyQuest(command,questId){
 function renderBulletinBoardDetails(location, player) {
   const session = currentBulletinSession(player.id);
   const canTake = !session;
-  const tokens=(player.inventory||[]).filter(t=>isRerollToken(t)&&!t.reserved&&!t.consumed&&
-    tokenInventoryRuntime.itemAvailability(t,{state,playerId:player.id,series:state.series,gym:state.gym,phase:'action'}).ok);
-  const funding=connectedUndoRoom()?SagaPerkRuntime.rerollSources(state,player.id,tokens):tokens.slice(0,1).map(t=>({id:t.id,label:'Use Reroll Token'}));
+  const needsFunding=session && !session.confirmed && session.freeRerollUsed && !session.questLogSelectionPending && session.luckyBreak?.stage!=='comparing';
+  const tokens=needsFunding?(player.inventory||[]).filter(t=>isRerollToken(t)&&!t.reserved&&!t.consumed&&
+    tokenInventoryRuntime.itemAvailability(t,{state,playerId:player.id,series:state.series,gym:state.gym,phase:'action'}).ok):[];
+  const funding=needsFunding?(connectedUndoRoom()?SagaPerkRuntime.rerollSources(state,player.id,tokens):tokens.slice(0,1).map(t=>({id:t.id,label:'Use Reroll Token'}))):[];
   const questRerolls=quest=>{
     const sources=session.freeRerollUsed?funding:[{label:'Free Reroll'}];
     return sources.length?sources.map(t=>`<button class="ghost-button" type="button" data-bulletin-reroll-quest="${escapeHtml(quest.id)}"
@@ -49984,6 +49985,7 @@ function showVisitChoice(workspace) {
   if (target?.matches('.frontier-picker > summary')) {
     const details=target.parentElement;
     details.open=true;
+    hydrateFrontierRewardGrid(details);
     target=details.querySelector('[data-frontier-filter]') || target;
   }
   if (!target) return;
@@ -51061,6 +51063,7 @@ function setV2ActionDestinationPreview(destinationId) {
     workspaceTarget.innerHTML = renderV2ActionDestinationWorkspace(normalized, routeState, workspace, player, remaining, v2RouteExploreBlockReason(player, remaining), latestAction, latestResult, {
       forceLanding: normalized === "routes" && selectedId !== "routes" && workspace.screen === "route-list"
     });
+    enhanceActionChoiceGrids(workspaceTarget);
     bindV2ActionDestinationPreviewHandlers();
     applyV2RouteEffectsPosition();
   }
@@ -51086,7 +51089,12 @@ function resetV2ActionDestinationPreview() {
 
 function selectV2ActionDestination(destinationId) {
   const selected = v2SetSelectedActionDestination(destinationId);
-  if (selected === "routes") returnV2RoutesLanding({ renderAfter: false });
+  if (selected === "routes") {
+    if (!returnV2RoutesLanding({ renderAfter: false })) return selected;
+    // The route landing changed as well as the selected destination.
+    renderV2RouteActionPhase();
+    return selected;
+  }
   const shell = els.actionLocationBoard?.querySelector("[data-v2-action-destination-shell]");
   if (shell) {
     shell.dataset.v2ActionDestinationSelected = selected;
@@ -73284,17 +73292,6 @@ function bindEvents() {
       return;
     }
     if (handleVendingClick(event)) return;
-    if (await handleCurrentRuleLocationClick(event)) return;
-    const dragonOffer=event.target.closest('[data-dragon-offer]');
-    if(dragonOffer && els.actionLocationBoard.contains(dragonOffer)){event.preventDefault();temporaryDragonSelection.offerId=dragonOffer.dataset.dragonOffer;temporaryDragonSelection.donorId='';render();return;}
-    const temporaryOfferCommand=event.target.closest('[data-temp-offer-command]');
-    if(temporaryOfferCommand && els.actionLocationBoard.contains(temporaryOfferCommand)){event.preventDefault();sendTemporaryOfferCommand(temporaryOfferCommand.dataset.tempOfferCommand);return;}
-    const temporaryCommand = event.target.closest('[data-temp-visit]');
-    if (temporaryCommand && els.actionLocationBoard.contains(temporaryCommand)) {
-      event.preventDefault();
-      sendTemporaryActionCommand('visit');
-      return;
-    }
     const temporaryControl = event.target.closest("[data-v2-temp-cycle], [data-v2-temp-choose]");
     if (temporaryControl && els.actionLocationBoard.contains(temporaryControl)) {
       event.preventDefault();
@@ -73314,8 +73311,22 @@ function bindEvents() {
         render();
         return;
       }
-      if (destinationId === v2SelectedActionDestination()) return;
+      if (destinationId === v2SelectedActionDestination()) {
+        resetV2ActionDestinationPreview();
+        return;
+      }
       selectV2ActionDestination(destinationId);
+      return;
+    }
+    if (await handleCurrentRuleLocationClick(event)) return;
+    const dragonOffer=event.target.closest('[data-dragon-offer]');
+    if(dragonOffer && els.actionLocationBoard.contains(dragonOffer)){event.preventDefault();temporaryDragonSelection.offerId=dragonOffer.dataset.dragonOffer;temporaryDragonSelection.donorId='';render();return;}
+    const temporaryOfferCommand=event.target.closest('[data-temp-offer-command]');
+    if(temporaryOfferCommand && els.actionLocationBoard.contains(temporaryOfferCommand)){event.preventDefault();sendTemporaryOfferCommand(temporaryOfferCommand.dataset.tempOfferCommand);return;}
+    const temporaryCommand = event.target.closest('[data-temp-visit]');
+    if (temporaryCommand && els.actionLocationBoard.contains(temporaryCommand)) {
+      event.preventDefault();
+      sendTemporaryActionCommand('visit');
       return;
     }
     const routeEnterButton = event.target.closest("[data-v2-route-enter]");

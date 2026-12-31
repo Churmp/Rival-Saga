@@ -6591,6 +6591,8 @@ test("Battle Frontier: credit, mandatory choices, exact-instance development, re
   assert.equal(paid.credit, 0);
   assert.equal(paid.balance, 100000);
   assert.ok(paid.pending);
+  assert.equal(await evaluate(`(()=>{const groups=[...document.querySelectorAll('[data-frontier-reward-group]')];return groups.every((g,i)=>{const count=modernActionSession('battle-tent','gold').pending.choices[i].options.length;return g.querySelectorAll('[data-frontier-option]').length===(count>6?0:count);});})()`),true,'closed reward grids contain no option cards');
+
   assert.ok(await evaluate(`document.querySelector('[data-action-visit-finish]').matches(':disabled')`));
   assert.match(await evaluate(`document.getElementById('visitNextStep').textContent`),/training reward/);
   assert.match(await evaluate(`playerAgendaTask(getCurrentLivePrompt()).detail`),/training reward/);
@@ -6635,7 +6637,7 @@ test("Battle Frontier: credit, mandatory choices, exact-instance development, re
   assert.equal(prematureFinish.body.error, "location-choice-open");
   await persistAndReload(gameId, marker);
   assert.ok(await evaluate(`document.querySelector('[data-action-visit-finish]').matches(':disabled')`));
-  await evaluate('document.querySelectorAll("[data-frontier-reward-group]").forEach(group=>group.querySelector("[data-frontier-option]").click())');
+  await evaluate('document.querySelectorAll("[data-frontier-reward-group]").forEach(group=>{const details=group.querySelector("details");if(details){details.open=true;hydrateFrontierRewardGrid(details);}group.querySelector("[data-frontier-option]").click();})');
   await evaluate('document.querySelector("[data-frontier-resolve]").click()');
   const development = await evaluate(`(() => {
     const pokemon = findPokemonRecord(${JSON.stringify(initial.pokemonId)});
@@ -6644,7 +6646,7 @@ test("Battle Frontier: credit, mandatory choices, exact-instance development, re
   assert.equal(development.level, initial.level + 3);
   assert.ok(development.moves.length);
   await evaluate(`purchaseFrontierOffer("ability-trial", [${JSON.stringify(initial.pokemonId)}], true)`);
-  await evaluate('document.querySelectorAll("[data-frontier-reward-group]").forEach(group=>group.querySelector("[data-frontier-option]").click())');
+  await evaluate('document.querySelectorAll("[data-frontier-reward-group]").forEach(group=>{const details=group.querySelector("details");if(details){details.open=true;hydrateFrontierRewardGrid(details);}group.querySelector("[data-frontier-option]").click();})');
   await evaluate('document.querySelector("[data-frontier-resolve]").click()');
   await evaluate(`purchaseFrontierOffer("certification", [${JSON.stringify(initial.pokemonId)}], true)`);
   const final = await evaluate('({ balance: activePlayer().balance, count: modernActionSession("battle-tent", "gold").purchases.length })');
