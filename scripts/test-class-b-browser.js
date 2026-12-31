@@ -2148,8 +2148,12 @@ for(const classSource of ['primary','classy'])test('Type Package Live Referee do
  assert.equal(await evaluate(inventory+".querySelectorAll('[data-review-ability*=\"type-package-\"]').length"),0);
  assert.ok(await evaluate(inventory+".querySelector('.ref-inventory-class [data-package-training]') !== null"));
  await evaluate(inventory+".querySelector('.ref-inventory-class > summary').click()");
+ assert.match(await evaluate("getComputedStyle("+inventory+".querySelector('.ref-inventory-class > summary')).backgroundImage"),/team-arenas/);
+ assert.deepEqual(await evaluate(inventory+".querySelector('.ref-inventory-class > summary small').textContent.split(' · ')"),
+   await evaluate("SagaClassAbilitySource.sourcesForPlayer(state,liveRefereeControlledPlayerId()).map(s=>s.className)"));
  assert.ok(await evaluate(inventory+".querySelector('.ref-inventory-class[open] [data-package-training] summary').checkVisibility()"));
  await evaluate("document.querySelector('[data-package-training] summary').click()");
+ assert.ok(await evaluate("document.querySelectorAll('[data-package-training] .visit-portrait img').length > 0"));
  const copy1='Echo (Shedinja) · Copy 1',copy2='Echo (Shedinja) · Copy 2';
  assert.ok(await evaluate("currentPrivateGameplayView().typePackageTraining[0].materials.find(p=>p.id==='p3').abilities.includes('Levitate')"));
  const donorLabel='Wonder Guard · Inherit from '+copy2;
@@ -2779,6 +2783,8 @@ test('Maroon owner picker commits five releases and host Activity Log restores t
       }
       await click(selector);
       await waitUntil("!!document.querySelector('[data-maroon-confirm]:disabled')?.offsetWidth",4500);
+      assert.ok(await evaluate("(()=>{const t=document.querySelector('[data-maroon-type]'),r=t.getBoundingClientRect();return t.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()"));
+      assert.match(await evaluate("getComputedStyle(document.querySelector('[data-maroon-confirm]').closest('.live-referee-game-screen').querySelector('.live-referee-situation')).backgroundImage"),/team-arenas/);
       assert.ok(await evaluate("(()=>{const r=document.querySelector('[data-maroon-confirm]').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})()"));
       assert.equal(room.read().version,version);
       if(selector!=='[data-maroon-open]')await click('[data-maroon-close]');

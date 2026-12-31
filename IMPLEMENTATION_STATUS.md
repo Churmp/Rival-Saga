@@ -8,6 +8,12 @@ New cash costs round up and income rounds down in $50 increments. Quotes and set
 
 When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only.
 
+### Live Referee Class Abilities and responses, December 30
+
+The Class menu uses the controlled Trainer's primary and secondary Class names. Type Package training shows recipient and donor portraits. Maroon presents compact type choices with the release count beside Back. Response windows identify priority and counter-responses, show Token artwork and separate Emergency Escape charges from the balance after payment. All controls reuse existing commands.
+
+Isolated connected main 8baf47ee with app, index, CSS and focused test overlays, including Class Chromium launch flags and temporary screenshots. Across the pass, 23 distinct browser cases and 75 Node cases passed after focused retries. Coverage included primary and Classy training, owner and copied Maroon, Mass Liberation, Prop Juggle, Hot Potato, nested response persistence, five signed-in Trainers with a spectator, keyboard access to 16 responses, pricing and undo. Reviewed desktop and 320px and 390px layouts. Updated the stale empty Token assertion to check the existing Trainer-specific copy. Full campaign not run.
+
 ### Live Referee inventory, December 30
 
 Cool Move, Cool Ability, Coaching, Roid Rage and Substitute Doll now have recipient pickers in Live Referee. Selections stay local to the current decision and clear on Back. The existing Player Sheet commands still handle confirmation. Token choices and targets use the current Gym arena and existing emblems.

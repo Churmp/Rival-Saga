@@ -42,7 +42,7 @@ test("[LRR-004] the production picker counts canonical inventory records and ren
   assert.match(appSource, /existing\.items\.push\(item\);\s*existing\.count \+= 1;/);
   assert.match(appSource, /<h3>\$\{escapeHtml\(tokenTimingCategoryLabel\(category\)\)\}<\/h3>/);
   assert.doesNotMatch(appSource, /data-live-referee-effect-pick="Protection Token"/);
-  assert.match(appSource, /No usable tokens right now\./);
+  assert.ok(appSource.includes('No usable tokens for ${actorName} right now.'));
 });
 
 test("[LRR-005] Wicked Blow renders a loading state and awaits the shared build-data loader before eligibility", () => {

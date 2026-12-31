@@ -2557,6 +2557,7 @@ test('UX14–15 · response list, keyboard handoff and visible Pass on small scr
       }));
       renderLiveRefereePanel();els.phaseAgendaToggle.click();els.phaseAgendaPanel.querySelector('summary').focus();
       els.phaseAgendaPanel.scrollTop=2000;`);
+    await waitUntil("els.phaseAgendaPanel.contains(document.activeElement) && els.phaseAgendaToggle.getAttribute('aria-expanded')==='true'");
     await key('Escape',27);
     assert.equal(await evaluate('document.activeElement===els.phaseAgendaToggle'),true);
     await key('Enter',13);
@@ -2596,6 +2597,9 @@ test('UX14–15 · response list, keyboard handoff and visible Pass on small scr
       view.emergencyEscapeOptions=[{...base,tokenName:'Immunity',price:4500,total:5500,affordable:false,paymentSource:'emergency-escape-immunity'},
         {...base,tokenName:'Teleport',price:1750,total:2750,paymentSource:'emergency-escape-teleport'}];
       renderLiveRefereePanel();`);
+    assert.match(await evaluate("document.querySelector('.priority-turn .ref-window-label').textContent"),/Gold.*Your response/);
+    assert.equal(await evaluate("document.querySelectorAll('.priority-turn .ref-token-medallion.has-token-image').length"),3);
+    assert.equal(await evaluate("document.querySelector('[data-emergency-escape=emergency-escape-immunity]').disabled"),true);
     const prices=await inspect(`return Array.from(document.querySelectorAll('[data-emergency-escape]'),el=>el.textContent)`);
     assert.match(prices[0],/Need \$1,500 more/);
     assert.match(prices[1],/\$1,250 left/);

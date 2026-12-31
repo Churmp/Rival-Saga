@@ -252,7 +252,8 @@
   #liveRefereePanel .ref-pre-gym .ref-inventory-class[open] > summary::after { display: block; margin-left: 4px; }
 }
 /* Keep the current Gym visible behind the decision without covering the text. */
-#liveRefereePanel .live-referee-stage :is(.ref-pre-gym, .ref-activation, .ref-perks, .live-referee-declare-effects-screen) .live-referee-situation,
+#liveRefereePanel .live-referee-stage :is(.ref-pre-gym, .ref-activation, .ref-perks, .live-referee-declare-effects-screen, .ref-response, .live-referee-game-screen:has([data-hex-confirm], [data-juggle-confirm], [data-hot-confirm], [data-mass-confirm], [data-maroon-confirm], [data-drag-confirm], [data-odds-confirm], [data-venom-seal-confirm], [data-share-step="back"])) .live-referee-situation,
+#liveRefereePanel .ref-inventory-class[open] > summary,
 #liveRefereePanel .live-referee-stage .ref-token-heading {
   background:
     linear-gradient(95deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 94%, transparent) 39%, color-mix(in srgb, var(--surface) 76%, transparent) 61%, transparent 92%),
@@ -262,7 +263,7 @@
   border-radius: 0 12px 12px 0;
   box-shadow: inset 0 -1px color-mix(in srgb, var(--brand) 24%, transparent);
 }
-#liveRefereePanel .live-referee-stage :is(.ref-pre-gym, .ref-activation, .ref-perks, .live-referee-declare-effects-screen) .live-referee-situation > :is(h3,p),
+#liveRefereePanel .live-referee-stage :is(.ref-pre-gym, .ref-activation, .ref-perks, .live-referee-declare-effects-screen, .ref-response, .live-referee-game-screen:has([data-hex-confirm], [data-juggle-confirm], [data-hot-confirm], [data-mass-confirm], [data-maroon-confirm], [data-drag-confirm], [data-odds-confirm], [data-venom-seal-confirm], [data-share-step="back"])) .live-referee-situation > :is(h3,p),
 #liveRefereePanel .ref-token-heading > .live-referee-situation {
   max-width: 65%;
   color: var(--ink);
@@ -302,4 +303,223 @@
   margin-block: 5px 0;
   line-height: 1.36;
   color: color-mix(in srgb, var(--ink) 70%, var(--muted));
+}
+/* Class launches keep their native disclosure and existing targeting commands. */
+#liveRefereePanel .ref-inventory-class[open] > summary {
+  min-height: 74px;
+  padding: 12px;
+  box-shadow: inset 3px 0 var(--brand);
+  align-items: center;
+}
+#liveRefereePanel .ref-inventory-class[open] > summary::after {
+  content: "Back";
+  background: var(--surface);
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: .8rem;
+}
+#liveRefereePanel .ref-inventory-class[open] > summary strong { font-size: 1.14rem; }
+#liveRefereePanel .ref-inventory-class[open] > summary small { color: var(--ink); }
+#liveRefereePanel .ref-training-ready {
+  color: var(--brand);
+  font-size: .75rem;
+  line-height: 1.15;
+  max-width: 9ch;
+}
+#liveRefereePanel .ref-inventory-class[open] .ref-training-ready { display: none; }
+#liveRefereePanel .ref-inventory-options {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,215px),1fr));
+  gap: 7px;
+}
+#liveRefereePanel .ref-inventory-options > :not(button) { grid-column: 1 / -1; }
+#liveRefereePanel .ref-inventory-options > button,
+#liveRefereePanel .ref-inventory-options [data-package-training] > summary,
+#liveRefereePanel .priority-turn .live-referee-choice-grid > button.live-referee-choice-button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 54px;
+  height: auto;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--brand) 17%, var(--surface)), transparent 115%);
+  color: var(--ink);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--brand) 36%, transparent);
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+#liveRefereePanel .ref-inventory-options > button::before,
+#liveRefereePanel .ref-inventory-options [data-package-training] > summary::before {
+  content: "";
+  flex: none;
+  width: 32px;
+  height: 32px;
+  background: var(--ref-class-icon, url(status-emblems/class-bound.png)) center / contain no-repeat;
+  filter: drop-shadow(0 2px 4px #0005);
+}
+#liveRefereePanel [data-hex-open] { --ref-class-icon: url(status-emblems/ability-hex.png); }
+#liveRefereePanel [data-package-training] { --ref-class-icon: url(status-emblems/training-credit.png); }
+#liveRefereePanel [data-juggle-open] { --ref-class-icon: url(status-emblems/active-roster.png); }
+#liveRefereePanel [data-share-step="open"] { --ref-class-icon: url(status-emblems/house-credit.png); }
+#liveRefereePanel .ref-inventory-options > button:not(:disabled):is(:hover,:focus-visible),
+#liveRefereePanel .ref-inventory-options [data-package-training] > summary:is(:hover,:focus-visible),
+#liveRefereePanel .priority-turn .live-referee-choice-grid > button:not(:disabled):is(:hover,:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--brand), 0 0 12px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+#liveRefereePanel .ref-inventory-options :is([data-slide-owner],div:has(> [data-fusion-wicked])) {
+  display: grid;
+  gap: 8px;
+}
+#liveRefereePanel .ref-inventory-options [data-slide-owner] p { margin: 0; }
+#liveRefereePanel .ref-inventory-options [data-slide-owner] summary { padding: 8px; cursor: pointer; }
+#liveRefereePanel .ref-inventory-options [data-fusion-target] { width: 100%; margin-top: 6px; }
+
+#liveRefereePanel .ref-window-label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-weight: 800;
+  font-size: .75rem;
+  color: var(--brand);
+  letter-spacing: .055em;
+  text-transform: uppercase;
+}
+#liveRefereePanel .ref-window-label::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  flex: none;
+  background: url(status-emblems/response-available.png) center / contain no-repeat;
+}
+#liveRefereePanel .priority-waiting .ref-window-label::before { background-image: url(status-emblems/pending-response.png); }
+#liveRefereePanel .priority-turn .live-referee-choice-grid.live-referee-command-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,225px),1fr));
+  gap: 8px;
+}
+#liveRefereePanel .priority-turn .live-referee-choice-grid button .ref-token-medallion { flex: none; }
+#liveRefereePanel .priority-turn .live-referee-choice-grid > button:disabled {
+  opacity: 1;
+  background: color-mix(in srgb,var(--surface) 76%,transparent);
+  color: var(--muted);
+  box-shadow: inset 0 1px var(--line);
+  cursor: not-allowed;
+}
+#liveRefereePanel .priority-turn .live-referee-choice-grid > button:disabled .ref-token-medallion { filter: grayscale(.8); }
+#liveRefereePanel .priority-turn .response-actions [data-live-referee-no-response] { outline: 1px solid var(--brand); outline-offset: -1px; }
+#liveRefereePanel .priority-turn .response-actions [data-live-referee-no-response]:focus-visible { outline-width: 3px; outline-offset: 1px; }
+@container (max-width: 430px) {
+  #liveRefereePanel .ref-inventory-class:not([open]) .ref-training-ready { display: none; }
+  #liveRefereePanel .ref-inventory-class[open] > summary { min-height: 54px; gap: 7px; }
+  #liveRefereePanel .ref-inventory-class[open] > summary strong { font-size: .95rem; }
+  #liveRefereePanel .ref-window-label { font-size: .68rem; }
+}
+@media (max-height: 620px) {
+  #liveRefereePanel .live-referee-stage .live-referee-game-screen.ref-response .live-referee-situation { padding: 4px 10px; }
+  #liveRefereePanel .ref-window-label::before { width: 18px; height: 18px; }
+}
+/* Leave room for the full cost comparison above the response controls. */
+#liveRefereePanel.has-persistent-actions:has(.priority-turn.ref-response .response-actions):not(:has(.live-referee-command-bar.compact,details[open])) {
+  height: min(564px, var(--live-referee-max-height, 720px), calc(100dvh - 88px));
+}
+#liveRefereePanel .live-referee-stage .live-referee-game-screen.ref-response .live-referee-situation {
+  padding-block: 8px;
+  gap: 3px;
+}
+#liveRefereePanel .maroon-screen .live-referee-picker-scroll > .premium-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill,minmax(min(100%,142px),1fr));
+  gap: 8px;
+}
+#liveRefereePanel .maroon-screen .action-visit-feature {
+  display: grid;
+  grid-template-columns: 44px minmax(0,1fr);
+  align-items: center;
+  padding: 7px;
+  margin: 0;
+  gap: 4px;
+  min-width: 0;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(135deg,color-mix(in srgb,var(--brand) 12%,var(--surface)),transparent);
+}
+#liveRefereePanel .maroon-screen .action-visit-feature > img,
+#liveRefereePanel [data-package-training] .visit-portrait img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 4px #0006);
+}
+#liveRefereePanel .maroon-screen .action-visit-feature strong { overflow-wrap: anywhere; font-size: .81rem; }
+#liveRefereePanel .maroon-screen .action-visit-feature .premium-choice-grid {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#liveRefereePanel .maroon-screen [data-maroon-type] {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 4px;
+  font-size: .78rem;
+}
+#liveRefereePanel .maroon-screen [data-maroon-type][aria-pressed=true] {
+  background: var(--brand);
+  color: var(--surface);
+  font-weight: 800;
+}
+#liveRefereePanel .maroon-screen .live-referee-nav-actions {
+  display: grid;
+  grid-template-columns: minmax(62px,1fr) minmax(0,2.5fr);
+  gap: 8px;
+}
+#liveRefereePanel .maroon-screen .live-referee-nav-actions button { min-width: 0; width: 100%; padding-inline: 6px; }
+#liveRefereePanel [data-package-training] .visit-pokemon-choice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#liveRefereePanel [data-package-training] .visit-portrait {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+#liveRefereePanel [data-package-training] .action-choice-card[aria-pressed=true] {
+  box-shadow: inset 0 0 0 2px var(--brand);
+  color: var(--ink);
+}
+@container (max-width: 490px) {
+  #liveRefereePanel .live-referee-stage .live-referee-game-screen:is(.ref-response,.maroon-screen) .live-referee-situation {
+    background-size: 132% 100%, cover, auto;
+    padding: 5px 9px;
+  }
+  #liveRefereePanel .live-referee-stage .live-referee-game-screen:is(.ref-response,.maroon-screen) .live-referee-situation > :is(h3,p) {
+    max-width: 100%;
+    text-shadow: 0 1px 3px var(--surface);
+    line-height: 1.24;
+  }
+  #liveRefereePanel .live-referee-stage .live-referee-game-screen:is(.ref-response,.maroon-screen) .live-referee-situation p { font-size: .8rem; }
+  #liveRefereePanel .priority-turn .live-referee-scroll-content { gap: 6px; }
+  #liveRefereePanel .maroon-screen .live-referee-picker-scroll > .premium-choice-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+#liveRefereePanel .ref-response-note {
+  display: block;
+  margin-top: 4px;
+  font-size: .75rem;
+  font-weight: 550;
+  line-height: 1.25;
+}
+#liveRefereePanel .priority-turn .live-referee-choice-grid > .buy-button:is([data-redirect-from],[data-rookie-slot]) {
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+@media (max-height: 640px) and (max-width: 490px) {
+  #liveRefereePanel:has(.ref-response.priority-turn) .live-referee-context-header { display: none; }
+  #liveRefereePanel .priority-turn .live-referee-choice-grid > button.live-referee-choice-button { padding: 5px 8px; }
 }

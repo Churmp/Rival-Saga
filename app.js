@@ -27826,9 +27826,10 @@ function effectTargetScopeLabel(scope = "") {
   }[scope] || "Target";
 }
 
-function liveRefereeSituationMarkup(situation, detail = "") {
+function liveRefereeSituationMarkup(situation, detail = "", eyebrow = "") {
   return `
     <section class="live-referee-situation">
+      ${eyebrow ? '<span class="ref-window-label">' + escapeHtml(eyebrow) + '</span>' : ""}
       <h3>${escapeHtml(situation || "No event is pending.")}</h3>
       ${gymRuleMarkup(situation)||gymRuleMarkup(situation,gymEventCatalog)}
       ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
@@ -27836,11 +27837,12 @@ function liveRefereeSituationMarkup(situation, detail = "") {
   `;
 }
 
-function liveRefereeChoiceButtonMarkup({ label, screen = "", attrs = "", variant = "ghost", disabled = false, token = null } = {}) {
+function liveRefereeChoiceButtonMarkup({ label, screen = "", attrs = "", variant = "ghost", disabled = false, token = null, note = "" } = {}) {
   const buttonClass = variant === "primary" ? "buy-button" : "ghost-button";
   const icon = token ? renderTokenVisual({ type: "TOKEN", id: token.id, name: token.name }, "ref-token-medallion") : "";
+  const caption = escapeHtml(label || "Choose");
   const screenAttr = screen ? ` data-live-referee-screen="${escapeHtml(screen)}"` : "";
-  return `<button class="${buttonClass} live-referee-choice-button" type="button"${screenAttr}${attrs ? ` ${attrs}` : ""}${disabled ? " disabled" : ""}>${icon}${escapeHtml(label || "Choose")}</button>`;
+  return `<button class="${buttonClass} live-referee-choice-button" type="button"${screenAttr}${attrs ? ` ${attrs}` : ""}${disabled ? " disabled" : ""}>${icon}${note ? `<span>${caption}<small class="ref-response-note">${escapeHtml(note)}</small></span>` : caption}</button>`;
 }
 
 function liveRefereeChoiceGridMarkup(choices = [], { compact = false } = {}) {
@@ -27957,10 +27959,10 @@ function liveRefereePickerScrollMarkup(content = "", label = "Effect choices") {
   return `<div class="live-referee-picker-scroll" tabindex="0" role="region" aria-label="${escapeHtml(label)}">${content}</div>`;
 }
 
-function liveRefereeGameScreenMarkup({ className = "", situation = "", detail = "", body = "", choices = "" } = {}) {
+function liveRefereeGameScreenMarkup({ className = "", situation = "", eyebrow = "", detail = "", body = "", choices = "" } = {}) {
   return `
     <section class="live-referee-game-screen ${className}">
-      ${liveRefereeSituationMarkup(situation, detail)}
+      ${liveRefereeSituationMarkup(situation, detail, eyebrow)}
       ${body || ""}
       ${choices || ""}
     </section>
@@ -31985,10 +31987,13 @@ function liveRefereeInventoryMarkup(prompt, { training = "", abilities, tokenScr
       ${title(label, art, status)}
     </button>`;
   const classBody = abilities.filter(Boolean).join("") + training;
+  const classes = classBody ? SagaClassAbilitySource.sourcesForPlayer(state, controlContext?.controlledPlayerId || liveRefereeControlledPlayerId(prompt))
+    .map(source => source.className).filter(Boolean).join(" · ") : "";
   const key = escapeHtml("abilities:" + liveRefereeNavigationKey(prompt, controlContext));
   const classMenu = classBody ? `
     <details class="ref-inventory-class" data-referee-disclosure="${key}">
-      <summary class="ref-inventory-link">${title("Class Abilities", "status-emblems/class-bound", training ? "Training available" : "View choices")}</summary>
+      <summary class="ref-inventory-link">${title("Class Abilities", "status-emblems/class-bound", escapeHtml(classes || "View choices"))}
+        ${training ? '<b class="ref-training-ready">Training available</b>' : ""}</summary>
       <div class="ref-inventory-options">${classBody}</div>
     </details>` : link("Class Abilities", "status-emblems/class-bound", "", "None available");
   return `<section class="ref-inventory" aria-label="Effect inventory">
@@ -32146,7 +32151,8 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
     const decisionOwnerName = livePlayerName(controlAccess.currentDecisionPlayerId, "the current player");
     const browsing = !pending && context.guidance?.link !== 'live' && context.guidance;
     return liveRefereeGameScreenMarkup({
-      className: "live-referee-play-screen priority-waiting",
+      className: "live-referee-play-screen priority-waiting" + (pending && prompt.responsesAllowed ? " ref-response" : ""),
+      eyebrow: pending && prompt.responsesAllowed ? "Response window" : "",
       situation: browsing ? context.guidance.title : controlAccess.currentDecisionPlayerId
         ? `Waiting for ${decisionOwnerName}.`
         : context.guidance?.title || "Spectating",
@@ -32186,6 +32192,7 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
     const selectedPlayerId = context.selectedActingId || liveRefereeResponderId(prompt);
     const { groups } = liveRefereeAvailableTokenGroups(prompt, selectedPlayerId);
     const responseOptions = groups.map(group => ({
+      token: group.definition,
       label: `${group.name} x${group.count}` + (group.definition?.id==="immunity" ? " · Negate" : ""),
       attrs: `data-live-referee-effect-pick="${escapeHtml(group.name)}"`,
       variant: "primary"
@@ -32232,7 +32239,7 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
       if(offer.activityId!==pending.id||offer.promptId!==prompt.currentPromptStep?.id||offer.playerId!==selectedPlayerId)continue;
       const quick=offer.paymentSource==='quick-guard';
       const label=quick?'Quick Guard · Use Immunity':'Derek Magician · Delay with Teleport';
-      responseOptions.push({label:label+(offer.fee?' · $'+formatMoney(offer.fee):''),attrs:quick?'data-quick-guard':'data-derek-magician',disabled:!offer.affordable,variant:'primary'});
+      responseOptions.push({token:quick ? {id:'immunity',name:'Immunity'} : {id:'teleport',name:'Teleport'},label:label+(offer.fee?' · $'+formatMoney(offer.fee):''),attrs:quick?'data-quick-guard':'data-derek-magician',disabled:!offer.affordable,variant:'primary'});
     }
     const fusion=currentPrivateGameplayView()?.fusionNegate?.find(row=>row.activityId===pending.id&&row.promptId===prompt.currentPromptStep?.id&&row.playerId===selectedPlayerId);
     if(fusion)responseOptions.push({label:'Shard Fusion · Negate (2 Red + 2 Blue)'+(fusion.fee?' · $'+formatMoney(fusion.fee):''),attrs:'data-fusion-negate',disabled:!fusion.affordable,variant:'primary'});
@@ -32246,7 +32253,8 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
       const funds=left===null?'':left<0?'Need $'+formatMoney(-left)+' more':'$'+formatMoney(left)+' left';
       const breakdown=[detail,funds].filter(Boolean).join(' · ');
       responseOptions.push({
-        label:`Emergency Escape · ${offer.tokenName} · $${formatMoney(offer.total)}${breakdown?'\n'+breakdown:''}`,
+        token: { name: offer.tokenName, id: slugify(offer.tokenName) },
+        label:`Emergency Escape · ${offer.tokenName} · $${formatMoney(offer.total)}`, note: breakdown,
         attrs:`data-emergency-escape="${escapeHtml(offer.paymentSource)}"`, disabled:!offer.affordable, variant:"primary"
       });
     }
@@ -32264,7 +32272,8 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
       ? "Pass skips only this response window."
       : "No response available. Pass to continue.";
     return liveRefereeGameScreenMarkup({
-      className: "live-referee-play-screen priority-turn",
+      className: "live-referee-play-screen priority-turn ref-response",
+      eyebrow: priorityName + (prompt.currentPromptStep?.kind === "response" ? " · Counter-response" : " · Your response"),
       situation,
       detail: liveResponseConsequence(prompt),
       body: (buttons.length>1 ? `<p class="response-option-count">${buttons.length} ${spotlight?'other ':''}response options</p>` : '') +
@@ -32333,7 +32342,8 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
     liveRefereeChoiceButtonMarkup({ label: "Host", screen: "host" })
   ].filter(Boolean);
   return liveRefereeGameScreenMarkup({
-    className: `live-referee-play-screen${pending ? " priority-waiting" : ""}`,
+    className: "live-referee-play-screen" + (pending ? " priority-waiting" : "") + (pending && prompt.responsesAllowed ? " ref-response" : ""),
+    eyebrow: pending && prompt.responsesAllowed ? "Response window" : "",
     situation,
     detail: !pending && canDeclareEffects && ordinaryControlTiming.open
       ? detail + (ordinaryControlTiming.provisionalDestinationRace
@@ -50683,7 +50693,7 @@ function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
     const sync = () => { [...grid.children].forEach((button,index) => { const option=select.options[index]; button.setAttribute('aria-pressed', String(option.selected)); button.disabled=select.matches(':disabled') || option.disabled || Boolean(option.parentElement?.disabled); }); };
     for (const option of select.options) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost-button action-choice-card'; button.textContent = option.textContent;
-      if (select.closest('.temp-action-workspace, .action-visit-controls')) {
+      if (select.closest('.temp-action-workspace, .action-visit-controls, [data-package-training]')) {
         const pokemon = pokemonById.get(option.dataset.centerPokemon || option.value);
         if(pokemon) {
           button.classList.add(select.closest('.temp-action-workspace') ? 'temp-pokemon-choice' : 'visit-pokemon-choice');
