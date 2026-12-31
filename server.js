@@ -3,6 +3,7 @@ const { isDeepStrictEqual } = require("node:util");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const { createStaticAssetCache, selectStaticEncoding } = require("./static-asset-cache.js");
 const { createHash, randomBytes, randomUUID, timingSafeEqual, scryptSync } = require("crypto");
 const gameShellContract = require("./game-shell-contract.js");
 const saveCompactionRuntime = require("./save-compaction.js");
@@ -233,6 +234,8 @@ const STATIC_FILES = new Set([
   "/README.md"
 ]);
 const COMPRESSIBLE_STATIC_EXTENSIONS = new Set([".html", ".js", ".css", ".json", ".svg", ".md"]);
+const CACHED_STATIC_ROUTES = new Set(["/app.js", "/styles.css", "/pokemon-build-data.js"]);
+const compressedStaticAssets = createStaticAssetCache();
 const SITE_SHELL_ROUTES = new Set([
   "/",
   "/games",
@@ -1482,7 +1485,7 @@ function v2RoutePublicActivityFromBody(game, body = {}) {
   return { ok: true, activity };
 }
 
-function serveStatic(req, res, pathname) {
+function serveStatic(req, res, pathname, retries = 1) {
   const route = pathname === "/" ? "/index.html" : pathname;
   const assetPrefix = "/assets/";
   if (!STATIC_FILES.has(route) && !route.startsWith(assetPrefix)) return false;
@@ -1503,7 +1506,9 @@ function serveStatic(req, res, pathname) {
     ".md": "text/plain; charset=utf-8"
   };
   const stat = fs.statSync(filePath);
-  const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+  const etag = CACHED_STATIC_ROUTES.has(route)
+    ? `W/"${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${stat.ino}"`
+    : `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
   const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   const isVersioned = requestUrl.searchParams.has("v");
   // Source files change in place during local development; numeric ?v= labels
@@ -1527,25 +1532,44 @@ function serveStatic(req, res, pathname) {
     return true;
   }
 
-  const acceptedEncodings = String(req.headers["accept-encoding"] || "");
-  let compressor = null;
-  if (COMPRESSIBLE_STATIC_EXTENSIONS.has(ext) && acceptedEncodings.includes("br")) {
-    headers["content-encoding"] = "br";
-    compressor = zlib.createBrotliCompress({
-      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 }
-    });
-  } else if (COMPRESSIBLE_STATIC_EXTENSIONS.has(ext) && acceptedEncodings.includes("gzip")) {
-    headers["content-encoding"] = "gzip";
-    compressor = zlib.createGzip({ level: zlib.constants.Z_BEST_SPEED });
-  } else {
-    headers["content-length"] = stat.size;
-  }
+  const encoding = COMPRESSIBLE_STATIC_EXTENSIONS.has(ext)
+    ? selectStaticEncoding(req.headers["accept-encoding"]) : null;
+  if (encoding) headers["content-encoding"] = encoding;
+  else headers["content-length"] = stat.size;
 
-  res.writeHead(200, headers);
   if (req.method === "HEAD") {
+    res.writeHead(200, headers);
     res.end();
     return true;
   }
+  if (encoding && CACHED_STATIC_ROUTES.has(route) && stat.size <= 32 * 1024 * 1024) {
+    compressedStaticAssets.get(filePath, stat, encoding).then(buffer => {
+      if (res.destroyed) return;
+      headers["content-length"] = buffer.length;
+      res.writeHead(200, headers);
+      res.end(buffer);
+    }).catch(error => {
+      if (res.destroyed) return;
+      if (error.code === "STATIC_CHANGED" && retries > 0) {
+        try {
+          if (serveStatic(req, res, pathname, retries - 1)) return;
+        } catch { /* A concurrent replacement may briefly disappear. Retry from the client. */ }
+      }
+      res.writeHead(503, { "cache-control": "no-store", "retry-after": "1" });
+      res.end("Static asset temporarily unavailable");
+    });
+    return true;
+  }
+  let compressor = null;
+  if (encoding === "br") {
+    compressor = zlib.createBrotliCompress({
+      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 }
+    });
+  } else if (encoding === "gzip") {
+    compressor = zlib.createGzip({ level: zlib.constants.Z_BEST_SPEED });
+  }
+
+  res.writeHead(200, headers);
   const stream = fs.createReadStream(filePath);
   if (compressor) stream.pipe(compressor).pipe(res);
   else stream.pipe(res);
