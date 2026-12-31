@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 39 of 50 approved · Imprison up next**
+**Art review · 40 of 50 approved · Devolve up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -71,7 +71,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | 37 | [Flame Orb](../assets/tokens/flame-curse.png) | Menace | **Approved · A, Inferno.** A scarlet orb splashes into molten rock. A skull rises in the flames, mirroring Toxic Orb’s poison cloud. |
 | 38 | [Iron Ball](../assets/tokens/iron-ball-curse.png) | Crushing weight | **Approved · A, Impact.** The iron sphere buckles the quarry floor. The dust rises into a skull, completing the trio with Toxic Orb and Flame Orb. |
 | 39 | [Silencing](../assets/tokens/silencing-curse.png) | Frustration | **Approved · C, Two moves left.** Two bright TM discs remain usable while a chain and violet padlock seal the other two. |
-| 40 | Imprison | Claustrophobia | A highly trained fighter is pinned within a glass display case. A training harness and polished weights sit uselessly outside. Inside, even the fighter’s fierce expression has gone eerily neutral. |
+| 40 | [Imprison](../assets/tokens/imprison-curse.png) | Helplessness | **Approved · H, Cleffa.** A tearful Cleffa watches the city blur past from a swinging golden birdcage. A purple padlock bounces against the bars. The circular frame uses 108% zoom. |
 | 41 | Devolve | Bewilderment | A freshly devolved Wartortle looks over its shoulder for the cannons it had a moment ago. Its shadow on the wall is still a Blastoise. |
 | 42 | Move Deleter | Uncanny absence | The same illustrated technique lifts off the pages of every open manual in a training hall. The ink gathers into one black bird shape and escapes through the skylight. |
 | 43 | Cold Wave | Helplessness | An Ace Trainer tries to open a case of specialist gear frozen solid in clear blue ice. Their ordinary belt and the rest of the room are untouched. Show one choice of what gets shut down. |
