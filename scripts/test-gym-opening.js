@@ -131,7 +131,17 @@ test("starter kits cover 72 distinct partners within budget", () => {
     assert.equal(offers.length, 3);
     ["TOKEN", "TM", "ITEM"].forEach((type,i) => assert.ok(offers[i].rewards.some(r => r.type === type)));
   }
+  // Any three pools can be paired, so every TM offer must cover this floor.
+  assert.ok(hands.every(({offers}) => offers[1].cash >= 4500));
   const kits = hands.flatMap(hand => hand.offers);
+  const preview = name => require("../starter-kits").preview(kits.find(k=>k.name===name));
+  assert.deepEqual(preview("Swarm Keeper"), {
+    name:"Swarm Keeper", pokemon:"Combee", cash:4250, contents:["Honey Token","TM Tailwind"]
+  });
+  assert.deepEqual(preview("Gold Rush"), {
+    name:"Gold Rush", pokemon:"Gimmighoul", cash:9000, contents:["Reroll Token","Covert Cloak"]
+  });
+  assert.ok(kits.every(k => k.cash >= 3000 && !k.rewards.some(r=>r.product.name==="Big Nugget")));
   assert.equal(new Set(kits.map(k => k.name)).size, 72);
   assert.equal(new Set(kits.map(k => k.pokemon)).size, 72);
   for (const kit of kits) {

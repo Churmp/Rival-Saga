@@ -912,7 +912,7 @@ Catch And Release's $500 duplicate bonus counts matching Pokémon in the Trainer
 
 When starting the first Series, each Trainer gets three private offers from the [starter kit catalog](starter-kits.js). Deal one from each of the Token, TM and equipment pools without replacement across the room. Reopening keeps the same offers. At the Trainer's first regional starter roll, choose one kit permanently. The chosen kit becomes public. The other two stay private.
 
-Grant the listed cash, inventory and one additional LC Pokémon on the Active Roster alongside the normal regional starter. Normal team rules apply. Aim for $15,000 total with a $17,000 ceiling. For this playtest count the kit Pokémon as $5,000, use catalog prices and give at least $3,000 cash. This estimate has no resale effect. Later Series only grant the normal starter.
+Grant the listed cash, inventory and one additional LC Pokémon on the Active Roster alongside the normal regional starter. Normal team rules apply. Each kit has a $15,000, $15,500, $16,000 or $17,000 budget. Less flexible combinations receive more spending room. The TM offer always includes at least $4,500 cash. For this playtest count the kit Pokémon as $5,000, use catalog prices and give at least $3,000 cash. This estimate has no resale effect. Later Series only grant the normal starter.
 
 ## Series starter rolls — approved December 1, 2026
 
