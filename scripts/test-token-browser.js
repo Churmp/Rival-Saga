@@ -9991,7 +9991,7 @@ test("[BROWSER-028] legacy Reroll and Class wheels reject connected mutations an
   assertNoNewBrowserErrors(errorStart);
 });
 
-test("[BROWSER-029] production Honey copies current encounter form without development and undoes exactly", async () => {
+test("[BROWSER-029] production Honey copies encounter path at base stage without development and undoes exactly", async () => {
  const errorStart=browserErrors.length,marker='browser-029-current';
  const fixture={...controlStateFixture(marker),...require('./route-encounter-test-fixture').fixture().state,marker};
  fixture.players.forEach(p=>{p.siteUserId='';p.balance=5000;});fixture.activePlayerId='a';
@@ -10005,7 +10005,7 @@ test("[BROWSER-029] production Honey copies current encounter form without devel
  const before=await evaluate("JSON.stringify(state.pokemonRecords.find(p=>p.id==='b'))");
  const result=await evaluate("useRouteEncounterToken('honey','honey','b','')");
  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');
- const copy=await evaluate("state.pokemonRecords.find(p=>p.honeySource?.pokemonId==='b')");assert.ok(copy);assert.notEqual(copy.id,'b');assert.equal(copy.name,'Gardevoir');assert.equal(copy.trainerId,'a');assert.equal(copy.effectBuffs.length,0);
+ const copy=await evaluate("state.pokemonRecords.find(p=>p.honeySource?.pokemonId==='b')");assert.ok(copy);assert.notEqual(copy.id,'b');assert.equal(copy.name,'Ralts');assert.equal(copy.seriesEvolutionLockSpeciesName,'Gardevoir');assert.equal(copy.trainerId,'a');assert.equal(copy.effectBuffs.length,0);
  assert.equal(await evaluate("JSON.stringify(state.pokemonRecords.find(p=>p.id==='b'))"),before);
  assert.equal(await evaluate("state.players.find(p=>p.id==='a').inventory.some(i=>i.id==='honey')"),false);
  const game=require('../game-record-store').createStore().read(path.join(server.dataDir,'games',gameId+'.json'));

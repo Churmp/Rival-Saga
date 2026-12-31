@@ -22,7 +22,7 @@ function parameters(game,previous,draw){
 function award(state,player,pokemon,acquisitionId,now){
   const source=rules.active(state).find(row=>row.modifierId==='type-bounty');
   if(!source||pokemon.rental||pokemon.classLease||require('./roster-loans').active(state,pokemon.id))return null;
-  const species=Dex.species.get(require('./pokemon-identity').normalizePokemonApiName(pokemon.currentSpecies||pokemon.name));
+  const species=Dex.species.get(require('./pokemon-identity').normalizePokemonApiName(require('./pokemon-acquisition-record').rewardSpecies(pokemon,now)));
   if(!species.exists)throw Error('Cannot determine the acquired Pokémon’s types for Type Bounty.');
   if(!species.types.some(type=>source.parameters.types.includes(type)))return null;
   const ledger=state.moneyLedger ||= [];

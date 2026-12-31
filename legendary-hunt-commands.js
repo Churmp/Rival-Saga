@@ -7,9 +7,9 @@ function createHuntPokemon(s,p,offer,id,now){
  const result={resultId:id,currentRevision:1,revisions:[{revisionNumber:1,speciesId:identity.normalizePokemonApiName(name),displayName:name,battleTier:{id:battleTier,label}}]};
  const pokemon=require('./versions/next-action-phase/implementation/route-pokemon-acquisition').createCanonicalRoutePokemonRecord({players:[p],pokemonRecords:[]},{playerId:p.id,pokemonRecordId:id,seriesId:s.series,routeNumber:Number(s.gym),result,acquisitionId:id,now}).pokemon;
  const rosterCatalog=forms.createCatalog(require('./pokemon-build-data'),{key:identity.teambuilderDataKey,apiName:identity.normalizePokemonApiName,displayName:String});
- return Object.assign(pokemon,{source:'Legendary Hunt',sourceTier:family,acquisitionTier:family,chosenSpriteKey:identity.normalizePokemonApiName(name),spriteUrl:'',
-  currentEvolutionStage:rosterCatalog.teambuilderEvolutionStageIndex(name),evolutionLineId:rosterCatalog.teambuilderEvolutionLineId(name),
-  seriesEvolutionLockSpeciesId:'',seriesEvolutionLockSpeciesName:'',seriesEvolutionLockSeriesId:'',seriesEvolutionLockCreatedAt:'',facilityStatus:'',unavailableUntil:null,
+ return Object.assign(pokemon,{source:'Legendary Hunt',sourceTier:family,acquisitionTier:family,chosenSpriteKey:identity.normalizePokemonApiName(pokemon.name),spriteUrl:'',
+  currentEvolutionStage:rosterCatalog.teambuilderEvolutionStageIndex(pokemon.name),evolutionLineId:rosterCatalog.teambuilderEvolutionLineId(pokemon.name),
+  facilityStatus:'',unavailableUntil:null,
   routeEncounterMetadata:null,gameCornerMetadata:{tier:family,acquisitionFamily:family,battleTier,battleTierLabel:label,displayName:name},
   acquisitionMetadata:{acquisitionId:id,source:'Legendary Hunt',sourceType:'legendary-hunt'},log:[]});
 }

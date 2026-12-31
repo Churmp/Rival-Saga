@@ -41,10 +41,9 @@ function apply(state, routes, player, command, now, game, ballGrants=[], fixedAc
   let pokemon = require("./versions/next-action-phase/implementation/route-pokemon-acquisition.js").createCanonicalRoutePokemonRecord(state,
     { playerId: player.id, seriesId: state.series, routeNumber: route.routeNumber, result:command.useChosenCatch?{...result,revisions:result.revisions.map(r=>r.revisionNumber===result.currentRevision?revision:r)}:result, acquisitionId, now }).pokemon;
   const tierMap = forms.buildTierMap({ ...tiers, overrides: state.pokemonTierOverrides || {}, key: identity.getPokemonIndexKey, normalizeName: identity.normalizePokemonName, displayName: value => String(value) });
-  const tier = tierMap[identity.getPokemonIndexKey(pokemon.name)];
+  const tier = tierMap[identity.getPokemonIndexKey(revision.displayName)];
   const family = String(revision.battleTier?.id || "").replace(/-elite$/, "");
   Object.assign(pokemon, { currentEvolutionStage: catalog.teambuilderEvolutionStageIndex(pokemon.name), evolutionLineId: catalog.teambuilderEvolutionLineId(pokemon.name),
-    seriesEvolutionLockSpeciesId: "", seriesEvolutionLockSpeciesName: "", seriesEvolutionLockSeriesId: "", seriesEvolutionLockCreatedAt: "",
     facilityStatus: "", unavailableUntil: null, spriteUrl: "", chosenSpriteKey: identity.normalizePokemonApiName(pokemon.name), sourceTier: family, acquisitionTier: family,
     gameCornerMetadata: { tier: family, acquisitionFamily: family, battleTier: tier?.balanceTier || revision.battleTier?.id || "",
       battleTierLabel: tier?.balanceTierLabel || revision.battleTier?.label || "", displayName: pokemon.name } });
@@ -130,7 +129,7 @@ function apply(state, routes, player, command, now, game, ballGrants=[], fixedAc
   state.pokemonLog = [{ id: randomUUID(), pokemonId: pokemon.id, pokemonName: pokemon.name, trainerId: player.id, action: "Route Encounter", series: state.series,
     gym: route.routeNumber, notes: `Acquired from Route ${route.routeNumber}.`, timestamp: now }, ...(state.pokemonLog || [])].slice(0, 300);
   (state.log ||= []).unshift({ id: decisionId, action: "pokemon", category: "pokemon", type: "route-acquisition", playerId: player.id, player: player.name,
-    item: `Acquired ${pokemon.name} from Route ${route.routeNumber}${flockBonus?`; Flock Bonus: ${flockBonus.pokemon.name}`:''}${fightingDraw?`; Fighting Draw: ${fightingDraw.pokemon.name}`:''}`, series: state.series, gym: state.gym, phase: "action", timestamp: now, undoable: true, undone: false,
+    item: `Acquired ${pokemon.name}${!legacy && revision.displayName !== pokemon.name ? " (rolled " + revision.displayName + ")" : ""} from Route ${route.routeNumber}${flockBonus?`; Flock Bonus: ${flockBonus.pokemon.name}`:''}${fightingDraw?`; Fighting Draw: ${fightingDraw.pokemon.name}`:''}`, series: state.series, gym: state.gym, phase: "action", timestamp: now, undoable: true, undone: false,
     undoData: { actionType: "undoRouteAcquisition", playerId: player.id, actionId: command.actionId, routeId: route.routeId, resultId: result.resultId, pokemonId: pokemon.id, acquisitionId, fightingDraw, flockBonus, ...(legacy?{legacyPokemonId:legacy.id}:{}) } });
   const visit=action.type==='master-ball-token' ? producers(state).find(row=>row.type==='route-exploration' && row.opportunityId===action.opportunityId) : action;
   const reunion=legacy && require('./perk-family-reunion').queue(state,route,visit||action,opportunity,revision,legacy.id);

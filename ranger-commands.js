@@ -46,7 +46,8 @@ function purchase(game,c,now){
  let permitId;
  if(c.command==='rental'){
   const identity=require('./pokemon-identity.js'),name=rentalOption.name;
-  const pokemon={id:'rental-'+v.id,name,baseSpecies:name,currentSpecies:name,trainerId:p.id,ownerId:p.id,status:'Active',rosterType:'Active',rental:true,source:'Ranger Rental',sourceTier:rentalOption.tier,acquisitionTier:rentalOption.tier,rentalSeries:s.series,rentalGym:Number(s.gym),buffs:[],nerfs:[],effectBuffs:[],chosenSpriteKey:identity.normalizePokemonApiName(name),spriteUrl:''};
+  const start=require('./pokemon-acquisition-record').startingFields(name,s.series,now);
+  const pokemon={id:'rental-'+v.id,...start,acquiredSpeciesName:name,acquiredSpeciesId:identity.normalizePokemonApiName(name),trainerId:p.id,ownerId:p.id,status:'Active',rosterType:'Active',rental:true,source:'Ranger Rental',sourceTier:rentalOption.tier,acquisitionTier:rentalOption.tier,rentalSeries:s.series,rentalGym:Number(s.gym),buffs:[],nerfs:[],effectBuffs:[],chosenSpriteKey:identity.normalizePokemonApiName(start.name),spriteUrl:''};
   v.rental={optionId:c.optionId,pokemon,purchasedAt:now};
  }else if(c.command==='adaptive')v.adaptiveLoadout={purchasedAt:now};else if(c.command==='reserve')v.reserveRegistration={purchasedAt:now};else{permitId=randomUUID();(v.permits||=[]).push({id:permitId,mechanic:c.mechanic,status:'active'});}
  if(freeFieldService)v.freeFieldServiceUsed=true;

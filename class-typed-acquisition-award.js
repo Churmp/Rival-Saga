@@ -22,7 +22,6 @@ function grant(game,pokemon,{source,sourceId,now,ability,label,chosen,key}){
   const catalog=forms.createCatalog(require('./pokemon-build-data'),{key:identity.teambuilderDataKey,apiName:identity.normalizePokemonApiName,displayName:String});
   const battleTier=chosen.tier.toLowerCase().replaceAll(' ','-'),family=battleTier.replace(/-elite$/,'');
   Object.assign(bonus,{currentEvolutionStage:catalog.teambuilderEvolutionStageIndex(bonus.name),evolutionLineId:catalog.teambuilderEvolutionLineId(bonus.name),
-    seriesEvolutionLockSpeciesId:'',seriesEvolutionLockSpeciesName:'',seriesEvolutionLockSeriesId:'',seriesEvolutionLockCreatedAt:'',
     temporarySpeciesOverlay:null,facilityStatus:'',unavailableUntil:null,spriteUrl:'',chosenSpriteKey:identity.normalizePokemonApiName(bonus.name),sourceTier:family,acquisitionTier:family,
     routeEncounterMetadata:null,gameCornerMetadata:{tier:family,acquisitionFamily:family,battleTier,battleTierLabel:chosen.tier,displayName:bonus.name}});
   bonus.acquisitionMetadata.classSourceKind=source.kind;

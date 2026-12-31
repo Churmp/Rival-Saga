@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Evolution on acquisition
+
+[Starting fields](pokemon-acquisition-record.js) separate the rolled species from the playable stage before the [canonical award](versions/next-action-phase/implementation/route-pokemon-acquisition.js) enters a save or undo record. Preserve acquiredSpeciesName and Route revision data for provenance. Transfers and recoveries reuse existing records. [Team form rules](team-form-rules.js) share the same path with manual evolution, battle previews and restoration pricing. Keep the supplemental form edges aligned with the exact-form reroll catalog via the [evolution tests](scripts/test-evolution-acquisition.js). The roster snapshot guard protects lock fields and Series cleanup expires them.
+
 ### Live room recovery and queued Actions
 
 Each room stream advertises its last committed version every 10 seconds. A missing update enters the existing coalesced read path, including private draft protection and conflict handling. A silent stream is replaced after 25 seconds. The save control and Live Referee title flag recovery, and automatic responses wait for the connection.

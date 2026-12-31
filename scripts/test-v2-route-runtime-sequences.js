@@ -1377,18 +1377,18 @@ test("Beast and Dream Balls commit before random encounters and persist permanen
   }
 });
 
-test("Quick Ball and Honey resolve through the server with current-form copying, transfer and host undo", async () => {
+test("Quick Ball and Honey resolve through the server with base-stage copying, transfer and host undo", async () => {
   await openRouteGame("ENCOUNTER-TOKENS");
   const result = await evaluate(`(async()=>{
     const ids={};
     for(const playerId of ['gold','red']){
       state.activePlayerId=playerId;
-      const action=v2CommitRouteAction(playerId,1).action;
+      const action=(await v2CommitRouteAction(playerId,1)).action;
       v2DrawRouteActionEncounter(action.actionId,{actingPlayerId:playerId});
       ids[playerId]=v2FinalizeRouteActionAcquisition(action.actionId,{actingPlayerId:playerId}).id;
     }
     const target=state.pokemonRecords.find(p=>p.id===ids.red);
-    Object.assign(target,{name:'Gardevoir',currentSpecies:'Gardevoir',baseSpecies:'Ralts',currentEvolutionStage:2});
+    Object.assign(target,{name:'Gardevoir',currentSpecies:'Gardevoir',baseSpecies:'Ralts',currentEvolutionStage:2,seriesEvolutionLockSpeciesName:'Gardevoir',seriesEvolutionLockSpeciesId:'282',seriesEvolutionLockSeriesId:'Kanto'});
     target.effectBuffs=[{id:'test-permanent',type:'abilityGrant',abilityName:'Levitate',status:'active',duration:'permanent'}];
     state.activePlayerId='gold';
     state.players.find(p=>p.id==='gold').inventory.push({id:'honey-test',canonicalId:'honey-token',name:'Honey'},{id:'quick-test',canonicalId:'quick-ball-token',name:'Quick Ball'});
@@ -1401,9 +1401,9 @@ test("Quick Ball and Honey resolve through the server with current-form copying,
     const originalAlert=window.alert;window.alert=message=>{throw Error(message);};
     await useRouteEncounterToken('honey','honey-test',ids.red,'');
     const copy=state.pokemonRecords.find(p=>p.honeySource?.pokemonId===ids.red);
-    if(!copy||copy.effectBuffs.length||copy.id===ids.red||copy.name!=='Gardevoir'||copy.baseSpecies!=='Gardevoir')throw Error('Honey did not preserve current evolution without development');
+    if(!copy||copy.effectBuffs.length||copy.id===ids.red||copy.name!=='Ralts'||copy.seriesEvolutionLockSpeciesName!=='Gardevoir')throw Error('Honey did not preserve the evolution path without development');
     await loadBackendState();
-    if(state.pokemonRecords.find(p=>p.id===copy.id)?.name!=='Gardevoir')throw Error('Honey copy lost its species on reload');
+    if(state.pokemonRecords.find(p=>p.id===copy.id)?.name!=='Ralts')throw Error('Honey copy lost its species on reload');
     const honeyLog=state.log.find(e=>e.type==='encounter-token'&&!e.undone);
     await sendUndoCommand('undo',honeyLog.id);await loadBackendState();
     if(state.pokemonRecords.some(p=>p.id===copy.id))throw Error('Honey undo retained copied Pokémon');

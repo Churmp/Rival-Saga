@@ -165,7 +165,7 @@ test("[SEB-003] Knock Off destroys exact Item/TM records and only final TM loss 
   assert.equal(state.players.find((entry) => entry.id === "red").inventory.some((entry) => entry.id === "tm-2"), true);
 });
 
-test("[SEB-004] Honey acquires a clean current-form copy through its authoritative source command", () => {
+test("[SEB-004] Honey acquires a clean base-stage copy through its authoritative source command", () => {
   const game = require('./route-encounter-test-fixture.js').fixture();
   const original = game.state.pokemonRecords[1];
   original.name = 'Glaceon'; original.currentSpecies = 'Glaceon'; original.buffs = ['Dream Ball'];
@@ -174,7 +174,7 @@ test("[SEB-004] Honey acquires a clean current-form copy through its authoritati
   const result = commands.execute(game, 'actor', command, 'now');
   assert.equal(result.ok, true, result.error);
   const copy = result.game.state.pokemonRecords.find(p => p.id !== 'a' && p.id !== 'b');
-  assert.ok(copy); assert.equal(copy.name, 'Glaceon'); assert.equal(copy.trainerId, 'a');
+  assert.ok(copy); assert.equal(copy.name, 'Eevee'); assert.equal(copy.seriesEvolutionLockSpeciesName, 'Glaceon'); assert.equal(copy.trainerId, 'a');
   assert.deepEqual(copy.effectBuffs, []); assert.deepEqual(copy.buffs || [], []);
   assert.equal(copy.heldItem, undefined);
   assert.deepEqual(result.game.state.pokemonRecords.find(p => p.id === 'b'), original);

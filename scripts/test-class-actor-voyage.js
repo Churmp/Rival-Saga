@@ -119,7 +119,7 @@ test('Island commits once, retains a private claim through replacement and resto
   assert.equal(role(done(claim(changed))).id,sea);
   const won=done(claim(h)),award=last(won);
   assert.equal(award.cash.amount,5000);
-  assert.equal(award.pokemon.name,saved.options[0].name);
+  assert.equal(award.pokemon.acquiredSpeciesName,saved.options[0].name);
   assert.ok(award.pokemon.effectBuffs.some(b=>b.duration==='permanent'));
   assert.ok(award.tokens.length);
   assert.equal(discover(won,['p3','p4','p5']).ok,false);

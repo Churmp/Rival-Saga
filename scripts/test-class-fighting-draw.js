@@ -17,8 +17,8 @@ const bonus=g=>g.state.pokemonRecords.find(p=>p.acquisitionMetadata?.ability==='
 for(const secondary of [false,true])test('Route Fighting Draw '+secondary+': canonical bonus, reload, dependent undo and retained whole-Action replay',()=>{
  let g=encounter(fixture(secondary));const before=structuredClone(g),body={command:'acquire',playerId:'a',actionId:action(g),requestId:'acquire',expectedVersion:g.version};
  const r=api.execute(g,'alice',body,'now');assert.equal(r.ok,true,r.error);assert.deepEqual(g,before);g=JSON.parse(JSON.stringify(r.game));
- assert.equal(g.state.pokemonRecords.length,2);const awarded=bonus(g);assert.ok(awarded);assert.notEqual(awarded.name,'Machop');
- assert.equal(require('pokemon-showdown').Dex.species.get(awarded.name).types.includes('Fighting'),true);
+ assert.equal(g.state.pokemonRecords.length,2);const awarded=bonus(g);assert.ok(awarded);assert.notEqual(awarded.acquiredSpeciesName,'Machop');
+ assert.equal(require('pokemon-showdown').Dex.species.get(awarded.acquiredSpeciesName).types.includes('Fighting'),true);
  assert.equal(awarded.acquisitionMetadata.classSourceKind,secondary?'secondary':'primary');
  assert.equal(api.execute(g,'alice',body,'later').duplicate,true);assert.equal(g.state.players[0].pokemonIds.length,2);
  const d=g.undoFoundation.decisions.at(-1);assert.equal(d.type,'undoRouteAcquisition');assert.ok(d.fightingDraw);
@@ -96,7 +96,7 @@ test('Lucky Break · Hawlucha with '+(birdFirst?'Birdkeeper':'Blackbelt')+' prim
  if(stage!=='Fighting Draw'){
    g=decide(g,'pass');
    assert.equal(picks.pending(g.state).title,'Flock Bonus');
-   assert.equal(bonus(g).name,original.name);
+   assert.equal(bonus(g).acquiredSpeciesName,original.name);
    assert.ok(lucky.availableForPlayer(g.state,'a'));
    assert.equal(roster.execute(g,'alice',{...stale,expectedVersion:g.version},'now').status,409);
  }
@@ -109,20 +109,20 @@ test('Lucky Break · Hawlucha with '+(birdFirst?'Birdkeeper':'Blackbelt')+' prim
    assert.equal(undo.execute(compared,'host',{command:'undo',decisionId:initial.id,requestId:'early',expectedVersion:compared.version},'now').ok,false);
    const keep=decide(compared,'original');
    assert.ok(!lucky.availableForPlayer(keep.state,'a'));
-   assert.equal(keep.state.pokemonRecords[stage==='Fighting Draw'?1:2].name,peek(before).name);
+   assert.equal(keep.state.pokemonRecords[stage==='Fighting Draw'?1:2].acquiredSpeciesName,peek(before).name);
    const restored=back(keep);
    assert.deepEqual(peek(restored),peek(compared));
    const retry=decide(back(restored),'compare');
    assert.equal(peek(retry).reroll,extra);
    g=decide(retry,'reroll');
-   assert.equal(g.state.pokemonRecords[stage==='Fighting Draw'?1:2].name,extra);
+   assert.equal(g.state.pokemonRecords[stage==='Fighting Draw'?1:2].acquiredSpeciesName,extra);
  }
  assert.equal(peek(g),undefined);
  assert.equal(lucky.availableForPlayer(g.state,'a'),stage==='neither');
  const mons=g.state.pokemonRecords;
  assert.equal(mons.length,3);
  assert.deepEqual(mons.slice(1).map(p=>p.acquisitionMetadata.ability),['fighting-draw','flock-bonus']);
- assert.equal(new Set(mons.map(p=>p.name)).size,3);
+ assert.equal(new Set(mons.map(p=>p.id)).size,3);
  assert.equal(g.state.rosterAcquisitions.length,3);
  assert.ok(!require('../class-flock-bonus').available(g,'a'));
  assert.equal(mons[1].acquisitionMetadata.classSourceKind,birdFirst?'secondary':'primary');

@@ -263,7 +263,7 @@ function routeEncounterTokenCapabilities(player) {
       detailHtml: blocked ? `<p>${escapeHtml(blocked)}</p>` : !usable ? `<p>No eligible ${command === "quick-ball" ? "pair of encounters" : "rival encounters"} this Action Phase.</p>` : `
         ${command === "quick-ball" ? `<label class="v2-route-effect-field">Your encounter to release<select data-v2-route-effect-field="encounterRelease">${options(offers)}</select></label>` : ""}
         <label class="v2-route-effect-field">Rival encounter<select data-v2-route-effect-field="encounterTarget">${options(rivals)}</select></label>
-        <p>${command === "honey" ? "Copy its current evolution and form, without added development or held Items. The original stays with its Trainer." : "The stolen Pokémon keeps its identity and permanent development."}</p>
+        <p>${command === "honey" ? "Start at the base stage and follow the encounter’s evolution path this Series. Development and held Items stay behind. The original stays with its Trainer." : "The stolen Pokémon keeps its identity and permanent development."}</p>
         <button class="v2-route-effect-apply" type="button" data-v2-route-effect-apply="${command}" data-v2-token-id="${escapeHtml(token.id)}">Use ${label}</button>` }];
   });
 }

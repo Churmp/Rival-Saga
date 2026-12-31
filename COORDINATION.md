@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Evolution Dec 31 | Base-stage awards and Series paths. | 400 focused cases across runs, two browser passes, nine starter checks. Restart backend when idle and refresh. |
 | Ability text Dec 31 | Player handbook, 73 Class and 48 Perk text changes, 50 Tokens and 18 destinations. | Three browser checks passed on edb850f4 with eight client files and guide test overlay. Guide coverage, 390/320px layouts, Sage grouping, Agenda and Referee routing. Client refresh only. |
 | Host game backups | Lobby buttons, encrypted room archives and copy-only imports. | Browser download and file import verified on e2337cb3 with candidate. 34 hosted, authority, storage and coin cases passed including restart. Backend restart and refresh required. Keep the volume key. |
 | Pass Ahead Dec 31 | Live Referee header and collapsed prompt, auto-pass script and browser coverage. | 14 checks passed plus two layout rechecks. Refresh clients after deployment. No backend restart. |

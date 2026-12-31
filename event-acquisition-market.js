@@ -38,9 +38,9 @@ function grant(game,row,session,playerId,name,price,now){
   const forms=require('./team-form-rules'),identity=require('./pokemon-identity');
   const rosterCatalog=forms.createCatalog(require('./pokemon-build-data'),{key:identity.teambuilderDataKey,apiName:identity.normalizePokemonApiName,displayName:String});
   const battleTier=pokemon.sourceTier,family=battleTier.replace(/-elite$/,''),tierLabel=forms.tiers[forms.tierIndex(battleTier)];
-  Object.assign(pokemon,{sourceTier:family,acquisitionTier:family,chosenSpriteKey:identity.normalizePokemonApiName(name),spriteUrl:'',
-    currentEvolutionStage:rosterCatalog.teambuilderEvolutionStageIndex(name),evolutionLineId:rosterCatalog.teambuilderEvolutionLineId(name),
-    seriesEvolutionLockSpeciesId:'',seriesEvolutionLockSpeciesName:'',seriesEvolutionLockSeriesId:'',seriesEvolutionLockCreatedAt:'',temporarySpeciesOverlay:null,facilityStatus:'',unavailableUntil:null,
+  Object.assign(pokemon,{sourceTier:family,acquisitionTier:family,chosenSpriteKey:identity.normalizePokemonApiName(pokemon.name),spriteUrl:'',
+    currentEvolutionStage:rosterCatalog.teambuilderEvolutionStageIndex(pokemon.name),evolutionLineId:rosterCatalog.teambuilderEvolutionLineId(pokemon.name),
+    temporarySpeciesOverlay:null,facilityStatus:'',unavailableUntil:null,
     routeEncounterMetadata:null,gameCornerMetadata:{tier:family,acquisitionFamily:family,battleTier,battleTierLabel:tierLabel,displayName:name}});
   pokemon.acquisitionMetadata={acquisitionId:id,sourceType:row.eventId,sourceEventId:row.id};
   pokemon.log[0].notes='Obtained '+name+' from '+label+'.';

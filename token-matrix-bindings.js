@@ -215,7 +215,7 @@ module.exports = {
       undo:'route-encounter-commands.js#reverse'},tests:evidence('route-encounter-commands','token-browser')
   },
   'token:honey-token':{
-    modes:['manual'],phases:['action'],trigger:'Copy a qualifying rival encounter’s current species and form without development',
+    modes:['manual'],phases:['action'],trigger:'Copy a qualifying rival encounter’s base stage with its Series evolution path and no development',
     operations:['grant-pokemon'],surfaces:['routes'],
     links:{eligibility:'route-encounter-commands.js#execute',targets:'route-encounter-eligibility.js#source',
       resolution:'route-encounter-commands.js#execute',undo:'route-encounter-commands.js#reverse'},

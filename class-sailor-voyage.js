@@ -103,7 +103,7 @@ function settle(s,op,pokemon,acquisition,now){
   const {heading,instanceId,gym}=op.voyage;
   if(!headings.includes(heading)||gym!==s.gym||acquisition.playerId!==op.playerId||pokemon.trainerId!==op.playerId||
     acquisition.rosterPokemonId!==pokemon.id||!acquisition.acquisitionId||acquisition.voyage)throw Error('Invalid voyage acquisition.');
-  const matched=require('./class-typed-acquisition-pool').matchesType(pokemon.currentSpecies||pokemon.name,heading);
+  const matched=require('./class-typed-acquisition-pool').matchesType(acquisition.displayName||pokemon.currentSpecies||pokemon.name,heading);
   acquisition.voyage={heading,instanceId,matched};
   if(!matched)return;
   const entry=require('./shop-data').itemShopData.find(i=>i.name===sailorPlates[heading]);

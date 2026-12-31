@@ -55,10 +55,11 @@ function createPlanner({ steps, effectName, tokenId, eligibleRecords = game => h
   const group = retained?null:pool[choose(pool.length)], rolled = retained||group[choose(group.length)];
   const obtained = catalog.teambuilderSpeciesByName(rolled.displayName);
   if (!obtained) return fail("The rolled Pokémon's acquisition data is unavailable.");
-  const root = catalog.teambuilderEvolutionRoot(obtained) || obtained;
-  const receivedSpecies = root.name;
+  const start = require('./pokemon-acquisition-record').startingFields(rolled.displayName, state.series, options.now || new Date().toISOString());
+  const receivedSpecies = start.name;
   const family = String(rolled.balanceTier || "").replace(/-elite$/, "");
-  const pokemonPatch = permanentSpeciesPatch(pokemon,receivedSpecies,rolled,effectName);
+  const pokemonPatch = { ...permanentSpeciesPatch(pokemon,receivedSpecies,rolled,effectName), ...start,
+    acquiredSpeciesName:rolled.displayName, acquiredSpeciesId:catalog.teambuilderEvolutionEntryKey(obtained) };
   const playerNotifications = [];
   const assignedBadgePoints = forms.requiredBadges(tier(receivedSpecies), state.gym);
   return { ...base, replacementSpecies: receivedSpecies, rolledSpecies: rolled.displayName, pokemonPatch, assignedBadgePoints, playerNotifications,

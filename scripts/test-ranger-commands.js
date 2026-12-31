@@ -82,7 +82,7 @@ test('Ranger Mobilization can fill a missing team slot with a free rental in deb
  assert.ok(r.ok,r.error);
  const saved=JSON.parse(JSON.stringify(r.game));
  assert.equal(saved.state.players[0].balance,-3000);
- assert.equal(saved.state.actionServiceSessions[0].rental.pokemon.name,option.name);
+ assert.equal(saved.state.actionServiceSessions[0].rental.pokemon.acquiredSpeciesName,option.name);
  assert.ok(commands.execute(saved,'actor',c,'later').duplicate);
  assert.match(commands.execute(saved,'actor',{command:'permit',mechanic:'tera',playerId:'a',requestId:'paid',expectedVersion:saved.version},'later').error,/Insufficient/);
 });
@@ -90,7 +90,7 @@ test('Rental uses saved pool and server price, stays out of collection, expires 
  let game=fixture();game.state.pokemonRecords=[];const run=(command,extra={})=>commands.execute(game,'actor',{command,playerId:'a',requestId:command+game.version,expectedVersion:game.version,...extra},'now');game=run('start').game;
  const option=timing.actionGymState(game.state).rentalPool[0],before=game.state.players[0].balance;
  let r=run('rental',{optionId:'forged'});assert.equal(r.status,409);const c={command:'rental',playerId:'a',optionId:option.id,requestId:'rent',expectedVersion:game.version};r=commands.execute(game,'actor',c,'now');assert.equal(r.ok,true,r.error);game=r.game;
- const rental=game.state.actionServiceSessions[0].rental;assert.equal(rental.pokemon.name,option.name);assert.equal(game.state.pokemonRecords.length,0);assert.equal(require('../team-rule-context.js').battleRoster(game.state,'a')[0].id,rental.pokemon.id);assert.ok(game.state.players[0].balance<before);assert.equal(commands.execute(game,'actor',c,'now').duplicate,true);assert.equal(run('rental',{optionId:option.id}).status,409);
+ const rental=game.state.actionServiceSessions[0].rental;assert.equal(rental.pokemon.acquiredSpeciesName,option.name);assert.equal(game.state.pokemonRecords.length,0);assert.equal(require('../team-rule-context.js').battleRoster(game.state,'a')[0].id,rental.pokemon.id);assert.ok(game.state.players[0].balance<before);assert.equal(commands.execute(game,'actor',c,'now').duplicate,true);assert.equal(run('rental',{optionId:option.id}).status,409);
  const future=structuredClone(game.state);future.gym++;assert.equal(require('../team-rule-context.js').rentals(future).length,0);
  const forged=structuredClone(game.state);timing.actionGymState(forged).rentalPool[0].name='Mewtwo';assert.ok(commands.snapshotConflict(game,forged));
  const d=game.undoFoundation.decisions.at(-1),changed=structuredClone(game);changed.state.teambuilder={slots:[{pokemonRecordId:rental.pokemon.id}]};assert.ok(commands.reason(changed,d));
@@ -192,7 +192,7 @@ test('Rental Scout captures opening ownership and serves a private fourth option
  const input={command:'rental',playerId:'a',optionId:option.id,expectedVersion:game.version,requestId:'scout'};
  assert.equal(commands.execute(game,'opponent',input,'now').status,403);
  r=commands.execute(game,'actor',input,'now');assert.equal(r.ok,true,r.error);game=JSON.parse(JSON.stringify(r.game));
- assert.equal(game.state.actionServiceSessions[0].rental.pokemon.name,option.name);
+ assert.equal(game.state.actionServiceSessions[0].rental.pokemon.acquiredSpeciesName,option.name);
  assert.equal(commands.execute(game,'actor',input,'later').duplicate,true);
  assert.equal(run('rental',{optionId:shared[0].id}).status,409);
  const reversed=undo.execute(game,'host',{command:'undo',decisionId:game.undoFoundation.decisions.at(-1).id,expectedVersion:game.version,requestId:'undo'},'later');

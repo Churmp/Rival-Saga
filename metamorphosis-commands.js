@@ -23,7 +23,9 @@ function execute(game,userId,input,now=new Date().toISOString(),copySource) {
   try {
     if(pokemon) {
       require('./payday-costs').commit(next,{paymentId:`payday:${id}`,sourceEffectId:id,payerId:input.playerId},now);
-      const replacement=require('./pokemon-reroll-plan').permanentSpeciesPatch(pokemon,selected.displayName,selected,'Metamorphosis');
+      const start=require('./pokemon-acquisition-record').startingFields(selected.displayName,s.series,now);
+      const replacement={...require('./pokemon-reroll-plan').permanentSpeciesPatch(pokemon,start.name,selected,'Metamorphosis'),
+        ...start,acquiredSpeciesName:selected.displayName,acquiredSpeciesId:require('./pokemon-identity').normalizePokemonApiName(selected.displayName)};
       // Completed teams are immutable history. Future drafts use the changed
       // roster record through normal team validation and species access.
       s.pokemonRecords[s.pokemonRecords.findIndex(p=>p.id===pokemon.id)]=replacement;

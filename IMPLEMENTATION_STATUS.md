@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Base-stage acquisition, December 31
+
+New awards start at the evolution root and carry any forced split for this Series. Existing records retain committed forms. Fresh main 0b08ecafe37c5a083eca5a59adbe179a0296d18f with the evolution candidate and updated tests passed 398 of 400 focused cases initially. The two corrected fixtures passed on retry alongside five rental cases. The [acquisition checks](scripts/test-evolution-acquisition.js) include all evolved roll parent edges, manual and team legality, and snapshot protection. Both browser cases passed for Honey, Quick Ball, reload and undo. Nine starter checks passed after integration on d5271684b18f589eef6dc022bfaa2e244f519e48 with the same candidate and updated tests. No existing save migration. Restart the backend and refresh clients.
+
 ### Live play, December 31
 
 **Pass ahead.** Fresh main 39cfcb146e058bab66cd022b38f1f9e4db0f6faf with app.js, index.html, assets/referee-auto-pass.js, assets/referee-interaction-alert.js, assets/referee-alert.css and [browser](scripts/test-action-locations-browser.js) and [controller](scripts/test-referee-auto-pass.js) overlays passed 14 checks. Four queued passes followed one manual pass in order across five Trainers and a spectator. All five were undone. Two browser checks passed again after header clearance adjustments at 390px and 1264px with the same overlays except the controller test. Keep the tab focused. Table pacing remains unmeasured.

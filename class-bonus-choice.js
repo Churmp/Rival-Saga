@@ -18,6 +18,8 @@ const step=(g,id)=>g.undoFoundation?.decisions?.findLast(d=>d.id===id&&d.status=
 // sampling the optional one, regardless of the Class that occupies slot one.
 function start(game,pokemon,{sourceKey,sourceId,now,useFlockBonus,flockOnly=false,flockSourceKey=sourceKey}){
   if(pending(game.state)||require('./trade-fighting-draw').pending(game.state))throw Error('Finish the pending Pokémon bonus first.');
+  const currentSpecies=require('./pokemon-acquisition-record').rewardSpecies(pokemon,now);
+  pokemon={...pokemon,currentSpecies};
   const queue=[],awards=[];
   const origin={sourceKey,sourceId,now};
   if(!lucky.availableForPlayer(game.state,pokemon.trainerId)){

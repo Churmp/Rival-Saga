@@ -43,7 +43,6 @@ function snapshot(state,{playerId,targetPlayerId,pokemonId,sourceId,classInstanc
   const battleTier=copy.acquisitionTier, family=battleTier.replace(/-elite$/,'');
   Object.assign(copy,{sourceTier:family,acquisitionTier:family,temporarySpeciesOverlay:null,
     currentEvolutionStage:catalog.teambuilderEvolutionStageIndex(copy.name),evolutionLineId:catalog.teambuilderEvolutionLineId(copy.name),
-    seriesEvolutionLockSpeciesId:'',seriesEvolutionLockSpeciesName:'',seriesEvolutionLockSeriesId:'',seriesEvolutionLockCreatedAt:'',
     facilityStatus:'',unavailableUntil:null,spriteUrl:'',chosenSpriteKey:'',routeEncounterMetadata:null,
     gameCornerMetadata:{tier:family,acquisitionFamily:family,battleTier,
       battleTierLabel:battleTier.split('-').map(part=>part[0].toUpperCase()+part.slice(1)).join(' '),displayName:copy.name}});

@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
 const { plan } = require("../wicked-blow-plan.js");
-test("a Sylveon roll awards Eevee without a forced branch, including after an old source lock", () => {
+test("a Sylveon roll awards Eevee on its forced branch, including after an old source lock", () => {
   for (const [planner, sourceTier] of [[plan, "ultra"], [require("../surging-strikes-plan.js").planTarget, "great-elite"]]) {
     const game = fixture(), pokemon = game.state.pokemonRecords[0];
     game.state.pokemonTierOverrides = { charizard: { balanceTier: sourceTier, displayName: "Charizard" } };
@@ -17,10 +17,9 @@ test("a Sylveon roll awards Eevee without a forced branch, including after an ol
     }
     assert.ok(result, "Sylveon must be a legal draw in its exact tier");
     assert.equal(result.replacementSpecies, "Eevee");
-    assert.equal(result.pokemonPatch.acquiredSpeciesName, "Eevee");
-    for (const field of ["seriesEvolutionLockSpeciesId", "seriesEvolutionLockSpeciesName", "seriesEvolutionLockSeriesId", "seriesEvolutionLockCreatedAt"]) {
-      assert.equal(result.pokemonPatch[field], "");
-    }
+    assert.equal(result.pokemonPatch.acquiredSpeciesName, "Sylveon");
+    assert.equal(result.pokemonPatch.seriesEvolutionLockSpeciesName, "Sylveon");
+    assert.equal(result.pokemonPatch.seriesEvolutionLockSeriesId, "Kanto");
     assert.deepEqual(result.playerNotifications, []);
     assert.deepEqual(result.pokemonPatch.effectBuffs, pokemon.effectBuffs);
   }

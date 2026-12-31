@@ -3,6 +3,14 @@
 
 # Rival Saga Rulebook
 
+## Starting stage and evolution paths
+
+**Owner ruling, December 31, 2026.** A newly generated Pokémon starts at the lowest stage of its evolution line. Keep the rolled or selected species for encounter history, pool eligibility and acquisition type rewards. Use the actual committed stage for roster and battle rules. A Zweilous roll gives Deino. The Trainer can keep Deino or evolve forward to Zweilous and later Hydreigon under ordinary requirements. Committing an evolution is permanent. The Trainer cannot choose an earlier stage.
+
+For the current Series, every split already crossed by the roll is fixed. Flareon and Umbreon both arrive as Eevee. Each can evolve only into the one rolled. An Eevee roll leaves all legal options open. A Gardevoir roll allows Ralts, Kirlia and Gardevoir. A Kirlia roll leaves the later split open. Series cleanup removes branch locks without reversing committed evolutions.
+
+This applies to encounters, gifts, newly generated copies and replacements, including Honey, Wicked Blow and Surging Strikes. Honey preserves the encounter's current forced path even if the original is still at its base stage. Transfers, including Quick Ball, and restorations keep the existing record and its committed stage. Existing saves retain their stages. Temporary Devolve, authorized undo, ordinary timing, Badges and Evolutionary Ceilings retain their own rules.
+
 ## Natural Tera Type access
 
 **Owner clarification, December 29, 2026.** Every Pokemon has automatic, free access to the natural type or types of its selected battle species as Tera Types. A dual-type Pokemon may select either (for example Weavile: Dark or Ice; Landorus: Ground or Flying). No Class, Perk, Item, voucher, temporary permission or payment is required. Natural access does not consume limited off-type permissions or trigger Full Palette fees. Off-type Tera Types still require the ordinary access source, and Tera Embargo overrides all Tera access. Evolution previews use the typing of the legally selected battle form; the ordinary evolution and Team Lock requirements remain unchanged. Ordinary in-battle Terastallization restrictions remain unchanged.
@@ -1369,7 +1377,7 @@ The interface must not offer a conflicting species as a legal target. When no le
 
 **Steven's explicit ruling supersedes the earlier final-evolution and owner-choice interpretations for both Tokens.** Calculate the reroll from the exact target's **current evolution/species Battle Tier**, not a hypothetical final evolution or a different branch. Wicked Blow reduces it by two ordered Battle Tier steps; Surging Strikes reduces each target by one. No evolution choice is required before resolution. A Sylveon target cannot be evaluated as Flareon.
 
-The rolled replacement is acquired as its unevolved roster form **without an evolution branch lock from this reroll**. For example, rolling Sylveon awards Eevee, which may later evolve through its normal legal options/timing. Preserve eligible permanent development and exact identity. This does not change unrelated acquisition rules or authorize mid-Battle evolution. Historical targeting, ordinary Control timing, protection, costs and persistence requirements remain in force.
+The replacement starts at its lowest stage and follows the rolled path this Series. Preserve eligible permanent development and exact identity. This does not change unrelated acquisition rules or authorize mid-Battle evolution. Historical targeting, ordinary Control timing, protection, costs and persistence requirements remain in force.
 
 ## Superseded: Wicked Blow final-evolution branches — 2026-11-15
 
@@ -1696,7 +1704,7 @@ Steven's explicit B6.4 ruling: decide whether to pay the $1,000 recovery cost wh
 
 ## Honey clarification — explicit Steven ruling, 2026-11-19
 
-Honey copies the Route encounter's actual current species/evolution and form, without added development, including Beast Ball or Dream Ball development. Gardevoir copies as Gardevoir, not Ralts or Gallade; Ralts copies as Ralts and retains ordinary future evolution choices. Encounters do not devolve on acquisition. This explicit ruling supersedes older Honey base-copy wording.
+Honey starts at the base stage on the encounter's evolution path without added development, including Beast Ball or Dream Ball grants. The December 31 starting-stage ruling supersedes the earlier current-form copy rule.
 
 ## Infestation clarification — explicit Steven ruling, 2026-11-19
 

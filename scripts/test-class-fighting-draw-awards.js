@@ -134,7 +134,7 @@ test('Rival Contest · tied winners privately compare the prize or its Fighting 
  assert.equal(picks.pending(g.state).title,'Rival Contest');
  const paid=g.state.players.map(p=>p.balance),original=view('a').name;
  pick('a','pass');
- assert.equal(g.state.pokemonRecords.at(-1).name,original);
+ assert.equal(g.state.pokemonRecords.at(-1).acquiredSpeciesName,original);
  assert.equal(picks.pending(g.state).title,'Fighting Draw');
  pick('a','compare');pick('a','original');
  assert.equal(picks.pending(g.state).title,'Rival Contest');
@@ -143,7 +143,7 @@ test('Rival Contest · tied winners privately compare the prize or its Fighting 
  assert.notEqual(extra,original);
  assert.ok(require('../event-contest-rewards').speciesPool(g.state).includes(extra));
  pick('b','reroll');
- assert.equal(g.state.pokemonRecords.find(p=>p.trainerId==='b'&&p.acquisitionMetadata?.sourceType==='rival-contest').name,extra);
+ assert.equal(g.state.pokemonRecords.find(p=>p.trainerId==='b'&&p.acquisitionMetadata?.sourceType==='rival-contest').acquiredSpeciesName,extra);
  assert.equal(bonuses(g).filter(p=>p.trainerId==='b').length,Number(require('../class-typed-acquisition-pool').matchesType(extra,'Fighting')));
  assert.deepEqual(g.state.players.map(p=>p.balance),paid);
  assert.ok(!execute(g,'contest',true).ok);
@@ -172,12 +172,12 @@ for(const kind of ['named','weighted','roulette'])test('Mystery Adoption Lucky B
  pick('a','pass');
  assert.equal(picks.pending(game.state).title,'Fighting Draw');
  pick('a','compare');const first=view('a').reroll;pick('a','reroll');
- assert.equal(bonuses(game)[0].name,first);
+ assert.equal(bonuses(game)[0].acquiredSpeciesName,first);
  assert.equal(view('a'),undefined);assert.equal(view('b').name,'Machop');
  pick('b','compare');const extra=view('b').reroll;assert.notEqual(extra,'Machop');
  assert.ok(require('../modifier-mystery-adoption').pool(game.state,'b').some(p=>p.name===extra));
  pick('b','reroll');
- assert.equal(game.state.pokemonRecords.find(p=>p.trainerId==='b').name,extra);
+ assert.equal(game.state.pokemonRecords.find(p=>p.trainerId==='b').acquiredSpeciesName,extra);
  assert.equal(execute(game,kind,true).ok,false);
  for(let i=0;i<5;i++){
   const d=game.undoFoundation.decisions.findLast(d=>d.status==='available');

@@ -94,10 +94,99 @@
   const requiredSlotBadges = (tier,gym,rules) => badgeWaived(rules) ? 0 : Math.max(0,(rules.normalTierWaived ? 0 : requiredBadges(tier,gym,rules.naturalGymTier)) - badgeReduction(rules) + rules.badgeRequirementIncrease);
   const slotCap = (slot,gym,rules) => limitTier(badgeWaived(rules) || rules.normalTierWaived ? tiers[tiers.length - 1] :
     slotTier(gym,Math.max(0,assignedBadges(slot) + badgeReduction(rules) - rules.badgeRequirementIncrease),rules.naturalGymTier),rules.naturalLeagueTier);
+  // Exact form edges from reroll-evolution-catalog for the base Pokédex used by
+  // the browser and server. Keep existing numeric IDs for saved species.
+  const formEdges = [
+    ["862","Obstagoon","linoonegalar"],
+    ["863","Perrserker","meowthgalar"],
+    ["864","Cursola","corsolagalar"],
+    ["865","Sirfetch’d","farfetchdgalar"],
+    ["866","Mr. Rime","mrmimegalar"],
+    ["867","Runerigus","yamaskgalar"],
+    ["902","Basculegion-Red","basculinwhitestriped"],
+    ["903","Sneasler","sneaselhisui"],
+    ["904","Overqwil","qwilfishhisui"],
+    ["980","Clodsire","wooperpaldea"],
+    ["raichualola","Raichu-Alola","25"],
+    ["mukalola","Muk-Alola","grimeralola"],
+    ["slowbrogalar","Slowbro-Galar","slowpokegalar"],
+    ["slowkinggalar","Slowking-Galar","slowpokegalar"],
+    ["weezinggalar","Weezing-Galar","109"],
+    ["ninetalesalola","Ninetales-Alola","vulpixalola"],
+    ["golemalola","Golem-Alola","graveleralola"],
+    ["graveleralola","Graveler-Alola","geodudealola"],
+    ["marowakalola","Marowak-Alola","104"],
+    ["arcaninehisui","Arcanine-Hisui","growlithehisui"],
+    ["raticatealola","Raticate-Alola","rattataalola"],
+    ["sandslashalola","Sandslash-Alola","sandshrewalola"],
+    ["rapidashgalar","Rapidash-Galar","ponytagalar"],
+    ["typhlosionhisui","Typhlosion-Hisui","156"],
+    ["dugtrioalola","Dugtrio-Alola","diglettalola"],
+    ["electrodehisui","Electrode-Hisui","voltorbhisui"],
+    ["exeggutoralola","Exeggutor-Alola","102"],
+    ["persianalola","Persian-Alola","meowthalola"],
+    ["urshifurapidstrike","Urshifu-Rapid","891"],
+    ["mrmimegalar","Mr. Mime-Galar","439"],
+    ["basculegionf","Basculegion-Blue","basculinwhitestriped"],
+    ["samurotthisui","Samurott-Hisui","502"],
+    ["lilliganthisui","Lilligant-Hisui","548"],
+    ["zoroarkhisui","Zoroark-Hisui","zoruahisui"],
+    ["dudunsparcethreesegment","Dudunsparce-Three-Segment","206"],
+    ["braviaryhisui","Braviary-Hisui","627"],
+    ["sliggoohisui","Sliggoo-Hisui","704"],
+    ["goodrahisui","Goodra-Hisui","sliggoohisui"],
+    ["decidueyehisui","Decidueye-Hisui","723"],
+    ["avalugghisui","Avalugg-Hisui","712"],
+    ["darmanitangalar","Darmanitan-Galar","darumakagalar"],
+    ["vivillonfancy","Vivillon-Fancy","665"],
+    ["toxtricitylowkey","Toxtricity-Low-Key","848"],
+    ["linoonegalar","Linoone-Galar","zigzagoongalar"],
+    ["lycanrocdusk","Lycanroc-Dusk","rockruffdusk"],
+    ["lycanrocmidnight","Lycanroc-Night","744"],
+    ["mausholdfour","Maushold-Four","924"],
+    ["wormadamsandy","Wormadam-Sandy-Cloak","412"],
+    ["wormadamtrash","Wormadam-Trash-Cloak","412"],
+    ["meowsticf","Meowstic-F","677"],
+    ["oinkolognef","Oinkologne-Female","915"],
+    ["meowthgalar","Meowth-Galar",""],
+    ["corsolagalar","Corsola-Galar",""],
+    ["farfetchdgalar","Farfetch’d-Galar",""],
+    ["yamaskgalar","Yamask-Galar",""],
+    ["basculinwhitestriped","Basculin-White-Striped",""],
+    ["sneaselhisui","Sneasel-Hisui",""],
+    ["qwilfishhisui","Qwilfish-Hisui",""],
+    ["wooperpaldea","Wooper-Paldea",""],
+    ["grimeralola","Grimer-Alola",""],
+    ["slowpokegalar","Slowpoke-Galar",""],
+    ["vulpixalola","Vulpix-Alola",""],
+    ["geodudealola","Geodude-Alola",""],
+    ["growlithehisui","Growlithe-Hisui",""],
+    ["rattataalola","Rattata-Alola",""],
+    ["sandshrewalola","Sandshrew-Alola",""],
+    ["ponytagalar","Ponyta-Galar",""],
+    ["diglettalola","Diglett-Alola",""],
+    ["voltorbhisui","Voltorb-Hisui",""],
+    ["meowthalola","Meowth-Alola",""],
+    ["zoruahisui","Zorua-Hisui",""],
+    ["darumakagalar","Darumaka-Galar",""],
+    ["zigzagoongalar","Zigzagoon-Galar",""],
+    ["rockruffdusk","Rockruff-Dusk",""]
+  ];
   function createCatalog(data, providers) {
     if (!data || typeof data.species !== "object" || !providers
         || ["key", "displayName", "apiName"].some(name => typeof providers[name] !== "function")) {
       throw new Error("Evolution rules require a trusted species catalog and name providers.");
+    }
+    if (data.species[26]?.name === "Raichu" && !data.species.raichualola) {
+      const species = {...data.species};
+      for (const [id, name, evolvesFrom] of formEdges) {
+        species[id] = species[id] ? {...species[id], evolvesFrom}
+          : {speciesId:id, name, pokeapiKey:providers.apiName(name), evolvesFrom};
+      }
+      for (const [id, name] of [[745,"Lycanroc-Day"],[892,"Urshifu-Single"],[902,"Basculegion-Red"]]) {
+        if (species[id]) species[id] = {...species[id], name, pokeapiKey:species[id].name};
+      }
+      data = {...data, species};
     }
     const teambuilderDataSource = () => data;
     const teambuilderDataKey = providers.key;
@@ -235,7 +324,7 @@
       const requestOptions = { requestLoad: false, ...options };
       const childrenByParent = teambuilderEvolutionChildrenByParent(requestOptions);
       const pathIds = new Set(pathEntries.map((entry) => String(entry.speciesId || "")).filter(Boolean));
-      return pathEntries.some((entry) => {
+      return pathEntries.slice(0, -1).some((entry) => {
         const children = childrenByParent.get(String(entry.speciesId || "")) || [];
         return children.length > 1 && children.some((child) => !pathIds.has(String(child.speciesId || "")));
       });
@@ -325,7 +414,9 @@
       if (!lock) return [];
       const startSpecies = pokemon.seriesStartSpecies || pokemon.baseSpecies || pokemon.resetsToSpecies || pokemon.name;
       const targetSpecies = lock.speciesName || pokemon.acquiredSpeciesName || lock.speciesId;
-      return teambuilderEvolutionPathEntries(startSpecies, targetSpecies, { requestLoad: false });
+      const path = teambuilderEvolutionPathEntries(startSpecies, targetSpecies, { requestLoad: false });
+      // Only choices already made by the roll are forced.
+      return path.concat(teambuilderReachableEvolutionOptions(targetSpecies).slice(1));
     }
 
     function getBattleFormOptionsForSlot(pokemon, slotTierCap, context = {}) {

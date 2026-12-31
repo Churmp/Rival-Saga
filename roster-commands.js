@@ -154,6 +154,10 @@ function snapshotConflict(game,incoming){
   const next=matches[0],species=p=>String(p.currentSpecies||p.name||'');
   if(old.status!=='Released'&&old.rosterType!=='Released'&&(next.status==='Released'||next.rosterType==='Released'))return 'Releasing a Pokémon requires an authorized server action.';
   if(species(old)!==species(next)||String(next.name||next.currentSpecies||'')!==species(old))return 'Committed Pokémon species changes require server evolution commands.';
+  const lockFields=['seriesEvolutionLockSpeciesId','seriesEvolutionLockSpeciesName','seriesEvolutionLockSeriesId','seriesEvolutionLockCreatedAt'];
+  if(lockFields.some(field=>String(old[field]||'')!==String(next[field]||'')) ||
+    (old.seriesEvolutionLockSpeciesId && (old.seriesStartSpecies!==next.seriesStartSpecies || old.acquiredSpeciesName!==next.acquiredSpeciesName)))
+    return 'Evolution paths require an authoritative acquisition or Series change.';
   if(!equal(acquisitionGym(old),acquisitionGym(next)))return 'Pokémon acquisition history requires a server command.';
  }
  const ids=new Set([...before,...after].filter(released).map(p=>p.id));

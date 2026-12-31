@@ -422,7 +422,7 @@ test('Encounter Pro and an optional Route Pass avoid unrelated Payday and revers
   game.state.players[0].balance=1999;
   game.state.players[1].balance=0;
   game.state.perkSystem={assignments:[{id:'pass',playerId:'a',perkId:'grotto-pass',status:'active',usesRemaining:2}]};
-  routeOf(game).residents.length=1;
+  routeOf(game).residents=[routeOf(game).residents.find(p=>p.displayName==='Eevee')];
   require('../token-control-effects').resolvePayday(game.state,{actorPlayerId:'b',targetPlayerId:'b',sourceEffectId:'payday'});
   const body={...input(),useEncounterPro:true,passId:'pass'};
   assert.equal(commands.execute(game,'actor',body,'now').ok,true);
@@ -434,7 +434,7 @@ test('Encounter Pro and an optional Route Pass avoid unrelated Payday and revers
   const empty=commands.execute(caught.game,'actor',{playerId:'a',command:'draw',opportunityId:caught.outcome.nextOpportunityId,requestId:'empty',expectedVersion:caught.game.version},'now');
   assert.ok(empty.ok,empty.error);game=JSON.parse(JSON.stringify(empty.game));
   const bonus=routeOf(game).encounterResults.at(-1);
-  assert.equal(bonus.revisions[0].displayName,'Pikachu');
+  assert.equal(bonus.revisions[0].displayName,'Eevee');
   const reroll=require('../route-roll-commands').execute(game,'actor',{playerId:'a',actionId:empty.outcome.actionId,command:'duplicate-reroll',requestId:'free',expectedVersion:game.version},'now');
   assert.ok(reroll.ok,reroll.error);
   const again=require('../route-roll-commands').execute(reroll.game,'actor',{playerId:'a',actionId:empty.outcome.actionId,command:'duplicate-reroll',requestId:'free-again',expectedVersion:reroll.game.version},'now');
@@ -1131,7 +1131,7 @@ test("server acquisition grants or recovers Apex Balls for payment once, persist
     assert.equal(undo.game.state.players[0].balance,2000);
     assert.deepEqual(tax.current(undo.game.state).charges,[]);assert.equal(undo.game.state.players[1].balance,0);
     const replay = commands.execute(undo.game, "actor", { ...command, requestId: "reacquire", expectedVersion: 6 }, "later");
-    assert.equal(replay.ok, true, replay.error); assert.equal(replay.game.state.pokemonRecords[0].name, name);
+    assert.equal(replay.ok, true, replay.error); assert.equal(replay.game.state.pokemonRecords[0].acquiredSpeciesName, name); assert.equal(replay.game.state.pokemonRecords[0].name, name==='Pikachu'?'Pichu':name);
     assert.equal(replay.game.state.pokemonRecords[0].routeEncounterMetadata.ballOutcomes[0].status, expected);
   }
 });
@@ -1938,10 +1938,31 @@ for(const family of [true,false])for(const hazard of [false,true])test('Lucky Br
   const result=routeOf(game).encounterResults.at(-1);
   assert.equal(rules.available(game.state,result),false);
   const caught=run({command:'acquire',actionId});
-  assert.equal(game.state.pokemonRecords.find(p=>p.id===caught.pokemonRecordId).name,replacement);
+  assert.equal(game.state.pokemonRecords.find(p=>p.id===caught.pokemonRecordId).acquiredSpeciesName,replacement);
   assert.equal(game.state.pokemonRecords.length,family?2:1);
   const group=require('../action-undo-groups').groups(game)[0];
   const back=require('../undo-commands').execute(game,'host',{command:'undo-action',decisionId:group.id,expectedVersion:game.version,requestId:'undo'},'later');
   assert.ok(back.ok,back.error);
   assert.equal(routeOf(back.game).pendingEncounterOpportunities.length,0);
+});
+
+test('Route Flareon survives reload as Eevee with the same path on undo and replay',()=>{
+  const game=fixture();
+  routeOf(game).residents=[{...routeOf(game).residents[0],residentId:'Flareon',speciesId:'flareon',displayName:'Flareon'}];
+  const opened=commands.execute(game,'actor',input(),'now');
+  assert.ok(opened.ok,opened.error);
+  const request={command:'acquire',actionId:opened.outcome.actionId,playerId:'a',requestId:'take',expectedVersion:2};
+  const caught=saved(commands.execute(opened.game,'actor',request,'later'));
+  const check=g=>{
+    const mon=g.state.pokemonRecords[0];
+    assert.equal(mon.name,'Eevee');
+    assert.equal(mon.seriesEvolutionLockSpeciesName,'Flareon');
+    assert.equal(mon.routeEncounterMetadata.displayName,'Flareon');
+    assert.deepEqual(g.state.players[0].pokemon,['Eevee']);
+  };
+  check(caught);
+  assert.equal(commands.execute(caught,'actor',request,'retry').duplicate,true);
+  const back=saved(require('../undo-commands').execute(caught,'host',{command:'undo',decisionId:caught.state.log[0].id,requestId:'undo',expectedVersion:3},'later'));
+  assert.equal(back.state.pokemonRecords.length,0);
+  check(saved(commands.execute(back,'actor',{...request,requestId:'again',expectedVersion:4},'later')));
 });

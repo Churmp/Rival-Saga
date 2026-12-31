@@ -172,7 +172,7 @@ for(const pending of [false,true])for(const kind of pending?['quick-ball']:['hon
 test('Fighting Draw retained Honey has separate legitimate uses and undo cannot reroll either bonus',()=>{
  const original=fightingFixture();original.state.modifierInstances.push({id:'holiday',modifierId:'token-holiday',gymKey:'Kanto:G3',status:'active'});
  let r=commands.execute(original,'actor',input('honey'),'now');assert.equal(r.ok,true,r.error);let g=r.game;const first=g.state.pokemonRecords.find(p=>p.acquisitionMetadata?.ability==='fighting-draw');assert.ok(g.state.players[0].inventory.some(t=>t.id==='honey'));
- const before=structuredClone(g);r=commands.execute(g,'actor',{...input('honey'),expectedVersion:g.version,requestId:'second'},'later');assert.equal(r.ok,true,r.error);assert.deepEqual(g,before);g=r.game;const second=g.state.pokemonRecords.find(p=>p.acquisitionMetadata?.ability==='fighting-draw'&&p.id!==first.id);assert.ok(second);assert.notEqual(second.name,first.name);
+ const before=structuredClone(g);r=commands.execute(g,'actor',{...input('honey'),expectedVersion:g.version,requestId:'second'},'later');assert.equal(r.ok,true,r.error);assert.deepEqual(g,before);g=r.game;const second=g.state.pokemonRecords.find(p=>p.acquisitionMetadata?.ability==='fighting-draw'&&p.id!==first.id);assert.ok(second);assert.notEqual(second.acquiredSpeciesName,first.acquiredSpeciesName);
  r=undo.execute(g,'host',{command:'undo',decisionId:g.undoFoundation.decisions.at(-1).id,expectedVersion:g.version,requestId:'undo-second'},'end');assert.equal(r.ok,true,r.error);g=r.game;
  r=commands.execute(g,'actor',{...input('honey'),expectedVersion:g.version,requestId:'second-again'},'again');assert.equal(r.ok,true,r.error);assert.equal(r.game.state.pokemonRecords.find(p=>p.acquisitionMetadata?.ability==='fighting-draw'&&p.id!==first.id).name,second.name);
 });
@@ -259,7 +259,7 @@ test("Honey copies only the base result with a new identity and cannot be copied
   const game = fixture(), result = commands.execute(game, "actor", input("honey"), "now");
   assert.equal(result.ok, true, result.error);
   const copy = result.game.state.pokemonRecords[0];
-  assert.notEqual(copy.id, "b"); assert.equal(copy.name, "Pikachu"); assert.deepEqual(copy.effectBuffs, []); assert.equal(copy.heldItem, undefined);
+  assert.notEqual(copy.id, "b"); assert.equal(copy.name, "Pichu"); assert.deepEqual(copy.effectBuffs, []); assert.equal(copy.heldItem, undefined);
   assert.deepEqual(result.game.state.pokemonRecords.find(p => p.id === "b"), game.state.pokemonRecords[1]);
   assert.equal(require("../route-encounter-eligibility.js").source(result.game.state, copy), null);
 });
@@ -293,13 +293,13 @@ for(const kind of ['quick-ball','honey'])test('B6.5 '+kind+' refuses unavailable
  }
 });
 
-for(const name of ['Gardevoir','Ralts','Raichu-Alola'])test('B6.5 Honey keeps '+name+' without development or earlier evolution identity',()=>{
+for(const name of ['Gardevoir','Ralts','Raichu-Alola'])test('B6.5 Honey starts at the base of '+name+' without development or earlier evolution identity',()=>{
  const game=fixture(),target=game.state.pokemonRecords[1];
  Object.assign(target,{name,currentSpecies:name,baseSpecies:'Ralts',acquiredSpeciesId:'ralts',rosterSpeciesId:'ralts',currentEvolutionStage:name==='Ralts'?0:2,evolutionLineId:'ralts',evolutionHistory:[{name:'Ralts'}]});
  target.routeEncounterMetadata.baseSnapshot={name:'Ralts',currentSpecies:'Ralts'};
  const before=structuredClone(target),result=commands.execute(game,'actor',input('honey'),'now');assert.equal(result.ok,true,result.error);
- const copy=result.game.state.pokemonRecords[0];for(const key of ['name','baseSpecies','currentSpecies','seriesStartSpecies','resetsToSpecies'])assert.equal(copy[key],name);
- assert.equal(copy.acquiredSpeciesId,require('../pokemon-identity').normalizePokemonApiName(name));assert.deepEqual(copy.effectBuffs,[]);assert.deepEqual(copy.evolutionHistory,[]);assert.equal(copy.seriesEvolutionLockSpeciesId,'');
+ const copy=result.game.state.pokemonRecords[0];for(const key of ['name','baseSpecies','currentSpecies','seriesStartSpecies','resetsToSpecies'])assert.equal(copy[key],name==='Raichu-Alola'?'Pichu':'Ralts');
+ assert.equal(copy.acquiredSpeciesId,require('../pokemon-identity').normalizePokemonApiName(name));assert.deepEqual(copy.effectBuffs,[]);assert.deepEqual(copy.evolutionHistory,[]);assert.equal(copy.seriesEvolutionLockSpeciesName,name==='Ralts'?'':name);
  assert.deepEqual(result.game.state.pokemonRecords.find(p=>p.id==='b'),before);
 });
 
@@ -568,7 +568,7 @@ test('Encounter Token Lucky Break · '+mode+' · only completed acquisitions, re
    const extra=picks.view(game,['a']).reroll;
    assert.notEqual(extra,first);
    game=answerBonus(game,'reroll');
-   assert.ok(game.state.pokemonRecords.some(p=>p.name===extra&&p.trainerId==='a'&&p.acquisitionMetadata?.ability==='fighting-draw'));
+   assert.ok(game.state.pokemonRecords.some(p=>p.acquiredSpeciesName===extra&&p.trainerId==='a'&&p.acquisitionMetadata?.ability==='fighting-draw'));
    assert.equal(game.state.players[0].balance,7000);
    game=undoBonus(undoBonus(game));
  }else{
@@ -581,4 +581,14 @@ test('Encounter Token Lucky Break · '+mode+' · only completed acquisitions, re
  game=undoBonus(game);
  assert.deepEqual(game.state.players,g.state.players);
  assert.deepEqual(game.state.pokemonRecords,g.state.pokemonRecords);
+});
+
+test('Honey cannot turn a rolled Umbreon still at Eevee into a free choice',()=>{
+  const game=fixture();
+  Object.assign(game.state.pokemonRecords[1],{name:'Eevee',currentSpecies:'Eevee',seriesEvolutionLockSpeciesName:'Umbreon',seriesEvolutionLockSpeciesId:'197',seriesEvolutionLockSeriesId:'Kanto'});
+  const result=commands.execute(game,'actor',input('honey'),'now');
+  assert.equal(result.ok,true,result.error);
+  const copy=result.game.state.pokemonRecords[0];
+  assert.equal(copy.name,'Eevee');
+  assert.equal(copy.seriesEvolutionLockSpeciesName,'Umbreon');
 });

@@ -3667,14 +3667,14 @@ function wickedBlowReplacementPlan(targetState, pokemon, targetContext = {}) {
     currentSpecies: receivedSpecies,
     currentEvolutionStage: teambuilderEvolutionStageIndex(receivedSpecies, { requestLoad: false }),
     evolutionLineId: teambuilderEvolutionLineId(receivedSpecies, { requestLoad: false }),
-    acquiredSpeciesId: acquisition.receivedSpeciesId,
-    acquiredSpeciesName: receivedSpecies,
+    acquiredSpeciesId: acquisition.obtainedSpeciesId,
+    acquiredSpeciesName: acquisition.obtainedSpecies,
     rosterSpeciesId: acquisition.receivedSpeciesId,
     rosterSpeciesName: receivedSpecies,
-    seriesEvolutionLockSpeciesId: "",
-    seriesEvolutionLockSpeciesName: "",
-    seriesEvolutionLockSeriesId: "",
-    seriesEvolutionLockCreatedAt: "",
+    seriesEvolutionLockSpeciesId: acquisition.lockSpeciesId,
+    seriesEvolutionLockSpeciesName: acquisition.lockSpecies,
+    seriesEvolutionLockSeriesId: acquisition.lockCreated ? targetState.series : "",
+    seriesEvolutionLockCreatedAt: acquisition.lockCreated ? now : "",
     seriesStartSpecies: receivedSpecies,
     resetsToSpecies: receivedSpecies,
     ruleStatus: "Normal",
@@ -37182,6 +37182,14 @@ async function evolvePokemonTo(pokemon, evolvedName) {
     if (await sendRosterCommand('evolve', pokemon.trainerId, {pokemonId:pokemon.id,targetSpecies:evolvedName})) closeEvolutionModal();
     return;
   }
+  await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
+  const current = teambuilderSpeciesByName(pokemonCommittedSpecies(pokemon));
+  const target = teambuilderSpeciesByName(evolvedName);
+  if (!current || !target || String(target.evolvesFrom) !== String(current.speciesId)) {
+    alert("Choose a direct evolution of this Pokémon.");
+    return;
+  }
+  evolvedName = target.name;
   if (!pokemonEvolutionAllowedBySeriesLock(pokemon, evolvedName)) {
     const lock = activeSeriesEvolutionLock(pokemon);
     alert(`${pokemon.name} is locked to the ${lock?.speciesName || "selected"} evolution branch for the current Series.`);
@@ -48709,21 +48717,27 @@ function v2CreateCanonicalRoutePokemonRecord({ playerId, seriesId, routeNumber, 
   if (existing) {
     return { pokemon: structuredClone(existing), created: false };
   }
-  const spriteKey = choosePokemonSpriteLookupKey(revision.displayName);
+  const acquisition = resolvePokemonAcquisitionSpecies(revision.displayName);
+  const received = acquisition.receivedSpecies;
+  const spriteKey = choosePokemonSpriteLookupKey(received);
   const now = new Date().toISOString();
   const pokemon = normalizePokemonRecord({
     id: v2RoutePokemonRecordId(playerId, acquisitionId),
-    name: revision.displayName,
+    name: received,
     trainerId: playerId,
     ownerId: playerId,
-    baseSpecies: revision.displayName,
-    currentSpecies: revision.displayName,
+    baseSpecies: received,
+    currentSpecies: received,
     acquiredSpeciesId: revision.speciesId,
     acquiredSpeciesName: revision.displayName,
-    rosterSpeciesId: revision.speciesId,
-    rosterSpeciesName: revision.displayName,
-    seriesStartSpecies: revision.displayName,
-    resetsToSpecies: revision.displayName,
+    rosterSpeciesId: acquisition.receivedSpeciesId,
+    rosterSpeciesName: received,
+    seriesStartSpecies: received,
+    resetsToSpecies: received,
+    seriesEvolutionLockSpeciesId: acquisition.lockSpeciesId,
+    seriesEvolutionLockSpeciesName: acquisition.lockSpecies,
+    seriesEvolutionLockSeriesId: acquisition.lockCreated ? seriesId : "",
+    seriesEvolutionLockCreatedAt: acquisition.lockCreated ? now : "",
     status: "Active",
     rosterType: "Active",
     rosterStatus: "active",

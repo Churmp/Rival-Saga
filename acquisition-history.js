@@ -59,7 +59,7 @@ function record(before,after,kind,decision,acquisitionOrder,continuation=false){
   const rows=[],payments=[];
   for(const pokemon of acquired){
     const playerId=pokemon.trainerId,pokemonId=pokemon.id;
-    const name=species(pokemon),types=[...(Dex.species.get(name).types||[])];
+    const name=!old.has(pokemon.id)&&pokemon.acquiredSpeciesName ? identity.normalizePokemonApiName(pokemon.acquiredSpeciesName) : species(pokemon),types=[...(Dex.species.get(name).types||[])];
     const row={decisionId:decision.id,playerId,pokemonId,species:name,types,kind,series:s.series,gym:Number(s.gym),
       phase:require('./provisional-declaration-runtime').phaseFor(s),rewardKeys:[]};
     if(types.includes('Steel')||types.includes('Fire')){

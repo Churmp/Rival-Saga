@@ -98,7 +98,7 @@ function grantAndQueue(game,trigger,chosen,now,awards,queue){
   else if(trigger.contest)awards.push(require('./event-contest-rewards').grantChoice(game,trigger,chosen.name,now));
   else grant(game,trigger,chosen,now,awards);
   if(!trigger.specimen&&!trigger.juggle&&!trigger.contest&&!trigger.adoption)return;
-  const pokemon=awards.at(-1).pokemon,source=fighting.eligible(game.state,pokemon);
+  const pokemon=awards.at(-1).pokemon,source=fighting.eligible(game.state,{...pokemon,currentSpecies:chosen.name});
   if(!source)return;
   let sourceKey=trigger.sourceKey;
   if(trigger.adoption)sourceKey='mystery-adoption:'+trigger.sourceId;

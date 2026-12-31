@@ -139,30 +139,26 @@ function resolveEncounter(game,next,userId,command,now,{actor,target,released,to
     if(vultureOffer)item=`Quick Ball released ${own.name}. Resolve release recovery before the theft of ${stolen.name}.`;
   } else {
     const { revision } = eligibility.source(state, target);
-    const copiedName=target.currentSpecies||target.name||revision.displayName;
+    const copiedName=(target.seriesEvolutionLockSeriesId===s.series && target.seriesEvolutionLockSpeciesName)
+      || target.currentSpecies || target.name || revision.displayName;
+    const start=require('./pokemon-acquisition-record').startingFields(copiedName,s.series,now);
     const copiedSpeciesId=require('./pokemon-identity').normalizePokemonApiName(copiedName);
     if (require('./pokemon-acquisition-rules.js').isBattleOnly(copiedName)
       || require('./pokemon-acquisition-rules.js').isBattleOnly(revision.displayName)
       || require('./pokemon-acquisition-rules.js').isBattleOnly(revision.speciesId)) return fail(409, "Battle-only forms cannot be acquired as roster Pokémon.");
-    const base = target;
     const id = `honey-${randomUUID()}`;
-    const pokemon = { id, name: copiedName, baseSpecies: copiedName, currentSpecies: copiedName, temporarySpeciesOverlay:null,
-      seriesStartSpecies: copiedName, resetsToSpecies: copiedName,
-      acquiredSpeciesId: copiedSpeciesId, acquiredSpeciesName: copiedName,
-      rosterSpeciesId: copiedSpeciesId, rosterSpeciesName: copiedName,
-      ...(base.form?{form:base.form}:{}),
-      currentEvolutionStage: base.currentEvolutionStage || 0,
-      evolutionLineId: base.evolutionLineId || "", evolutionHistory: [],
-      seriesEvolutionLockSpeciesId: "", seriesEvolutionLockSpeciesName: "", seriesEvolutionLockSeriesId: "", seriesEvolutionLockCreatedAt: "",
-      facilityStatus: "", unavailableUntil: null, spriteUrl: base.spriteUrl || "", chosenSpriteKey: base.chosenSpriteKey || "",
-      gameCornerMetadata: base.gameCornerMetadata || null, breederStatus: null, dragonDenStatus: null, routeEncounterMetadata: null,
+    const pokemon = { id, ...start, temporarySpeciesOverlay:null,
+      acquiredSpeciesId: copiedSpeciesId, acquiredSpeciesName: copiedName, evolutionHistory: [],
+      ...(start.name===copiedName && target.form ? {form:target.form}:{}),
+      facilityStatus: "", unavailableUntil: null, spriteUrl: "", chosenSpriteKey: require('./pokemon-identity').normalizePokemonApiName(start.name),
+      gameCornerMetadata: target.gameCornerMetadata || null, breederStatus: null, dragonDenStatus: null, routeEncounterMetadata: null,
       kills: 0, deaths: 0, gymsBrought: 0, gymsBenched: 0, gymsOnRoster: 0, battlesWon: 0, battlesLost: 0,
       trainerId: actor.id, ownerId: actor.id, status: "Active", rosterType: "Active", rosterStatus: "active", ruleStatus: "Normal",
       source: "Honey", sourceTier: revision.battleTier?.id || "", acquisitionTier: revision.battleTier?.id || "",
       buffs: [], effectBuffs: [], nerfs: [], firstCaughtSeries: s.series, firstCaughtGym: s.gym, addedAt: now,
       honeySource: { pokemonId: target.id, resultId: revision.resultId || target.routeEncounterMetadata.resultId },
       acquisitionMetadata: { acquisitionId: id, source: "Honey", sourceType: "honey", resultId: id },
-      log: [{ action: "Honey", notes: "Copied the current species and form without added development.", timestamp: now, series: s.series, gym: s.gym }] };
+      log: [{ action: "Honey", notes: "Copied the encounter at its base stage without added development.", timestamp: now, series: s.series, gym: s.gym }] };
     s.pokemonRecords.unshift(pokemon); afterPokemon.push(clone(pokemon)); item = `Honey: acquired a copy of ${pokemon.name} without added development`;
   }
   for (const id of affectedIds) {
