@@ -2,6 +2,8 @@
 
 ### Host evolution reset, December 31
 
+Current Team Builder drafts stay in place and follow the reset species. Locked battle teams still block reset. On fresh main cd809cc34da7a5039a0a60dd81af13fa0029ca68 with the reset module and both host test overlays, the server and browser reset cases passed, including alternate drafts, private saved sets, locked teams, stale undo and exact restoration. Backend update required.
+
 Host Controls → Roster → select a Trainer → Reset Evolution supports one Pokémon or all Trainers, including Legacy. A blocked target stops the full operation. Fresh main 4f00e580213e42224c87a4246d77d902dba7e28c with the host modules and scoped tests passed four [host server cases](scripts/test-host-controls.js). After tightening picker visibility and recovery of older same-Series rolls, the updated reset case and two [Host Controls browser cases](scripts/test-action-locations-browser.js) passed. Coverage includes authority, stale previews, retries, development, branch legality, persistence and grouped undo. Restart backend and refresh clients. No automatic save changes.
 
 ### Base-stage acquisition, December 31

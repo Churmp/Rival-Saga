@@ -4,7 +4,7 @@
 
 [Starting fields](pokemon-acquisition-record.js) separate the rolled species from the playable stage before the [canonical award](versions/next-action-phase/implementation/route-pokemon-acquisition.js) enters a save or undo record. Preserve acquiredSpeciesName and Route revision data for provenance. Transfers and recoveries reuse existing records. [Team form rules](team-form-rules.js) share the same path with manual evolution, battle previews and restoration pricing. Keep the supplemental form edges aligned with the exact-form reroll catalog via the [evolution tests](scripts/test-evolution-acquisition.js). The roster snapshot guard protects lock fields and Series cleanup expires them.
 
-[Host evolution reset](host-evolution-reset.js) uses the Host Controls versioned preview and undo contract. Recompute the plan on apply, check every target before writing and update only stage, sprite and path fields plus missing provenance. Keep the previous field values for one atomic reversal. Rebuild affected ownership lists in both directions. No acquisition triggers run.
+[Host evolution reset](host-evolution-reset.js) uses the Host Controls versioned preview and undo contract. Recompute the plan on apply, check every target before writing and update stage, sprite and path fields plus missing provenance. Align the species and form of matching current Gym draft slots, keeping private set data out of previews. Locked teams block the operation. Keep the previous field values for one atomic reversal and check slot identity and form before undo. Rebuild affected ownership lists in both directions. No acquisition triggers run.
 
 ### Live room recovery and queued Actions
 

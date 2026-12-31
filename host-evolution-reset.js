@@ -11,10 +11,29 @@ function blocked(game, p) {
   const s = game.state, key = require("./private-gameplay-delivery").gymKey(s);
   if (p.reserved || p.teamLocked || p.breederStatus?.status || p.dragonDenStatus?.status ||
       p.silphCoStatus?.status || p.temporarySpeciesOverlay?.status === "active") return "Finish its current assignment first.";
-  if ([s.teambuilder, s.battleTeams?.[key], game.serverLockedTeams?.[key]].some(team =>
-    require("./roster-commands").referenced(team, p.id, s))) return "Remove it from current team selections first.";
+  for (const [id, team] of Object.entries(s.battleTeams?.[key] || {})) {
+    if (!team?.locked && !game.serverLockedTeams?.[key]?.includes(id) && !team?.lockedSlots?.length) continue;
+    if (team.selected?.includes(p.id) || require("./roster-commands").referenced(team, p.id, s)) {
+      return "Unlock the battle team before resetting this Pokémon.";
+    }
+  }
   return "";
 }
+
+// Drafts are private. Keep only the two form fields in the server-side
+// inverse and leave moves, EVs, Badges and other set edits in place.
+function draftSlots(state, p) {
+  const slots = [];
+  for (const build of state.teambuilder?.buildsByPlayerId?.[p.trainerId] || []) {
+    if ((build.series && build.series !== state.series) || (build.gym && Number(build.gym) !== Number(state.gym))) continue;
+    for (const [index, slot] of (build.slots || []).entries()) {
+      if (slot?.pokemonRecordId === p.id) slots.push({ buildId: build.id, index, slot });
+    }
+  }
+  return slots;
+}
+
+const formFields = ["selectedBattleSpecies", "selectedBattleForm"];
 
 function owned(p) {
   return !p.rental && !p.temporary && !p.paintedCopy && !["Released", "Removed"].includes(p.status);
@@ -57,7 +76,10 @@ function plan(game, player, repair, now) {
     if (!p.acquiredSpeciesName) fields.acquiredSpeciesName = acquired || from;
     if (!p.acquiredSpeciesId) fields.acquiredSpeciesId = identity.normalizePokemonApiName(p.acquiredSpeciesName || fields.acquiredSpeciesName);
     const before = Object.fromEntries(Object.keys(fields).filter(k => Object.hasOwn(p, k)).map(k => [k, p[k]]));
-    changes.push({ id: p.id, trainerId: p.trainerId, status: p.status, before, fields, history: p.evolutionHistory?.length || 0 });
+    const drafts = draftSlots(s, p).map(({ buildId, index, slot }) => ({
+      buildId, index, before: Object.fromEntries(formFields.filter(k => Object.hasOwn(slot, k)).map(k => [k, slot[k]]))
+    }));
+    changes.push({ id: p.id, trainerId: p.trainerId, status: p.status, before, fields, drafts, history: p.evolutionHistory?.length || 0 });
     rows.push({ trainer, nickname: p.nickname || "", from, to: fields.name, branch: fields.seriesEvolutionLockSpeciesName });
   }
   if (!changes.length) throw Error(all ? "No evolved Pokémon on the rosters." : "Choose an evolved Pokémon owned by this Trainer.");
@@ -70,6 +92,13 @@ function write(state, changes, undo = false) {
     const p = records.get(change.id);
     if (undo) for (const key of Object.keys(change.fields)) delete p[key];
     Object.assign(p, undo ? change.before : change.fields);
+    draftSlots(state, p).forEach(({ slot }, i) => {
+      for (const key of formFields) {
+        if (!undo) slot[key] = change.fields.name;
+        else if (Object.hasOwn(change.drafts[i].before, key)) slot[key] = change.drafts[i].before[key];
+        else delete slot[key];
+      }
+    });
   }
   for (const id of new Set(changes.map(c => c.trainerId))) require("./team-rule-context").syncOwnershipLists(state, id);
 }
@@ -85,6 +114,11 @@ function undoReason(game, decision) {
     }
     const reason = blocked(game, p);
     if (reason) return reason;
+    const slots = draftSlots(s, p);
+    if (slots.length !== (c.drafts?.length || 0) || slots.some(({ buildId, index, slot }, i) =>
+      buildId !== c.drafts[i].buildId || index !== c.drafts[i].index || formFields.some(key => slot[key] !== c.fields.name))) {
+      return "Reverse later Team Builder selections before undoing this reset.";
+    }
   }
   return "";
 }

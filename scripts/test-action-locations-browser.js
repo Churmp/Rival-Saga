@@ -6256,7 +6256,12 @@ test("Take Control from the Trainers menu survives reload and the linked player 
 });
 
 test("Host Controls previews one evolution and resets all Trainers together", async () => {
-  await prepareLocation("HOST-RESET", "battle-tent");
+  const id = await prepareLocation("HOST-RESET", "battle-tent");
+  const store = require("../game-record-store").createStore(), file = path.join(server.dataDir,"games",id+".json");
+  const game = store.read(file);
+  game.state.teambuilder.buildsByPlayerId.red = [{id:"red-draft",playerId:"red",series:"Kanto",gym:3,
+    slots:[{pokemonRecordId:"red-garchomp",selectedBattleSpecies:"Garchomp",moves:["Earthquake"]}]}];
+  store.write(file,game);
   await evaluate(`(async () => {
     await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'host-reset-owner',password:'test-password',createOnly:true})});
     await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
@@ -6292,6 +6297,9 @@ test("Host Controls previews one evolution and resets all Trainers together", as
   await click("[data-host-apply]");
   await waitUntil('state.pokemonRecords.find(p=>p.id==="red-garchomp").name==="Gible" && document.querySelector("#hostControlsStatus").textContent.includes("saved")');
   assert.equal(await evaluate('state.pokemonRecords.find(p=>p.id==="gold-garchomp").name'),"Gible");
+  assert.deepEqual(store.read(file).state.teambuilder.buildsByPlayerId.red[0].slots[0],{
+    pokemonRecordId:"red-garchomp",selectedBattleSpecies:"Gible",selectedBattleForm:"Gible",moves:["Earthquake"]
+  });
   assert.deepEqual(runtimeErrors, []);
 });
 
