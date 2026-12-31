@@ -1484,6 +1484,39 @@ test('Ability guide covers every Class and Perk without spending or changing the
     assert.match(await read('return d.innerText'),detail);
   }
   const titles=()=>read('return [...d.querySelectorAll("article h4")].map(h=>h.textContent)');
+  const capture=async name=>{
+    if(!process.env.SAGA_HANDBOOK_DIR)return;
+    await evaluate('document.fonts.ready.then(()=>true)');
+    await read('return Promise.all([...d.querySelectorAll(".guide-art")].map(i=>{i.loading="eager";return i.decode()})).then(()=>true)');
+    const out=path.join(process.env.SAGA_HANDBOOK_DIR,name);
+    fs.writeFileSync(out+'.png',Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  };
+  await search('');
+  await capture('classes');
+  await search("Starter Trial");
+  assert.match(await read('return d.innerText'),/at least 5 KOs/);
+  await search("Trail Counters");
+  assert.ok((await titles()).includes("Rock Slide"));
+  await search("Artist’s Toolkit");
+  assert.match(await read('return d.innerText'),/cannot lose or change Painter/);
+  await click('button[data-book="tokens"]');
+  assert.deepEqual(await coverage(),[50,0]);
+  const tokenNames=await read('return [...d.querySelectorAll("article h4")].map(n=>n.textContent)');
+  assert.deepEqual(tokenNames.sort(),require('../token-notion-catalog').entries.map(t=>t.name).sort());
+  await capture('tokens');
+  await read('const f=d.querySelector("select"); f.value="Control"; f.dispatchEvent(new Event("change"));');
+  assert.ok((await titles()).includes("Move Deleter"));
+  await read('const f=d.querySelector("select"); f.value=""; f.dispatchEvent(new Event("change"));');
+  await search('Brick Break');
+  assert.match(await read('return d.innerText'),/pending Protection/);
+  await click('button[data-book="actions"]');
+  assert.deepEqual(await coverage(),[18,0]);
+  await capture('actions');
+  await read('const f=d.querySelector("select"); f.value="Temporary destinations"; f.dispatchEvent(new Event("change"));');
+  assert.deepEqual(await coverage(),[9,0]);
+  await search('Fusion Lab');
+  assert.match(await read('return d.innerText'),/permanently consume/);
+  await click('button[data-book="classes"]');
   await search("Blessings");
   assert.deepEqual(await titles(),["Blessing","Intercession","Divine Favor"]);
   assert.equal(await read('return d.querySelectorAll(".ability-system li").length'),3);
@@ -1500,6 +1533,10 @@ test('Ability guide covers every Class and Perk without spending or changing the
   await search("Treasure Island");
   assert.match(await read('return d.innerText'),/select your Plates/);
   await click('button[data-book="perks"]');
+  await capture('perks');
+  await search("Max Guard");
+  assert.match(await read('return d.innerText'),/Snatch, Taunt, Payday and Embargo/);
+  await search("");
   assert.deepEqual(await coverage(),[167,0]);
   assert.equal(await read('return d.querySelectorAll("article .ability-instruction b").length'),167);
   assert.equal(await read('return [...d.querySelectorAll("article small")].filter(n=>n.textContent.includes("Excluded")).length'),15);
@@ -1511,6 +1548,14 @@ test('Ability guide covers every Class and Perk without spending or changing the
   assert.match(await read('return d.innerText'),/free duplicate reroll/);
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
   try {
+    for(const width of [390,320]){
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:740,deviceScaleFactor:1,mobile:false});
+      for(const book of ['classes','tokens','actions','perks']){
+        await click('button[data-book="'+book+'"]');
+        assert.ok(await read('return [d,d.querySelector(".guide-results"),d.querySelector(".guide-tools")].every(el=>el.scrollWidth<=el.clientWidth+1)'),book+' at '+width);
+        if(width===390 && book==='actions')await capture('mobile');
+      }
+    }
     await search("Birthright");
     assert.match(await read('return d.innerText'),/still spend the Perk/);
     assert.ok(await read('return d.querySelector(".guide-results").scrollWidth<=d.querySelector(".guide-results").clientWidth'));

@@ -35,7 +35,7 @@
   add('ranger.encounter-expert','action victoryRoad','Once per Gym, reroll one encounter and keep its new result. If offered a pair, replace both and choose from the new pair.',
     {form:'[data-encounter-expert]',reviewRoute:true});
   add('ranger.field-experience','teamBuild teamLock','Each Pokémon on your Battle Phase team gains temporary Levels equal to the Gym number until battles end.');
-  add('collector.collector-wheel','action victoryRoad trigger','After each Route acquisition, a 55% hit grants another full encounter on the same Route. Each independent opportunity starts its own chain. The wheel cannot be rerolled.',
+  add('collector.collector-wheel','action victoryRoad trigger','After you acquire a Pokémon on a Route, you have a 55% chance to get another encounter there. A bonus catch can trigger another spin. You cannot reroll the wheel.',
     {form:'[data-v2-opportunity-draw],[data-explorer-opportunity],[data-v2-route-acquire],[data-deja-vu-choice],[data-premium-result]',reviewRoute:true});
   add('collector.type-collector','action victoryRoad','Once per Gym, reroll a Route encounter if the Pokémon shares a natural type with your roster.',
     {form:'[data-type-collector]',reviewRoute:true});

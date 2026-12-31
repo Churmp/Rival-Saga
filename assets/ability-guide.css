@@ -73,7 +73,7 @@
   --guide-pad:clamp(14px,3.5vw,40px);
   display:grid;
   grid-template-rows:auto auto auto minmax(0,1fr);
-  width:min(920px,96vw);
+  width:min(1060px,96vw);
   height:min(850px,92dvh);
   max-width:none;
   max-height:none;
@@ -89,25 +89,18 @@
 .ability-guide::backdrop { background:color-mix(in srgb,var(--surface) 68%,transparent); backdrop-filter:blur(7px); }
 .ability-guide :is(h2,h3,h4,p) { margin:0; overflow-wrap:anywhere; }
 .ability-guide header {
-  --scene:url("../assets/trainer-backgrounds/sky-pillar.png");
   display:flex;
   justify-content:space-between;
   align-items:center;
-  padding:clamp(20px,4vh,42px) var(--guide-pad);
-  background:linear-gradient(to top,var(--surface),transparent 55%),linear-gradient(100deg,var(--surface),transparent 100%),var(--scene) center 46%/cover;
 }
-.ability-guide[data-book=perks] header { --scene:url("../assets/trainer-backgrounds/lumiose-prism-sunset.png"); }
 .ability-guide header p { font-size:12px; font-weight:850; letter-spacing:.16em; text-transform:uppercase; color:var(--brand); }
 .ability-guide h2 { font-size:clamp(26px,4vw,40px); letter-spacing:-.035em; line-height:1.15; }
 .ability-guide [data-close-guide] { width:42px; height:42px; padding:0; border-radius:50%; font-size:26px; }
 .guide-tools {
   display:grid;
-  grid-template-columns:auto minmax(0,1fr) minmax(0,28%);
   margin:0 var(--guide-pad);
-  gap:10px;
 }
-.guide-tools div { display:flex; gap:4px; }
-.guide-tools button { flex:1; background:none; }
+.guide-tools button { background:none; }
 .guide-tools [aria-pressed=true] { background:color-mix(in srgb,var(--brand) 18%,var(--surface)); color:var(--brand); }
 .ability-guide :is(button,input,select):focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
 .ability-guide output { padding:12px var(--guide-pad); color:var(--muted); font-size:13px; }
@@ -151,9 +144,6 @@
 .guide-results p { margin-top:8px; line-height:1.55; font-size:15px; text-wrap:pretty; }
 @media (max-width:640px) {
   .ability-guide[open] { height:96dvh; border-radius:16px; }
-  .guide-tools { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:7px; }
-  .guide-tools input { grid-column:1/-1; grid-row:2; }
-  .guide-tools button { padding-inline:6px; }
   .guide-results section { display:block; }
   .guide-results h3 { padding:10px 0; z-index:1; background:var(--surface); font-size:18px; }
   .guide-results article { padding:10px 0 16px; }
@@ -202,3 +192,57 @@
 .perk-shuffle-options .perk-shuffle-loadout { background:linear-gradient(150deg,color-mix(in srgb,var(--brand) 12%,var(--surface)),transparent); box-shadow:none; }
 .perk-shuffle-options h3 { color:var(--brand); }
 .perk-shuffle-options p+p { border-top:1px solid var(--line); padding-top:14px; }
+
+/* The chapter rail and search stay still while the reference pages scroll. */
+#sheetAbilities .abilities-header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:center; }
+#sheetAbilities .abilities-header .ability-filters { grid-column:1/-1; }
+#sheetAbilities .abilities-header .guide-link,
+#liveRefereePanel .ref-inventory > .guide-link {
+  background:linear-gradient(105deg,var(--surface),color-mix(in srgb,var(--surface) 84%,transparent)),url("trainer-backgrounds/sky-pillar.png") center 42%/cover;
+  box-shadow:inset 0 1px color-mix(in srgb,var(--brand) 30%,transparent);
+  min-height:44px;
+}
+#liveRefereePanel .ref-inventory > .guide-link { justify-self:stretch; }
+.ability-guide[open] {
+  --scene:url("trainer-backgrounds/sky-pillar.png");
+  background:linear-gradient(95deg,var(--surface) 5%,color-mix(in srgb,var(--surface) 86%,transparent) 65%,color-mix(in srgb,var(--surface) 78%,transparent)),
+    linear-gradient(transparent,var(--surface) 88%),var(--scene) center/cover,var(--surface);
+}
+.ability-guide[data-book=perks] { --scene:url("trainer-backgrounds/lumiose-prism-sunset.png"); }
+.ability-guide[data-book=tokens] { --scene:url("trainer-backgrounds/ultra-space.png"); }
+.ability-guide[data-book=actions] { --scene:url("action-phase/route-encounter-plate.webp"); }
+.ability-guide header {
+  position:relative;
+  padding:clamp(18px,3vh,32px) var(--guide-pad);
+  background:linear-gradient(95deg,var(--surface) 2%,color-mix(in srgb,var(--surface) 87%,transparent) 34%,transparent 86%),
+    linear-gradient(to top,var(--surface),transparent 52%),var(--scene) center 45%/cover;
+}
+.ability-guide [data-close-guide] { flex:none; background:var(--surface); box-shadow:0 4px 16px color-mix(in srgb,var(--surface) 55%,transparent); }
+.guide-tools { grid-template-columns:minmax(0,1fr) minmax(0,32%); gap:12px; }
+.guide-tools div { grid-column:1/-1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:1px solid var(--line); }
+.guide-tools button[data-book] { border-radius:10px 10px 0 0; padding:12px 2px; }
+.guide-tools button[aria-pressed=true] { color:var(--brand); background:linear-gradient(transparent,color-mix(in srgb,var(--brand) 19%,transparent)); box-shadow:inset 0 -3px var(--brand); }
+.guide-status { display:flex; align-items:center; gap:16px; padding:10px var(--guide-pad); line-height:1.4; font-size:13px; }
+.ability-guide .guide-status output { padding:0; flex:none; color:var(--brand); font-weight:800; }
+.guide-results { scroll-padding-top:12px; scrollbar-gutter:stable; }
+.guide-results article { min-width:0; display:flow-root; }
+.guide-results .guide-art { float:right; width:72px; height:72px; margin:0 0 8px 16px; object-fit:contain; filter:drop-shadow(0 6px 9px color-mix(in srgb,var(--surface) 60%,transparent)); }
+[data-book=tokens] .guide-results .guide-art { border-radius:50%; box-shadow:0 0 0 2px var(--brand),0 4px 14px var(--surface); }
+[data-book=actions] .guide-results .guide-art { width:clamp(140px,24vw,235px); height:130px; object-fit:cover; border-radius:14px; }
+@media(max-width:700px) {
+  .guide-tools { grid-template-columns:minmax(0,1fr) minmax(0,42%); gap:8px; }
+  .guide-tools input { grid-column:1; grid-row:2; }
+  .guide-tools :is(input,select) { width:100%; padding:9px 7px; }
+  .guide-tools button[data-book] { font-size:13px; }
+  .guide-status { display:block; padding-block:7px; font-size:12px; }
+  .guide-status span:not(:empty) { display:block; margin-top:3px; }
+  .guide-results .guide-art { width:50px; height:50px; margin-left:9px; }
+  [data-book=actions] .guide-results .guide-art { float:none; display:block; width:100%; height:100px; margin:0 0 10px; }
+  #sheetAbilities .abilities-header .guide-link { font-size:13px; padding:6px 9px; }
+}
+@media(max-height:540px) {
+  .ability-guide header { padding-block:4px; }
+  .ability-guide h2 { font-size:20px; }
+  .guide-tools button[data-book] { padding-block:7px; }
+  .guide-status { padding-block:4px; }
+}

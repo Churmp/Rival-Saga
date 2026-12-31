@@ -8,59 +8,59 @@
   }
   add('professor.starter-research','acquisition','Receive a random Grass, Fire and Water starter in their base forms. Each starts with one extra level.');
   add('professor.sent-to-the-professor','trigger','Claim an eligible released Pokémon. Its former Trainer can pay you $1,000 to prevent the claim.',{decisionFocus:'[data-recovery-command="professor"]'});
-  add('professor.starter-trial','endGym shopping','Bring at least two different starters. Qualifying starters earn 2 levels and a legal Egg Move if available.',{page:'shop',form:'[data-trial-command="starter-trial"]',requiredReward:true});
-  add('professor.graduate-research','action','Release a Starter Trial graduate from your roster. Next Gym, your first team slot can learn an extra legal move of the graduate’s primary type.',{form:'#pokemonRows [data-pokemon-id]',rosterReview:true});
+  add('professor.starter-trial','endGym shopping','Bring at least two different starters to battle. At Gym end, each starter that scored at least 5 KOs earns 2 Levels and a legal Egg Move if available. A starter that earns this reward can later be released for Graduate Research.',{page:'shop',form:'[data-trial-command="starter-trial"]',requiredReward:true});
+  add('professor.graduate-research','action','Once per Gym during Actions, release a starter that earned its Starter Trial reward. Next Gym, the Pokémon in your first team slot can use one extra legal move of its own primary type. The move expires at the end of that Gym.',{form:'#pokemonRows [data-pokemon-id]',rosterReview:true});
   add('professor.research-mentor','trigger','Earn a Perk choice every 6 Saga Points from your last awarded threshold.');
 
-  add('breeder.rescue-shelter','response gymStart','Intercept an eligible release and send the Pokémon to Daycare. This cancels the release benefit without allowing a new target. Choose a TM when it returns.',{focus:'[data-shelter-tm]',decisionFocus:'[data-shelter-response="claim"]'});
+  add('breeder.rescue-shelter','response gymStart','Once per Gym, when a rival tries to release a Pokémon you can rescue, take it into Day Care. They lose the release reward and cannot pick another target. It joins your roster next Gym with Day Care training. Choose its TM when it returns.',{focus:'[data-shelter-tm]',decisionFocus:'[data-shelter-response="claim"]'});
   add('breeder.daycare-pairing','action','Choose a second Pokémon for Day Care at Battle Frontier. Pay once to train the pair.',
     {visitLocation:'battle-tent',form:'[data-frontier-offer="day-care"] [name=breederPartner]:checked'});
   add('breeder.tm-discount','shopping','Save 50% on your first TM in Shops. Only the highest discount applies.');
-  add('breeder.selective-breeding','action','Day Care always appears at Battle Frontier. Once per Gym, enhance one training reward.',
+  add('breeder.selective-breeding','action','Battle Frontier always offers Day Care. Once per Gym, choose one trainee to keep its 3 Levels and replace the usual TM reward with a legal move or an approved Ability. Even if you train two Pokémon, only one gets this upgrade.',
     {visitLocation:'battle-tent',form:'[data-frontier-offer="day-care"] [name=breederKind]:checked'});
 
   add('winstrate-family.family-archive','acquisition','Choose from eligible inactive Legacy Pokémon for your Battle Box, then retrieve from the Box for your Active Roster.');
   add('winstrate-family.family-visit','action','At Route confirmation, request a choice of up to three random Battle Box Pokémon. Retrieve one without spending a Ticket or another Action.',{page:'routes',form:'[data-family-visit-pick]'});
   add('winstrate-family.legacy-substitute','rivalBattles','Once per Gym, prepare a temporary substitution from your Battle Box or inactive Legacy. The host confirms it before battle.',{form:'[data-swap-command="legacy-substitute"]',battleReview:true});
-  add('winstrate-family.family-memory','battle','Sacrifice your Legacy substitute for move and Ability access on an eligible teammate.',{form:'#familyMemoryChoices',battleReview:true});
+  add('winstrate-family.family-memory','battle','After bringing a Legacy substitute into battle, you may give it up to let a teammate use its moves and Abilities. Review the recipient before confirming the sacrifice.',{form:'#familyMemoryChoices',battleReview:true});
   add('winstrate-family.family-business','rivalBattles','Challenge one loss per Gym with a random team against the opponent’s survivors. An unused draw grows to at most three Pokémon.',{form:'[data-family-player]',battleReview:true});
 
-  add('painter.artists-toolkit','acquisition','Receive a permanent collection of Tokens when you become a Painter.');
-  add('painter.class-smeargle','acquisition','Receive a Smeargle that stays in play while you keep Painter.');
-  add('painter.paint','action','Spend 1 Action to copy a rival’s Pokémon and an eligible Token. The Pokémon copy is purged at payout.',{form:'[data-paint-open]',actionReview:true});
-  add('painter.copy-the-customization','trigger','Pay $2,000 to copy an eligible move or Ability onto your Pokémon before your next decision.',{focus:'[data-painter-copy]'});
-  add('painter.sketch-access','teamBuild','Use Sketch on an eligible set in Team Builder.');
-  add('painter.sketch-training','teamLock','Privately choose one Pokémon carrying Sketch at Team Lock. Bring it with Sketch and keep Painter to give it one extra Move option next Gym.',
+  add('painter.artists-toolkit','acquisition','When you become Painter, gain 3 Move Deleters and one each of Restrict, Haze, Extra Ban, Clear Smog, Arena Trap, Dream Ball and Beast Ball. You cannot lose or change Painter until the end of the next Gym.');
+  add('painter.class-smeargle','acquisition','You get a Smeargle while you have Painter. After battle it gains 1 permanent Level for each move or Ability you brought that the Pokémon using it would not normally have. Two such moves on one Pokémon count twice.');
+  add('painter.paint','action','Once per Gym, spend 1 Action to copy a rival’s Active Roster Pokémon and one of their Tokens. They keep both originals. Your copies are temporary. The Pokémon leaves at payout.',{form:'[data-paint-open]',actionReview:true});
+  add('painter.copy-the-customization','trigger','When a rival permanently teaches a custom move or Ability to one of their Pokémon, pay $2,000 to teach the same thing permanently to one of yours. Decide before your next choice.',{focus:'[data-painter-copy]'});
+  add('painter.sketch-access','teamBuild','While you are Painter, your Pokémon can equip Sketch in a regular move slot. Bring one with Sketch to prepare a special move for next Gym. Losing Painter removes this access and any pending or active Sketch Training.');
+  add('painter.sketch-training','teamLock','At Team Lock, privately choose one Pokémon you brought with Sketch. It need not use Sketch in battle. Next Gym, it can use one allowed move outside its usual movepool in a normal slot. You must keep Painter. The move lasts only that Gym.',
     {page:'team',form:'[data-sketch-carrier]'});
-  add('painter.full-palette','teamBuild battle','Choose a Tera type with Painter access. Each Pokémon using this permission costs $500 at payout.');
+  add('painter.full-palette','teamBuild battle','Pick a legal Tera Type you cannot otherwise use. Pay $500 at battle payout for each Pokémon you brought with this access, even if it never Terastallized. Natural types are already free.');
 
-  add('scientist.fusion','trigger','Fusion combines a host and donor. Use Fusion Lab to choose the pair and review the cost.');
+  add('scientist.fusion','trigger','Pick a Pokémon to keep (the host) and one to give up (the donor). The host keeps its own moves and Abilities and gains the donor’s allowed options. You permanently lose the donor. Its Levels, stats and types do not transfer.');
   add('scientist.specimen-procurement','trigger','Creating a new Fusion grants a random Safari or Safari Elite Pokémon. Acquiring an existing Fusion does not qualify.');
-  add('scientist.field-research','battle','Earn $500 per distinct qualifying Fusion brought to battle.');
+  add('scientist.field-research','battle','At battle payout, earn $500 for each different Fusion you brought. Bringing the same Fusion to several matchups still pays only $500.');
   add('scientist.contingency-protocol','response','Sacrifice a non-Fusion to protect a threatened Fusion. Use up to twice per Gym, once per Fusion for the same effect.',{decisionFocus:'[data-protocol-release]:not([data-copy-mode])'});
-  add('scientist.experimental-stability','response','Protect your Fusions from eligible effects that would clear their development.');
+  add('scientist.experimental-stability','response','While you have Scientist, Haze cannot suppress your Fusions’ upgrades and Clear Smog cannot erase them.');
 
-  add('gambler.bet-slip','teamPreview rivalBattles','Predict the other Trainers’ battles for $500 per matchup. A correct prediction pays $1,000.',{form:'[data-bet-slip]',battleReview:true});
-  add('gambler.hedge','teamPreview rivalBattles','Change one prediction on your locked Bet Slip before that matchup starts.',{form:'[data-bet-slip] [data-hedge]',battleReview:true,sheetOnly:true});
-  add('gambler.hot-streak','rivalBattles','Stake a winning prediction on another unstarted battle to double the stake on a win.',{form:'[data-bet-slip] [data-claim][data-target]',battleReview:true,sheetOnly:true});
-  add('gambler.parlay','teamPreview rivalBattles battle','Link three predictions on your Bet Slip. Get all three right to choose a Pokémon at payout.',{form:'[data-bet-slip] [data-parlay-claim], [data-bet-slip] [data-parlay-choice]',battleReview:true,requiredReward:true});
+  add('gambler.bet-slip','teamPreview rivalBattles','After Team Preview, predict the winner of every Rival Battle you are not in. Bet $500 per matchup. Each correct pick pays $1,000, a profit of $500. A wrong pick loses the stake.',{form:'[data-bet-slip]',battleReview:true});
+  add('gambler.hedge','teamPreview rivalBattles','Once per Gym, before a matchup starts, change your prediction for that battle on your locked Bet Slip. Your other picks stay the same.',{form:'[data-bet-slip] [data-hedge]',battleReview:true,sheetOnly:true});
+  add('gambler.hot-streak','rivalBattles','Instead of collecting a correct pick’s $1,000 payout, stake it on a later prediction. A win doubles the stake. Cash out or risk it again. A miss loses the whole streak. You can run only one streak at a time. Regular bets still pay separately.',{form:'[data-bet-slip] [data-claim][data-target]',battleReview:true,sheetOnly:true});
+  add('gambler.parlay','teamPreview rivalBattles battle','When you submit your Bet Slip, link three predictions. Get all three right to choose one of three random Pokémon at payout. They can be up to two tiers above the current Battle Tier.',{form:'[data-bet-slip] [data-parlay-claim], [data-bet-slip] [data-parlay-choice]',battleReview:true,requiredReward:true});
   add('gambler.full-house-jackpot','battle action','Predict every matchup correctly to play for free on your next Game Corner visit.');
-  add('gambler.casino-regular','action','Review an eligible Game Corner result and choose whether to keep it or reroll.',
+  add('gambler.casino-regular','action','Once per Action Phase, enter Game Corner for free. During that visit, you can reroll one result if the game offers the option. Decide before accepting the result.',
     {visitLocation:'gamecorner',form:'[data-corner-casino="casino-keep"]'});
-  add('gambler.house-odds','trigger shopping','Get 50% off Reroll Tokens in Shops. Use a Reroll Token on an eligible pending roll in the Live Referee.',{focus:'[data-odds-open]',rollOffer:(view,id)=>view?.houseOdds?.some(o=>o.playerId===id&&o.rolls?.length)});
+  add('gambler.house-odds','trigger shopping','Gain 5 Reroll Tokens when you become Gambler. Buy more for half price in Shops. When Live Referee offers a reroll, you can spend one on your own roll or a rival’s.',{focus:'[data-odds-open]',rollOffer:(view,id)=>view?.houseOdds?.some(o=>o.playerId===id&&o.rolls?.length)});
 
-  add('juggler.juggle','trigger','Choose Catch Juggle for encounters, Roster Juggle for owned Pokémon or Prop Juggle for held Items.');
-  add('juggler.keep-one-in-the-air','trigger','Your first successful Catch or Roster Juggle each Gym grants a bonus Pokémon. Prop Juggle does not count.');
-  add('juggler.hot-potato','sabotage','Redirect an eligible incoming effect to another legal target during Sabotage.',{decisionFocus:'[data-hot-open],[data-hot-original],[data-hot-owner],[data-hot-pick]'});
-  add('juggler.street-performance','battle','Collect $500 from each eligible Trainer affected by a successful exchange or redirection after payout.');
+  add('juggler.juggle','trigger','Swap two rivals’ Pokémon or held Items. You cannot include yourself. Catch Juggle swaps new arrivals, Roster Juggle swaps Active Roster Pokémon and Prop Juggle swaps held Items. Pokémon keep their development and attached effects.');
+  add('juggler.keep-one-in-the-air','trigger','Once per Gym, after your first successful swap of two Pokémon, gain a random Pokémon from the higher of their two tiers. Swapping held Items does not count.');
+  add('juggler.hot-potato','sabotage','Once per Gym during Sabotage, when an effect targets one of your Pokémon, send it to a different Pokémon the effect can legally target.',{decisionFocus:'[data-hot-open],[data-hot-original],[data-hot-owner],[data-hot-pick]'});
+  add('juggler.street-performance','battle','At battle payout, steal $500 from each different Trainer affected by your Juggler abilities this Gym. Affecting the same Trainer twice still counts once.');
 
-  add('rival.infamy','trigger battle','Gain 1 Infamy per different Trainer affected by your eligible negative effects each Gym. Lose 1 per battle loss.');
+  add('rival.infamy','trigger battle','Start at 0 Infamy with a cap of 5. Gain 1 the first time each Gym a negative effect of yours hits a rival or their Pokémon. Each rival can give you only 1 this way per Gym. At payout, lose 1 for each Rival Battle you lost.');
   add('rival.notorious','trigger','Once per Gym, gaining Infamy at the cap raises the cap by 1.');
-  add('rival.bad-reputation','teamLock','Your locked team gains 1 battle level per 2 Infamy at Team Lock.');
-  add('rival.dirty-tricks','trigger','Spend 2 Infamy once during a targeted negative effect to add one legal target of the same kind. Pay any additional target costs. Automatic targets are excluded.');
-  add('rival.trash-talk','sabotage','Spend 1 Infamy when declaring Silencing Curse to make it last until removed.');
-  add('rival.later-loser','action','Spend 1 Infamy and release two eligible Pokémon to catch a known permanent Route resident.',{page:'routes',form:'[data-v2-route-effects-toggle]'});
-  add('rival.bully','gymStart','Choose a Trainer at Gym opening to block their eligible effects against you this Gym.');
+  add('rival.bad-reputation','teamLock','At Team Lock, every Pokémon on your battle team gets 1 temporary Level per 2 Infamy. For example, 5 Infamy gives each Pokémon +2 Levels for this Battle Phase.');
+  add('rival.dirty-tricks','trigger','Spend 2 Infamy when you choose a target for a negative effect. Add one more target of the same kind, such as a second Pokémon. Pay any extra costs. You cannot add targets to an effect that picks them automatically.');
+  add('rival.trash-talk','sabotage','Spend 1 Infamy when you use Silencing Curse. The affected species stays limited to two moves until the Curse is removed, even after its usual two Gyms.');
+  add('rival.later-loser','action','Once per Gym before rolling a Route encounter, spend 1 Infamy and release two of your Pokémon at the current Natural Battle Tier or higher. Choose a known permanent resident on that Route instead of rolling. You need no Master Ball.',{page:'routes',form:'[data-v2-route-effects-toggle]'});
+  add('rival.bully','gymStart','At Gym start, choose one rival. Their effects cannot affect you or your Pokémon this Gym. If you beat them, gain 1 Infamy at payout after subtracting Infamy for your losses.');
 
   add('protagonist.fame','trigger battle','Start with 0 Fame and a cap of 5. Earn 1 Fame when your positive effect helps another Trainer or their Pokémon, or when you complete a Transaction with them. Each Trainer can give you only 1 Fame per Gym, even if you do both. At payout, lose 1 Fame for each Rival Battle you lost.');
   add('protagonist.rising-star','trigger','The first time each Gym you earn Fame while already at your limit, raise the limit by 1 and keep that Fame. For example, 5/5 becomes 6/6. Any further Fame above the limit that Gym is lost.');
@@ -71,8 +71,8 @@
   add('protagonist.fan-favorite','trigger','Earn $1,000 the first time each Gym another Trainer’s positive effect helps you or your Pokémon. A Transaction counts only if it also gives you that benefit. The reward is once per Gym across all Trainers.');
   add('protagonist.save-the-day','response','Spend 2 Fame to protect one affected Trainer, including yourself, and all their Pokémon from the pending negative effect. Everyone else remains affected. Saving another Trainer can earn you 1 Fame if they have not given you Fame this Gym. You cannot stop an effect that forbids prevention.',{decisionFocus:'[data-save-day]'});
   add('protagonist.supporting-cast','gymStart trigger','Pick another Trainer at Gym start. Once this Gym, right after they use a listed Class ability, you can use it too. You make your own choices and pay your own costs. For example, if they take a Loan, you can borrow $10,000 yourself and owe $11,000. You can’t copy passive bonuses or an ability they copied.',{copyMode:'support'});
-  add('actor.quick-change','trigger','Once per Gym, copy an eligible performance after it succeeds. Choose your own targets and pay your own costs.',{copyMode:'quick'});
-  add('actor.steal-the-spotlight','response','Spend 1 Spotlight to take control of an eligible pending activation. Keep committed modifiers and pay any remaining costs.',{copyMode:'steal'});
+  add('actor.quick-change','trigger','Once per Gym, right after another Trainer uses a Class ability that Live Referee offers you, you can use it too. They keep their result. You choose your own targets and pay your own costs. You cannot copy a passive or a copy.',{copyMode:'quick'});
+  add('actor.steal-the-spotlight','response','Start with 2 Spotlight. Winning a Gym restores 1, up to 2. Spend 1 to take over a rival’s pending Class ability. They get no refund. You make the remaining choices and pay any costs still due. Then choose a different ability from that Class as a Role if one is available.',{copyMode:'steal'});
 
   if(typeof module==='object'){module.exports=entries;return;}
   // Only focus a control rendered by the native Referee for this seat.

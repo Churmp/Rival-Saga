@@ -119,13 +119,13 @@
     { key:"class:rich-kid.loan", name:"Loan", timing:["action","endGym"], form:"[data-loan-form]",
       rule:"Borrow $10,000 during Actions. Repay $11,000 in total before borrowing again. At Gym end, pay at least $3,000 or as much as you can, up to the balance owed." },
     { key:"class:rich-kid.secret-rental", name:"Secret Rental", timing:["teamBuild","teamLock","sabotage","teamPreview"], form:"[data-rental-form]",
-      rule:"Prepare one rental privately before locking your team. Pay $1,000 per tier if you bring it to Team Preview. Each rental can be used once." },
+      rule:"Privately choose a Pokémon from your Rental Stable before Team Lock. If you bring it to Preview, pay $1,000 times its tier number. LC costs $1,000 and LC Elite costs $2,000. You must be able to pay. Each rental is available once." },
     { key:"class:aroma-lady.berry-harvest", name:"Berry Harvest", timing:"battle", focus:"[data-aroma-berry]",
       rule:"Once per Gym, add one Berry you brought to Battle Phase to your inventory." },
     { key:"class:aroma-lady.shared-garden", name:"Shared Garden", timing:"battle", focus:"[data-aroma-garden]",
       rule:"For each rival who brought no Berries, give one Pokémon you brought 2 Levels. You can choose the same Pokémon more than once." },
     { key:"class:sailor.helping-hand", name:"Helping Hand", timing:"action", form:"[data-helping-owner]",
-      rule:"Offer another Trainer one extra Action. They must accept in Live Referee. Each Trainer can accept once per Gym." },
+      rule:"During Actions, offer another Trainer one extra Action without spending yours. They accept in Live Referee and must use it this phase. You can help each rival once per Gym. The five-Action cap still applies." },
     { key:"class:sailor.treasure-island", name:"Treasure Island", timing:"action", form:"[data-island-owner]",
       routeChoice:true, rule:"Between Actions, destroy three different Plate types to discover Treasure Island for 0 Actions. Silk Scarf counts as Normal. Keep one of up to six Pokémon a tier higher with a permanent custom Move or Ability, plus $5,000 and a Treasure Cache. Repeat by paying again. Find a Passage is separate and can replace one voyage encounter per Gym with a random Pokémon of a chosen type." },
     { key:"class:guitarist.encore-training", name:"Encore Training", timing:"battle", focus:"[data-encore-recipient]",
@@ -141,17 +141,17 @@
     { key:"class:ranger.seasonal", name:"Seasonal", timing:["preGym","action","teamBuild","shopping"], form:"[data-seasonal]",
       rule:"Permanently change one of your Pokémon to a listed counterpart, or offer a change to another Trainer for their approval. Natural Adaptation rewards your first successful change on your own roster each Gym." },
     { key:"class:snowboarder-skier.stance-swap", name:"Stance Swap", timing:["preGym","action","teamBuild","shopping"], form:"[data-stance-swap]",
-      rule:"Once per Gym, switch stances. Snowboarder can collect Cold Tax. Skier can choose a Downhill Target. Resolve eligible follow-ups in Live Referee." },
+      rule:"Once per Gym, change stances. Switch to Snowboarder to collect $250 per Frost Counter from each marked rival, or to Skier to gain 1 Level per counter against a chosen rival. Then you may spend three counters on one rival to freeze an ability." },
     { key:"class:ruin-maniac.workshop", name:"Workshop", timing:"shopping", form:"[data-ruin-workshop]",
       rule:"Exchange three matching Shards for a permanent TM. Red gives a Physical move, Blue a Special move and Green a Status move." },
     { key:"class:scientist.fusion-lab", name:"Fusion Lab", timing:["preGym","action","teamBuild","shopping"], form:"[data-scientist-lab]",
-      rule:"Once per Gym, pay $3,000 and no Action to give a host the donor’s move and Ability access. The donor is consumed only if Fusion resolves. Negation still spends the fee and Gym use." },
+      rule:"Once per Gym, pay $3,000 and no Action to add one of your Pokémon’s allowed moves and Abilities to another’s options. You permanently lose the donor only if the Fusion succeeds. If blocked, you still spend the money and the use." },
     { key:"class:aroma-lady.bitter-fragrance", name:"Bitter Fragrance", timing:"battle", open:id=>window.SagaBitterFragranceUI.open(id),
       rule:"Pay $1,000 to Restrict a Pokémon that brought a Berry to battle. If the effect resolves, that Pokémon cannot battle next Gym." },
     { key:"class:hiker.rock-slide", name:"Rock Slide", timing:"battle", focus:"[data-slide-owner] summary",
-      rule:"Before payout, spend 3 Trail Counters to use Wicked Blow on a rival’s Battle Party Pokémon. Each use reduces your Stone EV Pool by 150. Twice per Gym." },
+      rule:"Up to twice per Gym before payout, spend 3 Trail Counters to replace a Pokémon a rival brought with one two tiers below its current species. It keeps its permanent development. Each use takes 150 EVs out of your team’s shared pool." },
     { key:"class:ruin-maniac.shard-fusion", name:"Shard Fusion · Wicked Blow", timing:["preGym","action","teamBuild","shopping"], focus:"[data-fusion-target]",
-      rule:"During an open control window, spend 2 Blue and 2 Green Shards to use Wicked Blow on a Pokémon from the latest completed Battle Phase." },
+      rule:"Spend 2 Blue and 2 Green Shards to replace one Active Roster Pokémon brought to the last Battle Phase with an unevolved Pokémon two tiers below its current species. It keeps permanent development and can follow a new evolution path." },
     { key:"class:plasma-grunt.mass-liberation", name:"Mass Liberation", timing:"action", selector:"[data-mass-open]",
       rule:"Once per Series, threaten up to two active Pokémon per rival. Their owners can pay $3,000 per Pokémon to keep them before protection and release." },
     { key:"class:mechanic.scrap-metal", name:"Scrap Metal", timing:"battle", selector:"[data-mass-open]",
@@ -175,11 +175,11 @@
     ['hex-maniac.double-grave','teamPreview','After Preview, roll the Curse Wheel once per pair of Ghost or Bug types in your final party. Each Pokémon counts once. Collect the rewards before battle.'],
     ['hex-maniac.hexproof-breaker','trigger','Mark a Pokémon that escapes your Curse through protection, cleansing or a party swap. Recover the consumed Curse only if no affected party member remains for that Trainer.'],
     ['hex-maniac.cursed-mark','trigger','A successful eligible Curse also applies to your marked Pokémon while the Mark and its Class source remain active. The added target still gets normal protection checks.'],
-    ['guitarist.screech','trigger','Twice per Gym, intervene on a supported roll. Live Referee presents three replacement results for you to choose from.'],
-    ['guitarist.improved-screech','trigger','Twice per Series, spend a Screech use to shortlist two of the three results. The original roller chooses between them.'],
+    ['guitarist.screech','trigger','Twice per Gym, after you or a rival roll a wheel, you may replace the result. When Live Referee offers Screech, roll three alternatives and pick one for the original player.'],
+    ['guitarist.improved-screech','trigger','Twice per Series, upgrade one of your Screech uses to keep two results. On a Route, the Trainer chooses between your two picks. On a normal Victory Road Gate spin, they roll a reward at both Gates.'],
     ['guitarist.win-recharge','battle','Winning the Gym restores one spent Screech use at payout. This does not replenish the Series allowance for Improved Screech.'],
-    ['actor.role','trigger','Use a copied ability through its normal timing window. A spent Role cannot be used again. Retained Passives continue alongside the current Role while eligible.'],
-    ['actor.casting-call','gymStart','Choose an eligible Role before Gym opening effects resolve. When replacing a Passive, review the available retention options before confirming.'],
+    ['actor.role','trigger','A Role is an ability you borrow from another Class. An active Role gives one use. Confirming spends it even if someone blocks you. Passive and triggered Roles follow their usual conditions and limits. Copying again does not refresh spent uses.'],
+    ['actor.casting-call','gymStart','At Gym start, choose one ability from the Role list, even from a Class nobody owns. You can use it at its usual time. If you replace a passive bonus, review whether you can keep it. You already have Costume Change, so it cannot be your Role.'],
     ['ruin-maniac.excavation','action','Select Excavate when exploring a Route to receive three Shards in place of the encounter.'],
     ['ruin-maniac.artifact-find','gymStart','At Gym opening, receive a random Item from the ordinary Item pool unless the trigger is negated.'],
     ['ruin-maniac.smashed','teamBuild','Rock types below the natural Gym tier can use Head Smash and either Reckless or Rock Head in Teambuilder for this Battle Phase.'],
@@ -216,7 +216,7 @@
     { key:"class:ace-trainer.elite-conditioning", name:"Elite Conditioning", timing:"battle",
       rule:"Each consecutive Gym you bring a species adds 50 to its total EV cap. Multiple copies count once. Missing a Gym resets that species’ streak. Losing Ace Trainer ends the bonus." },
     { key:"class:collector.appraise-collection", name:"Appraise Collection", timing:"action",
-      rule:"Once per Gym, appraise a Pokémon its current owner acquired this Action Phase. Earn $600 × its tier value. Your own Pokémon can open a free Game Corner visit. A rival’s can receive a targeted effect." }
+      rule:"Once per Action Phase, pick a Pokémon its current owner acquired this phase, including by trade or Legacy retrieval. Earn $600 times its tier value. If it is yours, you may visit Game Corner for free. If it belongs to a rival, you may target it with Arena Trap, Silencing, Iron Ball or Imprison." }
   ];
   let sheetContext = "";
   function canInspect(player, view) {
@@ -237,8 +237,7 @@
       return [{ key, name:quick ? "Quick Ball" : entry?.name || group.name,
         timing:quick ? "action" : "", status:status?.status || "reference", reason:status?.reason,
         count:group.totalCount, art:renderTokenVisual(item), value:entry?.price ?? inventoryListedValue(item),
-        rule:quick ? "Release one of your Route encounters to steal a rival’s encounter from this Action Phase. The release cost stands even if the theft is prevented."
-          : entry?.description || entry?.rulesText || group.definition.rulesText || group.description }];
+        rule:SagaAbilityGuide.tokenRule(id) || entry?.description || entry?.rulesText || group.definition.rulesText || group.description }];
     }).sort((a,b)=>b.value-a.value || a.name.localeCompare(b.name));
   }
   function renderAbility(row, player) {

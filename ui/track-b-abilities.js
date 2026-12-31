@@ -21,7 +21,7 @@
   add("firebreather.burn-payout","battle","Report distinct species burned during battle. Each confirmed species earns $200.","referee","[data-burn-species]");
   add("engineer.thunder-wave","acquisition","Gain Thunder Wave permanently when you obtain this Class.");
   add("engineer.live-wire","teamBuild","Every party member can select Volt Switch while Live Wire is active.");
-  add("engineer.current-transfer","teamBuild teamLock sabotage teamPreview","Move one eligible effect between owned Electric or Steel types. After lock, only nerfs can move. Contracts stay bound.","team","[data-current-transfer-panel]");
+  add("engineer.current-transfer","teamBuild teamLock sabotage teamPreview","Move one effect from one of your Electric or Steel Pokémon to another of those types. After Team Lock, only negative effects can move. Contracts always stay with the original Pokémon.","team","[data-current-transfer-panel]");
   add("engineer.volt-switch","rivalBattles","Once per Gym before your battle, replace a party member with a legal Electric or Steel type from your roster.","party","[data-swap-command=volt-switch]");
   add("engineer.paralysis-bounty","battle","Report each distinct opposing Pokémon you paralyzed. Earn $200 for each confirmed target.","referee","[data-bounty-pokemon]");
   add("engineer.fully-paralyzed","battle","Choose a Pokémon, Item, TM and Token from each defeated Trainer to disable during the Gym after resolution.","referee","[data-paralysis-resource]");
@@ -33,26 +33,26 @@
   add("mechanic.steel-spark","trigger","Your first Steel or Fire acquisition each Gym grants a free Route encounter. Finish the current reward first.","spark","#steelSparkOpen");
   add("mechanic.overload-loop","battle","If a Pokémon brought to battle had an Iron Ball Curse, you may use Scrap Metal again.");
   add("mechanic.salvage-market","shopping","During Shopping, add Items, TMs or Tokens to the sale order for half value.","sale","[data-shop-sale-kind=salvage]");
-  add("snowboarder-skier.frost-counters","trigger","Each rival can hold up to three of your Frost Counters. Placing a counter causes no harm by itself.");
+  add("snowboarder-skier.frost-counters","trigger","Mark each rival with up to three Frost Counters. Sharing a location as Snowboarder or beating them as Skier adds counters. Switch stances to collect money or gain battle Levels. You can also spend three on one rival to freeze a Class ability.");
   add("snowboarder-skier.cold-front","action","In Snowboarder stance, sharing an Action location gives that rival one Frost Counter once per Gym, in either visit order.");
   add("snowboarder-skier.powder-trail","battle","At the end of Battle Phase in Skier stance, each rival you defeated this Gym gains one Frost Counter.");
   add("snowboarder-skier.cold-tax","action teamBuild shopping","After switching to Snowboarder, collect $250 per Frost Counter from each affected rival.","referee","[data-stance-action=cold-tax]");
-  add("snowboarder-skier.downhill-target","action teamBuild shopping","After switching to Skier, choose a rival. Your team gains one level per remaining Frost Counter when battling them this Gym.","referee","[data-stance-action=downhill-target]");
-  add("snowboarder-skier.permafrost","action teamBuild shopping","After resolving or skipping your stance effect, spend three Frost Counters on a rival to freeze one ability until their Class changes.","referee","[data-freeze-rival], [data-freeze-picker] [data-stance-action=skip]");
+  add("snowboarder-skier.downhill-target","action teamBuild shopping","When switching to Skier, pick a rival who has at least one of your Frost Counters. Against that rival this Gym, your whole team gains 1 temporary Level per remaining counter, up to 3.","referee","[data-stance-action=downhill-target]");
+  add("snowboarder-skier.permafrost","action teamBuild shopping","After switching stances and using or skipping your new stance bonus, remove three of your Frost Counters from one rival. Choose one of their Class abilities. It stops working until they change Classes.","referee","[data-freeze-rival], [data-freeze-picker] [data-stance-action=skip]");
   add("dragon-tamer.dragon-calling","action","Once per Gym, pay $2,000 on a Route to choose from a separate Dragon or Flying encounter pool.","routes","[data-dragon-call],[data-dragon-pick]");
   add("dragon-tamer.badge-offering","teamBuild","Consume one Badge for three tiers of support on a Dragon slot. Lose the boost if the slot stops holding a Dragon. Forfeit Gym completion and battle Badge awards.","team","[data-badge-slot]");
-  add("dragon-tamer.dragons-presence","teamBuild","Choose a rival’s exact Active Pokémon and one public Haze-eligible buff to suppress through battle.","team","[data-dragon-tamer]");
+  add("dragon-tamer.dragons-presence","teamBuild","Choose a Pokémon on a rival’s Active Roster. Pick one visible upgrade that Haze can suppress, such as bonus Levels. That upgrade stops working through battle, then returns if still active.","team","[data-dragon-tamer]");
   add("dragon-tamer.dragon-trial","endGym","If at least two Dragons each scored four KOs, every qualifying Dragon gains three levels and a legal Egg Move of your choice.","shop","[data-trial-command=dragon-trial]");
   add("dragon-tamer.ancient-roar","teamLock sabotage teamPreview rivalBattles","Once per Gym, choose another legal replacement for a rival’s post-lock party swap. The outgoing Pokémon stays fixed.","party","[data-roar-pick]");
-  add("fairy-tale-girl.vow-of-silence","teamBuild","Once per Gym, Silence one of your Active Pokémon for two Gyms, even if it stays on the bench.","team","#fairyTalePanel");
+  add("fairy-tale-girl.vow-of-silence","teamBuild","Once per Gym, choose one Pokémon on your Active Roster, even on the bench. It can use only two moves for two Gyms. If it was not already Silenced, Fairy Tale Transformation lets you choose a permanent move and Ability.","team","#fairyTalePanel");
   add("fairy-tale-girl.silencing-aura","trigger","After an attached buff resolves, you may Silence its recipient. Transformation rewards and source-derived benefits do not trigger Aura.","team","#fairyTalePanel");
   add("fairy-tale-girl.fairy-tale-transformation","trigger","When an owned Pokémon becomes newly Silenced, choose a permanent Normal or Fairy Move and a legal Ability ending in -ate or -ize.","team","#fairyTalePanel");
-  add("fairy-tale-girl.curtain-call","teamPreview","Parting Shot cleanses one eligible outgoing Curse before the swap. Silence then targets the actual incoming Pokémon.");
+  add("fairy-tale-girl.curtain-call","teamPreview","When you swap a team member with Parting Shot at Preview, remove one Curse you can cleanse from the Pokémon leaving. The incoming Pokémon faces Silence, which limits it to two moves.");
   add("hiker.random-find","gymStart","Gain a random Item at Gym opening.");
   add("hiker.old-trail","action","Your first Route Action each Gym reveals up to three undiscovered permanent residents to everyone and grants one Extra Encounter Token.");
   add("hiker.field-work","trigger","Earn $250 for every Trail Counter gained.");
-  add("hiker.trail-experience","trigger","Earn a counter per Rock or Ground acquisition and per pair of novel acquisitions. Each counter adds 50 shared party EVs.");
-  add("hiker.trailside-trading","shopping","Sell Items at half price. Spend a Trail Counter for full price and check your remaining EV allocation.","sale","[data-shop-sale-kind=trail]");
+  add("hiker.trail-experience","trigger","Gain one Trail Counter for each Rock or Ground Pokémon you acquire. Also gain one per pair of Pokémon you acquire whose species no rival had on their Active Roster when you got them. Each unspent counter gives your team 50 extra EVs to share.");
+  add("hiker.trailside-trading","shopping","In Shops, sell an Item for half its purchase price or spend one Trail Counter to get the full price. Spending a counter removes 50 shared EVs. Adjust your team before locking if it now uses too many.","sale","[data-shop-sale-kind=trail]");
   add("parasol-lady.forecast-pairing","teamBuild","Spend $3,000 per temporary weather Move or Ability. Choose up to two different Pokémon per Gym.","team","[data-ft-panel=pair]");
   add("parasol-lady.forecast-transfer","endGym","Release both Pairing recipients and pay $5,000 to permanently teach one selection to another eligible Pokémon.","shop","[data-ft-panel=transfer]");
   add("parasol-lady.open-forecast","gymStart","Choose a rolled Modifier slot and compare it with a different roll of the same rarity. Keep either result.","referee","[data-opening-flow=forecast-roll],[data-opening-flow=forecast-keep],[data-opening-flow=forecast-lucky],[data-opening-flow=forecast-first]");
@@ -62,11 +62,11 @@
   add("parasol-lady.forecast-partner","acquisition","Gain a Castform when you obtain this Class.");
   add("sailor.smuggled-technique","teamBuild","Equip a Plate or Silk Scarf to teach one matching Move this battle. Apex and Forbidden limits apply. The committed Item is consumed at Gym end unless canceled.","team","#teambuilderView section.teambuilder-inspector");
   add("sailor.maroon","sabotage","Release five Pokémon with five distinct chosen natural types. Matching Pokémon lose effective EVs for the Battle Phase unless protected.","picker","[data-maroon-open]");
-  add("sailor.life-on-the-seas","action","On your first ordinary Route encounter, choose a Heading. A matching result earns its Plate or Silk Scarf for Normal.","routes","[data-voyage]");
+  add("sailor.life-on-the-seas","action","On your first Route encounter each Gym, choose a type as your Heading to start a voyage. Each new Heading adds four temporary residents of that type to your own pool for free. Catch a matching Pokémon to earn its Plate (Silk Scarf for Normal) and pick another Heading next time. A mismatch ends your voyage.","routes","[data-voyage]");
   const packages=typeof module==='object'?require('../class-type-package'):root.SagaClassTypePackage;
   for(const id of Object.keys(registry).filter(id=>id.includes('.type-package-'))){
     const [primary,secondary]=packages.packageTypes[registry[id].className];
-    add(id,'action',`Release two ${primary}- or ${secondary}-type Pokémon. Teach another Pokémon a permanent ${primary} Move or a listed or inherited Ability. Training costs $5,000 for ${primary} types and $7,500 otherwise. Each listed Ability is available once per Class acquisition. Inheritance preserves that use.`,'training','[data-package-training]');
+    add(id,'action',`Release two Pokémon that each have the ${primary} or ${secondary} type. Pay $5,000 if the Pokémon you train is ${primary} type, otherwise $7,500. Permanently teach it a ${primary} move, an Ability from the Class list or an Ability from either donor. Each listed Ability is available once each time you gain the Class. Learning it from a donor leaves the listed choice available.`,'training','[data-package-training]');
   }
   if(typeof module==='object'){module.exports=entries;return;}
 

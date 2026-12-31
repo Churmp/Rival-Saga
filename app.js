@@ -28274,7 +28274,7 @@ function liveRefereeEffectsSourceMarkup(prompt, selectedPlayerId = liveRefereeCo
     className: canUseManual ? "live-referee-effects-screen" : "live-referee-effects-screen ref-perks",
     situation: canUseManual ? "Respond" : "Perks",
     detail: perkChoices || canUseManual ? player?.name || "" : "No Perks available right now.",
-    body: liveRefereePickerScrollMarkup('<div class="ref-perk-options">' + perkChoices + manual + (canUseManual ? '' : '<button type="button" class="guide-link" data-ability-guide="perks">Perk guide</button>') + '</div>', "Perk choices"),
+    body: liveRefereePickerScrollMarkup('<div class="ref-perk-options">' + perkChoices + manual + (canUseManual ? '' : '<button type="button" class="guide-link" data-ability-guide="perks">Perk handbook</button>') + '</div>', "Perk choices"),
     choices: liveRefereeNavActionsMarkup([
       liveRefereeChoiceButtonMarkup({ label: "Back", screen: "play" })
     ])
@@ -32197,7 +32197,7 @@ function liveRefereeInventoryMarkup(prompt, { training = "", abilities, tokenScr
     ${classMenu}
     ${link("Perks", "status-emblems/fame", perks ? "effects" : "", perks ? "View choices" : "None available")}
     ${preGym ? "" : link("Trade", "status-emblems/loaned", "deal", "Make an offer")}
-    <button type="button" class="guide-link" data-ability-guide="classes">Class &amp; Perk guide</button>
+    <button type="button" class="guide-link" data-ability-guide="classes">Player handbook</button>
   </section>`;
 }
 
