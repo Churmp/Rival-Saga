@@ -1491,6 +1491,8 @@ test('Ability guide covers every Class and Perk without spending or changing the
   assert.ok(!(await titles()).includes("Grunt Muscle"));
   await search("Protagonist");
   assert.deepEqual((await titles()).slice(0,4),["Fame","Rising Star","Star Power","Save the Day"]);
+  await search("Supporting Cast");
+  assert.match(await read('return d.innerText'),/borrow .10,000 yourself and owe .11,000/);
   await search("Veteran");
   assert.deepEqual((await titles()).slice(0,2),["Best Friend","War Stories"]);
   await search("Winstrate Family");

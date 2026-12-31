@@ -569,14 +569,21 @@ globalThis.SagaActorUI=(()=>{
       (offer?.mode==='steal'&&list.some(a=>a.copyMode==='PASSIVE')?'<label'+(pendingChoice?' hidden':'')+'><input type="checkbox" data-additional> Keep a Passive alongside the current Role</label>':'')+
       '<button class="'+(offer?.stickUp?'buy-button':'secondary-button')+'" type="button" data-actor-confirm'+(pendingChoice&&list.length||offer?.stickUp||offer?.silence?.roster||offer?.presence||offer?.hex||offer?.encore||offer?.legacy||offer?.technique||offer?.hot||offer?.juggle||offer?.berryPair||offer?.scrapPair?' disabled':'')+'>'+(cast?'Confirm Role':offer.mode==='steal'?'Take control · 1 Spotlight':'Perform copy'+(offer.cost?' · $'+offer.cost:''))+'</button></section>';
   }
+  function supportingCastTarget(owner,player){
+    const classes=new Set(SagaClassAbilitySource.sourcesForPlayer(state,player.id).map(source=>source.className));
+    const names=Object.values(registry).filter(a=>classes.has(a.className)&&a.copyEligible&&a.performable&&a.copyMode!=='PASSIVE').map(a=>a.name);
+    const preview=names.length?names.join(', '):'No abilities to copy from this Class';
+    return '<button class="ghost-button token-choice-card" type="button" data-support-owner="'+escapeHtml(owner)+
+      '" data-support-target="'+escapeHtml(player.id)+'"><span><strong>'+escapeHtml(player.name)+'</strong><br><small>'+
+      escapeHtml(preview)+'</small></span></button>';
+  }
   function screen(prompt){
     if(currentPhase()!=='start'||prompt.pendingEvent)return '';
     if(state.openingFlow?.gymKey===currentPhaseKey()&&state.openingFlow.stage!=='incoming')return '';
     const choices=currentPrivateGameplayView()?.supportingCastChoices||[];
     const cast=choices.map(id=>'<section class="action-visit-feature"><p class="eyebrow">'+escapeHtml(livePlayerName(id))+' · Gym Start</p>'+
-      '<h3>Supporting Cast</h3><p>Choose a Trainer. Once this Gym, you can copy a Performable ability immediately after they use it. You pay your own costs.</p>'+
-      '<div class="token-choice-grid">'+state.players.filter(p=>p.id!==id).map(p=>'<button class="ghost-button token-choice-card" type="button" data-support-owner="'+
-        escapeHtml(id)+'" data-support-target="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</button>').join('')+'</div></section>').join('');
+      '<h3>Supporting Cast</h3><p>Pick one Trainer. Once this Gym, right after they use an ability listed under their name, you can use it too. You choose your own targets and pay your own costs. Pass to wait for another chance.</p>'+
+      '<div class="token-choice-grid">'+state.players.filter(p=>p.id!==id).map(p=>supportingCastTarget(id,p)).join('')+'</div></section>').join('');
     return cast+state.players.filter(p=>privatePrepAccessForPlayer(p)?.allowed).map(p=>panel(p)).join('');
   }
   function responses(){

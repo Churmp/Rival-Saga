@@ -2525,7 +2525,8 @@ test('Supporting Cast Live Referee Gym Start selection and immediate Loan copy',
   write(g);
   await openHeroRoom(id,owner);
   await reviewCopyCard('support','trainer','[data-support-owner=ninja]',true);
-  await evaluate("document.querySelector('[data-support-target=aroma]').click()");
+  assert.equal(await evaluate("document.querySelector('[data-support-target=aroma] small').textContent"),'Loan');
+  await evaluate("document.querySelector('[data-support-target=aroma] small').click()");
   await waitUntil("state.log.some(l=>l.type==='supporting-cast')",6500);
   const selected=read();
   selected.state.phase=selected.state.currentPhase='action';

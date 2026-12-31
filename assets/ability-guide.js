@@ -16,7 +16,7 @@ window.SagaAbilityGuide = (() => {
   ability("breeder.rescue-shelter professor.sent-to-the-professor","Response","Answer the release prompt in Live Referee.");
   ability("actor.role","Access","Follow the copied ability’s own activation instructions.");
   ability("actor.casting-call rival.bully","Choice","Make your opening choice in Live Referee.");
-  ability("protagonist.supporting-cast","Choice","Choose a Trainer at Gym opening. Watch Live Referee for the chance to copy them.");
+  ability("protagonist.supporting-cast","Choice","Live Referee lists what you can copy under each Trainer. When prompted, copy now or pass to save your use.");
   ability("protagonist.second-chance","Choice","In Live Referee, offer another draw before the Trainer takes their encounter.");
   ability("actor.quick-change","Choice","Review the eligible performances in Live Referee when offered.");
   ability("hex-maniac.double-grave","Choice","Collect your Curse Wheel results after Preview.");
