@@ -2180,6 +2180,10 @@ const handleCommunity = require("./community.js").createCommunity({
 });
 
 const trainerCoinCatalog = require('./trainer-coin-catalog');
+// Hosted beta testers can try every portrait without writing career unlocks.
+const selectableTrainerCoins = [...trainerCoinCatalog.famousCoins, ...trainerCoinCatalog.classCoins]
+  .map(coin => hostedBeta ? { ...coin, target: 0 } : coin);
+const selectableTrainerCoinsById = new Map(selectableTrainerCoins.map(coin => [coin.id, coin]));
 const equippedCoinProgress = new Map();
 
 function accountTrainerCoinProgress(user) {
@@ -2198,7 +2202,7 @@ function accountTrainerCoinProgress(user) {
 }
 
 function equippedCoin(user, progress) {
-  const coin = trainerCoinCatalog.getCoin(user?.trainerCoinId);
+  const coin = selectableTrainerCoinsById.get(user?.trainerCoinId);
   if (!coin || (coin.target && trainerCoinCatalog.progressFor(coin, progress) < coin.target)) return null;
   return coin;
 }
@@ -2208,7 +2212,7 @@ function trainerPortraitProjection(game, users) {
   const portraits = Object.create(null);
   for (const user of users) {
     if (!owners.has(user.id) || !user.trainerCoinId) continue;
-    const coin = trainerCoinCatalog.getCoin(user.trainerCoinId);
+    const coin = selectableTrainerCoinsById.get(user.trainerCoinId);
     if (!coin) continue;
     if (coin.target && !equippedCoinProgress.has(user.id)) {
       try {
@@ -2237,14 +2241,14 @@ async function handleApi(req, res, url) {
       if (url.pathname.endsWith('/progress')) return sendJson(res, 200, progress);
       return sendJson(res, 200, {
         progress, equippedId: equippedCoin(user, progress)?.id || '',
-        coins: [...trainerCoinCatalog.famousCoins, ...trainerCoinCatalog.classCoins]
+        coins: selectableTrainerCoins
       });
     }
     const body = await readBody(req);
     if (!isPlainObject(body) || Object.keys(body).length !== 1 || typeof body.coinId !== 'string') {
       return sendError(res, 400, 'Choose a trainer coin.');
     }
-    const coin = trainerCoinCatalog.getCoin(body.coinId);
+    const coin = selectableTrainerCoinsById.get(body.coinId);
     if (body.coinId && !coin) return sendError(res, 400, 'Choose a coin from the collection.');
     if (coin?.target) {
       const progress = accountTrainerCoinProgress(user);

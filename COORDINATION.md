@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Hosted portraits Dec 31 | Beta-only Trainer Coin availability in server.js. | All 13 hosted and coin tests passed on 4bb78c0f with server and hosted test overlays. Deploy during a pause. No save migration. |
 | Live QA Dec 31 | New room account links in loadBackendState, app cache key and Series choice browser coverage. | Reproduced blank links on 93a9f84d. Three focused cases passed with candidate including first save, reload and overflow. Refresh clients. No restart. |
 | Battle Frontier layout Dec 30 | Entrance inherits the shared left-aligned vertically centered hero; entered training uses the wide centered workspace. Dedicated CSS/index only; no gameplay changes. | Frontier/Ranger Base landing comparison and centered roster selection passed at 1872/390/320px on verified `c35c76aa` with scoped CSS/index/test overlays. Desktop screenshots reviewed; prior active training/reload/expiry/undo verified on `a8982add`. Refresh only. |
 | Routes cinema Dec 31 | Raised encounter rows and contained oversized artwork. | Chimecho, Pikachu and Dragonite fit at 1920, 1366, 390 and 320px on 33c62cbd with CSS, cache and panorama test overlays. Refresh only. |

@@ -4,6 +4,8 @@
 
 ## Release boundary
 
+During portrait testing, hosted beta accounts can equip every Trainer Coin. This changes no career counters. Before ending the trial, remove the hosted target override in server.js and update the hosted test. A selected portrait that is still unearned will fall back to the standard avatar.
+
 Development continues on `main`. Railway should deploy a separate `production` branch with autodeploy enabled only for that branch. Promote a verified main commit by fast-forwarding `production` to it; never force-push. Before promoting, finish active player decisions, take a volume backup and notify the group. A code rollback does not roll back the saves; restore data only deliberately from an independently retained backup when needed.
 
 This is a trusted-group beta, not a public registration service or adversarial security certification. Each player uses a separate ordinary Saga account. The browser first asks for the shared beta credential (username `rival-saga`, random group password); use a different password for every individual Saga account. Do not publish the group credential or put it in Git. Anyone who receives it can reach the private site's account registration and spectator views. Rotate it in Railway if it leaks. Site-admin elevation is not automatic: game creators own their own rooms; no public route grants site-admin privileges.

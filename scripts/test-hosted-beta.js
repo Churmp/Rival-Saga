@@ -74,12 +74,29 @@ test('Hosted beta proxy sessions, private gate, room authority and restart persi
   assert.match(setCookie, /; HttpOnly/);
   const cookie = setCookie.split(';')[0];
   const headers = { cookie };
+  const collection = async () => (await request('/api/trainer-coins', { headers })).json();
+  const catalog = require('../trainer-coin-catalog');
+  const before = await collection();
+  const originals = [...catalog.famousCoins, ...catalog.classCoins];
+  assert.deepEqual(before.coins.map(c => c.id), originals.map(c => c.id));
+  assert.ok(before.coins.every(c => c.target === 0));
+  const equip = coinId => request('/api/trainer-coins/equipped', { method: 'PUT', headers, body: JSON.stringify({ coinId }) });
+  assert.equal((await equip('unknown-portrait')).status, 400);
+  const chosen = catalog.classCoins.find(c => c.target > 0);
+  for (const coin of [catalog.famousCoins.find(c => c.target > 0), chosen]) {
+    const result = await equip(coin.id);
+    assert.equal(result.status, 200);
+    assert.equal((await result.json()).imagePath, coin.imagePath);
+  }
   const created = await request('/api/games', { method: 'POST', headers, body: JSON.stringify({ id: 'beta-test', name: 'Beta test' }) });
   assert.equal(created.status, 201);
   assert.equal((await request('/api/games/beta-test')).status, 401);
   assert.equal((await request('/api/games/beta-test/test-members', { method: 'POST', headers, body: '{}' })).status, 403);
   assert.equal((await request('/api/games/beta-test/development-reset', { method: 'POST', headers, body: '{}' })).status, 403);
   await stop(); await start();
+  const after = await collection();
+  assert.equal(after.equippedId, chosen.id);
+  assert.deepEqual(after.progress, before.progress);
   const session = await request('/api/users/session', { headers });
   assert.equal((await session.json()).user.id, 'host');
   const loaded = await request('/api/games/beta-test', { headers });
