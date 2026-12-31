@@ -11,3 +11,13 @@ Review art only. No gameplay authority changes. This track is independent of Tok
 ## First review checkpoint
 
 The first five-person lineup preview was reviewed and rejected as too static. The revised direction is a two-person interaction, with environment authored for the specific seated/standing action instead of generic positions. Both cast arrangements, room and individual pose decode, clear/restore and console were manually verified on 4173. The female B sprite is mirrored for the present review to face A; commission an exact inward-facing pose if this direction is approved. Live authenticated event flow and full-cast coverage are pending.
+
+## Approved visual direction — Soft cinematic (C)
+
+Steven marked the soft cinematic study as his preferred image. [Approved reference](event-scene-studies/draft-night-c-cinematic.png). This establishes the rendering direction, not approval of a production sprite pack.
+
+- Maintain the recognizable existing equipped portrait identities, including the existing Legendary Trainer artwork, using their own A/B poses.
+- Use soft, selective contour edges, dimensional anime-inspired shading, restrained expressions, coherent warm key and cool ambient lighting, and matched material detail across characters and architecture. The characters should inhabit the environment rather than look like pasted stickers.
+- Author a specific interaction around roles A and B; use matched perspective, grounded contact shadows, subtle surface reflections and foreground overlap where appropriate. Do not force the entire participating roster into each image.
+- Select the two relevant played identities per event; random or top-two casting is a candidate for league-wide scenes, while direct interactions should represent the actual participants. Exact casting rules remain event-specific and must be stable across refreshes and viewers.
+- Next checkpoint: recreate the approved C look as independently composited room and two role poses, verify the blend when identities swap, then seek review before mass-producing other events or character poses.
