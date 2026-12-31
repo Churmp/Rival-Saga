@@ -6230,10 +6230,28 @@ test("Game Corner: visible wheel, cascading spins, persisted draft, once-per-vis
   assert.equal(initial.spaces.length, 12);
   assert.equal(initial.balance, 99000);
   assert.ok(await evaluate('document.querySelectorAll(".corner-wheel .corner-token-art").length > 0'));
+  assert.equal(await evaluate('document.querySelectorAll(".corner-premium-wheel > [data-corner-wheel-index]").length'),12);
+  assert.ok(await evaluate('document.querySelector(".corner-roulette-console [data-corner-roulette-spin]")'));
+  await waitUntil('Array.from(document.querySelectorAll(".corner-premium-wheel img")).every(img=>img.complete&&img.naturalWidth>0)');
+  for(const width of [1600,1155,390]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    const sizes=await evaluate(`(()=>{const board=document.querySelector('.corner-premium-wheel'),tile=board.querySelector('[data-wheel-type=token] .corner-token-art'),button=board.querySelector('[data-corner-roulette-spin]');return {board:board.getBoundingClientRect().width,art:tile.getBoundingClientRect().height,overflow:board.scrollWidth-board.clientWidth,button:button.getBoundingClientRect().width}})()`);
+    assert.ok(sizes.overflow<=2&&sizes.button>75&&sizes.art>=50,JSON.stringify({width,sizes}));
+    if(width>=1155)assert.ok(sizes.board>=850&&sizes.art>=78,JSON.stringify({width,sizes}));
+    if(process.env.ROULETTE_SCREENSHOT){
+      await evaluate('document.querySelector(".corner-premium-wheel").scrollIntoView({block:"center"})');
+      const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(os.tmpdir(),'rival-roulette-'+width+'.png'),Buffer.from(shot.data,'base64'));
+    }
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  assert.ok(await evaluate(`(async()=>{const holder=document.createElement('div');holder.innerHTML=cornerTokenIcon({name:'Ditto Token'});const img=holder.querySelector('img');if(!img)return false;await img.decode();return img.naturalWidth>0})()`));
+  assert.ok(await evaluate(`(()=>{const img=document.createElement('img');img.dataset.cornerFallbackSrc='assets/tokens/ditto-token.png';img.dataset.cornerFallbackGlyph='◆';const holder=document.createElement('span');holder.append(img);handleCornerTokenImageError(img);if(!img.src.endsWith('/assets/tokens/ditto-token.png'))return false;handleCornerTokenImageError(img);return holder.firstElementChild.className==='corner-token-glyph'})()`));
   await evaluate('document.querySelector("[data-corner-roulette-spin]").click()');
   assert.ok(await evaluate('document.querySelector(".corner-wheel").classList.contains("corner-spinning") && document.querySelector("[data-corner-roulette-spin]").disabled'));
   await waitFor(session+'?.roulette?.remainingSpins===2 && !cornerSpinPending');
   assert.equal(await evaluate('document.querySelector(".corner-wheel .selected").dataset.cornerWheelIndex'),"5");
+  assert.equal(await evaluate('document.querySelector(".corner-roulette-announcement strong").textContent'),"Double Draw");
   assert.equal(await evaluate('modernActionSession("gamecorner", "gold").roulette.remainingSpins'), 2);
   await persistAndReload(gameId, marker);
   assert.deepEqual(await evaluate('modernActionSession("gamecorner", "gold").roulette.spaces'), initial.spaces);

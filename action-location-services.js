@@ -879,7 +879,7 @@ async function animateCornerSpin(button,id) {
   render();
   const current=()=>{const next=modernActionSession('gamecorner',activePlayer()?.id);return next&&cornerScreenKey(next)===pending.key&&cornerSpinActive(next,id)&&cornerFocusedGame(next)===id;};
   try{
-    if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,1280));
+    if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,id==='token-roulette'?1760:1280));
     if(current()&&cornerSpinPending===pending){
       if(id==='token-roulette')await spinTokenRoulette();
       else await sendGameCornerCommand('modifier-roulette-start');
@@ -926,12 +926,71 @@ function cornerHuntRoute(hunt) {
   return `<div class="corner-hunt-route">${legendaryHuntRounds.map((round, index) => `<div class="${hunt?.round === index + 1 ? "current" : hunt?.round > index + 1 ? "cleared" : ""}"><small>${index + 1}. ${escapeHtml(round.name)}</small><strong>${round.odds}</strong></div>`).join("")}</div>`;
 }
 
+function handleCornerTokenImageError(image) {
+  const fallback=image.dataset.cornerFallbackSrc;
+  if(fallback){
+    delete image.dataset.cornerFallbackSrc;
+    image.src=fallback;
+    return;
+  }
+  const glyph=document.createElement('span');
+  glyph.className='corner-token-glyph';
+  glyph.setAttribute('aria-hidden','true');
+  glyph.textContent=image.dataset.cornerFallbackGlyph||'◆';
+  image.replaceWith(glyph);
+}
+
 function cornerTokenIcon(token, fallback='◆') {
   const name=token?.name||'';
   const definition={...token,id:token?.catalogId||token?.id||tokenImageKeyFromName(name),name};
   const src=tokenImageForItem(definition).src;
-  return src? `<img class="corner-token-art" src="${escapeHtml(src)}" alt="" draggable="false">`:`<span class="corner-token-glyph" aria-hidden="true">${fallback}</span>`;
+  const builtIn=[definition.id,name,displayInventoryTokenName(name),token?.tokenType].map(tokenImageKeyFromName).filter(Boolean).map(builtInTokenImageSettingForKey).find(setting=>setting?.src&&setting.src!==src)?.src||'';
+  return src? `<img class="corner-token-art" src="${escapeHtml(src)}" data-corner-fallback-src="${escapeHtml(builtIn)}" data-corner-fallback-glyph="${escapeHtml(fallback)}" onerror="handleCornerTokenImageError(this)" alt="" draggable="false">`:`<span class="corner-token-glyph" aria-hidden="true">${escapeHtml(fallback)}</span>`;
 }
+
+const cornerRouletteSpecials={
+  draft:['◆','Choose 1 of 3'],
+  vault:['▣','Choose 2 of 5'],
+  double:['×2','+2 spins'],
+  triple:['×3','+3 spins'],
+  bust:['×','No reward']
+};
+
+function cornerRouletteEmblem(space) {
+  if(space?.type==='token')return cornerTokenIcon(space.token);
+  const glyph=cornerRouletteSpecials[space?.type]?.[0]||'◈';
+  return `<span class="corner-roulette-emblem" aria-hidden="true"><i></i><b>${glyph}</b></span>`;
+}
+
+function renderTokenRouletteTable(session) {
+  const roulette=session.roulette;
+  const spinning=cornerSpinActive(session,'token-roulette');
+  const last=roulette.spins.at(-1);
+  const landed=last&&roulette.spaces[last.index];
+  const pending=session.pending?.type==='roulette-choice'?session.pending:null;
+  const complete=roulette.status==='completed';
+  const won=roulette.rewards.filter(r=>!r.retired).length;
+  const caption=spinning?'Spinning…':last?'Last spin':'Ready to spin';
+  const title=spinning?'Place your luck':last?last.label:'Token Roulette';
+  const detail=spinning?'Watch the lights travel around the table.':pending?`Choose ${pending.count} Token${pending.count===1?'':'s'} below.`:complete?(roulette.completeLoss?'No prizes this visit.':'Your prizes are secured.'):(landed?cornerRouletteSpecials[landed.type]?.[1]||'Token added to your prizes.':'Land on a Token, bonus draw or bust.');
+  return `<div class="corner-wheel corner-spin-board corner-premium-wheel ${spinning?'corner-spinning':''}">
+    ${roulette.spaces.map((space,index)=>`<span data-corner-wheel-index="${index}" data-wheel-type="${escapeHtml(space.type)}" style="--spin-index:${index}" class="corner-roulette-space ${last?.index===index?'selected':''} ${space.type==='bust'?'corner-bust':''}">
+      <span class="corner-roulette-space-art">${cornerRouletteEmblem(space)}</span>
+      <span class="corner-roulette-space-copy"><strong>${escapeHtml(space.label)}</strong>${cornerRouletteSpecials[space.type]?`<small>${cornerRouletteSpecials[space.type][1]}</small>`:''}</span>
+    </span>`).join('')}
+    <div class="corner-roulette-console" data-wheel-type="${spinning?'idle':landed?.type||'idle'}">
+      <div class="corner-roulette-dial"><div class="corner-roulette-dial-face">${cornerRouletteEmblem(spinning?null:landed)}</div></div>
+      <div class="corner-roulette-console-copy">
+        <div class="corner-roulette-announcement" role="status" aria-live="polite"><small>${caption}</small><strong>${escapeHtml(title)}</strong><span>${escapeHtml(detail)}</span></div>
+        <div class="corner-roulette-counters"><div><b>${roulette.remainingSpins}</b><span>Spins left</span></div><div><b>${won}</b><span>Tokens won</span></div></div>
+        ${!pending&&!complete?`<button class="buy-button corner-roulette-lever" data-corner-roulette-spin ${spinning?'disabled':''}>${spinning?'Spinning…':'Spin Roulette'}</button>`:''}
+      </div>
+    </div>
+  </div>
+  ${cornerRewardChips(roulette.rewards)}
+  ${pending?`<div class="corner-roulette-claim"><h3>Choose ${pending.count} Token${pending.count===1?'':'s'}</h3><div class="corner-token-choices corner-premium-choices">${pending.options.map((token,index)=>`<label class="action-token-choice"><input type="checkbox" data-corner-token-choice value="${index}">${cornerTokenIcon(token)}<strong>${escapeHtml(pendingTokenRewardLabel(token))}</strong></label>`).join('')}</div><button class="buy-button" data-corner-roulette-choose>Claim Selected Tokens</button></div>`:''}`;
+}
+
 function cornerRewardChips(rewards=[]) {
   const grouped=new Map();
   rewards.filter(r=>!r.retired&&r.name).forEach(r=>{const current=grouped.get(r.name);if(current)current.count++;else grouped.set(r.name,{...r,count:1});});
@@ -1051,13 +1110,7 @@ function renderCurrentGameCorner(location, player) {
       ${eligible?'<button class="ghost-button" data-corner-casino="casino-reroll">Reroll</button>':''}</div></section></div>`;
   }
   const roulette = session.roulette;
-  const spinning=cornerSpinActive(session,'token-roulette');
-  const wheelGlyphs={draft:'◆',vault:'▣',double:'×2',triple:'×3',bust:'×'};
-  const tokenContent = roulette ? `<div class="action-roulette-spaces corner-wheel corner-spin-board ${spinning?'corner-spinning':''}">${roulette.spaces.map((space,index) => `<span data-corner-wheel-index="${index}" style="--spin-index:${index}" class="${roulette.spins.at(-1)?.index === index ? "selected" : ""} ${space.type === "bust" ? "corner-bust" : ""}">${cornerTokenIcon(space.token,wheelGlyphs[space.type]||'◆')}<small>${escapeHtml(space.label)}</small></span>`).join("")}</div>
-    <div class="corner-game-status"><strong>${roulette.status === "completed" ? "Complete" : roulette.remainingSpins + " spins remaining"}</strong><span>${roulette.rewards.filter(r=>!r.retired).length} Tokens won</span></div>${cornerRewardChips(roulette.rewards)}
-    ${roulette.spins.length ? `<p class="corner-result" role="status">Last spin: <strong>${escapeHtml(roulette.spins.at(-1).label)}</strong></p>` : ""}
-    ${session.pending?.type === "roulette-choice" ? `<h3>Choose ${session.pending.count} Token${session.pending.count === 1 ? "" : "s"}</h3><div class="corner-token-choices">${session.pending.options.map((token, index) => `<label class="action-token-choice"><input type="checkbox" data-corner-token-choice value="${index}"> ${cornerTokenIcon(token)} ${escapeHtml(pendingTokenRewardLabel(token))}</label>`).join("")}</div><button class="buy-button" data-corner-roulette-choose>Claim Selected Tokens</button>` : roulette.status === "playing" ? `<button class="buy-button" data-corner-roulette-spin ${spinning?'disabled':''}>${spinning?'Spinning…':'Spin Roulette'}</button>` : ""}`
-    : cornerEntry(session,player,"token-roulette","Play Token Roulette");
+  const tokenContent=roulette?renderTokenRouletteTable(session):cornerEntry(session,player,"token-roulette","Play Token Roulette");
   const focused=cornerFocusedGame(session);
   const screens={
     'token-roulette':()=>cornerStation('token-roulette','Token Roulette',price('token-roulette'),tokenDescription,tokenContent,roulette?.status),
