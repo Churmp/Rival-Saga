@@ -7288,15 +7288,41 @@ for(const connected of [true,false])test((connected?'connected':'offline')+' Luc
 test("Bulletin Board: official pool, persisted draft, confirmation, once-only rewards and free next visit", async () => {
   const marker = "LOCATION-QUESTS";
   const gameId = await prepareLocation(marker, "bulletin-board");
+  const checkCentered = async (label) => {
+    try {
+      for (const width of [1600, 1155, 390]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        await new Promise(resolve => setTimeout(resolve, 200));
+        const layout = await evaluate(`(() => {
+          const stage = document.querySelector('.stage-bulletin-board');
+          const workspace = stage.querySelector('.action-visit-workspace');
+          const s = stage.getBoundingClientRect(), r = workspace.getBoundingClientRect();
+          return { left: r.left - s.left, right: s.right - r.right, width: r.width, stage: s.width,
+            top: r.top - s.top, overflow: workspace.scrollWidth - workspace.clientWidth };
+        })()`);
+        assert.ok(Math.abs(layout.left - layout.right) <= 2 && layout.width >= Math.min(900, .9 * layout.stage)
+          && layout.top >= -1 && layout.top <= 18 && layout.overflow <= 2, JSON.stringify({ label, width, layout }));
+        if (process.env.BULLETIN_CENTER_SCREEN && width === 1600) {
+          const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+          fs.writeFileSync(path.join(os.tmpdir(), 'rival-bulletin-' + label + '.png'), Buffer.from(shot.data, 'base64'));
+        }
+      }
+    } finally {
+      await cdp.send('Emulation.clearDeviceMetricsOverride');
+    }
+  };
+  await checkCentered('preview');
   assert.deepEqual(await evaluate('Object.fromEntries(Object.entries(bulletinQuestBank).map(([key, values]) => [key, values.length]))'), { easy: 20, medium: 20, hard: 20, master: 20 });
   await evaluate('document.querySelector("[data-bulletin-take-quests]").click()');
   await waitUntil('Boolean(currentBulletinSession("gold")) && !actionServiceInProgress');
+  await checkCentered('draft');
   await evaluate('document.querySelector("[data-bulletin-reroll-quest]").click()');
   const draft = await evaluate('structuredClone(currentBulletinSession("gold").quests)');
   await persistAndReload(gameId, marker);
   assert.deepEqual(await evaluate('currentBulletinSession("gold").quests'), draft);
   await evaluate('document.querySelector("[data-bulletin-confirm-quests]").click()');
   assert.equal(await evaluate('Boolean(currentActionOperation())'), false);
+  await checkCentered('confirmed');
   const completed = await evaluate(`(() => {
     const session = currentBulletinSession("gold");
     const reward = 9000;

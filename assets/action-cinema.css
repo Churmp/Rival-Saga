@@ -498,6 +498,56 @@
 .v2-action-phase-screen :is([data-v2-action-destination-slot="ranger-base"], [data-v2-action-destination-workspace="ranger-base"]) { --destination-accent: #9be4ba; }
 .v2-action-phase-screen :is([data-v2-action-destination-slot="pokemon-center"], [data-v2-action-destination-workspace="pokemon-center"]) { --destination-accent: #ffb5bb; }
 .v2-action-phase-screen :is([data-v2-action-destination-slot="bulletin-board"], [data-v2-action-destination-workspace="bulletin-board"]) { --destination-accent: #ffe09a; }
+
+/* Bulletin Board: the quest desk occupies the center, with the hall visible on both sides. */
+#actionLocationBoard > .stage-bulletin-board > .action-visit-workspace {
+  width: min(94%, 1040px);
+  max-width: 1040px;
+  min-width: 0;
+  margin-inline: auto;
+}
+#actionLocationBoard > .stage-bulletin-board > .action-visit-workspace > header {
+  text-align: center;
+}
+#actionLocationBoard > .stage-bulletin-board > .action-visit-workspace > header h1 {
+  justify-content: center;
+}
+#actionLocationBoard .stage-bulletin-board .action-last-visit {
+  margin-inline: auto;
+}
+#actionLocationBoard .stage-bulletin-board .action-visit-controls {
+  text-align: center;
+}
+#actionLocationBoard .stage-bulletin-board .action-visit-controls > div:has(> span:first-child + strong:last-child) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+  padding: 3px 10px;
+}
+#actionLocationBoard .stage-bulletin-board .action-visit-controls > div:has(> span:first-child + strong:last-child) > span {
+  color: var(--muted);
+}
+#actionLocationBoard .stage-bulletin-board .location-service-card {
+  text-align: start;
+}
+@media (min-width: 761px) {
+  #actionLocationBoard > .stage-bulletin-board > .action-visit-workspace > [data-action-preview-back] {
+    position: absolute;
+    inset-block-start: var(--action-focused-inset, 8px);
+    inset-inline-end: var(--visit-inset, 20px);
+    z-index: 2;
+  }
+}
+#actionLocationBoard[data-action-scene]:has(> .stage-bulletin-board > .action-visit-workspace)::after {
+  background: linear-gradient(180deg, #050c16c8, #050c165c 90px, transparent 180px),
+    linear-gradient(90deg, #050c1633, #050c16b8 18%, #050c16c7 50%, #050c16b8 82%, #050c1633);
+}
+@media (max-width: 760px), (max-height: 620px) {
+  #actionLocationBoard[data-action-scene]:has(> .stage-bulletin-board > .action-visit-workspace)::after {
+    background: linear-gradient(180deg, #050c16e8, #050c16bd 30%, #050c16df 100%);
+  }
+}
 .v2-action-phase-screen :is([data-v2-action-destination-slot="bonus"], [data-v2-action-destination-workspace="bonus"], [data-v2-action-destination-slot="legacy-access"]) { --destination-accent: #e4b5fc; }
 .v2-action-phase-screen[data-action-scene] .action-nav .slot .name {
   color: color-mix(in srgb, var(--destination-accent) 44%, white);
