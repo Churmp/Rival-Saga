@@ -2,6 +2,8 @@
 
 These are presentation conventions, not gameplay rules. Apply them to new work and shared components; do not silently change gameplay to fit a layout.
 
+- **Token artwork.** Use the 108px Shop illustration as the desktop reference for browsing, choosing and reviewing Tokens. Allow up to 116px on large screens and scale down to 68px on phones. Let narrow grids wrap, keep names and counts readable, and respect the width of a resized Live Referee. Keep purchase and confirmation controls clear of the artwork.
+
 - **Player Sheet character.** Keep the Trainer frame and selected scenery prominent. Respect card and panel opacity, keep surfaces translucent and preserve the compact roster grid. Put short cues on the tiles and reveal the full explanation on selection. Avoid covering the art with permanent detail panels.
 
 - **Immersive Standings:** The Hall of Champions is one continuous, full-bleed scenic background immediately beneath the navigation, extending behind the podium and Saga Points race and fading into the series breakdown. Preserve any docked Live Referee clearance without adding an outer frame. Display Trainer portraits, place and points directly over the scenery; use larger metallic portrait medallions and elevate the uncontested first-place Trainer while treating tied ranks equally; outline light podium labels with their rank metal color and a dark shadow to preserve readability; use text shadows, contrast gradients and simple row separators instead of separate card shells. Preserve ties, progress data and a scrollable series table.

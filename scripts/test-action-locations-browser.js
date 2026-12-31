@@ -3238,6 +3238,8 @@ test('UX14–15 · response list, keyboard handoff and visible Pass on small scr
       renderLiveRefereePanel();`);
     assert.match(await evaluate("document.querySelector('.priority-turn .ref-window-label').textContent"),/Gold.*Your response/);
     assert.equal(await evaluate("document.querySelectorAll('.priority-turn .ref-token-medallion.has-token-image').length"),3);
+    assert.ok(await inspect(`return [...document.querySelectorAll('.priority-turn .ref-token-medallion')].every(el =>
+      el.offsetWidth>=108 && el.offsetWidth===el.offsetHeight && el.parentElement.scrollWidth<=el.parentElement.clientWidth+1)`));
     assert.equal(await evaluate("document.querySelector('[data-emergency-escape=emergency-escape-immunity]').disabled"),true);
     const prices=await inspect(`return Array.from(document.querySelectorAll('[data-emergency-escape]'),el=>el.textContent)`);
     assert.match(prices[0],/Need \$1,500 more/);
@@ -12168,3 +12170,50 @@ for (const scenario of ['paid-pass','stale-pass','stale-owner','department-store
     assert.deepEqual(runtimeErrors,[]);
   });
 }
+
+test('Responsive Token art stays legible on the Player Sheet, in the handbook and in the Shop', async () => {
+  await openAbilityChoices('TOKEN-ART', (s,player) => {
+    for (const token of require('../token-shop-data').filter(t => !t.retired).slice(0,8))
+      player.inventory.push({id:'owned-'+token.id,canonicalId:token.id,type:'TOKEN',name:token.name});
+  });
+  const widths = [2560,1920,1366,768,390,320];
+  const check = async (selector, width) => {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+    const sizes = await evaluate(`(() => {
+      const grid = document.querySelector('${selector}');
+      const icons = [...grid.querySelectorAll('.token-visual,.guide-art')];
+      const boxes = icons.map(el=>el.getBoundingClientRect());
+      return {count:icons.length, width:icons[0].offsetWidth, overflow:grid.scrollWidth-grid.clientWidth,
+        fits:icons.every(el => el.offsetWidth===el.offsetHeight && el.offsetWidth===icons[0].offsetWidth &&
+          el.offsetWidth<=el.parentElement.clientWidth),
+        overlap:boxes.some((a,i)=>boxes.slice(i+1).some(b=>Math.hypot(a.x-b.x,a.y-b.y)<a.width-1))};
+    })()`);
+    if (process.env.TOKEN_SHOTS) {
+      await evaluate(`document.querySelector('${selector}').firstElementChild.scrollIntoView({block:'center',behavior:'instant'})`);
+      fs.writeFileSync(path.join(process.env.TOKEN_SHOTS,selector.slice(1)+width+'.png'),
+        Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    }
+    assert.ok(sizes.count>=8 && sizes.fits && !sizes.overlap && sizes.overflow<=1,JSON.stringify({selector,width,sizes}));
+    assert.ok(sizes.width >= (width>=1200 ? 108 : 64) && sizes.width <= (width<=500 ? 84 : 124));
+  };
+  try {
+    await evaluate(`document.querySelector('[data-game-ribbon="sheet"]').click();
+      document.querySelector('#sheet-tab-collection').click();
+      document.querySelector('#inventory-tab-tokens').click()`);
+    await waitUntil(`document.querySelector('#sheetTokens .token-visual img')?.naturalWidth>0`);
+    for (const width of widths) await check('#sheetTokens',width);
+    await evaluate(`document.querySelector('#sheet-tab-abilities').click()`);
+    for (const width of widths) await check('#sheetAbilities',width);
+    await evaluate(`document.querySelector('#sheetAbilities [data-ability-guide]').click();
+      document.querySelector('button[data-book=tokens]').click()`);
+    for (const width of widths) await check('.guide-results',width);
+    await evaluate(`document.querySelector('dialog.ability-guide').close()`);
+    await evaluate(`setCurrentGymPhase('shop');document.querySelector('[data-game-ribbon="shop"]').click()`);
+    await waitUntil(`document.querySelector('#shopView').offsetWidth>0 && !document.querySelector('#shopView').classList.contains('private-prep-locked')`);
+    await evaluate(`document.querySelector('[data-shop="tokens"]').click()`);
+    await waitUntil(`document.querySelector('#shopGrid .token-visual img')?.naturalWidth>0`);
+    for (const width of widths) await check('#shopGrid',width);
+  } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+  assert.deepEqual(runtimeErrors,[]);
+});

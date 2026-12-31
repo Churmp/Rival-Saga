@@ -1,0 +1,157 @@
+/* The Shop's 108px face is the desktop reference. Keep the illustration
+   square, leave room for its label, and let narrow grids give up columns. */
+:root {
+  --token-art-size: clamp(68px, 48px + 5.25vw, 116px);
+}
+
+#sheetView #sheetTokens {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--token-art-size) + 22px), 1fr));
+  gap: 10px;
+  padding-inline: 2px;
+}
+#sheetView #sheetTokens .inventory-table-row {
+  justify-content: flex-start;
+  gap: 6px;
+  padding-block: 12px;
+  background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--brand) calc(16% * var(--collection-decoration-opacity, 1)), transparent), transparent 70%);
+}
+#sheetView #sheetTokens .token-visual,
+.sheet-ability .token-visual,
+#agendaLastResult .ref-token-medallion,
+[data-book=tokens] .guide-results .guide-art,
+.inventory-item .token-visual,
+.opponent-tool-title .token-visual,
+.department-workspace .department-token-card .token-visual,
+.hunt-token-art .corner-token-art,
+.hunt-token-option .corner-token-art,
+.corner-premium-choices .corner-token-art,
+.corner-reward-chips .corner-reward-chip .corner-token-art {
+  width: min(100%, var(--token-art-size));
+  height: auto;
+  aspect-ratio: 1;
+  flex: none;
+}
+#sheetView #sheetTokens .token-visual {
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow) 35%, transparent),
+    0 0 14px color-mix(in srgb, var(--token-cost-color, var(--brand)) 22%, transparent);
+}
+.sheet-ability header:has(.token-visual) h4 {
+  flex: 1 1 8ch;
+  overflow-wrap: anywhere;
+}
+#agendaLastResult summary:has(.ref-token-medallion) { display: flow-root; }
+#agendaLastResult .ref-token-medallion { float: right; margin: 0 0 6px 10px; }
+.opponent-tool-title:has(.token-visual), .inventory-item:has(.token-visual) {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The floating Referee can be much narrower than the browser. */
+#liveRefereePanel {
+  --ref-token-size: min(var(--token-art-size), clamp(68px, 24cqi, 116px));
+}
+#liveRefereePanel .ref-token-hero,
+#liveRefereePanel .ref-token-medallion,
+#liveRefereePanel :is(.live-trade-resource-group, .live-trade-review) .ref-token-medallion {
+  width: min(100%, var(--ref-token-size));
+  height: auto;
+  aspect-ratio: 1;
+  flex: none;
+}
+#liveRefereePanel .live-referee-choice-button:has(.ref-token-medallion) {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+#liveRefereePanel .priority-turn .live-referee-choice-grid > button:has(.ref-token-medallion) {
+  --ref-token-size: min(var(--token-art-size), clamp(68px, 24cqi, 108px));
+  padding-block: 6px;
+}
+#liveRefereePanel .live-referee-submenu-options:has(.ref-token-medallion) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+}
+#liveRefereePanel .ref-token-heading .live-referee-situation {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#liveRefereePanel .live-trade-side [data-trade-category=token] > div {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ref-token-size) + 28px), 1fr));
+}
+#liveRefereePanel [data-trade-category=token] label,
+#liveRefereePanel .live-trade-review li:has(.ref-token-medallion) {
+  flex-direction: column;
+  text-align: center;
+  max-width: 100%;
+}
+#liveRefereePanel [data-trade-category=token] input[type=checkbox] {
+  position: absolute;
+  inset: 6px auto auto 6px;
+  z-index: 1;
+}
+#liveRefereePanel .referee-recap > :is(summary,strong):has(.ref-token-medallion) {
+  display: block;
+  min-height: var(--ref-token-size);
+  padding-left: calc(var(--ref-token-size) + 12px);
+  align-content: center;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the existing stagger on broad shelves. On narrower shelves, give
+   each product its own space, including the controls below its artwork. */
+#shopView.token-shop-mode .shop-grid { container: token-shelves / inline-size; }
+/* The 11- and 18-product shelves need about 160px between centers to
+   keep lower-lane names and info buttons clear of the upper faces. */
+#shopView.token-shop-mode .shop-card-grid { padding-inline: 44px; }
+@container token-shelves (width < 1800px) {
+  .token-shop-section { container: wrap-tokens / inline-size; }
+}
+@container token-shelves (width < 3000px) {
+  .token-layout-dense { container: wrap-tokens / inline-size; }
+}
+@container wrap-tokens (width > 0px) {
+  #shopView.token-shop-mode .shop-card-grid {
+    --token-image-size: min(108px, var(--token-art-size));
+    --token-medallion-size: calc(var(--token-image-size) + 26px);
+    --token-zigzag-offset: 0px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--token-medallion-size) + clamp(20px, 3vw, 42px)), 1fr));
+    grid-auto-rows: auto;
+    gap: 24px 8px;
+    padding: 16px 0;
+  }
+  #shopView.token-shop-mode .shop-row {
+    grid-area: auto;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    min-height: 0;
+    transform: none;
+  }
+  #shopView.token-shop-mode .shop-card-heading {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 24px 0 6px;
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  #shopView.token-shop-mode .shop-name-cell strong { -webkit-line-clamp: unset; }
+  #shopView.token-shop-mode .shop-card-controls {
+    position: static;
+    transform: none;
+  }
+  #shopView.token-shop-mode .shop-card-meta { margin-top: 0; }
+  @media (min-width: 761px) {
+    #shopView.token-shop-mode .shop-row[data-tooltip-side=left] .shop-entry-info::after { right: -4px; }
+  }
+}
+
+.hunt-reward-art.hunt-token-art, .corner-reward-chip:has(.corner-token-art) {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+.hunt-token-option .hunt-token-face { flex-wrap: wrap; overflow-wrap: anywhere; }
+.corner-premium-choices .action-token-choice {
+  position: relative;
+  flex-direction: column;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.corner-premium-choices .action-token-choice input { position: absolute; top: 8px; left: 8px; }
