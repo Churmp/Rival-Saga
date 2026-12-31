@@ -213,9 +213,6 @@
   }
   function render(container, state, playerId,options={}) {
     if (!container || !root.VictoryRoadRuntime || !root.VictoryRoadCatalog) return;
-    container.vrPresentation?.dispose();
-    const generation = Symbol('Victory Road render');container.vrGeneration=generation;
-    let renderedVersion = -1;
     const runtime = root.VictoryRoadRuntime;
     const catalog = root.VictoryRoadCatalog;
     const player = (state.players || []).find(entry => entry.id === playerId);
@@ -230,6 +227,21 @@
     // The page can redraw while the preflight read or the spin is in flight.
     // Keep one request per turn, and deliver the result to the latest render.
     const scope=JSON.stringify([context,options.spinScope]);
+    const savedChoice=state.victoryRoadChoice||options.eventGateChoice;
+    const choice=savedChoice?.resultId===status.resultId?savedChoice:null;
+    // Same authoritative shell and access: keep the mounted wheel and its local
+    // decisions. Refresh the server-owned rewards separately from the shell.
+    const reuseKey=options.spinScope && options.isVisible?.() ? JSON.stringify([scope,player?.name,status,choice,
+      options.canStart,options.canCorrect,options.spectating,options.qaSeats,options.scholarGate,
+      Boolean(options.onRead),Boolean(options.onCommand),Boolean(options.onStageRead),
+      runtime.shinyChance(state),runtime.wheelPlacement(1,state),[1,2,3,4,5].map(rank=>runtime.gatePool(rank,state))]) : null;
+    if(reuseKey && container.vrMount?.key===reuseKey && container.vrMount.workspace && container.vrMount.workspace===container.querySelector('.vr-workspace')) {
+      container.vrMount.update(state,options);
+      return;
+    }
+    container.vrPresentation?.dispose();
+    const generation = Symbol('Victory Road render');container.vrGeneration=generation;
+    let renderedVersion = -1, claimsVersion = -1, claimsSignature = null, refreshInFlight = null, queuedVersion = -1;
     if(container.vrTurn?.scope!==scope)container.vrTurn={scope,busy:false,message:""};
     const turn=container.vrTurn;
     turn.show=showClaims;
@@ -243,8 +255,6 @@
       if(button)button.disabled=turn.busy;
     }
     const expanded=container.dataset.context===context && container.querySelector('.victory-road-explorer')?.open;
-    const savedChoice=state.victoryRoadChoice||options.eventGateChoice;
-    const choice=savedChoice?.resultId===status.resultId?savedChoice:null;
     const canChoose=choice?.participants.includes(playerId),chosen=choice?.choices[playerId];
     function explorerMarkup(){
       const placement = Number(container.dataset.placement) || 1;
@@ -307,11 +317,27 @@
       <div data-vr-spins></div><div data-vr-training></div><div data-vr-discovery></div><div data-vr-route-choices></div><div data-vr-missing-piece></div><div data-vr-pokemon></div><div data-vr-claims></div>
       ${explorerMarkup()}
     `;
-    async function refresh(){
-      const info=await options.onRead?.();
-      if(info&&container.isConnected&&container.vrGeneration===generation)showClaims(info);
+    function refresh(){
+      if(refreshInFlight){queuedVersion=Math.max(queuedVersion,Number(options.roomVersion)||0);return refreshInFlight;}
+      refreshInFlight=(async()=>{
+        const info=await options.onRead?.();
+        if(info&&container.isConnected&&container.vrGeneration===generation)showClaims(info,true);
+      })().finally(()=>{
+        refreshInFlight=null;
+        const queued=queuedVersion;queuedVersion=-1;
+        if(container.vrGeneration===generation && options.isVisible?.() && queued>renderedVersion)refresh().catch(reportReadError);
+      });
+      return refreshInFlight;
+    }
+    function reportReadError(error){
+      if(container.vrGeneration===generation){const line=container.querySelector('[data-vr-saved-status]');if(line)line.textContent=error.message;}
     }
     const presentation=container.vrPresentation=root.VictoryRoadPresentation?.mount(container,state,playerId,options,refresh);
+    container.vrMount={key:reuseKey,workspace:container.querySelector('.vr-workspace'),get version(){return renderedVersion;},update(nextState,nextOptions){
+      state=nextState;options=nextOptions;
+      presentation?.rebind(state,options);
+      if(options.onRead && (!Number.isSafeInteger(options.roomVersion)||options.roomVersion>renderedVersion))refresh().catch(reportReadError);
+    }};
     spinFeedback(turn.message);
     if(expanded)container.querySelector('.victory-road-explorer').open=true;
     const changePlacement = event => {
@@ -321,13 +347,19 @@
       presentation?.previewPlacement();
       container.querySelector("[data-vr-placement]").focus();
     };
-    function showClaims(info) {
+    function showClaims(info,background=false) {
       if(container.vrGeneration!==generation)return;
       if(Number.isSafeInteger(info.version)) {
         if(info.version<renderedVersion)return;
-        if(info.version===renderedVersion){presentation?.update(info);return;}
+        if(info.version===renderedVersion && (background || claimsVersion===info.version)){presentation?.update(info);return;}
         renderedVersion=info.version;
       }
+      // Public league progress and version acknowledgements can change without
+      // changing any private reward choices. Keep their controls and drafts.
+      const {version,publicStage,...privateChoices}=info;
+      const signature=JSON.stringify(privateChoices);
+      if(background && claimsSignature===signature){presentation?.update(info);return;}
+      claimsSignature=signature;claimsVersion=info.version;
       const rolls = (info.rolls || []).filter(r => r.resultId === info.qualification.resultId);
       const pendingSpin=(info.spinChoices||[]).some(spin=>['decision','responding'].includes(spin.status));
       const extras = (info.entitlements || []).filter(e => e.source === 'extra' && e.status === 'earned' && !rolls.some(r => r.id === e.id));
@@ -511,9 +543,7 @@
       updateExplorer();
       container.querySelector(`[data-vr-gate="${button.dataset.vrGate}"]`).focus();
     };
-    if(options.isVisible?.()&&options.onRead)refresh().catch(error=>{
-      if(container.vrGeneration===generation)container.querySelector('[data-vr-saved-status]').textContent=error.message;
-    });
+    if(options.isVisible?.()&&options.onRead)refresh().catch(reportReadError);
   }
 
   root.VictoryRoadUI = Object.freeze({ render });

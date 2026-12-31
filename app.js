@@ -34744,6 +34744,9 @@ function renderLiveRefereePanel() {
   renderGymGuide();
   if (!els.liveRefereePanel) return;
   const trainingDrafts = SagaTypePackageTrainingUI.capture(els.liveRefereePanel);
+  const activeSearch=document.activeElement;
+  const focusedSearch=activeSearch?.matches('.token-choice-search[data-choice-search-scope]') && els.liveRefereePanel.contains(activeSearch)
+    ? {scope:activeSearch.dataset.choiceSearchScope,field:activeSearch.dataset.choiceSearchField,start:activeSearch.selectionStart,end:activeSearch.selectionEnd} : null;
   window.RivalSagaHostControls.renderControl();
   const open = state.liveRefereeCollapsed === false;
   els.liveRefereeLauncher?.classList.toggle("active", open);
@@ -34944,10 +34947,15 @@ function renderLiveRefereePanel() {
   }
   const wickedBlowForm = els.liveRefereePanel.querySelector("[data-wicked-blow-target-form]");
   if (wickedBlowForm) updateLiveRefereeWickedBlowSelectionUi(wickedBlowForm);
-  enhanceTokenChoiceUi(els.liveRefereePanel);
+  enhanceTokenChoiceUi(els.liveRefereePanel,{prompt});
   wireOpeningProtection(els.liveRefereePanel);
   keepLiveRefereeActionsVisible();
   wireLiveTradeUi();
+  if(focusedSearch){
+    const search=[...els.liveRefereePanel.querySelectorAll('.token-choice-search[data-choice-search-scope]')].find(input=>
+      input.dataset.choiceSearchScope===focusedSearch.scope&&input.dataset.choiceSearchField===focusedSearch.field);
+    if(search){search.focus({preventScroll:true});search.setSelectionRange(focusedSearch.start,focusedSearch.end);}
+  }
   if (refereeAutoError && pending && refereeAutoAttempt === refereeStepKey(pending, currentInteractionPromptStep(pending))) {
     const notice = document.createElement('p');
     notice.className = 'token-choice-summary';
@@ -35066,16 +35074,19 @@ function openingRosterPicker(command,options,label){
   return liveRefereePickerScrollMarkup(select,label);
 }
 const tokenChoiceUiMemory = new Map();
-function enhanceTokenChoiceUi(root) {
+function enhanceTokenChoiceUi(root,{prompt=getCurrentLivePrompt()}={}) {
   const create = (tag,className,text) => { const el=document.createElement(tag);el.className=className;if(text)el.textContent=text;return el; };
   const openingPicker=root.querySelector('[data-opening-roster]');
   const screen = openingPicker?.closest('.live-referee-game-screen') || root.querySelector('.live-referee-effect-screen, [data-arena-trap-customization-form], [data-smokescreen-resolution-form]');
   if (!screen) return;
   screen.classList.add('token-choice-screen');
   if(!openingPicker)syncSingleTargetConfirmation(screen,state.liveRefereeEffectDraft);
-  const key = `${currentBackendGameId()}:${liveRefereeControlledPlayerId()}:${openingPicker?.dataset.openingRoster || state.liveRefereeSelectedEffectName || screen.dataset.arenaTrapCustomizationForm || 'choice'}`;
+  const key = JSON.stringify([root.id,backendSync.saveIdentityEpoch,siteShellState.authenticatedUserId,liveRefereeNavigationKey(prompt),
+    openingPicker?.dataset.openingRoster || state.liveRefereeSelectedEffectName || screen.dataset.arenaTrapCustomizationForm || 'choice']);
   if (!tokenChoiceUiMemory.has(key)) { if(tokenChoiceUiMemory.size>40)tokenChoiceUiMemory.clear();tokenChoiceUiMemory.set(key,{}); }
   const memory = tokenChoiceUiMemory.get(key);
+  const searches=memory.searches ||= Object.create(null);
+  let pokemonById, rostersByOwner;
   const searchBox = (label,callback) => {
     const search=create('input','token-choice-search');search.type='search';search.placeholder=label;search.setAttribute('aria-label',label);
     search.addEventListener('input',event=>{event.stopPropagation();callback(search.value);});return search;
@@ -35095,15 +35106,25 @@ function enhanceTokenChoiceUi(root) {
     host.dataset.choiceField=fieldKey;grid.tabIndex=0;grid.setAttribute('role','group');grid.setAttribute('aria-label',heading);
     const summary=create('div','token-choice-summary');summary.setAttribute('aria-live','polite');
     let visibleLimit = 48;
-    const search=searchBox(`Search ${pokemonField?'Pokémon':heading.toLowerCase()}…`,()=>{visibleLimit=48;draw();});
+    const search=searchBox(`Search ${pokemonField?'Pokémon':heading.toLowerCase()}…`,value=>{searches[fieldKey]=value;visibleLimit=48;draw();});
+    search.dataset.choiceSearchScope=key;search.dataset.choiceSearchField=fieldKey;
+    search.value=searches[fieldKey] || '';
     // Avoid nested buttons inside label elements; the original field stays in
     // its label for the legacy event handlers, while the visible picker follows it.
     const label=field.closest('label');(label || field).after(host);
     if(isSelect){field.hidden=true;field.tabIndex=-1;}else{field.removeAttribute('list');field.placeholder='Type a name or choose below';}
     host.append(tabs);if(isSelect)host.append(search);host.append(summary,grid);
+    if(pokemonField&&!pokemonById){
+      pokemonById=new Map();rostersByOwner=new Map();
+      for(const pokemon of state.pokemonRecords||[]){
+        pokemonById.set(pokemon.id,pokemon);
+        if(!rostersByOwner.has(pokemon.trainerId))rostersByOwner.set(pokemon.trainerId,[]);
+        rostersByOwner.get(pokemon.trainerId).push(pokemon);
+      }
+    }
     const rows=options.map(option=>{
-      const pokemon=pokemonField ? findPokemonRecord(option.value) : null;
-      const label=pokemon ? SagaTemporaryActionOptions.pokemonLabel(pokemon,state.pokemonRecords.filter(p=>p.trainerId===pokemon.trainerId))
+      const pokemon=pokemonField ? pokemonById.get(option.value) || findPokemonRecord(option.value) : null;
+      const label=pokemon ? SagaTemporaryActionOptions.pokemonLabel(pokemon,rostersByOwner.get(pokemon.trainerId)||[])
         : option.label || option.textContent || option.value;
       return {option,pokemon,owner:pokemon?.trainerId || '',label};
     });
@@ -35126,7 +35147,7 @@ function enhanceTokenChoiceUi(root) {
       else if(host.isConnected)draw();
     };
     for(const player of owners){const tab=create('button','token-choice-tab',player.name);tab.type='button';tab.dataset.choiceTrainer=player.id;
-      tab.addEventListener('click',()=>{trainer=player.id;memory[fieldKey]=trainer;search.value='';if(field.value && rows.find(r=>r.option.value===field.value)?.owner!==trainer)choose('');draw();});tabs.append(tab);}
+      tab.addEventListener('click',()=>{trainer=player.id;memory[fieldKey]=trainer;search.value='';searches[fieldKey]='';if(field.value && rows.find(r=>r.option.value===field.value)?.owner!==trainer)choose('');draw();});tabs.append(tab);}
     function draw(){
       const query=(isSelect?search.value:field.value).trim().toLowerCase();
       const matching=rows.filter(r=>(!owners.length || r.owner===trainer) && (!query || r.label.toLowerCase().includes(query)));
@@ -62614,7 +62635,8 @@ function renderVictoryRoadPage() {
   handoff?.remove();
   window.VictoryRoadUI?.render(document.getElementById("victoryRoadPanel"), state, vrPlayerId,backendSync.enabled?{
     scholarGate:perkDestinationControl(activePlayer(),'road-scholar'),gameId:vrGameId, isVisible:()=>state.activePage==='victoryRoad'&&vrGameId===currentBackendGameId()&&vrPlayerId===state.activePlayerId,
-    hostTools:victoryRoadHostTools, spinScope:JSON.stringify([vrGameId,vrEpoch,siteShellState.authenticatedUserId,window.RivalSagaHostControls.currentControl()?.id]),
+    hostTools:victoryRoadHostTools, roomVersion:backendSync.version,
+    spinScope:JSON.stringify([vrGameId,vrEpoch,siteShellState.authenticatedUserId,window.RivalSagaHostControls.currentControl()?.id,window.RivalSagaHostControls.currentControl()?.acting]),
     spectating:!currentProfileCanControlPlayer(activePlayer()),
     onTurnSeat:async id=>{
       if(currentUserCanUndo() && currentProfileCanControlPlayer(state.players.find(p=>p.id===id)) && await switchActivePlayer(id)){

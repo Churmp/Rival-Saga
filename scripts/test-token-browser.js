@@ -1336,7 +1336,14 @@ test('[V3-GATE] saved Gate controls declare a Reroll and render its Live Referee
  g.state.players.find(p=>p.id===playerId).inventory.push({id:'v3-reroll',name:'Reroll',type:'TOKEN',tokenDefinitionId:'reroll-token'});
  const started=require('../victory-road-ledger').start(g,{playerId,expectedVersion:g.version,requestId:'start'},{now:'now',random:()=>.7});assert.equal(started.ok,true,started.reason);g.victoryRoad=started.ledger;store.write(file,g);
  await evaluate('loadBackendState({renderAfter:false})');await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');
- await waitUntil('!!document.querySelector("[data-vr-command=reroll-spin]")');await evaluate('document.querySelector("[data-vr-command=reroll-spin]").click()');
+ await waitUntil('!!document.querySelector("[data-vr-command=reroll-spin]")');
+ // Another Trainer's update must keep the mounted wheel and saved Gate controls.
+ await evaluate(`window.roadBefore={wheel:document.querySelector('.vr-theater'),button:document.querySelector('[data-vr-command=reroll-spin]'),presentation:document.getElementById('victoryRoadPanel').vrPresentation}`);
+ const remote=store.read(file);remote.state.players.find(p=>p.id!==playerId).balance+=1;remote.version++;store.write(file,remote);
+ await evaluate('loadBackendState({renderAfter:true})');
+ await waitUntil(`document.getElementById('victoryRoadPanel').vrMount?.version>=${remote.version}`);
+ assert.equal(await evaluate(`roadBefore.wheel===document.querySelector('.vr-theater') && roadBefore.button===document.querySelector('[data-vr-command=reroll-spin]') && roadBefore.presentation===document.getElementById('victoryRoadPanel').vrPresentation`),true);
+ await evaluate('document.querySelector("[data-vr-command=reroll-spin]").click()');
  await waitUntil('state.interactionEvents.some(e=>e.payload?.victoryRoadRollId)');
  await evaluate('openGlobalGameDestination("victoryRoad");document.querySelector("[data-vr-saved]").click()');
  await waitUntil('document.querySelector("[data-vr-spins]").textContent.includes("Resolve responses")');
@@ -6318,6 +6325,8 @@ test('[REF-CHOICE-UI] shared searchable Token cards preserve exact targets and m
  assert.equal(await evaluate("[...els.liveRefereePanel.querySelectorAll('[data-choice-value]')].every(b=>findPokemonRecord(b.dataset.choiceValue).trainerId==='red')"),true);
  await evaluate("const search=els.liveRefereePanel.querySelector('.token-choice-search');search.value='Garchomp';search.dispatchEvent(new Event('input',{bubbles:true}))");
  assert.equal(await evaluate("els.liveRefereePanel.querySelectorAll('[data-choice-value]').length"),3);
+ const retainedSearch=await evaluate(`(()=>{const search=els.liveRefereePanel.querySelector('.token-choice-search');search.focus();search.setSelectionRange(3,3);renderLiveRefereePanel();const next=els.liveRefereePanel.querySelector('.token-choice-search');return {value:next.value,focused:document.activeElement===next,caret:next.selectionStart,choices:els.liveRefereePanel.querySelectorAll('[data-choice-value]').length};})()`);
+ assert.deepEqual(retainedSearch,{value:'Garchomp',focused:true,caret:3,choices:3});
  assert.doesNotMatch(await evaluate('els.liveRefereePanel.innerText'),/red-copy-private-identifier|Exact ID/);
  assert.match(await evaluate('els.liveRefereePanel.innerText'),/Copy 1/i);
  await evaluate("els.liveRefereePanel.querySelector(\'[data-choice-value=\"red-copy-private-identifier\"]').click()");

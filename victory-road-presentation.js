@@ -389,7 +389,8 @@
       if(!disposed)timer=setTimeout(poll,2000);
     }
     draw();if(options.onStageRead&&active())timer=setTimeout(poll,500);
-    return {update(next){info=next;if(!publicStage||next.publicStage?.version>=publicStage.version)publicStage=next.publicStage||publicStage;draw();},
+    return {rebind(nextState,nextOptions){state=nextState;options=nextOptions;if(!timer&&!requestPending&&options.onStageRead&&active())timer=setTimeout(poll,500);},
+      update(next){info=next;if(!publicStage||next.publicStage?.version>=publicStage.version)publicStage=next.publicStage||publicStage;draw();},
       previewPlacement(){if(displayed.startsWith('standby-'))draw();},
       expectSpin(){animateNext=true;},dispose(){disposed=true;clearTimeout(timer);cancel();}};
   }
