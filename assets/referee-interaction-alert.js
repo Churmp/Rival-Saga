@@ -84,6 +84,14 @@
     const footer=child("span","referee-alert-link",model.now?"Open response  →":"Prepare in Live Referee  →");
     action.append(top,title,queue,footer);
     element.replaceChildren(action);
+    if (!model.now) {
+      const ahead=child("button","buy-button","Pass ahead");
+      ahead.type="button";
+      ahead.hidden=true;
+      ahead.dataset.passAhead="";
+      element.append(ahead);
+      window.refereeAutoPass?.paintAhead();
+    }
     if(hadFocus)action.focus({preventScroll:true});
   }
   return {responseModel,update};

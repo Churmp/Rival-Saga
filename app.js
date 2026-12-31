@@ -35126,6 +35126,7 @@ function renderLiveRefereePanel() {
         <h2>${escapeHtml(panelTitle)}</h2>
       </div>
       <div class="live-referee-header-actions">
+        <button type="button" hidden class="buy-button" data-pass-ahead title="Pass once when your turn comes. A new response cancels it.">Pass ahead</button>
         <span>${escapeHtml(liveRefereeCompactGymCode())} / ${escapeHtml(compactPhaseLabel)}</span>
         <button class="ghost-button live-referee-return-control" type="button" data-live-referee-mode-return>Return</button>
         ${liveRefereeAppearanceMenuMarkup()}
@@ -35175,6 +35176,7 @@ function renderLiveRefereePanel() {
     <span class="live-referee-resize-handle" data-live-referee-resize-handle title="Resize Live Referee" aria-hidden="true"></span>
   `;
   const stage = els.liveRefereePanel.querySelector(".live-referee-stage");
+  window.refereeAutoPass?.paintAhead();
   SagaTypePackageTrainingUI.restore(els.liveRefereePanel, trainingDrafts);
   SagaRefereeActivation.bind(els.liveRefereePanel, refereeScreen, selectedActingId);
   SagaRefereePerks.bind(els.liveRefereePanel, refereeScreen, selectedActingId);

@@ -17,6 +17,30 @@
     return ['pending-event','control-token-pending','curse-token-pending','sabotage-pending'].includes(prompt.type);
   }
 
+  // Only earlier passes may advance a queued answer. A different revision
+  // (including an undo or a response that has already resolved) needs review.
+  function aheadSnapshot(prompt,seat,version) {
+    const {identity,playerId}=seat;
+    const current=prompt?.currentPriorityPlayerId;
+    if (!identity || !current || !optionalResponse(prompt,current) ||
+        prompt.waitingOnPlayerIds[0]!==current || !prompt.waitingOnPlayerIds.includes(playerId)) return null;
+    const event=prompt.pendingEvent;
+    const command={activityId:event.id,promptId:prompt.currentPromptId,playerId};
+    return {key:JSON.stringify([identity,command,prompt.priorityOrderPlayerIds,event.targetPlayerId]),
+      command,version,waiting:[...prompt.waitingOnPlayerIds],
+      answers:(event.responses||[]).map(r=>[r.id,r.type,r.playerId,r.respondingToPromptId||r.promptId])};
+  }
+  function continuesAhead(job,next) {
+    if (!job || !next || job.key!==next.key) return false;
+    const n=next.version-job.version;
+    if (!Number.isInteger(n) || n<0 || n>=job.waiting.length ||
+        next.answers.length!==job.answers.length+n ||
+        JSON.stringify(job.answers)!==JSON.stringify(next.answers.slice(0,job.answers.length)) ||
+        JSON.stringify(job.waiting.slice(n))!==JSON.stringify(next.waiting)) return false;
+    return next.answers.slice(job.answers.length).every(([,type,player,prompt],i)=>
+      type==='pass' && player===job.waiting[i] && prompt===job.command.promptId);
+  }
+
   function controller({read, send, paint, schedule=setTimeout, cancel=clearTimeout}) {
     let identity='', ticket=null, flight=false, warning='';
     const held = new Set();
@@ -90,7 +114,7 @@
   }
 
   if (typeof module==='object' && module.exports) {
-    module.exports={optionalResponse,controller,delay};
+    module.exports={optionalResponse,controller,delay,aheadSnapshot,continuesAhead};
     return;
   }
   const byId=id=>document.getElementById(id);
@@ -98,7 +122,7 @@
   const toggle=byId('autoPassToggle'), hold=byId('autoPassHold'), stop=byId('autoPassStop');
   if (!launcher || !toggle || !dock) return;
   dock.style.setProperty('--pass-time',delay+'ms');
-  function read(dispatching=false) {
+  function ownedSeat() {
     const userId=siteShellState.authenticatedUserId;
     if (!userId || !backendSync.enabled || !backendSync.hydrated || !backendSync.gameId || backendSync.gameId!==currentBackendGameId() ||
         !document.body.classList.contains('site-game-active') || document.hidden || !navigator.onLine ||
@@ -107,6 +131,11 @@
     if (owners.length!==1) return {};
     const playerId=owners[0].id;
     const identity=JSON.stringify([currentBackendGameId(),userId,playerId,backendSync.saveIdentityEpoch]);
+    return {identity,playerId};
+  }
+  function read(dispatching=false) {
+    const {identity,playerId}=ownedSeat();
+    if (!identity) return {};
     const idle={identity};
     if (backendSync.eventSource?.liveStatus || !timing.active() || refereeCommandFlights.size>(dispatching?1:0) || refereeAutoFlight ||
         (!state.liveRefereeCollapsed && state.liveRefereeScreen && state.liveRefereeScreen!=='play')) return idle;
@@ -125,6 +154,7 @@
   function text(node,value) { if (node.textContent!==value) node.textContent=value; }
   let previousCountdown=null;
   function paint({available,enabled,paused,countdown,flight,warning}) {
+    updateAhead();
     byId('responseTiming').hidden=!available;
     toggle.setAttribute('aria-pressed',String(enabled));
     text(toggle,enabled?'Auto-pass on · Switch to Ask':warning?'Dismiss · '+warning:'Ask · Enable Auto-pass');
@@ -144,7 +174,82 @@
       countdown?'Passing in 1.5s':'Auto-pass on'));
   }
   const timing=controller({read,paint,send:(command,guard)=>sendRefereeCommand('pass',command,guard)});
-  window.refereeAutoPass={update:timing.update};
+  let queued=null, sending=false, aheadView=null;
+  function paintAhead() {
+    const inline=document.querySelector('#liveRefereePanel [data-pass-ahead]');
+    const alertButton=document.querySelector('#refereeInteractionAlert [data-pass-ahead]');
+    for (const control of [inline,alertButton]) {
+      if (!control) continue;
+      control.hidden=!aheadView || (control===inline ? !!state.liveRefereeCollapsed : !state.liveRefereeCollapsed);
+      if (control.hidden) continue;
+      control.disabled=sending;
+      text(control,sending?'Passing…':queued?'Cancel pass':'Pass ahead');
+      control.setAttribute('aria-pressed',String(!!queued));
+      control.title=queued?'Cancel your queued pass':'Pass once on '+aheadView.title+' when your turn comes. A new response cancels it.';
+    }
+    const self=document.querySelector('#refereeInteractionAlert[data-priority="upcoming"] [data-self] .referee-alert-turn');
+    if (self) text(self,queued?'Pass queued':'Waiting');
+  }
+  function inspectAhead() {
+    const seat=ownedSeat();
+    if (!seat.identity || timing.active() || !backendSync.eventSource ||
+        backendSync.eventSource.readyState!==EventSource.OPEN ||
+        backendStateSaveHasUnresolvedConflict() || backendSync.saveStatus==='error' ||
+        (!state.liveRefereeCollapsed && state.liveRefereeScreen && state.liveRefereeScreen!=='play')) return null;
+    const prompt=getCurrentLivePrompt();
+    const event=prompt.pendingEvent;
+    if (!event || !serverOwnsRefereeActivity(event) || provisionalDeclarationRuntime.isProvisionalActivity(event) ||
+        liveRefereeResponderId(prompt)!==seat.playerId) return null;
+    const snapshot=aheadSnapshot(prompt,seat,backendSync.version);
+    if (!snapshot) return null;
+    return {...snapshot,title:prompt.title || event.title || 'Live Referee'};
+  }
+  function readyAhead(job,next) {
+    return continuesAhead(job,next) && next.waiting[0]===job.command.playerId &&
+      !backendSync.eventSource.liveStatus && !backendSync.applyingRemote &&
+      playerCanRespondToActivity(getCurrentLivePrompt().pendingEvent,job.command.playerId);
+  }
+  async function submitAhead(job) {
+    sending=true;
+    paintAhead();
+    try {
+      await sendRefereeCommand('pass',job.command,version=>{
+        const next=inspectAhead();
+        return queued===job && readyAhead(job,next) && version===next.version;
+      });
+    } catch (error) {
+      if (queued===job) alert(error.message || 'Review your pass in Live Referee.');
+    } finally {
+      queued=null;
+      sending=false;
+      updateAhead();
+    }
+  }
+  function updateAhead() {
+    if (backendSync.eventSource?.liveStatus==='Syncing' && ownedSeat().identity && !timing.active()) return;
+    const next=inspectAhead();
+    if (queued && !continuesAhead(queued,next)) queued=null;
+    aheadView=next && (queued || next.waiting[0]!==next.command.playerId) ? next : null;
+    paintAhead();
+    if (!sending && queued && !refereeCommandFlights.size && !refereeAutoFlight && readyAhead(queued,next)) {
+      void submitAhead(queued);
+    }
+  }
+  document.addEventListener('click',event=>{
+    const button=event.target.closest?.('[data-pass-ahead]');
+    if (!button || sending) return;
+    const next=inspectAhead();
+    if (queued) queued=null;
+    else if (next && !backendSync.eventSource.liveStatus && next.waiting[0]!==next.command.playerId &&
+        continuesAhead(aheadView,next)) queued=next;
+    updateAhead();
+  });
+  function cancelAhead() {
+    queued=null;
+    aheadView=null;
+    paintAhead();
+  }
+  window.refereeAutoPass={update:timing.update,paintAhead};
   toggle.addEventListener('click',timing.toggle);
   stop.addEventListener('click',timing.stop);
   hold.addEventListener('pointerdown',event=>{
@@ -166,7 +271,10 @@
     if (timing.active() && e.target.closest?.('#liveRefereePanel button') && getCurrentLivePrompt().pendingEvent)
       timing.stop();
   },true);
-  for(const type of ['offline','pagehide','blur']) window.addEventListener(type,timing.stop);
+  for(const type of ['offline','pagehide','blur']) window.addEventListener(type,()=>{
+    cancelAhead();
+    timing.stop();
+  });
   window.addEventListener('online',timing.update);
   document.addEventListener('visibilitychange',timing.update);
   const observer=new MutationObserver(timing.update);

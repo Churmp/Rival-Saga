@@ -120,3 +120,30 @@ test('Rejection leaves Ask active with no automatic retry',async()=>{
   assert.equal(timers.size,0);
   assert.match(ui.warning,/Referee/);
 });
+
+test('Pass ahead accepts only ordered passes on the same optional prompt',()=>{
+  const {aheadSnapshot,continuesAhead}=require('../assets/referee-auto-pass');
+  const seat={identity:'room:me',playerId:'gold'};
+  const p=prompt();
+  p.currentPriorityPlayerId='red';
+  p.priorityOrderPlayerIds=p.waitingOnPlayerIds=['red','blue','gold'];
+  const job=aheadSnapshot(p,seat,10);
+  assert.ok(job);
+  const next=()=>aheadSnapshot(p,seat,12);
+  p.currentPriorityPlayerId='gold';
+  p.waitingOnPlayerIds=['gold'];
+  p.pendingEvent.responses=['red','blue'].map(id=>({id,type:'pass',playerId:id,promptId:'event:root'}));
+  assert.ok(continuesAhead(job,next()));
+  assert.equal(continuesAhead(job,aheadSnapshot(p,seat,13)),false);
+  assert.equal(continuesAhead(job,aheadSnapshot(p,{...seat,identity:'other'},12)),false);
+  p.pendingEvent.responses.reverse();
+  assert.equal(continuesAhead(job,next()),false);
+  p.pendingEvent.responses.reverse();
+  p.pendingEvent.responses[0].type='immunity';
+  assert.equal(continuesAhead(job,next()),false);
+  p.pendingEvent.responses[0].type='pass';
+  p.currentPromptStep.id=p.currentPromptId='response:immunity';
+  assert.equal(continuesAhead(job,next()),false);
+  p.pendingEvent.payload.presencePending={};
+  assert.equal(next(),null);
+});

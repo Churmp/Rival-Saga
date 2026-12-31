@@ -1,7 +1,7 @@
 .referee-interaction-alert {
   position: fixed;
   z-index: 61;
-  top: max(96px, env(safe-area-inset-top));
+  top: max(116px, calc(var(--game-header-height, 68px) + 10px), env(safe-area-inset-top));
   right: 18px;
   width: min(420px, calc(100vw - 36px));
   border: 1px solid color-mix(in srgb, var(--brand) 65%, var(--muted));
@@ -115,12 +115,32 @@ body:has(.referee-interaction-alert:not([hidden])) .activity-toast[data-open-act
 .referee-alert-action:hover .referee-alert-link {
   text-decoration: underline;
 }
+[data-pass-ahead][hidden] { display: none !important; }
+#refereeInteractionAlert [data-pass-ahead], #liveRefereePanel [data-pass-ahead] {
+  min-height: 36px;
+  padding: .45rem .7rem;
+  font-size: .8rem;
+  white-space: nowrap;
+}
+#liveRefereePanel [data-pass-ahead]:not([hidden]) + span { display: none; }
+#refereeInteractionAlert [data-pass-ahead] {
+  position: absolute;
+  bottom: 9px;
+  left: 12px;
+}
+.referee-interaction-alert:has([data-pass-ahead]:not([hidden])) .referee-alert-link {
+  padding-left: 106px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
 @keyframes referee-alert-enter {
   from { opacity: 0; transform: translateY(-8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @media (max-width: 600px) {
-  .referee-interaction-alert { top: 84px; right: 10px; width: min(420px, calc(100vw - 20px)); }
+  .referee-interaction-alert { top: max(84px, calc(var(--game-header-height, 112px) + 8px)); right: 10px; width: min(420px, calc(100vw - 20px)); }
   .referee-alert-action { padding: 11px 12px; gap: 7px; }
 }
 @media (prefers-reduced-motion: reduce) {

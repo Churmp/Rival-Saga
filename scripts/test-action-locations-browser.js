@@ -2065,12 +2065,12 @@ test('Agenda cues · local opt-in, bonus rounds, hidden tab, no repeated chime o
   assert.deepEqual(await inspect('ensureActionPhaseGymState(state.series,state.gym).playerVisits.gold.pop();'+step),[title,3,'false']);
 });
 
-test('Auto-pass · cancel, pause, authenticated pass and private preference',async()=>{
-  const marker='AUTO-PASS',id=await openRouteGame(marker);
+async function prepareOptionalPass(marker,targetPlayerId='gold'){
+  const id=await openRouteGame(marker);
   await linkOwnerToGold(marker);
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),g=store.read(file);
   const e=require('./referee-response-fixture').undeclaredFixture().state.interactionEvents[0];
-  Object.assign(e,{actorPlayerId:'red',targetPlayerId:'gold',eligiblePlayerIds:['gold','red','steevee'],gym:g.state.gym,series:g.state.series,message:'Restrict Garchomp'});
+  Object.assign(e,{actorPlayerId:'red',targetPlayerId,eligiblePlayerIds:['gold','red','steevee'],gym:g.state.gym,series:g.state.series,message:'Restrict Garchomp'});
   Object.assign(e.payload,{serverRefereeOwned:true,speciesName:'Garchomp',targetPokemonName:'Garchomp'});
   const token={id:'item-root',type:'TOKEN',name:'Restrict',tokenDefinitionId:'restrict-token'};
   g.state.tokenConsumptions=[{id:'spent-root',tokenId:token.id,tokenDefinitionId:'restrict-token',playerId:'red',linkedEventId:'root',inventoryItem:token,status:'consumed',source:'provisional-declaration-confirmation'}];
@@ -2082,6 +2082,70 @@ test('Auto-pass · cancel, pause, authenticated pass and private preference',asy
   g.version++;
   store.write(file,g);
   await evaluate('loadBackendState()');
+  return {store,file,id};
+}
+
+test('Pass ahead · visible in both layouts, cancellable, ordered, private and undoable',async()=>{
+  const {store,file}=await prepareOptionalPass('PASS-AHEAD','steevee');
+  const visible="Array.from(document.querySelectorAll('[data-pass-ahead]')).find(b=>b.offsetWidth>0)";
+  const click=()=>evaluate(visible+'.click()');
+  const order=await evaluate('getCurrentLivePrompt().waitingOnPlayerIds');
+  assert.equal(order[0],'steevee');
+  assert.ok(order.indexOf('gold')>0);
+  const before=store.read(file).version;
+  for(const width of [390,1264]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
+    try{
+      for(const collapsed of [true,false]){
+        await evaluate('state.liveRefereeCollapsed='+collapsed+';state.liveRefereeScreen="play";renderLiveRefereePanel()');
+        await delay(300);
+        if(process.env.PASS_UI){
+          const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+          fs.writeFileSync(path.join(process.env.PASS_UI,'ahead-'+width+'-'+collapsed+'.png'),Buffer.from(shot.data,'base64'));
+        }
+        const view=await evaluate(`(()=>{
+          const b=${visible};
+          if(!b)return [false,document.querySelector('#refereeInteractionAlert')?.outerHTML,backendSync.eventSource?.liveStatus,liveRefereeResponderId(getCurrentLivePrompt())];
+          const box=b.getBoundingClientRect();
+          const clear=b.closest("#refereeInteractionAlert")?.getBoundingClientRect().top ?? box.top;
+          return [clear>=els.gameClientHeader.getBoundingClientRect().bottom&&box.left>=0&&box.right<=innerWidth&&b===document.elementFromPoint(box.x+box.width/2,box.y+box.height/2),b.innerText,!!b.closest('#liveRefereePanel')];
+        })()`);
+        assert.equal(view[0],true,JSON.stringify([width,collapsed,view]));
+        assert.match(view[1],/pass ahead/i);
+        assert.equal(view[2],!collapsed);
+        await click();
+        assert.equal(await evaluate(visible+".getAttribute('aria-pressed')"),'true');
+        await click();
+        assert.equal(await evaluate(visible+".getAttribute('aria-pressed')"),'false');
+      }
+    }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+  }
+  await click();
+  assert.equal(store.read(file).version,before);
+  assert.equal(store.read(file).state.interactionEvents[0].responses.length,0);
+  for(const playerId of order.slice(0,order.indexOf('gold'))){
+    const result=await evaluate(`(async()=>{
+      const r=await backendFetch('/api/games/'+backendSync.gameId+'/referee/pass',{method:'POST',body:JSON.stringify({
+        activityId:'root',promptId:'event:root',playerId:${JSON.stringify(playerId)},hostDecision:true,
+        requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:'earlier-device'})});
+      return r.status;
+    })()`);
+    assert.equal(result,200);
+    await waitUntil("getCurrentLivePrompt().currentPriorityPlayerId!=="+JSON.stringify(playerId));
+  }
+  await waitUntil("state.interactionEvents.find(e=>e.id==='root').responses.some(r=>r.playerId==='gold')",4500);
+  const saved=store.read(file);
+  assert.deepEqual(saved.state.interactionEvents[0].responses.map(r=>r.playerId),order.slice(0,order.indexOf('gold')+1));
+  assert.doesNotMatch(JSON.stringify(saved),/passAhead|aheadSnapshot/);
+  const decision=saved.state.log.find(row=>row.id.startsWith('referee-pass-log:'));
+  await evaluate("sendUndoCommand('undo',"+JSON.stringify(decision.id)+")");
+  await waitUntil("getCurrentLivePrompt().currentPriorityPlayerId==='gold'");
+  assert.equal(await evaluate("!!"+visible),false);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
+test('Auto-pass · cancel, pause, authenticated pass and private preference',async()=>{
+  const {store,file,id}=await prepareOptionalPass('AUTO-PASS');
   const click=id=>evaluate("document.getElementById('"+id+"').click()");
   const key=(type,shift=false)=>evaluate("document.dispatchEvent(new KeyboardEvent('"+type+"',{code:'KeyP',key:'p',shiftKey:"+shift+"}))");
   const counting="document.querySelector('#autoPassDock').classList.contains('counting')";
@@ -2284,6 +2348,27 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
     assert.equal(await read(browsing,'state.activePage'),'battlePhase');
     assert.equal(await read(browsing,'backendSync.saveStatus'),'saved');
 
+    // All four later seats can queue before the first Trainer answers.
+    const sequence=await read('gold','getCurrentLivePrompt().waitingOnPlayerIds');
+    const aheadButton="document.querySelector('#refereeInteractionAlert [data-pass-ahead]:not([hidden])')";
+    assert.equal(sequence.length,5);
+    for (const seat of [first,'spectator']) assert.equal(await read(seat,'!!'+aheadButton),false);
+    for (const seat of sequence.slice(1)) {
+      assert.equal(await read(seat,'!!'+aheadButton),true,seat);
+      await read(seat,aheadButton+'.click()');
+      assert.equal(await read(seat,aheadButton+".getAttribute('aria-pressed')"),'true',seat);
+    }
+    assert.equal(store.read(file).state.interactionEvents[0].responses.length,0);
+    await read(first,`sendRefereeCommand('pass',{activityId:'root',promptId:'event:root',playerId:'${first}'})`);
+    await waitForDelivery(5);
+    assert.deepEqual(store.read(file).state.interactionEvents[0].responses.map(r=>r.playerId),sequence);
+    for(let i=4;i>=0;i--){
+      const latest=store.read(file).state.log.find(row=>row.type==='interaction-pass'&&!row.undone);
+      await evaluate("sendUndoCommand('undo',"+JSON.stringify(latest.id)+")");
+      await waitForDelivery(i);
+    }
+    assert.equal(await check(),first);
+
     // Rejoin the same six sessions with a private inventory decision for a non-host.
     const protectedGame=store.read(file),s=protectedGame.state;
     const gymKey=s.series+':G'+s.gym;
@@ -2299,6 +2384,7 @@ test('Agenda room · five signed-in seats and a spectator, response handoff, rec
     for (const seat of clients.keys()) {
       const text=await read(seat,'document.querySelector("#phaseAgendaPanel").textContent');
       assert.equal(await read(seat,attention),seat==='red',seat);
+      assert.equal(await read(seat,'!!'+aheadButton),false,seat);
       if (seat==='red') assert.match(text,/your inventory.*1 Presence left/);
       else assert.doesNotMatch(text,/your inventory|Presence left|Choose whether to use Presence/);
       assert.equal(await read(seat,'Boolean(document.querySelector("#agendaAbilities"))'),false);
