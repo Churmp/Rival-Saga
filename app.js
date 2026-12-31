@@ -20340,8 +20340,16 @@ function acceptPrivateClassUpdates(payload) {
   return redraw;
 }
 
+function olderTimingPayload(payload) {
+  const version = Number(payload.version || payload.currentVersion || 0);
+  return version > 0 && version < Number(backendSync.version || 0);
+}
+
 function applyAuthoritativeTimingPayload(payload, { renderAfter = true, hydrateDeclaration = true } = {}) {
   if (!payload?.state) return false;
+  // A delayed destination rejection can contain a snapshot from before a
+  // Referee response that the live stream has already delivered.
+  if (olderTimingPayload(payload)) return false;
   const localSnapshot = clientLocalStateSnapshot(state);
   backendSync.applyingRemote = true;
   try {
@@ -20369,9 +20377,8 @@ async function prepareAuthoritativeTimingMutation({ refresh = true } = {}) {
   await settlePendingGameplayWrites();
   await ensureBackendStateSavedBeforeAuthoritativeMutation();
   if (!refresh) return { state, version: backendSync.version };
-  const authoritative = await fetchAuthoritativeGameState();
-  backendSync.version = authoritative.version;
-  return authoritative;
+  // A preflight read supplies the command version without installing a snapshot.
+  return fetchAuthoritativeGameState();
 }
 
 // Server-owned interactions use this transport; unmigrated chains retain their
@@ -20845,8 +20852,15 @@ async function confirmProvisionalDeclaration(form) {
   return payload.activity || null;
 }
 
+function actionRoomGuard() {
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  return () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+}
+
 async function reserveAuthoritativeActionDestination({ player, location, service } = {}) {
+  const isCurrent = actionRoomGuard();
   const authoritative = await prepareAuthoritativeTimingMutation();
+  if (!isCurrent()) throw new Error("The active game or account changed.");
   const timing = provisionalDeclarationRuntime.controlTimingStatus(authoritative.state, {
     actionsPerPlayer: actionPhaseRules.actionsPerPlayer,
     isBlocking: interactionSituationLifecycle.isBlocking
@@ -20867,14 +20881,16 @@ async function reserveAuthoritativeActionDestination({ player, location, service
       serviceId: service?.id || ""
     })
   });
-  const payload = await readAuthoritativeTimingResponse(response);
+  const payload = await readAuthoritativeTimingResponse(response, { isCurrent });
   applyAuthoritativeTimingPayload(payload, { renderAfter: false, hydrateDeclaration: false });
   return payload.commit;
 }
 
 async function releaseAuthoritativeActionDestination(commit, reason = "The selected Action destination did not start.") {
   if (!commit?.id) return null;
+  const isCurrent = actionRoomGuard();
   const authoritative = await fetchAuthoritativeGameState();
+  if (!isCurrent()) return null;
   const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/action-destination-commits/${encodeURIComponent(commit.id)}/release`, {
     method: "POST",
     body: JSON.stringify({
@@ -20883,7 +20899,7 @@ async function releaseAuthoritativeActionDestination(commit, reason = "The selec
       reason
     })
   });
-  const payload = await readAuthoritativeTimingResponse(response);
+  const payload = await readAuthoritativeTimingResponse(response, { isCurrent });
   applyAuthoritativeTimingPayload(payload, { renderAfter: false, hydrateDeclaration: false });
   return payload.commit;
 }
@@ -39064,8 +39080,10 @@ async function completeCurrentVisit([roomId, userId, operationId]) {
           operationId: operation.id
         })
       });
-      const payload = await readAuthoritativeTimingResponse(response);
-      if (roomId!==currentBackendGameId() || userId!==siteShellState.authenticatedUserId) return;
+      const payload = await readAuthoritativeTimingResponse(response, {
+        isCurrent: () => roomId === currentBackendGameId() && userId === siteShellState.authenticatedUserId
+      });
+      if (olderTimingPayload(payload)) return;
       if (!applyAuthoritativeTimingPayload(payload, { renderAfter: true, hydrateDeclaration: false })) {
         const currentGym = ensureActionPhaseGymState();
         const currentOperation = currentGym.actionOperations.find((entry) => entry.id === payload.operation?.id);
@@ -50279,13 +50297,19 @@ async function startCurrentRuleLocation(locationId, sacrificeIds, queuedChoice) 
   if (!check.ok) return alert(check.reason);
   if (!guardPendingEventBeforeAction("Start " + location.name, () => startCurrentRuleLocation(locationId,sacrificeIds,queuedChoice))) return;
   actionServiceInProgress = true;
-  let snapshot = queuedChoice ? null : structuredClone(state);
+  // Linked locations persist through reservation and service commands. A
+  // whole-room save or rollback here can erase a simultaneous Referee update.
+  const serverVisit = connectedUndoRoom();
+  const localVisit = !serverVisit && !queuedChoice;
+  const sameVisit = actionRoomGuard();
+  let snapshot = localVisit ? structuredClone(state) : null;
   let commit = null;
   try {
     if (locationId === "gamecorner") await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
+    if (!sameVisit()) return;
     if (queuedChoice) {
       if (!queueContextMatches(queuedChoice,activePlayer()) || backendStateSaveIsDirty()) throw Error("Review the changed visit before starting.");
-    } else {
+    } else if (localVisit) {
       ensureActionPhaseGymState().selectedLocationId = locationId;
       saveState();
     }
@@ -50294,20 +50318,22 @@ async function startCurrentRuleLocation(locationId, sacrificeIds, queuedChoice) 
       if (queuedChoice && (!queueContextMatches(queuedChoice,activePlayer()) || !queuedVisitValid(queuedChoice,activePlayer()))) {
         throw Error("Your queued choice changed. Review it before starting.");
       }
-      if (!queuedChoice) snapshot = structuredClone(state);
+      if (!sameVisit()) return;
+      if (localVisit) snapshot = structuredClone(state);
     }
     const session = locationId === "battle-tent" ? await config.start(frontierPokemonId,frontierPassId) : locationId === 'graveyard' ? await config.start(facilityPassId,sacrificeIds) : await config.start(facilityPassId || frontierPokemonId);
     if (!session) throw new Error("The visit could not start.");
-    if (queuedChoice) return;
+    if (!localVisit) return;
     saveState();
     await persistStartedActionDestination();
     render();
   } catch (error) {
-    if (!queuedChoice) state = snapshot;
+    if (!sameVisit()) return;
+    if (localVisit) state = snapshot;
     if (commit && (!queuedChoice || queuedChoice.key === actionQueueKey(activePlayer()))) {
       try { await releaseAuthoritativeActionDestination(commit, error.message); } catch { /* Reservation remains recoverable on reload. */ }
     }
-    if (!queuedChoice) saveState();
+    if (localVisit) saveState();
     render();
     alert(error.message || "Unable to start this visit.");
   } finally {

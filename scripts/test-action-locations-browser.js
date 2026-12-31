@@ -223,7 +223,7 @@ async function openRouteGame(marker) {
     initialFixture.globalPokemonRules={};
     initialFixture.battleTeams={};
   }
-  if (marker==='AGENDA-ROOM'||marker==='AGENDA-OUTAGE') {
+  if (['AGENDA-ROOM','AGENDA-OUTAGE','AGENDA-RACE','AGENDA-CLAIM'].includes(marker)) {
     for (const id of ['blue','green']) initialFixture.players.push({...structuredClone(initialFixture.players[1]),
       id,name:id,inventory:[],pokemonIds:[],siteUserId:''});
     initialFixture.testingTools={freeMode:false,ignoreTurnOrder:false};
@@ -2275,11 +2275,16 @@ test('[C6] Presence protects one copy while Cursed Mark propagates Ability Hex',
   await require('./campaign-ability-browser')({server,CdpClient,agendaDebugEndpoint,waitForJson,evaluate,delay,presence:true});
 });
 
-test('Agenda room · five signed-in seats and a spectator, response handoff, reconnect and undo',()=>runAgendaRoom(false));
-test('[Sync] Five trainers recover stalled reads and an offline seat across two passes',()=>runAgendaRoom(true));
+test('Agenda room · five signed-in seats and a spectator, response handoff, reconnect and undo',()=>runAgendaRoom('agenda'));
+test('[Sync] Five trainers recover stalled reads and an offline seat across two passes',()=>runAgendaRoom('outage'));
 
-async function runAgendaRoom(outage) {
-  const marker=outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
+test('[Sync] Five trainers race Action reservations against nested Referee responses',()=>runAgendaRoom('race'));
+
+test('[Sync] Four Referee claims compete with a fifth trainer entering a visit',()=>runAgendaRoom('handoff'));
+
+async function runAgendaRoom(mode) {
+  const handoff=mode==='handoff',outage=mode==='outage',race=mode==='race';
+  const marker=handoff?'AGENDA-CLAIM':race?'AGENDA-RACE':outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
   const prefix=marker.toLowerCase();
   await linkOwnerToGold(marker);
   const browser=new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
@@ -2315,10 +2320,28 @@ async function runAgendaRoom(outage) {
     const e=require('./referee-response-fixture').undeclaredFixture().state.interactionEvents[0];
     Object.assign(e,{actorPlayerId:'green',eligiblePlayerIds:seats,gym:g.state.gym,series:g.state.series});
     Object.assign(e.payload,{serverRefereeOwned:true});
+    if (race) {
+      const fixture=require('./referee-response-fixture').undeclaredFixture().state;
+      g.state.currentPhase='action';
+      g.state.tokenConsumptions=[{...fixture.tokenConsumptions[0],playerId:e.actorPlayerId}];
+      const items=fixture.players.flatMap(player=>player.inventory);
+      for (const player of g.state.players) {
+        player.inventory=items.map(item=>({...item,id:player.id+'-'+item.id}));
+      }
+    }
     g.refereeDeclarationReceipts={root:{identity:JSON.stringify([e.id,e.payload.consumptionRecordId,e.actorPlayerId])}};
     g.state.interactionEvents=[e];
     g.activity=[structuredClone(e)];
     g.state.liveTable={currentPendingEventId:e.id};
+    if(handoff){
+      g.state.currentPhase='action';
+      g.state.interactionEvents=[];
+      g.activity=[];
+      g.state.liveTable={};
+      g.refereeDeclarationReceipts={};
+      require('../provisional-declaration-runtime').actionGymState(g.state,{create:true}).turnOrderPlayerIds=seats;
+      for(const player of g.state.players)player.inventory=[{id:player.id+'-restrict',type:'TOKEN',name:'Restrict',tokenDefinitionId:'restrict-token'}];
+    }
     g.version++;
     store.write(file,g);
     async function reconnect(seat) {
@@ -2327,7 +2350,7 @@ async function runAgendaRoom(outage) {
       await client.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
       await load;
       for (let n=0;n<80;n++){
-        if(await read(seat,"backendSync.hydrated && getCurrentLivePrompt().currentPendingEventId==='root'")) return;
+        if(await read(seat,handoff?"backendSync.hydrated && backendSync.eventSource?.readyState===1":"backendSync.hydrated && getCurrentLivePrompt().currentPendingEventId==='root'")) return;
         await delay(100);
       }
       assert.fail('Failed to rejoin as '+seat);
@@ -2365,7 +2388,179 @@ async function runAgendaRoom(outage) {
       })()`),[true,false],seat+' '+dest);
     }));
     assert.equal(store.read(file).version,beforeBrowsing);
+    if (handoff) {
+      const runtime=require('../provisional-declaration-runtime');
+      const all=callback=>Promise.all(seats.map(callback));
+      const waitFor=async expression=>{
+        for(let n=0;n<80;n++){
+          if((await all(seat=>read(seat,expression))).every(Boolean)) return;
+          await delay(75);
+        }
+        assert.fail(JSON.stringify(await all(seat=>read(seat,
+          "[state.activePlayerId,backendSync.version,backendSync.saveStatus,window.sent,window.notes,currentProvisionalDeclaration()?.id,actionTurnInfo().currentPlayerId]"))));
+      };
+      const beginRace=async visitor=>{
+        await all(seat=>read(seat,`(()=>{
+          const original=window.fetch,notify=window.alert;
+          const gate=new Promise(resolve=>window.resumePost=resolve);
+          window.sent=null;window.notes=[];
+          window.alert=message=>window.notes.push(message);
+          window.fetch=async(url,options)=>{
+            if(options.method==='POST' && /\\/(action-destination-commits|provisional-declarations)$/.test(url)){
+              window.sent=JSON.parse(options.body).expectedVersion;
+              await gate;
+            }
+            return original(url,options);
+          };
+          window.restorePost=()=>{window.fetch=original;window.alert=notify};
+          const command='${seat}'==='${visitor}'?startCurrentRuleLocation('department-store')
+            :claimProvisionalEffect({playerId:'${seat}',inventoryRecordId:'${seat}-restrict',effectContractId:'restrict-token'});
+          window.result=command.then(()=>[200],error=>[error.status,error.message]);
+        })()`));
+        await waitFor("!!window.sent");
+        assert.equal(new Set(await all(seat=>read(seat,'window.sent'))).size,1);
+      };
+      await beginRace('gold');
+      const initial=store.read(file).version;
+      const rivals=seats.slice(1);
+      const claims=await Promise.all(rivals.map(seat=>read(seat,'window.resumePost();window.result')));
+      assert.deepEqual(claims.map(([code])=>code).sort(),[200,409,409,409],JSON.stringify(claims));
+      const winner=rivals[claims.findIndex(([code])=>code===200)];
+      const pending=runtime.currentProvisional(store.read(file).state);
+      assert.equal(pending.payload.declaringPlayerId,winner);
+      await waitFor("currentProvisionalDeclaration()?.id==="+JSON.stringify(pending.id));
+      await read('gold','window.resumePost();window.result');
+      await all(seat=>read(seat,'window.restorePost()'));
+      assert.equal(await read('gold','currentProvisionalDeclaration()?.id'),pending.id,'rejected store entry must keep the new declaration');
+      assert.equal(await read('gold','backendStateSaveIsDirty()'),false);
+      assert.equal(store.read(file).version,initial+1);
+      assert.equal(await read('gold',"actionUsedByPlayer('gold')"),0);
+      await read(winner,'withdrawProvisionalDeclaration()');
+      await waitFor("!currentProvisionalDeclaration() && backendSync.version==="+(initial+2));
+      for(const seat of seats){
+        await beginRace(seat);
+        await read(seat,'window.resumePost();window.result');
+        const rejected=await Promise.all(seats.filter(id=>id!==seat).map(id=>read(id,'window.resumePost();window.result')));
+        assert.deepEqual(rejected.map(([code])=>code),[409,409,409,409],JSON.stringify(rejected));
+        await all(id=>read(id,'window.restorePost()'));
+        const operation=runtime.actionGymState(store.read(file).state).actionOperations.find(row=>row.status==='resolving');
+        assert.equal(operation?.playerId,seat,'only the current trainer starts a visit');
+        await read(seat,`completeCurrentVisit([currentBackendGameId(),siteShellState.authenticatedUserId,'${operation.id}'])`);
+        const saved=store.read(file);
+        assert.equal(runtime.actionGymState(saved.state).actionOperations.find(row=>row.id===operation.id).status,'completed');
+        await waitFor("backendSync.version==="+saved.version+" && !backendStateSaveIsDirty() && actionUsedByPlayer('"+seat+"')===1");
+        assert.equal(runtime.currentProvisional(saved.state),null);
+        for(const p of saved.state.players)assert.ok(p.inventory.some(item=>item.id===p.id+'-restrict'));
+        const turn=runtime.actionDecisionContext(saved.state).currentPlayerId;
+        await waitFor("actionTurnInfo().currentPlayerId==="+JSON.stringify(turn)+" && getCurrentLivePrompt().type==='action-turn'");
+      }
+      assert.deepEqual(runtime.actionGymState(store.read(file).state).actionOperations.map(row=>row.playerId),seats);
+      return;
+    }
     const first=await check();
+    if (race) {
+      const priority=require('../referee-priority');
+      const runtime=require('../provisional-declaration-runtime');
+      const spent=[];
+      const everyone=callback=>Promise.all(seats.map(callback));
+      const waitForSeats=async expression=>{
+        for(let i=0;i<80;i++){
+          if((await everyone(seat=>read(seat,expression))).every(Boolean)) return;
+          await delay(75);
+        }
+        assert.fail('Seats did not converge: '+JSON.stringify(await everyone(seat=>read(seat,
+          "[state.activePlayerId,backendSync.version,backendSync.saveStatus,window.sent,window.held,getCurrentLivePrompt().currentPriorityPlayerId]"))));
+      };
+      for(const token of ['immunity','brick','counter',null,null]){
+        const before=store.read(file);
+        const event=before.state.interactionEvents.find(row=>row.id==='root');
+        const step=priority.currentInteractionPromptStep(event);
+        const actor=priority.ensureInteractionPromptPriority(event,step,before.state).currentPriorityPlayerId;
+        assert.equal(await check(true),actor);
+        const late=seats[event.responses.length];
+        // An earlier preflight read can also finish after the room advances.
+        const slow=seats[(event.responses.length+1)%seats.length];
+        await read(slow,`(()=>{
+          const original=fetchAuthoritativeGameState;
+          const gate=new Promise(resolve=>window.releaseRead=resolve);
+          window.readReady=false;
+          fetchAuthoritativeGameState=async()=>{
+            fetchAuthoritativeGameState=original;
+            const captured=await original();
+            window.readReady=true;
+            await gate;
+            return captured;
+          };
+          window.earlyRead=prepareAuthoritativeTimingMutation().then(snapshot=>snapshot.version);
+        })()`);
+        await waitForSeats("state.activePlayerId!=='"+slow+"' || window.readReady");
+        // Hold requests at the network boundary so all ten use the same revision.
+        // One rejected visit returns its room snapshot after the new response arrives.
+        await everyone((seat,i)=>read(seat,`(()=>{
+          const original=window.fetch,parse=readAuthoritativeTimingResponse;
+          window.sent=[];window.held=false;
+          const visitGate=new Promise(resolve=>window.releaseVisit=resolve);
+          const replyGate=new Promise(resolve=>window.releaseReply=resolve);
+          const refereeGate=new Promise(resolve=>window.releaseReferee=resolve);
+          window.fetch=async(url,options)=>{
+            if(options.method==='POST' && (url.includes('/referee/')||url.endsWith('/action-destination-commits'))){
+              window.sent.push([url.split('/').pop(),JSON.parse(options.body).expectedVersion]);
+              await (url.includes('/referee/')?refereeGate:visitGate);
+            }
+            return original(url,options);
+          };
+          readAuthoritativeTimingResponse=async(response,options)=>{
+            if(${seat===late}) {window.held=true;await replyGate;}
+            return parse(response,options);
+          };
+          const outcome=promise=>promise.then(()=>[200],e=>[e.status,e.message]);
+          window.visitResult=outcome(reserveAuthoritativeActionDestination({
+            player:activePlayer(),location:{id:'${destinations[i]}'},service:{id:currentRuleLocationConfig('${destinations[i]}').serviceId}
+          }));
+          window.responseResult=outcome(sendRefereeCommand('${token?'respond':'pass'}',{
+            activityId:'root',promptId:'${step.id}',playerId:'${seat}',inventoryRecordId:'${token?seat+'-item-'+token:''}'
+          }));
+          window.restoreRace=()=>{window.fetch=original;readAuthoritativeTimingResponse=parse;};
+        })()`));
+        await waitForSeats("window.sent.length===2");
+        for(const row of await everyone(seat=>read(seat,'window.sent')))assert.deepEqual(row.map(x=>x[1]),[before.version,before.version]);
+        await read(late,'window.releaseVisit()');
+        await waitForSeats("state.activePlayerId!=='"+late+"' || window.held");
+        await everyone(seat=>read(seat,'window.releaseVisit();window.releaseReferee()'));
+        const replies=await everyone(seat=>read(seat,'window.responseResult'));
+        assert.deepEqual(replies.map(row=>row[0]),seats.map(seat=>seat===actor?200:409),JSON.stringify(replies));
+        const saved=store.read(file);
+        assert.equal(saved.version,before.version+1);
+        await waitForSeats("backendSync.version==="+saved.version+" && state.interactionEvents.find(e=>e.id==='root').responses.length==="+(event.responses.length+1));
+        assert.equal(await read(slow,'window.releaseRead();window.earlyRead'),before.version);
+        assert.equal(await read(slow,'backendSync.version'),saved.version);
+        await read(late,'window.releaseReply()');
+        const visits=await everyone(seat=>read(seat,'window.visitResult'));
+        await everyone(seat=>read(seat,'window.restoreRace()'));
+        assert.ok(visits.every(row=>row[0]===409),JSON.stringify(visits));
+        assert.equal(store.read(file).version,saved.version);
+        assert.ok(!runtime.actionGymState(saved.state)?.destinationCommit);
+        const updated=saved.state.interactionEvents.find(row=>row.id==='root');
+        assert.equal(updated.responses.length,event.responses.length+1);
+        assert.equal(updated.responses.at(-1).playerId,actor);
+        if(token)spent.push(actor+'-item-'+token);
+        const consumed=saved.state.tokenConsumptions.filter(r=>r.linkedResponseId).map(r=>r.tokenId);
+        assert.deepEqual(consumed.sort(),[...spent].sort());
+        for(const seat of seats){
+          const actual=await read(seat,"[backendSync.version,backendStateSaveIsDirty(),state.interactionEvents.find(e=>e.id==='root').responses.map(r=>r.id),activePlayer().inventory.map(r=>r.id).sort()]");
+          const inventory=saved.state.players.find(p=>p.id===seat).inventory.map(r=>r.id).sort();
+          assert.deepEqual(actual,[saved.version,false,updated.responses.map(r=>r.id),inventory],seat+' after '+(token||'pass'));
+        }
+        const nextStep=priority.currentInteractionPromptStep(updated);
+        const next=priority.ensureInteractionPromptPriority(updated,nextStep,saved.state).currentPriorityPlayerId;
+        assert.equal(await check(true),next);
+        for(const seat of clients.keys()){
+          assert.equal(await read(seat,'getCurrentLivePrompt().currentPromptId'),nextStep.id,seat);
+          assert.equal(await read(seat,attention),seat===next,seat+' agenda priority after '+(token||'pass'));
+        }
+      }
+      return;
+    }
     if (outage) {
       const order=await read(first,'getCurrentLivePrompt().waitingOnPlayerIds');
       const [,second,headers,body,offline]=order;
