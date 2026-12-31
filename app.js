@@ -42231,10 +42231,10 @@ function departmentDiscountButtons(player,base,id,attribute,selection,enabled=tr
   }
   return buttons.join('');
 }
-const departmentShopUi = { context: "", tab: "items", area: "catalog", category: "all", shelf: "staples", search: "", sort: "name" };
+const departmentShopUi = { context: "", tab: "items", area: "catalog", category: "all", shelf: "staples", search: "", sort: "name", types: [], saleId: "", saleSearch: "" };
 function currentDepartmentShopUi(player, visit) {
   const context = [currentBackendGameId(), player.id, state.series, state.gym].join(":");
-  if (departmentShopUi.context !== context) Object.assign(departmentShopUi, { context, tab: "items", area: "catalog", category: "all", shelf: "staples", search: "", sort: "name" });
+  if (departmentShopUi.context !== context) Object.assign(departmentShopUi, { context, tab: "items", area: "catalog", category: "all", shelf: "staples", search: "", sort: "name", types: [], saleId: "", saleSearch: "" });
   if (!visit) departmentShopUi.area = "catalog";
   return departmentShopUi;
 }
@@ -42248,6 +42248,7 @@ function renderDepartmentShop(player, visit) {
   const browse = ui.tab === "tms"
     ? '<nav class="department-shop-tabs" aria-label="TM roles">' + TM_BROWSE_FOLDERS.map(folder => '<button class="ghost-button" data-department-category="'+folder.id+'" aria-pressed="'+(ui.category===folder.id)+'">'+folder.label+'</button>').join('') + '</nav><nav class="department-shop-tabs" aria-label="TM shelves">' + TM_BROWSE_SHELVES.map(shelf => '<button class="ghost-button" data-department-shelf="'+shelf.id+'" aria-pressed="'+(ui.shelf===shelf.id)+'">'+shelf.label+' '+tmShopShelfCounts(ui.category)[shelf.id]+'</button>').join('')+'</nav>'
     : '<nav class="department-shop-tabs" aria-label="Item collection breadcrumb"><button class="ghost-button" data-department-category="all">Main Shop</button>' + itemShopFolderPathForId(folderId).map(id => '<button class="ghost-button" data-department-category="'+id+'">'+escapeHtml(itemShopFolderById(id).title)+'</button>').join('')+'</nav>';
+  const typeFilters = ui.tab === "tms" ? '<nav class="department-type-rail" aria-label="Filter TM types"><button type="button" data-department-type="All" aria-pressed="'+(!ui.types.length)+'" class="tm-type-filter-chip">All Types</button>'+TM_DAMAGE_QUICK_TYPES.map(type=>'<button type="button" class="tm-type-filter-chip tm-type-'+slugify(type)+'" data-department-type="'+type+'" aria-pressed="'+ui.types.includes(type)+'" title="'+type+'" aria-label="'+type+'"><img alt="" src="assets/shop/tera-types/'+slugify(type)+'.png"></button>').join("")+'</nav>' : "";
   const collections = ui.tab === "items" && !ui.search && children.length ? '<section class="department-collections"><div class="shop-card-grid">'+collectionCards+'</div></section>' : '';
   const terms = visit ? {discountRate:visit.normalDiscountRate,savingsCap:visit.normalSavingsCap}
     : currentGymFacilityModifier('department-store-vip') ? {discountRate:0.4,savingsCap:8000} : {};
@@ -42255,16 +42256,17 @@ function renderDepartmentShop(player, visit) {
   const products = catalog.filter(p => (ui.tab === "tms"
     ? tmBrowsePlacementShelf(p, ui.category) === ui.shelf
     : ui.search ? itemShopItemBelongsInFolderTree(p, folderId) : itemShopItemBelongsDirectlyToFolder(p, folderId))
-    && (!ui.search || shopEntrySearchText(p).includes(ui.search.toLowerCase())));
+    && (ui.tab !== "tms" || !ui.types.length || ui.types.includes(shopTmMoveData(p).type || p.type))
+    && (!ui.search || shopEntrySearchText(p, ui.tab).includes(ui.search.toLowerCase())));
   products.sort((a,b) => ui.sort === "price" ? pricing(a).finalPrice - pricing(b).finalPrice || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
   return '<section class="department-shop" aria-label="Department Store shop"'+(ui.area==='catalog'?'':' hidden')+'>'+
 
-    browse + collections + '<div class="department-shop-results"><div class="department-shelf-heading"><strong>'+escapeHtml(ui.tab==='items'?(folderId==='root'?'Items':itemShopFolderById(folderId)?.title||'Items'):'TMs')+'</strong><span role="status">'+products.length+' products</span></div><div class="department-shop-products '+(ui.tab==='tms'?'department-tm-shelf':'department-item-shelf')+'">'+products.map(product=>{
+    browse + typeFilters + collections + '<div class="department-shop-results"><div class="department-shelf-heading"><strong>'+escapeHtml(ui.tab==='items'?(folderId==='root'?'Items':itemShopFolderById(folderId)?.title||'Items'):'TMs')+'</strong><span role="status">'+products.length+' products</span></div><div class="department-shop-products '+(ui.tab==='tms'?'department-tm-shelf':'department-item-shelf')+'">'+products.map(product=>{
       const base=pricing(product),price=SagaShopCheckout.departmentPrice(state,base,product.id,false);
       const tm=product.shopType==='tms',move=tm?shopTmMoveData(product):null,type=tm?(move.type&&move.type!=='Unknown'?move.type:displayTmType(product.type||'TM')):'';
       const category=product.category||product.tier||'';
       const stats=tm?renderShopTmStats(product):'';
-      return '<article class="department-product '+(tm?'department-tm-card tm-type-'+slugify(type):'department-item-card')+'"><div class="department-product-heading"><div><h3>'+escapeHtml(product.name)+'</h3>'+(tm?renderShopTmIdentity(type,shopTmDamageClass(product)):'<small>'+escapeHtml(category)+'</small>')+'</div></div><div class="department-product-visual">'+renderShopEntryVisual(tm?{...product,type}:product,product.shopType)+'</div>'+stats+'<details><summary>Details</summary><p>'+escapeHtml(tm?(teambuilderMoveDescription(move)||product.description||product.effect||product.name):(product.description||product.effect||shopEntrySearchText(product)))+'</p></details><footer><div><strong>'+formatMoney(price.finalPrice)+'</strong><small><s>'+formatMoney(price.listedPrice)+'</s> · Save '+formatMoney(price.discount)+'</small></div>'+(visit?'<button class="buy-button" data-department-product="'+escapeHtml(product.productKey)+'" '+(Math.max(0,player.balance||0)<price.finalPrice?'disabled':'')+'>Buy</button>'+departmentDiscountButtons(player,base,product.id,'data-department-product',product.productKey):'')+'</footer></article>';
+      return '<article class="department-product '+(tm?'department-tm-card tm-type-'+slugify(type):'department-item-card')+'"><div class="department-product-heading"><div><h3>'+escapeHtml(product.name)+'</h3>'+(tm?renderShopTmIdentity(type,shopTmDamageClass(product)):'<small>'+escapeHtml(category)+'</small>')+'</div></div><div class="department-product-visual">'+renderShopEntryVisual(tm?{...product,type}:product,product.shopType)+'</div>'+stats+'<details><summary>Details</summary><p>'+escapeHtml(tm?(teambuilderMoveDescription(move)||product.description||product.effect||product.name):(product.description||product.effect||shopEntrySearchText(product,product.shopType)))+'</p></details><footer><div><strong>'+formatMoney(price.finalPrice)+'</strong><small><s>'+formatMoney(price.listedPrice)+'</s> · Save '+formatMoney(price.discount)+'</small></div>'+(visit?'<button class="buy-button" data-department-product="'+escapeHtml(product.productKey)+'" '+(Math.max(0,player.balance||0)<price.finalPrice?'disabled':'')+'>Buy</button>'+departmentDiscountButtons(player,base,product.id,'data-department-product',product.productKey):'')+'</footer></article>';
     }).join('')+'</div>'+(products.length?'':'<p class="empty-state">No products match. Try another category or search.</p>')+'</div></section>';
 }
 
@@ -42290,6 +42292,39 @@ function renderDepartmentSaleQuote(entry, visit = activeDepartmentStoreVisit(act
   return '<span>Usual value <strong>$'+formatMoney(quote.listedPrice)+'</strong></span><span>You receive · '+(visit?.departmentVip ? '100%' : '75%')+' <strong>$'+formatMoney(quote.salePrice)+'</strong></span>';
 }
 
+
+function departmentInventoryProduct(entry) {
+  const shopType = String(entry.type || "").toUpperCase().includes("TM") ? "tms" : "items";
+  return departmentStoreCatalog().find(product => product.shopType === shopType && (product.id === entry.catalogId || slugify(product.name) === slugify(entry.name))) || {...entry,shopType};
+}
+
+function departmentVisualProduct(product) {
+  const tm = product.shopType === "tms";
+  const move = tm ? shopTmMoveData(product) : null;
+  const type = tm ? (move.type && move.type !== "Unknown" ? move.type : displayTmType(product.type || "TM")) : "";
+  return { visual:renderShopEntryVisual(tm?{...product,type}:product,product.shopType), identity:tm?renderShopTmIdentity(type,shopTmDamageClass(product)):"", stats:tm?renderShopTmStats(product):"", description:tm?teambuilderMoveDescription(move):product.description||product.effect||"" };
+}
+
+function renderDepartmentOfferPrice(pricing) {
+  return '<div class="department-offer-price"><span><s>$'+formatMoney(pricing.listedPrice)+'</s> <b>Save $'+formatMoney(pricing.discount)+'</b></span><strong>'+ (pricing.finalPrice===0?'FREE':'$'+formatMoney(pricing.finalPrice)) +'</strong>'+(pricing.modifierAdjustment?'<small>Gym adjustment '+(pricing.modifierAdjustment>0?'+':'−')+'$'+formatMoney(Math.abs(pricing.modifierAdjustment))+'</small>':'')+'</div>';
+}
+
+function renderDepartmentSales(player, visit, sellable) {
+  const ui=currentDepartmentShopUi(player,visit), sales=departmentVisitSales(visit), cap=visit.departmentVip?3:1;
+  const selected=sellable.find(entry=>entry.id===ui.saleId)||sellable[0];
+  const limit=sales.length>=cap;
+  const product=selected?departmentInventoryProduct(selected):null;
+  const presentation=product?departmentVisualProduct(product):null;
+  const saleHistory=sales.length?'<div class="department-sale-history">'+sales.map(sale=>'<span>Sold '+escapeHtml(sale.name)+' <strong>+$'+formatMoney(sale.salePrice)+'</strong></span>').join('')+'</div>':'';
+  return '<div class="department-special-shelf department-sales" '+(ui.area==='sales'?'':'hidden')+'><div class="department-counter-title"><div><h2>'+(visit.departmentVip?'VIP Sales':'Sales Counter')+'</h2><p>Choose an owned Item or TM to sell. '+(visit.departmentVip?'Receive full catalog value.':'Receive 75% of catalog value.')+'</p></div><strong>'+sales.length+' / '+cap+' sold</strong></div>'+saleHistory+
+    (limit?'<div class="department-counter-empty">Sale limit reached for this visit.</div>':!selected?'<div class="department-counter-empty">No sellable Items or TMs.</div>':
+      '<div class="department-sale-desk"><div class="department-sale-inventory"><label class="department-sale-search"><span class="sr-only">Find inventory product</span><input type="search" data-department-sale-search placeholder="Find an Item or TM" value="'+escapeHtml(ui.saleSearch||"")+'"></label><div class="department-sale-grid">'+sellable.map(entry=>{
+        const p=departmentInventoryProduct(entry),v=departmentVisualProduct(p),quote=departmentSaleQuote(entry,visit);
+        return '<button type="button" class="department-sale-card" data-department-sell-choice="'+escapeHtml(entry.id)+'" data-sale-name="'+escapeHtml((entry.name+' '+p.shopType).toLowerCase())+'" aria-pressed="'+(selected.id===entry.id)+'" '+(ui.saleSearch&&!((entry.name+' '+p.shopType).toLowerCase().includes(ui.saleSearch.toLowerCase()))?'hidden':'')+'>'+v.visual+'<span><strong>'+escapeHtml(entry.name)+'</strong><small>'+(p.shopType==='tms'?'TM':'Item')+' · $'+formatMoney(quote.listedPrice)+' value</small></span><b>+$'+formatMoney(quote.salePrice)+'</b></button>';
+      }).join('')+'</div></div><aside class="department-sale-inspector"><div class="department-sale-feature">'+presentation.visual+'<h3>'+escapeHtml(selected.name)+'</h3>'+presentation.identity+presentation.stats+'</div><p class="department-offer-description">'+escapeHtml(presentation.description)+'</p><div class="department-sale-quote" aria-live="polite">'+renderDepartmentSaleQuote(selected,visit)+'</div><input type="hidden" id="departmentSellSelect" value="'+escapeHtml(selected.id)+'"><button class="buy-button" data-department-sell>Confirm Sale</button></aside></div>')+'</div>';
+}
+
+
 function renderDepartmentStoreDetails(location, player, chrome = {}) {
   const visit = activeDepartmentStoreVisit(player.id);
   const ui = currentDepartmentShopUi(player, visit);
@@ -42310,37 +42345,33 @@ function renderDepartmentStoreDetails(location, player, chrome = {}) {
   if (!visit) return header+renderDepartmentShop(player,null);
   const catalog = departmentStoreCatalog();
   const sellable = departmentStoreSellableInventory(player);
+  if (["clearance","sales"].includes(ui.area) && !pokemonBuildDataReady()) ensurePokemonBuildDataLoaded();
   return `
     ${header}
     ${renderDepartmentShop(player, visit)}
     <section class="department-store-composition" ${ui.area==='catalog'?'hidden':''}>
       <div class="department-store-feature department-special-shelf" ${ui.area==='clearance'?'':'hidden'}>
-        <h2>Clearance Drop</h2><p class="department-special-subtitle">${visit?.clearanceProducts?.length || (playerHasActionPerk(player.id, "Clearance Hunter") ? 4 : 3)} fixed offers · Choose one</p>
+        <div class="department-counter-title"><div><h2>Clearance Drop</h2><p>One final-sale product. ${visit.departmentVip?"Free VIP claim":"50% off, up to $3,000 savings"}.</p></div><strong>${visit.clearancePurchase?"Claimed":(visit.clearanceProducts||[]).length+" fixed offers"}</strong></div>
         ${visit.appliedPerks?.some(p=>p.perkId==='clearance-hunter')?'<small>Clearance Hunter · Choose one product</small>':''}
         <div class="department-special-grid">${(visit.clearanceProducts || []).map((roll) => {
           const product = departmentStoreProduct(roll.productKey);
           const base = globalThis.rivalSagaActionPhaseBalance.clearancePrice(product?.price || roll.listedPrice, visit.departmentVip);
           const pricing=SagaShopCheckout.departmentPrice(state,base,product?.id,false);
-          return `<article class="location-service-card clearance-product"><div class="department-special-visual">${renderShopEntryVisual(product || roll,product?.shopType || 'items')}</div><div><strong>${escapeHtml(roll.name)}</strong><p><s>${formatMoney(pricing.listedPrice)}</s> - ${formatMoney(pricing.discount)} Clearance = ${formatMoney(pricing.finalPrice)}</p></div><button class="buy-button mini-button" data-department-buy-clearance="${escapeHtml(roll.productKey)}" ${visit.clearancePurchase ? "disabled" : ""}>${visit.clearancePurchase?.productKey === roll.productKey ? "Purchased" : visit.departmentVip ? "Claim Free · No Resale" : "Buy Final Sale"}</button>${departmentDiscountButtons(player,base,product?.id,"data-department-buy-clearance",roll.productKey,!visit.clearancePurchase)}</article>`;
+          const p=departmentVisualProduct(product||roll);
+          return `<article class="location-service-card department-counter-card clearance-product"><div class="department-special-visual">${p.visual}</div><h3>${escapeHtml(roll.name)}</h3>${p.identity}${p.stats}<p class="department-offer-description">${escapeHtml(p.description)}</p>${renderDepartmentOfferPrice(pricing)}<button class="buy-button mini-button" data-department-buy-clearance="${escapeHtml(roll.productKey)}" ${visit.clearancePurchase || Math.max(0,player.balance||0)<pricing.finalPrice ? "disabled" : ""}>${visit.clearancePurchase?.productKey === roll.productKey ? "Purchased" : visit.departmentVip ? "Claim Free · No Resale" : "Buy Final Sale"}</button>${departmentDiscountButtons(player,base,product?.id,"data-department-buy-clearance",roll.productKey,!visit.clearancePurchase)}</article>`;
         }).join("")}</div>
       </div>
       <div class="department-store-workbench department-special-shelf" ${ui.area==='tokens'?'':'hidden'}>
-        <h2>Token Counter</h2>
-        <p class="gc-rule-note">25% off each revealed Token, capped at $3,000 per Token. Separate from your shopping allowance.</p>
+        <div class="department-counter-title"><div><h2>Token Counter</h2><p>25% off each revealed Token, up to $3,000 savings per Token. Separate allowance.</p></div><strong>${(visit.tokenPurchases||[]).length} / ${(visit.tokenProducts||[]).length} purchased</strong></div>
         <div class="department-special-grid">${(visit.tokenProducts || []).map((product) => {
           const base = globalThis.rivalSagaActionPhaseBalance.tokenCounterPrice(product.price);
           const pricing=SagaShopCheckout.departmentPrice(state,base,product.catalogId,false);
           const purchased = (visit.tokenPurchases || []).some((entry) => entry.catalogId === product.catalogId);
-          return `<article class="location-service-card"><div class="department-special-visual">${renderShopEntryVisual(product,'tokens')}</div><div><strong>${escapeHtml(product.name)}</strong><p>${formatMoney(pricing.finalPrice)} · Save ${formatMoney(pricing.discount)}</p></div><button class="buy-button mini-button" data-department-buy-token="${escapeHtml(product.catalogId)}" ${purchased || Math.max(0,player.balance || 0) < pricing.finalPrice ? "disabled" : ""}>${purchased ? "Purchased" : "Buy Token"}</button>${departmentDiscountButtons(player,base,product.catalogId,"data-department-buy-token",product.catalogId,!purchased)}</article>`;
+          const token=activeTokenCatalog().find(t=>t.id===product.catalogId)||product;
+          return `<article class="location-service-card department-counter-card department-token-card"><div class="department-special-visual">${renderShopEntryVisual({...token,type:"TOKEN"},'tokens')}</div><h3>${escapeHtml(product.name)}</h3><p class="department-offer-description">${escapeHtml(token.description||product.description||"")}</p>${renderDepartmentOfferPrice(pricing)}<button class="buy-button mini-button" data-department-buy-token="${escapeHtml(product.catalogId)}" ${purchased || Math.max(0,player.balance || 0) < pricing.finalPrice ? "disabled" : ""}>${purchased ? "Purchased" : "Buy Token"}</button>${departmentDiscountButtons(player,base,product.catalogId,"data-department-buy-token",product.catalogId,!purchased)}</article>`;
         }).join("") || '<p class="empty-state compact">No Token Counter offers were rolled for this older visit.</p>'}</div>
       </div>
-      <div class="department-store-workbench department-special-shelf department-sales" ${ui.area==='sales'?'':'hidden'}>
-        <h2>${visit.departmentVip ? 'VIP Sales' : 'Sell One Product'}</h2>
-        <p>${departmentVisitSales(visit).length} / ${visit.departmentVip ? 3 : 1} sold</p>
-        ${departmentVisitSales(visit).map(sale => `<p>Sold ${escapeHtml(sale.name)} for ${formatMoney(sale.salePrice)}.</p>`).join('')}
-        ${departmentVisitSales(visit).length >= (visit.departmentVip ? 3 : 1) ? '<p>Sale limit reached.</p>' : sellable.length ? `<select id="departmentSellSelect">${sellable.map((entry) => `<option value="${escapeHtml(entry.id)}">${escapeHtml(entry.name)} · Value $${formatMoney(departmentSaleQuote(entry, visit).listedPrice)} · Sell $${formatMoney(departmentSaleQuote(entry, visit).salePrice)}</option>`).join("")}</select><div class="department-sale-quote" aria-live="polite">${renderDepartmentSaleQuote(sellable[0], visit)}</div><button class="ghost-button" data-department-sell>Confirm Sale · ${visit.departmentVip ? '100%' : '75%'} of usual value</button>` : `<p class="empty-state compact">No sellable Items or TMs.</p>`}
-
-      </div>
+      ${renderDepartmentSales(player,visit,sellable)}
     </section>`;
 }
 
@@ -65171,7 +65202,7 @@ function renderShopEntryVisual(item, shop = state.activeShop) {
   }
   const choiceDefinition = shop === "items" ? shopChoiceDefinitionForItem(item) : null;
   if (choiceDefinition?.options?.length) return renderShopChoiceEntryVisual(item, choiceDefinition);
-  const imageCandidates = shopItemImageCandidates(item);
+  const imageCandidates = shopItemImageCandidates(item, shop);
   const renderMode = shopItemSpriteRenderMode(item);
   const imageMarkup = imageCandidates.length ? `
     <img src="${escapeHtml(imageCandidates[0])}" alt="" data-shop-sprite="true" data-shop-render-mode="${escapeHtml(renderMode)}" data-fallback-srcs="${escapeHtml(JSON.stringify(imageCandidates.slice(1)))}" onerror="handleShopEntryImageError(this);">
@@ -65226,7 +65257,7 @@ function renderShopChoiceEntryVisual(item, definition) {
   const sampleNames = shopChoiceVisualSampleNames(item, definition);
   const imageMarkup = sampleNames.map((choiceName, index) => {
     const choiceItem = shopChoiceConcreteItem(item, choiceName);
-    const imageCandidates = shopItemImageCandidates(choiceItem);
+    const imageCandidates = shopItemImageCandidates(choiceItem, "items");
     if (!imageCandidates.length) return "";
     return `
       <img class="shop-choice-stack-sprite sprite-${index + 1}" src="${escapeHtml(imageCandidates[0])}" alt="" data-shop-sprite="true" data-shop-render-mode="${escapeHtml(shopItemSpriteRenderMode(choiceItem))}" data-fallback-srcs="${escapeHtml(JSON.stringify(imageCandidates.slice(1)))}" onerror="handleShopEntryImageError(this);">
@@ -68179,11 +68210,11 @@ function createTmShopResultSection(entries, player, { search = "", filters = tmS
   return section;
 }
 
-function shopEntrySearchText(item) {
+function shopEntrySearchText(item, shop = state.activeShop) {
   const choiceDefinition = shopChoiceDefinitionForItem(item);
-  const move = state.activeShop === "tms" ? shopTmMoveData(item) : null;
-  const importedItem = state.activeShop === "items" ? importedItemReference(item.name) : null;
-  if (state.activeShop === "items") return itemShopSearchText(item);
+  const move = shop === "tms" ? shopTmMoveData(item) : null;
+  const importedItem = shop === "items" ? importedItemReference(item.name) : null;
+  if (shop === "items") return itemShopSearchText(item);
   return [
     item.name,
     item.tier,
@@ -72829,6 +72860,11 @@ function bindEvents() {
     if (entry && preview) preview.innerHTML = renderDepartmentSaleQuote(entry);
   });
   els.actionLocationBoard.addEventListener("input", (event) => {
+    if (event.target.matches("[data-department-sale-search]")) {
+      departmentShopUi.saleSearch=event.target.value;
+      event.target.closest(".department-sales")?.querySelectorAll("[data-department-sell-choice]").forEach(card=>card.hidden=!card.dataset.saleName.includes(departmentShopUi.saleSearch.toLowerCase()));
+      return;
+    }
     if (!event.target.matches("[data-department-search]")) return;
     departmentShopUi.search = event.target.value;
     const shop = event.target.closest(".department-workspace")?.querySelector(".department-shop");
@@ -72860,10 +72896,18 @@ function bindEvents() {
       void sendTemporaryOfferCommand("shrine").finally(()=>{shrineButton.disabled=false;});
       return;
     }
-    const shopControl = event.target.closest("[data-department-tab], [data-department-area], [data-department-category], [data-department-shelf], [data-department-sort]");
+    const saleChoice=event.target.closest("[data-department-sell-choice]");
+    if (saleChoice) {
+      departmentShopUi.saleId=saleChoice.dataset.departmentSellChoice;
+      const visit=activeDepartmentStoreVisit(activePlayer().id), section=saleChoice.closest(".department-sales");
+      if(visit&&section) section.outerHTML=renderDepartmentSales(activePlayer(),visit,departmentStoreSellableInventory(activePlayer()));
+      return;
+    }
+    const shopControl = event.target.closest("[data-department-tab], [data-department-area], [data-department-category], [data-department-shelf], [data-department-sort], [data-department-type]");
     if (shopControl) {
       if (shopControl.dataset.departmentTab) { departmentShopUi.area = "catalog"; if (departmentShopUi.tab !== shopControl.dataset.departmentTab) { departmentShopUi.tab = shopControl.dataset.departmentTab; departmentShopUi.category = "all"; departmentShopUi.shelf = "staples"; departmentShopUi.search = ""; } }
       if (shopControl.dataset.departmentArea && activeDepartmentStoreVisit(activePlayer().id)) departmentShopUi.area = shopControl.dataset.departmentArea;
+      if (shopControl.dataset.departmentType) { const type=shopControl.dataset.departmentType; departmentShopUi.types=type==="All"?[]:departmentShopUi.types.includes(type)?departmentShopUi.types.filter(t=>t!==type):[...departmentShopUi.types,type]; }
       if (shopControl.dataset.departmentShelf) departmentShopUi.shelf = shopControl.dataset.departmentShelf;
       if (shopControl.dataset.departmentCategory) departmentShopUi.category = shopControl.dataset.departmentCategory;
       if (shopControl.hasAttribute("data-department-sort")) departmentShopUi.sort = departmentShopUi.sort === "name" ? "price" : "name";
