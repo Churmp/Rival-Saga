@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Live room recovery and queued Routes
+
+Each room stream advertises its last committed version every 10 seconds. A missing update enters the existing coalesced read path, including private draft protection and conflict handling. A silent stream is replaced after 25 seconds. The save control and Live Referee title flag recovery, and automatic responses wait for the connection.
+
+Route browsing holds one private standard exploration in memory. Its key includes room, user, Trainer, save epoch, Series, Gym, order and personal Action usage. Leaving the Route browser clears the intent. On a visible, synced owning turn with no outstanding choice, the browser consumes it once and submits the existing versioned explore command. The server retains authority over cost, legality, encounter resolution and undo.
+
 ### First Series starter kits
 
 [Series starter](series-starter.js) marks new first Series setups. The server persists [kit deals](starter-kits.js) outside the shared state and excludes them from delivery. A read-only offers request checks the current turn and seat. The existing roll command binds the selected kit to its receipt and applies cash, inventory and both roster entries together. Successful rolls remove the private hand. Old staged starters and later Series keep their original flow.

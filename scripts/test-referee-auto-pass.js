@@ -35,7 +35,7 @@ function harness() {
   const ui={};
   const timing=controller({
     read:()=>({...state}),paint:view=>Object.assign(ui,view),
-    schedule:(cb,ms)=>{assert.equal(ms,2500);timers.add(cb);return cb;},
+    schedule:(cb,ms)=>{assert.equal(ms,1500);timers.add(cb);return cb;},
     cancel:cb=>timers.delete(cb),
     async send(command,guard) {
       await Promise.resolve();

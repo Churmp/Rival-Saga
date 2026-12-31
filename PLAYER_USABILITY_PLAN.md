@@ -93,7 +93,7 @@ Human check for UX10. Have a new player find their abilities while viewing a riv
 
 ## Approved response timing
 
-**Ask** is the default. In Agenda, enable **Auto-pass** for optional server-backed response priority on your own seat. Shift + P switches modes. Hold P or the Hold button to pause. Releasing starts a fresh 2.5 seconds. Click Ask to stop. LR highlights locally. Reload, losing focus, going offline or changing game, account or seat resets the mode.
+**Ask** is the default. In Agenda, enable **Auto-pass** for optional server-backed response priority on your own seat. Shift + P switches modes. Hold P or the Hold button to pause. Releasing starts a fresh 1.5 seconds. Click Ask to stop. LR highlights locally. Reload, losing focus, going offline or changing game, account or seat resets the mode.
 
 Use a short cancellable delay before submitting each pass. Cancel locally on pause, lost connection or changed priority. Resuming cannot retract an accepted pass. Bind requests to the exact seat, interaction, prompt and version. Route them through normal authorization, receipts, history and correction. Require explicit choices for mandatory decisions, selectable protection, costs, targets and reward acceptance. Never auto-activate anything.
 

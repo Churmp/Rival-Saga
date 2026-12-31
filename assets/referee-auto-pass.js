@@ -2,7 +2,7 @@
 
 // A tab-local preference. Never attach it to a Trainer, game save or command.
 (() => {
-  const delay = 2500;
+  const delay = 1500;
   function optionalResponse(prompt, playerId) {
     const event = prompt?.pendingEvent;
     const payload = event?.payload;
@@ -108,7 +108,7 @@
     const playerId=owners[0].id;
     const identity=JSON.stringify([currentBackendGameId(),userId,playerId,backendSync.saveIdentityEpoch]);
     const idle={identity};
-    if (!timing.active() || refereeCommandFlights.size>(dispatching?1:0) || refereeAutoFlight ||
+    if (backendSync.eventSource?.liveStatus || !timing.active() || refereeCommandFlights.size>(dispatching?1:0) || refereeAutoFlight ||
         (!state.liveRefereeCollapsed && state.liveRefereeScreen && state.liveRefereeScreen!=='play')) return idle;
     const prompt=getCurrentLivePrompt();
     const event=prompt.pendingEvent;
@@ -141,7 +141,7 @@
     hold.hidden=!enabled;
     text(stop,enabled?'Ask':'Close');
     text(byId('autoPassStatus'),warning || (flight?'Sending pass…':paused?'Auto-pass paused':
-      countdown?'Passing in 2.5s':'Auto-pass on'));
+      countdown?'Passing in 1.5s':'Auto-pass on'));
   }
   const timing=controller({read,paint,send:(command,guard)=>sendRefereeCommand('pass',command,guard)});
   window.refereeAutoPass={update:timing.update};

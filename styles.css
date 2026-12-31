@@ -26488,6 +26488,11 @@ body.site-game-active #trainerControlDock.host-switcher:not([hidden]) { display:
   inset: auto auto .75rem .75rem;
   z-index: 1610;
 }
+@media (max-width: 850px) {
+  body:has(#autoPassDock:not([hidden])) #trainerControlDock.host-switcher {
+    bottom: calc(60px + max(12px, env(safe-area-inset-bottom)));
+  }
+}
 .host-switcher details {
   position: relative;
   color: var(--text);

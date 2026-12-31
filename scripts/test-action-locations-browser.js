@@ -11490,3 +11490,31 @@ test('Routes panorama keeps the field and tools within the available stage', asy
     }
   } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
 });
+test('Queued Route waits, cancels and starts once on the owning turn', async()=>{
+  const marker='QUEUE-ROUTE', id=await prepareLocation(marker,'routes');
+  await linkOwnerToGold(marker);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  game.state.testingTools={freeMode:false,ignoreTurnOrder:false};
+  require('../provisional-declaration-runtime').actionGymState(game.state,{create:true}).turnOrderPlayerIds=['gold','red'];
+  store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:true})');
+  await evaluate(`state.activePlayerId='gold';v2SetSelectedActionDestination('routes');v2RouteWorkspaceState().screen='route-list';
+    ensureActionPhaseGymState().playerVisits.red=[{id:'prior-visit',playerId:'red',locationId:'gamecorner',actionCost:1}];
+    ensureActionPhaseGymState().actionOperations=[{id:'prior',visitId:'prior-visit',status:'resolving',playerId:'red',locationId:'gamecorner'}];
+    render();document.querySelector('[data-v2-route-select="1"]').click()`);
+  assert.equal(await evaluate("document.querySelector('[data-queue-route]')?.dataset.queueRoute || JSON.stringify([actionTurnInfo(),state.activePage,connectedUndoRoom(),routeQueueAvailable(activePlayer(),1),currentProfileCanControlPlayer(activePlayer()),hostTestingOverrideEnabled(),v2RouteWorkspaceState().screen])"),'1');
+  await evaluate("document.querySelector('[data-queue-route]').click()");
+  assert.equal(await evaluate('queuedRoute?.number'),1);
+  await evaluate("document.querySelector('[data-queue-route]').click()");
+  assert.equal(await evaluate('queuedRoute'),null);
+  await evaluate("document.querySelector('[data-queue-route]').click()");
+  assert.equal(store.read(file).version,game.version);
+  // Deliver the authoritative ready turn through the normal refresh path.
+  game.version++;
+  store.write(file,game);
+  await evaluate("backendSync.eventSource.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'heartbeat',version:backendSync.version+1})}));true");
+  await waitUntil("v2EnsureActionPhase(state.series).actions.length===1");
+  await evaluate('loadBackendState({renderAfter:true})');
+  assert.deepEqual(await evaluate('v2EnsureActionPhase(state.series).actions.map(a=>a.playerId)'),['gold']);
+  assert.deepEqual(runtimeErrors,[]);
+});

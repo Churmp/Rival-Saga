@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Live play, December 31
+
+Fresh main f2390b1787c8eba4c708ba618cfe18f62e81485f with app.js, server.js, index.html, styles.css, assets/referee-auto-pass.js and three test overlays passed 10 checks. [Multiplayer](scripts/multiplayer-sync-browser.js) covers dropped notifications, reconnect, stale replies, trade settlement and correction. [Browser scenarios](scripts/test-action-locations-browser.js) cover a simulated prior visit, cancellation, single authoritative Route start after heartbeat and reload, plus optional pass, undo and mobile controls. [Controller tests](scripts/test-referee-auto-pass.js) cover optional-only eligibility and cancellation. Ask remains default. Opt-in delay is 1.5 seconds.
+
+Queue scope is one ordinary Route exploration in the open Route browser. Other visits, special options and follow-up decisions remain manual. Live network conditions and pacing need another table session. Deploy server and refresh all clients together when idle. No save migration.
+
 ### Starter kits, December 31
 
 New first Series setups deal three private kits per Trainer. The original non-undoable starter roll commits both Pokémon and the kit together. Existing staged rolls are unchanged. Fresh main da8dcec7 with starter, server, client, styles, index and focused test overlays passed nine distinct checks across the kit picker, 36 payouts, privacy, retries, host delegation, acquisition effects and later Series. Reviewed 390px and 1280px layouts. The catalog now includes 72 distinct partners across three pools of 24. Five focused cases passed on cb4e0954 with starter-kits.js and scripts/test-gym-opening.js overlays, covering all 72 payouts, budget, private offers, host delegation, retries and browser selection. After first-session feedback, revised starter rewards and budgets passed five checks on 98ba38f4 with starter-kits.js and scripts/test-gym-opening.js overlays, including all 72 payouts, the TM cash floor, private offers, retries and browser selection. Comparative strength still needs playtest feedback. Restart after the active session for new deals. Saved offers and existing awards stay unchanged.

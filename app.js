@@ -19669,7 +19669,15 @@ function restoreClientLocalState(target, localSnapshot) {
   return target;
 }
 
+function refereeConnectionLabel() {
+  if (backendSync.saveStatus === "conflict") return "Wait · Sync conflict";
+  const status = backendSync.eventSource?.liveStatus;
+  return status ? "Wait · " + status : "Live Referee";
+}
+
 function renderBackendSaveStatus() {
+  const heading = els.liveRefereePanel?.querySelector("[data-referee-connection]");
+  if (heading && heading.textContent !== refereeConnectionLabel()) heading.textContent = refereeConnectionLabel();
   const control = els.gameSaveStatus;
   if (!control) return;
   const status = backendSync.saveStatus || "saved";
@@ -19680,10 +19688,12 @@ function renderBackendSaveStatus() {
     error: "Retry save",
     conflict: "Sync conflict"
   };
-  control.className = `game-save-status state-${status}`;
+  const live = status === "saved" && backendSync.eventSource?.liveStatus;
+  if (live) labels.saved = live;
+  control.className = `game-save-status state-${live ? "saving" : status}`;
   control.querySelector("strong").textContent = labels[status] || "Saved";
   control.disabled = status !== "error";
-  control.title = status === "conflict"
+  control.title = live ? "Wait for the room to sync before acting." : status === "conflict"
     ? backendSync.saveError || "Another client updated this game. Refresh before making more changes."
     : backendSync.saveError || (status === "saved" && backendSync.lastSavedAt
       ? `Saved ${new Date(backendSync.lastSavedAt).toLocaleTimeString()}`
@@ -19692,6 +19702,7 @@ function renderBackendSaveStatus() {
 
 function setBackendSaveStatus(status, error = "") {
   backendSync.saveStatus = status;
+  if (status === "saved" && queuedRoute) queueMicrotask(checkQueuedRoute);
   backendSync.saveError = String(error || "");
   renderBackendSaveStatus();
 }
@@ -20888,6 +20899,22 @@ function connectBackendEvents() {
   if (backendSync.eventSource) backendSync.eventSource.close();
   backendSync.eventSource = new EventSource(new URL(`/api/games/${encodeURIComponent(backendSync.gameId)}/events?clientId=${encodeURIComponent(backendSync.clientId)}`, `${API_ORIGIN}/`).toString());
   const source = backendSync.eventSource;
+  function showConnection(label) {
+    if (source !== backendSync.eventSource || source.liveStatus === label) return;
+    source.liveStatus = label;
+    window.refereeAutoPass?.update();
+    if (!label && queuedRoute) queueMicrotask(checkQueuedRoute);
+    renderBackendSaveStatus();
+  }
+  let watchdog;
+  function watchStream() {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      if (backendSync.enabled && source === backendSync.eventSource) connectBackendEvents();
+    }, 25000);
+  }
+  showConnection("Connecting");
+  watchStream();
   let pendingVersion = 0;
   let refreshing = false;
   let retryTimer;
@@ -20901,6 +20928,7 @@ function connectBackendEvents() {
     if (refreshing || tokenScenarioSandboxActive() || source.readyState === EventSource.CLOSED) return;
     clearTimeout(retryTimer);
     refreshing = true;
+    if (pendingVersion > Number(backendSync.version || 0)) showConnection("Syncing");
     try {
       while (backendSync.enabled && source === backendSync.eventSource && pendingVersion > Number(backendSync.version || 0)) {
         // A remote action can commit after our write but before its reply.
@@ -20924,7 +20952,10 @@ function connectBackendEvents() {
         if (!await loadBackendState({ renderAfter: true, background: true, onTransientFailure: retry, coalesceConcurrentRead: true })) break;
         retryDelay = 500;
       }
-    } finally { refreshing = false; }
+    } finally {
+      refreshing = false;
+      if (source.readyState === EventSource.OPEN && pendingVersion <= Number(backendSync.version || 0)) showConnection("");
+    }
   };
   backendSync.eventSource.onmessage = async (message) => {
     try {
@@ -20934,8 +20965,9 @@ function connectBackendEvents() {
         tokenScenarioSandbox.bufferRemoteEvent(payload);
         return;
       }
-      if (payload.type === "connected") {
-        window.RivalSagaHostControls.invalidateLog();
+      watchStream();
+      if (payload.type === "connected" || payload.type === "heartbeat") {
+        if (payload.type === "connected") window.RivalSagaHostControls.invalidateLog();
         pendingVersion = Math.max(pendingVersion, Number(payload.version || 0));
         await refresh();
         return;
@@ -20968,6 +21000,7 @@ function connectBackendEvents() {
     }
   };
   backendSync.eventSource.onerror = () => {
+    showConnection("Reconnecting");
     console.warn("Rival Saga backend live connection lost; retrying automatically.");
   };
 }
@@ -35089,7 +35122,7 @@ function renderLiveRefereePanel() {
   els.liveRefereePanel.innerHTML = `
     <header class="live-referee-header">
       <div class="live-referee-title" data-live-referee-drag-handle title="Drag Live Referee">
-        <p class="eyebrow">Live Referee</p>
+        <p class="eyebrow" data-referee-connection>${escapeHtml(refereeConnectionLabel())}</p>
         <h2>${escapeHtml(panelTitle)}</h2>
       </div>
       <div class="live-referee-header-actions">
@@ -49671,6 +49704,65 @@ function v2RouteBrowserViewKey(player) {
   return JSON.stringify([currentBackendGameId(), siteShellState.authenticatedUserId, player.id, state.series, state.gym]);
 }
 
+// Private to this tab. Only an ordinary one-Action exploration can be queued.
+let queuedRoute = null;
+function routeQueueKey(player) {
+  return JSON.stringify([v2RouteBrowserViewKey(player), backendSync.saveIdentityEpoch,
+    actionUsedByPlayer(player.id), actionPhaseTurnOrderPlayerIds()]);
+}
+
+function routeQueueAvailable(player, number) {
+  return connectedUndoRoom() && !hostTestingOverrideEnabled() && !tokenScenarioSandboxActive()
+    && !siteShellState.open && state.activePage === "actionPhase" && currentPhase() === "action"
+    && playerOwnerProfileId(player) === siteShellState.authenticatedUserId && !window.RivalSagaHostControls.currentControl()
+    && currentProfileCanControlPlayer(player) && v2SelectedActionDestination() === "routes"
+    && v2RouteWorkspaceState().screen === "route-list" && actionRemainingForPlayer(player.id) > 0
+    && SagaModifierActionRules.routeCost(state, player.id).actionCost === 1
+    && number !== SagaModifierActionRules.closedRoute(state)
+    && !v2RoutePendingOpportunityForPlayer(v2EnsureRouteSeriesState(state.series), number, player.id);
+}
+
+function checkQueuedRoute() {
+  if (!queuedRoute) return;
+  const player = activePlayer();
+  const {key, number} = queuedRoute;
+  const turn = actionTurnInfo();
+  if (key !== routeQueueKey(player) || !routeQueueAvailable(player, number) ||
+      !turn.orderIds.includes(player.id) || turn.allComplete || backendStateSaveHasUnresolvedConflict()) {
+    queuedRoute = null;
+    return;
+  }
+  const source = backendSync.eventSource;
+  if (turn.currentPlayerId !== player.id || turn.resolving || document.hidden || backendSync.applyingRemote ||
+      !source || source.liveStatus || source.readyState !== EventSource.OPEN ||
+      backendStateSaveIsDirty() || backendSync.saveStatus !== "saved" ||
+      getCurrentLivePrompt().type !== "action-turn") return;
+  queuedRoute = null;
+  const check = actionLocationCanConfirm(actionPhaseRules.locations[0], player.id);
+  if (!check.ok) {
+    render();
+    alert(check.reason);
+    return;
+  }
+  // Consume before dispatch. A rejected command requires a fresh user decision.
+  sendRouteActionCommand("explore", number, "", {familyVisit:false, useEncounterPro:false, excavate:false})
+    .catch(error => alert(error.message || "Review your Route before trying again."))
+    .finally(() => render());
+}
+
+document.addEventListener("visibilitychange", checkQueuedRoute);
+document.addEventListener("click", event => {
+  const button = event.target.closest?.("[data-queue-route]");
+  if (!button) return;
+  const number = Number(button.dataset.queueRoute);
+  const player = activePlayer();
+  if (!number) queuedRoute = null;
+  else if (routeQueueAvailable(player, number) && actionTurnInfo().currentPlayerId !== player.id) {
+    queuedRoute = {number, key:routeQueueKey(player)};
+  }
+  render();
+});
+
 function renderV2RouteBrowser(routeState, workspace, player, remaining, blockedReason) {
   const routes = [...(routeState.routes || [])].sort((a, b) => Number(a.routeNumber || 0) - Number(b.routeNumber || 0));
   const selectedRoute = v2FindRoute(routeState, workspace.selectedRouteNumber) || routes[0] || null;
@@ -49694,7 +49786,10 @@ function renderV2RouteBrowser(routeState, workspace, player, remaining, blockedR
     <section class="v2-route-browser${committedPending ? " committed" : ""}" data-v2-route-browser data-v2-route-browser-view-key="${escapeHtml(v2RouteBrowserViewKey(player))}" data-v2-route-browser-pinned="${escapeHtml(selectedRouteNumber)}" data-v2-route-browser-preview="${escapeHtml(selectedRouteNumber)}" aria-label="Choose a Route">
       <div class="v2-route-browser-homebar">
         <button class="ghost-button mini-button v2-route-browser-home" type="button" data-v2-routes-landing>Routes Home</button>
-        <span>${committedPending ? "Action committed — finish your encounter" : "Preview only — browsing spends no Actions"}</span>
+        ${queuedRoute ? `<button type="button" class="ghost-button mini-button" data-queue-route="0">Route ${queuedRoute.number} queued · Cancel</button>`
+          : actionTurnInfo().currentPlayerId !== player.id && routeQueueAvailable(player, selectedRouteNumber)
+            ? `<button type="button" class="buy-button mini-button" data-queue-route="${selectedRouteNumber}">Queue Route ${selectedRouteNumber} · 1 Action on your turn</button>`
+            : `<span>${committedPending ? "Action committed — finish your encounter" : "Preview only — browsing spends no Actions"}</span>`}
       </div>
       <div class="v2-route-browser-layout">
         <nav class="v2-route-browser-menu" aria-label="V2 Routes" data-v2-route-menu>
@@ -54696,6 +54791,10 @@ function resolveTrainerDecision(notificationId, value, kind) {
 
 function render() {
   const player = activePlayer();
+  if (queuedRoute) {
+    if (!routeQueueAvailable(player, queuedRoute.number) || queuedRoute.key !== routeQueueKey(player)) queuedRoute = null;
+    else queueMicrotask(checkQueuedRoute);
+  }
   introduceGymEvent();
   if (!TOP_LEVEL_PAGE_IDS.includes(state.activePage)) state.activePage = "playerHub";
   const activePage = state.activePage || "playerHub";

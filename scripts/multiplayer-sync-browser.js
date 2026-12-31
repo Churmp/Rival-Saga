@@ -110,7 +110,16 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
       assert.equal(offer.status,200,offer.body.error);
       const transactionId=read().state.transactions[0].id;
       await delivered(...clients.keys());
-      await view('other','backendSync.eventSource.close()');
+      // Leave the stream open but drop every state notification through settlement.
+      await view('other',`(()=>{
+        const source=backendSync.eventSource, receive=source.onmessage;
+        window.lostUpdates=0;
+        source.onmessage=e=>{
+          if(JSON.parse(e.data).type==='state-updated') { window.lostUpdates++; return; }
+          return receive(e);
+        };
+        window.restoreDelivery=()=>{source.onmessage=receive};
+      })()`);
       const close={command:'settle-orders',playerId:'a',requestId:'settle',expectedVersion:read().version};
       const accept={command:'accept',playerId:'b',transactionId,expectedVersion:close.expectedVersion,requestId:'accept'};
       const compete=[v=>send('host',{...close,expectedVersion:v},'shop'),v=>send('buyer',{...accept,expectedVersion:v})];
@@ -123,8 +132,9 @@ module.exports = async function play({server,CdpClient,agendaDebugEndpoint,waitF
       assert.deepEqual(balances(settled.state),[8350,11050,9400,9200,9000]);
       assert.equal(settled.state.moneyLedger.filter(r=>r.transactionId===transactionId).length,2);
       for(const seat of ['host',...seats])assert.deepEqual(await view(seat,'state.players.map(p=>p.inventory.length)'),quantities);
-      await view('other','connectBackendEvents()');
       await delivered(...clients.keys());
+      assert.ok(await view('other','(window.restoreDelivery(),window.lostUpdates)') >= 2);
+      assert.equal(await view('other','backendSync.eventSource.liveStatus'),'');
       await carts(true);
       const [first,last]=settled.undoFoundation.decisions.slice(-2);
       const undo=d=>send('host',{command:'undo',requestId:'restore-'+d.id,expectedVersion:read().version,decisionId:d.id},'undo');

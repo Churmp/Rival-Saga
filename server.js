@@ -614,6 +614,8 @@ function writeGame(record,options) {
   ensureDataDirs();
   const file = gamePath(record.id);
   gameRecordStore.write(file, record);
+  const listeners = sseClients.get(safeGameId(record.id));
+  if (listeners) listeners.version = record.version;
   equippedCoinProgress.clear();
   gameSummaryCache.delete(safeGameId(record.id));
   if (trainerControl.consumeAuditNotice(record)) broadcast(record.id, { type: "host-log-updated", gameId: record.id });
@@ -1433,6 +1435,7 @@ function sendError(res, status, message) {
 function broadcast(gameId, payload) {
   const clients = sseClients.get(safeGameId(gameId));
   if (!clients) return;
+  if (payload.type === "state-updated") clients.version = payload.version;
   const message = `data: ${JSON.stringify(playerEventDelivery.project(safeGameId(gameId), payload))}\n\n`;
   clients.forEach((client) => {
     if (client.destroyed || client.writableEnded) { clients.delete(client); return; }
@@ -3870,11 +3873,14 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     });
     res.write(`data: ${JSON.stringify({ type: "connected", gameId, version: game.version })}\n\n`);
     const clients = sseClients.get(gameId) || new Set();
+    clients.version = game.version;
     clients.add(res);
     sseClients.set(gameId, clients);
-    const heartbeat = hostedBeta ? setInterval(() => {
-      if (!res.destroyed && !res.writableEnded && !res.write(': heartbeat\n\n')) res.destroy();
-    }, 15000) : null;
+    // Advertise only the committed revision, even if a notification was lost.
+    const heartbeat = setInterval(() => {
+      const data = JSON.stringify({ type: "heartbeat", version: clients.version });
+      if (!res.destroyed && !res.writableEnded && !res.write("data: " + data + "\n\n")) res.destroy();
+    }, 10000);
     req.on("close", () => {
       if (heartbeat) clearInterval(heartbeat);
       clients.delete(res);
