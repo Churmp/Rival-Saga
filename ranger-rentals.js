@@ -74,17 +74,17 @@ function purchaseRangerRental(optionId) {
   saveModernActionSession(session);
 }
 
-function renderRangerRentals(player) {
+function renderRangerRentals(player, price = rangerRentalPrice(state.gym, player.id)) {
   const rental = rangerRentalForPlayer(player.id);
   const personal=currentPrivateGameplayView()?.rentalScoutOptions?.find(o=>o.playerId===player.id);
   const options=rangerRentalPool().concat(personal ? [personal] : []);
-  return `<section class="action-visit-feature"><p class="eyebrow">Pokémon Rental · $${formatMoney(rangerRentalPrice(state.gym, player.id))}</p>
+  return `<section class="action-visit-feature"><p class="eyebrow">Pokémon Rental · $${formatMoney(price)}</p>
     <h3>${rental ? `${escapeHtml(rental.pokemon.name)} is ready for Teambuilder` : personal ? "This Gym’s Rental Pool" : "This Gym’s shared Rental Pool"}</h3>
     <p>Rent one Pokémon per Gym from a fixed pool. Rentals return at Gym end and never join your collection.</p>
     <p class="ranger-next"><strong>${rental ? "Rental secured — next:" : "After renting:"}</strong> Select the rental in Team Builder and configure its Moves, Abilities, Items and Badges before Team Lock.</p>
     <div class="action-training-offers">${options.map(option => `<article class="action-training-offer">
       <div class="visit-portrait ranger-rental-portrait" aria-hidden="true">${renderPokemonSpriteContent(option)}</div><h3>${escapeHtml(option.name)}</h3>
       <p>${escapeHtml(getPokemonBattleTierLabel(option.name))} · ${option===personal ? "Rental Scout · " : ""}This Gym only</p>
-      <button class="buy-button" data-ranger-rental="${escapeHtml(option.id)}" ${rental || Math.max(0,player.balance || 0) < rangerRentalPrice(state.gym, player.id) ? "disabled" : ""}>${rental?.optionId === option.id ? "Rented" : rental ? "Rental used this Gym" : rangerRentalPrice(state.gym, player.id) === 0 ? "Rent free" : "Rent · $" + formatMoney(rangerRentalPrice(state.gym, player.id))}</button>
+      <button class="buy-button" data-ranger-rental="${escapeHtml(option.id)}" ${rental || Math.max(0,player.balance || 0) < price ? "disabled" : ""}>${rental?.optionId === option.id ? "Rented" : rental ? "Rental used this Gym" : price === 0 ? "Rent free" : "Rent · $" + formatMoney(price)}</button>
     </article>`).join("")}</div></section>`;
 }

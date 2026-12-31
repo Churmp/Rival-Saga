@@ -83,6 +83,7 @@ const STATIC_FILES = new Set([
   "/feed-flame-ui.js",
   "/current-transfer-ui.js",
   "/ranger-adaptive-ui.js",
+  "/loadout-workspace.js",
   "/team-build-validation.js",
   "/class-ability-source.js",
   "/class-copy-registry.js",

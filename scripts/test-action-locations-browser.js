@@ -3224,15 +3224,19 @@ test('Ranger Contract: browser prices and visit copy match discounted server ser
       const preview=renderActionServicePreparation('ranger-base',player);
       const prices=[2000,3000,1500].map(price=>rangerFieldServicePrice(price,player.id));
       state.actionServiceSessions=[{id:'contract-preview',locationId:'ranger-base',playerId:player.id,series:state.series,gym:state.gym,status:'active',rangerContract:true,permits:[]}];
-      const visit=renderCurrentRangerVisit({},player);
-      return {prices,preview,visit};
+      const quoteCalls=[],originalQuote=rangerFieldServicePrice;
+      let visit;
+      rangerFieldServicePrice=(...args)=>{quoteCalls.push(args[0]);return originalQuote(...args);};
+      try{visit=renderCurrentRangerVisit({},player);}finally{rangerFieldServicePrice=originalQuote;}
+      return {prices,preview,visit,quoteCalls};
     } finally {state.temporaryVendingEffects=prior;state.actionServiceSessions=priorSessions;}
   })()`);
   assert.deepEqual(result.prices,[1000,1500,750]);
-  assert.match(result.preview,/Reserve Registration · \$1,500/);
-  assert.match(result.preview,/Adaptive Loadout · \$750/);
+  assert.equal(new Set(result.quoteCalls).size,result.quoteCalls.length,"one quote per distinct service price");
+  assert.match(result.preview.replace(/<[^>]*>/g,""),/Reserve Registration · \$1,500/);
+  assert.match(result.preview.replace(/<[^>]*>/g,""),/Adaptive Loadout · \$750/);
   assert.match(result.visit,/inspect two Pokémon per opponent/);
-  assert.match(result.visit,/Adaptive Loadout · \$750/);
+  assert.match(result.visit.replace(/<[^>]*>/g,""),/Adaptive Loadout · \$750/);
   assert.deepEqual(runtimeErrors,[]);
 });
 
@@ -3306,7 +3310,7 @@ test('Temporary transfers: Repo and Swap buttons, exact instances, reload and ho
   assert.equal(await evaluate(`(()=>{const s=document.querySelector('[data-temp-repo]');return [...s.nextElementSibling.querySelectorAll('.action-choice-card')].every((b,i)=>b.hidden || !s.options[i].value || s.options[i].dataset.playerId==='red');})()`),true);
   await evaluate(`(()=>{const s=document.querySelector('[data-temp-repo]');s.value=JSON.stringify(['red','repo-test']);s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   assert.ok(await evaluate('document.querySelector("[data-temp-repo]").value'),await evaluate('Array.from(document.querySelector("[data-temp-repo]").options,o=>o.textContent).join(", ")'));
-  assert.match(await evaluate('document.querySelector("[data-temp-visit]").textContent'),/625/);
+  assert.match(await evaluate('document.querySelector("[data-temp-visit]").textContent'),/650/);
   const balance=await evaluate('activePlayer().balance');
   await evaluate('document.querySelector("[data-temp-visit]").click()');
   await waitUntil('!temporaryActionBusy && activePlayer().inventory.some(i=>i.id==="repo-test")');

@@ -50215,8 +50215,9 @@ function renderEstateAction(player, remaining) {
   if(v2SelectedTemporaryAction()?.actionType==='fusion-lab')return renderFusionAction(player,remaining);
   const grant=v2SelectedTemporaryAction(),roster=SagaTemporaryActionOptions.estatePokemon(state,player.id);
   const donors=roster.filter(p=>!SagaPerkRuntime.linkedAssignment(state,p.id));
+  const label=SagaTemporaryActionOptions.pokemonLabelIndex(roster);
   const ready=grant.status==='active' && remaining>0 && !temporaryActionBusy && currentPhase()==='action' && player.balance>=2000 && roster.length>1 && donors.length>0;
-  const choices=records=>records.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,roster))}</option>`).join('');
+  const choices=records=>records.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(label(p))}</option>`).join('');
   return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'Pass one Pokémon’s Moves and Abilities to another.')}
     <div class="temp-action-choices">
     <label>Donor · will be released<select data-temp-estate-donor><option value="">Choose the donor</option>${choices(donors)}</select></label>
@@ -50228,7 +50229,8 @@ function renderEstateAction(player, remaining) {
 function renderFusionAction(player,remaining) {
   const grant=v2SelectedTemporaryAction(),roster=SagaTemporaryActionOptions.fusionPokemon(state,player.id);
   const ready=grant.status==='active' && remaining>0 && !temporaryActionBusy && currentPhase()==='action' && player.balance>=5000 && roster.length>1;
-  const choices=rows=>rows.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,roster))}</option>`).join('');
+  const label=SagaTemporaryActionOptions.pokemonLabelIndex(roster);
+  const choices=rows=>rows.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(label(p))}</option>`).join('');
   return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'Add a donor’s Moves and Abilities to your Host.')}
     <div class="temp-action-choices">
     <label>Donor · permanently consumed<select data-temp-estate-donor><option value="">Choose the donor</option>${choices(roster.filter(p=>!SagaPerkRuntime.linkedAssignment(state,p.id)))}</select></label>
@@ -50241,12 +50243,13 @@ function renderReassignmentAction(player, remaining) {
   teambuilderDataSource();
   const grant = v2SelectedTemporaryAction(), options = SagaTemporaryActionOptions;
   const roster = options.reassignmentPokemon(state,player.id), buffs = options.reassignmentOptions(state,player.id);
-  const label = p=>SagaTemporaryActionOptions.pokemonLabel(p,roster);
+  const label=options.pokemonLabelIndex(roster);
+  const recipients=b=>{const eligible=new Set(b.targetIds);return roster.filter(p=>eligible.has(p.id));};
   const ready = grant.status === 'active' && remaining > 0 && !temporaryActionBusy && currentPhase() === 'action' && roster.length > 1 && buffs.length > 0;
   return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'Move permanent buffs between your Pokémon.')}
     <div class="temp-action-reward"><span class="eyebrow">Bonus</span><strong>−1 Badge requirement</strong><span>For one Pokémon involved in the transfer</span></div>
     <div class="temp-action-choices temp-reassignment-choices">
-    ${buffs.length ? buffs.map(b=>`<label>${escapeHtml(b.pokemonName)} · ${escapeHtml(b.label)}<select data-temp-buff="${escapeHtml(b.buffId)}" data-temp-source="${escapeHtml(b.pokemonId)}"><option value="">${b.targetIds.length ? 'Keep on current Pokémon' : 'No legal recipient available'}</option>${roster.filter(p=>b.targetIds.includes(p.id)).map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(label(p))}</option>`).join('')}</select></label>`).join('') : '<p>No supported transferable permanent buffs are available.</p>'}
+    ${buffs.length ? buffs.map(b=>`<label>${escapeHtml(b.pokemonName)} · ${escapeHtml(b.label)}<select data-temp-buff="${escapeHtml(b.buffId)}" data-temp-source="${escapeHtml(b.pokemonId)}"><option value="">${b.targetIds.length ? 'Keep on current Pokémon' : 'No legal recipient available'}</option>${recipients(b).map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(label(p))}</option>`).join('')}</select></label>`).join('') : '<p>No supported transferable permanent buffs are available.</p>'}
     <label>Permanent −1 Badge requirement<select data-temp-reassignment-badge><option value="">Choose an involved Pokémon</option>${roster.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(label(p))}</option>`).join('')}</select></label>
     </div>
     ${temporaryActionDetails(grant,'<p>Eligible Level bonuses, Badge reductions and Battle Frontier Move/Ability buffs appear above. Only legal recipients are offered. Temporary and identity-bound effects cannot move.</p><p>Move at least one buff, then choose one involved Pokémon for the permanent Badge reduction.</p>')}${temporaryActionVisitFeedback(grant)}
@@ -50323,7 +50326,7 @@ function handleVendingClick(event) {
   const button=event.target.closest('[data-vending-offer], [data-vending-command], [data-vending-claim], [data-vending-decline]');
   if(!button || !els.actionLocationBoard.contains(button))return false;
   event.preventDefault();if(button.disabled || temporaryActionBusy)return true;
-  if(button.dataset.vendingOffer){const session=activeTemporaryVendingVisit(activePlayer().id);vendingSelection(session).offerId=button.dataset.vendingOffer;temporaryVendingSelection.values={};render();return true;}
+  if(button.dataset.vendingOffer){const session=activeTemporaryVendingVisit(activePlayer().id);vendingSelection(session).offerId=button.dataset.vendingOffer;temporaryVendingSelection.values={};renderActionPhase();return true;}
   const panel=button.closest('[data-vending-followup]');
   if(panel){const select=panel.querySelector('[data-vending-field]');sendTemporaryOfferCommand('vending-followup',{followupId:panel.dataset.vendingFollowup,decline:button.hasAttribute('data-vending-decline'),[select.dataset.vendingField]:select.value});}
   else sendTemporaryOfferCommand(button.dataset.vendingCommand);
@@ -50391,10 +50394,11 @@ function renderSanctionsAction(player,remaining) {
   const grant=v2SelectedTemporaryAction(),mode=temporarySanctionMode,cost={restrain:0,league:2000,ban:4000}[mode];
   const count=mode==='restrain'?2:mode==='ban'?1:state.players.length-1;
   const roster=state.pokemonRecords.filter(p=>(p.rosterType || 'Active')==='Active' && !['Released','Removed'].includes(p.status) && (mode!=='league' || p.trainerId!==player.id));
+  const label=SagaTemporaryActionOptions.pokemonLabelsByTrainer(roster);
   const ready=grant.status==='active' && remaining>0 && !temporaryActionBusy && currentPhase()==='action' && player.balance>=cost && count>0;
   return `<div class="action-visit-workspace temp-action-workspace">${temporaryActionHeader(grant,'File a species-wide Ban or temporary Restrict.')}
     <label>Sanction<select data-temp-sanction>${[['restrain','Restraining Order · 2 species · Free'],['league','League Sanction · 1 per rival · $2,000'],['ban','Permanent Ban · 1 species · $4,000']].map(([id,label])=>`<option value="${id}"${mode===id?' selected':''}>${label}</option>`).join('')}</select></label>
-    <label>${mode==='league'?'Choose one Pokémon from every rival':`Choose ${count} ${count===1?'Pokémon':'different species'}`}<select data-temp-sanction-targets data-player-picker${count>1?' multiple':''}><option value=""${count>1?' disabled':''}>Choose targets</option>${roster.map(p=>`<option value="${escapeHtml(p.id)}" data-player-id="${escapeHtml(p.trainerId)}">${escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,roster.filter(r=>r.trainerId===p.trainerId)))}</option>`).join('')}</select></label>
+    <label>${mode==='league'?'Choose one Pokémon from every rival':`Choose ${count} ${count===1?'Pokémon':'different species'}`}<select data-temp-sanction-targets data-player-picker${count>1?' multiple':''}><option value=""${count>1?' disabled':''}>Choose targets</option>${roster.map(p=>`<option value="${escapeHtml(p.id)}" data-player-id="${escapeHtml(p.trainerId)}">${escapeHtml(label(p))}</option>`).join('')}</select></label>
     <p data-temp-sanction-count>0 / ${count} selected${count>1?' · Selections stay selected when switching Trainers.':''}</p>
     ${temporaryActionDetails(grant,'<p>Restrictions last 2 Gyms. A Ban lasts until legally removed. Unban does not remove Restrict. Normal protection applies.</p>')}${temporaryActionVisitFeedback(grant)}
     <div class="temp-action-confirm"><p><strong>Applies to the species across the league.</strong> ${mode==='ban'?'The Ban lasts until an Unban effect removes it.':'Existing instance protections remain respected.'}</p><button class="buy-button" data-temp-visit data-temp-ready="${ready}" disabled>File sanction · 1 Action${cost?' + $'+cost.toLocaleString():''}</button></div></div>`;
@@ -50447,19 +50451,19 @@ document.addEventListener('change', event => {
     if(panel){panel.querySelector('[data-vending-claim]').disabled=!select.value || temporaryActionBusy;return;}
     const session=activeTemporaryVendingVisit(activePlayer().id);if(!session)return;
     vendingSelection(session).values[select.dataset.vendingField]=select.multiple?[...select.selectedOptions].map(o=>o.value).filter(Boolean):select.value;
-    if(['gamble','locationId'].includes(select.dataset.vendingField)){render();return;}
+    if(['gamble','locationId'].includes(select.dataset.vendingField)){renderActionPhase();return;}
     const button=els.actionLocationBoard.querySelector('[data-vending-command="resolve"]');
     if(button)button.disabled=temporaryActionBusy || !vendingSelectionReady(session);
     return;
   }
-  if(event.target.matches('[data-dragon-donor]')){temporaryDragonSelection.donorId=event.target.value;render();return;}
+  if(event.target.matches('[data-dragon-donor]')){temporaryDragonSelection.donorId=event.target.value;renderActionPhase();return;}
   if(event.target.matches('[data-dragon-move], [data-dragon-ability]')) {
     const board=els.actionLocationBoard,button=board.querySelector('[data-temp-offer-command="resolve"]');
     const inputs=[...board.querySelectorAll('[data-dragon-move], [data-dragon-ability], [data-dragon-donor]')],moves=[...board.querySelectorAll('[data-dragon-move]')].map(el=>el.value);
     if(button)button.disabled=temporaryActionBusy || inputs.some(el=>!el.value) || new Set(moves).size!==moves.length;
     return;
   }
-  if(event.target.matches('[data-temp-sanction]')){temporarySanctionMode=event.target.value;render();return;}
+  if(event.target.matches('[data-temp-sanction]')){temporarySanctionMode=event.target.value;renderActionPhase();return;}
   if(event.target.matches('[data-temp-sanction-targets]')) {
     const selected=[...event.target.selectedOptions].map(o=>o.value).filter(Boolean),mode=temporarySanctionMode;
     const count=mode==='restrain'?2:mode==='ban'?1:state.players.length-1;
@@ -73320,9 +73324,10 @@ function bindEvents() {
       selectV2ActionDestination(destinationId);
       return;
     }
-    if (await handleCurrentRuleLocationClick(event)) return;
     const dragonOffer=event.target.closest('[data-dragon-offer]');
-    if(dragonOffer && els.actionLocationBoard.contains(dragonOffer)){event.preventDefault();temporaryDragonSelection.offerId=dragonOffer.dataset.dragonOffer;temporaryDragonSelection.donorId='';render();return;}
+    if(dragonOffer && els.actionLocationBoard.contains(dragonOffer)){event.preventDefault();temporaryDragonSelection.offerId=dragonOffer.dataset.dragonOffer;temporaryDragonSelection.donorId='';renderActionPhase();return;}
+    if (await handleCurrentRuleLocationClick(event)) return;
+
     const temporaryOfferCommand=event.target.closest('[data-temp-offer-command]');
     if(temporaryOfferCommand && els.actionLocationBoard.contains(temporaryOfferCommand)){event.preventDefault();sendTemporaryOfferCommand(temporaryOfferCommand.dataset.tempOfferCommand);return;}
     const temporaryCommand = event.target.closest('[data-temp-visit]');

@@ -85,6 +85,25 @@ test('Temporary choice labels hide server IDs while duplicate copies remain dist
   assert.deepEqual(assets.map(a=>a.inventoryId),['secret-item-one','secret-item-two']);
 });
 
+test('Indexed temporary labels preserve exact copy order with linear roster reads', () => {
+  const options=require('../temporary-action-options.js');
+  let reads=0;
+  const roster=Array.from({length:150},(_,i)=>({id:'p'+i,trainerId:'t'+(i%5),nickname:i%3===0?'Partner':i%3===1?undefined:'',
+    get name(){reads++;return i%2?'Pikachu':'Lucario';},status:i%9===0?'Released':'Active'}));
+  const expected=roster.map(p=>options.pokemonLabel(p,roster.filter(r=>r.trainerId===p.trainerId)));
+  const previousReads=reads;reads=0;
+  const label=options.pokemonLabelsByTrainer(roster);
+  assert.deepEqual(roster.map(label),expected);
+  assert.ok(reads<previousReads/5,`indexed reads ${reads} vs ${previousReads}`);
+  console.log('Temporary label name reads:',previousReads,'to',reads);
+  const own=roster.filter(p=>p.trainerId==='t0'),index=options.pokemonLabelIndex(own);
+  assert.deepEqual(own.map(index),own.map(p=>options.pokemonLabel(p,own)));
+  const assets=options.repoOptions({players:[{id:'a'},{id:'b',inventory:[
+    {id:'one',catalogId:'class-change',name:'Class Change',type:'TOKEN',reserved:true},
+    {id:'two',catalogId:'class-change',name:'Class Change',type:'TOKEN'}]}]},'a');
+  assert.equal(assets[0].name,'Class Change · Copy 2');
+});
+
 test('Fusion unions access, permits Apex, consumes donor, preserves history after removal, and supports undo', () => {
   const g=fixture('fusion-lab');
   g.state.pokemonRecords=[{id:'donor',name:'Dracovish',trainerId:'a',status:'Active',rosterType:'Active',effectBuffs:[{id:'forbidden',type:'abilityGrant',abilityName:'Wonder Guard',duration:'permanent',status:'active'}]},
