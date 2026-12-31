@@ -1,6 +1,6 @@
 # Fifty Token illustrations
 
-**Art review · 46 of 50 approved · Surging Strikes up next**
+**Art review · 47 of 50 approved · Wicked Blow up next**
 
 Only entries marked approved are final artwork. The [Token catalog](../token-notion-catalog.js) supplies the effects. [Rival Saga art direction](ART_DIRECTION.md) supplies the cast. Numbers are for review.
 
@@ -83,7 +83,7 @@ Let the effect decide how big the picture feels. Give each image one thing playe
 | # | Token | Feeling | The picture |
 |---|---|---|---|
 | 46 | [Incinerate](../assets/tokens/incinerate.png) | Gleeful destruction | **Approved · C, Ring of fire.** A ring of fire consumes a blue Choice Scarf, a golden TM and a Life Orb over the arena. |
-| 47 | Surging Strikes | Breathless chaos | Two parallel walls of water knock two different Pokémon down one terrace each. As they tumble through the foam, two new silhouettes break the surface with the same training bands. |
+| 47 | [Surging Strikes](../assets/tokens/surging-strikes.png) | Intensity | **Approved · I, Full extension.** Rapid Strike Urshifu drives a fist through the surf toward the lower left, keeping the other paw tucked beside its jaw. |
 | 48 | Wicked Blow | Dread | One black impact splits two stacked stone platforms under a single battler. Far below, a different silhouette lands in the dust wearing the original’s bright training band. Almost no color besides that band. |
 | 49 | Revenge | Cold anger | After the crowd has gone home, a Trainer with the fading mark of a curse watches two opposing partners dissolve into departing trails of light. Their two held items crumble on the empty bench. |
 | 50 | Purge | The end of the world | Seen from the highest seat in the stadium, the horizon has split open. The floodlights are bending toward a white wound in the sky. Every side of the field is emptying into it, including the team beside the Trainer who caused it. Their hand is still on the trigger. In the bottom corner, almost lost in the glare, one Best Friend presses against its Trainer’s leg. |

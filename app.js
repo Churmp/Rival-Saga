@@ -21988,6 +21988,7 @@ const tokenImageRegistry = Object.freeze({
   "steal": "assets/tokens/steal-token.png",
   "steal-token": "assets/tokens/steal-token.png",
   "substitute": "assets/tokens/substitute.png",
+  "surging-strikes": "assets/tokens/surging-strikes.png",
   "taunt": "assets/tokens/taunt.png",
   "teleport": "assets/tokens/teleport.png",
   "toxic-curse": "assets/tokens/toxic-curse.png",
