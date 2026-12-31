@@ -16346,6 +16346,41 @@ body.site-game-active .leaderboard-panel {
   text-transform: uppercase;
 }
 
+.action-nav .queued-visit-status {
+  background: transparent;
+  border: 0;
+  color: var(--gold);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.v2-action-destination-stage .queued-visit {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: .85rem;
+  justify-items: start;
+  width: min(30rem, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: 1.25rem;
+  color: var(--ink);
+  background: linear-gradient(115deg, var(--game-shell-deep), color-mix(in srgb, var(--game-shell-deep) 85%, transparent));
+  box-shadow: var(--game-shell-shadow);
+}
+.v2-action-destination-stage .queued-visit :is(p,h2) { margin: 0; }
+.v2-action-destination-stage .queued-visit h2 {
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  line-height: 1.1;
+}
+.v2-action-destination-stage .queued-visit .eyebrow { color: var(--gold); }
+@media (max-width: 600px) {
+  .action-nav .queued-visit-status { max-width: 48%; line-height: 1.1; }
+  .v2-action-destination-stage .queued-visit { margin-top: 1.5rem; max-height: calc(100% - 1.5rem); }
+}
+.queued-visit strong { overflow-wrap: anywhere; }
+
 .action-nav .topline .title {
   color: var(--gold);
 }

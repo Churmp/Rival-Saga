@@ -1,10 +1,10 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
-### Live room recovery and queued Routes
+### Live room recovery and queued Actions
 
 Each room stream advertises its last committed version every 10 seconds. A missing update enters the existing coalesced read path, including private draft protection and conflict handling. A silent stream is replaced after 25 seconds. The save control and Live Referee title flag recovery, and automatic responses wait for the connection.
 
-Route browsing holds one private standard exploration in memory. Its key includes room, user, Trainer, save epoch, Series, Gym, order and personal Action usage. Leaving the Route browser clears the intent. On a visible, synced owning turn with no outstanding choice, the browser consumes it once and submits the existing versioned explore command. The server retains authority over cost, legality, encounter resolution and undo.
+The Action preview holds one private choice in tab memory. Its key includes room, account, Trainer, save epoch, Series, Gym, order and personal Action usage. Switching destinations or leaving the preview cancels it. The browser captures selected IDs, pass, quoted Action cost and applicable target details. A visible, synced owning turn with no blocking decision triggers a single submission. The normal Route, location, Legacy and temporary commands retain their server checks, reservations, receipts and undo. A failed or changed choice requires review. The queue never pre-rolls offers or answers follow-up prompts.
 
 ### First Series starter kits
 

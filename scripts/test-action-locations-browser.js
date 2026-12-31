@@ -11535,9 +11535,9 @@ test('Queued Route waits, cancels and starts once on the owning turn', async()=>
     render();document.querySelector('[data-v2-route-select="1"]').click()`);
   assert.equal(await evaluate("document.querySelector('[data-queue-route]')?.dataset.queueRoute || JSON.stringify([actionTurnInfo(),state.activePage,connectedUndoRoom(),routeQueueAvailable(activePlayer(),1),currentProfileCanControlPlayer(activePlayer()),hostTestingOverrideEnabled(),v2RouteWorkspaceState().screen])"),'1');
   await evaluate("document.querySelector('[data-queue-route]').click()");
-  assert.equal(await evaluate('queuedRoute?.number'),1);
+  assert.equal(await evaluate('queuedAction?.number'),1);
   await evaluate("document.querySelector('[data-queue-route]').click()");
-  assert.equal(await evaluate('queuedRoute'),null);
+  assert.equal(await evaluate('queuedAction'),null);
   await evaluate("document.querySelector('[data-queue-route]').click()");
   assert.equal(store.read(file).version,game.version);
   // Deliver the authoritative ready turn through the normal refresh path.
@@ -11549,3 +11549,114 @@ test('Queued Route waits, cancels and starts once on the owning turn', async()=>
   assert.deepEqual(await evaluate('v2EnsureActionPhase(state.series).actions.map(a=>a.playerId)'),['gold']);
   assert.deepEqual(runtimeErrors,[]);
 });
+
+for (const scenario of ['paid-pass','stale-pass','stale-owner','department-store','ranger-base','gamecorner','pokemon-center','battle-tent','graveyard','bulletin-board','legacy-access',
+    'black-market','repo-office','swap-meet','estate-office','fusion-lab','sanctions-office','reassignment-office','dragons-den','vending-machine']) {
+  const dest=scenario.endsWith('-pass')?'ranger-base':scenario==='stale-owner'?'swap-meet':scenario;
+  test('Visit queue · '+scenario+(scenario.startsWith('stale-')?' cancels on change':' waits for handoff and persists once'),async()=>{
+    const temp=require('../temporary-action-runtime');
+    const preview=temp.implemented.includes(dest)?'bonus':dest;
+    const marker='QUEUE-'+scenario, id=await prepareLocation(marker,preview==='bonus'||dest==='legacy-access'?'routes':dest);
+    await linkOwnerToGold(marker);
+    const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'), game=store.read(file);
+    game.state.testingTools={freeMode:false,ignoreTurnOrder:false};
+    const runtime=require('../provisional-declaration-runtime');
+    if(scenario.endsWith('-pass'))game.state.players.find(p=>p.id==='gold').perks=['Ranger Pass'];
+    if(preview==='bonus'){
+      temp.grant(game.state,{id:'queue-grant',type:dest,playerId:'gold',sourceId:'fixture',startsAtGym:3,now:new Date().toISOString()});
+      game.state.globalPokemonRules.mew={name:'Mew',status:'Banned'};
+      game.state.pokemonRecords.find(p=>p.id==='gold-lucario').effectBuffs.push({id:'level',type:'levelBonus',amount:3,label:'+3 Levels',duration:'permanent',status:'active'});
+    }
+    if(dest==='legacy-access'){
+      game.state.players.find(p=>p.id==='gold').perks=['Bill'];
+      game.state.pokemonRecords.push(...['battle-box','inactive'].map((legacyPool,i)=>({
+        id:'legacy-'+i,trainerId:'gold',name:i?'Eevee':'Abra',status:'Active',rosterType:'Legacy',legacyPool
+      })));
+    }
+    const gym=runtime.actionGymState(game.state,{create:true});
+    gym.turnOrderPlayerIds=['gold','red','steevee'];
+    gym.playerVisits.red=[{id:'visit-red',playerId:'red',locationId:'gamecorner',actionCost:1}];
+    gym.actionOperations=[{id:'prior',visitId:'visit-red',status:'resolving',playerId:'red',locationId:'gamecorner'}];
+    store.write(file,game);
+    await evaluate('loadBackendState({renderAfter:true})');
+    await evaluate(`(async()=>{
+      await ensurePokemonBuildDataLoaded();
+      state.activePlayerId='gold';v2SetSelectedActionDestination('${preview}');
+      actionPreparationViews.add(actionPreparationKey('${dest}',activePlayer()));
+      frontierPreviewPlayerKey=frontierPreviewKey(activePlayer());render();
+      if('${scenario}'.endsWith('-pass'))document.querySelector('.action-pass-picker .action-choice-card:nth-child(2)').click();
+      if('${dest}'==='legacy-access') document.querySelector('.action-nav [data-legacy-open]').click();
+      if('${dest}'==='sanctions-office'){
+        const mode=document.querySelector('[data-temp-sanction]');
+        mode.value='ban';mode.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      for(const select of document.querySelectorAll('.temp-action-choices select,[data-temp-sanction-targets]')){
+        if(select.matches('[data-temp-sanction]'))continue;
+        const choice=[...select.options].find(o=>o.value && !o.disabled);
+        if(choice){select.value=choice.value;select.dispatchEvent(new Event('change',{bubbles:true}));}
+      }
+      const unban=document.querySelector('[data-temp-unban-species]');
+      if(unban){unban.value='Mew';unban.dispatchEvent(new Event('change',{bubbles:true}));}
+      document.querySelector('[data-frontier-pokemon]')?.click();
+      document.querySelector('#draftGraveyardSacrifices + .action-choice-picker .action-choice-card')?.click();
+    })()`);
+    assert.equal(await evaluate("document.querySelector('[data-queue-visit]:enabled')?.dataset.queueVisit || document.querySelector('#actionLocationBoard').innerText.slice(-400)"),preview);
+    await evaluate("document.querySelector('[data-queue-visit]').click();document.querySelector('.saga-dialog-accept')?.click()");
+    assert.equal(await evaluate('queuedAction?.id'),preview);
+    assert.ok(await evaluate("document.querySelector('.queued-visit [data-cancel-visit]')?.offsetWidth>0"));
+    assert.equal(store.read(file).version,game.version);
+    if(dest==='department-store'){
+      await evaluate("document.querySelector('[data-cancel-visit]').click()");
+      assert.equal(await evaluate('queuedAction'),null);
+      await evaluate("document.querySelector('[data-queue-visit]').click();document.querySelector('.saga-dialog-accept')?.click()");
+    }
+    if(dest==='gamecorner'){
+      await evaluate("document.querySelector('[data-v2-action-destination-select=ranger-base]').click()");
+      assert.equal(await evaluate('queuedAction'),null);
+      await evaluate("document.querySelector('[data-v2-action-destination-select=gamecorner]').click();document.querySelector('[data-queue-visit]').click();document.querySelector('.saga-dialog-accept').click()");
+      assert.equal(await evaluate('queuedAction?.id'),dest);
+    }
+    const choice=await evaluate("queuedAction");
+    if(scenario==='stale-pass')game.state.players.find(p=>p.id==='gold').perks=[];
+    if(scenario==='stale-owner')game.state.pokemonRecords.find(p=>p.id===choice.selection.targetPokemonId).trainerId='steevee';
+    if(scenario.endsWith('-pass'))assert.ok(choice.facilityPass);
+    if(dest==='department-store' && process.env.QUEUE_SHOT){
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:760,deviceScaleFactor:1,mobile:false});
+      try {
+        await delay(250);
+        const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+        fs.writeFileSync(process.env.QUEUE_SHOT,Buffer.from(shot.data,'base64'));
+        assert.equal(await evaluate(`(()=>{
+          const button=document.querySelector('.queued-visit [data-cancel-visit]'),b=button.getBoundingClientRect();
+          return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===button;
+        })()`),true);
+      } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+    }
+    gym.actionOperations[0].status='completed';
+    game.version++;
+    store.write(file,game);
+    await evaluate("backendSync.eventSource.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'heartbeat',version:backendSync.version+1})}));true");
+    if(scenario.startsWith('stale-')){
+      await waitUntil("!queuedAction && !actionServiceInProgress");
+      assert.equal(store.read(file).version,game.version);
+      assert.equal(await evaluate("actionUsedByPlayer('gold')"),0);
+      return;
+    }
+    await waitUntil("!queuedAction && !actionServiceInProgress && !legacyAccessBusy && !temporaryActionBusy && (activeActionVisitsForPlayer('gold').length===1 || document.querySelector('.saga-dialog-message'))",6500);
+    await evaluate('loadBackendState({renderAfter:true})');
+    const saved=store.read(file);
+    const visits=runtime.actionGymState(saved.state).playerVisits.gold || [];
+    assert.deepEqual(visits.map(v=>v.locationId),[dest],await evaluate("document.querySelector('.saga-dialog-message')?.innerText || document.querySelector('#actionLocationBoard').innerText.slice(-300)"));
+    if(scenario==='paid-pass'){
+      assert.equal(visits[0].actionCost,0);
+      assert.equal(saved.state.actionServiceSessions[0].passAssignmentId,choice.facilityPass);
+      const decision=saved.undoFoundation.decisions.findLast(d=>d.status==='available'&&d.facilityPass);
+      await evaluate("sendUndoCommand('undo',"+JSON.stringify(decision.id)+")");
+      assert.equal(await evaluate("activeActionVisitsForPlayer('gold').length"),0);
+    }
+    if(dest==='black-market')assert.notEqual(saved.state.globalPokemonRules.mew?.status,'Banned');
+    if(dest==='battle-tent')assert.ok(JSON.stringify(saved.state.actionServiceSessions).includes(choice.partner));
+    if(dest==='graveyard')assert.equal(saved.state.pokemonRecords.find(p=>p.id===choice.sacrifices[0]).status,'Released');
+    assert.deepEqual(runtimeErrors,[]);
+  });
+}

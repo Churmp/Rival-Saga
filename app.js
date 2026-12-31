@@ -19702,7 +19702,7 @@ function renderBackendSaveStatus() {
 
 function setBackendSaveStatus(status, error = "") {
   backendSync.saveStatus = status;
-  if (status === "saved" && queuedRoute) queueMicrotask(checkQueuedRoute);
+  if (status === "saved" && queuedAction) queueMicrotask(checkQueuedAction);
   backendSync.saveError = String(error || "");
   renderBackendSaveStatus();
 }
@@ -20903,7 +20903,7 @@ function connectBackendEvents() {
     if (source !== backendSync.eventSource || source.liveStatus === label) return;
     source.liveStatus = label;
     window.refereeAutoPass?.update();
-    if (!label && queuedRoute) queueMicrotask(checkQueuedRoute);
+    if (!label && queuedAction) queueMicrotask(checkQueuedAction);
     renderBackendSaveStatus();
   }
   let watchdog;
@@ -39137,6 +39137,10 @@ function actionLocationCanConfirm(location, playerId = activePlayer().id, action
     const currentTurnPlayer = state.players.find((player) => player.id === turn.currentPlayerId);
     return { ok: false, reason: `It is ${currentTurnPlayer?.name || "another trainer"}'s Action Phase turn.` };
   }
+  return actionLocationAllowanceCheck(location, playerId, cost);
+}
+
+function actionLocationAllowanceCheck(location, playerId, cost) {
   const locationAllowance = provisionalDeclarationRuntime.actionAllowanceForLocation(state, playerId, location.id);
   const spentActions = provisionalDeclarationRuntime.actionUsed(ensureActionPhaseGymState(), playerId, state);
   if (locationAllowance - spentActions < Math.max(1,cost)) {
@@ -46988,6 +46992,7 @@ function v2ChooseTemporaryAction(id, cycle = false) {
   const current = v2SelectedTemporaryAction();
   const chosen = cycle ? actions[(actions.findIndex((entry) => entry.id === current?.id) + 1) % actions.length] : actions.find((entry) => entry.id === id);
   if (!chosen) return false;
+  if (queuedAction?.grantId && queuedAction.grantId !== chosen.id) queuedAction = null;
   v2TemporaryActionSelections.set(v2TemporaryActionSelectionKey(), chosen.id);
   state.routeUiState.hoveredActionDestination = "";
   renderV2RouteActionPhase();
@@ -49704,61 +49709,209 @@ function v2RouteBrowserViewKey(player) {
   return JSON.stringify([currentBackendGameId(), siteShellState.authenticatedUserId, player.id, state.series, state.gym]);
 }
 
-// Private to this tab. Only an ordinary one-Action exploration can be queued.
-let queuedRoute = null;
-function routeQueueKey(player) {
+// Keep one private intent in the active preview. No resource is reserved while waiting.
+let queuedAction = null;
+function actionQueueKey(player) {
   return JSON.stringify([v2RouteBrowserViewKey(player), backendSync.saveIdentityEpoch,
     actionUsedByPlayer(player.id), actionPhaseTurnOrderPlayerIds()]);
 }
 
-function routeQueueAvailable(player, number) {
+function ownsQueueSeat(player) {
   return connectedUndoRoom() && !hostTestingOverrideEnabled() && !tokenScenarioSandboxActive()
     && !siteShellState.open && state.activePage === "actionPhase" && currentPhase() === "action"
     && playerOwnerProfileId(player) === siteShellState.authenticatedUserId && !window.RivalSagaHostControls.currentControl()
-    && currentProfileCanControlPlayer(player) && v2SelectedActionDestination() === "routes"
-    && v2RouteWorkspaceState().screen === "route-list" && actionRemainingForPlayer(player.id) > 0
+    && currentProfileCanControlPlayer(player) && actionRemainingForPlayer(player.id) > 0;
+}
+
+function routeQueueAvailable(player, number) {
+  return ownsQueueSeat(player) && v2SelectedActionDestination() === "routes"
+    && v2RouteWorkspaceState().screen === "route-list"
     && SagaModifierActionRules.routeCost(state, player.id).actionCost === 1
     && number !== SagaModifierActionRules.closedRoute(state)
     && !v2RoutePendingOpportunityForPlayer(v2EnsureRouteSeriesState(state.series), number, player.id);
 }
 
-function checkQueuedRoute() {
-  if (!queuedRoute) return;
-  const player = activePlayer();
-  const {key, number} = queuedRoute;
+function visitPreviewOpen(player, id, grantId) {
+  if (!ownsQueueSeat(player)) return false;
+  if (id === "legacy-access") return legacyAccessVisible() && !legacyAccessSession();
+  if (legacyAccessVisible()) return false;
+  if (id === "bonus") return v2SelectedActionDestination() === id && grantId && v2SelectedTemporaryAction()?.id === grantId;
+  const config = currentRuleLocationConfig(id);
+  return config && v2SelectedActionDestination() === id && !config.session(player.id) &&
+    (id === "battle-tent" ? frontierPreviewPlayerKey === frontierPreviewKey(player)
+      : actionPreparationViews.has(actionPreparationKey(id, player)));
+}
+
+function queueLocation(id) {
+  if (id === "bonus") {
+    const grant = v2SelectedTemporaryAction();
+    return {id:grant.actionType, name:grant.label || grant.name};
+  }
+  if (id === "legacy-access") return {id, name:"Legacy Access"};
+  return actionLocationById(id);
+}
+
+function canQueueVisit(id, player, passId = "") {
+  if (!id || !visitPreviewOpen(player, id, id === "bonus" && v2SelectedTemporaryAction()?.id)) return false;
   const turn = actionTurnInfo();
-  if (key !== routeQueueKey(player) || !routeQueueAvailable(player, number) ||
-      !turn.orderIds.includes(player.id) || turn.allComplete || backendStateSaveHasUnresolvedConflict()) {
-    queuedRoute = null;
+  if (!turn.currentPlayerId || turn.currentPlayerId === player.id || !turn.orderIds.includes(player.id)) return false;
+  const location = queueLocation(id);
+  if (SagaModifierActionRules.closureReason(state,location.id) || SagaVendingRules.locationBlocked(state,player.id,location.id)) return false;
+  const cost = passId || (id === "bulletin-board" && bulletinFreeVisitSource(player.id)) ? 0
+    : SagaModifierActionRules.visitCost(state,player.id,location.id).actionCost;
+  return actionLocationAllowanceCheck(location,player.id,cost).ok;
+}
+
+// A target can still be legal after changing owner or evolving. Require a new
+// confirmation if the Trainer, Pokémon or quoted item no longer matches.
+function visitTargets(job, player) {
+  const choice = job.selection || {};
+  const ids = [job.partner, ...(job.sacrifices || []), choice.pokemonId, choice.targetPokemonId,
+    ...(choice.targetIds || []), ...(choice.moves || []).flatMap(m => [m.pokemonId,m.targetPokemonId])].filter(Boolean);
+  const targets = ids.map(id => {
+    const p = findPokemonRecord(id);
+    return [id,p?.trainerId,p?.name,p?.status,p?.rosterType];
+  });
+  if (choice.inventoryId) {
+    const item = SagaTemporaryActionOptions.repoOptions(state,player.id)
+      .find(row => row.inventoryId === choice.inventoryId && row.ownerId === choice.ownerId);
+    targets.push([item?.inventoryId,item?.name,item?.cost]);
+  }
+  return JSON.stringify(targets);
+}
+
+function queuedVisitValid(job, player) {
+  if (job.targets !== visitTargets(job,player)) return false;
+  const {id, partner, sacrifices, facilityPass, frontierPass} = job;
+  if (job.price !== actionVisitCostLabel(queueLocation(id).id, player.id)) return false;
+  if (partner && !frontierEligiblePokemon(player.id).some(p => p.id === partner)) return false;
+  if (frontierPass && !SagaPerkRuntime.frontierPasses(state,player.id).some(p => p.id === frontierPass)) return false;
+  if (facilityPass && !SagaPerkRuntime.facilityPasses(state,player.id,id).some(p => p.id === facilityPass)) return false;
+  if (sacrifices) {
+    const pool = currentGraveyardSacrificePool(player.id);
+    if (!sacrifices.every(key => pool.some(p => p.id === key))) return false;
+    const upgrade = SagaVendingRules.upgradeActive(state,player.id,id,facilityPass ? 0 : undefined);
+    if (sacrifices.reduce((sum,key) => sum + SagaVendingRules.graveyardValue(pokemonReleaseValue(findPokemonRecord(key)),upgrade),0) !== job.total) return false;
+  }
+  return true;
+}
+
+async function dispatchQueuedAction(job) {
+  const {id,number} = job;
+  if (number) return sendRouteActionCommand("explore", number, "", {familyVisit:false, useEncounterPro:false, excavate:false});
+  if (id === "legacy-access") return sendLegacyAccessCommand("start");
+  if (id === "bonus") return job.selection ? sendTemporaryActionCommand("visit",job.selection) : sendTemporaryOfferCommand("start");
+  return startCurrentRuleLocation(id,job.sacrifices,job);
+}
+
+function queueContextMatches(job, player) {
+  return job.key === actionQueueKey(player) && (job.number ? routeQueueAvailable(player,job.number)
+    : visitPreviewOpen(player,job.id,job.grantId));
+}
+
+function checkQueuedAction() {
+  const job = queuedAction;
+  if (!job) return;
+  const player = activePlayer();
+  const turn = actionTurnInfo();
+  if (!queueContextMatches(job,player) || !turn.orderIds.includes(player.id) || turn.allComplete || backendStateSaveHasUnresolvedConflict()) {
+    queuedAction = null;
+    render();
     return;
   }
   const source = backendSync.eventSource;
   if (turn.currentPlayerId !== player.id || turn.resolving || document.hidden || backendSync.applyingRemote ||
-      !source || source.liveStatus || source.readyState !== EventSource.OPEN ||
+      !source || source.liveStatus || source.readyState !== EventSource.OPEN || actionServiceInProgress ||
       backendStateSaveIsDirty() || backendSync.saveStatus !== "saved" ||
-      getCurrentLivePrompt().type !== "action-turn") return;
-  queuedRoute = null;
-  const check = actionLocationCanConfirm(actionPhaseRules.locations[0], player.id);
-  if (!check.ok) {
+      getCurrentLivePrompt().type !== "action-turn" || provisionalDeclarationRuntime.blockingActivity(state)) return;
+  queuedAction = null;
+  const location = job.number ? actionPhaseRules.locations[0] : queueLocation(job.id);
+  const free = job.facilityPass || job.frontierPass || (job.id === "bulletin-board" && bulletinFreeVisitSource(player.id));
+  const check = actionLocationCanConfirm(location, player.id, free ? 0 : 1);
+  if (!check.ok || (!job.number && !queuedVisitValid(job,player))) {
     render();
-    alert(check.reason);
+    alert(check.reason || "Your queued choice changed. Review the visit and confirm again.");
     return;
   }
-  // Consume before dispatch. A rejected command requires a fresh user decision.
-  sendRouteActionCommand("explore", number, "", {familyVisit:false, useEncounterPro:false, excavate:false})
-    .catch(error => alert(error.message || "Review your Route before trying again."))
+  for (const button of els.actionLocationBoard.querySelectorAll("[data-cancel-visit], [data-queue-route='0']")) {
+    button.disabled = true;
+    button.textContent = "Starting…";
+  }
+  dispatchQueuedAction(job)
+    .catch(error => alert(error.message || "Review your Action before trying again."))
     .finally(() => render());
 }
 
-document.addEventListener("visibilitychange", checkQueuedRoute);
+async function queueVisit(button) {
+  const id = button.dataset.queueVisit;
+  const player = activePlayer();
+  const controls = button.closest(".action-visit-controls");
+  const partner = controls?.querySelector("#frontierReadyPokemon")?.value || "";
+  const facilityPass = controls?.querySelector("[data-facility-pass]")?.value || "";
+  const frontierPass = controls?.querySelector("[data-frontier-pass]")?.value || "";
+  if (!canQueueVisit(id,player,facilityPass || frontierPass) || (id === "battle-tent" && !partner)) return;
+  const location = queueLocation(id);
+  const job = {id, key:actionQueueKey(player), partner, facilityPass, frontierPass,
+    price:actionVisitCostLabel(location.id,player.id), label:location.name};
+  const details = [facilityPass || frontierPass ? controls.querySelector(".action-pass-picker select").selectedOptions[0].textContent : job.price];
+  if (partner) details.unshift(findPokemonRecord(partner).name);
+  if (id === "graveyard") {
+    const options = [...controls.querySelector("#draftGraveyardSacrifices").selectedOptions];
+    if (!options.length) return;
+    job.sacrifices = options.map(o => o.value);
+    job.total = options.reduce((sum,o) => sum + Number(o.dataset.cost),0);
+    details.push("Permanently release " + job.sacrifices.map(key => findPokemonRecord(key).name).join(", ") +
+      " for $" + formatMoney(job.total) + " Destroy Value");
+  }
+  if (id === "bonus") {
+    const grant = v2SelectedTemporaryAction();
+    job.grantId = grant.id;
+    if (button.hasAttribute("data-temp-visit")) {
+      job.selection = temporaryActionSelection(grant);
+      details.splice(0,1,button.textContent.trim().replace(/^Queue · /,""));
+      const panel = button.closest("[data-v2-action-destination-workspace]");
+      for (const option of panel.querySelectorAll("select option:checked")) {
+        if (!option.value) continue;
+        const label = option.closest("label")?.firstChild?.textContent?.trim();
+        const trainer = state.players.find(p => p.id === option.dataset.playerId);
+        details.push([label,trainer?.name,option.textContent.trim()].filter(Boolean).join(" — "));
+      }
+      const warning = button.closest(".temp-action-confirm")?.querySelector("p")?.textContent;
+      if (warning) details.push(warning);
+    }
+  }
+  job.targets = visitTargets(job,player);
+  job.summary = details.join(" · ");
+  if (!await SagaDialog.confirm("Queue " + job.label + " for your turn?\n" + job.summary +
+      "\nStarts automatically. Leaving this preview cancels the queue.")) return;
+  if (!button.isConnected || !queueContextMatches(job,player) || !canQueueVisit(id,player,facilityPass || frontierPass)) {
+    alert("The turn or preview changed. Review your choice again.");
+    return;
+  }
+  queuedAction = job;
+  render();
+}
+
+document.addEventListener("visibilitychange", checkQueuedAction);
+document.addEventListener("click", event => {
+  const button = event.target.closest?.("[data-queue-visit],[data-cancel-visit]");
+  if (!button || !els.actionLocationBoard?.contains(button)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (button.matches(":disabled")) return;
+  if (button.hasAttribute("data-cancel-visit")) {
+    queuedAction = null;
+    render();
+  } else void queueVisit(button);
+}, true);
 document.addEventListener("click", event => {
   const button = event.target.closest?.("[data-queue-route]");
   if (!button) return;
   const number = Number(button.dataset.queueRoute);
   const player = activePlayer();
-  if (!number) queuedRoute = null;
+  if (!number) queuedAction = null;
   else if (routeQueueAvailable(player, number) && actionTurnInfo().currentPlayerId !== player.id) {
-    queuedRoute = {number, key:routeQueueKey(player)};
+    queuedAction = {number, key:actionQueueKey(player)};
   }
   render();
 });
@@ -49786,7 +49939,7 @@ function renderV2RouteBrowser(routeState, workspace, player, remaining, blockedR
     <section class="v2-route-browser${committedPending ? " committed" : ""}" data-v2-route-browser data-v2-route-browser-view-key="${escapeHtml(v2RouteBrowserViewKey(player))}" data-v2-route-browser-pinned="${escapeHtml(selectedRouteNumber)}" data-v2-route-browser-preview="${escapeHtml(selectedRouteNumber)}" aria-label="Choose a Route">
       <div class="v2-route-browser-homebar">
         <button class="ghost-button mini-button v2-route-browser-home" type="button" data-v2-routes-landing>Routes Home</button>
-        ${queuedRoute ? `<button type="button" class="ghost-button mini-button" data-queue-route="0">Route ${queuedRoute.number} queued · Cancel</button>`
+        ${queuedAction?.number ? `<button type="button" class="ghost-button mini-button" data-queue-route="0">Route ${queuedAction.number} queued · Cancel</button>`
           : actionTurnInfo().currentPlayerId !== player.id && routeQueueAvailable(player, selectedRouteNumber)
             ? `<button type="button" class="buy-button mini-button" data-queue-route="${selectedRouteNumber}">Queue Route ${selectedRouteNumber} · 1 Action on your turn</button>`
             : `<span>${committedPending ? "Action committed — finish your encounter" : "Preview only — browsing spends no Actions"}</span>`}
@@ -49973,7 +50126,7 @@ function renderV2ActionDestinationNavigator(selectedDestinationId, activeDestina
   return `
     <div class="v2-action-destination-shell action-nav" data-v2-action-destination-shell data-v2-action-destination-navigator data-v2-action-destination-selected="${escapeHtml(selectedDestinationId)}" data-v2-action-destination-preview="${escapeHtml(activeDestinationId)}" data-v2-action-destination-bonus-granted="${bonusGranted ? "true" : "false"}" role="navigation" aria-label="Action destinations">
       <div class="topline">
-        <span class="title">Action Destinations</span>
+        ${queuedAction?.id ? `<button type="button" class="queued-visit-status" data-cancel-visit title="${escapeHtml(queuedAction.summary)}">Queued · ${escapeHtml(queuedAction.label)} · Cancel</button>` : '<span class="title">Action Destinations</span>'}
         <span class="hud"><strong>${escapeHtml(playerName)}</strong> · ${escapeHtml(remaining)}/${escapeHtml(available)} Actions${actionStatus.turnCue ? ` · <strong data-action-turn-cue>${escapeHtml(actionStatus.turnCue)}</strong>` : playerCount ? ` · ${escapeHtml(playerCount)} Players` : ""}</span>
         ${canPaint ? '<button type="button" class="ghost-button" data-paint-open>Preview Paint</button>' : ""}
         ${shrineReady ? `<button type="button" class="ghost-button" data-mystic-shrine>Unlock Dragon’s Den · Spend 1 of ${shrineUses} Shrine Uses</button>` : ""}
@@ -50036,10 +50189,10 @@ function currentRuleLocationConfig(locationId) {
   }[locationId] || null;
 }
 
-async function startCurrentRuleLocation(locationId, sacrificeIds) {
-  const frontierPokemonId = locationId === "battle-tent" ? document.getElementById("frontierReadyPokemon")?.value || "" : "";
-  const facilityPassId=['graveyard','ranger-base','pokemon-center'].includes(locationId) ? document.querySelector('[data-facility-pass="'+locationId+'"]')?.value || '' : '';
-  const frontierPassId = locationId === "battle-tent" ? document.querySelector('[data-frontier-pass]')?.value || "" : "";
+async function startCurrentRuleLocation(locationId, sacrificeIds, queuedChoice) {
+  const frontierPokemonId = queuedChoice ? queuedChoice.partner : locationId === "battle-tent" ? document.getElementById("frontierReadyPokemon")?.value || "" : "";
+  const facilityPassId=queuedChoice ? queuedChoice.facilityPass : ['graveyard','ranger-base','pokemon-center'].includes(locationId) ? document.querySelector('[data-facility-pass="'+locationId+'"]')?.value || '' : '';
+  const frontierPassId = queuedChoice ? queuedChoice.frontierPass : locationId === "battle-tent" ? document.querySelector('[data-frontier-pass]')?.value || "" : "";
   if (locationId === "battle-tent" && !frontierPokemonId) return;
   const config = currentRuleLocationConfig(locationId);
   const player = activePlayer();
@@ -50049,29 +50202,37 @@ async function startCurrentRuleLocation(locationId, sacrificeIds) {
   const cost = facilityPassId || frontierPassId || (locationId === "bulletin-board" && bulletinFreeVisitSource(player.id)) ? 0 : 1;
   const check = actionLocationCanConfirm(location, player.id, cost);
   if (!check.ok) return alert(check.reason);
-  if (!guardPendingEventBeforeAction("Start " + location.name, () => startCurrentRuleLocation(locationId,sacrificeIds))) return;
+  if (!guardPendingEventBeforeAction("Start " + location.name, () => startCurrentRuleLocation(locationId,sacrificeIds,queuedChoice))) return;
   actionServiceInProgress = true;
-  let snapshot = structuredClone(state);
+  let snapshot = queuedChoice ? null : structuredClone(state);
   let commit = null;
   try {
     if (locationId === "gamecorner") await ensurePokemonBuildDataLoaded({ renderOnLoad: false });
-    ensureActionPhaseGymState().selectedLocationId = locationId;
-    saveState();
+    if (queuedChoice) {
+      if (!queueContextMatches(queuedChoice,activePlayer()) || backendStateSaveIsDirty()) throw Error("Review the changed visit before starting.");
+    } else {
+      ensureActionPhaseGymState().selectedLocationId = locationId;
+      saveState();
+    }
     if (backendSync.enabled && backendSync.hydrated) {
       commit = await reserveAuthoritativeActionDestination({ player, location, service: { id: config.serviceId } });
-      snapshot = structuredClone(state);
+      if (queuedChoice && (!queueContextMatches(queuedChoice,activePlayer()) || !queuedVisitValid(queuedChoice,activePlayer()))) {
+        throw Error("Your queued choice changed. Review it before starting.");
+      }
+      if (!queuedChoice) snapshot = structuredClone(state);
     }
     const session = locationId === "battle-tent" ? await config.start(frontierPokemonId,frontierPassId) : locationId === 'graveyard' ? await config.start(facilityPassId,sacrificeIds) : await config.start(facilityPassId || frontierPokemonId);
     if (!session) throw new Error("The visit could not start.");
+    if (queuedChoice) return;
     saveState();
     await persistStartedActionDestination();
     render();
   } catch (error) {
-    state = snapshot;
-    if (commit) {
+    if (!queuedChoice) state = snapshot;
+    if (commit && (!queuedChoice || queuedChoice.key === actionQueueKey(activePlayer()))) {
       try { await releaseAuthoritativeActionDestination(commit, error.message); } catch { /* Reservation remains recoverable on reload. */ }
     }
-    saveState();
+    if (!queuedChoice) saveState();
     render();
     alert(error.message || "Unable to start this visit.");
   } finally {
@@ -50100,13 +50261,19 @@ function toggleActionReference(button) {
 
 // Keep the preview interactive. A fieldset preserves the turn gate even when
 // a local selection handler enables its own confirmation button.
-function gateActionCommit(markup, reason, showInlineReason = true) {
+function gateActionCommit(markup, reason, showInlineReason = true, id = "", passId = "") {
   if (!reason) return markup;
+  const prepare = canQueueVisit(id,activePlayer(),passId);
   const template = document.createElement('template');
   template.innerHTML = markup;
   const selector = '[data-legacy-command="start"],[data-modern-start],[data-department-start],[data-pokemon-center-start],[data-bulletin-take-quests],'+
     '[data-temp-visit],[data-vending-command="start"],[data-temp-offer-command="start"]';
   for (const button of template.content.querySelectorAll(selector)) {
+    if (prepare) {
+      button.dataset.queueVisit = id;
+      button.prepend("Queue · ");
+      continue;
+    }
     const gate = document.createElement('fieldset');
     gate.className = 'action-commit-gate';
     gate.disabled = true;
@@ -50331,7 +50498,7 @@ function renderCurrentRuleLocation(destinationId, player) {
     ${session && (check.reason || !access.allowed) ? `<p class="gc-rule-note" role="status">${escapeHtml(check.reason || access.reason)}</p>` : ""}
     ${!session ? `<p data-preview-block class="gc-rule-note" role="status" ${check.reason?"":"hidden"}>${escapeHtml(check.reason || '')}</p>` : ""}
     ${destinationId === "battle-tent" ? '<button class="ghost-button action-guide-toggle" type="button" data-action-guide="battle-tent">View Frontier Rewards Guide</button>' : ""}
-    <fieldset class="action-visit-controls" data-visit-location="${escapeHtml(destinationId)}" ${(access.allowed || hostConfirmationView) && (!session || check.ok) ? "" : "disabled"}>${hostConfirmationView && !access.allowed ? hostResultConfirmationOnlyMarkup(config.render(location, player, departmentChrome)) : gateActionCommit(config.render(location, player, departmentChrome), !session && !check.ok && check.reason, false)}</fieldset>
+    <fieldset class="action-visit-controls" data-visit-location="${escapeHtml(destinationId)}" ${(access.allowed || hostConfirmationView) && (!session || check.ok) ? "" : "disabled"}>${hostConfirmationView && !access.allowed ? hostResultConfirmationOnlyMarkup(config.render(location, player, departmentChrome)) : gateActionCommit(config.render(location, player, departmentChrome), !session && !check.ok && check.reason, false, session ? "" : destinationId)}</fieldset>
     ${ownsOperation ? renderVisitProgress(operation,session,step) : ""}
   </div>${compactLayout ? "</div>" : ""}`;
 }
@@ -50615,11 +50782,7 @@ function renderSanctionsAction(player,remaining) {
     <div class="temp-action-confirm"><p><strong>Applies to the species across the league.</strong> ${mode==='ban'?'The Ban lasts until an Unban effect removes it.':'Existing instance protections remain respected.'}</p><button class="buy-button" data-temp-visit data-temp-ready="${ready}" disabled>File sanction · 1 Action${cost?' + $'+cost.toLocaleString():''}</button></div></div>`;
 }
 
-async function sendTemporaryActionCommand(command) {
-  if (temporaryActionBusy) return;
-  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
-  const current = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
-  const player = activePlayer(), grant = v2SelectedTemporaryAction();
+function temporaryActionSelection(grant) {
   const speciesName = els.actionLocationBoard.querySelector('[data-temp-unban-species]')?.value || '';
   const [ownerId,inventoryId] = JSON.parse(els.actionLocationBoard.querySelector('[data-temp-repo]')?.value || '["",""]');
   const pokemonId = els.actionLocationBoard.querySelector('[data-temp-estate-donor], [data-temp-reassignment-badge], [data-temp-own]')?.value || '';
@@ -50627,7 +50790,15 @@ async function sendTemporaryActionCommand(command) {
   const moves = [...els.actionLocationBoard.querySelectorAll('[data-temp-buff]')].filter(el=>el.value).map(el=>({pokemonId:el.dataset.tempSource,buffId:el.dataset.tempBuff,targetPokemonId:el.value}));
   const sanction=els.actionLocationBoard.querySelector('[data-temp-sanction]')?.value;
   const targetIds=[...(els.actionLocationBoard.querySelector('[data-temp-sanction-targets]')?.selectedOptions || [])].map(o=>o.value).filter(Boolean);
-  const selection = {speciesName,ownerId,inventoryId,pokemonId,targetPokemonId,...(grant?.actionType === 'reassignment-office' ? {moves} : {}),...(sanction?{sanction,targetIds}:{})};
+  return {speciesName,ownerId,inventoryId,pokemonId,targetPokemonId,...(grant?.actionType === 'reassignment-office' ? {moves} : {}),...(sanction?{sanction,targetIds}:{})};
+}
+
+async function sendTemporaryActionCommand(command, preparedSelection) {
+  if (temporaryActionBusy) return;
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const current = () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
+  const player = activePlayer(), grant = v2SelectedTemporaryAction();
+  const selection = preparedSelection || temporaryActionSelection(grant);
   const fingerprint = JSON.stringify([gameId,userId,epoch,player.id,command,grant?.id,selection]);
   let commit = null;
   temporaryActionBusy = true;
@@ -50717,13 +50888,26 @@ document.addEventListener('change', event => {
 });
 
 function renderV2ActionDestinationWorkspace(destinationId, routeState, workspace, player, remaining, blockedReason, latestAction, latestResult, options = {}) {
+  if (queuedAction?.id === destinationId) {
+    const turn = actionTurnInfo();
+    const owner = state.players.find(p => p.id === turn.currentPlayerId);
+    const status = turn.currentPlayerId === player.id ? "Waiting for Live Referee" : "Waiting for " + (owner?.name || "the current Trainer");
+    return `<div class="stage-edge"></div>
+      <section class="queued-visit" role="status">
+        <p class="eyebrow">Queued · ${escapeHtml(status)}</p>
+        <h2 id="${v2ActionDestinationStageTitleId(destinationId)}">${escapeHtml(queuedAction.label)}</h2>
+        <strong>${escapeHtml(queuedAction.summary)}</strong>
+        <p>Keep this preview open. Your visit starts automatically on your turn. Leaving cancels it.</p>
+        <button type="button" class="ghost-button" data-cancel-visit>Cancel queued visit</button>
+      </section>`;
+  }
   let content = renderV2ActionDestinationContent(destinationId,routeState,workspace,player,remaining,blockedReason,latestAction,latestResult,options);
   const grant = destinationId==='bonus' && v2SelectedTemporaryAction();
   if (grant?.actionType) {
     const check = actionLocationCanConfirm({id:grant.actionType,name:grant.name},player.id,1);
     const reason = !currentProfileCanControlPlayer(player) ? 'Only the controlling trainer can start this visit.'
       : !check.ok ? check.reason : provisionalDeclarationRuntime.blockingActivity(state) ? 'Finish the pending interaction in Live Referee.' : '';
-    content = gateActionCommit(content,reason);
+    content = gateActionCommit(content,reason,true,"bonus");
   }
   return renderVendingFollowups(player)+content;
 }
@@ -50731,7 +50915,7 @@ function renderV2ActionDestinationContent(destinationId, routeState, workspace, 
   if(destinationId==='legacy-access'){
     const markup=renderLegacyAccess();
     if(legacyAccessSession())return markup;
-    return gateActionCommit(markup,actionLocationCanConfirm({id:'legacy-access',name:'Legacy Access'},player.id).reason);
+    return gateActionCommit(markup,actionLocationCanConfirm({id:'legacy-access',name:'Legacy Access'},player.id).reason,true,'legacy-access');
   }
   if(destinationId==='bonus' && v2SelectedTemporaryAction()?.actionType==='vending-machine')return renderVendingAction(player,remaining);
   if(destinationId==='bonus' && v2SelectedTemporaryAction()?.actionType==='dragons-den')return renderDragonAction(player,remaining);
@@ -50985,7 +51169,7 @@ function refreshActionPayment(select) {
   // A VIP Card only upgrades paid visits. Refresh the affected quote while
   // retaining the picker, focus and exact roster selection.
   const next = document.createElement('template');
-  next.innerHTML = gateActionCommit(config.render(location, player, select.value), !check.ok && check.reason, false);
+  next.innerHTML = gateActionCommit(config.render(location, player, select.value), !check.ok && check.reason, false, id, select.value);
   const picker = select.closest('.action-pass-picker');
   const replacement = next.content.querySelector('.action-pass-picker');
   if (!replacement) return;
@@ -51304,6 +51488,13 @@ function resetV2ActionDestinationPreview() {
 
 function selectV2ActionDestination(destinationId) {
   const selected = v2SetSelectedActionDestination(destinationId);
+  // Destination switches often repaint only the stage, bypassing render().
+  if (queuedAction && (queuedAction.id || "routes") !== selected) {
+    queuedAction = null;
+    if (selected === "routes") returnV2RoutesLanding({renderAfter:false});
+    renderV2RouteActionPhase();
+    return selected;
+  }
   if (selected === "routes") {
     if (!returnV2RoutesLanding({ renderAfter: false })) return selected;
     // The route landing changed as well as the selected destination.
@@ -54791,9 +54982,9 @@ function resolveTrainerDecision(notificationId, value, kind) {
 
 function render() {
   const player = activePlayer();
-  if (queuedRoute) {
-    if (!routeQueueAvailable(player, queuedRoute.number) || queuedRoute.key !== routeQueueKey(player)) queuedRoute = null;
-    else queueMicrotask(checkQueuedRoute);
+  if (queuedAction) {
+    if (!queueContextMatches(queuedAction,player)) queuedAction = null;
+    else queueMicrotask(checkQueuedAction);
   }
   introduceGymEvent();
   if (!TOP_LEVEL_PAGE_IDS.includes(state.activePage)) state.activePage = "playerHub";
