@@ -8,6 +8,12 @@ New cash costs round up and income rounds down in $50 increments. Quotes and set
 
 When the Referee is collapsed, eligible current and upcoming responders see the saved remaining prompt order, including child chains, while other viewers see no alert. Opening the notification does not advance priority or mutate gameplay. Six focused checks on connected main 94c61646 with six candidate overlays passed, including a five-Trainer and spectator response handoff, reconnect, undo, upcoming-responder open, and 390px component interaction. Desktop fixture reviewed. Published interaction code at 18181f57; refresh only.
 
+### Action Phase ability placement and Treasure Island, December 30
+
+The destination board opens directly to locations. Class reviews open one private dialog at a time. Appraisal uses its existing Player Sheet picker. Treasure Island explains discovery even at zero Plates and distinguishes it from Find a Passage. Payment and claim use the existing server commands.
+
+Isolated GitHub main with app, index, Referee CSS, Player Sheet, Track A and focused Class B/C/D, Action and Token browser overlays. On 707a2622, checked manual navigation, Appraisal, Seasonal, Stick-Up, Fusion, Loan and Sailor including reload and undo. Updated obsolete board selectors and made page returns explicit on retry. On d2228f88, 102 Node checks and four Sailor browser cases passed. On 1b2f5d40, 11 browser checks passed including an isolated Frick Hoenn Gym 2 state with a temporary test owner. Temporary Chromium launch flags and screen captures, plus the Actor Ranger service scenario. No full campaign or backend change.
+
 ### Live Referee Trade and effect results, December 30
 
 Trade now shows selected resources across categories, duplicate copy numbers, artwork and the rounded cash on each side. Offer review uses the same copies and names. Single-target confirmation keeps Clear beside the decision. Resolution shows the response order and final ruling above persistent Continue and History buttons. No changes to transactions, visibility or effect rules.

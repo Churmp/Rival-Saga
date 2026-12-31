@@ -69,16 +69,7 @@
 
   function reviewDestination(id,entry){
     if(id!==state.activePlayerId)return;
-    if(entry.key==='class:rocket-grunt.stick-up'){
-      if(!currentPrivateGameplayView()?.stickUps?.some(o=>o.playerId===id))return;
-      openGlobalGameDestination('actionPhase');
-      const picker=document.querySelector('#actionPhaseView [data-stick-up] [data-stick-pick="owner"]');
-      if(picker?.offsetWidth&&state.activePlayerId===id){
-        picker.focus({preventScroll:true});
-        picker.scrollIntoView({block:'center',behavior:'instant'});
-      }
-      return;
-    }
+    if(entry.key==='class:rocket-grunt.stick-up')return openActionAbility(entry,id);
     if(entry.key.startsWith('class:youngster.')){
       const grit=entry.key==='class:youngster.beginners-grit';
       if(grit)openGlobalGameDestination('battlePhase');

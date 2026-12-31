@@ -2543,9 +2543,50 @@ async function reviewClassForm(room,click,key,form){
       assert.ok(await evaluate('document.activeElement.scrollWidth<=document.activeElement.clientWidth+1'));
       assert.ok(await evaluate('document.activeElement.getBoundingClientRect().bottom>0&&document.activeElement.getBoundingClientRect().top<innerHeight'));
       assert.equal(room.read().version,version);
+      if(key.startsWith('class:sailor.')){
+        assert.equal(await evaluate("!!document.activeElement.closest('#actionAbilityDialog[open]')"),true);
+        if(launcher!=='#liveRefereeLauncher'){
+          await click('#actionAbilityDialog header button');
+          await waitUntil("!document.querySelector('#actionAbilityDialog')");
+        }
+      }
     }
   }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
 }
+
+test('Sailor secondary on Winstrate Family keeps Actions clear and explains discovery with no Plates',async()=>{
+  errors.length=0;
+  const id='sailor-guide',room=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const g=room.read();
+  const s=g.state={...controlStateFixture(id),...require('./type-package-training-fixture')(true).state,activePlayerId:'a',
+    activePage:'actionPhase',testMarker:id,v2:{},actionPhaseState:{selections:{},seriesTrackers:{}},testingTools:{demoMode:false}};
+  s.players[0].trainerClass=s.classStateByPlayerId.a.className='Winstrate Family';
+  s.players[0].siteUserId=room.owner.body.user.id;
+  s.players[1].siteUserId=room.other.body.user.id;
+  s.doubleMajor={byPlayerId:{a:{instanceId:'sailor-copy',className:'Sailor',copiedAccess:{
+    sourceType:'alter-ego',sourceEffectId:'island-guide',series:s.series,gym:s.gym,durationGyms:0,startsCurrentGym:true}}}};
+  require('../provisional-declaration-runtime').actionGymState(s,{create:true}).turnOrderPlayerIds=['a','b'];
+  room.write(g);
+  const [name,value]=room.owner.cookie.split('=');
+  await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
+  await waitUntil("typeof state!=='undefined'&&state.testMarker==='sailor-guide'&&currentPrivateGameplayView()?.treasureIslandOptions?.length",8000);
+  const version=room.read().version;
+  assert.equal(await evaluate(`(()=>{const board=els.actionLocationBoard;return !!board.querySelector('[data-v2-action-destination-workspace]') &&
+    !board.querySelector('[data-action-class-forms],[data-helping-owner],[data-island-owner],[data-appraise],[data-stick-up],.manual-class-form')})()`),true);
+  await evaluate("if(state.liveRefereeCollapsed)document.getElementById('liveRefereeLauncher').click()");
+  const launch='#liveRefereePanel [data-review-ability="class:sailor.treasure-island"]';
+  await waitUntil(`!!document.querySelector('${launch}')`);
+  await evaluate(`(()=>{const b=document.querySelector('${launch}');b.closest('details').open=true;b.click()})()`);
+  await waitUntil("!!document.querySelector('#actionAbilityDialog[open] [data-island-owner=a]')");
+  const text=await evaluate("document.querySelector('#actionAbilityDialog').innerText");
+  for(const part of ['0 of 3','Silk Scarf','Heading','Department Store','0 Actions','Battle Tier','$5,000','Treasure Cache']) assert.ok(text.includes(part),text);
+  assert.equal(await evaluate("!!document.querySelector('[data-island-discover]')"),false);
+  await evaluate("document.querySelector('#actionAbilityDialog header button').click()");
+  await waitUntil("!document.querySelector('#actionAbilityDialog')");
+  assert.equal(room.read().version,version);
+  assert.deepEqual(errors,[]);
+});
 
 test('Sailor Helping Hand owner offer, recipient Referee acceptance and host Activity Log undo',async()=>{
   errors.length=0;
@@ -2657,6 +2698,7 @@ test('Sailor Treasure Island private discovery, claim and two host reversals',as
   await open(room.owner);
   await reviewSailor(room,click,'treasure-island','[data-island-owner=a]');
   for(const i of [0,1,2])await click('[data-island-plate=p'+i+']');
+  assert.match(await evaluate("document.querySelector('[data-island-progress]').textContent"),/3 of 3/);
   await click('[data-island-discover]:not(:disabled)');
   await waitUntil("document.querySelectorAll('[data-island-claim]').length===6");
   const choices=await evaluate("document.querySelector('[data-island-owner]').innerText");
@@ -2667,6 +2709,7 @@ test('Sailor Treasure Island private discovery, claim and two host reversals',as
   assert.equal(await evaluate("document.querySelector('[data-island-owner]').innerText"),choices);
   await click('[data-island-claim]');
   await waitUntil("!!state.players[0].inventory.find(t=>t.sourceType==='sailor-treasure-cache')");
+  await waitUntil("!document.querySelector('#actionAbilityDialog[open]')");
   const [start,claim]=room.read().undoFoundation.decisions.slice(-2);
   await open(room.host);
   await evaluate('els.activityLogTab.click()');

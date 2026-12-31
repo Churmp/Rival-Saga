@@ -34865,6 +34865,7 @@ function renderLiveRefereePanel() {
     els.liveRefereePanel.querySelectorAll('[data-referee-disclosure]').forEach(detail => { remembered[detail.dataset.refereeDisclosure] = detail.open; });
   }
   const prompt = getCurrentLivePrompt();
+  syncActionAbilityDialog(prompt);
   const guidance = renderPlayerAgenda(prompt);
   renderGymEventsPage(prompt,guidance);
   renderPandaemoniumRoad(prompt.pendingEvent);
@@ -50571,11 +50572,6 @@ function syncActionDestinationScene(board, stage = board?.querySelector("[data-v
 function renderV2ActionDestinationShell({ selectedDestinationId, activeDestinationId, actionStatus, workspaceHtml, stageClass = "", stageExtraClass = "" }) {
   const workspaceClass = `v2-action-destination-stage ${stageClass}${stageExtraClass ? ` ${stageExtraClass}` : ""}`;
   return `
-    ${renderSailorIsland(activePlayer())}
-    ${renderHelpingHand(activePlayer())}
-    ${renderStickUp(activePlayer())}
-    ${renderAppraisal(activePlayer())}
-    <div data-action-class-forms></div>
     ${renderV2ActionDestinationNavigator(selectedDestinationId, activeDestinationId, actionStatus)}
     <section class="${escapeHtml(workspaceClass)}" data-v2-action-destination-workspace="${escapeHtml(activeDestinationId)}" style="${v2ActionDestinationStageStyle(activeDestinationId)}" ${activeDestinationId==='legacy-access'?'aria-label="Legacy Access"':`aria-labelledby="${escapeHtml(v2ActionDestinationStageTitleId(activeDestinationId))}"`}>
       ${workspaceHtml}
@@ -50672,8 +50668,6 @@ function renderV2RouteActionPhase() {
   const previewPass = preserveStore && els.actionLocationBoard.querySelector('.action-pass-picker select');
   const previewTarget = preserveStore && els.actionLocationBoard.querySelector('[data-modern-start="battle-tent"]')
     && els.actionLocationBoard.querySelector('#frontierReadyPokemon')?.value;
-  const classPanel=els.actionLocationBoard.querySelector('[data-action-class-forms]');
-  const classFocus=classPanel?.contains(document.activeElement)?document.activeElement:null;
   els.actionLocationBoard.innerHTML = renderV2ActionDestinationShell({
     selectedDestinationId,
     activeDestinationId,
@@ -50692,14 +50686,6 @@ function renderV2RouteActionPhase() {
     })
   });
   syncActionDestinationScene(els.actionLocationBoard);
-  const mount=els.actionLocationBoard.querySelector('[data-action-class-forms]');
-  const classHtml=renderStanceOptions(player)+renderClassControlOptions(player)+renderClassLoanCard(player);
-  if(classHtml){
-    const panel=classPanel||mount;
-    renderManualClassPanel(panel,classHtml,player,currentProfileCanControlPlayer(player));
-    if(panel!==mount)mount.replaceWith(panel);
-    if(classFocus?.isConnected)classFocus.focus({preventScroll:true});
-  }else mount.remove();
   enhanceActionChoiceGrids();
   const shortcut=els.actionLocationBoard.querySelector('[data-visit-find-choice]');
   if (shortcut && visitChoiceControl(shortcut.closest('.action-visit-workspace'))) {
@@ -67539,36 +67525,116 @@ const maroonPicker=(()=>{
   return {isOpen,button,render};
 })();
 
-function renderSailorIsland(player){
-  const offer=currentPrivateGameplayView()?.treasureIslandOptions?.find(o=>o.playerId===player?.id);
-  if(!offer)return '';
-  const options=offer.options,unique=new Map((offer.plates||[]).map(p=>[p.type,p]));
-  const cards=options?options.map(o=>`<button class="ghost-button" type="button" data-island-claim="${escapeHtml(o.id)}">
-    <strong>${escapeHtml(o.name)}</strong> · ${escapeHtml(o.tier)}<br>${o.trait.kind==='move'?'Move':'Ability'} · ${escapeHtml(o.trait.name)}<br>Acquire</button>`):
-    [...unique.values()].map(p=>`<button class="ghost-button" type="button" aria-pressed="false" data-island-plate="${escapeHtml(p.id)}">
-      ${escapeHtml(p.name)} · ${escapeHtml(p.type)}</button>`);
-  return `<section class="action-visit-feature" data-island-owner="${escapeHtml(player.id)}">
-    <h3>Treasure Island</h3>
-    <p>${options?'Choose one Pokémon to keep with its customization. You also receive $5,000 and a Treasure Cache.':
-      offer.blocked?'Finish the current interaction first.':unique.size<3?'Collect three different Plate types. Silk Scarf counts as Normal.':
-      'Choose three different Plates to destroy. Discover six Pokémon for 0 Actions.'}</p>
-    ${options||(!offer.blocked&&unique.size>=3)?'<div class="premium-choice-grid">'+cards.join('')+'</div>':''}
-    ${options||offer.blocked||unique.size<3?'':'<button type="button" data-island-discover disabled>Destroy 3 Items · Discover</button>'}
-  </section>`;
+// These are optional, private forms. Mount just the requested ability outside
+// the destination board and discard it when its owner or decision changes.
+function actionAbilityContext() {
+  return JSON.stringify([currentBackendGameId(), siteShellState.authenticatedUserId,
+    backendSync.saveIdentityEpoch, currentPhaseKey(), currentPhase(), state.activePlayerId]);
+}
+
+function syncActionAbilityDialog(prompt) {
+  const dialog = document.getElementById("actionAbilityDialog");
+  if (!dialog?.open) return;
+  const player = activePlayer();
+  if (dialog.ownerContext !== actionAbilityContext() || !currentProfileCanControlPlayer(player) ||
+      prompt.pendingEvent || prompt.responsesAllowed || prompt.currentPriorityPlayerId) {
+    dialog.close();
+    return;
+  }
+  if (dialog.version === backendSync.version) return;
+  // A paid discovery is followed immediately by its owner's saved choice.
+  const island = dialog.querySelector("[data-island-discover]") &&
+    currentPrivateGameplayView()?.treasureIslandOptions?.find(row => row.playerId === player.id && row.options);
+  if (island && !island.copied) {
+    dialog.version = backendSync.version;
+    dialog.querySelector(".ability-content").innerHTML = renderSailorIsland(player);
+    dialog.querySelector("[data-island-claim]")?.focus();
+  } else dialog.close();
+}
+
+function openActionAbility(entry, playerId) {
+  const player = activePlayer();
+  if (currentPhase() !== "action" || player.id !== playerId || !currentProfileCanControlPlayer(player)) return;
+  const renderers = {
+    "class:sailor.helping-hand": renderHelpingHand,
+    "class:sailor.treasure-island": renderSailorIsland,
+    "class:rocket-grunt.stick-up": renderStickUp,
+    "class:rich-kid.loan": renderClassLoanCard,
+    "class:ranger.seasonal": renderSeasonalControl,
+    "class:scientist.fusion-lab": renderScientistLabPreview,
+    "class:snowboarder-skier.stance-swap": renderStanceOptions
+  };
+  const html = renderers[entry.key]?.(player);
+  if (!html) return;
+  document.getElementById("actionAbilityDialog")?.close();
+  const dialog = document.createElement("dialog");
+  dialog.id = "actionAbilityDialog";
+  dialog.ownerContext = actionAbilityContext();
+  dialog.version = backendSync.version;
+  dialog.classList.toggle("sailor-ability", entry.key.startsWith("class:sailor."));
+  dialog.setAttribute("aria-label", entry.name);
+  dialog.innerHTML = '<header><span>Class Abilities &nbsp; / &nbsp; ' + escapeHtml(player.name) + '</span>' +
+    '<button type="button" class="ghost-button" aria-label="Close ability">Close</button></header>' +
+    '<div class="ability-content">' + html + '</div>';
+  dialog.querySelector("header button").onclick = () => dialog.close();
+  dialog.addEventListener("close", () => dialog.remove(), {once:true});
+  const form = dialog.querySelector(entry.form);
+  if (!form) return;
+  const details = form.closest("details");
+  if (details) details.open = true;
+  const focus = details?.querySelector("summary") || form.querySelector("[data-stick-pick=owner]") || form;
+  if (focus === form) focus.tabIndex = -1;
+  focus.setAttribute("autofocus", "");
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function renderSailorIsland(player) {
+  const offer = currentPrivateGameplayView()?.treasureIslandOptions?.find(row => row.playerId === player?.id);
+  if (!offer) return "";
+  const unique = new Map((offer.plates || []).map(plate => [plate.type, plate]));
+  const reward = '<p class="island-reward"><strong>+$5,000</strong> and a random <strong>Treasure Cache</strong> of Tokens when you claim your Pokémon.</p>';
+  const heading = '<div class="island-title"><small>Sailor · ' + (offer.options ? 'Discovery' : 'Action Phase · 0 Actions') +
+    '</small><h3>Treasure Island</h3></div>';
+  let content;
+  if (offer.options) {
+    content = '<p>Choose one Pokémon to keep permanently with its listed Move or Ability.</p>' + reward +
+      '<div class="island-picks">' + offer.options.map(option =>
+        '<button type="button" class="ghost-button" data-island-claim="' + escapeHtml(option.id) + '">' +
+        '<span class="island-sprite">' + renderPokemonSpriteContent(option) + '</span><small>' + escapeHtml(option.tier) + '</small>' +
+        '<strong>' + escapeHtml(option.name) + '</strong><span>' + (option.trait.kind === 'move' ? 'Move' : 'Ability') +
+        ' · ' + escapeHtml(option.trait.name) + '</span><b>Acquire</b></button>').join('') + '</div>';
+  } else {
+    const ready = !offer.blocked && unique.size >= 3;
+    const progress = offer.blocked ? "Finish the current interaction first." :
+      ready ? "Select 3 different types" : unique.size + " of 3 Plate types owned";
+    content = '<p>Finish any open Action or encounter. Once you own <strong>3 different Plate types</strong>, select them here and confirm their destruction. Silk Scarf counts as Normal. Spend three more to repeat.</p>' +
+      '<p>Reveal up to six Pokémon one Battle Tier higher. Each matches a spent type. Keep one with its permanent custom Move or Ability.</p>' + reward +
+      '<h4 aria-live="polite" data-island-progress>' + progress + '</h4>' +
+      '<div class="island-plates">' + [...unique.values()].map(plate =>
+        '<button type="button" class="ghost-button" aria-pressed="false" data-island-plate="' + escapeHtml(plate.id) + '"' + (ready ? '' : ' disabled') + '>' +
+        renderShopEntryVisual({type:"ITEM", name:plate.name}, "items") + '<span><b>' + escapeHtml(plate.name) +
+        '</b><small>' + escapeHtml(plate.type) + '</small></span></button>').join('') + '</div>' +
+      '<details' + (ready ? '' : ' open') + '><summary>How to get Plates</summary><p>Trade for Plates or buy them at the Department Store. For example, Flame Plate, Splash Plate and Silk Scarf cover three types.</p><p>To earn a Plate, start a voyage on your first Route encounter of the Gym. Choose a Heading, then acquire a Pokémon that naturally matches that type to earn its Plate. Pick a new type on your next encounter. A mismatch ends the voyage for this Gym.</p></details>' +
+      (ready ? '<footer><button class="buy-button" type="button" data-island-discover disabled>Destroy 3 items and discover</button></footer>' : '');
+  }
+  return '<section class="island-choice" data-island-owner="' + escapeHtml(player.id) + '">' + heading + content + '</section>';
 }
 document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-island-plate],[data-island-discover],[data-island-claim]');
   if(!button)return;
   const panel=button.closest('[data-island-owner]'),id=panel.dataset.islandOwner;
   const offer=currentPrivateGameplayView()?.treasureIslandOptions?.find(o=>o.playerId===id);
-  if(!offer||panel.dataset.busy)return;
+  if(!offer||panel.dataset.busy||button.disabled)return;
   const selected=()=>[...panel.querySelectorAll('[data-island-plate][aria-pressed="true"]')];
   if(button.dataset.islandPlate){
     const on=button.getAttribute('aria-pressed')==='true';
     if(!on&&selected().length===3)return;
     button.setAttribute('aria-pressed',String(!on));
-    button.classList.toggle('ghost-button',on);
-    panel.querySelector('[data-island-discover]').disabled=selected().length!==3;
+    const count = selected().length;
+    panel.querySelector('[data-island-progress]').textContent = count + ' of 3 selected for destruction';
+    panel.querySelector('[data-island-discover]').disabled = count !== 3;
+    for (const other of panel.querySelectorAll('[data-island-plate][aria-pressed="false"]')) other.disabled = count === 3;
     return;
   }
   panel.dataset.busy='true';
@@ -67703,12 +67769,6 @@ document.addEventListener('click',async event=>{
         secondOwnerId:pick.second.ownerId,secondInventoryId:pick.second.inventoryId}:{})});
   }finally{button.disabled=false;}
 });
-function renderAppraisal(player){
-  const offer=currentPrivateGameplayView()?.appraisals?.find(o=>o.playerId===player.id);
-  if(!offer?.records.length||!currentProfileCanControlPlayer(player))return '';
-  return '<details class="action-visit-feature"><summary>Collector · Appraise Collection · '+offer.records.length+' eligible</summary>'+
-    '<div data-appraise="'+escapeHtml(player.id)+'">'+appraisalPicker(offer,{})+'</div></details>';
-}
 function appraisalPicker(offer,pick){
   const grid=(key,rows)=>'<div class="action-choice-grid" data-appraisal-list="'+key+'">'+rows.map(([id,name,detail])=>
     '<button type="button" class="action-choice-card '+(pick[key]===id?'selected':'')+'" aria-pressed="'+(pick[key]===id)+'" data-appraisal-pick="'+key+'" value="'+escapeHtml(id)+'">'+escapeHtml(name)+(detail?'<small>'+escapeHtml(detail)+'</small>':'')+'</button>').join('')+'</div>';
@@ -67767,9 +67827,12 @@ document.addEventListener('click',async event=>{
   finally{button.disabled=false;}
 });
 function renderClassControlOptions(player){
+  return renderSeasonalControl(player)+renderScientistLabPreview(player);
+}
+function renderSeasonalControl(player){
   const options=currentPrivateGameplayView()?.seasonalOptions?.find(o=>o.playerId===player?.id);
   const panel=options?'<details class="action-visit-feature manual-class-form"><summary>Ranger · Seasonal</summary><div data-seasonal="'+escapeHtml(player.id)+'" data-player="'+escapeHtml(player.id)+'">'+seasonalChoices(options,{})+'</div></details>':'';
-  return panel+renderScientistLabPreview(player);
+  return panel;
 }
 function seasonalChoices(options,pick){
   const {playerId,records,adaptation}=options;

@@ -327,10 +327,10 @@ test('Class D browser verifies reports, awards, protection and Activity Log corr
         }else{
           await press('[data-game-ribbon=sheet]');
           await press('#sheet-tab-abilities');
-          const panel='#actionPhaseView [data-seasonal="b"] ',who=service?'a':'b';
+          const panel='#actionAbilityDialog [data-seasonal="b"] ',who=service?'a':'b';
           await press('#sheetAbilities [data-class-picker="class:ranger.seasonal"]');
           for(const pick of [who,who+'mon','Wiglett'])await press(panel+'[data-pick][value="'+pick+'"]');
-          if(service)await evaluate("document.querySelector('#actionPhaseView [data-seasonal-price]').value='900'");
+          if(service)await evaluate("document.querySelector('#actionAbilityDialog [data-seasonal-price]').value='900'");
           confirm=panel+'[data-seasonal-confirm]';
         }
         assert.equal(sends.length,0);

@@ -683,7 +683,7 @@ test('Abilities sheet · private statuses, grouping, keyboard, filters and narro
 });
 
 function manualFormSelector(ability,phase){
-  const root={shop:'#shopView',action:'#actionPhaseView',battle:'#teambuilderView'}[phase];
+  const root={shop:'#shopView',action:'#actionAbilityDialog',battle:'#teambuilderView'}[phase];
   return root+' '+({workshop:'[data-ruin-workshop=Red]','fusion-lab':'[data-scientist-lab]',
     loan:'[data-loan-form]','secret-rental':'[data-rental-form]',
     'old-friends':'[data-old-friends]','war-stories':'[data-war-stories-form]','shared-technique':'[data-technique-owner=ninja]',
@@ -698,7 +698,10 @@ async function reviewManualForm({ability,phase,sheet,agenda,click,key,scenario})
       await evaluate('Object.assign(currentPrivateGameplayView(),{classPickerVersion:backendSync.version-1,classLoanOptions:[],secretRentalOptions:[],scientistLab:[],ruinWorkshop:[],seasonalOptions:[],stanceOptions:[],oldFriendsOptions:[],warStoriesOptions:[],sharedTechniqueOptions:[]})');
       await click('#phaseAgendaToggle');
     }
-    if(from===live)await click('#liveRefereeLauncher');
+    if(from===live){
+      if(await evaluate('state.liveRefereeCollapsed'))await click('#liveRefereeLauncher');
+      await evaluate("document.querySelector('#liveRefereePanel .ref-inventory-class')?.setAttribute('open','')");
+    }
     await waitUntil(`!!document.querySelector('${from}')?.offsetWidth`,3500).catch(async error=>{
       throw Error(error.message+' '+await evaluate(`(()=>{const p=getCurrentLivePrompt();return JSON.stringify([p.type,p.phase,p.currentPriorityPlayerId,p.pendingEvent?.title,
         liveRefereeControlledPlayerId(p),p.responsesAllowed,p.turn?.resolving,currentPrivateGameplayView()?.effectStatus?.byPlayer,
@@ -722,7 +725,10 @@ async function reviewManualForm({ability,phase,sheet,agenda,click,key,scenario})
       const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
       fs.writeFileSync(path.join(os.tmpdir(),ability+'-'+phase+'-review.png'),Buffer.from(shot.data,'base64'));
     }
-    if(from!==live)await click('[data-game-ribbon="sheet"]');
+    if(from!==live){
+      if(phase==='action')await click('#actionAbilityDialog header button');
+      await click('[data-game-ribbon="sheet"]');
+    }
   }
   if(ability==='loan')return selector+' [data-class-loan='+(phase==='shop'?'repay':'borrow')+']';
   if(ability==='secret-rental')return selector+(scenario==='repair'?' [data-secret-rental-repair]':' [data-secret-rental=gible]');
@@ -854,6 +860,7 @@ for(const {ability,phase,scenario} of manualCases) {
           const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
           fs.writeFileSync(path.join(os.tmpdir(),id+'-mobile.png'),Buffer.from(shot.data,'base64'));
         }
+        if(phase==='action')await click('#actionAbilityDialog header button');
         if(phase)await click('[data-game-ribbon="sheet"]');
       }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
       // Finish the viewport resize and its scroll anchoring before issuing
@@ -1275,7 +1282,7 @@ test('Seasonal service · separate Ranger and recipient sessions, acceptance, re
     await waitUntil(`backendSync.hydrated && state.testMarker==='${id}' && currentPrivateGameplayView()?.effectStatus && siteShellState.authenticatedUserId===${JSON.stringify(account.body.user.id)}`,7500);
   }
   const usage=`currentPrivateGameplayView()?.effectStatus.usage.find(r=>r.key==='${key}')?.uses`;
-  const form='#actionPhaseView [data-seasonal=ninja]';
+  const form='#actionAbilityDialog [data-seasonal=ninja]';
   const click=selector=>evaluate(`document.querySelector('${selector}').click()`);
   const before=read().state;
   await open(owner);
@@ -1716,11 +1723,12 @@ test('Ranger Seasonal owner selects a counterpart and Egg Move, reloads and undo
   store.write(file,game);
   await evaluate('loadBackendState()');
   await evaluate("v2SetSelectedActionDestination('ranger-base');render()");
-  const panel='document.querySelector("[data-seasonal=gold]")';
-  await evaluate(panel+'.parentElement.open=true');
+  await reviewTrackAAbility('ranger.seasonal','#actionAbilityDialog [data-seasonal=gold]','agenda');
+  const panel='document.querySelector("#actionAbilityDialog [data-seasonal=gold]")';
   for(const selector of ['[value=gold]','[value=seasonal]','[value=Vulpix-Alola]','[data-pick=move]','[data-seasonal-confirm]'])
     await evaluate(panel+'.querySelector("'+selector+'").click()');
   await waitUntil("state.interactionEvents.some(e=>e.payload?.classAbility==='seasonal')",8000);
+  await evaluate('document.querySelector("[data-game-ribbon=actionPhase]").click()');
   await persistAndReload(id,marker);
   const decision=store.read(file).undoFoundation.decisions.findLast(d=>d.type==='undoSeasonal');
   assert.ok(decision.choice.move);
@@ -1743,12 +1751,13 @@ test('Ranger Seasonal owner selects a counterpart and Egg Move, reloads and undo
   assert.equal(await evaluate("state.pokemonRecords.find(p=>p.id==='seasonal').currentSpecies"),'Vulpix');
   await evaluate("runServerRefereeControl('resolve',state.interactionEvents.find(e=>e.payload?.classAbility==='seasonal'&&e.status==='open'),'gold')");
   await evaluate("v2SetSelectedActionDestination('ranger-base');render()");
-  await evaluate(panel+'.parentElement.open=true');
+  await reviewTrackAAbility('ranger.seasonal','#actionAbilityDialog [data-seasonal=gold]');
   for(const selector of ['[value='+rival.id+']','[value=other-form]','[value=Wiglett]'])
     await evaluate(panel+'.querySelector("'+selector+'").click()');
   await evaluate(panel+'.querySelector("[data-seasonal-price]").value=500');
   await evaluate(panel+'.querySelector("[data-seasonal-confirm]").click()');
   await waitUntil("state.transactions?.some(t=>t.seasonal?.pokemonId==='other-form')",8000);
+  await evaluate('document.querySelector("[data-game-ribbon=actionPhase]").click()');
   await persistAndReload(id,marker);
   assert.match(await evaluate("liveTradeTermsMarkup(state.transactions.find(t=>t.seasonal))"),/Permanently change Diglett to Wiglett/);
 });
@@ -1767,7 +1776,8 @@ for(const branch of ['gamecorner','silencing-curse'])test('Collector appraisal �
   store.write(file,game);
   await evaluate('loadBackendState()');
   const mine=branch==='gamecorner';
-  await evaluate('document.querySelector("[data-appraise]").closest("details").open=true');
+  await evaluate("document.querySelector('[data-game-ribbon=sheet]').click();document.getElementById('sheet-tab-abilities').click()");
+  await evaluate('document.querySelector("#sheetAbilities [data-appraise]").closest("details").open=true');
   const pick=async value=>evaluate('Array.from(document.querySelectorAll("[data-appraisal-pick]")).find(b=>b.value==='+JSON.stringify(value)+').click()');
   await pick(mine?p.id:other.id);
   assert.equal(await evaluate('document.querySelectorAll("[data-appraisal-pick=pokemonId]").length'),1);
@@ -1776,6 +1786,7 @@ for(const branch of ['gamecorner','silencing-curse'])test('Collector appraisal �
   assert.equal(store.read(file).state.players.find(row=>row.id===p.id).balance,p.balance);
   await evaluate('document.querySelector("[data-confirm-appraisal]").click()');
   await waitUntil("state.log.some(l=>l.type==='appraise-collection')",7000);
+  await evaluate('document.querySelector("[data-game-ribbon=actionPhase]").click()');
   await persistAndReload(id,marker);
   const latest=store.read(file),d=latest.undoFoundation.decisions.find(d=>d.type==='undoAppraisal');
   assert.equal(latest.state.players.find(row=>row.id===p.id).balance,p.balance+1800);
@@ -2950,6 +2961,7 @@ for(const pair of [false,true])test('Rocket Grunt Stick-Up · Trainer grid, paym
   assert.equal(store.read(file).state.players.find(p=>p.id==='gold').balance,actor.balance);
   await evaluate('document.querySelector("[data-stick-confirm]").click()');
   await waitUntil("state.log.some(l=>l.type==='stick-up')",7000);
+  await evaluate('document.querySelector("[data-game-ribbon=actionPhase]").click()');
   await persistAndReload(id,marker);
   const latest=store.read(file),decision=latest.undoFoundation.decisions.find(d=>d.type==='undoStickUp');
   assert.equal(latest.state.players.find(p=>p.id==='gold').balance,actor.balance-(pair?5000:3000));
@@ -2977,7 +2989,8 @@ for(const pair of [false,true])test('Rocket Grunt Stick-Up · Trainer grid, paym
     assert.equal(final.doubleMajor.byPlayerId.gold.infamy.current,3);
     assert.ok(final.players.find(p=>p.id===other.id).inventory.some(i=>i.id==='move'));
   }
-  assert.ok(await evaluate('!!document.querySelector("[data-stick-up]")'));
+  assert.equal(await evaluate('!!document.querySelector("#actionPhaseView [data-stick-up]")'),false);
+  await reviewTrackAAbility('rocket-grunt.stick-up','#actionAbilityDialog [data-stick-pick=owner]');
   assert.deepEqual(runtimeErrors,[]);
 });
 

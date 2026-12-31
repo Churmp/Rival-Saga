@@ -312,8 +312,9 @@ for(const role of [false,true])test((role?'Actor Role · ':'')+'Scientist freely
  game.state={...controlStateFixture(id),...fixture,testMarker:id,activePage:'actionPhase',activePlayerId:'a'};store.write(file,game);
  const [name,value]=cookie.split('=');await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
- await waitUntil('!!document.querySelector("[data-scientist-lab]")');
- if(role)await reviewTrackC('scientist.fusion-lab','[data-scientist-lab]',true);
+ await waitUntil("typeof state!=='undefined' && state.testMarker==="+JSON.stringify(id)+" && currentPrivateGameplayView()?.scientistLab?.length");
+ assert.equal(await evaluate('!!document.querySelector("#actionPhaseView [data-scientist-lab]")'),false);
+ await reviewTrackC('scientist.fusion-lab','#actionAbilityDialog [data-scientist-lab]',role);
  await evaluate("const f=document.querySelector('[data-scientist-lab]');f.closest('details').open=true;f.querySelector('[name=fusion-host][value=p0]').click();f.querySelector('[name=fusion-donor][value=p1]').click()");
  assert.ok(await evaluate("document.querySelector('[name=fusion-donor][value=p0]').disabled"));
  assert.match(await evaluate("document.querySelector('[data-scientist-lab] output').textContent"),/Caterpie.*Shedinja/);

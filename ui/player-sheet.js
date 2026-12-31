@@ -99,6 +99,11 @@
     teamBuild:"Team Building", teamLock:"Team Lock", teamPreview:"Team Preview", sabotage:"Sabotage", victoryRoad:"Victory Road", shopping:"Shopping", endGym:"Gym End" };
   // Only launcher selectors may be clicked. Inline pickers receive focus.
   // The original confirmations own costs, targeting, response priority and undo.
+  const islandKey = "class:sailor.treasure-island";
+  function islandGuide(row, playerId) {
+    if (row?.key !== islandKey || row.status !== "waiting" || currentPhase() !== "action") return false;
+    return currentPrivateGameplayView()?.treasureIslandOptions?.some(o=>o.playerId===playerId && !o.copied && !o.blocked && !o.options);
+  }
   const manual = [
     { key:"class:actor.costume-change", name:"Costume Change", timing:["teamPreview","rivalBattles"], form:"[data-costume-panel]", battleReview:true,
       rule:"Before each Rival Battle, choose one prepared teammate to gain Illusion for that battle. Pay $1,000 per use at Gym payout." },
@@ -119,10 +124,10 @@
       rule:"Once per Gym, add one Berry you brought to Battle Phase to your inventory." },
     { key:"class:aroma-lady.shared-garden", name:"Shared Garden", timing:"battle", focus:"[data-aroma-garden]",
       rule:"For each rival who brought no Berries, give one Pokémon you brought 2 Levels. You can choose the same Pokémon more than once." },
-    { key:"class:sailor.helping-hand", name:"Helping Hand", timing:"action", form:"[data-helping-owner]", ownerKey:"helpingOwner",
+    { key:"class:sailor.helping-hand", name:"Helping Hand", timing:"action", form:"[data-helping-owner]",
       rule:"Offer another Trainer one extra Action. They must accept in Live Referee. Each Trainer can accept once per Gym." },
-    { key:"class:sailor.treasure-island", name:"Treasure Island", timing:"action", form:"[data-island-owner]", ownerKey:"islandOwner",
-      routeChoice:true, rule:"Once per Gym, replace a voyage encounter with a random Pokémon of a chosen type. Between Actions, spend three different Plate types to discover an island. Silk Scarf counts as Normal. Choose a Pokémon and receive $5,000 and a Treasure Cache." },
+    { key:"class:sailor.treasure-island", name:"Treasure Island", timing:"action", form:"[data-island-owner]",
+      routeChoice:true, rule:"Between Actions, destroy three different Plate types to discover Treasure Island for 0 Actions. Silk Scarf counts as Normal. Keep one of up to six Pokémon a tier higher with a permanent custom Move or Ability, plus $5,000 and a Treasure Cache. Repeat by paying again. Find a Passage is separate and can replace one voyage encounter per Gym with a random Pokémon of a chosen type." },
     { key:"class:guitarist.encore-training", name:"Encore Training", timing:"battle", focus:"[data-encore-recipient]",
       rule:"Before Gym payment, choose a Pokémon that used a Sound move. Permanently grant Punk Rock, an Ability ending in -ate or -ize, or a Sound move. Each Pokémon can learn two Sound moves this way." },
     { key:"class:ninja.toxic-cultivation", name:"Toxic Cultivation", timing:"battle", focus:"[data-cultivation-pokemon]",
@@ -253,6 +258,7 @@
       if (bonuses.length) body = '<ul class="ability-bonuses">'+bonuses.join("")+'</ul>';
     }
     if (row.status === "decision") body = '<button class="buy-button" type="button" data-ability-referee>Open Live Referee</button>';
+    if (islandGuide(row,player.id)) body = '<button type="button" class="ghost-button" data-class-picker="'+islandKey+'">How to discover Treasure Island</button>';
     if (row.status==="ready" && row.form) body = '<button type="button" class="buy-button" data-class-picker="'+esc(row.key)+'">Review '+esc(row.name)+'</button>';
     if (row.status==="ready" && (row.selector || row.focus || row.open || row.copyMode)) body = '<button type="button" class="buy-button" data-class-picker="'+esc(row.key)+'">Review in Live Referee</button>';
     if (row.key==="class:rival.dirty-tricks" && row.status==="ready") {
@@ -500,18 +506,11 @@
     const phase=currentPhase();
     const preparation=phase==="start" && state.openingFlow?.stage==="pre-gym"
       && state.openingFlow.currentPlayerId===playerId && [entry.timing].flat().includes("preGym");
-    const rootId=preparation?"teambuilderView":{action:"actionPhaseView",battle:"teambuilderView",shop:"shopView"}[phase];
+    if (phase==="action") return openActionAbility(entry,playerId);
+    const rootId=preparation?"teambuilderView":{battle:"teambuilderView",shop:"shopView"}[phase];
     if (!rootId || (["shopping","endGym"].includes(entry.timing) && phase!=="shop")) return;
-    if (phase==="action") openGlobalGameDestination("actionPhase");
-    else openGlobalGameDestination("playerHub",phase==="shop"?"shop":"teambuilder");
+    openGlobalGameDestination("playerHub",phase==="shop"?"shop":"teambuilder");
     const form=document.getElementById(rootId)?.querySelector(entry.form);
-    if(entry.ownerKey){
-      if(form?.dataset[entry.ownerKey]!==playerId || state.activePlayerId!==playerId)return;
-      form.tabIndex=-1;
-      form.focus({preventScroll:true});
-      form.scrollIntoView({block:"center",behavior:"instant"});
-      return;
-    }
     const details=form?.closest("details");
     if (!details || form.dataset.player!==playerId || state.activePlayerId!==playerId) return;
     details.open=true;
@@ -541,6 +540,7 @@
   async function reviewClass(key,playerId,button,status="ready") {
     const entry = manual.find(item=>item.key===key);
     const view=currentPrivateGameplayView();
+    if (key===islandKey && islandGuide(personalRows(playerId).find(row=>row.key===key),playerId)) status="waiting";
     if (!entry || !view || !personalRows(playerId).some(r=>r.key===key && r.status===status)) return;
     if (key==="class:ruin-maniac.workshop" && !pokemonBuildDataReady()) {
       // The Shop mounts the recipe form only after its move categories load.
@@ -587,7 +587,7 @@
     if ((prompt.pendingEvent&&!stanceReview&&!formatLock) || prompt.responsesAllowed || prompt.currentPriorityPlayerId ||
         (prompt.turn?.resolving&&!stanceReview&&!reviewRoll&&!entry.reviewRoute&&!(entry.routeChoice&&row?.routeResultId)&&!(entry.page==='routes'&&row?.routeOpportunityId)&&
           !(entry.visitLocation&&row?.visitSessionId)) ||
-        row?.status!==status) {
+        row?.status!==status || (status==="waiting" && !islandGuide(row,playerId))) {
       renderLiveRefereePanel();
       return;
     }
@@ -631,10 +631,23 @@
     const rows = personalRows(playerId);
     // Only external forms lack their own native Referee controls.
     const options = manual.filter(item=>!item.sheetOnly&&item.key!=='class:rival.dirty-tricks'&&(!live || (item.form && item.page !== 'training')) && (!classChoices || classChoices.includes(item.key)) &&
-      rows.some(r=>r.key===item.key && (r.status==="ready" || (classChoices && r.status==="decision")) &&
+      rows.some(r=>r.key===item.key && (r.status==="ready" || (!classChoices && islandGuide(r,playerId)) || (classChoices && r.status==="decision")) &&
         (!prompt.turn?.resolving || (item.copyMode&&r.copyStep) || item.reviewRoute || (item.routeChoice&&r.routeResultId) || (item.focus&&item.rollOffer) || (item.page==='routes'&&r.routeOpportunityId) ||
           (item.visitLocation&&r.visitSessionId))))
-      .map(item=>({key:item.key,label:item.name,required:item.requiredReward}));
+      .map(item=>{
+        let label=item.name;
+        if (item.key===islandKey) {
+          const row=rows.find(r=>r.key===islandKey);
+          const offer=currentPrivateGameplayView().treasureIslandOptions?.find(o=>o.playerId===playerId);
+          if (row?.routeResultId) label="Find a Passage";
+          else if (offer?.options) label="Treasure Island · Choose Pokémon";
+          else if (offer) {
+            const count=new Set((offer.plates||[]).map(p=>p.type)).size;
+            label+=count>=3 ? " · Ready" : " · "+count+"/3 types";
+          }
+        }
+        return {key:item.key,label,required:item.requiredReward};
+      });
     const action = !classChoices && !prompt.turn?.resolving && prompt.type==="action-turn" && prompt.phase==="action";
     if (action && rows.some(r=>r.key===appraisalKey && r.status==="ready") &&
         currentPrivateGameplayView().appraisals?.some(o=>o.playerId===playerId && o.records?.length))
