@@ -908,6 +908,7 @@ async function reviewManualForm({ability,phase,sheet,agenda,click,key,scenario})
   if(ability==='secret-rental')return selector+(scenario==='repair'?' [data-secret-rental-repair]':' [data-secret-rental=gible]');
   if(ability==='war-stories'){
     assert.equal(await evaluate(`!!document.querySelector('${selector} [data-war-stories=n-1]')`),false);
+    await click(selector+' .cs-wall details:has([data-war-stories=n-2]) summary');
     return selector+' [data-war-stories=n-2]';
   }
   if(ability==='old-friends'){

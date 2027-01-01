@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Class menus and progress previews
+
+[ClassScenes and ClassSetEditor](assets/class-scenes.js) render local disclosures, galleries, search and battle set controls. [Player sheet](ui/player-sheet.js) checks the current seat before passing inspection access to a gallery and rechecks it on context changes. Review links open the existing live control without exercising the ability. Menus consume existing offers, use [battle choice ranking](assets/battle-choice-order.js) for presentation, and keep original identifiers, command indices, prices and submit handlers. The server still owns legality, payment, persistence and undo. A new presentation does not add a public projection.
+
 ### Fairy Tale Girl undo
 
 [Transformation](class-fairy-tale.js) keeps the affected draft selections on the private server decision. On undo, recheck access and restore displaced selections where legal. The [Vow inverse](fairy-vow-undo.js) covers an unopposed, resolved Vow during unlocked Team Building after removing any Transformation. It checks the Referee resolution and linked history, reverses the source, restores the original moves on repaired sets and closes the associated pass and repair steps together. Inventories and unrelated draft edits stay in place. Actual responses retain ordered undo.

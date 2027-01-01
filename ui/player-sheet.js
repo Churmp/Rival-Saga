@@ -350,6 +350,7 @@
       body += `<button type="button" data-open-stable aria-haspopup="dialog" aria-controls="rentalGallery">
         View Rental Stable <span>${used} / ${SagaTeamFormRules.tiers.length} revealed</span></button>`;
     }
+    body+=ClassScenes.preview(row);
     return '<article class="sheet-ability" data-ability-key="'+esc(row.key)+'" data-status="'+esc(row.status || "public")+'">'+
       '<header>'+(row.art || '')+'<h4>'+esc(row.name)+'</h4>'+(badge?'<strong>'+esc(badge)+'</strong>':'')+'</header>'+
       '<div class="ability-meta">'+meta.map(label=>'<span>'+esc(label)+'</span>').join("")+'</div>'+
@@ -373,6 +374,7 @@
     const status = view?.effectStatus?.version===backendSync.version ? view?.effectStatus : null;
     const inspect = canInspect(player,view);
     const context = JSON.stringify([currentBackendGameId(),backendSync.saveIdentityEpoch,siteShellState.authenticatedUserId,player.id,inspect]);
+    ClassScenes.gallery(player,inspect);
     if (context!==sheetContext) {
       filters.timing = filters.availability = "all";
       sheetContext = context;
@@ -495,6 +497,7 @@
       return;
     }
     const player = activePlayer();
+    if(button.dataset.csGallery)return ClassScenes.gallery(player,canInspect(player,currentPrivateGameplayView()),button.dataset.csGallery);
     if (button.hasAttribute("data-open-stable")) return renderStable(player,true);
     if(!canInspect(player,currentPrivateGameplayView()))return;
     if(button.dataset.classPicker){
@@ -635,6 +638,14 @@
       return reviewClass(key,playerId,button,"decision");
     openRefereeChoice(getCurrentLivePrompt(),playerId,key);
   }
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest?.('#classGallery[open] [data-cs-review]');
+    if(!button)return;
+    const player=activePlayer();
+    if(!canInspect(player,currentPrivateGameplayView()))return;
+    button.closest('dialog')?.close();
+    await reviewClass(button.dataset.csReview,player.id,document.querySelector('#sheetAbilities [data-cs-gallery]')||button);
+  });
   async function reviewClass(key,playerId,button,status="ready") {
     const entry = manual.find(item=>item.key===key);
     const view=currentPrivateGameplayView();

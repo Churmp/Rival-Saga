@@ -826,7 +826,16 @@ test('Family Business challenge through host result, reload and Activity Log und
  await check("document.querySelector('[data-family-sets]')");
  const saved=store.read(file),set=F.legalSets(saved.familyBusinessRematches[0],saved.state)[0];
  assert.deepEqual(saved.familyBusinessRematches[0].pokemon[0],challenger);
- await evaluate("let f=document.querySelector('[data-family-sets]');f.elements['0-0'].value="+JSON.stringify(set.ability)+";f.elements['0-4'].value="+JSON.stringify(set.moves[0])+";f.requestSubmit()");
+ await evaluate("ensurePokemonBuildDataLoaded()");
+ await waitUntil("pokemonBuildDataReady()");
+ await evaluate("document.querySelector('[data-family-sets]').closest('details').open=true");
+ for(const [key,pick] of [['ability',set.ability],['move1',set.moves[0]]]){
+   await evaluate("document.querySelector('[data-family-sets] [data-set-browse="+key+"]').click()");
+   const select=JSON.stringify('[data-family-sets] [data-cs-options] [data-set-pick="'+pick+'"]');
+   await waitUntil("!!document.querySelector("+select+")");
+   await evaluate("document.querySelector("+select+").click()");
+ }
+ await evaluate("document.querySelector('[data-family-sets]').requestSubmit()");
  await check("document.querySelector('[data-family-step=confirm]')");
  await evaluate("document.querySelector('[data-family-step=confirm]').click()");await check("document.querySelector('[data-family-result]')");
  await evaluate("let form=document.querySelector('[data-family-result]');form.elements.challengerAlive.value=1;form.elements.opponentAlive.value=0;form.querySelector('[value=a]').click()");

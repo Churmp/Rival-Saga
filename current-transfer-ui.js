@@ -4,7 +4,7 @@
  let draft={key:'',left:'',right:'',donor:'',buff:''},busy=false;
  const option=id=>currentPrivateGameplayView()?.currentTransferOptions?.find(r=>r.playerId===id);
  const roster=ids=>sortPokemonLikePlayerSheet(state.pokemonRecords.filter(p=>ids.includes(p.id)));
- const buttons=(rows,attr,selected)=>'<div class="current-transfer-choices">'+rows.map(r=>'<button class="ghost-button" '+attr+'="'+escapeHtml(r.id)+'" aria-pressed="'+(selected===r.id)+'">'+escapeHtml(r.label||r.nickname||r.name)+'</button>').join('')+'</div>';
+ const buttons=(rows,attr,selected)=>'<div class="current-transfer-choices">'+rows.map(r=>'<button class="ghost-button" '+attr+'="'+escapeHtml(r.id)+'" aria-pressed="'+(selected===r.id)+'">'+ClassScenes.sprite(r)+escapeHtml(r.label||r.nickname||r.name)+'</button>').join('')+'</div>';
  function moveSealRepair(player){
   if(!currentProfileCanControlPlayer(player))return null;
   const windows=state.phaseState?.[state.series+':G'+state.gym]?.battlePhase?.revisionWindows||[];
@@ -54,11 +54,11 @@
   const target=state.pokemonRecords.find(p=>p.id===other(draft.donor));
   const donor=state.pokemonRecords.find(p=>p.id===draft.donor);
   const picker=!draft.left?buttons(roster(ids),'data-transfer-donor',''):!draft.right?buttons(roster(partners(draft.left)),'data-transfer-target',''):'';
-  return '<section class="action-visit-feature" data-current-transfer-panel><h3>Current Transfer</h3><p>'+
+  return ClassScenes.scene('current','Current Transfer',ids.length+' eligible','<section data-current-transfer-panel><p>'+
    (ids.length===1?'A second eligible Electric- or Steel-type Pokémon is required to transfer an effect.':draft.right?(o.locked?'Choose a nerf to send to the other Pokémon.':'Choose an effect to send to the other Pokémon.'):draft.left?'Choose a partner for '+escapeHtml(state.pokemonRecords.find(p=>p.id===draft.left)?.name)+'.':'Choose two Pokémon to redistribute their effects.')+'</p>'+
    (draft.left&&ids.length>1?'<button type="button" class="ghost-button mini-button" data-transfer-reset>Change pair</button>':'')+
    bound('')+picker+(draft.right?'<div class="transfer-pair">'+pair.map(card).join('')+'</div>':draft.left&&ids.length===1?card(draft.left):'')+
-   (selected&&target?'<p>'+escapeHtml(displayName(donor))+' → '+escapeHtml(displayName(target))+' · '+escapeHtml(effectLabel(selected,eligible(donor.id)))+'</p>'+(selected.replacementIds?.includes(target.id)?'<p>This replaces '+escapeHtml(target.name)+'’s current Inheritance.</p>':'')+(o.paydayCost?'<p>Activation cost: '+formatMoney(o.paydayCost)+'</p>':'')+'<button class="buy-button" data-transfer-confirm="'+escapeHtml(player.id)+'" '+(busy?'disabled':'')+'>Confirm Transfer</button>':'')+'</section>';
+   (selected&&target?'<p>'+escapeHtml(displayName(donor))+' → '+escapeHtml(displayName(target))+' · '+escapeHtml(effectLabel(selected,eligible(donor.id)))+'</p>'+(selected.replacementIds?.includes(target.id)?'<p>This replaces '+escapeHtml(target.name)+'’s current Inheritance.</p>':'')+(o.paydayCost?'<p>Activation cost: '+formatMoney(o.paydayCost)+'</p>':'')+'<button class="buy-button" data-transfer-confirm="'+escapeHtml(player.id)+'" '+(busy?'disabled':'')+'>Confirm Transfer</button>':'')+'</section>');
  }
  document.addEventListener('click',async event=>{
   const remove=event.target.closest?.('[data-transfer-remove-move]');

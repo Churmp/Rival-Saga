@@ -311,7 +311,12 @@ async function reviewLockPassive(file,ability,expected){
   await waitUntil('!!'+card+'?.offsetWidth',5000);
   assert.match(await evaluate(card+'.innerText'),expected);
   assert.equal(await evaluate(card+".dataset.status"),'passive');
-  assert.ok(await evaluate(card+".scrollWidth<="+card+".clientWidth+1&&!"+card+".querySelector('button')"));
+  assert.ok(await evaluate(card+".scrollWidth<="+card+".clientWidth+1&&!"+card+".querySelector('button:not([data-cs-gallery])')"));
+  if(ability==='snowboarder-skier.frost-counters'){
+    await evaluate(card+".querySelector('[data-cs-gallery]').click()");
+    assert.ok(await evaluate("(()=>{const d=document.querySelector('#classGallery');return d.open&&d.scrollWidth<=d.clientWidth+1&&d.innerText.includes('Downhill')})()"));
+    await evaluate("document.querySelector('#classGallery').close()");
+  }
   assert.equal(require('../game-record-store').createStore().read(file).version,version);
  }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
 }
@@ -1069,6 +1074,19 @@ for(const secondary of [false,true])test('Dragon Trial shows all three qualifyin
   const count="new Set(Array.from(document.querySelectorAll('[data-trial-command=dragon-trial]'),b=>b.dataset.starterTrial)).size";
   await open(room.owner);
   await waitUntil(count+'===3');
+  const scene="document.querySelector('details[data-scene=trials]')";
+  assert.ok(await evaluate("!"+scene+".open&&"+scene+".offsetHeight<90"));
+  await evaluate(scene+".querySelector('summary').click()");
+  await evaluate(scene+".querySelector('[data-cs-tab=\"1\"]').click()");
+  assert.equal(await evaluate(scene+".querySelector('[data-cs-page]:not([hidden])').dataset.csPage"),'1');
+  await evaluate(scene+".querySelector('[data-cs-tab=\"0\"]').click()");
+  for(const width of [390,1440]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+    await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
+    assert.ok(await evaluate("(()=>{const el="+scene+".querySelector('.cs-body');return el.scrollWidth<=el.clientWidth+1&&el.offsetHeight<650})()"));
+    if(process.env.SCENE_SCREEN)fs.writeFileSync(path.join(process.env.SCENE_SCREEN,'trial-'+width+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
   const trialReminder=`document.querySelector('#agendaAbilities [data-review-ability="class:dragon-tamer.dragon-trial"]')`;
   await waitUntil('!!'+trialReminder);
   assert.equal(await evaluate(trialReminder+'.previousElementSibling.textContent'),'Before advancing');
@@ -1949,6 +1967,39 @@ test('Hiker Rock Slide private rival picker, durable declaration and Activity Lo
   assert.deepEqual(errors,[]);
 });
 
+for(const [name,key] of [['Collector','collection'],['Protagonist','fame'],['Rival','infamy'],['Veteran','legacy']]){
+  test('Class gallery · '+name+' owner progress and public preview',async()=>{
+    errors.length=0;
+    const id='gallery-'+key,room=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+    const game=room.read(),f=require('./class-elemental-fixture')(name,2);
+    const s=game.state={...controlStateFixture(id),...f.state,activePlayerId:'a',testMarker:id};
+    s.players[0].siteUserId=room.owner.body.user.id;
+    s.players.push({id:'b',siteUserId:room.other.body.user.id,name:'Guest',balance:5000,inventory:[],perks:[]});
+    if(key==='collection')s.rosterAcquisitions=[{decisionId:'caught',playerId:'a',pokemonId:'mon0',species:'Charmander',types:['Fire'],rewardKeys:[]}];
+    if(key==='legacy')s.pokemonRecords[1].rosterType='Legacy';
+    if(['fame','infamy'].includes(key))s.classStateByPlayerId.a[key]={current:3,max:5,gymKey:'Kanto:G3',credited:['b']};
+    room.write(game);
+    const [cookie,value]=room.owner.cookie.split('=');
+    await cdp.send('Network.setCookie',{name:cookie,value,url:server.baseUrl});
+    await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id});
+    await waitUntil("typeof state!=='undefined'&&state.testMarker==="+JSON.stringify(id)+"&&backendSync.hydrated&&currentPrivateGameplayView()?.effectStatus");
+    await evaluate("document.querySelector('[data-game-ribbon=sheet]').click();document.querySelector('#sheet-tab-abilities').click()");
+    await evaluate("document.querySelector('[data-cs-gallery="+key+"]').click()");
+    const d="document.querySelector('#classGallery')";
+    assert.match(await evaluate(d+'.innerText'),key==='collection'?/1 \/ 18/:key==='legacy'?/Machop/:/3 \/ 5/);
+    for(const width of [390,1440]){
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+      await delay(420);
+      assert.ok(await evaluate(d+'.scrollWidth<='+d+'.clientWidth+1'));
+      if(process.env.SCENE_SCREEN)fs.writeFileSync(path.join(process.env.SCENE_SCREEN,'class-'+key+'-'+width+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    }
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+    await evaluate(d+".close();ClassScenes.gallery(activePlayer(),false,'"+key+"')");
+    assert.doesNotMatch(await evaluate(d+'.innerText'),/Machop|1 \/ 18|3 \/ 5|✓ Credited/);
+    await evaluate(d+'.close()');
+    assert.deepEqual(errors,[]);
+  });
+}
 test('Hiker Stone EV Pool tracks actual Party allocation across edits and reload',async()=>{
   const id='stone-browser',room=await require('./class-d-payout-fixture').seed(server,id,id+'-');
   const g=room.read(),f=require('./class-elemental-fixture')('Hiker',2);
@@ -1965,6 +2016,7 @@ test('Hiker Stone EV Pool tracks actual Party allocation across edits and reload
     await evaluate("document.querySelector('[data-game-ribbon=battlePhase]').click()");
     await evaluate("document.querySelector('[data-game-ribbon=teambuilder]').click();ensurePokemonBuildDataLoaded()");
     await waitUntil("!!document.querySelector('[data-stone-pool]')");
+    await evaluate("if(!document.querySelector('#teambuilderEv-0-def'))document.querySelector('.teambuilder-ev-summary').click()");
   };
   await open();
   const note="document.querySelector('[data-stone-pool]').textContent";
@@ -1976,6 +2028,10 @@ test('Hiker Stone EV Pool tracks actual Party allocation across edits and reload
   assert.equal(room.read().state.teambuilder.buildsByPlayerId.a[0].slots[0].evs.def,36);
   await cdp.send('Page.reload');await delay(200);await open();
   assert.match(await evaluate(note),/30 \/ 50/);
+  await evaluate("document.querySelector('[data-game-ribbon=sheet]').click();document.querySelector('#sheet-tab-abilities').click()");
+  await evaluate("document.querySelector('[data-cs-gallery=trail]').click()");
+  assert.match(await evaluate("document.querySelector('#classGallery').innerText"),/30 \/ 50/);
+  await evaluate("document.querySelector('#classGallery').close()");
   const spent=room.read();
   require('../class-trail-counters').spend(spent.state,'a',1,'spent');
   spent.version++;
@@ -2120,7 +2176,27 @@ for(const format of ['standard','short-match','long-match','ancient-roar'])test(
  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=battlePhase'});
  await waitUntil("typeof state!=='undefined'&&state.testMarker==="+JSON.stringify(id)+"&&document.querySelector('[data-legacy-substitute-form]')",10000);
  if(format==='standard')await reviewBattleForm(file,'engineer.volt-switch','summary');
- await evaluate("window.alert=m=>window.subError=m;const f=document.querySelector('[data-legacy-substitute-form]');f.closest('details').open=true;f.querySelector('[value=a]').click();f.querySelector('[value=electric]').click();f.elements.ability.value='Magnet Pull';f.elements.move1.value='Tackle';f.requestSubmit()");
+ await evaluate("ensurePokemonBuildDataLoaded()");
+ await waitUntil("pokemonBuildDataReady()");
+ await evaluate("window.alert=m=>window.subError=m;const f=document.querySelector('[data-legacy-substitute-form]');f.closest('details').open=true;f.querySelector('[value=a]').click();f.querySelector('[value=electric]').click()");
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+ for(const key of ['nature','teraType','species','item']){
+   await evaluate("document.querySelector('[data-set-browse="+key+"]').click()");
+   await waitUntil("!!document.querySelector('[data-cs-options] [data-set-close]')");
+   await evaluate("document.querySelector('[data-set-close]').click()");
+ }
+ for(const [key,pick] of [['ability','Magnet Pull'],['move1','Tackle']]){
+   await evaluate("document.querySelector('[data-set-browse="+key+"]').click()");
+   await waitUntil("!!document.querySelector('[data-cs-options] [data-set-pick=\""+pick+"\"]')",4000);
+   assert.ok(await evaluate("(()=>{const box=document.querySelector('.cs-set');return box.scrollWidth<=box.clientWidth+1})()"));
+   if(process.env.SCENE_SCREEN&&format==='standard'&&key==='move1'){
+     await delay(400);
+     fs.writeFileSync(path.join(process.env.SCENE_SCREEN,'battle-390.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+   }
+   await evaluate("document.querySelector('[data-set-pick=\""+pick+"\"]').click()");
+ }
+ await cdp.send('Emulation.clearDeviceMetricsOverride');
+ await evaluate("document.querySelector('[data-legacy-substitute-form]').requestSubmit()");
  await waitUntil("window.subError||currentPrivateGameplayView()?.voltSwitchOptions?.[0]?.request",8000);
  assert.equal(await evaluate("window.subError||''"),'');
  assert.equal(await evaluate("!!document.querySelector('[data-legacy-confirm]')"),false);
@@ -2489,6 +2565,16 @@ test('Forecast Pairing purchases to Forecast Transfer and Activity Log undo',asy
   for(let i=0;i<2;i++){
     await click('[data-ft-recipient=mon'+i+']');
     assert.equal(await evaluate("document.querySelectorAll('[data-ft-entry]').length"),49);
+    if(!i){
+      await click('button[data-sky=Rain]');
+      const pool="document.querySelector('[data-ft-pool]')";
+      assert.equal(await evaluate(pool+".querySelector('[data-ft-entry=\"23\"]').hidden"),false);
+      assert.equal(await evaluate(pool+".querySelector('[data-ft-entry=\"3\"]').hidden"),true);
+      await evaluate("(()=>{const f=document.querySelector('[data-ft-panel] select');f.value='recommended';f.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      assert.ok(await evaluate("[..."+pool+".querySelectorAll('[data-ft-entry]:not([hidden])')].every(b=>b.dataset.csTier==='recommended')"));
+      await evaluate("(()=>{const f=document.querySelector('[data-ft-panel] select');f.value='';f.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await click('button[data-sky=All]');
+    }
     await click('[data-ft-entry="'+(i?23:3)+'"]');
     await click('[data-ft-confirm]:not(:disabled)');
     await waitUntil('state.forecastPairings?.length==='+Number(i+1),8000);

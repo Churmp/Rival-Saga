@@ -15,7 +15,7 @@ function fixture() {
   const view = {effectStatus:{version:3,byPlayer:[{playerId:'a',rows}]},appraisals:[{playerId:'a',records:[{}]}]};
   const env = {
     window:{SagaRoomAuthority:require('../room-authority'),SagaClassCopyRegistry:require('../class-copy-registry')},state,
-    document:{addEventListener(){}},backendSync:{version:3},
+    document:{addEventListener(){},getElementById(){return {addEventListener(){}};}},backendSync:{version:3},
     currentPrivateGameplayView:()=>view,liveRefereeControlledPlayerId:()=>'a',
     siteShellState:{authenticatedUserId:'owner'},currentProfileCanControlPlayer:()=>true,
     activeSiteGame:()=>({members:[{userId:'owner',playerId:'a',role:'owner'}]}),

@@ -138,7 +138,10 @@
     if(form==='[data-badge-slot]'){
       queueMicrotask(()=>{
         const slot=document.querySelector('#badgeOfferingPanel [data-badge-slot]');
-        if(!slot?.offsetWidth||slot.dataset.badgeOwner!==id||state.activePlayerId!==id)return;
+        if(!slot||slot.dataset.badgeOwner!==id||state.activePlayerId!==id)return;
+        const details=slot.closest('details');
+        if(details)details.open=true;
+        if(!slot.offsetWidth)return;
         slot.focus({preventScroll:true});
         slot.scrollIntoView({block:'center',behavior:'instant'});
       });
@@ -157,11 +160,14 @@
     }else if(page==='routes'){
       target=shown(form)||shown('[data-v2-route-menu]');
     }else if(page==='party'){
-      target=Array.from(document.querySelectorAll(form)).find(el=>el.dataset.legacyPlayer===id);
+      const desk=document.getElementById('battleDecisionDesk');
+      target=Array.from((desk||document).querySelectorAll(form)).find(el=>el.dataset.legacyPlayer===id);
+      const panel=target?.closest('[data-battle-focus-panel]');
+      if(panel&&desk)selectBattleFocus(desk,panel.dataset.battleFocusPanel);
     }else target=shown(form)||document.querySelector(form);
     if(!target)return;
     const details=target.closest('details');
-    if(details){details.open=true;target=details.querySelector('summary')||target;}
+    if(details){details.open=true;if(page==='party'||!details.dataset.scene)target=details.querySelector('summary')||target;}
     if(!target.matches('button,input,summary'))target.tabIndex=-1;
     target.focus({preventScroll:true});
     target.scrollIntoView({block:'center',behavior:'instant'});

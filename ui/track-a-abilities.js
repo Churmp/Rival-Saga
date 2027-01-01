@@ -74,9 +74,11 @@
       const grit=entry.key==='class:youngster.beginners-grit';
       if(grit)openGlobalGameDestination('battlePhase');
       else openGlobalGameDestination('playerHub','shop');
-      const button=Array.from(document.querySelectorAll(entry.form)).find(b=>b.offsetWidth&&
+      const button=Array.from(document.querySelectorAll(entry.form)).find(b=>(b.offsetWidth||b.closest("details[data-scene]"))&&
         (b.dataset.gritPlayer||b.dataset.trialOwner||b.closest('[data-youngster-panel]')?.dataset.owner)===id);
       if(button&&state.activePlayerId===id){
+        const scene=button.closest('details[data-scene]');
+        if(scene)scene.open=true;
         button.focus({preventScroll:true});
         button.scrollIntoView({block:'center',behavior:'instant'});
       }

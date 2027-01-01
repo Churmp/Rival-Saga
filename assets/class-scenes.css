@@ -1,0 +1,156 @@
+/* Compact commands expand over existing regional scenery. */
+.cs-scene, .cs-preview, #classGallery, .cs-set {
+  --cs-night:color-mix(in srgb,var(--surface) 14%,black);
+  --cs-ink:color-mix(in srgb,var(--gold) 5%,white);
+  --cs-accent:color-mix(in srgb,var(--gold) 72%,white);
+  --cs-art:url("../assets/standings/hall-of-champions.webp");
+  --cs-glass:color-mix(in srgb,var(--cs-night) 80%,transparent);
+  --cs-edge:color-mix(in srgb,var(--cs-accent) 38%,transparent);
+  color:var(--cs-ink);
+}
+:is(.cs-scene,#classGallery,.cs-preview):is([data-scene=frost],[data-scene=technique]) {
+  --cs-art:url("../assets/team-arenas/sinnoh/gym-07.webp");
+  --cs-accent:color-mix(in srgb,skyblue 72%,white);
+}
+:is(.cs-scene,#classGallery,.cs-preview):is([data-scene=presence],[data-scene=offering],[data-scene=trials],[data-scene=trail]) {
+  --cs-art:url("../assets/team-arenas/johto/gym-08.webp");
+}
+:is(.cs-scene,#classGallery,.cs-preview):is([data-scene=forecast],[data-scene=transfer],[data-scene=collection]) {
+  --cs-art:url("../assets/team-arenas/alola/gym-04.webp");
+}
+.cs-scene:is([data-scene=model],[data-scene=breakout],[data-scene=current]),[data-scene=infamy] {
+  --cs-art:url("../assets/team-arenas/unova/gym-09.webp");
+}
+[data-youngster-panel] {display:contents}
+details.cs-scene,button.cs-preview,#classGallery {
+  box-sizing:border-box; border:1px solid var(--cs-edge); border-radius:16px;
+  background:linear-gradient(96deg,var(--cs-night),var(--cs-glass) 41%,transparent 130%),var(--cs-art) center 38%/cover var(--cs-night);
+  text-shadow:0 2px 6px var(--cs-night); box-shadow:0 10px 30px color-mix(in srgb,var(--cs-night) 28%,transparent);
+}
+details.cs-scene,button.cs-preview {
+  display:inline-block; vertical-align:middle; width:fit-content; max-width:100%; margin:3px 4px 3px 0;
+  padding:0; font:inherit; cursor:pointer; scroll-margin-block-start:92px;
+}
+details.cs-scene[open] {display:block; width:100%; cursor:default; overflow:clip}
+details.cs-scene>summary,button.cs-preview {
+  display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:8px 15px;
+  font-size:14px; font-weight:850; color:var(--cs-ink); cursor:pointer; list-style:none;
+}
+.cs-scene summary::-webkit-details-marker {display:none}
+.cs-scene>summary::after,button.cs-preview::after {content:'✦  ›';color:var(--cs-accent)}
+.cs-scene[open]>summary::after {content:'×  Close';margin-left:auto}
+.cs-scene[open]>summary {display:flex; font-size:clamp(16px,1.5vw,22px); padding:13px 20px}
+.cs-scene>summary small,.cs-body small,#classGallery small,.cs-set small {
+  display:block; font-size:12px; font-weight:750; color:var(--cs-accent);
+}
+.cs-scene>summary small {background:var(--cs-glass);border-radius:12px;padding:3px 8px}
+.cs-body,#classGallery {padding:clamp(10px,1.5vw,24px); background-color:var(--cs-glass)}
+.cs-body {max-height:min(65dvh,700px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.cs-body :is(p,h3,h4,label,legend),#classGallery :is(p,h2,h3,h4),.cs-set :is(h4,label) {
+  color:var(--cs-ink); margin:4px 0 10px; line-height:1.35;
+}
+.cs-body h3,#classGallery h2 {font-size:clamp(19px,2vw,30px);letter-spacing:-.035em}
+.cs-body fieldset,.cs-pair>* {min-width:0; border:0; padding:0; margin:0}
+.cs-body legend {font-weight:850}
+.cs-pair {display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.cs-tabs,.cs-tools,.cs-ribbon,.cs-hero {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:4px 12px}
+.cs-tabs {flex-wrap:nowrap;overflow:auto;padding:3px}
+.cs-tabs button {flex:none;display:flex;align-items:center;gap:8px}
+.cs-tools input,.cs-tools select,.cs-set :is(input,select) {
+  min-width:0; width:auto; max-width:100%; padding:8px 11px; border:1px solid var(--cs-edge); border-radius:10px;
+  color:var(--cs-ink); background:var(--cs-night); color-scheme:dark;
+}
+.cs-tools input {flex:1 1 12rem}
+.cs-cards,.cs-body :is(.premium-choice-grid,.action-choice-grid,.token-choice-grid,.current-transfer-choices),.cs-wall {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:9px; margin:8px 0;
+}
+.cs-cards {max-height:min(36dvh,360px); overflow:auto; padding:3px; align-content:start}
+.cs-body [hidden],.cs-cards [hidden] {display:none!important}
+.cs-body button:not(.buy-button), .cs-cards article,.cs-wall article,.cs-set button:not(.buy-button),#classGallery button:not(.buy-button) {
+  color:var(--cs-ink); background:linear-gradient(135deg,var(--cs-edge) -150%,transparent),var(--cs-glass);
+  padding:10px; border:1px solid var(--cs-edge);border-radius:12px;min-width:0;
+  font:inherit;font-weight:700;line-height:1.3;text-align:center;overflow-wrap:anywhere;
+}
+.cs-cards article,.cs-cards button[data-cs-tier],.cs-wall article {display:flex;flex-direction:column;gap:5px;justify-content:center;align-items:center;text-align:center}
+.cs-cards article>button {margin-top:auto}
+.cs-cards :is(span,article>span),.cs-wall article span {font-size:13px;font-weight:500}
+.cs-body button:not(:disabled),.cs-set button,#classGallery button {cursor:pointer}
+:is(.cs-body,.cs-set,#classGallery) button:is(:hover,:focus-visible,[aria-pressed=true],.selected):not(:disabled),
+details.cs-scene>summary:hover,button.cs-preview:hover {
+  color:var(--cs-ink);box-shadow:inset 0 0 0 2px var(--cs-accent),inset 0 0 28px var(--cs-edge);border-radius:12px;
+}
+.cs-body button:disabled {opacity:.58}
+.cs-sprite {display:inline-grid;place-items:center;vertical-align:middle;width:62px;height:62px;flex-shrink:0;
+  background:radial-gradient(ellipse,var(--cs-edge),transparent 69%);filter:drop-shadow(0 4px 4px var(--cs-night))}
+.cs-sprite :is(img,svg) {width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+.cs-wall .battle-portrait {width:76px;height:76px;display:grid;place-items:center;border-radius:50%;border:2px solid var(--cs-accent);overflow:hidden;font-size:32px;background:var(--cs-night)}
+.cs-wall .battle-portrait img {width:100%;height:100%;object-fit:cover}
+.cs-hero {gap:12px;font-weight:800}
+.cs-hero strong {font-size:clamp(22px,3vw,40px);letter-spacing:-.04em}
+.cs-hero span,.cs-ribbon>span {padding:6px 10px;background:var(--cs-glass);border-radius:14px}
+.cs-pips {font-size:24px;color:var(--cs-accent);letter-spacing:5px;line-height:1.2}
+#classGallery {width:min(1080px,95vw); max-height:90dvh; overflow:auto; margin:auto; padding:clamp(16px,3vw,40px)}
+#classGallery::backdrop {background:color-mix(in srgb,black 78%,transparent);backdrop-filter:blur(7px)}
+#classGallery header {display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:22px}
+#classGallery button {font-size:18px}
+@media(prefers-reduced-motion:no-preference) {
+  #classGallery[open],.cs-scene[open]>.cs-body {animation:cs-enter .27s ease-out}
+  .cs-wall article,.cs-tabs button {animation:cs-enter .38s ease-out backwards;animation-delay:calc(var(--i,0)*35ms)}
+  @keyframes cs-enter {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+}
+@media(max-width:640px){
+  .cs-pair {grid-template-columns:1fr}
+  .cs-cards,.cs-wall,.cs-body .premium-choice-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .cs-body {padding:8px;scrollbar-gutter:auto}
+  .cs-body button:not(.buy-button),.cs-cards article,.cs-wall article {font-size:13px;padding:7px}
+  .cs-sprite {width:48px;height:48px}
+  .cs-scene[open]>summary {padding:10px}
+  .cs-tools input,.cs-tools select {font-size:16px;flex:1 1 9rem}
+}
+details[data-scene=forecast][data-sky=Rain]{--cs-art:url("./team-arenas/hoenn/gym-08.webp");--cs-accent:lightblue}
+details[data-scene=forecast][data-sky=Snow]{--cs-art:url("./team-arenas/sinnoh/gym-07.webp");--cs-accent:azure}
+details[data-scene=forecast][data-sky=Sand]{--cs-art:url("./team-arenas/paldea/gym-03.webp");--cs-accent:wheat}
+details[data-scene=forecast][data-sky=Sun]{--cs-art:url("./team-arenas/alola/gym-01.webp");--cs-accent:gold}
+.cs-scene[data-scene=forecast] .cs-body {background:linear-gradient(100deg,var(--cs-glass),color-mix(in srgb,var(--cs-night) 42%,transparent))}
+.cs-wall summary {cursor:pointer;font-weight:750}
+.cs-jump {max-width:100%;white-space:normal}
+.cs-body [data-dragon-choose] .battle-portrait {margin:auto;width:60px;height:60px;border-radius:50%;overflow:hidden}
+.cs-body [data-dragon-choose] .battle-portrait img {width:100%;height:100%;object-fit:cover}
+#classGallery {background-image:linear-gradient(110deg,var(--cs-glass),color-mix(in srgb,var(--cs-night) 48%,transparent)),var(--cs-art)}
+#classGallery meter,.cs-set meter {width:100%;height:22px;accent-color:var(--cs-accent)}
+.cs-trail {display:flex;justify-content:space-between;align-items:end;gap:12px;min-height:160px;margin-bottom:22px;background:linear-gradient(168deg,transparent 49%,var(--cs-edge) 50%,transparent 51%)}
+.cs-trail span {position:relative;background:var(--cs-glass);padding:10px;border-radius:15px;text-align:center}
+.cs-trail span:nth-child(2) {align-self:center}
+.cs-trail span:last-child {align-self:start}
+.cs-trail span:before {content:"◆";display:block;font-size:26px}
+.cs-wall.cs-types {grid-template-columns:repeat(6,minmax(0,1fr))}
+.cs-types b {display:grid;place-items:center;height:62px;font-size:34px}
+.cs-types .dim {filter:grayscale(1);opacity:.8}
+#classGallery .lit {color:var(--cs-accent);box-shadow:inset 0 0 24px var(--cs-edge),0 0 12px var(--cs-edge)}
+#classGallery .pokemon-type-badges {justify-content:center}
+@media(max-width:780px){.cs-wall.cs-types{grid-template-columns:repeat(3,minmax(0,1fr))}.cs-trail span{font-size:12px;padding:5px}}
+
+.cs-body .cs-set {margin:12px 0; padding:12px;background:var(--cs-glass);border-radius:15px}
+.cs-fields,.cs-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cs-stats {grid-template-columns:repeat(6,minmax(0,1fr))}
+.cs-set label {display:grid;min-width:0;gap:4px;font-size:13px;text-align:left;font-weight:750}
+.cs-set label>span {display:flex;align-items:stretch}
+.cs-set label input {width:100%;box-sizing:border-box;min-width:0}
+.cs-set label input[data-set-field] {border-radius:10px 0 0 10px}
+.cs-set label span button[data-set-browse] {font-size:22px;padding:2px 12px;border-radius:0 10px 10px 0}
+.cs-set details {margin-block:8px}
+.cs-set summary {cursor:pointer;font-weight:800;margin-bottom:8px}
+.cs-set [data-cs-options] {border-block:1px solid var(--cs-edge);padding:10px 0}
+.cs-set .cs-hero strong {font-size:20px}
+.cs-body [data-legacy-substitute-form] .live-referee-effect-card {display:flex;flex-wrap:wrap;align-items:center;gap:4px;color:var(--cs-ink);background:var(--cs-glass);cursor:pointer}
+.cs-body [data-legacy-substitute-form] .live-referee-effect-card:has(input:checked) {outline:2px solid var(--cs-accent)}
+.cs-body [data-legacy-substitute-form] .premium-choice-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr))}
+@media(max-width:880px){
+  .cs-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cs-stats {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:480px){
+  .cs-set label span button[data-set-browse] {padding:2px 8px}
+  .cs-body .cs-set {padding:7px}
+  .cs-set label input {padding:8px 5px}
+}

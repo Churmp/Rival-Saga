@@ -116,6 +116,14 @@
 
 globalThis.SagaForecastTraining=(()=>{
   let draft={};
+  // Presentation groups only. Shared weather effects remain in every group.
+  const weather={
+    Sun:'Sunny Day|Solar Beam|Solar Blade|Growth|Hydro Steam|Morning Sun|Moonlight|Synthesis|Drought|Desolate Land|Chlorophyll|Solar Power|Leaf Guard|Harvest|Flower Gift|Protosynthesis|Dry Skin',
+    Rain:'Rain Dance|Thunder|Hurricane|Electro Shot|Bleakwind Storm|Wildbolt Storm|Sandsear Storm|Drizzle|Primordial Sea|Swift Swim|Rain Dish|Hydration|Dry Skin',
+    Sand:'Sandstorm|Shore Up|Sand Stream|Sand Spit|Sand Rush|Sand Force|Sand Veil|Overcoat',
+    Snow:'Snowscape|Chilly Reception|Blizzard|Aurora Veil|Snow Warning|Slush Rush|Ice Body|Snow Cloak|Overcoat'
+  };
+  const groups=name=>Object.keys(weather).filter(k=>weather[k].split('|').includes(name)).join(' ');
   function render(player,transfer){
     const field=transfer?'forecastTransferOptions':'forecastPairingOptions';
     const offer=currentPrivateGameplayView()?.[field]?.find(o=>o.playerId===player?.id);
@@ -131,17 +139,29 @@ globalThis.SagaForecastTraining=(()=>{
     const cost='$'+offer.price.toLocaleString('en-US');
     const releases=transfer?entries.map(e=>label(roster.find(p=>p.id===e.pokemonId))).join(' and '):'';
     const affordable=player.balance>=offer.price;
-    const grid=kind=>SagaBattleChoices.ranked(entries,null,target).map(({row:e,index:i})=>e.kind===kind?button('entry',i,i===draft.entry,
-      escapeHtml(e.name)+(transfer?' · '+label(roster.find(p=>p.id===e.pokemonId)):''),transfer&&!offer.legalIds.includes(e.id)):'').join('');
-    return `<section class="action-visit-feature" data-ft-panel="${transfer?'transfer':'pair'}" data-ft-owner="${escapeHtml(player.id)}">
-      <h3>${transfer?'Forecast Transfer':'Forecast Pairing · '+offer.remaining+' remaining'}</h3>
-      <p>${transfer?'Release '+releases+' to permanently teach one of their selections to another Pokémon.':'Choose a Pokémon and a Move or Ability for this Gym. Each Pokémon can receive one selection.'}</p>
-      <div class="premium-choice-grid">${mons.map((p,i)=>button('recipient',escapeHtml(p.id),p.id===draft.recipient,label(p))).join('')}</div>
-      ${target?'<div data-ft-pool class="live-referee-picker-scroll" style="max-height:min(36vh,22rem)" tabindex="0" aria-label="Forecast choices">'+
-        ['move','ability'].map(k=>{const html=grid(k);return html?'<h4>'+(k==='move'?'Moves':'Abilities')+'</h4><div class="premium-choice-grid">'+html+'</div>':'';}).join('')+'</div>':''}
+    const grid=()=>SagaBattleChoices.ranked(entries,null,target).map(({row:e,index:i,tier})=>{
+      const data=e.kind==='ability'&&pokemonBuildDataReady()?teambuilderAbilityData(e.name):{};
+      const info=e.kind==='move'?ClassScenes.moveInfo(e,tier):'<strong>'+escapeHtml(e.name)+'</strong><small>'+SagaBattleChoices.labels[tier]+' Ability</small>'+
+        '<span>'+escapeHtml(data.shortDesc||data.description||data.effect||'')+'</span>';
+      return button('entry',i,i===draft.entry,info+(transfer?'<small>'+label(roster.find(p=>p.id===e.pokemonId))+'</small>':''),transfer&&!offer.legalIds.includes(e.id))
+        .replace('<button','<button data-cs-tier="'+tier+'" data-weather="'+groups(e.name)+'"');
+    }).join('');
+    const paid=(state.forecastPairings||[]).filter(r=>r.playerId===player.id&&r.gymId===state.series+':G'+state.gym);
+    const slots=transfer?entries:paid;
+    const portraits=Array.from({length:transfer?entries.length:paid.length+offer.remaining},(_,i)=>{
+      const row=slots[i],p=row&&roster.find(p=>p.id===row.pokemonId);
+      return '<span>'+(p?ClassScenes.sprite(p)+label(p)+' · '+escapeHtml(row.name):'Pair '+(i+1)+' · Available')+'</span>';
+    }).join('');
+    const tabs=['All','Sun','Rain','Sand','Snow'].map((key,i)=>'<button type="button" data-sky="'+key+'" aria-pressed="'+(!i)+'">'+['✦','☀','☂','≋','❄'][i]+' '+key+'</button>').join('');
+    return ClassScenes.scene(transfer?'transfer':'forecast',transfer?'Forecast Transfer':'Forecast Pairing',transfer?cost+' · Permanent':offer.remaining+' left · '+cost+' each',
+    `<section data-ft-panel="${transfer?'transfer':'pair'}" data-ft-owner="${escapeHtml(player.id)}">
+      <div class="cs-ribbon">${portraits}</div>
+      <p>${transfer?'Release '+releases+' to permanently teach one of their selections to another Pokémon.':'Choose one Move or Ability per Pokémon for this Gym. Spent so far · $'+(paid.length*offer.price).toLocaleString('en-US')}</p>
+      <div class="cs-tabs">${mons.map(p=>button('recipient',escapeHtml(p.id),p.id===draft.recipient,ClassScenes.sprite(p)+label(p))).join('')}</div>
+      ${target?'<section>'+(transfer?'':'<div class="cs-ribbon">'+tabs+'</div>')+ClassScenes.search('both')+'<div data-ft-pool class="cs-cards" tabindex="0" aria-label="Forecast choices">'+grid()+'</div></section>':''}
       <p aria-live="polite">${target&&selected?label(target)+' · '+escapeHtml(selected.name)+(transfer?' · Permanent':' · This Gym'):''}${affordable?'':' Insufficient cash.'}</p>
       <button type="button" class="buy-button" data-ft-confirm ${!target||!selected||!affordable?'disabled':''}>${transfer?'Release both & transfer':'Confirm pairing'} · ${cost}</button>
-    </section>`;
+    </section>`);
   }
   document.addEventListener('click',async event=>{
     const b=event.target.closest('button'),panel=b?.closest('[data-ft-panel]');
@@ -150,6 +170,12 @@ globalThis.SagaForecastTraining=(()=>{
     if(!player)return;
     const offer=currentPrivateGameplayView()?.[transfer?'forecastTransferOptions':'forecastPairingOptions']?.find(o=>o.playerId===player.id);
     if(!offer||draft.key!==JSON.stringify([currentBackendGameId(),currentPhaseKey(),offer]))return;
+    if(b.dataset.sky){
+      panel.closest('details').dataset.sky=b.dataset.sky;
+      panel.querySelectorAll('[data-sky]').forEach(el=>el.setAttribute('aria-pressed',String(b===el)));
+      ClassScenes.filter(panel.querySelector('.cs-tools'));
+      return;
+    }
     if(b.hasAttribute('data-ft-confirm')){
       const pokemonId=draft.recipient;
       const e=(transfer?offer.selections:offer.entries)[draft.entry];
@@ -163,13 +189,10 @@ globalThis.SagaForecastTraining=(()=>{
     if(b.dataset.ftRecipient!==undefined)draft.recipient=b.dataset.ftRecipient;
     else if(b.dataset.ftEntry!==undefined)draft.entry=Number(b.dataset.ftEntry);
     else return;
-    const top=panel.querySelector('[data-ft-pool]')?.scrollTop||0;
-    const template=document.createElement('template');
-    template.innerHTML=render(player,transfer);
-    const next=template.content.firstElementChild;
-    panel.replaceWith(next);
-    const pool=next.querySelector('[data-ft-pool]');
-    if(pool)pool.scrollTop=top;
+    const scene=panel.closest('details'),sky=scene.dataset.sky;
+    const next=ClassScenes.replacePanel(scene,render(player,transfer));
+    next.open=true;
+    if(sky)next.querySelector('button[data-sky="'+sky+'"]')?.click();
     next.querySelector(b.dataset.ftRecipient!==undefined?'[data-ft-recipient][aria-pressed=true]':'[data-ft-entry][aria-pressed=true]')?.focus({preventScroll:true});
   });
   return {render};

@@ -57522,6 +57522,7 @@ function renderTeambuilderRosterPc(roster, build, player) {
   const pins = teambuilderRosterPins(player.id);
   const orderedRoster = sortTeambuilderRosterPriority(roster, build, pins);
   return `
+    ${currentPrivateGameplayView()?.sharedTechniqueOptions?.some(o=>o.playerId===player.id)?ClassScenes.jump('technique','Shared Technique'):''}
     <div class="teambuilder-pc-box${inspector.mode === "pokemon" ? " picking" : ""}" aria-label="Available Pokemon">
       ${orderedRoster.length ? orderedRoster.map((pokemon) => {
         const draftIndex = teamBuildSlotIndexForPokemon(pokemon.id, build);
@@ -57729,7 +57730,9 @@ function renderTeambuilderOpponents(player) {
   const tabs='<div class="teambuilder-scout-tabs" aria-label="Opponent Trainer">'+opponents.map(p=>'<button type="button" class="ghost-button mini-button" data-teambuilder-opponent="'+escapeHtml(p.id)+'" aria-pressed="'+(p.id===opponent.id)+'">'+escapeHtml(p.name)+'</button>').join("")+'</div>';
   const rosterGrid='<div class="teambuilder-pc-box teambuilder-scout-roster" aria-label="Public roster">'+roster.map(p=>'<div class="teambuilder-pc-entry"><button class="teambuilder-pc-slot" type="button" data-teambuilder-scout-pokemon="'+escapeHtml(p.id)+'" aria-label="Scout '+escapeHtml(p.name)+'"><span class="teambuilder-pc-sprite'+pokemonSpriteClassSuffix(p)+'">'+renderPokemonSpriteContent(p)+'</span><span class="teambuilder-pc-name">'+escapeHtml(p.name)+'</span></button><button type="button" class="teambuilder-pc-pin scout-star" data-teambuilder-opponent-star="'+escapeHtml(p.id)+'" aria-pressed="'+stars.has(p.id)+'" aria-label="'+(stars.has(p.id)?"Unstar":"Star")+' '+escapeHtml(p.name)+'">'+(stars.has(p.id)?"★":"☆")+'</button></div>').join("")+(roster.length?"":'<p class="empty-state compact">No active Pokemon.</p>')+'</div>';
   const publicTeam=revealed.length?'<div class="teambuilder-scout-revealed"><h4>Publicly revealed team</h4>'+revealed.map(slot=>'<div><strong>'+escapeHtml(slot.species)+'</strong>'+(slot.set?'<small>'+escapeHtml([slot.set.item,slot.set.ability,...(slot.set.moves||[])].filter(Boolean).join(" · "))+'</small>':"")+'</div>').join("")+'</div>':"";
+  const suppress=currentPrivateGameplayView()?.dragonsPresenceOptions?.find(o=>o.playerId===player.id)?.rivals.find(r=>r.id===opponent.id);
   return '<div class="teambuilder-scouting">'+tabs+
+    (suppress?ClassScenes.jump('presence','Dragon’s Presence',JSON.stringify([opponent.id,suppress.records.find(r=>r.id===pokemon?.id)?.id])):'')+
     '<div class="teambuilder-scout-trainer"><strong>'+escapeHtml(opponent.name)+'</strong><span>'+[opponent.trainerClass,roster.length+" active"].filter(Boolean).map(escapeHtml).join(" · ")+'</span></div>'+
     (pokemon?renderTeambuilderScoutDetail(pokemon,opponent,browser,revealed,roster,stars):rosterGrid+publicTeam)+
     '<label class="teambuilder-scout-notes">Private notes<textarea id="teambuilderOpponentNotes-'+escapeHtml(slugify(player.id))+'-'+escapeHtml(slugify(opponent.id))+'" data-teambuilder-opponent-notes rows="4" maxlength="4000" placeholder="Matchups, threats, class considerations.">'+escapeHtml(plan.notes)+'</textarea></label></div>';
@@ -58343,6 +58346,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
             </div>
             <div class="teambuilder-info-rows">
               <div class="teambuilder-info-row teambuilder-info-tile teambuilder-badge-tile${badgeBudget.over ? " over" : ""}"><span>Badge cost</span><strong>${escapeHtml(formSummary.assignedBadgePoints)} Badge${formSummary.assignedBadgePoints===1?"":"s"} <small>${escapeHtml(badgeBudget.remaining)} left</small></strong></div>
+              ${pokemon&&pokemonTypes.includes('Dragon')&&currentPrivateGameplayView()?.badgeOfferingOptions?.some(o=>o.playerId===player.id)?ClassScenes.jump('offering','Offer Badge · +3 tiers',index):''}
               ${adaptableControl}
               ${showboatControl}
               ${restriction ? '<div class="teambuilder-info-row"><span>Limit Testing</span><strong>Keep Slot '+(index+1)+' empty · '+restriction.remaining+' Gym'+(restriction.remaining===1?'':'s')+' left</strong></div>' : slotControls}
@@ -58362,6 +58366,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
           ${pokemon && formSummary.pending.wouldEvolve ? `<p class="teambuilder-pending-evolution" title="${escapeHtml(formSummary.pending.fromSpecies)} evolves to ${escapeHtml(formSummary.pending.toSpecies)} at Team Preview.">Evolution pending</p>` : ""}
         </section>
         <section class="teambuilder-editor-column teambuilder-set-moves">
+          ${pokemon?ClassScenes.teamLinks(player,pokemon,index):''}
           <header class="teambuilder-column-header"><h4>${rules.maxMoves===2 ? "Moves · Silenced (2 max)" : "Moves"}</h4>${silenceChoice ? "" : `<button type="button" class="ghost-button mini-button teambuilder-browse-moves" data-teambuilder-inspector-trigger="moves" data-move-index="${inspector.moveIndex}" ${pokemon ? "" : "disabled"}>Browse</button>`}</header>
           <div class="teambuilder-column-body teambuilder-move-editor">
           ${silenceChoice || Array.from({ length: 4 }, (_, moveIndex) => {
@@ -58743,7 +58748,7 @@ document.addEventListener('click',event=>{
 });
 let oldFriendsPicker={key:'',donorId:'',move:''};
 let sharedTechniqueDraft;
-function renderSharedTechniquePicker(player){
+function renderSharedTechniquePicker(player,opened=false){
   const option=currentPrivateGameplayView()?.sharedTechniqueOptions?.find(row=>row.playerId===player.id);
   if(!option)return '';
   const key=JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,currentPhaseKey(),player.id,option.donorIds,option.selected]);
@@ -58751,18 +58756,22 @@ function renderSharedTechniquePicker(player){
   const ids=sharedTechniqueDraft.ids;
   const changed=ids.length!==option.selected.length||ids.some(id=>!option.selected.includes(id));
   const donors=sortPokemonLikePlayerSheet(state.pokemonRecords.filter(p=>option.donorIds.includes(p.id)));
-  return `<details open class="action-visit-feature manual-class-form" data-technique-owner="${escapeHtml(player.id)}" data-player="${escapeHtml(player.id)}">
-    <summary>Shared Technique · ${ids.length}/${option.count}</summary>
+  const selected=donors.filter(p=>ids.includes(p.id));
+  const sample=selected.flatMap(p=>levelUpMoveOptionsForPokemon(p));
+  const moves=[...new Map(sample.map(m=>[m.name,m])).values()];
+  return ClassScenes.scene('technique','Shared Technique',ids.length+'/'+option.count+' donors',`
     <p>Share moves with your Ice types for this Battle Phase. Donors sit out. TM moves still require the TM.</p>
     <div class="premium-choice-grid">${donors.map(p=>{
       const selected=ids.includes(p.id);
       return `<button type="button" class="${selected?'buy-button':'ghost-button'}" data-technique-donor="${escapeHtml(p.id)}"
-        aria-pressed="${selected}" ${!selected&&ids.length>=option.count?'disabled':''}>${selected?'✓ ':''}${escapeHtml(p.nickname||tmShopPokemonDisplayLabel(p,donors))}</button>`;
+        aria-pressed="${selected}" ${!selected&&ids.length>=option.count?'disabled':''}>${ClassScenes.sprite(p)}${selected?'✓ Sitting out · ':''}${escapeHtml(p.nickname||tmShopPokemonDisplayLabel(p,donors))}</button>`;
     }).join('')}</div>
     <div class="inline-actions">
       <button type="button" class="buy-button" data-technique-save ${changed&&ids.length&&ids.length===option.count?'':'disabled'}>${!changed&&ids.length?'Donors saved':'Save donors'}</button>
       ${option.selected.length?'<button type="button" class="ghost-button" data-technique-clear>Clear saved donors</button>':''}
-    </div></details>`;
+    </div>
+    ${moves.length?'<section><h4>Donor level-up moves · Check each Ice type’s legal moves after saving</h4>'+ClassScenes.search('move')+'<div class="cs-cards">'+SagaBattleChoices.ranked(moves,'move').map(({row,tier})=>'<article data-cs-tier="'+tier+'">'+ClassScenes.moveInfo(row,tier)+'</article>').join('')+'</div></section>':''}`,
+    `data-technique-owner="${escapeHtml(player.id)}" data-player="${escapeHtml(player.id)}"`,opened);
 }
 document.addEventListener('click',async event=>{
   const button=event.target.closest?.('[data-technique-donor],[data-technique-save],[data-technique-clear]');
@@ -58773,7 +58782,7 @@ document.addEventListener('click',async event=>{
   const x=window.scrollX,y=window.scrollY;
   if(donor){
     sharedTechniqueDraft.ids=ids.includes(donor)?ids.filter(id=>id!==donor):[...ids,donor];
-    panel.outerHTML=renderSharedTechniquePicker(player);
+    panel.outerHTML=renderSharedTechniquePicker(player,true);
   }else{
     button.disabled=true;
     try{
@@ -58791,8 +58800,8 @@ function renderOldFriendsPicker(player){
  const donor=state.pokemonRecords.find(p=>p.id===oldFriendsPicker.donorId&&option.donorIds.includes(p.id));let content;
  if(!donor){
    const donors=sortPokemonLikePlayerSheet(state.pokemonRecords.filter(p=>option.donorIds.includes(p.id)));
-   content='<p>Choose a Legacy Pokémon.</p><div class="premium-choice-grid">'+donors.map(p=>
-     '<button type="button" class="ghost-button" data-old-friend-donor="'+escapeHtml(p.id)+'">'+escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,donors))+'</button>').join('')+'</div>';
+   content='<h3>Hall of Fame</h3><p>Choose a Legacy Pokémon.</p><div class="premium-choice-grid">'+donors.map(p=>
+     '<button type="button" class="ghost-button" data-old-friend-donor="'+escapeHtml(p.id)+'">'+ClassScenes.sprite(p)+escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,donors))+'</button>').join('')+'</div>';
  }else if(!oldFriendsPicker.move){
    if(!pokemonBuildDataReady()){
      ensurePokemonBuildDataLoaded();
@@ -58800,21 +58809,22 @@ function renderOldFriendsPicker(player){
    }else{
      const moves=legalMoveOptionsForPokemon(donor,player,{pokemonRecord:donor})
        .filter(m=>!option.usedMoves.some(used=>used.toLowerCase()===m.name.toLowerCase()));
-     content=moves.length?'<p>'+escapeHtml(donor.name)+' · Choose a move you haven’t used with Old Friends during this Veteran tenure.</p>'+
-       '<input type="search" data-old-friend-filter placeholder="Search moves" aria-label="Search Old Friends moves"><div class="premium-choice-grid">'+
-       SagaBattleChoices.ordered(moves,'move',donor).map(m=>'<button type="button" class="ghost-button" data-old-friend-move="'+escapeHtml(m.name)+'">'+escapeHtml(m.name)+'</button>').join('')+'</div>':
+     content=moves.length?'<div class="cs-hero">'+ClassScenes.sprite(donor)+'<strong>'+escapeHtml(donor.name)+'</strong>Choose an unused move</div>'+
+       ClassScenes.search('move','data-old-friend-filter')+'<div class="cs-cards">'+
+       SagaBattleChoices.ranked(moves,'move',donor).map(({row,tier})=>'<button type="button" data-cs-tier="'+tier+'" data-old-friend-move="'+escapeHtml(row.name)+'">'+ClassScenes.moveInfo(row,tier)+'</button>').join('')+'</div>':
        '<p>No unused moves available for '+escapeHtml(donor.name)+'. Choose another Legacy Pokémon.</p>';
    }
  }else{
    const team=sortPokemonLikePlayerSheet(battleRosterForPlayer(player.id).filter(p=>option.recipientIds.includes(p.id)));
-   content='<p>'+escapeHtml(oldFriendsPicker.move)+' · Choose its recipient. This confirms Old Friends for this Gym.</p><div class="premium-choice-grid">'+
-     team.map(p=>'<button type="button" class="buy-button" data-old-friend-target="'+escapeHtml(p.id)+'" data-old-friend-player="'+escapeHtml(player.id)+'">Grant to '+
+   content='<div class="cs-hero">'+ClassScenes.sprite(donor)+escapeHtml(donor.name)+' → <strong>'+escapeHtml(oldFriendsPicker.move)+'</strong></div><p>'+escapeHtml(oldFriendsPicker.move)+' · Choose its recipient. This confirms Old Friends for this Gym.</p><div class="premium-choice-grid">'+
+     team.map(p=>'<button type="button" class="buy-button" data-old-friend-target="'+escapeHtml(p.id)+'" data-old-friend-player="'+escapeHtml(player.id)+'">'+ClassScenes.sprite(p)+'Grant to '+
        escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,team))+'</button>').join('')+'</div>';
  }
- return '<details open class="action-visit-feature manual-class-form" data-old-friends data-player="'+escapeHtml(player.id)+'"><summary>Old Friends</summary><section>'+
-   (donor?'<button class="ghost-button" data-old-friend-back>Choose another Legacy Pokémon</button>':'')+content+'</section></details>';
+ return ClassScenes.scene('legacy','Old Friends',option.donorIds.length+' Legacy',
+   (donor?'<button type="button" data-old-friend-back>← Hall of Fame</button>':'')+
+   (option.usedMoves.length?'<p>Already inherited · '+option.usedMoves.map(escapeHtml).join(' · ')+'</p>':'')+content,
+   'data-old-friends data-player="'+escapeHtml(player.id)+'"');
 }
-document.addEventListener('input',event=>{if(!event.target.matches?.('[data-old-friend-filter]'))return;const text=event.target.value.toLowerCase();event.target.closest('section').querySelectorAll('[data-old-friend-move]').forEach(b=>b.hidden=!b.dataset.oldFriendMove.toLowerCase().includes(text));});
 document.addEventListener('click',async event=>{
  const b=event.target.closest?.('[data-old-friend-donor],[data-old-friend-move],[data-old-friend-target],[data-old-friend-back]');if(!b)return;const x=window.scrollX,y=window.scrollY;
  if(b.hasAttribute('data-old-friend-back')){oldFriendsPicker.donorId='';oldFriendsPicker.move='';}
@@ -58942,7 +58952,13 @@ function renderManualClassPanel(panel,html,player,allowed) {
     backendSync.version,player.id,currentPhaseKey(),allowed]);
   if(allowed && panel.reviewContext===context && panel.reviewHtml===html &&
       panel.querySelector('.manual-class-form[open]'))return;
-  panel.innerHTML=html;
+  const active=allowed&&panel.sceneOwner===player.id&&panel.scenePhase===currentPhaseKey()&&panel.sceneGame===currentBackendGameId()
+    ? panel.querySelector('details[data-scene][open]')?.dataset.scene : '';
+  panel.innerHTML=allowed?html:'';
+  if(active)ClassScenes.openScene(panel,active);
+  panel.sceneOwner=player.id;
+  panel.scenePhase=currentPhaseKey();
+  panel.sceneGame=currentBackendGameId();
   panel.reviewContext=context;
   panel.reviewHtml=html;
 }
@@ -62585,12 +62601,8 @@ function renderFamilyBusinessOptions(){
           '>Lucky Break · '+escapeHtml(p.name)+'</button>').join('')+'</div>'+
         '<button type="button" class="buy-button" data-family-step="pass-lucky"'+attrs+'>Keep team and build sets</button>';
     }else if(row.status==='drawn'){
-      const field=(label,name,attributes='')=>'<label>'+label+'<input name="'+name+'" '+attributes+'></label>';
-      controls='<form data-family-sets'+attrs+'>'+row.pokemon.map((p,i)=>'<fieldset><legend>'+escapeHtml(p.name)+'</legend><div class="premium-choice-grid">'+
-        ['Ability','Item','Nature','Tera type','Move 1','Move 2','Move 3','Move 4'].map((label,k)=>field(label,i+'-'+k,k===0||k===4?'required':'')).join('')+
-        '</div><details><summary>EVs and IVs</summary><div class="premium-choice-grid">'+['hp','atk','def','spa','spd','spe'].map(k=>
-        field(k.toUpperCase()+' EV',i+'-ev-'+k,'type="number" min="0" max="252" value="0"')+field(k.toUpperCase()+' IV',i+'-iv-'+k,'type="number" min="0" max="31" value="31"')).join('')+
-        '</div></details></fieldset>').join('')+'<button class="buy-button">Submit sets for host confirmation</button></form>';
+      controls=ClassScenes.scene('family','Build rematch sets',row.pokemon.length+' Pokémon',
+        '<form data-family-sets'+attrs+'>'+ClassSetEditor.family(row)+'<button class="buy-button">Submit sets for host confirmation</button></form>');
     }else if(row.canConfirm)controls='<button type="button" class="buy-button" data-family-step="confirm"'+attrs+'>Confirm rematch</button>';
     else if(row.status==='prepared')controls='<p>Waiting for host confirmation.</p>';
     else if(row.status==='confirmed')controls='<p>Rematch confirmed.</p>';
@@ -62626,23 +62638,16 @@ document.addEventListener('submit',event=>{
   requestServerTeamChange('family-business',f.dataset.familyPlayer,'','',{step:'prepare',recordId:f.dataset.familyRecord,sets});
 });
 
-function renderPartySwapFields(){
-  const field=(label,name,type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+extra+'></label>';
-  return '<h4>Incoming set</h4><div class="premium-choice-grid">'+field('Battle form (optional)','species')+field('Ability','ability')+field('Held item','item')+
-      field('Nature','nature')+field('Tera type','teraType')+[1,2,3,4].map(i=>field('Move '+i,'move'+i)).join('')+'</div><details><summary>EVs and IVs</summary><div class="premium-choice-grid">'+
-      ['hp','atk','def','spa','spd','spe'].map(k=>field(k.toUpperCase()+' EV','ev-'+k,'number','min="0" max="252" value="0"')+
-      field(k.toUpperCase()+' IV','iv-'+k,'number','min="0" max="31" value="31"')).join('')+'</div></details>';
-}
 function renderAncientRoar(swapId){
   return (currentPrivateGameplayView()?.ancientRoar||[]).filter(row=>!swapId||row.swapId===swapId).map(row=>{
     const attrs=' data-legacy-player="'+escapeHtml(row.playerId)+'" data-roar-id="'+escapeHtml(row.swapId)+'"';
     const title='<h3>Ancient Roar · '+escapeHtml(row.name)+'</h3>';
     if(row.prepareId){
       const p=findPokemonRecord(row.prepareId);
-      return '<section class="action-visit-feature">'+title+'<form data-legacy-substitute-form data-swap-command="ancient-roar"'+attrs+
+      return ClassScenes.scene('roar','Ancient Roar','Prepare '+(p?.name||'replacement'),'<form data-legacy-substitute-form data-swap-command="ancient-roar"'+attrs+
         '><input type="hidden" name="incoming" value="'+escapeHtml(row.prepareId)+'"><h4>Prepare '+escapeHtml(p?.name||'the replacement')+
-        '</h4><p>Only you can edit this set. The outgoing slot and Badges stay fixed.</p>'+renderPartySwapFields()+
-        '<button type="submit" class="buy-button">Confirm private set</button></form></section>';
+        '</h4><p>Only you can edit this set. The outgoing slot and Badges stay fixed.</p>'+ClassSetEditor.editor(p)+
+        '<button type="submit" class="buy-button">Confirm private set</button></form>');
     }
     const trainer=state.players.find(p=>p.id===row.owner);
     const choices=sortPokemonLikePlayerSheet(row.options.map(p=>findPokemonRecord(p.id)||p));
@@ -62663,18 +62668,18 @@ function renderPartySwapOptions(command) {
   const volt=command==='volt-switch', name=volt?'Volt Switch':'Legacy Substitute';
   const options=currentPrivateGameplayView()?.[volt?'voltSwitchOptions':'legacySubstituteOptions']||[];
   const grid=(ids,field)=>'<div class="premium-choice-grid">'+sortPokemonLikePlayerSheet(ids.map(id=>findPokemonRecord(id)).filter(Boolean)).map(p=>
-    '<label class="live-referee-effect-card"><input type="radio" required name="'+field+'" value="'+escapeHtml(p.id)+'"><span>'+renderPokemonSpriteContent(p)+'</span><strong>'+escapeHtml(p.nickname||p.name)+'</strong></label>').join('')+'</div>';
+    '<label class="live-referee-effect-card"><input type="radio" required name="'+field+'" value="'+escapeHtml(p.id)+'">'+ClassScenes.sprite(p)+'<strong>'+escapeHtml(p.nickname||p.name)+'</strong></label>').join('')+'</div>';
   return options.map(row=>{
     const trainer=state.players.find(p=>p.id===row.playerId);
     const attrs=' data-swap-command="'+command+'" data-legacy-player="'+escapeHtml(row.playerId)+'" data-legacy-battle="'+escapeHtml(row.battleId)+'"';
     const title='<h3>'+name+' · '+escapeHtml(trainer?.name||'Trainer')+'</h3>';
     if(row.request)return '<section class="action-visit-feature">'+title+(row.canConfirm?
       '<button type="button" class="buy-button" data-legacy-confirm="'+escapeHtml(row.request)+'"'+attrs+'>Confirm substitution</button>':'<p>'+escapeHtml(row.waiting||'Waiting for host confirmation.')+'</p>')+'</section>';
-    return '<details class="action-visit-feature"><summary>'+name+' · '+escapeHtml(trainer?.name||'Trainer')+'</summary><form data-legacy-substitute-form'+attrs+'><h4>Leaving the team</h4>'+grid(row.outgoing,'outgoing')+
+    return ClassScenes.scene(command,name,trainer?.name||'Trainer','<form data-legacy-substitute-form'+attrs+'><div class="cs-pair"><div><h4>Leaving the team</h4>'+grid(row.outgoing,'outgoing')+'</div><div>'+
       (volt?[['active','Electric and Steel roster']]:[['battle-box','Battle Box'],['inactive','Inactive Legacy']]).map(([pool,name])=>{
         const ids=row.incoming.filter(p=>p.pool===pool).map(p=>p.id);
         return ids.length?'<h4>'+name+'</h4>'+grid(ids,'incoming'):'';
-      }).join('')+renderPartySwapFields()+'<button class="buy-button" type="submit">Request host confirmation</button></form></details>';
+      }).join('')+'</div></div>'+ClassSetEditor.editor()+'<button class="buy-button" type="submit">Request host confirmation</button></form>');
   }).join('');
 }
 function readPartySwapSet(data,incoming){
@@ -68213,10 +68218,15 @@ function renderWarStoriesCard(player) {
   const option=currentPrivateGameplayView()?.warStoriesOptions?.find(row=>row.playerId===player?.id);
   if(!option)return '';
   const roster=sortPokemonLikePlayerSheet(state.pokemonRecords.filter(p=>option.pokemonIds.includes(p.id)));
-  return '<details open class="action-visit-feature manual-class-form" data-war-stories-form data-player="'+escapeHtml(player.id)+'"><summary>War Stories</summary>'+
-    '<p>Retire one Pokémon brought alongside Best Friend to inactive Legacy and gain 1 Legacy Ticket.</p><div class="premium-choice-grid">'+
-    roster.map(p=>'<article class="premium-choice-card"><h4>'+escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,roster))+'</h4>'+
-      '<button type="button" class="buy-button" data-war-stories="'+escapeHtml(p.id)+'" data-war-stories-player="'+escapeHtml(player.id)+'">Retire to Legacy · +1 Ticket</button></article>').join('')+'</div></details>';
+  const friend=SagaClassAbilitySource.sourcesForPlayer(state,player.id).find(r=>r.className==='Veteran')?.record?.bestFriendPokemonId;
+  const best=friend&&findPokemonRecord(friend);
+  return ClassScenes.scene('stories','War Stories','+1 Legacy Ticket',
+    '<div class="cs-hero">'+(best?ClassScenes.sprite(best)+'Best Friend · '+escapeHtml(best.name):'Best Friend')+
+    '<span>Choose a teammate to retire</span></div><div class="cs-wall">'+
+    roster.map(p=>'<article>'+ClassScenes.sprite(p)+'<strong>'+escapeHtml(SagaTemporaryActionOptions.pokemonLabel(p,roster))+'</strong>'+
+      '<small>Active → Inactive Legacy</small><details><summary>Review retirement</summary><p>'+escapeHtml(p.name)+' leaves your active roster. Gain 1 Legacy Ticket.</p>'+
+      '<button type="button" class="buy-button" data-war-stories="'+escapeHtml(p.id)+'" data-war-stories-player="'+escapeHtml(player.id)+'">Confirm retirement · +1 Ticket</button></details></article>').join('')+'</div>',
+    'data-war-stories-form data-player="'+escapeHtml(player.id)+'"');
 }
 let youngsterDraft = {};
 function renderYoungsterRewards(player) {
@@ -68232,33 +68242,29 @@ function renderYoungsterRewards(player) {
     const rival=reward.rivals.find(r=>r.pokemonId===draft.rival);
     const recipients=rival?reward.recipients.filter(p=>p.moves.some(m=>rival.moves.includes(m))):[];
     const recipient=recipients.find(p=>p.id===draft.recipient);
-    const moves=recipient?SagaBattleChoices.ordered(rival.moves.filter(m=>recipient.moves.includes(m)),'move',recipient):[];
-    parts.push('<section class="action-visit-feature"><h3>Role Model</h3>'+
-      section('Choose a rival Gym MVP',reward.rivals.filter(r=>reward.recipients.some(p=>p.moves.some(m=>r.moves.includes(m)))).map(r=>pick('rival',r.pokemonId,(state.players.find(p=>p.id===r.playerId)?.name||'Rival')+' · '+r.name,r.pokemonId===draft.rival)))+
-      (rival?section('Choose your Battle Pokémon',recipients.map(p=>pick('recipient',p.id,p.name,p.id===draft.recipient))):'')+
-      (recipient?'<label>Find a move <input type="search" data-youngster-search value="'+escapeHtml(draft.search||'')+'"></label>'+
-        section('Choose '+Math.min(2,moves.length)+' moves',moves.filter(m=>draft.moves.includes(m)||m.toLowerCase().includes((draft.search||'').toLowerCase())).map(m=>pick('move',m,m,draft.moves.includes(m)))):'')+
-      (moves.length && draft.moves.length===Math.min(2,moves.length)?submit('role-model','Teach '+draft.moves.map(escapeHtml).join(' and ')):'')+'</section>');
+    const moves=recipient?SagaBattleChoices.ranked(rival.moves.filter(m=>recipient.moves.includes(m)),'move',recipient):[];
+    const required=Math.min(2,moves.length);
+    const rivals=reward.rivals.filter(r=>reward.recipients.some(p=>p.moves.some(m=>r.moves.includes(m))));
+    const portrait=(field,id,mon,label,active)=>pick(field,id,label,active).replace('>','>'+ClassScenes.sprite(mon.name));
+    const names='<div class="cs-pair">'+section('Rival Gym MVP',rivals.map(r=>portrait('rival',r.pokemonId,r,(state.players.find(p=>p.id===r.playerId)?.name||'Rival')+' · '+r.name,r.pokemonId===draft.rival)))+
+      (rival?section('Your Battle Pokémon',recipients.map(p=>portrait('recipient',p.id,p,p.name,p.id===draft.recipient))):'<p>Choose an MVP to see compatible teammates.</p>')+'</div>';
+    const shared=recipient?'<h3>'+escapeHtml(rival.name)+' → '+escapeHtml(recipient.name)+'</h3><p>Choose '+required+' moves · '+(draft.moves.map(escapeHtml).join(' + ')||'None selected')+'</p>'+
+      ClassScenes.search('move','data-youngster-search')+'<div class="cs-cards">'+moves.map(({name,tier})=>
+        '<button type="button" data-cs-tier="'+tier+'" data-youngster-field="move" data-choice="'+escapeHtml(name)+'" aria-pressed="'+draft.moves.includes(name)+'">'+ClassScenes.moveInfo(name,tier)+'</button>').join('')+'</div>':'';
+    parts.push(ClassScenes.scene('model','Role Model','Gym MVP', names+shared+
+      (required&&draft.moves.length===required?submit('role-model','Teach '+draft.moves.map(escapeHtml).join(' and ')):'')));
   }
   if(reward.qualifiers.length){
     const q=reward.qualifiers.find(q=>q.id===draft.qualifier);
-    parts.push('<section class="action-visit-feature"><h3>Breakout Performance</h3><p>Choose one reward this Series, or continue Shopping to save it for another qualifying Gym.</p>'+
-      section('Choose a Pokémon with 10 or more KOs',reward.qualifiers.map(p=>pick('qualifier',p.id,p.name,p.id===draft.qualifier)))+
-      (q?.classes.length?section('Promote into a Class',q.classes.map(n=>pick('className',n,n,draft.className===n))):'')+
-      (q?section('Add to your bag',q.items.map(i=>pick('itemId',i.id,i.name,i.id===draft.itemId))):'')+
-      (q&&(draft.className||draft.itemId)?submit('breakout-performance',draft.className?'Confirm promotion':'Receive item'):'')+'</section>');
+    parts.push(ClassScenes.scene('breakout','Breakout Performance','10+ KOs · Optional',
+      '<p>Choose one reward this Series, or keep shopping to save it for another qualifying Gym.</p>'+
+      section('10 / 10 KOs reached',reward.qualifiers.map(p=>pick('qualifier',p.id,p.name,p.id===draft.qualifier).replace('>','>'+ClassScenes.sprite(p.name)+'<meter min="0" max="10" value="10"></meter>')))+
+      '<div class="cs-pair">'+(q?.classes.length?section('Promote into a Class',q.classes.map(n=>pick('className',n,n,draft.className===n))):'')+
+      (q?section('Add to your bag',q.items.map(i=>pick('itemId',i.id,i.name,i.id===draft.itemId))):'')+'</div>'+
+      (q&&(draft.className||draft.itemId)?submit('breakout-performance',draft.className?'Confirm promotion':'Receive item'):'')));
   }
   return '<div data-youngster-panel data-owner="'+escapeHtml(player.id)+'">'+parts.join('')+'</div>';
 }
-document.addEventListener('input',event=>{
-  if(!event.target.matches('[data-youngster-search]'))return;
-  const panel=event.target.closest('[data-youngster-panel]');
-  youngsterDraft.search=event.target.value;
-  const template=document.createElement('template');
-  template.innerHTML=renderYoungsterRewards(state.players.find(p=>p.id===panel.dataset.owner));
-  panel.querySelector('[data-youngster-search]').parentElement.nextElementSibling.replaceWith(
-    template.content.querySelector('[data-youngster-search]').parentElement.nextElementSibling);
-});
 document.addEventListener('click',async event=>{
   const button=event.target.closest?.('[data-youngster-field],[data-youngster-claim]');
   if(!button)return;
@@ -68277,7 +68283,7 @@ document.addEventListener('click',async event=>{
       if(field==='qualifier'||field==='itemId')delete d.className;
       if(field==='qualifier'||field==='className')delete d.itemId;
     }
-    panel.outerHTML=renderYoungsterRewards(state.players.find(p=>p.id===id));
+    ClassScenes.replacePanel(panel,renderYoungsterRewards(state.players.find(p=>p.id===id)));
     return;
   }
   const command=button.dataset.youngsterClaim;
@@ -68286,15 +68292,6 @@ document.addEventListener('click',async event=>{
   try{await requestServerTeamChange(command,id,'','',{sourceId:reward.sourceId,...choice});}
   finally{render();}
 });
-function renderStarterTrialCards(player) {
-  const choices = currentPrivateGameplayView()?.starterTrialOptions || [];
-  return choices.filter(row => row.playerId === player?.id).map(row => {
-    const levels = (row.levels || 2)+' Level'+(row.levels===1?'':'s');
-    const options = row.moves.length ? SagaBattleChoices.ordered(row.moves, 'move', row) : [{name:'',description:''}];
-    return '<section class="action-visit-feature"><h3>'+(row.dragonTrial?'Dragon Trial':row.partnerBond?'Partner Bond':'Starter Trial')+' · '+escapeHtml(row.name)+'</h3><p>'+ (row.moves.length ? 'Choose an Egg Move and gain '+levels+'.' : 'Gain '+levels+'.') +'</p><div class="premium-choice-grid">'+options.map(move=>
-      '<article class="premium-choice-card"><p>'+escapeHtml(move.description || '')+'</p><button type="button" class="buy-button" data-starter-trial="'+escapeHtml(row.pokemonId)+'" data-trial-command="'+(row.dragonTrial?'dragon-trial':row.partnerBond?'partner-bond':'starter-trial')+'" data-trial-owner="'+escapeHtml(player.id)+'" data-trial-move="'+escapeHtml(move.name)+'">'+escapeHtml(move.name || 'Receive Levels')+'</button></article>').join('')+'</div></section>';
-  }).join('');
-}
 document.addEventListener('click',async event=>{
   const button=event.target.closest?.('[data-starter-trial]');if(!button)return;
   const x=window.scrollX,y=window.scrollY;button.disabled=true;
@@ -68347,9 +68344,9 @@ function renderStanceOptions(player,choice=false){
   const option=currentPrivateGameplayView()?.stanceOptions?.find(r=>r.playerId===player?.id);
   if(!option||Boolean(option.choiceId)!==choice)return '';
   const button=(label,ability=option.ability,target='')=>`<button class="${ability==='skip'?'ghost-button':'buy-button'}" type="button" data-stance-action="${ability}" data-owner="${escapeHtml(player.id)}" data-choice="${escapeHtml(option.choiceId||'')}" data-rival="${escapeHtml(target)}">${escapeHtml(label)}</button>`;
-  if(!choice)return `<details open class="action-visit-feature manual-class-form"><summary>Stance Swap · Once per Gym</summary>
-    <div data-stance-swap data-player="${escapeHtml(player.id)}"><h3>${option.stance} Stance</h3>
-    <div class="inline-actions">${button('Switch to '+option.destination)}</div></div></details>`;
+  if(!choice)return ClassScenes.scene('frost','Stance Swap',option.stance+' · Once per Gym',
+    `<div data-stance-swap data-player="${escapeHtml(player.id)}">${ClassScenes.frost(player,currentPrivateGameplayView()?.frostProgress?.find(r=>r.playerId===player.id))}
+    <div class="inline-actions">${button('Switch to '+option.destination)}</div></div>`);
   if(option.ability==='permafrost'){
     return '<section data-freeze-picker="'+escapeHtml(option.choiceId)+'"><div data-freeze-options>'+permafrostPicker(option)+
       '</div><div class="inline-actions">'+button('Skip','skip')+'</div></section>';
@@ -68402,9 +68399,9 @@ document.addEventListener('click',async event=>{
 function renderDragonsPresence(player) {
   const offer=currentPrivateGameplayView()?.dragonsPresenceOptions?.find(row=>row.playerId===player.id);
   if(!offer)return '';
-  return `<section class="route-class-choice"><h3>Dragon’s Presence</h3>
+  return ClassScenes.scene('presence','Dragon’s Presence','Suppress a public buff',`
     <p>Suppress one public buff for this Battle Phase. This spends your use even if the Pokémon stays on the bench.</p>
-    <div data-dragon-tamer="${escapeHtml(player.id)}">${dragonsPresencePicker(offer,{})}</div></section>`;
+    <div data-dragon-tamer="${escapeHtml(player.id)}">${dragonsPresencePicker(offer,{})}</div>`);
 }
 function dragonsPresencePicker(offer,selection) {
   const pick=selection.secondTarget||selection;
@@ -68413,7 +68410,7 @@ function dragonsPresencePicker(offer,selection) {
   const firstBuff=firstMon?.buffs.find(b=>b.id===selection.buffId);
   const grid=(key,rows)=>'<div class="action-choice-grid">'+rows.map(([id,name,detail])=>
     `<button type="button" class="action-choice-card ${pick[key]===id?'selected':''}" aria-pressed="${pick[key]===id}"
-      data-dragon-choose="${key}" value="${escapeHtml(id)}"><strong>${escapeHtml(name)}</strong>
+      data-dragon-choose="${key}" value="${escapeHtml(id)}">${key==='pokemonId'?ClassScenes.sprite(findPokemonRecord(id)||name):key==='targetPlayerId'?battleTrainerPortrait(state.players.find(p=>p.id===id)):''}<strong>${escapeHtml(name)}</strong>
       ${detail?'<small>'+escapeHtml(detail)+'</small>':''}</button>`).join('')+'</div>';
   let html='';
   if(selection.secondTarget){
@@ -69153,7 +69150,7 @@ function renderShop(player) {
   }
   if(loanPanel){
     const html=renderStanceOptions(player)+renderClassControlOptions(player)+renderClassLoanCard(player)+
-      renderYoungsterRewards(player)+globalThis.SagaForecastTraining.render(player,true)+renderStarterTrialCards(player)+
+      renderYoungsterRewards(player)+globalThis.SagaForecastTraining.render(player,true)+ClassScenes.trials(player)+
       renderWarStoriesCard(player)+renderRuinWorkshop(player);
     renderManualClassPanel(loanPanel,html,player,access.allowed);
   }

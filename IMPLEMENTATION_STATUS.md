@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Compact Class menus, January 1
+
+The [Class menus](assets/class-scenes.js) use compact disclosures for optional choices. Trial tabs keep each Pokémon’s own reward and level amount. Player → Abilities opens progress previews for Frost, Legacy, Trail, Collection, Fame and Infamy. Visitors see the Class explanation or concealed slots. Owner progress comes from existing projections and available records. Shared Technique previews donor level-up moves. Check the recipient’s legal list after saving. The Battle set picker suggests options using Team Builder data. Submission still enforces the complete team rules and existing host approvals.
+
+With the scoped client, index, gallery assets and browser test overlays on fresh main c85613b5, 27 browser scenarios passed across [Class B](scripts/test-class-b-browser.js), [Class C](scripts/test-class-c-browser.js), [manual actions](scripts/test-action-locations-browser.js) and [Gym rewards](scripts/test-token-browser.js). Checks included mobile and desktop layouts, partial claims, reload, undo, owner and masked views, weather filters, set selection and confirmation. Of 240 focused Node checks, 233 passed initially. Seven guidance checks reproduced a missing document method on clean main and passed with the [test fixture](scripts/test-effect-guidance.js) updated. No save migration or server restart.
+
 ### Vow of Silence and Fairy Tale Transformation, January 1
 
 Undo Transformation to choose again. To withdraw an unopposed Vow during Team Building, close the reopened choice and undo the Vow declaration in the Activity Log. This restores pre-Silence moves on repaired sets. Two moves already meet the limit. Older Transformation decisions without saved selections can clear an inaccessible grant but cannot reconstruct the selection it displaced.

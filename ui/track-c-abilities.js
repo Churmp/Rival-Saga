@@ -167,6 +167,8 @@
     const target=Array.from(document.querySelectorAll(entry.form)).find(el=>
       (el.dataset.legacyPlayer||el.dataset.familyPlayer||el.dataset.plotPlayer||id)===id);
     if(!target)return;
+    const panel=target.closest('[data-battle-focus-panel]');
+    if(panel)selectBattleFocus(document.getElementById('battleDecisionDesk'),panel.dataset.battleFocusPanel);
     const details=target.closest('details');
     if(details)details.open=true;
     const focus=details?.querySelector('summary')||target;
