@@ -26,7 +26,7 @@
       const targets=b.targets.filter(t=>!hits.some(h=>h.battleId===b.id&&h.targetId===t.id));
       const attackers=b.attackers.filter(a=>hits.filter(h=>h.battleId===b.id&&h.attackerId===a.id).length<a.kos);
       const choices=attackers.length&&targets.length?'<label>Attacker<select data-sound-attacker>'+labels(attackers)+'</select></label>'+
-        '<label>Sound move<select data-sound-move><option value="">Choose move</option>'+o.moves.map(m=>'<option>'+escapeHtml(m)+'</option>').join('')+'</select></label>'+
+        '<label>Sound move<select data-sound-move><option value="">Choose move</option>'+SagaBattleChoices.ordered(o.moves,'move').map(m=>'<option>'+escapeHtml(m)+'</option>').join('')+'</select></label>'+
         '<label>Knocked out<select data-sound-target>'+labels(targets)+'</select></label>'+button('Add knockout','data-sound-add'):'';
       return '<section data-sound-battle="'+escapeHtml(b.id)+'"><strong>Battle against '+escapeHtml(livePlayerName(b.opponentId,'opponent'))+'</strong>'+choices+
         hits.filter(h=>h.battleId===b.id).map(h=>button(h.move+' → '+b.targets.find(t=>t.id===h.targetId).name+' · Remove','data-sound-remove="'+hits.indexOf(h)+'"')).join('')+'</section>';

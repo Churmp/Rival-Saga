@@ -20470,7 +20470,7 @@ function chooseSeasonalMove(moves){
     const dialog=document.createElement('dialog');
     dialog.className='action-visit-feature';
     dialog.innerHTML='<h2>Natural Adaptation</h2><p>Choose one permanent Egg Move.</p><form method="dialog"><div class="action-choice-grid">'+
-      moves.map(m=>'<button class="action-choice-card" value="'+escapeHtml(m)+'">'+escapeHtml(m)+'</button>').join('')+
+      SagaBattleChoices.ordered(moves,'move').map(m=>'<button class="action-choice-card" value="'+escapeHtml(m)+'">'+escapeHtml(m)+'</button>').join('')+
       '</div><button value="">Back</button></form>';
     document.body.append(dialog);
     dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue);};
@@ -29383,8 +29383,7 @@ function liveRefereeMoveDeleterTargetScreenMarkup({ prompt, tokenName, metadata,
   const restricted=new Set(activeMoveDeleterMoveNames());
   const moves = Object.values(teambuilderDataSource().moves || {})
     .map((move) => teambuilderCanonicalMoveName(move?.name || ""))
-    .filter((name, index, list) => name && !restricted.has(name) && !rivalSagaMoveIsExcluded(name) && list.indexOf(name) === index)
-    .sort((left, right) => left.localeCompare(right));
+    .filter((name, index, list) => name && !restricted.has(name) && !rivalSagaMoveIsExcluded(name) && list.indexOf(name) === index);
   const listId = `live-referee-moves-${slugify(tokenName) || "move-deleter"}`;
   return liveRefereeEffectTargetScreenMarkup({
     prompt,
@@ -29395,7 +29394,7 @@ function liveRefereeMoveDeleterTargetScreenMarkup({ prompt, tokenName, metadata,
       <label class="wide">
         <span>Move</span>
         <input type="search" data-live-referee-effect-field="targetText" value="${escapeHtml(draft.targetText || "")}" list="${escapeHtml(listId)}" placeholder="Search canonical moves" autocomplete="off">
-        <datalist id="${escapeHtml(listId)}">${moves.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("")}</datalist>
+        <datalist id="${escapeHtml(listId)}">${SagaBattleChoices.ordered(moves, 'move').map((name) => `<option value="${escapeHtml(name)}"></option>`).join("")}</datalist>
       </label>
     `,
     submitLabel: `Confirm ${tokenName}`,
@@ -31688,7 +31687,7 @@ function liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen = liveRefe
     ])
   });
   if (screen === "arenaTrapAbility") {
-    const options = arenaTrapCustomizationAbilityOptions();
+    const options = SagaBattleChoices.ordered(arenaTrapCustomizationAbilityOptions(), 'ability');
     return `
       <section class="live-referee-game-screen live-referee-effect-screen" data-arena-trap-customization-form>
         ${liveRefereeSituationMarkup(`Choose ${pokemonName}'s Arena Trap Ability.`)}
@@ -31709,7 +31708,7 @@ function liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen = liveRefe
     `;
   }
   if (screen === "arenaTrapMove") {
-    const options = arenaTrapCustomizationMoveOptions();
+    const options = SagaBattleChoices.ordered(arenaTrapCustomizationMoveOptions(), 'move', pokemon);
     const build = activeTeamBuildDraftForPlayer(owner?.id || "", { create: true });
     const slot = build?.slots?.find((entry) => entry.pokemonRecordId === pokemon?.id) || {};
     const defaultMoveSlot = Math.max(0, (slot.moves || []).findIndex((move) => !move));
@@ -32059,7 +32058,7 @@ function renderBlackbeltTrainingChoice(){
   const pickingMove=priority&&draft.pokemonId&&selected;
   const search=(draft.search||'').trim().toLowerCase();
   const matches=m=>[m.name,m.type,m.category,m.priority&&'+'+m.priority].join(' ').toLowerCase();
-  const moves=pickingMove?selected.moves.map(m=>{
+  const moves=pickingMove?SagaBattleChoices.ordered(selected.moves,'move',who).map(m=>{
     const stats=[m.type,m.category,m.power>0&&m.power+' power',m.accuracy>0&&m.accuracy+'%'].filter(Boolean).join(' · ');
     const effect=m.description&&!/^Inflicts regular damage( with no additional effect)?\.$/.test(m.description)?m.description:'';
     return `<button type="button" class="live-referee-choice-button${draft.move===m.name?' selected':''}" title="${escapeHtml(effect||stats)}"
@@ -32336,7 +32335,7 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
     currentInteractionPromptPriority(seasonal,prompt.currentPromptStep,state)?.complete){
     const pending=currentPrivateGameplayView()?.seasonalMoves?.find(r=>r.activityId===seasonal.id);
     if(pending)return liveRefereeGameScreenMarkup({situation:'Natural Adaptation',detail:'Choose a permanent Egg Move for '+seasonal.payload.targetSpecies+'.',
-      body:liveRefereePickerScrollMarkup('<div class="action-choice-grid">'+pending.moves.map(m=>
+      body:liveRefereePickerScrollMarkup('<div class="action-choice-grid">'+SagaBattleChoices.ordered(pending.moves,'move',seasonal.payload.targetSpecies).map(m=>
         '<button class="action-choice-card" data-seasonal-move="'+escapeHtml(m)+'">'+escapeHtml(m)+'</button>').join('')+'</div>','Egg Moves')});
   }
   if(prompt.pendingEvent?.sourceType==='route-screech-choice'){
@@ -33572,7 +33571,7 @@ function hostGymSetupMarkup() {
       : `<section class="token-choice-summary"><p><strong>Move Tutor Day · ${escapeHtml(controlled.name)}</strong></p>${battleRosterForPlayer(controlled.id).map(pokemon => {
         const owned = new Set(legalMoveOptionsForPokemon(pokemon,controlled,{pokemonRecord:pokemon}).map(move => teambuilderCanonicalMoveKey(move.name)));
         const moves = tmMoveOptionsForPokemon(pokemon,controlled,{pokemonRecord:pokemon,includeUnavailable:true}).filter(move => !owned.has(teambuilderCanonicalMoveKey(move.name)));
-        return moves.length ? `<div data-modifier-tutor-row><strong>${escapeHtml(pokemon.name)}</strong><select data-modifier-tutor-move>${moves.map(move=>`<option value="${escapeHtml(move.name)}">${escapeHtml(move.name)}</option>`).join('')}</select>${liveRefereeChoiceButtonMarkup({label:'Teach move',attrs:`data-gym-modifier-choice data-modifier-id="move-tutor-day" data-player-id="${escapeHtml(controlled.id)}" data-pokemon-id="${escapeHtml(pokemon.id)}"`,variant:'primary'})}</div>` : '';
+        return moves.length ? `<div data-modifier-tutor-row><strong>${escapeHtml(pokemon.name)}</strong><select data-modifier-tutor-move>${SagaBattleChoices.ordered(moves,'move',pokemon).map(move=>`<option value="${escapeHtml(move.name)}">${escapeHtml(move.name)}</option>`).join('')}</select>${liveRefereeChoiceButtonMarkup({label:'Teach move',attrs:`data-gym-modifier-choice data-modifier-id="move-tutor-day" data-player-id="${escapeHtml(controlled.id)}" data-pokemon-id="${escapeHtml(pokemon.id)}"`,variant:'primary'})}</div>` : '';
       }).join('')}</section>` : '';
     const modifierPicker = `<details open data-host-setup-section="modifiers"><summary>Modifiers</summary><label>Search Modifiers<input type="search" data-host-modifier-search></label>
       ${liveRefereeNavActionsMarkup(modifierActions, { compact: true })}</details>`;
@@ -34524,7 +34523,7 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
     const owner=activePlayer();
     const reward=owner&&currentProfileCanControlPlayer(owner)&&SagaClassBreederDiscount.pendingDaycareTm(state,owner.id);
     if(reward){
-      const choices=reward.choices.map(o=>liveRefereeChoiceButtonMarkup({label:o.name,attrs:'data-shelter-tm="'+escapeHtml(o.name)+'" data-shelter-return="'+escapeHtml(reward.id)+'"'}));
+      const choices=SagaBattleChoices.ordered(reward.choices,'move').map(o=>liveRefereeChoiceButtonMarkup({label:o.name,attrs:'data-shelter-tm="'+escapeHtml(o.name)+'" data-shelter-return="'+escapeHtml(reward.id)+'"'}));
       return liveRefereeGameScreenMarkup({situation:'Rescue Shelter',detail:'Choose a Daycare TM for '+(findPokemonRecord(reward.pokemonId)?.name||'your Pokémon')+'.',choices:liveRefereeNavActionsMarkup(choices,{compact:true})});
     }
   }
@@ -42780,12 +42779,13 @@ function renderDepartmentShop(player, visit, sourceCatalog = departmentStoreCata
   const terms = visit ? {discountRate:visit.normalDiscountRate,savingsCap:visit.normalSavingsCap}
     : currentGymFacilityModifier('department-store-vip') ? {discountRate:0.4,savingsCap:8000} : {};
   const pricing = p => globalThis.rivalSagaActionPhaseBalance.normalDepartmentPrice(p.price, visit?.normalSavingsUsed || 0, terms);
-  const products = catalog.filter(p => (ui.tab === "tms"
+  let products = catalog.filter(p => (ui.tab === "tms"
     ? tmBrowsePlacementShelf(p, ui.category) === ui.shelf
     : ui.search ? itemShopItemBelongsInFolderTree(p, folderId) : itemShopItemBelongsDirectlyToFolder(p, folderId))
     && (ui.tab !== "tms" || !ui.types.length || ui.types.includes(shopTmMoveData(p).type || p.type))
     && (!ui.search || shopEntrySearchText(p, ui.tab).includes(ui.search.toLowerCase())));
-  products.sort((a,b) => ui.sort === "price" ? pricing(a).finalPrice - pricing(b).finalPrice || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
+  if (ui.sort === "useful") products = SagaBattleChoices.ordered(products, "move");
+  else products.sort((a,b) => ui.sort === "price" ? pricing(a).finalPrice - pricing(b).finalPrice || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
   return '<section class="department-shop" aria-label="Department Store shop"'+(ui.area==='catalog'?'':' hidden')+'>'+
 
     browse + typeFilters + collections + '<div class="department-shop-results"><div class="department-shelf-heading"><strong>'+escapeHtml(ui.tab==='items'?(folderId==='root'?'Items':itemShopFolderById(folderId)?.title||'Items'):'TMs')+'</strong><span role="status">'+products.length+' products</span></div><div class="department-shop-products '+(ui.tab==='tms'?'department-tm-shelf':'department-item-shelf')+'">'+products.map(product=>{
@@ -42872,7 +42872,7 @@ function renderDepartmentStoreDetails(location, player, chrome = {}) {
       ${[['items','Items'],['tms','TMs']].map(([id,label])=>`<button class="ghost-button" data-department-tab="${id}" aria-pressed="${ui.area==='catalog'&&ui.tab===id}">${label}</button>`).join('')}
       ${[['clearance','Clearance'],['tokens','Token Counter'],['sales','Sales']].map(([id,label])=>`<button class="ghost-button" data-department-area="${id}" aria-pressed="${ui.area===id}" ${visit?'':'disabled'} title="${visit?label:'Start a visit to unlock '+label}">${label}</button>`).join('')}
     </nav>
-    ${ui.area==='catalog'?`<div class="department-shop-toolbar"><label><span class="sr-only">Search catalog</span><input data-department-search placeholder="Search name or effect" value="${escapeHtml(ui.search)}"></label><button class="ghost-button" data-department-sort>Sort: ${ui.sort==='name'?'A-Z':'Price: low to high'}</button></div>`: ''}
+    ${ui.area==='catalog'?`<div class="department-shop-toolbar"><label><span class="sr-only">Search catalog</span><input data-department-search placeholder="Search name or effect" value="${escapeHtml(ui.search)}"></label><button class="ghost-button" data-department-sort>Sort: ${ui.sort==='useful'?'Useful first':ui.sort==='name'?'A-Z':'Price: low to high'}</button></div>`: ''}
     <div class="department-wallet"><span>Balance <strong>$${formatMoney(player.balance||0)}</strong></span><span>Savings left <strong>$${formatMoney(remaining)}</strong></span></div>
     <div class="department-visit-actions">${visit?'':`<button class="buy-button" type="button" data-department-start>Start Visit · ${actionVisitCostLabel("department-store",player.id)}</button>`}${chrome.actions || ""}</div>
   </header>${chrome.result || ""}<p class="department-visit-terms">${vip ? '40% off regular purchases (up to $8,000).' : '25% off regular purchases (up to $5,000).'} ${platinum ? 'Sell up to three Items or TMs at full value and choose one of five free Clearance offers.' : 'Sell one Item or TM and choose one final-sale Clearance product.'} ${visit?'Use any department during this visit.':'Browse prices for free; start a visit to buy.'}</p>`;
@@ -43066,8 +43066,8 @@ function renderSilphCoDetails(location, player) {
   const pending = pendingSilphCoSession(player.id);
   if (pending) {
     const options = [
-      ...(pending.rolledAbilities || []).map((value) => ({ type: "ability", value })),
-      ...(pending.rolledMoves || []).map((value) => ({ type: "move", value }))
+      ...SagaBattleChoices.ordered(pending.rolledAbilities || [], "ability", pending.pokemonName).map((value) => ({ type: "ability", value })),
+      ...SagaBattleChoices.ordered(pending.rolledMoves || [], "move", pending.pokemonName).map((value) => ({ type: "move", value }))
     ];
     return `
       <div><span>Balance</span><strong>${formatMoney(player.balance || 0)}</strong></div>
@@ -43779,8 +43779,8 @@ function renderSilphCoDetails(location, player) {
     <div><span>Total Paid</span><strong>${formatMoney(pending.cost || 0)}</strong></div>
     <p class="gc-rule-note">Choose exactly one of the two Ability or four Move results for every Pokémon. Options are persisted and cannot reroll on refresh.</p>
     ${(pending.developments || []).map((development) => `<section class="breeder-select-panel silph-development ${development.status}"><h3>${escapeHtml(development.pokemonName)} - ${development.status === "completed" ? `Selected ${escapeHtml(development.selectedValue)}` : "Choice Required"}</h3><div class="location-services">${[
-      ...(development.rolledAbilities || []).map((value) => ({ type: "ability", value })),
-      ...(development.rolledMoves || []).map((value) => ({ type: "move", value }))
+      ...SagaBattleChoices.ordered(development.rolledAbilities || [], "ability", development.pokemonName).map((value) => ({ type: "ability", value })),
+      ...SagaBattleChoices.ordered(development.rolledMoves || [], "move", development.pokemonName).map((value) => ({ type: "move", value }))
     ].map((option) => `<article class="location-service-card"><div><strong>${escapeHtml(option.value)}</strong><p>${option.type === "ability" ? "Ability" : "Move"}</p></div><button class="buy-button mini-button" data-silph-select="${escapeHtml(development.pokemonId)}:${escapeHtml(option.type)}:${escapeHtml(option.value)}" ${development.status === "completed" ? "disabled" : ""}>Select</button></article>`).join("")}</div></section>`).join("")}`;
   const eligible = silphEligiblePokemon(player.id);
   return `
@@ -50849,7 +50849,7 @@ function renderVendingAction(player,remaining) {
   const roster=state.pokemonRecords.filter(p=>session.choices.pokemonIds.includes(p.id));
   const pokemonOptions=ids=>roster.filter(p=>!ids || ids.includes(p.id)).map(p=>({id:p.id,name:SagaTemporaryActionOptions.pokemonLabel(p,roster)}));
   let inputs='';
-  if(session.pending?.type==='vending-talent')inputs=vendingSelect(`Choose ${session.pending.count} ${session.pending.reward==='tm'?'TMs':'Move'}`,'moveNames',session.pending.choices.map(name=>({id:name,name})),{multiple:true,values});
+  if(session.pending?.type==='vending-talent')inputs=vendingSelect(`Choose ${session.pending.count} ${session.pending.reward==='tm'?'TMs':'Move'}`,'moveNames',SagaBattleChoices.ordered(session.pending.choices,'move').map(name=>({id:name,name})),{multiple:true,values});
   else if(offer) {
     if(['redline','mutation','talent','accelerant'].includes(offer.id))inputs+=vendingSelect('Pokémon','pokemonId',pokemonOptions(offer.id==='mutation'?session.choices.mutationIds:offer.id==='talent'?session.choices.talentIds:null),{values});
     if(offer.id==='cosigned')inputs+=vendingSelect('Two different Pokémon','pokemonIds',pokemonOptions(),{multiple:true,values});
@@ -50902,7 +50902,7 @@ function renderDragonAction(player,remaining) {
   if(temporaryDragonSelection.sessionId!==session.id)temporaryDragonSelection={sessionId:session.id,offerId:'',donorId:''};
   const selection=temporaryDragonSelection,offers=SagaTemporaryOfferData.dragons.filter(o=>session.offers.includes(o.id)),offer=offers.find(o=>o.id===selection.offerId);
   const pokemon=state.pokemonRecords.find(p=>p.id===session.pokemonId),available=session.choices,donor=available.donors.find(d=>d.id===selection.donorId);
-  const select=(label,attr,names)=>`<label>${label}<select ${attr}><option value="">Choose ${label.toLowerCase()}</option>${names.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}</select></label>`;
+  const select=(label,attr,names)=>`<label>${label}<select ${attr}><option value="">Choose ${label.toLowerCase()}</option>${SagaBattleChoices.ordered(names,attr==='data-dragon-ability'?'ability':'move',pokemon).map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}</select></label>`;
   let inputs='';
   if(offer) {
     if(offer.donor)inputs+=`<label>Donor · will be released<select data-dragon-donor><option value="">Choose another Pokémon</option>${available.donors.filter(d=>d.moves.length && (!offer.donorAbility || d.abilities.length)).map(d=>`<option value="${escapeHtml(d.id)}"${d.id===selection.donorId?' selected':''}>${escapeHtml(d.name)}</option>`).join('')}</select></label>`;
@@ -54821,7 +54821,7 @@ function trainerDecisionMarkup(row, player) {
     return '<p role="status" data-build-wait>Loading reward choices...</p>';
   } else if (pokemon) {
     const groups = kinds.map(kind => {
-      const options = facilityOptions(row, pokemon, kind);
+      const options = SagaBattleChoices.ordered(facilityOptions(row, pokemon, kind), kind, pokemon);
       const label = kind === 'ability' ? 'Abilities' : dragon ? 'Moves' : 'TMs';
       return options.length ? `<optgroup label="${label}">${options.map(name => `<option data-kind="${kind}" value="${esc(name)}">${esc(name)}</option>`).join('')}</optgroup>` : '';
     }).join('');
@@ -56449,8 +56449,9 @@ function teambuilderAbilityCatalogOptions(pokemon, pokemonRecord = pokemon, part
       available: available.has(key)
     });
   });
-  return [...byKey.values()]
-    .sort((a, b) => Number(b.available) - Number(a.available) || a.name.localeCompare(b.name));
+  return SagaBattleChoices.ranked([...byKey.values()], "ability")
+    .map(({row, tier}) => ({...row, tier}))
+    .sort((a, b) => Number(b.available) - Number(a.available));
 }
 
 function teambuilderBaseStatsForPokemon(pokemon) {
@@ -57341,7 +57342,7 @@ function renderTeambuilderPokemonCard(pokemon, player, tmPool, build) {
   const species = teambuilderPokemonData(pokemon);
   const levelMoves = levelUpMoveOptionsForPokemon(pokemon);
   const legalMoves = legalMoveOptionsForPokemon(pokemon, player);
-  const previewMoves = legalMoves.slice(0, 4);
+  const previewMoves = SagaBattleChoices.ordered(legalMoves, 'move', pokemon).slice(0, 4);
   const tier = getPokemonTierLabel(pokemon.acquisitionTier || pokemon.sourceTier || getPokemonAcquisitionTier(pokemon.name));
   const inDraft = teambuilderUsedPokemonIds(build).has(pokemon.id);
   return `
@@ -57557,7 +57558,7 @@ function renderTeambuilderScoutAbilities(species,development) {
   (data.hiddenAbilities||[]).forEach(name=>add(name,'hidden'));
   development.abilityNames.forEach(name=>add(name,'buff'));
   if(!rows.size)return '';
-  return '<div class="teambuilder-scout-abilities"><h4>Possible abilities</h4><div>'+[...rows.values()].map(row=>{
+  return '<div class="teambuilder-scout-abilities"><h4>Possible abilities</h4><div>'+SagaBattleChoices.ordered([...rows.values()],'ability').map(row=>{
     const description=teambuilderAbilityData(row.name).description||'',source=row.source==='buff'?'Public buff':row.source==='hidden'?'Hidden ability':'Natural ability';
     return '<span class="teambuilder-scout-ability '+row.source+'" title="'+escapeHtml(source+(description?' · '+description:''))+'">'+escapeHtml(row.name)+(row.source==='buff'?'<small>Public buff</small>':row.source==='hidden'?'<small>HA</small>':'')+'</span>';
   }).join('')+'</div></div>';
@@ -58132,7 +58133,7 @@ function freshBloodControl(player,slot,index){
   if(!rules.options(state,player.id,'fresh-blood'))return '';
   const pokemon=findPokemonRecord(slot.pokemonRecordId);
   if(!pokemon||rules.broughtBefore(state,pokemon.id))return '';
-  const moves=rules.freshMoves(state,pokemon,pokemonSagaTier);
+  const moves=SagaBattleChoices.ordered(rules.freshMoves(state,pokemon,pokemonSagaTier),'move',pokemon,slot);
   if(!moves.length)return '';
   return `<div class="teambuilder-info-row"><label>Fresh Blood · public Move<select data-specialist-access="fresh-blood">${moves.map(name=>'<option>'+escapeHtml(name)+'</option>').join('')}</select></label>
     <button type="button" class="ghost-button mini-button" data-specialist-grant="fresh-blood" data-pokemon="${escapeHtml(pokemon.id)}" data-slot-index="${index}">Announce</button></div>`;
@@ -58336,7 +58337,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
           ${evCaps.stoneNote?`<p class="teambuilder-stat-note" data-stone-pool aria-live="polite">${escapeHtml(evCaps.stoneNote)}</p>`:''}
         </section>
       </div>
-      <div class="teambuilder-inspector-pane" tabindex="0" aria-label="Set selection" data-selection-key="${escapeHtml(JSON.stringify([teambuilderPoolScope(player.id),build.series,build.gym,index,slot.pokemonRecordId,inspector.mode,inspector.moveIndex,inspector.moveQuery,inspector.itemQuery,inspector.abilityQuery,inspector.moveSort,inspector.moveSortDirection,inspector.moveFilters,inspector.moveUsefulness]))}"><div class="teambuilder-selection-scroll">${inspector.mode==="evolution" && pokemon ? renderTeambuilderEvolutionInspector(slot,pokemon,index,battleFormOptions,build?.gym || state.gym) : renderTeambuilderSetInspector(effectiveSlot, index, player, roster, build)}</div>${renderTeambuilderSlotIssues(validation, index)}</div>
+      <div class="teambuilder-inspector-pane" tabindex="0" aria-label="Set selection" data-selection-key="${escapeHtml(JSON.stringify([teambuilderPoolScope(player.id),build.series,build.gym,index,slot.pokemonRecordId,inspector.mode,inspector.moveIndex,inspector.moveQuery,inspector.itemQuery,inspector.abilityQuery,inspector.moveSort,inspector.moveSortDirection,inspector.moveFilters,inspector.moveUsefulness,inspector.abilityTier]))}"><div class="teambuilder-selection-scroll">${inspector.mode==="evolution" && pokemon ? renderTeambuilderEvolutionInspector(slot,pokemon,index,battleFormOptions,build?.gym || state.gym) : renderTeambuilderSetInspector(effectiveSlot, index, player, roster, build)}</div>${renderTeambuilderSlotIssues(validation, index)}</div>
     </article>
   `;
 }
@@ -58561,13 +58562,19 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
   if (inspector.mode === "ability") {
     const abilityOptions = battlePokemon ? teambuilderAbilityCatalogOptions(battlePokemon, pokemon, index, slot.inheritanceDonorId) : [];
     const abilityQuery = inspector.abilityQuery.trim().toLowerCase().replace(/’/g,"'");
-    const filteredAbilities = abilityOptions.filter((ability) => !abilityQuery || [ability.name, ability.shortDesc, ability.description, ability.effect]
+    const matchingAbilities = abilityOptions.filter((ability) => !abilityQuery || [ability.name, ability.shortDesc, ability.description, ability.effect]
       .filter(Boolean)
       .join(" ")
       .toLowerCase()
       .replace(/’/g,"'").includes(abilityQuery));
+    const tier = Object.hasOwn(SagaBattleChoices.labels, inspector.abilityTier) ? inspector.abilityTier : "all";
+    const filteredAbilities = matchingAbilities.filter(ability => tier === "all" || ability.tier === tier);
     const availableAbilities = filteredAbilities.filter((ability) => ability.available);
     const unavailableAbilities = filteredAbilities.filter((ability) => !ability.available);
+    const tierHeading = (rows, i) => {
+      if (tier !== "all" || rows.length < 5 || rows[i].tier === rows[i - 1]?.tier) return "";
+      return `<div class="teambuilder-choice-group-divider"><span>${SagaBattleChoices.labels[rows[i].tier]}</span></div>`;
+    };
     const availableAbilityCount = abilityOptions.filter((ability) => ability.available).length;
     const species = teambuilderPokemonData(battlePokemon || pokemon);
     const hiddenAbilities = new Set((species?.hiddenAbilities || []).map(teambuilderDataKey));
@@ -58585,10 +58592,16 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
           <div class="teambuilder-choice-searchbar">
             <input id="teambuilderAbilitySearch-${escapeHtml(slugify(player.id))}-${index}" type="search" value="${escapeHtml(inspector.abilityQuery)}" placeholder="Search all abilities..." autocomplete="off" spellcheck="false" data-teambuilder-ability-search="${index}">
           </div>
+          <div class="teambuilder-move-usefulness ability-tiers" role="group" aria-label="Filter by general singles usefulness">
+            <div>${Object.entries({all:"All", ...SagaBattleChoices.labels}).map(([value,label]) => {
+              const count = matchingAbilities.filter(a => value === "all" || a.tier === value).length;
+              return `<button type="button" class="${tier === value ? "active" : ""}" data-ability-tier="${value}" aria-pressed="${tier === value}">${label} <em>${count}</em></button>`;
+            }).join("")}</div>
+          </div>
           <div class="teambuilder-choice-list">
-            ${availableAbilities.map((ability) => {
+            ${availableAbilities.map((ability, i) => {
               const license=licenses.find(row=>row.ability===ability.name);
-              return renderTeambuilderChoiceRow({
+              return tierHeading(availableAbilities, i) + renderTeambuilderChoiceRow({
                 label: ability.name,
                 meta: license && !ordinaryAbilities.includes(ability.name) ? license.label :
                   grantedAbilities.has(teambuilderDataKey(ability.name)) ? "Granted Ability" : hiddenAbilities.has(teambuilderDataKey(ability.name)) ? "Hidden Ability" : "Ability",
@@ -58599,7 +58612,7 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
             }).join("")}
             ${unavailableAbilities.length ? `
               <div class="teambuilder-choice-group-divider"><span>Unavailable</span><em>${unavailableAbilities.length}</em></div>
-              ${unavailableAbilities.map((ability) => renderTeambuilderChoiceRow({
+              ${unavailableAbilities.map((ability, i) => tierHeading(unavailableAbilities, i) + renderTeambuilderChoiceRow({
                 label: ability.name,
                 meta: "Unavailable",
                 description: ability.shortDesc || ability.description || ability.effect || "Ability metadata pending import.",
@@ -58607,7 +58620,7 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
                 unavailable: true
               })).join("")}
             ` : ""}
-            ${filteredAbilities.length ? "" : `<p class="empty-state compact">No abilities match that search.</p>`}
+            ${filteredAbilities.length ? "" : `<p class="empty-state compact">No abilities match. Try All or clear the search.</p>`}
           </div>
         ` : `
           <p class="empty-state compact">Ability catalog is still loading.</p>
@@ -58702,10 +58715,10 @@ function renderOldFriendsPicker(player){
      content='<p>Loading move catalog…</p>';
    }else{
      const moves=legalMoveOptionsForPokemon(donor,player,{pokemonRecord:donor})
-       .filter(m=>!option.usedMoves.some(used=>used.toLowerCase()===m.name.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));
+       .filter(m=>!option.usedMoves.some(used=>used.toLowerCase()===m.name.toLowerCase()));
      content=moves.length?'<p>'+escapeHtml(donor.name)+' · Choose a move you haven’t used with Old Friends during this Veteran tenure.</p>'+
        '<input type="search" data-old-friend-filter placeholder="Search moves" aria-label="Search Old Friends moves"><div class="premium-choice-grid">'+
-       moves.map(m=>'<button type="button" class="ghost-button" data-old-friend-move="'+escapeHtml(m.name)+'">'+escapeHtml(m.name)+'</button>').join('')+'</div>':
+       SagaBattleChoices.ordered(moves,'move',donor).map(m=>'<button type="button" class="ghost-button" data-old-friend-move="'+escapeHtml(m.name)+'">'+escapeHtml(m.name)+'</button>').join('')+'</div>':
        '<p>No unused moves available for '+escapeHtml(donor.name)+'. Choose another Legacy Pokémon.</p>';
    }
  }else{
@@ -61523,8 +61536,8 @@ function pokedexReferenceData(entry, species = pokedexSpeciesBuildData(entry), {
     ]))
     : {};
   const bst = teambuilderEvStats.reduce((total, stat) => total + Number(baseStats[stat.id] || 0), 0);
-  const abilities = pokedexAbilityEntriesForSpecies(species);
-  const levelUpMoves = includeMoves ? pokedexLevelUpMovesForSpecies(species) : [];
+  const abilities = SagaBattleChoices.ordered(pokedexAbilityEntriesForSpecies(species), "ability");
+  const levelUpMoves = includeMoves ? SagaBattleChoices.ordered(pokedexLevelUpMovesForSpecies(species), "move", species?.displayName) : [];
   return {
     species,
     baseStats,
@@ -62686,7 +62699,7 @@ function renderPartyEdits(container,view,{mode='all',playerId}={}){
       const options=legalMoveOptionsForPokemon(teambuilderBattlePokemonForSlot({...slot,...set},pokemon),player,{
         pokemonRecord:pokemon,heldSlot:set,partySlotIndex:option.slotIndex,partyPoolSize:party.lockedSlots.filter(p=>p.pokemonRecordId).length,
         inheritanceDonorId:set.inheritanceDonorId});
-      const names=[...new Set([...option.moves,...options.map(o=>o.name)])].sort();
+      const names=SagaBattleChoices.ordered([...new Set([...option.moves,...options.map(o=>o.name)])],'move',pokemon,set);
       const inputs=Array.from({length:4},(_,i)=>{
         const move=select(fields,'Move '+(i+1));
         for(const name of names)move.add(new Option(name,name));
@@ -63702,7 +63715,7 @@ function bindMomentumRosters(form,wheel,injections,option) {
       if (smog) claim.textContent=!picks.length?'Finish without clearing buffs':picks.some(row=>row.useful)?'Apply Clear Smog':'Confirm · No buffs to clear';
     } else {
       claim.disabled=!picks.length;
-      summary.innerHTML=picks.length?`<label>Customization<select name="customization" required>${picks[0].moves.map(name=>option({id:name,name})).join('')}</select></label>`:'';
+      summary.innerHTML=picks.length?`<label>Customization<select name="customization" required>${SagaBattleChoices.ordered(picks[0].moves,form.elements.injection.value==='almost-any-ability'?'ability':'move',picks[0]).map(name=>option({id:name,name})).join('')}</select></label>`:'';
     }
   }
   root.addEventListener('click',event=>{
@@ -68133,7 +68146,7 @@ function renderYoungsterRewards(player) {
     const rival=reward.rivals.find(r=>r.pokemonId===draft.rival);
     const recipients=rival?reward.recipients.filter(p=>p.moves.some(m=>rival.moves.includes(m))):[];
     const recipient=recipients.find(p=>p.id===draft.recipient);
-    const moves=recipient?rival.moves.filter(m=>recipient.moves.includes(m)):[];
+    const moves=recipient?SagaBattleChoices.ordered(rival.moves.filter(m=>recipient.moves.includes(m)),'move',recipient):[];
     parts.push('<section class="action-visit-feature"><h3>Role Model</h3>'+
       section('Choose a rival Gym MVP',reward.rivals.filter(r=>reward.recipients.some(p=>p.moves.some(m=>r.moves.includes(m)))).map(r=>pick('rival',r.pokemonId,(state.players.find(p=>p.id===r.playerId)?.name||'Rival')+' · '+r.name,r.pokemonId===draft.rival)))+
       (rival?section('Choose your Battle Pokémon',recipients.map(p=>pick('recipient',p.id,p.name,p.id===draft.recipient))):'')+
@@ -68191,7 +68204,7 @@ function renderStarterTrialCards(player) {
   const choices = currentPrivateGameplayView()?.starterTrialOptions || [];
   return choices.filter(row => row.playerId === player?.id).map(row => {
     const levels = (row.levels || 2)+' Level'+(row.levels===1?'':'s');
-    const options = row.moves.length ? row.moves : [{name:'',description:''}];
+    const options = row.moves.length ? SagaBattleChoices.ordered(row.moves, 'move', row) : [{name:'',description:''}];
     return '<section class="action-visit-feature"><h3>'+(row.dragonTrial?'Dragon Trial':row.partnerBond?'Partner Bond':'Starter Trial')+' · '+escapeHtml(row.name)+'</h3><p>'+ (row.moves.length ? 'Choose an Egg Move and gain '+levels+'.' : 'Gain '+levels+'.') +'</p><div class="premium-choice-grid">'+options.map(move=>
       '<article class="premium-choice-card"><p>'+escapeHtml(move.description || '')+'</p><button type="button" class="buy-button" data-starter-trial="'+escapeHtml(row.pokemonId)+'" data-trial-command="'+(row.dragonTrial?'dragon-trial':row.partnerBond?'partner-bond':'starter-trial')+'" data-trial-owner="'+escapeHtml(player.id)+'" data-trial-move="'+escapeHtml(move.name)+'">'+escapeHtml(move.name || 'Receive Levels')+'</button></article>').join('')+'</div></section>';
   }).join('');
@@ -68829,7 +68842,7 @@ function seasonalChoices(options,pick){
   if(!choice)return html;
   if(mine&&adaptation){
     html+='<p><strong>Natural Adaptation</strong> · +2 permanent Levels'+(choice.moves.length?' and one permanent Egg Move.':' · No eligible Egg Moves.')+'</p>';
-    if(choice.moves.length)html+=group('Choose an Egg Move','move',choice.moves.map(m=>[m,m]));
+    if(choice.moves.length)html+=group('Choose an Egg Move','move',SagaBattleChoices.ordered(choice.moves,'move',choice.name).map(m=>[m,m]));
   }
   const owner=escapeHtml(livePlayerName(pick.owner));
   html+='<div class="seasonal-summary"><strong>'+escapeHtml(record.name+' → '+choice.name+(pick.move?' · '+pick.move:''))+'</strong>';
@@ -68993,7 +69006,7 @@ function renderRuinWorkshop(player) {
   const catalog=workshopTms(teambuilderDataSource().moves);
   const categories={Red:'Physical',Blue:'Special',Green:'Status'};
   return '<details class="action-location-card manual-class-form"><summary>Workshop · Trade Shards for TMs</summary>'+recipe.colors.map(color=>{
-    const products=catalog.filter(({move})=>move.category===categories[color]);
+    const products=SagaBattleChoices.ordered(catalog.filter(({move})=>move.category===categories[color]).map(({tm,move})=>({tm,move,name:tm.name})),'move');
     const category=categories[color]+' TM';
     return `<form data-ruin-workshop="${color}" data-player="${escapeHtml(player.id)}">
       <strong>${category}<small>3 ${color} Shards</small></strong>
@@ -69473,7 +69486,8 @@ function createTmShopResultSection(entries, player, { search = "", filters = tmS
   const grid = document.createElement("div");
   grid.className = "tm-shop-grid";
   grid.role = "list";
-  grid.replaceChildren(...entries.map((item) => createTmShopCard(item, player, {
+  const recipient = context.selectedPokemon?.length === 1 ? context.selectedPokemon[0] : null;
+  grid.replaceChildren(...SagaBattleChoices.ordered(entries, "move", recipient).map((item) => createTmShopCard(item, player, {
     showContext: Boolean(search) || filters.folder === "all",
     folderId: search ? "all" : filters.folder,
     filters,
@@ -69987,7 +70001,7 @@ function bindWinnerReward(row){
   if(recipient){
     recipient.onchange=()=>{
       const moves=chosen()?.recipients.find(r=>r.id===recipient.value)?.moves||[];
-      fill(move,'Choose a Move',moves.map(name=>({value:name,name})));
+      fill(move,'Choose a Move',SagaBattleChoices.ordered(moves,'move',findPokemonRecord(recipient.value)).map(name=>({value:name,name})));
       update();
     };
     move.onchange=update;
@@ -70277,7 +70291,7 @@ function renderPerkRollStatus(player) {
     recipient.onchange=()=>{
       const p=findPokemonRecord(recipient.value);
       const choices=p?frontierRewardOptions(p,{id:kind+'-injection',reward:kind}):[];
-      trait.replaceChildren(new Option('Choose '+(kind==='move'?'a move':'an Ability'),''),...choices.map(o=>new Option(o.name,o.name)));
+      trait.replaceChildren(new Option('Choose '+(kind==='move'?'a move':'an Ability'),''),...SagaBattleChoices.ordered(choices,kind,p).map(o=>new Option(o.name,o.name)));
       trait.disabled=!choices.length;button.disabled=true;
     };
     trait.onchange=()=>{button.disabled=!trait.value;};
@@ -73049,6 +73063,12 @@ function bindEvents() {
       await importShowdownTeamToActiveBuild(text, activePlayer());
       return;
     }
+    const abilityTier = event.target.closest("[data-ability-tier]");
+    if (abilityTier) {
+      setTeambuilderInspector(activePlayer().id, { mode: "ability", abilityTier: abilityTier.dataset.abilityTier });
+      render();
+      return;
+    }
     const moveUsefulness = event.target.closest("[data-teambuilder-move-usefulness]");
     if (moveUsefulness) {
       const value = moveUsefulness.dataset.teambuilderMoveUsefulness || "all";
@@ -73180,7 +73200,7 @@ function bindEvents() {
     const chooseAbility = event.target.closest("[data-teambuilder-choose-ability]");
     if (chooseAbility) {
       updateTeamBuildSlot(Number(chooseAbility.dataset.slotIndex), { ability: chooseAbility.dataset.teambuilderChooseAbility });
-      setTeambuilderInspector(activePlayer().id, { mode: "ability" });
+      setTeambuilderInspector(activePlayer().id, { mode: "ability", abilityTier: "all" });
       saveState();
       render();
       return;
@@ -73209,6 +73229,7 @@ function bindEvents() {
     }
     if (inspectorTrigger) {
       const patch = { mode: inspectorTrigger.dataset.teambuilderInspectorTrigger || "details" };
+      if (patch.mode === "ability") patch.abilityTier = "all";
       if (patch.mode === "moves") Object.assign(patch,{moveIndex:Number(inspectorTrigger.dataset.moveIndex || 0),moveQuery:"",moveQueryActive:false});
 
       setTeambuilderInspector(activePlayer().id, patch);
@@ -73377,7 +73398,7 @@ function bindEvents() {
       return;
     }
     if (target.matches("[data-teambuilder-ability-search]")) {
-      setTeambuilderInspector(activePlayer().id, { mode: "ability", abilityQuery: target.value });
+      setTeambuilderInspector(activePlayer().id, { mode: "ability", abilityQuery: target.value, abilityTier: "all" });
       render();
       return;
     }
@@ -74294,12 +74315,12 @@ function bindEvents() {
     }
     const shopControl = event.target.closest("[data-department-tab], [data-department-area], [data-department-category], [data-department-shelf], [data-department-sort], [data-department-type]");
     if (shopControl) {
-      if (shopControl.dataset.departmentTab) { departmentShopUi.area = "catalog"; if (departmentShopUi.tab !== shopControl.dataset.departmentTab) { departmentShopUi.tab = shopControl.dataset.departmentTab; departmentShopUi.category = "all"; departmentShopUi.shelf = "staples"; departmentShopUi.search = ""; } }
+      if (shopControl.dataset.departmentTab) { departmentShopUi.area = "catalog"; if (departmentShopUi.tab !== shopControl.dataset.departmentTab) { departmentShopUi.tab = shopControl.dataset.departmentTab; departmentShopUi.sort = departmentShopUi.tab === 'tms' ? 'useful' : 'name'; departmentShopUi.category = "all"; departmentShopUi.shelf = "staples"; departmentShopUi.search = ""; } }
       if (shopControl.dataset.departmentArea && activeDepartmentStoreVisit(activePlayer().id)) departmentShopUi.area = shopControl.dataset.departmentArea;
       if (shopControl.dataset.departmentType) { const type=shopControl.dataset.departmentType; departmentShopUi.types=type==="All"?[]:departmentShopUi.types.includes(type)?departmentShopUi.types.filter(t=>t!==type):[...departmentShopUi.types,type]; }
       if (shopControl.dataset.departmentShelf) departmentShopUi.shelf = shopControl.dataset.departmentShelf;
       if (shopControl.dataset.departmentCategory) departmentShopUi.category = shopControl.dataset.departmentCategory;
-      if (shopControl.hasAttribute("data-department-sort")) departmentShopUi.sort = departmentShopUi.sort === "name" ? "price" : "name";
+      if (shopControl.hasAttribute("data-department-sort")) departmentShopUi.sort = departmentShopUi.sort === 'name' ? 'price' : departmentShopUi.tab === 'tms' && departmentShopUi.sort === 'price' ? 'useful' : 'name';
       renderActionPhase(); return;
     }
     const preparation = event.target.closest("[data-action-preview], [data-action-preview-back]");
@@ -75403,7 +75424,7 @@ function renderClassWheelStep(session,progress,upcoming) {
     const labels={'psychic-tm':'Psychic TM','fighting-tm':'Fighting TM','rock-tm':'Rock TM','sound-normal-electric-tm':'Sound, Normal or Electric TM','partner-pokemon':'your Partner Pokémon','unban':'a species to Unban','higher-tier-pokemon':'your Elite Recruit','rental-stable':`${task?.tier||''} rental`,'best-friend':'your Best Friend'};
     return `<section class="live-referee-game-screen live-referee-effect-screen class-tm-choice"><div class="live-referee-effect-heading"><span class="eyebrow">${escapeHtml(owner?.trainerClass||'Class acquisition')}</span><h2>Choose ${escapeHtml(labels[task?.kind]||'your acquisition reward')}</h2></div>
       <p>${canChoose?(bestFriend?'Choose a Great-tier-or-lower Pokémon. Your Starter stays with you.':rental?`Selection ${task.step} of ${task.total}. Rentals stay separate from your owned roster.`:partner?'Your Partner joins your roster immediately. Normal fielding restrictions still apply.':ace?'Elite Recruit: Unban first, then recruit from exactly one tier above your current cap. Normal fielding restrictions apply.':'Choose one TM to keep permanently.'):`Waiting for ${escapeHtml(owner?.name||'the receiving Trainer')} to choose.`}</p>
-      ${canChoose&&task?.options?.length?`<label>${speciesChoice?'Find Pokémon':'Find a move'}<input type="search" data-class-tm-filter placeholder="${speciesChoice?'Pokémon name or tier':'Move name or type'}" autocomplete="off"></label><div class="class-tm-grid" tabindex="0" aria-label="Eligible TM choices">${task.options.map(option=>`<article class="live-referee-effect-card" data-class-tm-card="${escapeHtml((option.name+' '+option.type).toLowerCase())}"><h3>${escapeHtml(option.name)}</h3><span>${escapeHtml(option.type||'')} ${escapeHtml(option.category||'')}</span><p>${escapeHtml(option.description||'')}</p><button type="button" class="buy-button" data-rebrand-command="${speciesChoice?choiceCommand:'choose-tm'}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(option.id)}">${bestFriend?'Choose Best Friend':rental?'Add to Rental Stable':partner?'Choose Partner':ace?(task.kind==='unban'?'Unban this species':'Recruit this Pokémon'):'Take this TM'}</button>${(partner||bestFriend||task.kind==='higher-tier-pokemon')&&canOfferFlockBonus(owner,getPokemonTypes(option.name))?`<button type="button" class="ghost-button" data-rebrand-flock data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(option.id)}">Choose with Flock Bonus</button>`:''}</article>`).join('')}</div>`:canChoose&&(ace||rental)?`<p>No eligible species remain for this step.</p><button type="button" class="buy-button" data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="">Continue</button>`:''}</section>`;
+      ${canChoose&&task?.options?.length?`<label>${speciesChoice?'Find Pokémon':'Find a move'}<input type="search" data-class-tm-filter placeholder="${speciesChoice?'Pokémon name or tier':'Move name or type'}" autocomplete="off"></label><div class="class-tm-grid" tabindex="0" aria-label="Eligible TM choices">${(speciesChoice?task.options:SagaBattleChoices.ordered(task.options,'move')).map(option=>`<article class="live-referee-effect-card" data-class-tm-card="${escapeHtml((option.name+' '+option.type).toLowerCase())}"><h3>${escapeHtml(option.name)}</h3><span>${escapeHtml(option.type||'')} ${escapeHtml(option.category||'')}</span><p>${escapeHtml(option.description||'')}</p><button type="button" class="buy-button" data-rebrand-command="${speciesChoice?choiceCommand:'choose-tm'}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(option.id)}">${bestFriend?'Choose Best Friend':rental?'Add to Rental Stable':partner?'Choose Partner':ace?(task.kind==='unban'?'Unban this species':'Recruit this Pokémon'):'Take this TM'}</button>${(partner||bestFriend||task.kind==='higher-tier-pokemon')&&canOfferFlockBonus(owner,getPokemonTypes(option.name))?`<button type="button" class="ghost-button" data-rebrand-flock data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(option.id)}">Choose with Flock Bonus</button>`:''}</article>`).join('')}</div>`:canChoose&&(ace||rental)?`<p>No eligible species remain for this step.</p><button type="button" class="buy-button" data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="">Continue</button>`:''}</section>`;
   }
   const actor = state.players.find(p => p.id === session.controllerPlayerId);
   const canAct = currentProfileCanControlPlayer(actor);

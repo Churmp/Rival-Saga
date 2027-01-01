@@ -68,7 +68,13 @@ window.SagaRefereeActivation = (() => {
       choices: liveRefereeNavActionsMarkup([back]) });
     const targets = roster(row, playerId);
     const selected = targets.find(p => p.id === draft.target);
-    const options = traits(row, selected);
+    const options = SagaBattleChoices.ranked(traits(row, selected), row.kind, selected);
+    const groups = new Map();
+    for (const {tier,name} of options) {
+      const label = SagaBattleChoices.labels[tier] || (tier === "useful" ? "Useful" : "Niche");
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(name);
+    }
     if (!selected) draft.target = "";
     if (!options.some(o => o.name === draft.trait)) draft.trait = "";
     const name = p => escapeHtml(tmShopPokemonDisplayLabel(p, targets));
@@ -77,7 +83,7 @@ window.SagaRefereeActivation = (() => {
       <label class="ref-trait">${kind} for ${name(selected)}
         <select data-ref-trait ${options.length ? "" : "disabled"}>
           <option value="">${options.length ? "Choose " + (row.kind === "ability" ? "an Ability" : "a move") : "No legal choices"}</option>
-          ${options.map(o => `<option ${draft.trait === o.name ? "selected" : ""}>${escapeHtml(o.name)}</option>`).join("")}
+          ${[...groups].map(([label,names]) => `<optgroup label="${label}">${names.map(n => `<option ${draft.trait === n ? "selected" : ""}>${escapeHtml(n)}</option>`).join("")}</optgroup>`).join("")}
         </select>
       </label>` : "";
     const cards = targets.map(p => `

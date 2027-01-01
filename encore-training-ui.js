@@ -8,9 +8,9 @@
   const options=names=>names.map(n=>'<option>'+escapeHtml(n)+'</option>').join('');
   function rewardFields(o,p,prefix=''){
     const moves=p&&p.learned.length<2?o.moves.filter(m=>!p.learned.includes(m)):[];
-    return p?'<label>Sound move used in battle<select data-'+prefix+'encore-used><option value="">Choose move used</option>'+options(o.moves)+'</select></label>'+
-      '<label>Permanent reward<select data-'+prefix+'encore-reward><option value="">Choose reward</option><optgroup label="Ability">'+options(o.abilities)+'</optgroup>'+
-      (moves.length?'<optgroup label="Sound move">'+options(moves)+'</optgroup>':'')+'</select></label>':'';
+    return p?'<label>Sound move used in battle<select data-'+prefix+'encore-used><option value="">Choose move used</option>'+options(SagaBattleChoices.ordered(o.moves,'move',p))+'</select></label>'+
+      '<label>Permanent reward<select data-'+prefix+'encore-reward><option value="">Choose reward</option><optgroup label="Ability">'+options(SagaBattleChoices.ordered(o.abilities,'ability'))+'</optgroup>'+
+      (moves.length?'<optgroup label="Sound move">'+options(SagaBattleChoices.ordered(moves,'move',p))+'</optgroup>':'')+'</select></label>':'';
   }
   function render(){
     const o=option();

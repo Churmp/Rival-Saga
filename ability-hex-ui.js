@@ -17,7 +17,7 @@
     return '<label>Species<input type="search" data-hex-species list="'+list+'" autocomplete="off" placeholder="Search species"></label>'+
       '<datalist id="'+list+'">'+species().map(name=>'<option value="'+escapeHtml(name)+'"></option>').join('')+'</datalist>'+
       '<label>Required Ability<select data-hex-ability><option value="">Choose Ability</option>'+
-      o.abilities.map(a=>'<option>'+escapeHtml(a)+'</option>').join('')+'</select></label>'+
+      SagaBattleChoices.ordered(o.abilities,'ability').map(a=>'<option>'+escapeHtml(a)+'</option>').join('')+'</select></label>'+
       (o.takeover?'<p>The original three Releases stay spent.</p>':'<p>Release three Ghost or Bug Pokémon. Rescue Shelter can stop the Curse. Completed Releases and this Gym’s use stay spent.</p>'+
       '<div class="surging-target-grid" tabindex="0" aria-label="Release candidates">'+cards+'</div>');
   }

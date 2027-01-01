@@ -460,7 +460,7 @@ function graveyardSealAbilities(pokemon) {
     const name=String(label).match(/^(?:Ability|Buff Ability|Learned Ability|Ability Injection|Silph Co\.? Ability|Dragon's Den Ability)\s*:\s*(.+)$/i)?.[1]?.trim();
     if (name && !recorded.has(key(name))) add(name);
   }
-  return [...extras.values()];
+  return SagaBattleChoices.ordered([...extras.values()], 'ability');
 }
 
 function graveyardHexOption(status) {

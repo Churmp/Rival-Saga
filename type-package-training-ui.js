@@ -43,10 +43,10 @@
     restoreSelection(second,draft?.second);
     const group=(label,rows)=>'<optgroup label="'+escapeHtml(label)+'">'+rows.map(([source,name,id])=>
       valueOption(JSON.stringify([source,name,id]),source==='move'?name:name+' · '+label)).join('')+'</optgroup>';
-    let options=group(offer.primary+' moves',offer.moves.map(m=>['move',m]))+
-      group('Class Ability list',offer.listed.map(a=>['listed',a]));
+    let options=group(offer.primary+' moves',SagaBattleChoices.ordered(offer.moves,'move',target).map(m=>['move',m]))+
+      group('Class Ability list',SagaBattleChoices.ordered(offer.listed,'ability').map(a=>['listed',a]));
     for(const p of eligible.filter(p=>[first.value,second.value].includes(p.id)))
-      options+=group('Inherit from '+SagaTemporaryActionOptions.pokemonLabel(p,offer.recipients),p.abilities.map(a=>['donor',a,p.id]));
+      options+=group('Inherit from '+SagaTemporaryActionOptions.pokemonLabel(p,offer.recipients),SagaBattleChoices.ordered(p.abilities,'ability').map(a=>['donor',a,p.id]));
     const trait=fill(form.elements.trait,'Choose a move or Ability',options);
     restoreSelection(trait,draft?.trait);
     const button=form.querySelector('button[type=submit]');

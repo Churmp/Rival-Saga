@@ -131,7 +131,7 @@ globalThis.SagaForecastTraining=(()=>{
     const cost='$'+offer.price.toLocaleString('en-US');
     const releases=transfer?entries.map(e=>label(roster.find(p=>p.id===e.pokemonId))).join(' and '):'';
     const affordable=player.balance>=offer.price;
-    const grid=kind=>entries.map((e,i)=>e.kind===kind?button('entry',i,i===draft.entry,
+    const grid=kind=>SagaBattleChoices.ranked(entries,null,target).map(({row:e,index:i})=>e.kind===kind?button('entry',i,i===draft.entry,
       escapeHtml(e.name)+(transfer?' · '+label(roster.find(p=>p.id===e.pokemonId)):''),transfer&&!offer.legalIds.includes(e.id)):'').join('');
     return `<section class="action-visit-feature" data-ft-panel="${transfer?'transfer':'pair'}" data-ft-owner="${escapeHtml(player.id)}">
       <h3>${transfer?'Forecast Transfer':'Forecast Pairing · '+offer.remaining+' remaining'}</h3>

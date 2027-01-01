@@ -1263,11 +1263,12 @@ async function sendRosterCommand(command,playerId,selection={}) {
 
 
 function renderFrontierRewardCards(choice) {
-  return choice.options.map((option,i)=>({option,i})).sort((a,b)=>a.option.name.localeCompare(b.option.name)).map(({option,i})=>{
+  return SagaBattleChoices.ranked(choice.options,null,choice.pokemonName).map(({row:option,index:i,tier})=>{
    const move=option.kind==='move'?teambuilderMoveData(option.name):null;
+   const guidance=move?(tier==='useful'?'Useful':'Niche'):SagaBattleChoices.labels[tier];
    const detail=move?[move.type,move.category,move.power?'Power '+move.power:''].filter(Boolean).join(' · '):'Ability';
    const metadata=move?renderTeambuilderMoveType(move)+renderTeambuilderMoveCategory(move)+(move.power?'<span>Power '+escapeHtml(String(move.power))+'</span>':''):'<span>Ability</span>';
-   return '<button type="button" class="ghost-button frontier-choice" data-frontier-option="'+i+'" data-frontier-search="'+escapeHtml((option.name+' '+detail).toLowerCase())+'" aria-pressed="false"><strong>'+escapeHtml(option.name)+'</strong><small class="frontier-reward-meta">'+metadata+'</small></button>';
+   return '<button type="button" class="ghost-button frontier-choice" data-frontier-option="'+i+'" data-frontier-search="'+escapeHtml((option.name+' '+detail+' '+guidance).toLowerCase())+'" aria-pressed="false"><strong>'+escapeHtml(option.name)+'</strong><small class="frontier-reward-meta">'+metadata+'<span>'+guidance+'</span></small></button>';
   }).join('');
 }
 
@@ -1292,7 +1293,7 @@ function renderFrontierRewardGrid(session) {
  return '<section class="action-visit-feature frontier-rewards"><div class="frontier-reward-heading"><h3>Choose your training reward</h3>'+(offer?'<span>'+escapeHtml(offer.name)+'</span>':'')+'</div>'+pending.choices.map((choice,index)=>{
   const large=choice.options.length>6;
   const grid=large ? '<div class="frontier-choice-grid frontier-reward-grid" tabindex="0" aria-label="Training rewards" data-frontier-lazy data-frontier-session="'+escapeHtml(String(session.id))+'" data-frontier-offer="'+escapeHtml(pending.offerId)+'"></div>' : '<div class="frontier-choice-grid frontier-reward-grid" tabindex="0" aria-label="Training rewards">'+renderFrontierRewardCards(choice)+'</div>';
-  return '<div data-frontier-reward-group><input type="hidden" data-frontier-choice="'+index+'" value=""><p class="frontier-reward-target"><strong>'+escapeHtml(choice.pokemonName)+'</strong><span data-frontier-selected aria-live="polite">Choose a reward</span></p>'+(large?'<details class="frontier-picker"><summary>Open reward grid · '+choice.options.length+' choices</summary><label>Search name, move type or category<input type="search" data-frontier-filter placeholder="Search rewards…"></label>'+grid+'</details>':grid)+'</div>';
+  return '<div data-frontier-reward-group><input type="hidden" data-frontier-choice="'+index+'" value=""><p class="frontier-reward-target"><strong>'+escapeHtml(choice.pokemonName)+'</strong><span data-frontier-selected aria-live="polite">Choose a reward</span></p>'+(large?'<details class="frontier-picker"><summary>Open reward grid · '+choice.options.length+' choices</summary><label>Search name, move type or category<input type="search" data-frontier-filter placeholder="Name, type or usefulness…"></label>'+grid+'</details>':grid)+'</div>';
  }).join('')+'<div class="cta-row">'+(pending.offerId==='ability-research'?'<button class="ghost-button" data-frontier-research-reroll '+(pending.rerollUsed?'disabled':'')+'>Reroll all 4 Abilities · '+(pending.rerollUsed?'Used':'Free, once')+'</button>':'')+'<button class="buy-button" data-frontier-resolve disabled>Confirm Reward</button></div></section>';
 }
 function selectFrontierPokemon(pokemon) {

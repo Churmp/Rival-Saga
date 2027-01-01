@@ -22,7 +22,7 @@
         ${renderPokemonSpriteContent({ name: pokemon.species })}<strong>${escapeHtml(label)}</strong></button>`;
     }).join('');
     const moves = selected ? `<label>Egg Move<select data-cultivation-move><option value="">Choose an Egg Move</option>
-      ${selected.moves.map(row=>`<option value="${escapeHtml(row.name)}"${draft.move === row.name ? ' selected' : ''}>${escapeHtml(row.name)}</option>`).join('')}</select></label>` : '';
+      ${SagaBattleChoices.ordered(selected.moves,'move',selected).map(row=>`<option value="${escapeHtml(row.name)}"${draft.move === row.name ? ' selected' : ''}>${escapeHtml(row.name)}</option>`).join('')}</select></label>` : '';
     return liveRefereeGameScreenMarkup({ situation: 'Toxic Cultivation',
       detail: 'Choose a brought Pokémon to learn an Egg Move. Gym payment also grants the Levels and a Toxic Orb Curse.',
       body: liveRefereePickerScrollMarkup(`<div class="surging-target-grid">${recipients}</div>${moves}`, 'Toxic Cultivation'),

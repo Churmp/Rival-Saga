@@ -39,7 +39,9 @@ globalThis.PlotTwistUI=(()=>{
     const diff=fields.filter(k=>chosen(slot,k)!==chosen(draft,k));
     let picker='';
     if(draft.field){
-      const names=[...new Set(options(player,offer,slot,draft))].sort((a,b)=>a.localeCompare(b));
+      const choices=[...new Set(options(player,offer,slot,draft))];
+      const names=draft.field==='item'?choices.sort((a,b)=>a.localeCompare(b)):
+        SagaBattleChoices.ordered(choices,draft.field==='ability'?'ability':'move',slot.selectedBattleSpecies,draft);
       picker=`<div class="plot-picker"><div class="inline-actions">
         <input type="search" data-plot-filter placeholder="Find ${label(draft.field)}" aria-label="Filter ${label(draft.field)} choices">
         <button type="button" class="ghost-button" data-plot-option="">Clear</button>

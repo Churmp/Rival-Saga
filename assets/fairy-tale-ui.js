@@ -99,8 +99,8 @@
       body.append(section);
     }
     if(reward){
-      grid('move','1 · Normal or Fairy move',offer.moves);
-      grid('ability','2 · Ability ending in -ate or -ize',offer.abilities);
+      grid('move','1 · Normal or Fairy move',SagaBattleChoices.ordered(offer.moves,'move'));
+      grid('ability','2 · Ability ending in -ate or -ize',SagaBattleChoices.ordered(offer.abilities,'ability'));
     }else grid('pokemonId','Active Roster',offer.roster);
     dialog.querySelector('[data-close]').onclick=()=>dialog.close();
     dialog.querySelector('[data-submit]').onclick=async e=>{

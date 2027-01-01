@@ -24,7 +24,7 @@
       body+='<label>Learn a TM Move<select data-ruin-learner>'+recipients(learners,moveId)+'</select></label>';
       const learner=learners.find(p=>p.id===moveId);
       if(learner)body+='<label>TM Move<select data-ruin-move><option value="">Choose a move</option>'+
-        learner.moves.map(m=>'<option'+(move===m?' selected':'')+'>'+escapeHtml(m)+'</option>').join('')+'</select></label>';
+        SagaBattleChoices.ordered(learner.moves,'move',learner).map(m=>'<option'+(move===m?' selected':'')+'>'+escapeHtml(m)+'</option>').join('')+'</select></label>';
     }
     const detail=o.shards?'Field Research awards '+o.shards+' Shards at Gym payment.':'Ancient Power rewards apply at Gym payment.';
     return liveRefereeGameScreenMarkup({situation:'Ancient Power',detail,

@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Move and Ability browsing Jan 1 | Shared presentation ranking across Team Builder, shops, Referee, rewards and class pickers. | 13 focused checks passed on 4413e076 with client and test overlays, including all 826 move defaults, ability tiers, reward indices, search and mobile layout. Assets verified on 4173. Refresh only. |
 | Team Builder issue preview Jan 1 | Hover, focus or tap the issue count to see slot names and validation messages. | UI-OPEN-ROSTER passed on 69efd223 with scoped app, styles, index and test changes. Desktop and mobile screenshots, Escape, cleared issues and retained selection verified. Refresh only. |
 | Team Builder EV signs Jan 1 | Nature signs inside EV boxes and pending pick. | UI-OPEN-ROSTER passed on 4a4b02ce with scoped app, styles, index and test changes. Six widths, selector, keyboard and live values. Refresh only. |
 | Fairy Tale Girl Jan 1 | Undo Transformation, then withdraw unopposed Vow from the Activity Log. Team Builder keeps two moves. | Two browser cases on 3e521832. Node 102/103 on 69efd223 with the same Martyrdom failure on clean main. Policy blocked restart of 4173. Restart backend and refresh clients. |

@@ -8702,6 +8702,23 @@ body.site-game-active .workbench:has(.v2-action-phase-view:not(.hidden)) {
   border-bottom: 1px solid var(--line);
 }
 
+.teambuilder-move-usefulness.ability-tiers {
+  container-type: inline-size;
+  flex: none;
+}
+.teambuilder-move-usefulness.ability-tiers > div {
+  flex-wrap: wrap;
+}
+.teambuilder-move-usefulness.ability-tiers button {
+  min-height: 30px;
+  padding-inline: 7px;
+}
+
+@container (max-width: 360px) {
+  .ability-tiers button em { display: none; }
+  .teambuilder-move-usefulness.ability-tiers button { padding-inline: 5px; }
+}
+
 .teambuilder-move-usefulness > span {
   flex: 0 0 auto;
   color: var(--muted);

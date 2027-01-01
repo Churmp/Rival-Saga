@@ -16756,6 +16756,18 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
   await evaluate(`document.querySelector('[data-teambuilder-inspector-trigger="${mode}"]').click()`);
   assert.equal(await evaluate(`!!document.querySelector('.teambuilder-inspector-pane ${selector}')`),true,mode);
   assert.equal(await fixedBounds(),initialBounds,mode+' moved set controls');
+  if(mode==='ability'){
+   const names=()=>evaluate('Array.from(document.querySelectorAll(".teambuilder-choice-row strong"),e=>e.textContent)');
+   const all=await names();
+   assert.ok(all.includes('Pixilate')&&all.indexOf('Pixilate')<all.indexOf('Illuminate'));
+   for(const [tier,shown,hidden] of [['recommended','Pixilate','Illuminate'],['low','Illuminate','Pixilate']]){
+    await evaluate(`document.querySelector('[data-ability-tier="${tier}"]').click()`);
+    const filtered=await names();
+    assert.ok(filtered.includes(shown)&&!filtered.includes(hidden));
+   }
+   await evaluate('document.querySelector("[data-ability-tier=all]").click()');
+   assert.deepEqual(await names(),all);
+  }
  }
  // Previewing an evolution changes only the draft form; returning to the owned species is not devolution.
  await evaluate('document.querySelector("[data-teambuilder-inspector-trigger=evolution]").click()');

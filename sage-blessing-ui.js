@@ -20,7 +20,7 @@
       }).join('')+'</select></label>';
     if(selected?.kind){
       body+=selected.options.length?'<label>'+selected.kind+'<select data-blessing-reward><option value="">Choose a reward</option>'+
-        selected.options.map(m=>'<option'+(reward===m?' selected':'')+'>'+escapeHtml(m)+'</option>').join('')+'</select></label>':
+        SagaBattleChoices.ordered(selected.options,selected.kind==='Ability'?'ability':'move',selected).map(m=>'<option'+(reward===m?' selected':'')+'>'+escapeHtml(m)+'</option>').join('')+'</select></label>':
         '<p>No legal '+selected.kind+' is available.</p>';
     }
     return liveRefereeGameScreenMarkup({situation:o.intercession?'Intercession':'Blessing',detail:o.favor?'Divine Favor grants +1 Level with each Blessing, an Egg Move at two and an Ability at three.':'Choose one eligible Battle Party member.',

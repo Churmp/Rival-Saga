@@ -252,7 +252,7 @@ window.SagaRefereePerks = (() => {
             const [recipient]=pokemon("Teach a permanent Move",pick.recipients.map(r=>({...findPokemonRecord(r.id),...r})),"recipient");
             if (recipient) {
               out.body+='<label class="ref-trait">Move from '+esc(pick.name)+'<select data-tribute-trait><option value="">Choose a Move</option>'+
-                recipient.moves.map(m=>'<option '+(m===draft.trait?"selected":"")+'>'+esc(m)+'</option>').join("")+'</select></label>';
+                SagaBattleChoices.ordered(recipient.moves,'move',recipient).map(m=>'<option '+(m===draft.trait?"selected":"")+'>'+esc(m)+'</option>').join("")+'</select></label>';
               if (recipient.moves.includes(draft.trait)) out.confirm=commit({recipientId:recipient.id,trait:draft.trait});
             }
           }

@@ -324,7 +324,7 @@ globalThis.SagaActorUI=(()=>{
       if(p.forecastTransfer){
         const {selections,legalIds,recipientIds,price}=p.forecastTransfer;
         const donors=selections.map(e=>label(roster.find(m=>m.id===e.pokemonId))).join(' and ');
-        const choices=selections.filter(e=>legalIds.includes(e.id)),entry=choices[first];
+        const choices=SagaBattleChoices.ordered(selections.filter(e=>legalIds.includes(e.id))),entry=choices[first];
         if(!entry)return rows('Choose a permanent Forecast grant',choices.map(e=>[e.name,label(roster.find(m=>m.id===e.pokemonId))]));
         const recipients=ordered(recipientIds),target=recipients[second];
         if(!target)return rows('Teach '+entry.name+' to',recipients.map(m=>[label(m)]));
@@ -338,7 +338,7 @@ globalThis.SagaActorUI=(()=>{
         const kinds=['move','ability'].filter(kind=>entries.some(e=>e.kind===kind)),kind=kinds[second];
         if(!kind)return rows(label(mon)+' · Choose a reward',kinds.map(k=>
           [k==='move'?'Moves':'Abilities',entries.filter(e=>e.kind===k).length+' choices']));
-        const pool=entries.filter(e=>e.kind===kind).sort((a,b)=>a.name.localeCompare(b.name));
+        const pool=SagaBattleChoices.ordered(entries.filter(e=>e.kind===kind),kind);
         const entry=pool[path[2]];
         if(!entry)return rows(label(mon)+' · Choose one '+kind,pool.map(e=>[e.name]));
         return {title:label(mon)+' · '+entry.name,detail:'Pay '+money(price)+' for this '+kind+' until Gym end.',
@@ -378,8 +378,8 @@ globalThis.SagaActorUI=(()=>{
       const input={pokemonId:mon.id,targetSpecies:target.name};
       if(offer.seasonal)return {title,detail:'Choose any earned Egg Move in Live Referee after responses.',input};
       if(owner!==offer.playerId)return {title,detail:'The form changes permanently if the trainer accepts.',price:true,input};
-      const move=target.moves?.[path[3]];
-      if(target.moves?.length&&!move)return rows(title+' · Choose an Egg Move',target.moves.map(m=>[m]));
+      const moves=SagaBattleChoices.ordered(target.moves||[],'move'),move=moves[path[3]];
+      if(target.moves?.length&&!move)return rows(title+' · Choose an Egg Move',moves.map(m=>[m]));
       return {title,detail:'Permanent form change'+(target.moves?' · Natural Adaptation +2 Levels':'')+(move?' · '+move:''),
         input:{...input,move:move||''}};
     }
@@ -664,7 +664,7 @@ globalThis.SagaActorUI=(()=>{
       const moves=panel.querySelector('[data-copy-move]');
       if(e.target.matches('[data-copy-legacy]')){
         const donor=offer.legacy.donors.find(d=>d.id===e.target.value);
-        moves.innerHTML='<option value="">Choose move</option>'+(donor?.moves||[]).map(m=>option(m,m)).join('');
+        moves.innerHTML='<option value="">Choose move</option>'+SagaBattleChoices.ordered(donor?.moves||[],'move').map(m=>option(m,m)).join('');
       }
       panel.querySelector('[data-actor-confirm]').disabled=!(moves.value&&panel.querySelector('[data-copy-recipient]').value);
       return;

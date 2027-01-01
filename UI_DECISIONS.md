@@ -2,6 +2,8 @@
 
 These are presentation conventions, not gameplay rules. Apply them to new work and shared components; do not silently change gameplay to fit a layout.
 
+- **Move and Ability choices.** Use [battle choice ordering](assets/battle-choice-order.js) for browsable rewards and catalogs. Prefer Team Builder's useful moves, including support and utility moves. For Abilities, show Recommended, Situational and Low impact in that order within each availability group. These are curated singles recommendations. Keep low-impact choices accessible and respect pins and explicit sorts. Preserve the original indices of rolled options, the order of equipped sets and the history of completed choices.
+
 - **Battle Phase.** Give the matchup the first screen in the current Series and Gym stadium. Frame the VS mark with equipped portraits or initials, Trainer names, Gym records and visible team members. Keep hidden slots anonymous and Trainer Overview expandable. Put the result form, schedule and saved battle records below the preview with direct shortcuts. Remaining Pokémon and differential read in Trainer order, even when the second Trainer wins. Keep pre-lock editing in Teambuilder.
 
 - **Token artwork.** Use the 108px Shop illustration as the desktop reference for browsing, choosing and reviewing Tokens. Allow up to 116px on large screens and scale down to 68px on phones. Let narrow grids wrap, keep names and counts readable, and respect the width of a resized Live Referee. Keep purchase and confirmation controls clear of the artwork.
