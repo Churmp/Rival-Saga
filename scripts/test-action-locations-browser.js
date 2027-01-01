@@ -6124,6 +6124,42 @@ test("Host previews a filtered rewind, cancels, then reverses both corrections",
   await evaluate(`state.activityLogCollapsed = false; render(); resetActivityLogFilters()`);
   const button = 'document.querySelector(\'[data-server-undo="preview-rewind"]\')';
   await waitUntil("!!" + button, 5000);
+  // Exercise a grouped visit without changing the saved decisions used below.
+  assert.equal(await evaluate(`(() => {
+    const saved = serverUndoView;
+    const step = saved.decisions.find(row => row.rewindCount === 2);
+    const group = { id: "example-visit", label: "Battle Frontier", playerId: "gold", status: "available",
+      logIds: saved.decisions.map(row => row.id) };
+    try {
+      serverUndoView = { ...saved, actionGroups: [group] };
+      state.activityLogFilters.search = "frontier";
+      renderLog();
+      if (!els.activityLog.querySelector(".action-log-group")) return false;
+      document.querySelector("#activityRewind").click();
+      const row = els.activityLog.querySelector(".log-entry");
+      return row?.dataset.entry === step.id && row.querySelector("summary").textContent.includes(group.label)
+        && !els.activityLog.querySelector(".action-log-group");
+    } finally {
+      serverUndoView = saved;
+      resetActivityLogFilters();
+    }
+  })()`), true);
+  await evaluate('document.querySelector("#activityRewind").click()');
+  assert.equal(await evaluate('document.querySelector("#activityUndoFilter").value'), "rewind");
+  assert.equal(await evaluate('document.querySelector("#undoLatestVisible").hidden'), true);
+  assert.equal(await evaluate('document.querySelector("#activityRewindHint").hidden'), false);
+  assert.equal(await evaluate('els.activityLog.querySelectorAll(".log-entry").length'), 1);
+  assert.match(await evaluate('els.activityLog.querySelector("summary").textContent'), /2 steps/);
+  assert.equal(await evaluate('els.activityLog.querySelectorAll("[data-server-undo=undo]").length'), 0);
+  await cdp.send("Emulation.setDeviceMetricsOverride", {width: 390, height: 850, deviceScaleFactor: 1, mobile: false});
+  await delay(180);
+  assert.equal(await evaluate('els.activityPanel.scrollWidth <= els.activityPanel.clientWidth + 1'), true);
+  if (process.env.ACTIVITY_SHOTS) {
+    const clip = await evaluate('(() => { const {x,y,width,height} = els.activityPanel.getBoundingClientRect(); return {x,y,width,height,scale:1}; })()');
+    const shot = await cdp.send("Page.captureScreenshot", {format: "png", clip});
+    fs.writeFileSync(path.join(process.env.ACTIVITY_SHOTS, "rewind.png"), Buffer.from(shot.data, "base64"));
+  }
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
   await evaluate(`const search = document.querySelector("#activitySearchInput");
     search.value = "token grant"; search.dispatchEvent(new Event("input"))`);
   assert.doesNotMatch(await evaluate("els.activityLog.textContent"), /balance correction/i);
@@ -6145,6 +6181,10 @@ test("Host previews a filtered rewind, cancels, then reverses both corrections",
   assert.equal(await evaluate("activePlayer().inventory.length === window.beforeGrants"), true);
   assert.equal(await evaluate("activePlayer().balance === window.beforeCorrection"), true);
   assert.equal(await evaluate("state.log.filter(row => row.type === 'host-correction' && row.undone).length"), 2);
+  await waitUntil('!els.activityLog.querySelector("[data-server-undo=preview-rewind]")');
+  await evaluate('document.querySelector("#activityRewind").click()');
+  assert.equal(await evaluate('document.querySelector("#activityUndoFilter").value'), "all");
+  assert.deepEqual(runtimeErrors, []);
   assert.equal(await evaluate("backendSync.version"), version + 1);
 });
 
@@ -6174,6 +6214,8 @@ test("Undo foundation: player request and host approval through Activity Log", a
     renderLog();
   })()`);
   await waitUntil('Boolean(document.querySelector("[data-server-undo=request][data-decision-id="+CSS.escape(window.undoTestId)+"]"))');
+  await evaluate("renderActivityFilters()");
+  assert.equal(await evaluate('!!document.querySelector("#activityRewind, #activityUndoFilter option[value=rewind]")'), false);
   await evaluate('state.activityLogFilters.undo="undoable"; renderLog()');
   assert.equal(await evaluate('filteredActivityEntries().some(entry => entry.id === window.undoTestId)'), true);
   await evaluate('state.activityLogFilters.undo="all"; renderLog()');
@@ -7563,6 +7605,18 @@ test("Activity Log keeps busy history readable and filters local", async () => {
     searchLog.focus(); searchLog.value = "lake"; searchLog.dispatchEvent(new Event("input")); render()`);
   assert.equal(await evaluate('document.activeElement.id'), "activitySearchInput");
   assert.equal(await evaluate('els.activityLog.querySelector(".log-entry")?.dataset.entry'), "example-3");
+  assert.equal(await evaluate(`(() => {
+    const view = activityHistory;
+    const input = document.querySelector("#activitySearchInput");
+    for (const term of ["LAKE", "lake gold", "Láke   GOLD"]) {
+      input.value = term;
+      input.dispatchEvent(new Event("input"));
+      if (activityHistory !== view || els.activityLog.querySelector(".log-entry")?.dataset.entry !== "example-3") return false;
+    }
+    state.log[3].details = ["Encounter at the river"];
+    renderLog();
+    return view !== activityHistory && !els.activityLog.querySelector(".log-entry");
+  })()`), true);
   await evaluate('document.querySelector("#resetActivityFilters").click(); els.activityLog.querySelector(":scope > button").click()');
   assert.equal(await evaluate('els.activityLog.querySelectorAll(".log-entry").length'), 50);
   assert.equal(await evaluate(`(() => {

@@ -54,6 +54,17 @@
 .activity-shortcuts > button { grid-row: 1; z-index: 1; }
 #activityThisGym { grid-column: 1; }
 #activityHidePasses { grid-column: 2; }
+.activity-shortcuts:has(#activityRewind) { grid-template-columns: 1fr 1.25fr 1fr 1fr; }
+#activityRewind { grid-column: 3; }
+#activityRewind + #activityMoreFilters #activityFilterToggle { width: 23%; }
+#activityRewindHint {
+  margin: 0;
+  padding: 3px 8px;
+  border-inline-start: 2px solid var(--log-accent);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.4;
+}
 #activityMoreFilters { grid-row: 1; grid-column: 1/-1; min-width: 0; }
 #activityFilterToggle { width: 30%; margin-left: auto; text-align: center; list-style: none; }
 #activityFilterToggle::-webkit-details-marker { display: none; }
@@ -92,9 +103,9 @@
   min-height: 115px;
   padding: 0 14px 14px;
   border-top: 1px solid var(--line);
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+  scrollbar-width: none;
 }
+#activityLog::-webkit-scrollbar { display: none; }
 #activityLog h3 {
   display: flex;
   gap: 12px;

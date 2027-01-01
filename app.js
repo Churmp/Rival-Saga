@@ -55588,6 +55588,8 @@ function render() {
   if (state.activityLogCollapsed === false) {
     renderActivityFilters();
     renderLog();
+  } else {
+    activityHistory = null;
   }
   renderActivityToasts();
   renderActivityResponseDrawer();
@@ -70983,19 +70985,13 @@ function activityCategory(entry) {
   return "other";
 }
 
-function logEntryCategories(entry) {
+function logEntryCategories(entry, text) {
   const categories = new Set([activityCategory(entry), ...logArray(entry.categories)]);
   if (isMoneyActivityEntry(entry)) categories.add("money");
-  const text = logSearchText(entry);
   if (/\b(wheel|gamble wheel|game corner spin)\b/.test(text)) categories.add("wheel");
   if (/\b(token|item|tm|gc token|pokeball|greatball|ultraball|masterball|safari zone)\b/.test(text)) categories.add("items");
   if (/\b(pokemon|unlock|roster|released|caught)\b/.test(text)) categories.add("pokemon");
   return categories;
-}
-
-function activityMatchesCategory(entry, category) {
-  if (category === "all") return true;
-  return logEntryCategories(entry).has(category);
 }
 
 function isInternalActivityEntry(entry) {
@@ -71773,7 +71769,12 @@ function loadServerUndoView() {
     if (key !== serverUndoContextKey()) return;
     serverUndoView = view; serverUndoLoadedKey = key;
     renderLog();
-  }).catch(() => { if (key === serverUndoContextKey()) { serverUndoView = null; serverUndoLoadedKey = key; } })
+  }).catch(() => {
+    if (key !== serverUndoContextKey()) return;
+    serverUndoView = null;
+    serverUndoLoadedKey = key;
+    if (!state.activityLogCollapsed) renderLog();
+  })
     .finally(() => { if (serverUndoLoadingKey === key) serverUndoLoadingKey = ""; });
 }
 async function sendUndoCommand(command, decisionId) {
@@ -71909,14 +71910,18 @@ function renderPhaseBackButton() {
   button.onclick = () => returnToSavedPhase(decision.id);
 }
 
-function serverUndoButtons(entry) {
-  if (!entry.undoable && !serverUndoView?.decisions?.some(item => item.id === entry.id)) return "";
+function serverUndoButtons(entry, decisions) {
+  const decision = decisions ? decisions.get(entry.id) : serverUndoView?.decisions?.find(item => item.id === entry.id);
+  if (!entry.undoable && !decision) return "";
   if (serverUndoLoadedKey !== serverUndoContextKey()) return '<span class="undo-status">Checking server undo availability…</span>';
-  const decision = serverUndoView?.decisions?.find(item => item.id === entry.id);
   const pending = serverUndoView?.requests?.find(item => item.decisionId === entry.id && !item.scope && item.status === "pending");
   if (!decision) return entry.undoable ? '<span class="undo-status">This decision has no saved undo information.</span>' : "";
   if (decision.status === "undone") return '<span class="undo-status">Undone by host</span>';
   const host = serverUndoView.canUndo;
+  if (state.activityLogFilters.undo === "rewind") {
+    return host && decision.rewindCount
+      ? `<button class="ghost-button" type="button" data-server-undo="preview-rewind" data-decision-id="${escapeHtml(entry.id)}">Preview rewind · ${decision.rewindCount} steps</button>` : "";
+  }
   const action = host ? "undo" : "request";
   const vow = entry.type === "vow-of-silence" && state.interactionEvents?.some(e=>e.id===entry.linkedEventId && e.status==="resolved");
   const correction = { payout: "Reverse Gym payout", restoreResult: "Restore previous result", reopenMatch: "Reopen matchup" }[decision.correction];
@@ -72374,6 +72379,8 @@ function undoLogEntry(logId) {
 
 function renderActivityFilters() {
   const filters = state.activityLogFilters;
+  const host = connectedUndoRoom() && currentUserCanUndo();
+  if (!host && filters.undo === "rewind") filters.undo = "all";
   const expanded = document.querySelector("#activityMoreFilters")?.open;
   const focused = els.activityFilters.contains(document.activeElement) ? document.activeElement : null;
   const currentSubtypes = [...new Set((state.log || [])
@@ -72392,6 +72399,7 @@ function renderActivityFilters() {
     <div class="activity-shortcuts">
       <button type="button" id="activityThisGym">This Gym</button>
       <button type="button" id="activityHidePasses" aria-pressed="${Boolean(filters.hidePasses)}">Hide passes</button>
+      ${host ? '<button type="button" id="activityRewind" title="Show multi-step rewind points">Rewind</button>' : ""}
       <details id="activityMoreFilters"${expanded ? " open" : ""}>
         <summary id="activityFilterToggle">Filters</summary>
         <div class="activity-filter-grid">
@@ -72402,7 +72410,7 @@ function renderActivityFilters() {
           ${activitySelectMarkup("activitySeriesFilter", "Series", filters.series, [["all", "All series"], ...seriesNames.map(series => [series, series])])}
           ${activitySelectMarkup("activityGymFilter", "Gym", filters.gym, [["all", "All Gyms"], ...Array.from({ length: 9 }, (_, i) => [String(i + 1), `Gym ${i + 1}`])])}
           ${activitySelectMarkup("activityUndoFilter", "Undo", filters.undo, [
-            ["all", "All"], ["undoable", "Undoable only"], ["undone", "Already undone"], ["not-undoable", "Not undoable"]
+            ["all", "All"], ...(host ? [["rewind", "Rewind points"]] : []), ["undoable", "Undoable only"], ["undone", "Already undone"], ["not-undoable", "Not undoable"]
           ])}
           ${activitySelectMarkup("activityPokemonSubtypeFilter", "Pokémon", filters.pokemonSubtype, [
             ["all", "All Pokémon events"], ...currentSubtypes.map(subtype => [subtype, subtype])
@@ -72414,6 +72422,7 @@ function renderActivityFilters() {
       </details>
     </div>
     <div id="activityActiveFilters" class="activity-active-filters"></div>
+    <p id="activityRewindHint" hidden>Preview before confirming. A rewind includes later decisions by all Trainers, even when filters hide them.</p>
     <div class="activity-filter-footer">
       <span id="activityResultCount" class="activity-result-count" role="status"></span>
       <button id="resetActivityFilters" type="button">Reset</button>
@@ -72450,7 +72459,7 @@ const activityFilterControls = {
 function updateActivityResults() {
   saveClientUiState();
   renderActivityActiveFilters();
-  renderLog();
+  renderLog(activityHistory);
   els.activityPanel.scrollTop = 0;
   els.activityLog.scrollTop = 0;
 }
@@ -72480,6 +72489,11 @@ function bindActivityFilterControls() {
     event.currentTarget.setAttribute("aria-pressed", String(filters.hidePasses));
     updateActivityResults();
   });
+  document.querySelector("#activityRewind")?.addEventListener("click", () => {
+    filters.undo = filters.undo === "rewind" ? "all" : "rewind";
+    document.querySelector("#activityUndoFilter").value = filters.undo;
+    updateActivityResults();
+  });
   document.querySelector("#resetActivityFilters").addEventListener("click", resetActivityLogFilters);
   document.querySelector("#undoLatestVisible").addEventListener("click", undoLatestVisibleLogEntry);
 }
@@ -72495,10 +72509,12 @@ function renderActivityActiveFilters() {
   const filters = state.activityLogFilters;
   const current = filters.series === state.series && filters.gym === String(state.gym);
   document.querySelector("#activityThisGym").setAttribute("aria-pressed", String(current));
+  document.querySelector("#activityRewind")?.setAttribute("aria-pressed", String(filters.undo === "rewind"));
+  document.querySelector("#activityRewindHint").hidden = filters.undo !== "rewind";
   const container = document.querySelector("#activityActiveFilters");
   container.replaceChildren();
   for (const [key, id] of Object.entries(activityFilterControls)) {
-    if (key === "playerId" || filters[key] === "all" || filters[key] === "newest") continue;
+    if (key === "playerId" || (key === "undo" && filters.undo === "rewind") || filters[key] === "all" || filters[key] === "newest") continue;
     const select = document.getElementById(id);
     const label = select.selectedOptions[0]?.textContent || filters[key];
     const chip = document.createElement("button");
@@ -72512,7 +72528,7 @@ function renderActivityActiveFilters() {
     });
     container.append(chip);
   }
-  document.querySelector("#resetActivityFilters").hidden = !(filters.search || filters.hidePasses || filters.playerId !== "all" || container.childElementCount);
+  document.querySelector("#resetActivityFilters").hidden = !(filters.search || filters.hidePasses || filters.undo === "rewind" || filters.playerId !== "all" || container.childElementCount);
 }
 
 // Fill gaps in older and server-generated rows only in the local history view.
@@ -72538,61 +72554,105 @@ function activityDisplayEntry(entry, events) {
   });
 }
 
-function filteredActivityEntries() {
-  const filters = state.activityLogFilters || {};
-  const search = (filters.search || "").trim().toLowerCase();
+// Only local filter and paging gestures reuse this view. A game or undo refresh
+// rebuilds it, including changes made in place to a previously visible row.
+let activityHistory = null;
+
+function activitySearchKey(value) {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+function prepareActivityHistory() {
   const entries = window.RivalSagaHostControls.mergeLog(state.log || []);
+  const groups = new Map();
+  if (connectedUndoRoom() && serverUndoLoadedKey === serverUndoContextKey()) {
+    for (const group of serverUndoView?.actionGroups || []) {
+      for (const id of group.logIds) if (!groups.has(id)) groups.set(id, group);
+    }
+  }
   const reversedPayments = new Set(entries.filter(row => row.action === "gym-payment-reversal").map(row => row.linkedDecisionId));
   const byId = new Map(entries.map(entry => [entry.id, entry]));
   const events = new Map((state.interactionEvents || []).map(event => [event.id, event]));
-  const available = new Set();
-  if (filters.undo !== "all" && connectedUndoRoom() && serverUndoLoadedKey === serverUndoContextKey()) {
-    for (const decision of serverUndoView?.decisions || []) {
-      if (decision.status === "available" && !decision.blockedReason) available.add(decision.id);
-    }
-    for (const group of serverUndoView?.actionGroups || []) {
-      if (group.status === "available" && !group.blockedReason) group.logIds.forEach(id => available.add(id));
-    }
-  }
-  return entries.filter(entry => !filters.hidePasses || entry.type !== "interaction-pass" || entry.hostDecision)
-    .map(entry => {
-      if (entry.type === "gym-results" && reversedPayments.has(entry.id)) return { ...entry, undone: true };
-      if (entry.type !== "undo-review" || entry.item !== "Host undid a player decision") return entry;
+  const rows = entries.map(entry => {
+    if (entry.type === "gym-results" && reversedPayments.has(entry.id)) entry = { ...entry, undone: true };
+    if (entry.type === "undo-review" && entry.item === "Host undid a player decision") {
       const original = byId.get(entry.linkedDecisionId);
-      return original?.item ? { ...entry, hostDecision: original.hostDecision, item: `Host reversed "${original.item}"` } : entry;
-    })
-    .map(entry => activityDisplayEntry(entry, events))
-    .filter((entry) => !isInternalActivityEntry(entry) || Boolean(search))
-    .filter((entry) => filters.playerId === "all" || logEntryPlayerIds(entry).includes(filters.playerId))
-    .filter((entry) => filters.phase === "all" || logEntryPhase(entry) === filters.phase)
-    .filter((entry) => activityMatchesCategory(entry, filters.category || "all"))
-    .filter((entry) => filters.series === "all" || entry.series === filters.series)
-    .filter((entry) => filters.gym === "all" || String(entry.gym) === String(filters.gym))
-    .filter(entry => {
-      if (filters.undo === "all") return true;
-      if (filters.undo === "undone") return entry.undone;
-      const canUndo = !entry.undone && (connectedUndoRoom() ? available.has(entry.id) : entry.undoable && entry.undoData);
-      return filters.undo === "undoable" ? canUndo : !canUndo;
-    })
-    .filter((entry) => filters.pokemonSubtype === "all" || (activityCategory(entry) === "pokemon" && inferPokemonSubtype(entry) === filters.pokemonSubtype))
-    .filter((entry) => !search || logSearchText(entry).includes(search))
-    .sort((a, b) => {
-      const diff = activityLogNewestFirst(a, b);
-      return filters.sort === "oldest" ? -diff : diff;
-    });
+      if (original?.item) entry = { ...entry, hostDecision: original.hostDecision, item: `Host reversed "${original.item}"` };
+    }
+    return activityDisplayEntry(entry, events);
+  }).sort(activityLogNewestFirst);
+  return {
+    rows, groups, byId, decisions: activityDecisions(), search: new Map(), categories: new Map(),
+    log: state.log, count: state.log?.length, context: serverUndoContextKey(), undoView: serverUndoView
+  };
+}
+
+function filteredActivityEntries(history = prepareActivityHistory()) {
+  const { decisions } = history;
+  const filters = state.activityLogFilters || {};
+  const terms = activitySearchKey(filters.search || "").trim().split(/\s+/).filter(Boolean);
+  const connected = connectedUndoRoom();
+  const ready = connected && serverUndoLoadedKey === serverUndoContextKey();
+  const matches = history.rows.filter(entry => {
+    if (filters.hidePasses && entry.type === "interaction-pass" && !entry.hostDecision) return false;
+    if (isInternalActivityEntry(entry) && !terms.length && filters.undo !== "rewind") return false;
+    if (filters.playerId !== "all" && !entry.playerIds.includes(filters.playerId)) return false;
+    if (filters.phase !== "all" && logEntryPhase(entry) !== filters.phase) return false;
+    if (filters.series !== "all" && entry.series !== filters.series) return false;
+    if (filters.gym !== "all" && String(entry.gym) !== String(filters.gym)) return false;
+    if (filters.pokemonSubtype !== "all" && (activityCategory(entry) !== "pokemon" || entry.subtype !== filters.pokemonSubtype)) return false;
+    if (filters.undo !== "all") {
+      const decision = decisions.get(entry.id);
+      if (filters.undo === "rewind") {
+        if (!ready || !serverUndoView?.canUndo || entry.undone || !decision?.rewindCount) return false;
+      } else if (filters.undo === "undone") {
+        if (!entry.undone) return false;
+      } else {
+        const group = history.groups.get(entry.id);
+        const canUndo = !entry.undone && (connected
+          ? ready && ((group?.status === "available" && !group.blockedReason) || (decision?.status === "available" && !decision.blockedReason))
+          : entry.undoable && entry.undoData);
+        if ((filters.undo === "undoable") !== Boolean(canUndo)) return false;
+      }
+    }
+    const category = filters.category && filters.category !== "all";
+    if (!terms.length && !category) return true;
+    if (!history.search.has(entry)) {
+      const group = history.groups.get(entry.id);
+      const label = group ? group.label + " " + (state.players.find(p => p.id === group.playerId)?.name || "") : "";
+      history.search.set(entry, activitySearchKey(logSearchText(entry) + " " + label));
+    }
+    const text = history.search.get(entry);
+    if (category) {
+      if (!history.categories.has(entry)) history.categories.set(entry, logEntryCategories(entry, text));
+      if (!history.categories.get(entry).has(filters.category)) return false;
+    }
+    return terms.every(term => text.includes(term));
+  });
+  return filters.sort === "oldest" ? matches.reverse() : matches;
+}
+
+function activityDecisions() {
+  return new Map((serverUndoView?.decisions || []).map(decision => [decision.id, decision]));
 }
 
 function activityLogNewestFirst(a, b) {
   const time = value => Date.parse(value) || 0;
   return time(b.timestamp || b.createdAt) - time(a.timestamp || a.createdAt) || Number(b.eventOrder || 0) - Number(a.eventOrder || 0);
 }
-function latestAvailableLogUndo(visible = activityLogDisplayEntries(filteredActivityEntries())) {
+function latestAvailableLogUndo(visible, decisions) {
+  if (state.activityLogFilters.undo === "rewind") return null;
+  if (!visible) {
+    const history = prepareActivityHistory();
+    visible = activityLogDisplayEntries(filteredActivityEntries(history), history);
+    decisions = history.decisions;
+  }
   const entries = state.activityLogFilters.sort === "oldest" ? [...visible].sort(activityLogNewestFirst) : visible;
   if (connectedUndoRoom()) {
     if (serverUndoLoadedKey !== serverUndoContextKey() || !serverUndoView?.canUndo) return null;
     return entries.find(entry => {
       if (entry.actionGroup) return entry.actionGroup.status === "available" && !entry.actionGroup.blockedReason;
-      const decision = serverUndoView.decisions?.find(d => d.id === entry.id);
+      const decision = decisions.get(entry.id);
       return !entry.undone && decision?.status === 'available' && !decision.blockedReason;
     }) || null;
   }
@@ -72650,20 +72710,16 @@ function renderActivitySummary(entry, title) {
   return lines.length ? `<ul class="log-summary-list">${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` : "";
 }
 
-function activityLogDisplayEntries(entries) {
-  const groups = connectedUndoRoom() && serverUndoView?.actionGroups;
-  if (!groups?.length) return entries;
-  const byStep = new Map(), emitted = new Set(), result = [];
-  for (const group of groups) {
-    for (const id of group.logIds) if (!byStep.has(id)) byStep.set(id, group);
-  }
-  const byId = new Map((state.log || []).map(step => [step.id, step]));
+function activityLogDisplayEntries(entries, history) {
+  // Each rewind target is a specific step, including steps inside one visit.
+  if (!history.groups.size || state.activityLogFilters.undo === "rewind") return entries;
+  const emitted = new Set(), result = [];
   for (const entry of entries) {
-    const group = byStep.get(entry.id);
+    const group = history.groups.get(entry.id);
     if (!group) { result.push(entry); continue; }
     if (emitted.has(group.id)) continue;
     emitted.add(group.id);
-    const steps = group.logIds.map(id => byId.get(id)).filter(Boolean).sort(activityLogNewestFirst);
+    const steps = group.logIds.map(id => history.byId.get(id)).filter(Boolean).sort(activityLogNewestFirst);
     const player = state.players.find(p => p.id === group.playerId)?.name || "Trainer";
     result.push({
       ...entry, id: group.id, player, item: group.label, title: group.label + " · " + player,
@@ -72675,7 +72731,7 @@ function activityLogDisplayEntries(entries) {
   return result.sort((a, b) => state.activityLogFilters.sort === "oldest" ? activityLogNewestFirst(b, a) : activityLogNewestFirst(a, b));
 }
 
-function actionGroupLogDetails(entry) {
+function actionGroupLogDetails(entry, decisions) {
   const group = entry.actionGroup;
   const host = serverUndoView?.canUndo, loaded = serverUndoLoadedKey === serverUndoContextKey();
   const pending = serverUndoView?.requests?.find(r => r.decisionId === group.id && r.scope === "action" && r.status === "pending");
@@ -72691,11 +72747,14 @@ function actionGroupLogDetails(entry) {
     ${entry.groupSteps.map(step => `<section class="action-log-step">
       <strong>${escapeHtml(step.item || step.title || "Decision")}</strong>
       ${renderExpandedLogDetails(step)}
-      <div class="log-actions">${serverUndoButtons(step)}</div>
+      <div class="log-actions">${serverUndoButtons(step, decisions)}</div>
     </section>`).join("")}`;
 }
 
-function activityRow(entry, pending) {
+const activityDate = new Intl.DateTimeFormat([], { month: "short", day: "numeric", year: "numeric" });
+const activityTime = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
+
+function activityRow(entry, pending, decisions, visit) {
   const row = document.createElement("details");
   const group = entry.actionGroup;
   row.className = "log-entry" + (entry.undone ? " undone" : "") + (group ? " action-log-group" : "");
@@ -72705,12 +72764,14 @@ function activityRow(entry, pending) {
   const trainer = entry.player && !title?.startsWith(entry.player + " ") && !title?.startsWith(entry.player + ":") ? entry.player : "";
   const time = Date.parse(entry.timestamp);
   const date = Number.isFinite(time) ? new Date(time) : null;
-  const status = entry.undone ? "Undone" : pending ? "Undo requested" : group
+  const rewindCount = state.activityLogFilters.undo === "rewind" && decisions.get(entry.id)?.rewindCount;
+  const status = entry.undone ? "Undone" : rewindCount
+    ? rewindCount + " steps" : pending ? "Undo requested" : group
     ? (group.visitStatus === "active" ? "In progress" : group.visitStatus === "completed" ? "Completed" : "Recorded") : "";
   const amount = !group && Number(entry.price)
     ? (entry.action === "balance" && entry.price > 0 ? "+" : "") + formatMoney(entry.price) : "";
   const meta = [
-    date?.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }),
+    date && activityDate.format(date),
     entry.eventOrder && "#" + entry.eventOrder,
     phaseLabels[logEntryPhase(entry)],
     !group && entry.balanceAfter != null && "Balance " + formatMoney(entry.balanceAfter),
@@ -72719,26 +72780,26 @@ function activityRow(entry, pending) {
   row.innerHTML = `
     <summary>
       <span class="log-meta">
-        <b>${escapeHtml(activityCategoryLabel(entry))}</b>
+        <b>${escapeHtml(rewindCount && visit ? visit.label : activityCategoryLabel(entry))}</b>
         ${trainer ? `<span>${escapeHtml(trainer)}</span>` : ""}
         ${status ? `<em>${status}</em>` : ""}
         ${amount && !title?.includes(amount) ? `<span class="log-amount">${escapeHtml(amount)}</span>` : ""}
-        ${date ? `<time title="${escapeHtml(date.toLocaleString())}">${date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>` : ""}
+        ${date ? `<time title="${escapeHtml(date.toLocaleString())}">${activityTime.format(date)}</time>` : ""}
       </span>
       <strong>${escapeHtml(title)}${group ? ` · ${entry.groupSteps.length} ${entry.groupSteps.length === 1 ? "step" : "steps"}` : ""}</strong>
       ${group ? "" : renderActivitySummary(entry, title)}
     </summary>
     ${meta.length ? `<p>${escapeHtml(meta.join(" · "))}</p>` : ""}`;
   if (group) {
-    row.insertAdjacentHTML("beforeend", actionGroupLogDetails(entry));
+    row.insertAdjacentHTML("beforeend", actionGroupLogDetails(entry, decisions));
     return row;
   }
-  const ritualUndo = currentUserCanUndo() && entry.type === "graveyard-ritual"
+  const ritualUndo = state.activityLogFilters.undo !== "rewind" && currentUserCanUndo() && entry.type === "graveyard-ritual"
     && currentPrivateGameplayView()?.ritualUndoAvailable?.playerId === entry.playerId
     && entry.id === (state.log || []).find(item => item.type === "graveyard-ritual")?.id;
   const undoButton = ritualUndo
     ? `<button class="ghost-button undo-ritual-log" type="button" data-player-id="${escapeHtml(entry.playerId)}">Undo Ritual Reward</button>`
-    : connectedUndoRoom() ? serverUndoButtons(entry)
+    : connectedUndoRoom() ? serverUndoButtons(entry, decisions)
     : currentUserCanUndo() && entry.undoable && !entry.undone && entry.undoData
     ? `<button class="ghost-button undo-log-entry" type="button" data-log-id="${escapeHtml(entry.id)}">Undo</button>`
     : entry.undone ? `<span class="undo-status">Undone</span>`
@@ -72749,10 +72810,17 @@ function activityRow(entry, pending) {
   return row;
 }
 
-function renderLog() {
+function renderLog(history) {
   loadServerUndoView();
   window.RivalSagaHostControls.loadLog();
-  const entries = activityLogDisplayEntries(filteredActivityEntries());
+  const rewind = state.activityLogFilters.undo === "rewind";
+  if (!history || history.log !== state.log || history.count !== state.log?.length
+    || history.context !== serverUndoContextKey() || history.undoView !== serverUndoView) {
+    history = prepareActivityHistory();
+  }
+  activityHistory = state.activityLogCollapsed ? null : history;
+  const { decisions } = history;
+  const entries = activityLogDisplayEntries(filteredActivityEntries(history), history);
   const paginationKey = JSON.stringify([currentBackendGameId(), state.activityLogFilters]);
   const sameView = paginationKey === activityLogPaginationKey;
   if (!sameView) { activityLogPaginationKey = paginationKey; activityLogVisibleLimit = 40; }
@@ -72761,13 +72829,20 @@ function renderLog() {
   renderPhaseBackButton();
   const quickUndo = document.querySelector("#undoLatestVisible");
   if (quickUndo) {
-    quickUndo.hidden = !currentUserCanUndo();
-    const candidate = !quickUndo.hidden && latestAvailableLogUndo(entries);
+    quickUndo.hidden = rewind || !currentUserCanUndo();
+    const candidate = !quickUndo.hidden && latestAvailableLogUndo(entries, decisions);
     quickUndo.disabled = !candidate;
     quickUndo.textContent = connectedUndoRoom() && serverUndoLoadedKey !== serverUndoContextKey() ? "Checking undo…" : "Undo Latest";
     quickUndo.title = candidate ? "Undo " + activityUndoLabel(candidate) : "No available undo matching these filters";
   }
   if (!entries.length) {
+    if (rewind) {
+      const loading = serverUndoLoadedKey !== serverUndoContextKey();
+      const message = loading ? "Checking rewind points…" : !serverUndoView ? "Could not load rewind points. Refresh to try again."
+        : "No multi-step rewinds match. Turn off Rewind to see individual decisions.";
+      els.activityLog.innerHTML = `<p class="empty-state">${message}</p>`;
+      return;
+    }
     els.activityLog.innerHTML = `<p class="empty-state">${document.querySelector("#resetActivityFilters")?.hidden ? "No activity yet." : "No matching events. Reset the filters to see all activity."}</p>`;
     return;
   }
@@ -72790,7 +72865,7 @@ function renderLog() {
       heading.textContent = previous = section;
       fragment.append(heading);
     }
-    const row = activityRow(entry, pending.has(entry.id));
+    const row = activityRow(entry, pending.has(entry.id), decisions, history.groups.get(entry.id));
     row.open = opened.has(row.dataset.entry);
     if (anchor?.dataset.entry === row.dataset.entry) replacement = row;
     fragment.append(row);
@@ -72803,7 +72878,7 @@ function renderLog() {
     more.addEventListener("click", () => {
       const firstNew = activityLogVisibleLimit;
       activityLogVisibleLimit += 40;
-      renderLog();
+      renderLog(activityHistory);
       els.activityLog.querySelectorAll(".log-entry summary")[firstNew]?.focus({ preventScroll: true });
     });
     fragment.append(more);

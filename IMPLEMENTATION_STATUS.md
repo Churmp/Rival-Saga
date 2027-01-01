@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Activity Log search and rewind points, January 1
+
+Search matches words in any order, ignores accents and includes visit names. The host Rewind filter shows individual multi-step targets from the server, including steps inside grouped visits. Filters never narrow the actual rewind. Preview and confirmation still use the existing server checks.
+
+On 82b93f16 with scoped client and test changes, five [browser scenarios](scripts/test-action-locations-browser.js) passed, including cancel, confirm, reload, player requests, phase return and a simulated grouped visit. A temporary 2,000-row browser sample measured median synchronous search input handling at about 8.2 ms versus 14.8 ms on the same base across 12 inputs. This excludes painting and network time. Refresh clients.
+
 ### Five-Trainer Gym rewind, January 1
 
 The host can reopen newly saved scheduled Rival Battles, undo a corrected result and reverse an eligible Gym payout through the Activity Log. [Five-Trainer HTTP tests](scripts/test-five-trainer-rewind.js) cover a 13-step return from payout to Team Preview, individual edits, a late conflict with no writes, retries, payment correction and five private Shop orders. The Shop case seeds completed reward records, restores orders at settlement undo and returns to Victory Road after the owners clear them. [Earlier phase tests](scripts/test-phase-step-undo.js) cover 15 purchases between two advances and preserve the same draw on return to Gym Start.
