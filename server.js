@@ -2847,7 +2847,8 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Vary", "Cookie");
     const ready = result.game.state.teamReadiness;
-    return sendJson(res, 200, { ok: true, duplicate: result.duplicate, view: playerDelivery.project(result.game, user.id),
+    return sendJson(res, 200, { ok: true, duplicate: result.duplicate, draftVersion: result.draftVersion,
+      view: playerDelivery.project(result.game, user.id),
       teamReadiness: ready ? { gymId: ready.gymId, playerIds: ready.playerIds } : null });
   }
   if (roomAuthorityMatch && ["GET", "POST"].includes(req.method)) {

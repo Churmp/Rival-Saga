@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Team Builder reconnect Jan 1 | Draft replay and overlapping Ready refreshes. | 48 focused checks and four five-Trainer Gyms passed on e4616196 with candidate and test overlays. Local server started after backend edits. Refresh clients. Hosted deployment separate. |
 | Adaptive simulation Jan 1 | Host simulations reuse the last confirmed Adaptive choice for each Trainer and preserve private locks. | 22 focused cases passed on f066c943 with client, server and test overlays. Local restart blocked by automated review. Restart 4173 and refresh. |
 | Ranger battle simulation Jan 1 | Host simulation reuses the latest locked Reserve without spending swaps. | Four browser cases passed on 84ce8bff with app, index and test overlays. Refresh only. |
 | Phase reversal Jan 1 | Same-Gym transitions, host Activity Log, rewind and phase recovery tests. | 199 Node checks and 4 browser cases on 3018369d with scoped overlays. Restart backend when idle, then refresh clients. |

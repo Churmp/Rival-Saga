@@ -5883,6 +5883,36 @@ test("Player draft foundation: editor autosave uses scoped command and survives 
   assert.equal(await evaluate('backendSync.saveStatus'), "saved");
   await evaluate('loadBackendState({renderAfter:false})');
   assert.equal(await evaluate('activeTeamBuildDraftForPlayer("gold").slots[0].notes'), "Scoped browser draft");
+  // Lose the receipt after a real HTTP commit. On reconnect the second edit
+  // must use a new request only after the first one has been acknowledged.
+  const base = await evaluate('backendSync.version');
+  await evaluate(`(async()=>{
+    backendSync.eventSource.close();
+    window.__draftWrites=[];
+    const tracked=backendFetch;
+    backendFetch=async (url,options)=>{
+      const response=await tracked(url,options);
+      if(!url.endsWith('/player-drafts'))return response;
+      backendFetch=tracked;
+      if(!response.ok)throw Error(await response.text());
+      return new Response('{"ok":');
+    };
+    updateTeamBuildSlot(0,{notes:'Receipt lost'},'gold');
+    await saveState({immediate:true,immediateBackend:true});
+  })()`);
+  assert.deepEqual(await evaluate('[backendSync.version,backendSync.saveStatus]'),[base,'error']);
+  await evaluate(`updateTeamBuildSlot(0,{notes:'Edited during recovery'},'gold');
+    queueBackendStateSave({delay:60000});connectBackendEvents()`);
+  await waitUntil(`backendSync.version===${base+2} && backendSync.saveStatus==='saved'`,15000);
+  const replay = await evaluate('window.__draftWrites');
+  assert.equal(replay.length,3);
+  assert.deepEqual(replay[0],replay[1]);
+  assert.equal(replay[2].body.expectedVersion,base+1);
+  assert.notEqual(replay[2].body.requestId,replay[0].body.requestId);
+  assert.equal(replay[2].body.draft.slots[0].notes,'Edited during recovery');
+  assert.equal(await evaluate('backendSync.uncertainDraft'),null);
+  await evaluate('loadBackendState({renderAfter:false})');
+  assert.equal(await evaluate('activeTeamBuildDraftForPlayer("gold").slots[0].notes'), "Edited during recovery");
   await evaluate(`(async () => {
     const current = await (await window.__originalDraftFetch('/api/games/' + backendSync.gameId + '/state')).json();
     const remote = await window.__originalDraftFetch('/api/games/' + backendSync.gameId + '/state', {method:'PUT', body:JSON.stringify({state:current.state, expectedVersion:current.version, clientId:backendSync.clientId})});
@@ -5896,7 +5926,7 @@ test("Player draft foundation: editor autosave uses scoped command and survives 
   assert.equal(await evaluate('activeTeamBuildDraftForPlayer("gold").slots[0].notes'), "Unsaved conflicting edit");
   assert.deepEqual(await evaluate('window.__draftWrites.map(write => write.url.split("/").pop())'), ["player-drafts"]);
   await evaluate('loadBackendState({renderAfter:false})');
-  assert.equal(await evaluate('activeTeamBuildDraftForPlayer("gold").slots[0].notes'), "Scoped browser draft");
+  assert.equal(await evaluate('activeTeamBuildDraftForPlayer("gold").slots[0].notes'), "Edited during recovery");
   await evaluate('backendFetch = window.__originalDraftFetch; logoutSiteProfile()');
   await waitUntil('!siteShellState.authenticatedUserId');
   assert.equal(await evaluate('backendSync.draftRoutingBaseline'), null);

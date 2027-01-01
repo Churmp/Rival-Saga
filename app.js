@@ -17036,6 +17036,7 @@ const backendSync = {
   stateSaveAbortController: null,
   stateSaveInFlight: null,
   draftRoutingBaseline: null,
+  uncertainDraft: null,
   hydratedBaselineVersion: null,
   refereeRecovery: null,
   loadedStateGameId: "",
@@ -19757,6 +19758,7 @@ function resetPlayerSaveIdentity() {
   backendSync.saveIdentityEpoch += 1;
   backendSync.refereeRecovery = null;
   backendSync.draftRoutingBaseline = null;
+  backendSync.uncertainDraft = null;
   if (backendSync.saveTimer) clearTimeout(backendSync.saveTimer);
   backendSync.saveTimer = null;
   backendSync.stateSaveAbortController?.abort();
@@ -19825,10 +19827,15 @@ async function pushBackendState({ force = false } = {}) {
   }
   if (backendSync.saveRequestedRevision <= backendSync.savePersistedRevision) return true;
 
-  const savingRevision = backendSync.saveRequestedRevision;
+  // A lost response leaves the outcome unknown. Resolve the exact original
+  // command before routing any later edits against its acknowledged baseline.
+  const retryDraft = backendSync.uncertainDraft;
+  const savingRevision = retryDraft?.revision ?? backendSync.saveRequestedRevision;
   const savingGameId = backendSync.gameId;
   const savingUserId = siteShellState.authenticatedUserId;
   const savingIdentityEpoch = backendSync.saveIdentityEpoch;
+  if (retryDraft && (retryDraft.gameId !== savingGameId || retryDraft.userId !== savingUserId
+      || retryDraft.epoch !== savingIdentityEpoch)) return false;
   const sameSaveContext = () => savingGameId === backendSync.gameId
     && savingUserId === siteShellState.authenticatedUserId && savingIdentityEpoch === backendSync.saveIdentityEpoch;
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -19837,24 +19844,29 @@ async function pushBackendState({ force = false } = {}) {
       setBackendSaveStatus("saving");
       await settlePendingGameplayWrites();
       if (!sameSaveContext()) return false;
-      const expectedVersion = Number(backendSync.version || 0);
-      const snapshot = createPersistableStateSnapshot(state);
+      const expectedVersion = retryDraft?.command.expectedVersion ?? Number(backendSync.version || 0);
+      const snapshot = retryDraft?.snapshot ?? createPersistableStateSnapshot(state);
       // Hydration fills display defaults on other Trainers' records. A player
       // with no edits should never submit those as a room-wide replacement.
-      if (backendSync.hydratedBaselineVersion === expectedVersion && !currentUserCanUndo()
+      if (!retryDraft && backendSync.hydratedBaselineVersion === expectedVersion && !currentUserCanUndo()
           && window.SagaPlayerDraftRouting?.unchanged(backendSync.draftRoutingBaseline, snapshot, CLIENT_LOCAL_STATE_KEYS)) {
         backendSync.savePersistedRevision = Math.max(backendSync.savePersistedRevision, savingRevision);
         setBackendSaveStatus(backendSync.saveRequestedRevision > backendSync.savePersistedRevision ? "pending" : "saved");
         return true;
       }
-      const scopedDraft = pendingPrivateDraft(snapshot);
+      const scopedDraft = retryDraft?.command ?? pendingPrivateDraft(snapshot);
+      const attempt = scopedDraft && (retryDraft || {
+        gameId: savingGameId, userId: savingUserId, epoch: savingIdentityEpoch,
+        revision: savingRevision, snapshot, command: {
+          command: "save-draft", ...scopedDraft, expectedVersion, allowConcurrentDrafts: true, syncReadiness: true,
+          requestId: crypto.randomUUID(), clientId: backendSync.clientId
+        }
+      });
+      if (attempt) backendSync.uncertainDraft = attempt;
       const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/${scopedDraft ? "player-drafts" : "state"}`, {
         method: scopedDraft ? "POST" : "PUT",
         signal: controller?.signal,
-        body: JSON.stringify(scopedDraft ? {
-          command: "save-draft", ...scopedDraft, expectedVersion, allowConcurrentDrafts: true, syncReadiness: true,
-          requestId: crypto.randomUUID(), clientId: backendSync.clientId
-        } : {
+        body: JSON.stringify(attempt ? attempt.command : {
           clientId: backendSync.clientId,
           expectedVersion,
           battleReplaySources: battleReplayEditor.sources(snapshot),
@@ -19862,7 +19874,8 @@ async function pushBackendState({ force = false } = {}) {
         })
       });
       const payload = await response.json().catch(() => ({}));
-      if (!sameSaveContext()) return false;
+      if (!sameSaveContext() || (attempt && backendSync.uncertainDraft !== attempt)) return false;
+      if (scopedDraft && response.status >= 400 && response.status < 500) backendSync.uncertainDraft = null;
       if (response.status === 409) {
         backendSync.version = Math.max(Number(backendSync.version || 0), Number(payload.currentVersion || 0));
         const reason = payload.reason || payload.error || "The save was rejected.";
@@ -19873,6 +19886,19 @@ async function pushBackendState({ force = false } = {}) {
         return false;
       }
       if (!response.ok) throw new Error(payload.error || `Backend save failed (${response.status})`);
+      if (scopedDraft) {
+        // A duplicate's view may already include unrelated changes. Never
+        // advance the local snapshot past what this command actually saved.
+        const latest = payload?.view?.version;
+        const saved = payload?.draftVersion ?? (payload?.duplicate ? expectedVersion + 1 : latest);
+        if (!payload?.ok || !Number.isSafeInteger(latest) || !Number.isSafeInteger(saved)
+            || saved <= expectedVersion || saved > latest) {
+          throw new Error("Draft confirmation was interrupted. Retry to check the saved team.");
+        }
+        backendSync.uncertainDraft = null;
+        backendSync.version = saved;
+        if (latest > saved) backendSync.eventSource?.retrySnapshot?.(latest);
+      }
       battleReplayEditor.saved(snapshot);
       if (payload.bulletinChanges?.length) {
         SagaBulletin.apply(state, payload.bulletinChanges);
@@ -19930,7 +19956,7 @@ async function pushBackendState({ force = false } = {}) {
         restoreViewedTrainer();
         queueMicrotask(() => { if (sameSaveContext()) render(); });
       }
-      backendSync.version = Number(payload.view?.version || payload.version || backendSync.version || 0);
+      if (!scopedDraft) backendSync.version = Number(payload.view?.version || payload.version || backendSync.version || 0);
       if (scopedDraft && Object.hasOwn(payload, "teamReadiness")) {
         // Other Trainers may have withdrawn Ready while this draft was saving.
         // Preserve a newer local edit's optimistic withdrawal until its reply.
@@ -20161,10 +20187,16 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
       }
       return false;
     }
-    if (background && loadingRevision !== backendSync.saveRequestedRevision
-      && !backendStateSaveIsDirty()
-      && Number(payload.version || 0) === Number(backendSync.version || 0)) return Boolean(currentSnapshot());
-    if (background && (backendStateSaveIsDirty() || loadingRevision !== backendSync.saveRequestedRevision)) {
+    if (background && loadingRevision !== backendSync.saveRequestedRevision && !backendStateSaveIsDirty()) {
+      // A foreground Team Ready refresh can reset the counters before this
+      // read finishes. Recheck a newer room against the new, clean baseline.
+      if (Number(payload.version) > Number(backendSync.version)) {
+        backendSync.eventSource?.retrySnapshot?.(Number(payload.version));
+        return false;
+      }
+      return Boolean(currentSnapshot());
+    }
+    if (background && backendStateSaveIsDirty()) {
       markBackendRemoteConflict("The game changed while you were editing. Your local changes have been kept; refresh to reconcile.", payload);
       return false;
     }
@@ -20182,6 +20214,7 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
     backendSync.version = Number(payload.version || 0);
     backendSync.saveRequestedRevision = 0;
     backendSync.savePersistedRevision = 0;
+    backendSync.uncertainDraft = null;
     backendSync.lastSavedAt = payload.updatedAt || "";
     setBackendSaveStatus("saved");
     if (!payload.state) {
@@ -21156,9 +21189,10 @@ function connectBackendEvents() {
           // A remote draft can arrive inside the autosave delay. Submit only
           // a private draft at its original version. The server checks every
           // intervening revision before accepting it.
-          if (backendSync.saveTimer && backendSync.saveStatus === "pending"
-              && pendingPrivateDraft(createPersistableStateSnapshot(state))) {
+          if (backendSync.uncertainDraft || (backendSync.saveTimer && backendSync.saveStatus === "pending"
+              && pendingPrivateDraft(createPersistableStateSnapshot(state)))) {
             if (await pushBackendState()) continue;
+            if (backendSync.uncertainDraft) retry();
             break;
           }
           markBackendRemoteConflict("Another client updated the game. Your local edits have been kept; refresh to reconcile.", { version: pendingVersion });
@@ -21177,8 +21211,8 @@ function connectBackendEvents() {
       if (source.readyState === EventSource.OPEN && !needsRefresh()) showConnection("");
     }
   };
-  source.retrySnapshot = () => {
-    pendingVersion = Math.max(pendingVersion, Number(backendSync.version || 0));
+  source.retrySnapshot = (version = backendSync.version) => {
+    pendingVersion = Math.max(pendingVersion, Number(version || 0));
     showConnection("Syncing");
     retry();
   };

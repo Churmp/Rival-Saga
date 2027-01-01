@@ -1,5 +1,13 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Team Builder draft recovery, January 1
+
+An interrupted draft confirmation stays pending until the same scoped request succeeds or the server rejects it. Reconnecting after a committed save now restores Saved without a refresh. An edit blocked before submission still offers Retry save. A clean Team Ready refresh that overlaps another read no longer creates a conflict. Actual unsaved changes stay protected.
+
+Fresh main `e4616196d9af7df3501b83ed39c996b74f87697c` with the client, cache, server, draft command and test changes passed 48 distinct focused checks across runs. [Receipt replay and competing edits](scripts/test-save-conflict-messages.js), [background reads](scripts/test-background-load-race.js) and [draft commands](scripts/test-player-draft-commands.js) cover identity, version and retry boundaries. The [browser regression](scripts/test-action-locations-browser.js) also edits again before the original acknowledgement arrives and verifies the saved result after reload.
+
+The final candidate passed 11 multiplayer sync scenarios and the draft and Team Lock browser regressions. Four isolated five-Trainer Gyms on that baseline with local network test overlays reached Gym 2. All 140 checkpoints matched through 56 disconnects, five interrupted acknowledgements and a silent stream. The first two runs preceded the additional identity guard. The final two exercised simultaneous outages and repeated reply loss. Delays were simulated locally. Deploy the server and refresh clients together. No save migration.
+
 ### Activity Log phase returns, January 1
 
 Hosts can step back or preview a longer rewind through supported phase changes saved after this update. Saved matchups survive re-entry. Empty battle controls created by browsing no longer block supported purchases and completed visits. Team disclosure, unsupported state changes and Gym rollover remain barriers to phase rewind.

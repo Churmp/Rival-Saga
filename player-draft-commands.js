@@ -32,7 +32,7 @@ function save(game, userId, command, now) {
   // Store the editor's draft, without merging arbitrary keys into server state.
   const fingerprint = createHash("sha256").update(JSON.stringify([command.playerId, draft])).digest("hex");
   const receipt = (game.playerDraftReceipts || []).find(entry => entry.userId === userId && entry.requestId === command.requestId);
-  if (receipt) return receipt.fingerprint === fingerprint ? { ok: true, duplicate: true, game } : fail(409, "Request ID already used for a different draft.");
+  if (receipt) return receipt.fingerprint === fingerprint ? { ok: true, duplicate: true, draftVersion: receipt.version, game } : fail(409, "Request ID already used for a different draft.");
   if (!Number.isInteger(command.expectedVersion) || (command.expectedVersion !== game.version && !independentDraftsSince(game, userId, command))) return fail(409, "The game changed. Refresh before saving.");
   const key = `${game.state.series}:G${Number(game.state.gym)}`;
   const showboatError=require('./perk-showboat').draftError(game.state,command.playerId,draft);
@@ -73,6 +73,6 @@ function save(game, userId, command, now) {
     version: next.version, playerId: command.playerId, wasReady: Boolean(game.teamConfirmations?.approvals?.[command.playerId]),
     independent: !traps.length && !game.state.battleTeams?.[key]?.[command.playerId]?.locked });
   next.updatedAt = now;
-  return { ok: true, duplicate: false, game: next };
+  return { ok: true, duplicate: false, draftVersion: next.version, game: next };
 }
 module.exports = { save };

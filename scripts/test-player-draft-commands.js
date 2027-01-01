@@ -91,7 +91,10 @@ test("simultaneous drafts cross only uninterrupted independent saves", () => {
   const c = save(b, "carol", edit("c"), "t3").game;
   assert.equal(c.version, 10);
   assert.deepEqual(c.state.teambuilder.activeBuildByPlayerId, { a: "draft", b: "draft", c: "draft" });
-  assert.equal(save(c, "alice", edit("a"), "retry").duplicate, true);
+  const replay = save(c, "alice", edit("a"), "retry");
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.draftVersion, 8, "a replay acknowledges the original save, not the latest room");
+  assert.equal(replay.game.version, 10);
   assert.equal(save(c, "alice", { ...edit("a"), requestId: "other-tab" }, "t4").status, 409);
   assert.equal(save(a, "alice", edit("b"), "t2").status, 403);
   assert.equal(save(a, "bob", { ...edit("b"), allowConcurrentDrafts: false }, "t2").status, 409);
