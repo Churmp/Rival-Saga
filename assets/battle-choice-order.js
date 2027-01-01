@@ -95,6 +95,51 @@
   }
 
   const priority = {recommended:0, useful:0, situational:1, low:2, niche:2};
+  // Within a Team Builder tier, bring common attacks and utility forward.
+  // This is curated singles guidance, independent of any player's private sets.
+  const staples = keys(`
+    aquajet aurasphere auroraveil bellydrum bodypress bodyslam boomburst bravebird bulletpunch
+    calmmind closecombat crunch darkpulse dazzlinggleam defog dracometeor dragonclaw dragondance
+    drainpunch earthquake earthpower encore energyball extremespeed facade fakeout flamethrower
+    flareblitz flipturn focusblast foulplay freezedry gigadrain glare grassknot gunkshot haze
+    healingwish heatwave hydropump hypervoice icebeam iceshard ironhead knockoff leafstorm
+    leechseed lightscreen machpunch moonblast nastyplot outrage overheat painsplit partingshot
+    playrough protect psychic psyshock quiverdance rapidspin recover reflect rest return
+    roost scaleshot scald shadowball shadowsneak shellsmash slackoff sludgebomb sludgewave
+    softboiled spikes spore stealthrock stickyweb stoneedge storedpower substitute suckerpunch
+    superpower surf swordsdance synthesis tailwind taunt thunderbolt thunderwave toxic toxicspikes
+    trick trickroom uturn voltswitch waterfall whirlwind wildcharge willowisp wish yawn
+  `);
+  function commonPick(move) {
+    return move.tier !== "niche" && move.usefulness !== "usually-useless"
+      && (staples.has(key(move.name)) || move.tier === "recommended");
+  }
+
+  // Unrated stats (status moves, variable power and "—" accuracy) stay last
+  // in either direction. A missing value is never zero or 1% accuracy.
+  function stat(value) {
+    return typeof value !== "boolean" && Number.isFinite(+value) && +value > 0 ? +value : null;
+  }
+  function compareStat(a, b, ascending = false) {
+    const x = stat(a), y = stat(b);
+    if (x === null || y === null) return Number(x === null) - Number(y === null);
+    return ascending ? x - y : y - x;
+  }
+  function compareMoves(a, b, order = "best") {
+    if (order === "best") {
+      const tier = (priority[a.tier] ?? (a.usefulness === "usually-useless" ? 2 : 0))
+        - (priority[b.tier] ?? (b.usefulness === "usually-useless" ? 2 : 0));
+      if (tier) return tier;
+      const common = Number(commonPick(b)) - Number(commonPick(a));
+      if (common) return common;
+    }
+    const accuracy = order.startsWith("accuracy");
+    const ascending = order.endsWith("-asc");
+    return compareStat(accuracy ? a.accuracy : a.power, accuracy ? b.accuracy : b.power, ascending)
+      || (accuracy ? compareStat(a.power,b.power) : compareStat(a.accuracy,b.accuracy))
+      || a.name.localeCompare(b.name);
+  }
+
   function ranked(rows, kind, pokemon, slot) {
     const entries = rows.map((row, index) => {
       const name = typeof row === "string" ? row : row.name;
@@ -114,14 +159,20 @@
         });
       }
     }
-    return entries.sort((a,b) => priority[a.tier] - priority[b.tier] || a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (entry.ability) continue;
+      const move = catalog ? moveData(catalog,entry.name) : entry.row;
+      entry.power = move.power ?? entry.row.power;
+      entry.accuracy = move.accuracy ?? entry.row.accuracy;
+    }
+    return entries.sort((a,b) => compareMoves(a,b));
   }
 
   function ordered(...args) {
     return ranked(...args).map(entry => entry.row);
   }
 
-  const api = Object.freeze({abilityTier, labels, moveLabels, ranked, ordered});
+  const api = Object.freeze({abilityTier, labels, moveLabels, compareMoves, ranked, ordered});
   root.SagaBattleChoices = api;
   if (typeof module !== "undefined") module.exports = api;
 })(globalThis);

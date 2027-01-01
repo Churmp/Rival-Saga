@@ -260,7 +260,43 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
   assert.deepEqual(await evaluate(`(()=>{const m=${card('Moonblast')};return [m.dataset.tier,m.querySelector('.teambuilder-type-chip').textContent,m.querySelector('[role=img]').ariaLabel,...[...m.querySelectorAll('.bc-facts>.bc-stat')].map(s=>s.textContent)]})()`),
     ['useful','Fairy','Special','Pow 95','Acc 100%','PP 24']);
   assert.ok(await evaluate(card('Moonblast')+".querySelector('.bc-effect').textContent.length>10"));
+  const moveBox="document.querySelector('.fairy-rewards [data-field=move]')";
+  const changeFilter=(selector,value)=>evaluate(`(()=>{const field=${moveBox}.querySelector('${selector}');field.value='${value}';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  const shown=()=>evaluate(`[...${moveBox}.querySelectorAll('.bc-card:not([hidden])')].map(b=>[b.dataset.name,b.dataset.tier,b.querySelector('.bc-move').dataset.category])`);
+  const toolsFit=()=>evaluate(`(()=>{const box=${moveBox},fields=[...box.querySelectorAll('.bc-sort select')];return fields.length===2&&fields.every(el=>{
+    const r=el.getBoundingClientRect();
+    return r.width>=100&&r.height>=28&&r.left>=0&&r.right<=innerWidth&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el;
+  })})()`);
+  for(const width of [390,1440]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+    assert.ok(await toolsFit(),'Move controls fit at '+width);
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  const original=await shown();
+  const firstNiche=original.findIndex(r=>r[1]==='niche');
+  assert.ok(firstNiche>0&&original.slice(firstNiche).every(r=>r[1]==='niche'));
+  assert.ok(original.findIndex(r=>r[0]==='Protect')<original.findIndex(r=>r[0]==='Explosion'));
+  assert.ok(original.findIndex(r=>r[0]==='Boomburst')<original.findIndex(r=>r[0]==='Moonblast'));
   await evaluate(card('Moonblast')+'.click()');
+  for(const category of ['Physical','Status','Special']){
+    await changeFilter('[data-bc-category]',category);
+    const rows=await shown();
+    assert.ok(rows.length&&rows.every(r=>r[2]===category));
+  }
+  await changeFilter('select','useful');
+  assert.ok((await shown()).every(r=>r[1]==='useful'&&r[2]==='Special'));
+  await changeFilter('select','');
+  await changeFilter('[data-bc-category]','');
+  for(const order of ['power','power-asc','accuracy','accuracy-asc']){
+    await changeFilter('[data-bc-order]',order);
+    const stats=await evaluate(`[...${moveBox}.querySelectorAll('.bc-move')].map(m=>Number(m.dataset.${order.split('-')[0]})||null)`);
+    const rated=stats.filter(n=>n!==null);
+    assert.ok(new Set(rated).size>1);
+    assert.deepEqual(stats,[...rated.sort((a,b)=>order.endsWith('-asc')?a-b:b-a),...stats.filter(n=>n===null)]);
+  }
+  await changeFilter('[data-bc-order]','best');
+  assert.deepEqual(await shown(),original);
+  assert.equal(await evaluate(card('Moonblast')+".getAttribute('aria-pressed')"),'true');
   assert.ok(await evaluate("document.querySelector('dialog[open] [data-submit]').disabled"));
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:820,deviceScaleFactor:1,mobile:false});
   await evaluate("document.querySelector('.bc-tabs [data-page=ability]').click()");
@@ -526,7 +562,10 @@ test('Feed The Flame owner reward grids, save/reload and host Activity Log undo'
  await switchResultForms(file,true);
  await evaluate('document.querySelector("[data-feed-field=movePokemonId][data-feed-pokemon=bug]").click()');
  await waitUntil("!!document.querySelector('[data-feed-move=\"Belly Drum\"] .bc-facts')");
+ await evaluate("(()=>{const c=document.querySelector('[data-feed-search]').closest('.live-referee-game-screen').querySelector('[data-bc-category]');c.value='Status';c.dispatchEvent(new Event('change',{bubbles:true}))})()");
+ assert.equal(await evaluate("document.querySelector('[data-feed-move=\"Belly Drum\"]').hidden"),false);
  await evaluate("document.querySelector('[data-feed-move=\"Belly Drum\"]').click()");
+ assert.equal(await evaluate("document.querySelector('[data-feed-search]').closest('.live-referee-game-screen').querySelector('[data-bc-category]').value"),'Status');
  const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/class-b-feed-rewards.png'),Buffer.from(shot.data,'base64'));
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:430,height:900,deviceScaleFactor:1,mobile:false});await evaluate('renderLiveRefereePanel()');
  assert.equal(await evaluate("(()=>{const r=document.querySelector('[data-feed-confirm]').getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;})()"),true);await cdp.send('Emulation.clearDeviceMetricsOverride');
@@ -2625,6 +2664,13 @@ test('Forecast Pairing purchases to Forecast Transfer and Activity Log undo',asy
     await click('[data-ft-recipient=mon'+i+']');
     assert.equal(await evaluate("document.querySelectorAll('[data-ft-entry]').length"),49);
     if(!i){
+      const choose=(field,value)=>evaluate(`(()=>{const f=document.querySelector('[data-ft-panel] [data-bc-'+${JSON.stringify(field)}+']');f.value=${JSON.stringify(value)};f.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+      await choose('order','power');
+      await choose('category','Special');
+      const categories=await evaluate("[...document.querySelectorAll('[data-ft-entry]:not([hidden])')].map(b=>b.querySelector('.bc-move')?.dataset.category)");
+      assert.ok(categories.length&&categories.every(c=>c==='Special'));
+      await choose('category','');
+      await choose('order','best');
       await click('button[data-sky=Rain]');
       const pool="document.querySelector('[data-ft-pool]')";
       assert.equal(await evaluate(pool+".querySelector('[data-ft-entry=\"23\"]').hidden"),false);

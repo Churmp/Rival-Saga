@@ -14,6 +14,26 @@ test("Battle choices match Team Builder guidance before loading the full catalog
     ["Earthquake","Protect","U-turn","Absorb","Hyper Beam"]);
 });
 
+test("Best first ranks within tiers by power and keeps support ahead of niche damage", () => {
+  const rows = [
+    {name:"Absorb",power:20}, {name:"Protect",category:"Status",power:0},
+    {name:"Ice Beam",power:90}, {name:"Hyper Beam",power:150}, {name:"Earthquake",power:100},
+    {name:"U-turn",power:70}
+  ];
+  assert.deepEqual(choices.ranked(rows,"move").map(e=>e.name),
+    ["Earthquake","Ice Beam","U-turn","Protect","Hyper Beam","Absorb"]);
+  const pool = [{name:"Explosion",power:250},{name:"Protect",power:0},{name:"Moonblast",power:95}];
+  assert.deepEqual(choices.ordered(pool,"move").map(move=>move.name),["Moonblast","Protect","Explosion"]);
+  assert.equal(pool.slice().sort((a,b)=>choices.compareMoves(a,b,"power"))[0].name,"Explosion");
+  const stats = [{name:"A",power:40,accuracy:true},{name:"B",power:0,accuracy:100},
+    {name:"C",power:120,accuracy:80},{name:"D",power:90,accuracy:90}];
+  const order = key => stats.slice().sort((a,b)=>choices.compareMoves(a,b,key)).map(x=>x.name).join("");
+  assert.equal(order("power"),"CDAB");
+  assert.equal(order("power-asc"),"ADCB");
+  assert.equal(order("accuracy"),"BDCA");
+  assert.equal(order("accuracy-asc"),"CDBA");
+});
+
 test("Battle choices separate recommended, situational and low impact abilities", () => {
   assert.equal(choices.abilityTier("Pixilate"), "recommended");
   assert.equal(choices.abilityTier("Illuminate"), "low");
@@ -42,6 +62,8 @@ test("Battle choices use full move names and the selected set when available", t
     ...move, usefulness: classify({move,species,...slot,moveNames:moves.map(m=>m.name)})
   }));
   const names = ["Absorb","Dynamic Punch","Ice Beam"];
-  assert.deepEqual(choices.ordered(names,"move","Machamp"), ["Ice Beam","Absorb","Dynamic Punch"]);
-  assert.deepEqual(choices.ordered(names,"move","Machamp",{ability:"No Guard"}), ["Dynamic Punch","Ice Beam","Absorb"]);
+  assert.deepEqual(choices.ordered(names,"move","Machamp"), ["Ice Beam","Dynamic Punch","Absorb"]);
+  const boosted = choices.ranked(names,"move","Machamp",{ability:"No Guard"});
+  assert.equal(boosted.find(e=>e.name==="Dynamic Punch").tier,"useful");
+  assert.equal(choices.ranked(names,"move","Machamp").find(e=>e.name==="Dynamic Punch").tier,"niche");
 });

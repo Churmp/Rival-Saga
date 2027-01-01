@@ -47,6 +47,7 @@ globalThis.PlotTwistUI=(()=>{
         <input type="search" data-plot-filter placeholder="Find ${label(draft.field)}" aria-label="Filter ${label(draft.field)} choices">
         <button type="button" class="ghost-button" data-plot-option="">Clear</button>
         <button type="button" class="ghost-button" data-plot-close>Back</button></div>
+        ${item||draft.field==='ability'?'':BattleChoiceCards.moveTools()}
         <div class="plot-grid">${entries.map(entry=>`<button type="button" class="${item?'ghost-button':'bc-card'}" data-plot-option="${escapeHtml(entry.name)}" aria-pressed="${chosen(draft,draft.field)===entry.name}">${item?escapeHtml(entry.name):BattleChoiceCards.content(entry)}</button>`).join('')}</div>
         <small data-plot-empty ${entries.length?'hidden':''}>No matching choices.</small></div>`;
     }
@@ -68,8 +69,11 @@ globalThis.PlotTwistUI=(()=>{
   document.addEventListener('input',e=>{
     if(!e.target.matches('[data-plot-filter]'))return;
     const picker=e.target.closest('.plot-picker'),term=e.target.value.trim().toLowerCase();
+    const grid=picker.querySelector('.plot-grid');
     let count=0;
-    for(const b of picker.querySelectorAll('.plot-grid button')){
+    if(picker.querySelector('.bc-sort')){
+      count=BattleChoiceCards.filterTraining(grid,b=>b.textContent.toLowerCase().includes(term));
+    }else for(const b of grid.children){
       b.hidden=!b.textContent.toLowerCase().includes(term);
       if(!b.hidden)count++;
     }

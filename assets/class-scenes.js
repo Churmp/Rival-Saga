@@ -19,14 +19,20 @@ globalThis.ClassScenes = (() => {
       <select aria-label="Filter choices" data-cs-filter><option value="">All choices</option>
       ${moves?Object.entries(SagaBattleChoices.moveLabels).map(([tier,label])=>'<option value="'+tier+'">'+label+' moves</option>').join(''):''}
       ${abilities?Object.entries(SagaBattleChoices.labels).map(([tier,label])=>'<option value="'+tier+'">'+label+' Abilities</option>').join(''):''}
-      </select><small role="status"></small></div>`;
+      </select>${moves?BattleChoiceCards.moveTools():''}<small role="status"></small></div>`;
   }
   function filter(box) {
     const query=box.querySelector('input').value.trim().toLowerCase(),tier=box.querySelector('select').value;
     const sky=box.closest('.cs-scene')?.dataset.sky;
+    const category=box.querySelector('[data-bc-category]')?.value;
+    const grid=box.nextElementSibling;
+    if(grid?.matches('.cs-cards')){
+      BattleChoiceCards.arrange(grid,box.querySelector('[data-bc-order]')?.value||'best');
+      grid.scrollTop=0;
+    }
     let count=0;
     for(const el of box.parentElement.querySelectorAll('[data-cs-tier]')){
-      el.hidden=!!((sky&&sky!=='All'&&el.dataset.weather&&!el.dataset.weather.includes(sky))||(tier&&el.dataset.csTier!==tier)||!el.textContent.toLowerCase().includes(query));
+      el.hidden=!!(!BattleChoiceCards.matchesCategory(el,category)||(sky&&sky!=='All'&&el.dataset.weather&&!el.dataset.weather.includes(sky))||(tier&&el.dataset.csTier!==tier)||!el.textContent.toLowerCase().includes(query));
       if(!el.hidden)count++;
     }
     box.querySelector('small').textContent=count?count+' shown':'No matches';
@@ -49,6 +55,14 @@ globalThis.ClassScenes = (() => {
     for(const card of scene.querySelectorAll('.bc-move[data-pending-move]')){
       const row={name:card.dataset.pendingMove,description:card.querySelector('.bc-effect').textContent};
       card.outerHTML=moveInfo(row,card.querySelector('.bc-tier').dataset.rank);
+    }
+    for(const box of scene.querySelectorAll('.cs-tools:has([data-bc-order])')){
+      const grid=box.nextElementSibling;
+      if(!grid?.matches('.cs-cards'))continue;
+      const top=grid.scrollTop;
+      grid.dataset.appliedOrder='pending';
+      filter(box);
+      grid.scrollTop=top;
     }
   },true);
   function trials(player) {
@@ -83,7 +97,10 @@ globalThis.ClassScenes = (() => {
     if(active)openScene(next,active);
     const old=panel.querySelector('.cs-tools'),box=next.querySelector('.cs-tools');
     if(old&&box){
-      for(const type of ['input','select'])box.querySelector(type).value=old.querySelector(type).value;
+      for(const type of ['input','select','[data-bc-category]','[data-bc-order]']){
+        const from=old.querySelector(type),to=box.querySelector(type);
+        if(from&&to)to.value=from.value;
+      }
       filter(box);
     }
     const top=panel.querySelector('.cs-cards')?.scrollTop;

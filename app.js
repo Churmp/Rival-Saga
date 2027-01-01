@@ -32178,7 +32178,7 @@ function renderBlackbeltTrainingChoice(){
       <button type="button" class="ghost-button" data-blackbelt-change>${escapeHtml(who?.nickname||who?.name||'Pokémon')} · Change</button>
       <input type="search" data-blackbelt-search aria-label="Search priority moves" value="${escapeHtml(draft.search||'')}" placeholder="Move, type, category or +1">
     </div>
-    ${liveRefereePickerScrollMarkup(`<div class="surging-target-grid bc-training" data-training-moves>${moves}</div>
+    ${liveRefereePickerScrollMarkup(`${BattleChoiceCards.moveTools()}<div class="surging-target-grid bc-training" data-training-moves>${moves}</div>
       <p data-training-empty ${selected.moves.some(m=>matches(m).includes(search))?'hidden':''}>No matching moves.</p>`,'Priority moves')}`
     :liveRefereePickerScrollMarkup(`<div class="surging-target-grid" data-training-roster>${roster.map(p=>{
       const row=ability.pokemon.find(r=>r.pokemonId===p.id);
@@ -32202,17 +32202,14 @@ document.addEventListener('input',event=>{
   blackbeltTrainingDraft.search=event.target.value;
   const panel=event.target.closest('.blackbelt-training-screen'),query=event.target.value.trim().toLowerCase();
   panel.querySelector('.live-referee-picker-scroll').scrollTop=0;
-  let count=0;
-  for(const b of panel.querySelectorAll('[data-blackbelt-match]')){
-    b.hidden=!b.dataset.blackbeltMatch.includes(query);
-    if(!b.hidden)count++;
-    else if(b.getAttribute('aria-pressed')==='true'){
-      b.classList.remove('selected');
-      b.setAttribute('aria-pressed','false');
-      blackbeltTrainingDraft.move='';
-      panel.querySelector('[data-blackbelt-confirm=train]').disabled=true;
-      panel.querySelector('[data-training-summary]').textContent='Choose a move';
-    }
+  const grid=panel.querySelector('[data-training-moves]');
+  const count=BattleChoiceCards.filterTraining(grid,b=>b.dataset.blackbeltMatch.includes(query));
+  for(const b of grid.querySelectorAll('[hidden][aria-pressed=true]')){
+    b.classList.remove('selected');
+    b.setAttribute('aria-pressed','false');
+    blackbeltTrainingDraft.move='';
+    panel.querySelector('[data-blackbelt-confirm=train]').disabled=true;
+    panel.querySelector('[data-training-summary]').textContent='Choose a move';
   }
   panel.querySelector('[data-training-empty]').hidden=count>0;
 });
@@ -32442,7 +32439,7 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
     const pending=currentPrivateGameplayView()?.seasonalMoves?.find(r=>r.activityId===seasonal.id);
     if(pending&&!pokemonBuildDataReady())ensurePokemonBuildDataLoaded();
     if(pending)return liveRefereeGameScreenMarkup({situation:'Natural Adaptation',detail:'Choose a permanent Egg Move for '+seasonal.payload.targetSpecies+'.',
-      body:liveRefereePickerScrollMarkup('<div class="action-choice-grid bc-training">'+SagaBattleChoices.ranked(pending.moves,'move',seasonal.payload.targetSpecies).map(entry=>
+      body:liveRefereePickerScrollMarkup(BattleChoiceCards.moveTools()+'<div class="action-choice-grid bc-training">'+SagaBattleChoices.ranked(pending.moves,'move',seasonal.payload.targetSpecies).map(entry=>
         '<button class="action-choice-card bc-card" data-seasonal-move="'+escapeHtml(entry.name)+'">'+BattleChoiceCards.content(entry)+'</button>').join('')+'</div>','Egg Moves')});
   }
   if(prompt.pendingEvent?.sourceType==='route-screech-choice'){
@@ -41541,24 +41538,18 @@ function teambuilderMoveMatchesQuery(move, query) {
 function teambuilderMoveSortValue(move, sort) {
   if (sort === "type") return String(move.type || "").toLowerCase();
   if (sort === "category") return String(move.category || "").toLowerCase();
-  if (sort === "power") return Number.isFinite(Number(move.power)) ? Number(move.power) : null;
-  if (sort === "accuracy") return Number.isFinite(Number(move.accuracy)) ? Number(move.accuracy) : null;
   return String(move.name || "").toLowerCase();
 }
 
-function sortTeambuilderMoves(moves, sort = "name", direction = "asc") {
+function sortTeambuilderMoves(moves, sort = "best", direction = "desc") {
   const multiplier = direction === "desc" ? -1 : 1;
+  const order = sort === "best" || direction === "desc" ? sort : sort + "-asc";
   return [...moves].sort((a, b) => {
     const availabilityDifference = Number(a.assignable === false) - Number(b.assignable === false);
     if (availabilityDifference) return availabilityDifference;
+    if (sort === "best" || sort === "power" || sort === "accuracy") return SagaBattleChoices.compareMoves(a,b,order);
     const valueA = teambuilderMoveSortValue(a, sort);
     const valueB = teambuilderMoveSortValue(b, sort);
-    if (typeof valueA === "number" || typeof valueB === "number" || valueA === null || valueB === null) {
-      if (valueA === null && valueB === null) return a.name.localeCompare(b.name);
-      if (valueA === null) return 1;
-      if (valueB === null) return -1;
-      return (valueA - valueB) * multiplier || a.name.localeCompare(b.name);
-    }
     return String(valueA).localeCompare(String(valueB)) * multiplier || a.name.localeCompare(b.name);
   });
 }
@@ -51501,7 +51492,7 @@ function refreshActionPayment(select) {
 }
 
 function enhanceActionChoiceGrids(root = els.actionLocationBoard) {
-  const selects = root.querySelectorAll('select:not([data-action-grid-ready]):not([data-v2-rail-injection-primary])');
+  const selects = root.querySelectorAll('select:not([data-action-grid-ready]):not([data-v2-rail-injection-primary]):not([data-bc-order],[data-bc-category])');
   if (!selects.length) return;
   const records = state.pokemonRecords || [];
   const pokemonById = new Map(records.map(pokemon => [pokemon.id, pokemon]));
@@ -56667,7 +56658,7 @@ function teambuilderInspectorState(playerId = activePlayer().id) {
   inspector.itemQuery = String(inspector.itemQuery || "");
   inspector.abilityQuery = String(inspector.abilityQuery || "");
   inspector.moveQueryActive = Boolean(inspector.moveQueryActive);
-  inspector.moveSort = ["name", "power", "accuracy"].includes(inspector.moveSort) ? inspector.moveSort : "name";
+  inspector.moveSort = ["best", "name", "power", "accuracy"].includes(inspector.moveSort) ? inspector.moveSort : "best";
   inspector.moveSortDirection = ["asc", "desc"].includes(inspector.moveSortDirection) ? inspector.moveSortDirection : "asc";
   inspector.moveFilters = normalizeTeambuilderMoveFilters(inspector.moveFilters);
   inspector.moveFilterMenu = ["type", "category"].includes(inspector.moveFilterMenu) ? inspector.moveFilterMenu : "";
@@ -56685,7 +56676,7 @@ function setTeambuilderInspector(playerId = activePlayer().id, patch = {}) {
   inspector.itemQuery = String(inspector.itemQuery || "");
   inspector.abilityQuery = String(inspector.abilityQuery || "");
   inspector.moveQueryActive = Boolean(inspector.moveQueryActive);
-  inspector.moveSort = ["name", "power", "accuracy"].includes(inspector.moveSort) ? inspector.moveSort : "name";
+  inspector.moveSort = ["best", "name", "power", "accuracy"].includes(inspector.moveSort) ? inspector.moveSort : "best";
   inspector.moveSortDirection = ["asc", "desc"].includes(inspector.moveSortDirection) ? inspector.moveSortDirection : "asc";
   inspector.moveFilters = normalizeTeambuilderMoveFilters(inspector.moveFilters);
   inspector.moveFilterMenu = ["type", "category"].includes(inspector.moveFilterMenu) ? inspector.moveFilterMenu : "";
@@ -57357,7 +57348,7 @@ function renderTeambuilderMoveUsefulnessFilter(inspector, moves = []) {
   ];
   return `
     <div class="teambuilder-move-usefulness" role="group" aria-label="Filter moves by tier" title="Staple moves fit common sets. Specialist moves suit particular strategies. Based on Pokemon Showdown team guidance.">
-      <span>Show</span>
+      <button type="button" data-teambuilder-move-sort="best" aria-pressed="${inspector.moveSort==='best'}" class="${inspector.moveSort==='best'?'active':''}">Best first</button>
       <div>
         ${options.map((option) => `
           <button type="button" class="${inspector.moveUsefulness === option.value ? "active" : ""}" data-teambuilder-move-usefulness="${escapeHtml(option.value)}" aria-pressed="${inspector.moveUsefulness === option.value ? "true" : "false"}">
@@ -57718,16 +57709,18 @@ function renderTeambuilderScoutMoves(pokemon,opponent,browser,revealed) {
   if(!pokemonBuildDataReady())return '<p class="empty-state compact">Loading public species learnsets…</p>';
   const mode=browser.scoutFilter||"known",query=String(browser.scoutQuery||"").trim().toLowerCase();
   const rows=teambuilderScoutMoveRows(pokemon,opponent,teambuilderScoutDevelopment(pokemon,revealed));
+  const order=browser.scoutOrder||"best";
   const visible=sortTeambuilderMoves(rows.filter(row=>{
+    if(browser.scoutCategory && row.category!==browser.scoutCategory)return false;
     const source=row.sources;
     const included=mode==="natural"?source.has("natural"):mode==="owned"?source.has("owned"):mode==="compatible"?source.has("owned")||source.has("compatible"):source.has("natural")||source.has("owned")||source.has("buff");
     return included&&(!query||[row.name,row.type,row.category,teambuilderMoveDescription(row)].some(value=>String(value||"").toLowerCase().includes(query)));
-  }));
+  }),order.split("-")[0],order.endsWith("-asc")?"asc":"desc");
   const {pins}=teambuilderMovePins(activePlayer().id,opponent.id,pokemon.id);
   const pinned=visible.filter(row=>teambuilderMoveIsPinned(row,pins));
-  const useful=visible.filter(row=>!teambuilderMoveIsPinned(row,pins)&&row.usefulness!=="usually-useless");
-  const niche=visible.filter(row=>!teambuilderMoveIsPinned(row,pins)&&row.usefulness==="usually-useless");
-  const listKey=JSON.stringify([opponent.id,pokemon.id,mode,query]);
+  const useful=visible.filter(row=>!teambuilderMoveIsPinned(row,pins)&&(order!=="best"||row.usefulness!=="usually-useless"));
+  const niche=order==="best"?visible.filter(row=>!teambuilderMoveIsPinned(row,pins)&&row.usefulness==="usually-useless"):[];
+  const listKey=JSON.stringify([opponent.id,pokemon.id,mode,query,browser.scoutCategory,order]);
   const renderRow=row=>{
     const labels=[["buff","Public buff"],["natural","Natural"],["owned","Owned TM"],["compatible","Compatible TM"]].filter(([key])=>row.sources.has(key));
     return '<div class="teambuilder-scout-move" data-scout-usefulness="'+escapeHtml(row.usefulness)+'" title="'+escapeHtml(teambuilderMoveDescription(row))+'">'+renderTeambuilderMovePin(row.name,pins,true)+'<div><strong>'+escapeHtml(row.name)+'</strong><small class="teambuilder-scout-sources">'+labels.map(([key,label])=>'<span class="'+key+'">'+label+'</span>').join("")+'</small></div>'+renderTeambuilderMoveType(row)+renderTeambuilderMoveCategory(row,"icon")+'<span class="teambuilder-scout-move-power">'+escapeHtml(teambuilderMoveValue(row.power))+'</span></div>';
@@ -57750,6 +57743,7 @@ function renderTeambuilderScoutDetail(pokemon,opponent,browser,revealed,roster,s
     '<div class="teambuilder-scout-move-section"><h4>Possible moves</h4><small>Publicly known possibilities, not a submitted set.</small>'+
     '<div class="teambuilder-scout-filters">'+[["known","Known"],["natural","Natural"],["owned","Owned TMs"],["compatible","All TMs"]].map(([mode,label])=>'<button type="button" class="ghost-button mini-button" data-teambuilder-scout-filter="'+mode+'" aria-pressed="'+(selected===mode)+'">'+label+'</button>').join("")+'</div>'+
     '<input type="search" id="teambuilderScoutSearch" data-teambuilder-scout-search value="'+escapeHtml(browser.scoutQuery||"")+'" placeholder="Search moves, types, effects…" aria-label="Search public move possibilities" autocomplete="off">'+
+    BattleChoiceCards.moveTools(browser.scoutCategory,browser.scoutOrder)+
     '<div data-teambuilder-scout-results>'+renderTeambuilderScoutMoves(pokemon,opponent,browser,revealed)+'</div>'+
     ((buffs.length||nerfs.length)?'<div class="teambuilder-scout-set-effects"><h4>Other public set effects</h4><div class="teambuilder-scout-fact-list">'+buffs.map(label=>'<span class="buff">'+statusEmblemLabel(label,"buff")+'</span>').join("")+nerfs.map(label=>'<span class="nerf">'+statusEmblemLabel(label,"debuff")+'</span>').join("")+'</div></div>':'')+'</div></section>';
 }
@@ -58573,7 +58567,7 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
   const renderGroups=(moves,unavailable=false)=>{
     const pinned=moves.filter(move=>teambuilderMoveIsPinned(move,pins));
     const rest=moves.filter(move=>!teambuilderMoveIsPinned(move,pins));
-    const grouped=inspector.moveUsefulness==='all';
+    const grouped=inspector.moveUsefulness==='all'&&inspector.moveSort==='best';
     const useful=grouped?rest.filter(move=>move.usefulness!=='usually-useless'):rest;
     const niche=grouped?rest.filter(move=>move.usefulness==='usually-useless'):[];
     return (pinned.length?`<div class="teambuilder-move-group-divider"><span>Pinned</span><em>${pinned.length}</em></div>${renderMoves(pinned)}`:'')+
@@ -68969,7 +68963,7 @@ function seasonalChoices(options,pick){
     html+='<p><strong>Natural Adaptation</strong> · +2 permanent Levels'+(choice.moves.length?' and one permanent Egg Move.':' · No eligible Egg Moves.')+'</p>';
     if(choice.moves.length){
       if(!pokemonBuildDataReady())ensurePokemonBuildDataLoaded();
-      html+='<div class="seasonal-group"><h3>Choose an Egg Move</h3><div class="action-choice-grid bc-training" data-seasonal-list="move">'+
+      html+='<div class="seasonal-group"><h3>Choose an Egg Move</h3>'+BattleChoiceCards.moveTools()+'<div class="action-choice-grid bc-training" data-seasonal-list="move">'+
         SagaBattleChoices.ranked(choice.moves,'move',choice.name).map(entry=>
           '<button type="button" class="action-choice-card bc-card" aria-pressed="'+(pick.move===entry.name)+'" data-pick="move" value="'+escapeHtml(entry.name)+'">'+BattleChoiceCards.content(entry)+'</button>').join('')+'</div></div>';
     }
@@ -73033,12 +73027,14 @@ function bindEvents() {
   });
   els.teambuilderRoster?.addEventListener('input',event=>{
     const viewer=activePlayer(), browser=teambuilderSpeciesBrowserState(viewer.id);
-    if(event.target.matches('[data-teambuilder-scout-search]')&&browser.view==='opponents'&&browser.opponentId!==viewer.id&&requirePrivatePrepAccess(viewer,'teambuilder')){
+    if(event.target.matches('[data-teambuilder-scout-search],.teambuilder-scout-move-section .bc-sort select')&&browser.view==='opponents'&&browser.opponentId!==viewer.id&&requirePrivatePrepAccess(viewer,'teambuilder')){
       const opponent=state.players.find(p=>p.id===browser.opponentId);
       const pokemon=opponent&&window.SagaTeamRuleContext.activeRoster(state,opponent.id).find(p=>p.id===browser.scoutPokemonId&&!p.rental&&teambuilderScoutPublic(p));
       const results=els.teambuilderRoster.querySelector('[data-teambuilder-scout-results]');
       if(pokemon&&results){
-        browser.scoutQuery=event.target.value.slice(0,120);
+        if(event.target.matches('[data-bc-category]'))browser.scoutCategory=event.target.value;
+        else if(event.target.matches('[data-bc-order]'))browser.scoutOrder=event.target.value;
+        else browser.scoutQuery=event.target.value.slice(0,120);
         results.innerHTML=renderTeambuilderScoutMoves(pokemon,opponent,browser,teambuilderScoutPublicTeam(opponent.id));
       }
       return;

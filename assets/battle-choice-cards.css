@@ -27,6 +27,32 @@ dialog.fairy-rewards .host-controls-footer strong { font-size:.95rem; }
 .bc-picker h3 { display:flex; align-items:center; justify-content:space-between; font-size:1rem; gap: .5rem; }
 .bc-picker h3 small { color:var(--muted); font-size:.77rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .bc-tools { display:flex; gap:.4rem; }
+.bc-sort {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.4rem;
+  min-width:0;
+  margin-block:.35rem;
+}
+.bc-picker > .bc-sort { margin:0; }
+.cs-tools > .bc-sort { flex:1 1 16rem; margin:0; }
+.bc-sort select {
+  flex:1 1 7rem;
+  width:auto;
+  min-width:0;
+  max-width:100%;
+  margin:0;
+  padding:.43rem .55rem;
+  font:inherit;
+  font-size:.84rem;
+  color:var(--ink);
+  background:var(--surface-2);
+  border:1px solid var(--line);
+  border-radius:.65rem;
+}
+.bc-sort select:focus-visible { outline:2px solid var(--brand); }
+.bc-training.bc-empty::after { content:"No matching moves."; padding:.55rem; color:var(--muted); }
+[data-training-moves].bc-empty::after, .plot-grid.bc-empty::after { content:none; }
 .bc-picker .bc-tools :is(input,select) {
   min-width:0;
   color:var(--ink);
