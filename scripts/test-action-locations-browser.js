@@ -6016,6 +6016,63 @@ test("Curse Ritual: authenticated Token reward, no immediate effect, undo, reloa
   assert.deepEqual(runtimeErrors,[]);
 });
 
+test("Host returns from Team Building to Actions and reuses the original matchups", async () => {
+  const gameId = await prepareLocation("PHASE-RETURN", "gamecorner");
+  const store = require("../game-record-store").createStore(), file = path.join(server.dataDir, "games", gameId + ".json");
+  const room = store.read(file);
+  const gym = require("../provisional-declaration-runtime").actionGymState(room.state, {create:true});
+  for (const p of room.state.players) gym.playerVisits[p.id] = Array.from({length:3}, (_,i) => ({id:p.id+i, actionCost:1}));
+  store.write(file, room);
+  await evaluate(`(async () => {
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'phase-host',password:'phase-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room = await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({
+      command:'assign-seat',playerId:'gold',userId:'phase-host',requestId:'phase-seat',expectedVersion:room.version
+    })});
+    await loadSiteShellData();
+    await loadBackendState();
+    setCurrentGymPhase("action");
+    setLiveRefereeFlowState("action");
+    await saveState({ immediate:true, immediateBackend:true });
+    await performPhaseAdvance({phase:"battle", label:"Start Battle Phase"});
+    await loadBackendState();
+    state.activityLogCollapsed = false; render(); resetActivityLogFilters();
+  })()`);
+  await waitUntil('document.querySelector("#activityPhaseBack")?.hidden === false', 5000);
+  assert.equal(await evaluate('document.querySelector("#activityPhaseBack").textContent'), "Back to Action Phase");
+  const draw = await evaluate('state.battleSchedules[currentPhaseKey()]');
+  assert.ok(draw.generatedBattles.length);
+  const version = await evaluate("backendSync.version");
+  for (const choice of ["cancel", "accept"]) {
+    await evaluate('document.querySelector("#activityPhaseBack").click()');
+    await waitUntil('!!document.querySelector(".saga-dialog-accept")', 3000);
+    await evaluate("document.querySelector('.saga-dialog-" + choice + "').click()");
+    if (choice === "cancel") assert.equal(await evaluate("backendSync.version"), version);
+  }
+  await waitUntil('currentPhase() === "action"', 5000);
+  await evaluate('loadBackendState()');
+  assert.equal(await evaluate('currentLiveRefereeFlowState()'), "action");
+  assert.deepEqual(await evaluate('state.battleSchedules[currentPhaseKey()]'), draw);
+  assert.equal(await evaluate('state.log.filter(row => row.type === "phase-advance" && row.undone).length'), 1);
+  await evaluate('performPhaseAdvance({phase:"battle", label:"Start Battle Phase"})');
+  await evaluate('loadBackendState()');
+  assert.equal(await evaluate("currentPhase()"), "battle");
+  assert.deepEqual(await evaluate('state.battleSchedules[currentPhaseKey()]'), draw);
+  const balance = await evaluate('state.players.find(p => p.id === "gold").balance');
+  await evaluate('RivalSagaHostControls.correctResource("gold", "set-balance", ' + (balance + 500) + ', "After phase change")');
+  await evaluate('state.activityLogCollapsed = false; render(); resetActivityLogFilters()');
+  await waitUntil('document.querySelector("#activityPhaseBack")?.title.includes("2 decisions")', 5000);
+  await evaluate('document.querySelector("#activityPhaseBack").click()');
+  await waitUntil('!!document.querySelector(".saga-dialog-accept")', 3000);
+  assert.match(await evaluate("document.querySelector('.saga-dialog-message').textContent"), /Back to Action Phase.*Undo 2 decisions.*balance correction/is);
+  await evaluate('document.querySelector(".saga-dialog-accept").click()');
+  await waitUntil('currentPhase() === "action"', 5000);
+  await evaluate("loadBackendState()");
+  assert.equal(await evaluate('state.players.find(p => p.id === "gold").balance'), balance);
+  assert.deepEqual(await evaluate('state.battleSchedules[currentPhaseKey()]'), draw);
+});
+
 test("Host previews a filtered rewind, cancels, then reverses both corrections", async () => {
   await prepareLocation("UNDO-RANGE", "gamecorner");
   await evaluate(`(async () => {

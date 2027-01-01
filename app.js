@@ -70779,7 +70779,7 @@ function groupedCountText(counts) {
 function activityCategory(entry) {
   if (entry.hostDecision === true) return "host-log";
   if (entry.normalizedCategory) return entry.normalizedCategory;
-  if (entry.action === "phase" && entry.type === "phase-advance") return "phase";
+  if (entry.action === "phase" && ["phase-advance", "gameflow-advance"].includes(entry.type)) return "phase";
   if (entry.action === "phase") return "action";
   if (entry.action === "gym-results") return "gym-results";
   if (entry.action === "purchase") return "purchases";
@@ -71663,10 +71663,13 @@ async function previewActivityRewind(decisionId) {
     if (context !== serverUndoContextKey()) return;
     const labels = preview.decisionIds.map(label);
     if (labels.some(text => !text)) throw new Error("Some decisions are missing from this log. Refresh before rewinding.");
+    const returns = preview.decisionIds.map(id => serverUndoView.decisions.find(d => d.id === id)).filter(d => d?.phaseReturn);
+    const phaseLabel = phaseBackLabel(returns.at(-1));
     const message = [
-      "Undo " + labels.length + " decisions across the room?",
+      (phaseLabel ? phaseLabel + " \n" : "") + "Undo " + labels.length + " decisions across the room?",
       "Newest first, including decisions hidden by your filters",
       labels.map((text, index) => (index + 1) + ". " + text).join("\n"),
+      ...(returns.some(d => d.phaseReturn.restoresOrders) ? ["Settled orders will reopen for editing."] : []),
       "All listed decisions will be undone together. Revealed rolls stay fixed. This cannot be redone automatically."
     ].join("\n\n");
     if (!await SagaDialog.confirm(message)) return;
@@ -71687,6 +71690,40 @@ async function previewActivityRewind(decisionId) {
   }
 }
 
+function phaseBackLabel(decision) {
+  const flow = decision?.phaseReturn?.from;
+  return flow && LIVE_REFEREE_FLOW_LABELS[flow] ? "Back to " + LIVE_REFEREE_FLOW_LABELS[flow] : "";
+}
+
+async function returnToSavedPhase(id) {
+  const key = serverUndoContextKey();
+  if (!connectedUndoRoom() || key !== serverUndoLoadedKey || !currentUserCanUndo()) return;
+  const decision = serverUndoView?.decisions?.find(d => d.id === id);
+  if (!decision?.phaseReturn || decision.status !== "available") return;
+  if (decision.rewindCount) return previewActivityRewind(id);
+  if (decision.blockedReason) return alert(decision.blockedReason);
+  const from = LIVE_REFEREE_FLOW_LABELS[decision.phaseReturn.from];
+  const to = LIVE_REFEREE_FLOW_LABELS[decision.phaseReturn.to];
+  const note = decision.phaseReturn.restoresOrders ? "Settled orders will reopen for editing." : "Saved rolls and matchups stay fixed.";
+  if (!await SagaDialog.confirm("Return everyone from " + to + " to " + from + "?\n\n" + note)) return;
+  if (key !== serverUndoContextKey() || backendStateSaveIsDirty()) return alert("The room changed. Check the latest Activity Log before going back.");
+  await sendUndoCommand("undo", id);
+}
+
+function renderPhaseBackButton() {
+  const button = document.querySelector("#activityPhaseBack");
+  if (!button) return;
+  button.hidden = true;
+  if (!connectedUndoRoom() || !serverUndoView?.canUndo || serverUndoLoadedKey !== serverUndoContextKey()) return;
+  const last = (state.log || []).find(row => !row.undone && ["phase-advance", "gameflow-advance", "shop-settlement"].includes(row.type));
+  const decision = last && serverUndoView.decisions?.find(d => d.id === last.id);
+  if (!phaseBackLabel(decision) || decision.status !== "available" || decision.phaseReturn.to !== currentLiveRefereeFlowState()) return;
+  button.hidden = false;
+  button.textContent = phaseBackLabel(decision);
+  button.title = decision.rewindCount ? "Preview " + decision.rewindCount + " decisions across all trainers" : decision.blockedReason || button.textContent;
+  button.onclick = () => returnToSavedPhase(decision.id);
+}
+
 function serverUndoButtons(entry) {
   if (!entry.undoable && !serverUndoView?.decisions?.some(item => item.id === entry.id)) return "";
   if (serverUndoLoadedKey !== serverUndoContextKey()) return '<span class="undo-status">Checking server undo availability…</span>';
@@ -71697,13 +71734,13 @@ function serverUndoButtons(entry) {
   const host = serverUndoView.canUndo;
   const action = host ? "undo" : "request";
   const vow = entry.type === "vow-of-silence" && state.interactionEvents?.some(e=>e.id===entry.linkedEventId && e.status==="resolved");
-  const label = vow ? (host ? "Undo Vow and restore moves" : "Request Vow undo") :
-    host ? (pending ? "Approve Step Undo" : "Undo Step") : "Request Step Undo";
+  const label = phaseBackLabel(decision) || (vow ? (host ? "Undo Vow and restore moves" : "Request Vow undo") :
+    host ? (pending ? "Approve Step Undo" : "Undo Step") : "Request Step Undo");
   return `${decision.blockedReason ? `<p class="undo-status">${escapeHtml(decision.blockedReason)}</p>` : ""}
-    ${pending && !host ? '<span class="undo-status">Undo requested · awaiting host</span>' : `<button class="ghost-button" type="button" data-server-undo="${action}" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>${label}</button>`}
+    ${decision.phaseReturn && decision.rewindCount ? "" : pending && !host ? '<span class="undo-status">Undo requested · awaiting host</span>' : `<button class="ghost-button" type="button" data-server-undo="${action}" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>${label}</button>`}
     ${host && decision.canApproveBallChanges ? `<button class="ghost-button" type="button" data-server-undo="undo-change-balls" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>Undo + allow Ball changes</button>` : ""}
     ${host && decision.canUndoWholeTokenUse ? `<button class="ghost-button" type="button" data-server-undo="undo-referee-use" data-decision-id="${escapeHtml(entry.id)}">Undo use &amp; restore Token</button>` : ""}
-    ${host && decision.rewindCount ? `<button class="ghost-button" type="button" data-server-undo="preview-rewind" data-decision-id="${escapeHtml(entry.id)}">Rewind to before this · ${decision.rewindCount} steps</button>` : ""}
+    ${host && decision.rewindCount ? `<button class="ghost-button" type="button" data-server-undo="preview-rewind" data-decision-id="${escapeHtml(entry.id)}">${phaseBackLabel(decision) || "Rewind to before this"} · ${decision.rewindCount} steps</button>` : ""}
     ${host && pending ? `<button class="ghost-button" type="button" data-server-undo="decline" data-decision-id="${escapeHtml(entry.id)}">Decline Request</button>` : ""}`;
 }
 
@@ -72194,6 +72231,7 @@ function renderActivityFilters() {
     <div class="activity-filter-footer">
       <span id="activityResultCount" class="activity-result-count" role="status"></span>
       <button id="resetActivityFilters" type="button">Reset</button>
+      <button id="activityPhaseBack" class="ghost-button" type="button" hidden></button>
       <button id="undoLatestVisible" class="ghost-button" type="button">Undo Latest</button>
     </div>
   `;
@@ -72381,6 +72419,7 @@ async function undoLatestVisibleLogEntry() {
   if (!currentUserCanUndo()) return;
   const entry = latestAvailableLogUndo();
   if (!entry) return;
+  if (connectedUndoRoom() && serverUndoView?.decisions?.some(d => d.id === entry.id && d.phaseReturn)) return returnToSavedPhase(entry.id);
   if (!await SagaDialog.confirm('Undo the latest available decision matching your filters?\n\n' + activityUndoLabel(entry))) return;
   if (entry.actionGroup) sendUndoCommand("undo-action", entry.actionGroup.id); else undoLogEntry(entry.id);
 }
@@ -72531,6 +72570,7 @@ function renderLog() {
   if (!sameView) { activityLogPaginationKey = paginationKey; activityLogVisibleLimit = 40; }
   const resultCount = document.querySelector("#activityResultCount");
   if (resultCount) resultCount.textContent = `${entries.length > activityLogVisibleLimit ? activityLogVisibleLimit + " of " : ""}${entries.length} ${entries.length === 1 ? "event" : "events"}`;
+  renderPhaseBackButton();
   const quickUndo = document.querySelector("#undoLatestVisible");
   if (quickUndo) {
     quickUndo.hidden = !currentUserCanUndo();
@@ -75445,6 +75485,10 @@ function bindEvents() {
       event.preventDefault(); event.stopPropagation();
       if (serverButton.dataset.serverUndo === "preview-rewind") {
         await previewActivityRewind(serverButton.dataset.decisionId);
+        return;
+      }
+      if (serverButton.dataset.serverUndo === "undo" && serverUndoView?.decisions?.some(d => d.id === serverButton.dataset.decisionId && d.phaseReturn)) {
+        await returnToSavedPhase(serverButton.dataset.decisionId);
         return;
       }
       if (serverButton.dataset.serverUndo === "undo-referee-use" &&

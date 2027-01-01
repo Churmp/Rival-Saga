@@ -2,6 +2,8 @@
 
 ### Activity Log rewind
 
+[Phase returns](phase-step-undo.js) recognize adjacent transitions from server phase records and history. Ordinary steps store changed controls and a gameplay fingerprint. The server keeps the original matchup draw on return. Lifecycle, Market Watcher and Shop settlement retain their own inverses. Only recognized steps carry a return destination. The host receives that destination and availability through the existing undo view. Empty battle revision lists created while browsing are equivalent to absent defaults. Nonempty revision history still participates in dependency checks.
+
 The host can preview and reverse a consecutive range through [undo-range.js](undo-range.js). The server runs the same checked undo command for each step, checks the ordered selection again at confirmation and persists one revision. The client labels preview IDs from history already delivered to the host. See the [undo foundation](UNDO_FOUNDATION.md) for scope and limits.
 
 ### Class menus and progress previews

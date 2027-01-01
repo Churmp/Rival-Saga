@@ -48,7 +48,7 @@ function execute(game, user, command, now, applyStep) {
 
   let next = source;
   for (const step of steps) {
-    if (step.status !== "available" || step.type === "undoRefereeBoundary"
+    if (step.status !== "available" || (step.type === "undoRefereeBoundary" && !step.phaseReturn)
       || (step.series != null && step.series !== source.state.series)
       || (step.gym != null && step.gym !== source.state.gym)) {
       return fail(409, "Rewind cannot cross this phase or Gym boundary.", step.id);
@@ -76,9 +76,11 @@ function execute(game, user, command, now, applyStep) {
   }
   const originalIds = new Set(history.map(row => row.id));
   next.state.log = next.state.log.filter(row => row.type !== "undo-review" || originalIds.has(row.id));
+  const destination = steps.findLast(step => step.phaseReturn)?.phaseReturn.from;
   next.state.log.unshift({ id: randomUUID(), type: "undo-review", action: "undo", category: "undo",
     series: source.state.series, gym: source.state.gym, actorUserId: user.id, timestamp: now,
-    item: "Host rewound " + ids.length + " decisions", linkedDecisionId: decisionId, undoable: false });
+    item: "Host rewound " + ids.length + " decisions" + (destination ? " and returned to " + require("./phase-step-undo").label(destination) : ""),
+    linkedDecisionId: decisionId, undoable: false });
   next.version = source.version + 1;
   next.updatedAt = now;
   return { ok: true, game: next };

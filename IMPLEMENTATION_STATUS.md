@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Activity Log phase returns, January 1
+
+Hosts can step back or preview a longer rewind through supported phase changes saved after this update. Saved matchups survive re-entry. Empty battle controls created by browsing no longer block supported purchases and completed visits. Team disclosure, unsupported state changes and Gym rollover remain barriers to phase rewind.
+
+Verified on 3018369d with local phase, undo, Shop, client and test overlays. [16 focused checks](scripts/test-phase-step-undo.js) covered 11 transition paths, three-step rewind, orders, reload and dependency guards. Another 183 checks covered undo, authority, persistence, Routes, Shop, visits and Referee behavior. Four [browser cases](scripts/test-action-locations-browser.js) covered the drawer, filtered rewind, Battle Frontier and a host returning to Actions twice with the same draw, including a balance correction. Other phase paths have command-level coverage. The shared backend needs an idle restart and clients need a refresh.
+
 ### Multi-step undo, January 1
 
 Hosts can preview and rewind up to 20 supported decisions through the [Activity Log](UNDO_FOUNDATION.md). Eligible Referee entries also expose whole-Token undo. The server must restart and clients must refresh.

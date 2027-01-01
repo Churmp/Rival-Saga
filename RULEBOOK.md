@@ -1529,9 +1529,11 @@ Current [Encounter Tokens](https://app.notion.com/p/3ceee8471dea81fd8097fb321912
 
 The updated [Route Residents](https://app.notion.com/p/3ceee8471dea8108b9fef2687f74e98f) page explicitly exempts Routes 1–2 from Quality and generic tier spread: Route 1 retains LC/LC Elite/Safari 75/20/5; Route 2 retains 25/60/15. Routes 3–9 roll one hidden Quality (Poor/Weak/Normal/Strong/Loaded 5/20/50/20/5), then each ordinary resident rolls the effective curve at 70%, ±1 at 10% each, or ±2 at 5% each. Both steps clamp source curves to 1–9. [Regional Variance](https://app.notion.com/p/3ceee8471dea81bc82e5e9278e26935c) is 65% regional preference / 35% universal after tier selection, not a hard resident quota. Standard generation targets 24 total residents; existing Premium slot mechanics remain separate. Saved populations persist rather than regenerating on a rules update.
 
-## Undo scope ruling — 2026-10-02
+## Undo scope ruling - updated 2027-01-01
 
-Undo applies to player decisions and is executed only by the room host. Automatic Event and Modifier triggers are not undoable: the same triggers occur at their scheduled point, and the phase cycle does not rewind. When an Event or Modifier offers a player a choice, that choice needs its own undo integration while preserving the trigger and already revealed outcomes. Specific dependency or information-disclosure edge cases require an explicit ruling rather than removing the underlying trigger (Steven's clarification).
+Only the room host can undo player decisions or return the room to a supported earlier phase of the same Gym. Reverse dependent decisions in order, newest first. The host may combine several supported steps in one rewind. Revealed outcomes, including rolls and drawn matchups, stay fixed. A return cannot take back a team reveal or repeat an automatic Event or Modifier trigger.
+
+Player choices offered by Events and Modifiers need their own undo integration that preserves the trigger and its revealed outcomes. Specific dependency or information-disclosure edge cases require an explicit ruling.
 
 ## Game Corner update — 2026-10-02
 

@@ -9,6 +9,12 @@ const fail = (status, error) => ({ ok: false, status, error });
 const fields = ["balance", "inventory", "badgePoints", "badgePurchasesThisSeries", "legacyTicketPurchasesThisSeries"];
 const adapters = new Set(["undoPurchase", "undoBadgePointPurchase", "undoManualTokenAdd"]);
 
+function samePhaseState(left, right) {
+  if (equal(left, right)) return true;
+  const { comparablePhaseState } = require("./referee-resolution-undo");
+  return equal(comparablePhaseState(left), comparablePhaseState(right));
+}
+
 // Capture from accepted server state, not client-supplied reverse instructions.
 // Only one known decision may be captured per save. Ambiguous batches fail closed.
 function capture(before, after, { tokenLifecycle, resumedClassChoices } = {}) {
@@ -17,9 +23,20 @@ function capture(before, after, { tokenLifecycle, resumedClassChoices } = {}) {
   const fresh = (after.state.log || []).filter(entry => !oldIds.has(entry.id) && entry.undoable && !entry.undone);
   if (fresh.length !== 1) return;
   const entry = fresh[0], type = entry.undoData?.actionType, playerId = entry.undoData?.playerId || entry.playerId;
+  if (type === "undoPhaseAdvance") {
+    const step = require("./phase-step-undo").capture(before.state, after.state, entry, tokenLifecycle);
+    if (step) {
+      (after.undoFoundation ||= { decisions: [], requests: [], receipts: [] }).decisions.push(step);
+      return;
+    }
+  }
   if (type === "undoPhaseAdvance" && (entry.type === "phase-advance" ||
     (entry.type === "gameflow-advance" && (require('./provisional-declaration-runtime').phaseStateRecord(before.state)?.flowState==='marketWatcher' || require('./provisional-declaration-runtime').phaseStateRecord(after.state)?.flowState==='marketWatcher' || tokenLifecycle?.log?.some(row=>['bulletin-quest-complete','youngster-gym-end','partner-bond','partner-bond-review','starter-trial','dragon-trial','starter-trial-review','family-business-growth','sketch-training-expiry'].includes(row.type)) || tokenLifecycle?.modifiers?.length || tokenLifecycle?.victoryRoadIdentityCrisis || tokenLifecycle?.doubleMajor || tokenLifecycle?.copiedPerkExpiries?.length || entry.sponsorPaymentIds?.length || entry.perkGrants?.length)))) {
     const decision = require("./referee-boundary-undo.js").capture(before, after, entry, tokenLifecycle);
+    if (decision) {
+      const phase = require("./phase-step-undo").phaseReturn(before.state, after.state, entry);
+      if (phase) decision.phaseReturn = phase;
+    }
     if(decision&&resumedClassChoices)decision.resumedClassChoices=resumedClassChoices;
     if (decision) (after.undoFoundation ||= { decisions: [], requests: [], receipts: [] }).decisions.push(decision);
     return;
@@ -47,6 +64,7 @@ function capture(before, after, { tokenLifecycle, resumedClassChoices } = {}) {
   }
   if (!adapters.has(type) || !playerId) return;
   const allowedStateChanges = new Set(["players", "moneyLedger", "log", "chronologyCounter", "shopCart", "activityLogFilters", "activePlayerId", "activeShop", "activeTab"]);
+  if (samePhaseState(before.state.phaseState, after.state.phaseState)) allowedStateChanges.add("phaseState");
   if (Object.keys({ ...before.state, ...after.state }).some(key => !allowedStateChanges.has(key) && !equal(before.state[key], after.state[key]))) return;
   const old = before.state.players?.find(player => player.id === playerId);
   const next = after.state.players?.find(player => player.id === playerId);
@@ -267,6 +285,11 @@ function reason(game, decision) {
   if (decision.type === "undoPurgeBoundary") return require('./referee-purge').reason(game,decision);
   if (decision.type === 'undoBrokeBoyBonus') return require('./perk-broke-boy-bonus').reason(game.state,decision);
   if (decision.type === 'undoShopOrders') return require('./shop-orders').reason(game,decision);
+  if (decision.phaseReturn) {
+    const blocked = require("./phase-step-undo").orderReason(game, decision);
+    if (blocked) return blocked;
+  }
+  if (decision.type === "undoPhaseStep") return require("./phase-step-undo").reason(game, decision);
   if (decision.type === "undoRefereeBoundary") return require("./referee-boundary-undo.js").reason(game, decision);
   if(decision.type==='undoMarketWatcherClose'){
     const s=game.state,phase=require('./provisional-declaration-runtime').phaseStateRecord(s);
@@ -284,7 +307,7 @@ function reason(game, decision) {
     return require('./transaction-commands').reason(game,decision);
   }
   if (game.state.series !== decision.series || game.state.gym !== decision.gym ||
-    (!equal(game.state.phaseState, decision.phaseState) &&
+    (!samePhaseState(game.state.phaseState, decision.phaseState) &&
       !(decision.bonusEventId&&require('./class-bonus-choice').hydratedPhase(game.state,decision))&&
       !(decision.type === "undoRosterRelease" && require("./roster-commands").initializedReleasePhase(game.state,decision)))) return "The phase has advanced since this decision.";
   if (decision.type === 'undoTemporaryOffer') return require('./temporary-offer-commands.js').reason(game, decision);
@@ -360,7 +383,7 @@ function view(game, userId) {
     for (let i = decisions.length - 1; i >= 0 && count < limit; i--) {
       const step = decisions[i];
       if (step.status === "undone") continue;
-      if (step.status !== "available" || step.type === "undoRefereeBoundary"
+      if (step.status !== "available" || (step.type === "undoRefereeBoundary" && !step.phaseReturn)
         || (step.series != null && step.series !== game.state.series)
         || (step.gym != null && step.gym !== game.state.gym)) break;
       if (++count > 1) rewindCounts.set(step.id, count);
@@ -371,6 +394,7 @@ function view(game, userId) {
     decisions: (store.decisions || []).filter(decision => host || controlled.includes(decision.playerId)).map(decision => ({
       id: decision.id, playerId: decision.playerId, status: decision.status, blockedReason: reason(game, decision),
       ...(rewindCounts.has(decision.id) ? { rewindCount: rewindCounts.get(decision.id) } : {}),
+      ...(host && decision.phaseReturn ? { phaseReturn: decision.phaseReturn } : {}),
       canUndoWholeTokenUse: host && decision.type === "undoRefereeResolution" && !reason(game, decision)
         && !require("./referee-resolution-undo.js").wholeUseReason(game, decision),
       canApproveBallChanges: host && decision.type === "undoRouteStart" && Boolean(decision.replayKey)
@@ -549,6 +573,8 @@ function execute(game, userId, command, now) {
       require('./perk-broke-boy-bonus').reverse(next.state,decision);
     } else if (decision.type === 'undoShopOrders') {
       require('./shop-orders').reverse(next,decision);
+    } else if (decision.type === "undoPhaseStep") {
+      require("./phase-step-undo").reverse(next.state, decision);
     } else if (decision.type === "undoRefereeBoundary") {
       require("./referee-boundary-undo.js").reverse(next, decision, now);
     } else if (decision.type === "undoRefereeResolution") {
@@ -728,7 +754,8 @@ function execute(game, userId, command, now) {
   }
   (next.state.log ||= []).unshift({ id: randomUUID(), action: "undo-review", category: "other", type: "undo-review",
     timestamp: now, series: next.state.series, gym: next.state.gym, linkedDecisionId: decision.id,
-    item: command.command === "undo-referee-use" ? "Host reversed the whole Token use and restored its exact Token" : command.command === "undo-change-balls" ? "Host undid a Route decision and approved changing its Ball choices" : command.command === "undo" ? "Host undid a player decision" : command.command === "request" ? "Player requested an undo" : "Host declined an undo request",
+    item: command.command === "undo" && decision.phaseReturn ? "Host returned to " + require("./phase-step-undo").label(decision.phaseReturn.from) :
+      command.command === "undo-referee-use" ? "Host reversed the whole Token use and restored its exact Token" : command.command === "undo-change-balls" ? "Host undid a Route decision and approved changing its Ball choices" : command.command === "undo" ? "Host undid a player decision" : command.command === "request" ? "Player requested an undo" : "Host declined an undo request",
     actorUserId: userId, undoable: false });
   store.receipts.push({ id: command.requestId, userId, fingerprint });
   next.version += 1; next.updatedAt = now;

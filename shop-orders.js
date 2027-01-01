@@ -156,6 +156,7 @@
     phase.flowState='marketWatcher';phase.flowStateUpdatedAt=now;phase.shopOrderSettlementId=id;
     (phase.phaseHistory||=[]).push({series:s.series,gym:s.gym,phase:'shop',flowState:'marketWatcher',enteredAt:now,completedAt:null});
     const decision={id,type:'undoShopOrders',status:'available',series:s.series,gym:s.gym,phaseBefore,accounts,ledgerIds,logIds,orders:structuredClone(byPlayer)};
+    if (phaseBefore?.flowState === "shopping") decision.phaseReturn = { from: "shopping", to: "marketWatcher", restoresOrders: true };
     if(sales.length)decision.sales=sales;
     if(payments.length){
       decision.salePaymentIds=payments.map(payment=>payment.id);
