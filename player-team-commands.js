@@ -234,7 +234,7 @@ function executeNative(game,userId,command,now,collective=false) {
   next.version=Number(game.version || 0)+1;next.updatedAt=now;
   return {ok:true,duplicate:false,game:next};
 }
-function snapshotConflict(game,incoming) {
+function snapshotConflict(game,incoming,actorId) {
   const disclosure=require('./perk-team-reveals').snapshotConflict(game,incoming);
   if(disclosure)return disclosure;
   const maroonConflict=require('./class-maroon').snapshotConflict(game,incoming);if(maroonConflict)return maroonConflict;
@@ -259,7 +259,7 @@ function snapshotConflict(game,incoming) {
   const formatConflict=require("./format-team-commands").snapshotConflict(game,incoming);if(formatConflict)return formatConflict;
   const reserveConflict=require("./ranger-reserve-commands.js").snapshotConflict(game,incoming);
   if (reserveConflict) return reserveConflict;
-  const adaptiveConflict = require("./ranger-adaptive-commands.js").snapshotConflict(game, incoming);
+  const adaptiveConflict = require("./ranger-adaptive-commands.js").snapshotConflict(game, incoming, actorId);
   if (adaptiveConflict) return adaptiveConflict;
   const before=game.state;
   for(const [gymId,teams] of Object.entries(incoming.battleTeams||{})){

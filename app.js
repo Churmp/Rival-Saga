@@ -64642,6 +64642,7 @@ function battleTestPlan(schedule) {
   const remaining=schedule.generatedBattles.filter(b=>!b.battleRecordId && b.status!=='Completed');
   const ready=[];
   let reuseReserve=false;
+  let reuseLoadout=false;
   let waiting='';
   const pairs=rows=>new Set(rows.map(r=>battlePairKey(r.player1Id,r.player2Id)));
   const all=[...records,...remaining];
@@ -64665,7 +64666,8 @@ function battleTestPlan(schedule) {
       waiting ||= matchup+' needs a Reserve lineup.';
       continue;
     }
-    if(!shortMatchActive() && !adaptiveBattleReady(b)){
+    const needsLoadout=!shortMatchActive() && !adaptiveBattleReady(b);
+    if(needsLoadout && !adaptiveBattleReady(b,schedule)){
       waiting ||= matchup+' needs a loadout choice.';
       continue;
     }
@@ -64678,16 +64680,19 @@ function battleTestPlan(schedule) {
       reason='Each Trainer needs a valid locked lineup.'; break;
     }
     if(carry)reuseReserve=true;
+    if(needsLoadout)reuseLoadout=true;
     ready.push(b);
   }
-  return {remaining,ready,waiting,reuseReserve,batch:canUndo?batch:null,reason};
+  const choices=[reuseReserve && 'Reserve lineup',reuseLoadout && 'Adaptive Loadout'].filter(Boolean);
+  const reuseNote=choices.length ? `Later battles reuse each Trainer’s last locked ${choices.join(' and ')}.` : '';
+  return {remaining,ready,waiting,reuseNote,batch:canUndo?batch:null,reason};
 }
 
 function renderBattleTesting(schedule, root = document.getElementById('battleResultTesting')) {
   root.replaceChildren();
   root.hidden=!battleTestHost();
   if(root.hidden)return;
-  const {remaining,ready,waiting,reuseReserve,batch,reason}=battleTestPlan(schedule);
+  const {remaining,ready,waiting,reuseNote,batch,reason}=battleTestPlan(schedule);
   const count=remaining.length;
   if(!count && !batch){root.hidden=true;return;}
   const label=waiting ? (ready.length ? `Simulate ${ready.length} ready battle${ready.length===1?'':'s'}` : 'Simulate ready battles') :
@@ -64697,7 +64702,7 @@ function renderBattleTesting(schedule, root = document.getElementById('battleRes
   const progress=waiting ? `${ready.length} of ${count} remaining battles ready. ${waiting}` : '';
   root.innerHTML='<div><strong>Battle simulation</strong><p>'+escapeHtml(reason || progress || (count?
     'Simulate unplayed battles with the locked teams. Random results count toward standings and payouts.':'All battles recorded. Review the results before payout.'))+
-    (reuseReserve&&!reason?' Later battles reuse the last locked Reserve lineup unless a new one is locked.':'')+
+    (reuseNote&&!reason?' '+escapeHtml(reuseNote):'')+
     '</p></div><div class="inline-actions">'+
     (count?'<button class="buy-button" type="button" data-battle-test-action="simulate"'+(ready.length?disabled:' disabled')+'>'+label+'</button>':'')+
     (batch?'<button class="ghost-button" type="button" data-battle-test-action="undo"'+disabled+'>Undo simulation</button>':'')+
@@ -64738,7 +64743,7 @@ function simulatedBattleRecord(battle,batch,rosters) {
 async function runBattleTest(action) {
   if(battleSimulationBusy || !battleTestHost())return;
   const schedule=currentBattleSchedule();
-  const {ready,waiting,reuseReserve,batch,reason}=battleTestPlan(schedule);
+  const {ready,waiting,reuseNote,batch,reason}=battleTestPlan(schedule);
   if(reason)return alert(reason);
 
   const undo=action==='undo';
@@ -64746,7 +64751,7 @@ async function runBattleTest(action) {
   const context=()=>JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch,currentPhaseKey(),backendSync.version]);
   const before=context();
   if(!await SagaDialog.confirm(undo?'Remove only the simulated results from the latest batch?':
-    `Simulate ${ready.length} ready battle${ready.length===1?'':'s'}? ${reuseReserve?'Later battles will reuse the last locked Reserve lineup. ':''}${waiting?'Other matchups will stay unplayed. ':''}Random wins, KOs and deaths will count toward standings and payouts. You can undo this batch before leaving Rival Battles.`))return;
+    `Simulate ${ready.length} ready battle${ready.length===1?'':'s'}? ${reuseNote?reuseNote+' ':''}${waiting?'Other matchups will stay unplayed. ':''}Random wins, KOs and deaths will count toward standings and payouts. You can undo this batch before leaving Rival Battles.`))return;
   battleSimulationBusy=true;
   try {
     await ensureBackendStateSavedBeforeAuthoritativeMutation();

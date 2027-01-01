@@ -199,7 +199,10 @@
         [...mons].some(mon=>revealed.has(mon))) taboo=true;
     }
     const needTeam=v.quests.some(q=>needsSpecies(q.title) || q.title?.startsWith('Bare Knuckle'));
-    if(needTeam) for (const g of e.wins) g.lineup=lineup(s,g.team.map(p=>byId.get(p.pokemonId)),team?.adaptiveSelections?.[g.battleId]);
+    if(needTeam) {
+      const loadouts=typeof module==='object'&&module.exports?require('./team-loadouts'):globalThis.SagaTeamLoadouts;
+      for (const g of e.wins) g.lineup=lineup(s,g.team.map(p=>byId.get(p.pokemonId)),loadouts.resultChoice(s,id,g.battleId));
+    }
     const buff=(s.pokemonRecords||[]).some(p=>p.trainerId===id && p.effectBuffs?.some(b=>current(b) &&
       !['removed','canceled','negated'].includes(b.status) && !b.isCurse && (!b.actorPlayerId||b.actorPlayerId===id)));
     const trade=(s.transactions||[]).some(t=>current(t) && t.status==='completed' && t.fromPlayerId!==t.toPlayerId &&

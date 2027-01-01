@@ -141,7 +141,25 @@ function execute(game, userId, command, now) {
   return { ok: true, duplicate: false, game: next };
 }
 
-function snapshotConflict(game, incoming) {
+function canSimulateLoadout(game,incoming,actorId,gymId,battle,previous,playerId,team){
+  const state=game.state;
+  if(!actorId || actorId!==authority.ownerId(game) || gymId!==delivery.gymKey(state) ||
+      gymId!==delivery.gymKey(incoming) || state.phaseState?.[gymId]?.battlePhase?.substep!=='rivalBattles' ||
+      !previous || previous.battleRecordId || previous.order!==battle.order ||
+      previous.player1Id!==battle.player1Id || previous.player2Id!==battle.player2Id ||
+      battle.status!=='Completed' || !battle.battleRecordId)return false;
+  const record=incoming.battleRecords?.find(r=>r.id===battle.battleRecordId);
+  if(!record?.simulation?.id || record.undone || record.simulation.previousStatus!==previous.status ||
+      record.scheduledBattleId!==battle.id || record.series!==state.series || Number(record.gym)!==Number(state.gym) ||
+      record.player1Id!==battle.player1Id || record.player2Id!==battle.player2Id ||
+      state.battleRecords?.some(r=>r.id===record.id))return false;
+  const source=loadouts.simulationSource(team,state.battleSchedules[gymId],playerId,battle.id);
+  if(!source || source!==loadouts.simulationSource(team,incoming.battleSchedules[gymId],playerId,battle.id))return false;
+  const selection=team.adaptiveSelections?.[source];
+  return Boolean(selection && loadouts.choiceFields(team,selection));
+}
+
+function snapshotConflict(game, incoming, actorId) {
   for(const player of game.state.players||[]){
     const row=showboat.current(game.state,player.id);
     if(row?.source==='adaptiveLoadout' && delivery.gymKey(game.state)===delivery.gymKey(incoming) &&
@@ -159,7 +177,8 @@ function snapshotConflict(game, incoming) {
     if (!starting && !recording) continue;
     for (const playerId of [battle.player1Id, battle.player2Id]) {
       const team = game.state.battleTeams?.[gymId]?.[playerId];
-      if (team?.lockedSlots?.some(slot => slot.adaptiveLoadout || slot.equipmentManager) && !team.adaptiveSelections?.[battle.id]) return "Choose each Adaptive Loadout before starting or recording the battle.";
+      if (team?.lockedSlots?.some(slot => slot.adaptiveLoadout || slot.equipmentManager) && !team.adaptiveSelections?.[battle.id] &&
+          !canSimulateLoadout(game,incoming,actorId,gymId,battle,previous,playerId,team)) return "Choose each Adaptive Loadout before starting or recording the battle.";
     }
   }
   return "";

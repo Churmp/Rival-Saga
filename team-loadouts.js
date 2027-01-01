@@ -94,5 +94,26 @@
     }
     return Object.keys(result).length?result:null;
   }
-  return {sources,sourceFor,alternate,equipment,held,variants,selectedSet,choiceFields};
+  // Hosts see ready matchup IDs, never another Trainer's private set indexes.
+  function simulationSource(team,schedule,playerId,battleId){
+    const battles=schedule?.generatedBattles||[];
+    const battle=battles.find(b=>b.id===battleId);
+    if(!battle || ![battle.player1Id,battle.player2Id].includes(playerId) ||
+        !team?.locked || !team.lockedSlots?.some(slot=>slot.adaptiveLoadout))return;
+    return battles.findLast(b=>b.order<battle.order && [b.player1Id,b.player2Id].includes(playerId) &&
+      (team.adaptiveSelections?.[b.id] || team.adaptiveReadyBattleIds?.includes(b.id)))?.id;
+  }
+  function resultChoice(state,playerId,battleId){
+    const gymId=state.series+':G'+Number(state.gym);
+    const team=state.battleTeams?.[gymId]?.[playerId];
+    const exact=team?.adaptiveSelections?.[battleId];
+    if(exact || !team?.adaptiveSelections || !battleId)return exact;
+    const schedule=state.battleSchedules?.[gymId];
+    const battle=schedule?.generatedBattles?.find(b=>b.id===battleId);
+    if(!battle?.battleRecordId || !state.battleRecords?.some(r=>r.id===battle.battleRecordId &&
+        r.scheduledBattleId===battleId && r.simulation?.id && !r.undone))return;
+    const source=simulationSource(team,schedule,playerId,battleId);
+    return source ? team.adaptiveSelections[source] : undefined;
+  }
+  return {sources,sourceFor,alternate,equipment,held,variants,selectedSet,choiceFields,simulationSource,resultChoice};
 });

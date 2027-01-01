@@ -6285,7 +6285,10 @@ async function seedLoadoutBattle(file){
   await flushAndQuietCurrentPage();
   const room=JSON.parse(fs.readFileSync(file)),state=room.state,key=state.series+':G'+state.gym;
   state.players.push({id:'opponent',name:'Opponent',balance:0,inventory:[],pokemon:[],pokemonIds:[],perks:[],buffs:[]});
+  // Keep the seeded matchup ID through normal scoring and schedule migrations.
+  state.scoringResetVersion=await evaluate('SCORING_RESET_VERSION');
   (state.battleSchedules||={})[key]={...state.battleSchedules?.[key],seedOrder:['gold','opponent'],
+    key,series:state.series,gym:state.gym,scheduleVersion:await evaluate('BATTLE_SCHEDULE_VERSION'),
     generatedBattles:[{id:'adaptive-battle',order:1,player1Id:'gold',player2Id:'opponent',status:'Not Started'}]};
   room.version++;
   fs.writeFileSync(file,JSON.stringify(room));
@@ -7173,8 +7176,8 @@ test("Host Controls previews one evolution and resets all Trainers together", as
   assert.deepEqual(runtimeErrors, []);
 });
 
-test("Host simulation carries the latest locked Reserve through later battles without spending swaps", async () => {
-  const marker="HOST-RESERVE-SIM", id=await openRouteGame(marker);
+for(const adaptive of [false,true])test("Host simulation carries the latest locked Reserve"+(adaptive?" and Adaptive Loadout":"")+" through later battles without spending swaps", async () => {
+  const marker=adaptive?"HOST-ADAPTIVE-SIM":"HOST-RESERVE-SIM", id=await openRouteGame(marker);
   await linkOwnerToGold(marker);
   await flushAndQuietCurrentPage();
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
@@ -7199,6 +7202,12 @@ test("Host simulation carries the latest locked Reserve through later battles wi
     s.pokemonRecords.push(...p.pokemonIds.map(id=>({id,trainerId:p.id,name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'})));
     s.battleTeams[key][p.id]={locked:true,selected:p.pokemonIds,lockedSlots:p.pokemonIds.map(pokemonRecordId=>({pokemonRecordId,selectedBattleSpecies:'Gible'}))};
   }
+  if(adaptive){
+    const sets=['Tackle','Sand Attack'].map(move=>({moves:[move],ability:'Sand Veil',item:''}));
+    Object.assign(s.battleTeams[key].gold.lockedSlots[0],{setSnapshot:sets[0],adaptiveLoadout:true,adaptiveSets:sets});
+  }
+  const choice=(snapshot,order)=>require('../team-loadouts').resultChoice(snapshot,'gold',schedule.generatedBattles[order-1].id);
+  const choose=(order,setIndex)=>evaluate(`chooseSubmittedSet("gold",${JSON.stringify(schedule.generatedBattles[order-1].id)},{setIndex:${setIndex}})`);
   game.serverLockedTeams={[key]:s.players.map(p=>p.id)};
   game.version++;
   store.write(file,game);
@@ -7208,6 +7217,11 @@ test("Host simulation carries the latest locked Reserve through later battles wi
   assert.deepEqual((await plan())[1],[1,3,4,6,7,9]);
   assert.match((await plan())[2],/Battle 2 .*Reserve/);
   assert.equal(await evaluate('prepareRangerReserveBattle("gold","gold-sim-2")'),true);
+  if(adaptive){
+    assert.match((await plan())[2],/Battle 2 .*loadout/);
+    assert.equal(await choose(2,1),true);
+    assert.equal(await evaluate('adaptiveBattleReady(currentBattleSchedule().generatedBattles[4])'),false);
+  }
   const [reason,ready,waiting]=await plan();
   assert.equal(reason,'');
   assert.deepEqual(ready,[1,2,3,4,5,6,7,8,9,10]);
@@ -7222,11 +7236,17 @@ test("Host simulation carries the latest locked Reserve through later battles wi
   assert.equal(played.length,4);
   for(const side of played)assert.deepEqual(side.map(p=>p.pokemonId),locked.currentIds);
   assert.deepEqual(first.battleTeams[key].gold.rangerReserve,locked);
+  if(adaptive){
+    for(const order of [2,5,8,10])assert.equal(choice(first,order).setIndex,1);
+    assert.equal(Object.keys(first.battleTeams[key].gold.adaptiveSelections).length,1);
+    assert.doesNotMatch(JSON.stringify(first.battleRecords),/setIndex|adaptiveSelections|Sand Attack/);
+  }
   await evaluate("loadBackendState({renderAfter:true})");
   await evaluate("runBattleTest('undo')");
   const reset=store.read(file);
   assert.equal(reset.state.battleRecords.length,0);
   assert.deepEqual(reset.state.battleTeams[key].gold.rangerReserve,locked);
+  if(adaptive)assert.equal(choice(reset.state,5),undefined);
 
   // Keep one played result and lock a real swap for the next matchup.
   const battle=first.battleRecords.find(r=>r.scheduledBattleId===schedule.generatedBattles[1].id);
@@ -7237,6 +7257,7 @@ test("Host simulation carries the latest locked Reserve through later battles wi
   store.write(file,reset);
   await evaluate("loadBackendState({renderAfter:true})");
   assert.equal(await evaluate('prepareRangerReserveBattle("gold","gold-sim-5")'),true);
+  if(adaptive)assert.equal(await choose(5,0),true);
   const swapped=store.read(file).state.battleTeams[key].gold.rangerReserve;
   assert.equal(swapped.swaps.length,1);
   assert.notDeepEqual(swapped.currentIds,locked.currentIds);
@@ -7247,11 +7268,19 @@ test("Host simulation carries the latest locked Reserve through later battles wi
     assert.deepEqual(lineup(r).map(p=>p.pokemonId),r.id===battle.id?locked.currentIds:swapped.currentIds);
   }
   assert.deepEqual(second.battleTeams[key].gold.rangerReserve,swapped);
+  if(adaptive){
+    assert.equal(choice(second,2).setIndex,1);
+    for(const order of [5,8,10])assert.equal(choice(second,order).setIndex,0);
+  }
   await evaluate("loadBackendState({renderAfter:true})");
   await evaluate("runBattleTest('undo')");
   const restored=store.read(file).state;
   assert.deepEqual(restored.battleRecords.map(r=>r.id),[battle.id]);
   assert.deepEqual(restored.battleTeams[key].gold.rangerReserve,swapped);
+  if(adaptive){
+    assert.equal(Object.keys(restored.battleTeams[key].gold.adaptiveSelections).length,2);
+    assert.equal(choice(restored,8),undefined);
+  }
   assert.equal((await plan())[1].length,9);
   assert.deepEqual(runtimeErrors,[]);
 });

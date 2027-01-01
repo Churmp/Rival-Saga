@@ -4154,7 +4154,7 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     if (actionTransitionConflict) return sendJson(res, 409, { error: actionTransitionConflict, currentVersion: game.version });
     const readinessConflict = require('./team-readiness').snapshotConflict(game,body.state);
     if (readinessConflict) return sendError(res,409,readinessConflict);
-    const teamConflict = playerTeamCommands.snapshotConflict(game, body.state);
+    const teamConflict = playerTeamCommands.snapshotConflict(game, body.state, requestAuthenticatedUser(req)?.id);
     if (teamConflict) return sendJson(res,409,{error:teamConflict,currentVersion:game.version});
     const preparationConflict=require('./open-preparation-authority').snapshotConflict(game,body.state);
     if(preparationConflict)return sendJson(res,409,{error:preparationConflict,currentVersion:game.version});

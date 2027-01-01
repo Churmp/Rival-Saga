@@ -281,7 +281,7 @@
     if(items && slots.length>=3){
       const rules=typeof module==='object'&&module.exports?require('./team-loadouts'):globalThis.SagaTeamLoadouts;
       const loadouts=slots.some(slot=>slot.adaptiveLoadout || slot.equipmentManager)
-        ? battles.map(b=>team.adaptiveSelections?.[b.id]) : [null];
+        ? battles.map(b=>rules.resultChoice(state,playerId,b.scheduledBattleId||b.id)) : [null];
       let missing=false,matched=false;
       for(const choice of loadouts){
         const groups=slots.map(slot=>{

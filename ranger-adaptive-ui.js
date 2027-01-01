@@ -189,12 +189,13 @@ function chooseSubmittedSet(playerId,battleId,input){
     item:'Locked a private set choice for the next Rival Battle.',undoable:false});
   saveState({immediate:true});render();
 }
-function adaptiveBattleReady(battle) {
+function adaptiveBattleReady(battle, simulationSchedule = null) {
   if (!battle) return true;
   return [battle.player1Id, battle.player2Id].every(id => {
     const team = currentPhaseTeams()[id];
     return !(team?.lockedSlots || []).some(slot => slot.adaptiveLoadout || slot.equipmentManager)
-      || Boolean(team.adaptiveSelections?.[battle.id]) || team.adaptiveReadyBattleIds?.includes(battle.id);
+      || Boolean(team.adaptiveSelections?.[battle.id]) || team.adaptiveReadyBattleIds?.includes(battle.id)
+      || (simulationSchedule && SagaTeamLoadouts.simulationSource(team,simulationSchedule,id,battle.id));
   });
 }
 document.addEventListener("click", async event => {

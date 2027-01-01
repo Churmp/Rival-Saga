@@ -157,6 +157,37 @@ test("per-battle selection is private, immutable, authorized and idempotent", ()
   assert.deepEqual(view.adaptiveReadyBattleIds, ["battle"]);
   assert.doesNotMatch(JSON.stringify(view), /setIndex|adaptiveSelections|Sand Attack/);
 });
+test("Only simulated host results reuse prior Adaptive choices without exposing or locking them",()=>{
+  const game=lock().game,s=game.state,key='Kanto:G1',team=s.battleTeams[key].a;
+  s.phaseState[key].battlePhase.substep='rivalBattles';
+  const schedule={generatedBattles:[1,2,3].map(order=>({order,id:'match-'+order,player1Id:'a',player2Id:'p'+order,status:'Not Started'}))};
+  s.battleSchedules={[key]:schedule};
+  const incoming=structuredClone(s);
+  const match=incoming.battleSchedules[key].generatedBattles[1];
+  Object.assign(match,{battleRecordId:'result',status:'Completed'});
+  const record={id:'result',scheduledBattleId:match.id,series:s.series,gym:s.gym,player1Id:'a',player2Id:match.player2Id};
+  incoming.battleRecords=[record];
+  const check=(actor='host')=>adaptive.snapshotConflict(game,incoming,actor);
+  const choice={'match-3':{setIndex:0}};
+  team.adaptiveSelections=choice;
+  incoming.battleTeams[key].a.adaptiveSelections=choice;
+  record.simulation={id:'batch',previousStatus:'Not Started'};
+  assert.match(check(),/before starting/);
+  choice['match-1']={setIndex:1};
+  const rules=require('../team-loadouts');
+  const visible=publicTeams.publicTeam(team,game,key,'a');
+  assert.equal(rules.simulationSource(visible,schedule,'a',match.id),'match-1');
+  assert.doesNotMatch(JSON.stringify(visible),/setIndex|Sand Attack/);
+  assert.match(check('alice'),/before starting/);
+  assert.equal(check(),'');
+  assert.deepEqual(rules.selectedSet(team.lockedSlots[0],rules.resultChoice(incoming,'a',match.id)).moves,['Sand Attack']);
+  record.scheduledBattleId='wrong';
+  assert.match(check(),/before starting/);
+  record.scheduledBattleId=match.id;
+  delete record.simulation;
+  assert.match(check(),/before starting/);
+  assert.equal(rules.resultChoice(incoming,'a',match.id),undefined);
+});
 test("Reserve lineup commands preserve Adaptive sets and private choices across battles", () => {
   const initial = fixture();
   initial.state.actionServiceSessions[0].reserveRegistration = {};
