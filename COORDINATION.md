@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Team Builder issue preview Jan 1 | Hover, focus or tap the issue count to see slot names and validation messages. | UI-OPEN-ROSTER passed on 69efd223 with scoped app, styles, index and test changes. Desktop and mobile screenshots, Escape, cleared issues and retained selection verified. Refresh only. |
 | Team Builder EV signs Jan 1 | Nature signs inside EV boxes and pending pick. | UI-OPEN-ROSTER passed on 4a4b02ce with scoped app, styles, index and test changes. Six widths, selector, keyboard and live values. Refresh only. |
 | Secret Rental Jan 1 | Rental Stable privacy and Abilities preview. | 34 delivery and rental checks and 17 integration cases on 4a4b02ce. Three acquisition and builder checks on a3ae704a. Static assets served. Policy blocked restart of 4173, restart backend and refresh clients for privacy. |
 | Host battle testing Jan 1 | Menu → Host Controls → Battle testing. | 16 checks passed on 43f4348f with app, index, Host Controls, Battle CSS and browser test overlays. Three-Trainer setup, cancellation, Sabotage, Preview, simulation and saved undo, 320/390px and desktop. Live assets verified. Refresh only. |

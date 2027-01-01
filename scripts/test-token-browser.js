@@ -16633,6 +16633,35 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
   if(width===1600){await evaluate('document.querySelector(".teambuilder-io-panel summary").click()');assert.equal(await evaluate('document.querySelector(".teambuilder-io-panel").open&&document.querySelector("[data-teambuilder-showdown-text]").getBoundingClientRect().height>0&&!!document.querySelector("[data-teambuilder-import-showdown]")'),true);await evaluate('document.querySelector(".teambuilder-io-panel summary").click()');}
   const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-open-roster-'+width+'.png'),Buffer.from(shot.data,'base64'));
  }
+ // The toolbar explains problems in other slots without changing the selected set.
+ const beforeIssues=await evaluate('JSON.stringify(activeTeamBuildDraftForPlayer("a").slots)');
+ await evaluate(`(()=>{const slots=activeTeamBuildDraftForPlayer('a').slots;for(const slot of slots.slice(0,2))slot.moves[1]=slot.moves[0];renderTeambuilder(activePlayer());})()`);
+ const issuePanel='document.querySelector("#teambuilderIssueList:popover-open")';
+ for(const width of [1860,390]){
+   await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:923,deviceScaleFactor:1,mobile:false});
+   const point=await evaluate(`(()=>{const b=document.querySelector('#teambuilderValidation button');b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+   await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+   await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+   await waitUntil('!!'+issuePanel);
+   const preview=await evaluate(`(()=>{const el=${issuePanel},r=el.getBoundingClientRect();return {text:el.innerText,fit:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,slot:selectedTeamBuildSlotIndex('a',activeTeamBuildDraftForPlayer('a'))};})()`);
+   assert.ok(preview.fit&&preview.slot===0,JSON.stringify(preview));
+   assert.match(preview.text,/Slot 1 · Gible\s*Tackle is selected more than once/);
+   assert.match(preview.text,/Slot 2 · Gible\s*Sand Attack is selected more than once/);
+   const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(__dirname,'../artifacts/ui-set-issues-'+width+'.png'),Buffer.from(shot.data,'base64'));
+   await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+   await waitUntil('!'+issuePanel);
+ }
+ await evaluate('document.querySelector("#teambuilderValidation button").focus()');
+ assert.ok(await evaluate('!!'+issuePanel));
+ await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',windowsVirtualKeyCode:27});
+ await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',windowsVirtualKeyCode:27});
+ await waitUntil('!'+issuePanel);
+ await evaluate('document.querySelector("#teambuilderValidation button").click()');
+ assert.ok(await evaluate('!!'+issuePanel));
+ await evaluate(`activeTeamBuildDraftForPlayer('a').slots=${beforeIssues};renderTeambuilder(activePlayer());window.scrollTo({top:0,behavior:'instant'})`);
+ assert.equal(await evaluate('document.querySelector("#teambuilderValidation").textContent'),'Legal so far');
+ assert.equal(await evaluate('!!document.querySelector("#teambuilderIssueList")'),false);
  // A stationary set column stays visible while only the selection panel changes.
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
  assert.equal(await evaluate('!!document.querySelector(".teambuilder-draft-title-anchor #teambuilderDraftTitle")&&!document.querySelector(".teambuilder-draft-context")'),true);

@@ -57852,6 +57852,66 @@ function renderTeambuilderEmptySlot(index, roster, build) {
   `;
 }
 
+function renderTeambuilderIssuePreview(badge, build, issues) {
+  const count = badge.textContent;
+  badge.innerHTML = `
+    <button type="button" popovertarget="teambuilderIssueList" aria-expanded="false" aria-controls="teambuilderIssueList">${escapeHtml(count)}</button>
+    <span id="teambuilderIssueList" popover="auto" role="region" aria-label="Team issues" tabindex="0">
+      <strong>Team issues</strong>
+      ${issues.map(issue => {
+        const slot = build.slots[issue.slot];
+        const name = slot?.selectedBattleSpecies || (slot && teambuilderPokemonForSlot(slot, build.playerId)?.name);
+        const location = slot ? `Slot ${Number(issue.slot) + 1}${name ? ` · ${name}` : ""}` : "Team";
+        return `<span class="teambuilder-issue ${teambuilderIssueIsError(issue) ? "error" : "warning"}">
+          <b>${escapeHtml(location)}</b><span>${escapeHtml(issue.message)}</span>
+        </span>`;
+      }).join("")}
+    </span>`;
+  const button = badge.querySelector("button");
+  const panel = badge.querySelector("[popover]");
+  let pinned = false;
+  const close = () => panel.hidePopover();
+  function show() {
+    if (panel.matches(":popover-open")) return;
+    panel.showPopover();
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close);
+    button.setAttribute("aria-expanded", "true");
+    const rect = button.getBoundingClientRect();
+    const above = rect.top > innerHeight - rect.bottom && rect.bottom + panel.offsetHeight > innerHeight - 8;
+    panel.style.maxHeight = `min(22rem, ${Math.max(0, (above ? rect.top : innerHeight - rect.bottom) - 8)}px)`;
+    panel.style.top = `${above ? rect.top - panel.offsetHeight : rect.bottom}px`;
+    panel.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - panel.offsetWidth - 8))}px`;
+  }
+  button.addEventListener("pointerenter", event => {
+    if (event.pointerType !== "touch") show();
+  });
+  button.addEventListener("focus", show);
+  button.addEventListener("click", event => {
+    event.preventDefault();
+    if (pinned) panel.hidePopover();
+    else { show(); pinned = true; }
+  });
+  panel.addEventListener("beforetoggle", event => {
+    if (event.newState === "closed") {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close);
+      pinned = false;
+      button.setAttribute("aria-expanded", "false");
+      panel.style.maxHeight = "";
+    }
+  });
+  panel.addEventListener("pointerleave", () => {
+    if (!pinned && !badge.matches(":hover,:focus-within")) panel.hidePopover();
+  });
+  button.addEventListener("pointerleave", event => {
+    if (!pinned && !panel.contains(event.relatedTarget) && !badge.matches(":focus-within")) panel.hidePopover();
+  });
+  for (const el of [button, panel]) el.addEventListener("focusout", event => {
+    if (!badge.contains(event.relatedTarget)) panel.hidePopover();
+  });
+}
+
 function renderTeambuilderSlotIssues(validation, index) {
   const issues = (validation?.issues || []).filter((issue) => Number(issue.slot) === Number(index));
   return issues.length
@@ -58883,6 +58943,7 @@ function renderTeambuilder(player, { useArenaPreview = true } = {}) {
       ? issueCount ? `${issueCount} issue${issueCount === 1 ? "" : "s"}` : "Legal so far"
       : "Draft storage ready";
     els.teambuilderValidation.classList.toggle("has-issues", Boolean(issueCount));
+    if (issueCount) renderTeambuilderIssuePreview(els.teambuilderValidation, activeBuild, validation.issues);
   }
   if (els.teambuilderRoster) {
     els.teambuilderRoster.classList.toggle("hidden", databaseMode);

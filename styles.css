@@ -27412,6 +27412,49 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
   white-space: nowrap;
 }
 .teambuilder-draft-actions > .teambuilder-validation.has-issues { color: var(--warning); }
+.teambuilder-draft-actions > .teambuilder-validation:has(button) { padding: 0; }
+.teambuilder-validation > button {
+  padding: 5px 9px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.teambuilder-validation > button:is(:hover,:focus-visible,[aria-expanded="true"]) {
+  outline: 2px solid var(--warning);
+  background: color-mix(in srgb,var(--warning) 14%,var(--surface));
+}
+#teambuilderIssueList {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(360px,calc(100vw - 16px));
+  max-height: 22rem;
+  padding: 12px 15px 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid color-mix(in srgb,var(--warning) 50%,var(--line));
+  border-radius: 12px;
+  background: linear-gradient(150deg,color-mix(in srgb,var(--warning) 10%,var(--surface)),var(--surface) 65%);
+  box-shadow: 0 12px 32px color-mix(in srgb,var(--surface) 65%,transparent);
+  color: var(--ink);
+  text-align: left;
+  text-shadow: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+#teambuilderIssueList, #teambuilderIssueList span { text-transform: none; }
+#teambuilderIssueList span { color: inherit; font: inherit; }
+#teambuilderIssueList > strong { font-size: 16px; }
+.teambuilder-issue { display: grid; gap: 2px; padding-block: 9px; }
+.teambuilder-issue + .teambuilder-issue { border-top: 1px solid var(--line); }
+.teambuilder-issue b { color: var(--warning); font-size: 13px; }
+.teambuilder-issue.error b { color: var(--danger); }
 .teambuilder-draft-actions > button, .teambuilder-draft-actions .teambuilder-io-panel > summary { min-height: 32px; font-size: 12px; }
 .teambuilder-draft-actions > .ghost-button { background: color-mix(in srgb, var(--surface) 42%, transparent); }
 .teambuilder-draft-special { flex: 1 0 100%; border-block-start: 1px solid var(--line); padding-block-start: 6px; }
