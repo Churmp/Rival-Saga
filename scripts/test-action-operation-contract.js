@@ -64,6 +64,46 @@ test("lost visit replies never adopt another reservation or overwrite a changed 
   }
 });
 
+test("a blocked queued visit requires the same open Referee event, turn and quote", () => {
+  const source = appSource.slice(appSource.indexOf("function visitTargets("), appSource.indexOf("function checkQueuedAction("));
+  const pending = { id: "declare", status: "open" };
+  const turn = { currentPlayerId: "red" }, gym = {};
+  const context = {
+    state: { interactionEvents: [pending] }, backendSync: { version: 9 }, queuedAction: null,
+    activePlayer: () => ({ id: "red" }), actionTurnInfo: () => turn, ensureActionPhaseGymState: () => gym,
+    backendStateSaveIsDirty: () => false, backendStateSaveHasUnresolvedConflict: () => false,
+    provisionalDeclarationRuntime: require("../provisional-declaration-runtime"),
+    interactionSituationLifecycle: { isBlocking: event => event.status === "open" },
+    actionQueueKey: () => "original", visitPreviewOpen: () => true,
+    queueLocation: id => ({ id }), actionVisitCostLabel: () => "1 Action"
+  };
+  const eligible = require("node:vm").runInNewContext(source + "\nqueuedVisitWaitingOnReferee", context);
+  const job = { id: "gamecorner", key: "original", price: "1 Action", targets: "[]" };
+  const payload = { currentSituation: { id: pending.id }, error: "version-conflict", currentVersion: 9 };
+  const error = { status: 409, payload };
+  assert.equal(eligible(job, error), true);
+  assert.equal(eligible(job, { status: 409, payload: { ...payload, error: "control-timing-closed" } }), true);
+  for (const rejection of [new Error("Lost reply"), { status: 403, payload }, { status: 409 },
+    ...[{ error: "unrelated" }, { currentVersion: 10 }, { currentVersion: null }, { currentSituation: { id: "other" } }]
+      .map(change => ({ status: 409, payload: { ...payload, ...change } }))]) {
+    assert.equal(eligible(job, rejection), false);
+  }
+  for (const change of [{ key: "another room" }, { price: "Free" }, { targets: "changed" }]) {
+    assert.equal(eligible({ ...job, ...change }, error), false);
+  }
+  for (const [obj, key, value] of [
+    [context, "queuedAction", {}], [context, "backendStateSaveIsDirty", () => true],
+    [context, "visitPreviewOpen", () => false], [turn, "currentPlayerId", "gold"],
+    [turn, "resolving", true], [turn, "allComplete", true], [pending, "status", "resolved"],
+    [gym, "destinationCommit", { status: "accepted" }]
+  ]) {
+    const previous = obj[key];
+    obj[key] = value;
+    assert.equal(eligible(job, error), false, key);
+    obj[key] = previous;
+  }
+});
+
 test("manual location completion uses the compact authoritative command", () => {
   assert.match(appSource, /async function finishCurrentActionOperation\(\)/);
   assert.match(appSource, /action-destination-commits\/\$\{encodeURIComponent\(commit\.id\)\}\/complete/);

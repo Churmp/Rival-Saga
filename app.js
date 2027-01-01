@@ -50070,6 +50070,22 @@ function queueContextMatches(job, player) {
     : visitPreviewOpen(player,job.id,job.grantId));
 }
 
+function queuedVisitWaitingOnReferee(job, error) {
+  // Only an explicit reservation rejection can restore a queued visit.
+  // A missing acknowledgement may already have spent the Action.
+  const conflict = error.payload;
+  if (error.status !== 409 || !["version-conflict", "control-timing-closed"].includes(conflict?.error)
+    || !conflict.currentSituation?.id || !Number.isInteger(conflict.currentVersion) || conflict.currentVersion > backendSync.version
+    || queuedAction || backendStateSaveIsDirty() || backendStateSaveHasUnresolvedConflict()) return false;
+  const player = activePlayer();
+  const turn = actionTurnInfo();
+  const pending = provisionalDeclarationRuntime.blockingActivity(state, interactionSituationLifecycle.isBlocking);
+  return pending?.id === conflict.currentSituation.id && turn.currentPlayerId === player.id
+    && !turn.resolving && !turn.allComplete
+    && !provisionalDeclarationRuntime.activeDestinationCommit(ensureActionPhaseGymState())
+    && queueContextMatches(job, player) && queuedVisitValid(job, player);
+}
+
 function checkQueuedAction() {
   const job = queuedAction;
   if (!job) return;
@@ -50523,6 +50539,10 @@ async function startCurrentRuleLocation(locationId, sacrificeIds, queuedChoice) 
     render();
   } catch (error) {
     if (!sameVisit()) return;
+    if (queuedChoice && !commit && queuedVisitWaitingOnReferee(queuedChoice, error)) {
+      queuedAction = queuedChoice;
+      return;
+    }
     if (localVisit) state = snapshot;
     if (commit && (!queuedChoice || queuedChoice.key === actionQueueKey(activePlayer()))) {
       try { await releaseAuthoritativeActionDestination(commit, error.message); } catch { /* Reservation remains recoverable on reload. */ }
