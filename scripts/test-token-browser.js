@@ -14937,13 +14937,46 @@ test('[CLASS-PREMIUM] owner offers, payment, acquisition, reload and grouped und
 test('[CLASS-SECRET-RENTAL] private preparation UI, reload and host undo',async()=>{
  const marker='secret-rental',errorStart=browserErrors.length,gameId=await navigateProduction(controlStateFixture(marker),marker);await enableFixtureHost(gameId);await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),g=store.read(file),source=require('./secret-rental-fixture').fixture();
+ const names=['Gible','Arctibax','Simipour','Dhelmise','Copperajah','Porygon2','Meloetta','Serperior','Samurott-Hisui','Mewtwo','Kyogre','Miraidon'];
+ source.state.classStateByPlayerId.a.rentalStable=require('../team-form-rules').tiers.map((tier,i)=>({
+   tier,name:names[i],speciesId:names[i].toLowerCase(),classInstanceId:'rich',used:false
+ }));
  g.state={...g.state,...source.state,activePlayerId:'a',currentPhase:'battle',classAcquisitions:[],classChangeRecords:[]};g.state.players[0].name='Rental Trainer';g.state.players[0].siteUserId=require('../room-authority').ownerId(g);g.state.players[0].inventory=[];g.state.players[0].perks=[];g.state.pokemonRecords=[];g.state.teambuilder={};g.state.battleTeams={};store.write(file,g);
- await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePlayerId="a";renderTeambuilder(state.players[0])');assert.equal(await evaluate('!!document.querySelector("[data-secret-rental]")'),true,JSON.stringify(await evaluate('({private:currentPrivateGameplayView(),player:state.players[0],access:privatePrepAccessForPlayer(state.players[0],"teambuilder")})')));await evaluate('document.querySelector("[data-secret-rental]").click()');await waitUntil('Object.keys(state.secretRentals||{}).length===1');await evaluate('loadBackendState({renderAfter:false});renderTeambuilder(activePlayer())');assert.equal(await evaluate('battleRosterForPlayer("a").length'),1);assert.equal(store.read(file).state.players[0].balance,12000);
+ await evaluate('loadBackendState({renderAfter:false})');
+ await evaluate('state.activePlayerId="a";document.querySelector("[data-game-ribbon=teambuilder]").click();renderTeambuilder(state.players[0])');
+ const rental='document.querySelector("[data-rental-form]")';
+ const capture=async label=>{
+   if(!process.env.RENTAL_SHOTS)return;
+   await delay(300);
+   const shot=await cdp.send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(process.env.RENTAL_SHOTS,label+'.png'),Buffer.from(shot.data,'base64'));
+ };
+ try{
+   for(const width of [1874,390,320]){
+     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:944,deviceScaleFactor:1,mobile:false});
+     await evaluate('window.scrollTo(0,0)');
+     assert.equal(await evaluate(rental+'.open'),false);
+     assert.match(await evaluate(rental+'.querySelector("summary").textContent'),/12 available/);
+     assert.ok(await evaluate(rental+'.offsetHeight>0 && '+rental+'.offsetHeight<=56'));
+     await capture('closed-'+width);
+     await evaluate(rental+'.querySelector("summary").click()');
+     assert.equal(await evaluate(rental+'.querySelectorAll("[data-secret-rental]").length'),12);
+     assert.ok(await evaluate(rental+'.offsetHeight<=350 && '+rental+'.scrollWidth<='+rental+'.clientWidth+1'));
+     await capture('open-'+width);
+     await evaluate(rental+'.querySelector("[data-secret-rental=miraidon]").focus()');
+     assert.ok(await evaluate(rental+'.querySelector("[data-secret-rental=miraidon]").getBoundingClientRect().bottom<='+rental+'.getBoundingClientRect().bottom+1'));
+     await evaluate(rental+'.querySelector("summary").click()');
+   }
+ }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+ await evaluate(rental+'.querySelector("summary").click()');
+ await evaluate('document.querySelector("[data-secret-rental]").click()');await waitUntil('Object.keys(state.secretRentals||{}).length===1');await evaluate('loadBackendState({renderAfter:false});renderTeambuilder(activePlayer())');assert.equal(await evaluate('battleRosterForPlayer("a").length'),1);assert.equal(store.read(file).state.players[0].balance,12000);
+ assert.equal(await evaluate(rental+'.open'),false);
+ assert.match(await evaluate(rental+'.querySelector("summary").textContent'),/Prepared · Gible · \$1,000 at Preview/);
  assert.equal(await evaluate('saveState({immediate:true,immediateBackend:true})'),true);
  const d=store.read(file).undoFoundation.decisions.findLast(d=>d.type==='undoSecretRental');await evaluate('sendUndoCommand("undo",'+JSON.stringify(d.id)+')');await evaluate('loadBackendState({renderAfter:false})');assert.equal(Object.keys(store.read(file).state.secretRentals).length,0);
  await evaluate('renderTeambuilder(state.players[0]);document.querySelector("[data-secret-rental]").click()');await waitUntil('Object.keys(state.secretRentals||{}).length===1');
  await evaluate('document.querySelector("[data-game-ribbon=teambuilder]").click();renderTeambuilder(state.players[0])');
- const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/secret-rental-picker.png'),Buffer.from(shot.data,'base64'));
+ await capture('secret-rental-picker');
  assert.equal(await evaluate('(async()=>{const b=activeTeamBuildDraftForPlayer("a",{create:true});b.slots[0]=normalizeTeamBuildSlot({pokemonRecordId:battleRosterForPlayer("a")[0].id,moves:["Tackle"],ability:"Sand Veil",assignedBadgePoints:0},"a");return await saveState({immediate:true,immediateBackend:true});})()'),true);
  assert.equal(await evaluate('requestServerTeamChange("submit-team","a",activeTeamBuildDraftForPlayer("a").id)'),true);
  assert.equal(await evaluate('requestServerTeamPreview()'),true);
@@ -14957,7 +14990,9 @@ test('[CLASS-SECRET-RENTAL-REPAIR] unaffordable rental owner replaces only its l
  await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePlayerId="a";document.querySelector("[data-game-ribbon=teambuilder]").click();renderTeambuilder(state.players[0]);document.querySelector("[data-secret-rental]").click()');await waitUntil('Object.keys(state.secretRentals||{}).length===1');
  assert.equal(await evaluate('(async()=>{const b=activeTeamBuildDraftForPlayer("a",{create:true});b.slots[0]=normalizeTeamBuildSlot({pokemonRecordId:Object.values(state.secretRentals)[0].pokemon.id,moves:["Tackle"],ability:"Sand Veil",assignedBadgePoints:0},"a");return await saveState({immediate:true,immediateBackend:true});})()'),true);
  assert.equal(await evaluate('requestServerTeamChange("submit-team","a",activeTeamBuildDraftForPlayer("a").id)'),true);
- const saved=store.read(file);saved.state.players[0].balance=0;store.write(file,saved);await evaluate('loadBackendState({renderAfter:false})');await evaluate('renderTeambuilder(state.players[0]);document.querySelector("[data-secret-rental-repair]").click()');await waitUntil('state.phaseState[currentPhaseKey()].battlePhase.revisionWindows?.some(w=>w.requiredChange?.secretRentalReplacement)');
+ const saved=store.read(file);saved.state.players[0].balance=0;store.write(file,saved);await evaluate('loadBackendState({renderAfter:false})');await evaluate('renderTeambuilder(state.players[0])');
+ assert.equal(await evaluate('document.querySelector("[data-rental-form]").open'),true);
+ await evaluate('document.querySelector("[data-secret-rental-repair]").click()');await waitUntil('state.phaseState[currentPhaseKey()].battlePhase.revisionWindows?.some(w=>w.requiredChange?.secretRentalReplacement)');
  assert.equal(await evaluate('(async()=>{const b=activeTeamBuildDraftForPlayer("a");b.slots[0].pokemonRecordId="owned";return await saveState({immediate:true,immediateBackend:true});})()'),true);
  assert.equal(await evaluate('confirmBattleRevisionWindow(state.phaseState[currentPhaseKey()].battlePhase.revisionWindows[0].id)'),true);
  assert.equal(await evaluate('requestServerTeamPreview()'),true);await evaluate('loadBackendState({renderAfter:false})');const final=store.read(file);assert.equal(final.state.players[0].balance,0);assert.equal(final.state.classStateByPlayerId.a.rentalStable[0].used,false);assert.equal(final.state.battleTeams['Kanto:G1'].a.lockedSlots[0].pokemonRecordId,'owned');assert.deepEqual(browserErrors.slice(errorStart),[]);

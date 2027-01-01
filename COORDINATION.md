@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Secret Rental Jan 1 | Compact Team Builder picker. | Four browser cases passed on bfcf8ef6 with app, index, player-sheet CSS and rental test overlays. Refresh only. Stable list visibility documented in implementation status. |
 | Host battle testing Jan 1 | Menu → Host Controls → Battle testing. | 16 checks passed on 43f4348f with app, index, Host Controls, Battle CSS and browser test overlays. Three-Trainer setup, cancellation, Sabotage, Preview, simulation and saved undo, 320/390px and desktop. Live assets verified. Refresh only. |
 | Battle Phase Jan 1 | Full-screen matchup reveal above recording, schedule and history. | 17 checks passed on 7ecbfc87 with app, index, battle-desk CSS and browser test overlays. Seven widths 320–1920px, portraits and initials, private slots, inspector, shortcuts, replay, private reports and loadout reload. Refresh only. |
 | Team Builder natures Dec 31 | Nature labels and EV keyboard shortcuts. | UI-OPEN-ROSTER passed on 69a6b03f with app, styles, index and browser test overlays. Both sign orders, EV preservation, HP, cancellation and disabled selector checked. Local assets verified. Refresh only. Railway promotion separate. |

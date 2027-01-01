@@ -248,6 +248,57 @@
   cursor:pointer;
   font-weight:800;
 }
+.teambuilder-view [data-rental-form] {
+  width:fit-content;
+  max-width:100%;
+  margin:2px 0 6px;
+  border-radius:12px;
+  color:var(--ink);
+  background:linear-gradient(115deg,color-mix(in srgb,var(--brand) 13%,var(--surface)),color-mix(in srgb,var(--surface) 92%,transparent));
+  box-shadow:var(--shadow-soft), inset 0 1px color-mix(in srgb,var(--brand) 35%,transparent);
+  font-size:14px;
+}
+.teambuilder-view [data-rental-form][open] { width:100%; padding-bottom:8px; }
+[data-rental-form] summary { padding:10px 14px; border-radius:12px; }
+[data-rental-form] summary::marker { color:var(--brand); }
+[data-rental-form] summary:hover { background:color-mix(in srgb,var(--brand) 12%,transparent); }
+[data-rental-form] summary span { margin-left:6px; font-size:13px; font-weight:600; }
+[data-rental-form] p { margin:0 14px 6px; font-size:13px; }
+[data-rental-form] > button { margin-inline:14px; }
+.rental-stable {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr));
+  gap:4px 8px;
+  max-height:min(32dvh,234px);
+  overflow:auto;
+  scrollbar-width:none;
+  margin:0 8px;
+  padding:2px;
+}
+.rental-stable button {
+  display:grid;
+  grid-template-columns:36px minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  padding:7px 10px;
+  border:none;
+  border-radius:9px;
+  color:inherit;
+  background:color-mix(in srgb,var(--surface-2) 62%,transparent);
+  text-align:left;
+  font:inherit;
+  font-weight:800;
+  overflow-wrap:anywhere;
+}
+.rental-stable button:enabled { cursor:pointer; }
+.rental-stable button:is(:enabled:hover,[aria-pressed=true]) {
+  background:color-mix(in srgb,var(--brand) 22%,var(--surface));
+  box-shadow:inset 3px 0 var(--brand);
+  opacity:1;
+}
+.rental-stable small { display:block; margin-top:2px; font-size:12px; font-weight:500; }
+.rental-stable strong { font-size:12px; color:var(--gold); }
+[data-rental-form] :is(summary,.rental-stable,button):focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
 .manual-class-form form {
   display:grid;
   gap:12px;

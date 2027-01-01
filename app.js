@@ -58603,24 +58603,35 @@ function renderSecretRentalPicker(player){
   const option=currentPrivateGameplayView()?.secretRentalOptions?.find(r=>r.playerId===player.id);
   if(!option)return '';
   const playerId=escapeHtml(player.id);
-  let body;
+  let body, status;
   if(option.needsRepair){
+    status='Replacement required';
     body=option.repairBlock?'<p>'+escapeHtml(option.repairBlock)+'</p>':
       '<p>Replace the unpaid rental before Team Preview. Your other slots stay locked.</p>'+
       '<button type="button" class="buy-button" data-secret-rental-repair="'+playerId+'">Replace unpaid rental</button>';
   }else if(option.canSelect && option.options.length){
+    const prepared=option.options.find(r=>r.speciesId===option.selectedSpecies);
+    status=prepared
+      ? (option.inDraft?'In draft':'Prepared')+' · '+prepared.name+' · $'+formatMoney(prepared.price)+' at Preview'
+      : option.options.length+' available';
     body='<p>'+(option.inDraft?'Remove your rental from the draft before changing it.':
-      'Prepare a rental, then add it to your team. Only a rental brought to Team Preview is charged.')+'</p>'+
-      '<div class="premium-choice-grid">'+option.options.map(r=>{
+      'Prepare a rental, then add it to your team. You only pay if you bring it to Team Preview.')+'</p>'+
+      '<div class="rental-stable" role="group" tabindex="0" aria-label="Rental Stable">'+option.options.map(r=>{
         const selected=r.speciesId===option.selectedSpecies;
-        return '<article class="premium-choice-card"><h4>'+escapeHtml(r.name)+'</h4><p>'+escapeHtml(r.tier)+' · $'+formatMoney(r.price)+' at Preview</p>'+
-          '<button type="button" class="buy-button" data-secret-rental="'+escapeHtml(r.speciesId)+'" data-secret-rental-player="'+playerId+'" '+
-          (selected||option.inDraft?'disabled':'')+'>'+(selected?'Prepared':'Prepare rental')+'</button></article>';
+        return `<button type="button" data-secret-rental="${escapeHtml(r.speciesId)}" data-secret-rental-player="${playerId}"
+            aria-pressed="${selected}" ${selected||option.inDraft?'disabled':''}>
+          <span class="teambuilder-party-sprite" aria-hidden="true">${renderPokemonSpriteContent(r)}</span>
+          <span>${escapeHtml(r.name)}<small>${escapeHtml(r.tier)} · $${formatMoney(r.price)}</small></span>
+          <strong>${selected?'Prepared':option.inDraft?'':'Prepare'}</strong>
+        </button>`;
       }).join('')+'</div>';
   }else{
+    status=option.paid?'Paid':option.canSelect?'None available':'Closed';
     body='<p>'+(option.paid?'Rental paid for this Gym.':option.canSelect?'No unused Pokémon in your Rental Stable.':'Rental preparation closed.')+'</p>';
   }
-  return '<details open class="action-visit-feature manual-class-form" data-rental-form data-player="'+playerId+'"><summary>Secret Rental</summary>'+body+'</details>';
+  return `<details ${option.needsRepair?'open':''} class="manual-class-form" data-rental-form data-player="${playerId}">
+    <summary>Secret Rental <span>${escapeHtml(status)}</span></summary>${body}
+  </details>`;
 }
 document.addEventListener('click',async event=>{const b=event.target.closest?.('[data-secret-rental],[data-secret-rental-repair]');if(!b)return;const x=window.scrollX,y=window.scrollY;await requestServerTeamChange('secret-rental',b.dataset.secretRentalPlayer||b.dataset.secretRentalRepair,'','',{choice:b.hasAttribute('data-secret-rental-repair')?'repair':'choose',speciesId:b.dataset.secretRental||''});window.scrollTo(x,y);});
 function battleReadyWeekPicker(player){

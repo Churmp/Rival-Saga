@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Rental Stable visibility, January 1
+
+Secret Rental opens on demand in Team Builder and automatically for required replacements. Four browser cases passed on bfcf8ef6 with the compact picker and test overlays, including 12 options at 320, 390 and 1874px, ability shortcuts, reload, undo and Preview payment.
+
+Only the controlling Trainer sees the picker. A diagnostic in the isolated signed-in browser fixture confirmed that the host and rival still receive stable species in shared Class data. The prepared choice stays hidden until fielded at Team Preview, which logs the species and fee. The [Rich Kid rules](https://app.notion.com/p/3d6ee8471dea81b1ad0ccd394e646a13) specify secrecy for that choice and leave visibility of the full list unspecified. No delivery changes in this UI update.
+
 ### Host evolution reset, December 31
 
 Current Team Builder drafts stay in place and follow the reset species. Locked battle teams still block reset. On fresh main cd809cc34da7a5039a0a60dd81af13fa0029ca68 with the reset module and both host test overlays, the server and browser reset cases passed, including alternate drafts, private saved sets, locked teams, stale undo and exact restoration. Backend update required.
