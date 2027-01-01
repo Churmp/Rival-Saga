@@ -248,6 +248,8 @@ Battle and Live Referee use the current Gym flow for payout and Victory Road gui
 
 ### Host battle testing
 
+Matchups awaiting a Reserve lineup, a private loadout or a required start stay unplayed when the host simulates ready battles. The next matchup stays available for preparation. The [Ranger simulation browser case](scripts/test-action-locations-browser.js) covers seven ready results in a ten-battle schedule, a Reserve swap, a second batch, reload and undo of that batch.
+
 During Rival Battles the room owner can simulate unfinished scheduled matchups using locked lineups. Random results count toward normal Gym payout. Undo removes an intact batch before leaving Rival Battles. The [Battle browser case](scripts/test-token-browser.js) checks persistence and undo. An isolated five-Trainer browser run covered ten matchups, non-host visibility, preservation of an existing result, Gym payout and entry into Victory Road.
 
 ### Battle preparation on Battle

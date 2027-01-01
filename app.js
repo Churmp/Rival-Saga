@@ -64630,6 +64630,8 @@ function battleTestLineup(playerId,battle) {
 function battleTestPlan(schedule) {
   const records=currentGymBattleRecords();
   const remaining=schedule.generatedBattles.filter(b=>!b.battleRecordId && b.status!=='Completed');
+  const ready=[];
+  let waiting='';
   const pairs=rows=>new Set(rows.map(r=>battlePairKey(r.player1Id,r.player2Id)));
   const all=[...records,...remaining];
   const batch=records.find(r=>r.simulation)?.simulation;
@@ -64645,32 +64647,45 @@ function battleTestPlan(schedule) {
   else if(all.length!==expectedGymBattleCount() || pairs(all).size!==all.length ||
       schedule.generatedBattles.length!==all.length) reason='Review the schedule for missing or duplicate matchups.';
   else for(const b of remaining){
+    // Trainers can prepare only their next matchup. Never infer a future lineup or private set.
+    const matchup=`Battle ${b.order} (${livePlayerName(b.player1Id)} vs ${livePlayerName(b.player2Id)})`;
+    if(!shortMatchActive() && !rangerReserveBattleReady(b)){
+      waiting ||= matchup+' needs a Reserve lineup.';
+      continue;
+    }
+    if(!shortMatchActive() && !adaptiveBattleReady(b)){
+      waiting ||= matchup+' needs a loadout choice.';
+      continue;
+    }
     if((authoritativeMatchupRequired() || view?.finalGambit?.battles.includes(b.id) || downhillMatch(b)) &&
-        b.status!=='In Progress') { reason='Start the required matchups in the schedule first.'; break; }
-    if(!shortMatchActive() && (!rangerReserveBattleReady(b) || !adaptiveBattleReady(b))){
-      reason='Confirm the required Reserve or Adaptive lineups first.'; break;
+        b.status!=='In Progress'){
+      waiting ||= 'Start '+matchup+' in the schedule.';
+      continue;
     }
     if(![b.player1Id,b.player2Id].every(id=>battleTestLineup(id,b))){
       reason='Each Trainer needs a valid locked lineup.'; break;
     }
+    ready.push(b);
   }
-  return {remaining,batch:canUndo?batch:null,reason};
+  return {remaining,ready,waiting,batch:canUndo?batch:null,reason};
 }
 
 function renderBattleTesting(schedule, root = document.getElementById('battleResultTesting')) {
   root.replaceChildren();
   root.hidden=!battleTestHost();
   if(root.hidden)return;
-  const {remaining,batch,reason}=battleTestPlan(schedule);
+  const {remaining,ready,waiting,batch,reason}=battleTestPlan(schedule);
   const count=remaining.length;
   if(!count && !batch){root.hidden=true;return;}
-  const label=count===schedule.generatedBattles.length?'Simulate all '+count+' battles':
+  const label=waiting ? (ready.length ? `Simulate ${ready.length} ready battle${ready.length===1?'':'s'}` : 'Simulate ready battles') :
+    count===schedule.generatedBattles.length?'Simulate all '+count+' battles':
     'Simulate '+count+' remaining battle'+(count===1?'':'s');
   const disabled=battleSimulationBusy||reason?' disabled':'';
-  root.innerHTML='<div><strong>Battle simulation</strong><p>'+escapeHtml(reason || (count?
+  const progress=waiting ? `${ready.length} of ${count} remaining battles ready. ${waiting}` : '';
+  root.innerHTML='<div><strong>Battle simulation</strong><p>'+escapeHtml(reason || progress || (count?
     'Simulate unplayed battles with the locked teams. Random results count toward standings and payouts.':'All battles recorded. Review the results before payout.'))+
     '</p></div><div class="inline-actions">'+
-    (count?'<button class="buy-button" type="button" data-battle-test-action="simulate"'+disabled+'>'+label+'</button>':'')+
+    (count?'<button class="buy-button" type="button" data-battle-test-action="simulate"'+(ready.length?disabled:' disabled')+'>'+label+'</button>':'')+
     (batch?'<button class="ghost-button" type="button" data-battle-test-action="undo"'+disabled+'>Undo simulation</button>':'')+
     '</div>';
 }
@@ -64709,20 +64724,20 @@ function simulatedBattleRecord(battle,batch,rosters) {
 async function runBattleTest(action) {
   if(battleSimulationBusy || !battleTestHost())return;
   const schedule=currentBattleSchedule();
-  const {remaining,batch,reason}=battleTestPlan(schedule);
+  const {ready,waiting,batch,reason}=battleTestPlan(schedule);
   if(reason)return alert(reason);
 
   const undo=action==='undo';
-  if(undo ? !batch : (action!=='simulate' || !remaining.length))return;
-  if(!await SagaDialog.confirm(undo?'Remove only the simulated results from this batch?':
-    'Simulate '+remaining.length+' scheduled battles? Random wins, KOs and deaths will count toward standings and payouts. You can undo this batch before leaving Rival Battles.'))return;
+  if(undo ? !batch : (action!=='simulate' || !ready.length))return;
   const context=()=>JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch,currentPhaseKey(),backendSync.version]);
   const before=context();
+  if(!await SagaDialog.confirm(undo?'Remove only the simulated results from the latest batch?':
+    `Simulate ${ready.length} ready battle${ready.length===1?'':'s'}? ${waiting?'Other matchups will stay unplayed. ':''}Random wins, KOs and deaths will count toward standings and payouts. You can undo this batch before leaving Rival Battles.`))return;
   battleSimulationBusy=true;
   try {
     await ensureBackendStateSavedBeforeAuthoritativeMutation();
     if(before!==context() || !battleTestHost() || schedule!==currentBattleSchedule())return alert('The game changed. Review the schedule and try again.');
-    const group=undo?batch:{id:crypto.randomUUID(),count:remaining.length,at:new Date().toISOString()};
+    const group=undo?batch:{id:crypto.randomUUID(),count:ready.length,at:new Date().toISOString()};
     if(undo){
       const removed=new Map(currentGymBattleRecords().filter(r=>r.simulation?.id===group.id).map(r=>[r.id,r]));
       state.battleRecords=state.battleRecords.filter(r=>!removed.has(r.id));
@@ -64740,20 +64755,19 @@ async function runBattleTest(action) {
     }else{
       const teams=currentPhaseTeams();
       const rosters=new Map(state.players.map(p=>[p.id,teams[p.id]?.roster || currentRosterSnapshot(p.id)]));
-      const records=remaining.map(b=>simulatedBattleRecord(b,group,rosters));
+      const records=ready.map(b=>simulatedBattleRecord(b,group,rosters));
       // The recent log caps at 300. Individual logs retain the displaced entries.
       const entries=records.reduce((sum,r)=>sum+r.player1Pokemon.length+r.player2Pokemon.length,0);
       records[0].simulation.displacedIds=(state.pokemonLog||[]).slice(Math.max(0,300-entries)).map(row=>row.id);
       state.battleRecords.unshift(...records);
       records.forEach((record,i)=>{
-        remaining[i].battleRecordId=record.id;
-        remaining[i].status='Completed';
+        ready[i].battleRecordId=record.id;
+        ready[i].status='Completed';
         logBattlePokemonStats(record);
       });
     }
     syncScheduleBattleStatuses(schedule);
-    const next=schedule.generatedBattles.find(b=>!b.battleRecordId);
-    state.pendingBattle={scheduledBattleId:next?.id||'',player1Id:next?.player1Id||'',player2Id:next?.player2Id||'',winnerId:next?.player1Id||''};
+    suggestNextBattle(schedule);
     addLogEntry({action:'battle',category:'pokemon',player:'Host testing',type:'battle-simulation',
       item:(undo?'Removed simulated results':'Simulated battles')+' · '+group.count+' · '+phaseCode(),quantity:group.count,
       price:0,balanceAfter:0,undoable:false,undone:false});
@@ -64857,14 +64871,18 @@ function saveBattleRecord(event, { skipPendingGuard = false } = {}) {
     }
   });
   syncScheduleBattleStatuses(schedule);
-  const nextScheduled = schedule.generatedBattles.find((battle) => battle.status !== "Completed" && !battle.battleRecordId);
-  state.pendingBattle = nextScheduled && !needsMatchPreparation(nextScheduled)
-    ? { scheduledBattleId: nextScheduled.id, player1Id: nextScheduled.player1Id, player2Id: nextScheduled.player2Id, winnerId: nextScheduled.player1Id }
-    : { player1Id: "", player2Id: "", winnerId: "", scheduledBattleId: "" };
+  suggestNextBattle(schedule);
   els.battleNotes.value = "";
   syncPlayerPokemonLists();
   saveState();
   render();
+}
+
+function suggestNextBattle(schedule) {
+  const nextScheduled = schedule.generatedBattles.find((battle) => battle.status !== "Completed" && !battle.battleRecordId);
+  state.pendingBattle = nextScheduled && !needsMatchPreparation(nextScheduled)
+    ? { scheduledBattleId: nextScheduled.id, player1Id: nextScheduled.player1Id, player2Id: nextScheduled.player2Id, winnerId: nextScheduled.player1Id }
+    : { player1Id: "", player2Id: "", winnerId: "", scheduledBattleId: "" };
 }
 
 function renderLeaderboard() {

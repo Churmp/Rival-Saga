@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Ranger battle simulation Jan 1 | Host simulates ready matchups and leaves the next lineup open. | Four focused browser checks on e02d6d82 with client and test overlays, including a Reserve swap, reload and batch undo. Refresh only. |
 | Multi-step undo Jan 1 | Host rewind preview, server safeguards and whole-Token controls in the Activity Log. | 111 undo tests on b3c5abdf. Filtered rewind and Token Holiday browser checks on 9af05ea5. Port 4173 occupied, idle status unavailable. Restart backend when idle and refresh clients. |
 | Battle decision layout Jan 1 | Reserve, private reports, Sabotage revisions and Partial Preview use clearer decisions and Pokémon cards. | Seven focused cases including C19, M10.5 and report retry passed on b3c5abdf with scoped client and test overlays. Refresh only. |
 | Activity Log Jan 1 | Timeline, trainer search, filters and grouped visits in app.js, assets/activity-log.css and index.html. | Four browser cases and a focused grouped undo scenario on 215ceff1 with scoped overlays. Full Frontier test stops at the same Graveyard preview on clean main. Refresh only. |

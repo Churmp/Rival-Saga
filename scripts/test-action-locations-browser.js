@@ -7116,6 +7116,65 @@ test("Host Controls previews one evolution and resets all Trainers together", as
   assert.deepEqual(runtimeErrors, []);
 });
 
+test("Host simulation runs ready battles and leaves the next Ranger choice open", async () => {
+  const marker="HOST-RESERVE-SIM", id=await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  await flushAndQuietCurrentPage();
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json');
+  const game=store.read(file),s=game.state,key=s.series+':G'+s.gym;
+  while(s.players.length<5){
+    const n=s.players.length;
+    s.players.push({...structuredClone(s.players[1]),id:'rival'+n,name:'Rival '+n,inventory:[]});
+  }
+  const seedOrder=s.players.filter(p=>p.id!=='gold').map(p=>p.id);
+  seedOrder.splice(3,0,'gold');
+  s.scoringResetVersion=await evaluate('SCORING_RESET_VERSION');
+  const schedule=await evaluate(`(()=>{const seedOrder=${JSON.stringify(seedOrder)};return {series:state.series,gym:state.gym,key:currentPhaseKey(),seedOrder,scheduleVersion:BATTLE_SCHEDULE_VERSION,generatedBattles:generateRoundRobinBattles(seedOrder)}})()`);
+  s.currentPhase='battle';
+  s.phaseState={[key]:{currentPhase:'battle',flowState:'rivalBattles',battlePhase:{substep:'rivalBattles',revisionWindows:[]}}};
+  s.actionServiceSessions=[{locationId:'ranger-base',playerId:'gold',series:s.series,gym:s.gym,reserveRegistration:{}}];
+  s.battleSchedules={[key]:schedule};
+  s.battleRecords=[];
+  s.pokemonRecords=[];
+  s.battleTeams={[key]:{}};
+  for(const p of s.players){
+    p.pokemonIds=Array.from({length:p.id==='gold'?7:6},(_,i)=>p.id+'-sim-'+i);
+    s.pokemonRecords.push(...p.pokemonIds.map(id=>({id,trainerId:p.id,name:'Gible',currentSpecies:'Gible',status:'Active',rosterType:'Active'})));
+    s.battleTeams[key][p.id]={locked:true,selected:p.pokemonIds,lockedSlots:p.pokemonIds.map(pokemonRecordId=>({pokemonRecordId,selectedBattleSpecies:'Gible'}))};
+  }
+  game.serverLockedTeams={[key]:s.players.map(p=>p.id)};
+  game.version++;
+  store.write(file,game);
+  await evaluate("loadBackendState({renderAfter:true})");
+  await evaluate("openGlobalGameDestination('battlePhase');window.confirm=()=>true");
+  const plan=()=>evaluate("(()=>{const p=battleTestPlan(currentBattleSchedule());return [p.reason,p.ready.map(b=>b.order),p.waiting]})()");
+  assert.equal(await evaluate('prepareRangerReserveBattle("gold","gold-sim-6")'),true);
+  const [reason,ready,waiting]=await plan();
+  assert.equal(reason,'');
+  assert.deepEqual(ready,[1,2,3,4,6,7,9]);
+  assert.match(waiting,/Battle 5 .*Reserve/);
+  await evaluate("runBattleTest('simulate')");
+  const first=store.read(file).state;
+  assert.equal(first.battleRecords.length,7);
+  const battle=first.battleRecords.find(r=>r.scheduledBattleId===schedule.generatedBattles[1].id);
+  assert.equal(battle.player2Pokemon.length,6);
+  assert.ok(!battle.player2Pokemon.some(p=>p.pokemonId==='gold-sim-6'));
+  assert.ok(!first.pendingBattle.scheduledBattleId);
+  await evaluate("loadBackendState({renderAfter:true})");
+  assert.deepEqual((await plan())[1],[]);
+  assert.equal(await evaluate('prepareRangerReserveBattle("gold","gold-sim-5")'),true);
+  assert.deepEqual((await plan())[1],[5]);
+  await evaluate("runBattleTest('simulate')");
+  assert.equal(store.read(file).state.battleRecords.length,8);
+  await evaluate("loadBackendState({renderAfter:true})");
+  await evaluate("runBattleTest('undo')");
+  const restored=store.read(file).state;
+  assert.deepEqual(restored.battleRecords.map(r=>r.id),first.battleRecords.map(r=>r.id));
+  assert.equal(restored.battleTeams[key].gold.rangerReserve.swaps.length,1);
+  assert.deepEqual((await plan())[1],[5]);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
 test("Host Controls battle testing builds teams, opens Sabotage and simulates and undoes results", async () => {
   const marker = "HOST-BATTLE-TESTING";
   const id = await openRouteGame(marker);
