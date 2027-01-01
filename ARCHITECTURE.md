@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Fairy Tale Girl undo
+
+[Transformation](class-fairy-tale.js) keeps the affected draft selections on the private server decision. On undo, recheck access and restore displaced selections where legal. The [Vow inverse](fairy-vow-undo.js) covers an unopposed, resolved Vow during unlocked Team Building after removing any Transformation. It checks the Referee resolution and linked history, reverses the source, restores the original moves on repaired sets and closes the associated pass and repair steps together. Inventories and unrelated draft edits stay in place. Actual responses retain ordered undo.
+
 ### Rental Stable visibility
 
 [Shared snapshots](private-draft-snapshots.js) expose tiers and used flags, plus names for used entries. Acquisition selections retain tier progress only. This applies recursively to history and partial updates. Restore unchanged projections from the authoritative save before Class validation. [Private gameplay delivery](private-gameplay-delivery.js) supplies picks by controlled Trainer and Class instance to the [Abilities gallery](ui/player-sheet.js). [Preview settlement](secret-rental-commands.js) owns the used flag, so the gallery needs no separate reveal ledger.

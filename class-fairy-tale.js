@@ -208,6 +208,7 @@ function execute(game,userId,c,now=new Date().toISOString(),copySource){
       next.state=result.state;
       const d={id,type:'undoTransformation',status:'available',playerId,applicationKey:key,origin:first.origin,
         changes:result.changes,series:s.series,gym:s.gym,phaseState:structuredClone(s.phaseState)};
+      d.previousSets=require('./fairy-vow-undo').draftSelections(s,playerId,first.pokemon.id);
       (next.undoFoundation||={decisions:[],requests:[],receipts:[]}).decisions.push(d);
       require('./trainer-coin-progress').captureCustomizationChanges(next.state,d,result.changes,now);
       (next.state.log||=[]).unshift({id,action:'class',type,category:'classes',playerId,playerIds:[playerId],timestamp:now,undoable:true,
@@ -224,18 +225,28 @@ function reason(g,d){
   if(d.type==='undoFairySilence'){
     if(d.auraId&&!d.activityId)return '';
     const e=g.state.interactionEvents.find(r=>r.id===d.activityId);
-    if(e?.status!=='open'||e.responses?.length)return 'Undo the responses and resolution first.';
     if(d.takeover)return 'Undo Steal the Spotlight first.';
+    if(e?.status==='resolved'&&e.payload?.classAbility===vow)return require('./fairy-vow-undo').plan(g,d,e).reason;
+    if(e?.status!=='open'||e.responses?.length)return 'Undo the responses and resolution first.';
     return require('./class-silencing-aura').paymentReason(g,d);
   }
+  const team=g.state.battleTeams?.[g.state.series+':G'+g.state.gym]?.[d.playerId];
+  if(team?.locked&&team.lockedSlots?.some(slot=>slot.pokemonRecordId===d.changes[0].pokemonId&&
+    d.changes[0].add.some(b=>b.moveNames?.some(m=>slot.setSnapshot?.moves?.includes(m))||
+      b.abilityName&&slot.setSnapshot?.ability===b.abilityName)))return 'Reopen the team before undoing equipped Transformation rewards.';
   try{development.apply(g.state,d.changes,true);return '';}catch(error){return error.message;}
 }
-function reverse(g,d){
+function reverse(g,d,userId,now){
   if(d.type==='undoFairySilence'){
+    const e=g.state.interactionEvents?.find(r=>r.id===d.activityId);
+    if(e?.status==='resolved')require('./fairy-vow-undo').reverse(g,d,e,userId,now);
     require('./class-silencing-aura').reversePayment(g,d);
     if(d.activityId)require('./perk-referee-declaration').remove(g,d.activityId);
   }
-  else g.state=development.apply(g.state,d.changes,true);
+  else{
+    g.state=development.apply(g.state,d.changes,true);
+    require('./fairy-vow-undo').clearLostAccess(g.state,d,now);
+  }
 }
 // Source adapters only. Neither reading a draft nor scanning old development
 // should manufacture a new response, and no private set goes into a prompt.

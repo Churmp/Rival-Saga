@@ -8316,31 +8316,74 @@ body.site-game-active .workbench:has(.v2-action-phase-view:not(.hidden)) {
 
 .teambuilder-silencing-repair {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--warning);
+  font-size: .875rem;
+  line-height: 1.3;
+}
+
+.teambuilder-silencing-repair strong { grid-column: 1/-1; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.teambuilder-silencing-repair [data-keep-count] { color: var(--ink); }
+.teambuilder-silencing-repair > div {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,8.5rem),1fr));
+  min-width: 0;
+  gap: 6px;
+}
+
+.teambuilder-move-editor .teambuilder-silencing-repair label {
+  display: flex;
+  font-size: max(14px,.875rem);
+  font-weight: 650;
+  text-transform: none;
   align-items: center;
   gap: 7px;
-  border-top: 1px solid color-mix(in srgb, var(--warning) 45%, var(--line));
-  padding-top: 5px;
-  color: var(--warning);
-  font-size: 9px;
-}
-
-.teambuilder-silencing-repair > div {
-  display: flex;
   min-width: 0;
-  gap: 4px;
-  overflow-x: auto;
-}
-
-.teambuilder-silencing-repair label {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-width: max-content;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  cursor: pointer;
+  overflow-wrap: anywhere;
   color: var(--ink);
 }
 
-.teambuilder-silencing-repair input { accent-color: var(--brand); }
+.teambuilder-silencing-repair label:is(:hover,:focus-within,:has(:checked)) { border-color: var(--brand); }
+.teambuilder-silencing-repair label:has(:checked) {
+  background: linear-gradient(110deg,color-mix(in srgb,var(--brand) 28%,var(--surface)),var(--surface-2));
+}
+.teambuilder-silencing-repair label:has(:disabled) { color: var(--muted); cursor: default; }
+.teambuilder-move-editor .teambuilder-silencing-repair input { accent-color: var(--brand); width: 16px; height: 16px; min-height: 0; margin: 0; flex: none; }
+.teambuilder-silencing-repair .mini-button { white-space: normal; min-width: 0; min-height: 34px; padding: 5px; font-size: .82rem; }
+.teambuilder-silencing-repair [data-recover-silencing-repair] { background: transparent; color: var(--muted); border: 0; box-shadow: none; }
+.teambuilder-silencing-repair [data-recover-silencing-repair]:hover { color: var(--ink); text-decoration: underline; }
+.teambuilder-silencing-repair [data-confirm-silencing-repair]:enabled { background: var(--brand); color: var(--surface); font-weight: 750; }
+
+.fairy-choice .host-controls-body { gap: .65rem 1.3rem; line-height: 1.45; }
+.fairy-rewards .host-controls-body { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.fairy-choice .host-controls-body p { grid-column: 1/-1; }
+.fairy-choice .fairy-limit { color: var(--muted); font-size: .94rem; }
+.fairy-choice section { min-width: 0; }
+.fairy-choice h3 { font-size: 1rem; margin: .35rem 0; }
+.fairy-choice input { width: 100%; padding: .55rem .75rem; margin-bottom: .5rem; border-radius: .65rem; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); font: inherit; }
+.fairy-choice .token-choice-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); max-height: min(38dvh,22rem); scrollbar-width: thin; gap: 3px; }
+.fairy-choice .token-choice-grid::-webkit-scrollbar { display: block; width: 6px; }
+.fairy-choice .token-choice-grid.no-match::after { content: "No matches"; color: var(--muted); }
+.fairy-choice [data-choice] { text-align: left; font-size: .94rem; padding: .55rem .65rem; border-radius: .55rem; white-space: normal; overflow-wrap: anywhere; }
+.fairy-choice [data-choice][hidden] { display: none; }
+.fairy-choice [data-choice][aria-pressed=false]:not(:hover) { border-color: transparent; background: transparent; box-shadow: none; }
+.fairy-choice [aria-pressed=true]::before { content: "✓ "; }
+@media(max-width: 720px) {
+  .fairy-rewards .host-controls-body { grid-template-columns: minmax(0,1fr); }
+  .fairy-choice .token-choice-grid { max-height: 25dvh; }
+  .fairy-choice > header { gap: .5rem; padding-block: .75rem; }
+  .fairy-choice h2 { font-size: 1.1rem; }
+}
 
 .teambuilder-move-display {
   display: grid;

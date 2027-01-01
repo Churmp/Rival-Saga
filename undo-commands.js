@@ -431,7 +431,7 @@ function execute(game, userId, command, now) {
       for(const op of decision.attached)require('./route-start-undo').extendDeclaration(game,next,op);
     } else if(decision.type==='undoForecastTransfer'){require('./class-forecast-transfer').reverse(next,decision);
     } else if(decision.type==='undoSharedTechnique'){require('./class-shared-technique').reverse(next,decision);
-    } else if(['undoTransformation','undoFairySilence'].includes(decision.type)){require('./class-fairy-tale').reverse(next,decision);
+    } else if(['undoTransformation','undoFairySilence'].includes(decision.type)){require('./class-fairy-tale').reverse(next,decision,userId,now);
     } else if(decision.type==='undoDragonsPresence'){require('./class-dragons-presence').reverse(next,decision);
     } else if(decision.type==='undoBadgeOffering'){require('./class-badge-offering').reverse(next,decision);
     } else if(decision.type==='undoOldFriends'){require('./class-old-friends').reverse(next,decision);

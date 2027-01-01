@@ -8,6 +8,13 @@ function lockedOutsideRevision(state,playerId){
    !(phase?.currentPhase==='battle' && ['sabotage','teamPreview'].includes(phase.battlePhase?.substep));
 }
 function active(state,id){return effects.activeStatuses(state,{series:state.series,gym:state.gym,phase:require('./provisional-declaration-runtime.js').phaseFor(state)},s=>s.id===id && s.type==='curse-silencing')[0];}
+function keepMoves(slot,names){
+ const moves=[...names,'',''];
+ if(Array.isArray(slot.moveProvenance)){
+  slot.moveProvenance=moves.map(move=>move?slot.moveProvenance[slot.moves.indexOf(move)]||{}:{});
+ }
+ slot.moves=moves;
+}
 function open(state,statusIds,now,onlyPlayer=''){
  const builder=state.teambuilder ||= {};builder.setRepairByStatusId ||= {};builder.buildsByPlayerId ||= {};builder.activeBuildByPlayerId ||= {};
  for(const id of statusIds){const status=active(state,id);if(!status)continue;
@@ -59,12 +66,12 @@ function execute(game,userId,input,now){
   const build=(state.teambuilder.buildsByPlayerId[input.playerId] || []).find(b=>b.id===row.buildId),slot=build?.slots?.[row.slotIndex];
   if(slot?.pokemonRecordId!==row.rosterInstanceId || !equal((slot.moves || []).filter(Boolean),row.moveNames))return fail(409,'The saved moves changed. Restore the current choice.');
   if(!Array.isArray(input.moveNames) || input.moveNames.length!==2 || new Set(input.moveNames.map(n=>String(n).toLowerCase())).size!==2 || input.moveNames.some(n=>!row.moveNames.includes(n)))return fail(400,'Choose two different moves from this set.');
-  slot.moves=[...input.moveNames,'',''];build.updatedAt=now;
+  keepMoves(slot,input.moveNames);build.updatedAt=now;
   const team=state.battleTeams?.[`${state.series}:G${state.gym}`]?.[input.playerId];
   if(team?.locked && state.teambuilder.activeBuildByPlayerId[input.playerId]===build.id){
    const locked=team.lockedSlots.filter(s=>s.pokemonRecordId===row.rosterInstanceId);
    if(locked.length!==1 || !equal((locked[0].setSnapshot?.moves || []).filter(Boolean),row.moveNames))return fail(409,'The locked set changed. Restore the current choice.');
-   locked[0].setSnapshot.moves=clone(slot.moves);
+   keepMoves(locked[0].setSnapshot,input.moveNames);
   }
   row.status='completed';row.chosenMoveNames=clone(input.moveNames);row.completedAt=now;
   repair.status=repair.affectedBuilds.some(r=>r.status==='required')?'required':'completed';

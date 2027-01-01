@@ -41864,9 +41864,10 @@ function renderTeambuilderSilencingRepair(slot, pokemon, build, rules) {
   const moveNames = (slot.moves || []).filter(Boolean);
   return `
     <div class="teambuilder-silencing-repair" data-silencing-repair-player-id="${escapeHtml(pokemon.trainerId)}" data-silencing-repair-status-id="${escapeHtml(context.status.id)}" data-build-id="${escapeHtml(build.id)}" data-roster-instance-id="${escapeHtml(pokemon.id)}" data-slot-index="${escapeHtml(context.affected.slotIndex)}">
-      <strong>Choose ${escapeHtml(rules.maxMoves)} moves to keep</strong>
-      <div>${moveNames.map((move) => `<label><input type="checkbox" value="${escapeHtml(move)}" data-silencing-repair-move> <span>${escapeHtml(move)}</span></label>`).join("")}</div>
-      ${context.repair.recovery ? "" : '<button type="button" class="mini-button primary" data-confirm-silencing-repair>Confirm</button>'}
+      ${context.repair.recovery ? '<strong>Restore this set to choose two moves.</strong>' : `
+        <strong>Choose 2 moves to keep <span aria-live="polite" data-keep-count>0 of 2</span></strong>
+        <div role="group" aria-label="Moves to keep">${moveNames.map(move=>`<label><input type="checkbox" value="${escapeHtml(move)}" data-silencing-repair-move><span>${escapeHtml(move)}</span></label>`).join("")}</div>
+        <button type="button" class="mini-button primary" data-confirm-silencing-repair disabled>Keep selected moves</button>`}
       <button type="button" class="mini-button" data-recover-silencing-repair>${context.repair.recovery ? "Restore move choice" : "Refresh choices"}</button>
     </div>
   `;
@@ -56578,7 +56579,7 @@ function renderTeambuilderMoveRow(move, options = {}) {
     <article class="teambuilder-move-row${selectedClass}${unavailableClass}"${assignAttrs}>
       <div class="teambuilder-move-name">
         <strong>${escapeHtml(move.name)}</strong>
-        ${renderTeambuilderMoveSourceChip(move)}
+        ${options.silenceComparison ? "" : renderTeambuilderMoveSourceChip(move)}
       </div>
       ${renderTeambuilderMoveType(move)}
       ${renderTeambuilderMoveCategory(move, "icon")}
@@ -58133,6 +58134,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
   const rules = teambuilderRuleContextForPokemon(pokemon);
   const effectiveSlot = teambuilderEffectiveSlot(slot, pokemon);
   const displayMoveSlot = effectiveSlot.curseRepairRequired ? slot : effectiveSlot;
+  const silenceChoice = renderTeambuilderSilencingRepair(slot, pokemon, build, rules);
   const evCaps = partyEditorEvCaps(build,index,battlePokemon || pokemon);
   const inspector = teambuilderInspectorState(player.id);
   const evTotal = teambuilderEvStats.reduce((total, stat) => total + Number(effectiveSlot.evs?.[stat.id] || 0), 0);
@@ -58229,9 +58231,9 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
           ${pokemon && formSummary.pending.wouldEvolve ? `<p class="teambuilder-pending-evolution" title="${escapeHtml(formSummary.pending.fromSpecies)} evolves to ${escapeHtml(formSummary.pending.toSpecies)} at Team Preview.">Evolution pending</p>` : ""}
         </section>
         <section class="teambuilder-editor-column teambuilder-set-moves">
-          <header class="teambuilder-column-header"><h4>Moves</h4><button type="button" class="ghost-button mini-button teambuilder-browse-moves" data-teambuilder-inspector-trigger="moves" data-move-index="${inspector.moveIndex}" ${pokemon ? "" : "disabled"}>Browse</button></header>
+          <header class="teambuilder-column-header"><h4>${rules.maxMoves===2 ? "Moves · Silenced (2 max)" : "Moves"}</h4>${silenceChoice ? "" : `<button type="button" class="ghost-button mini-button teambuilder-browse-moves" data-teambuilder-inspector-trigger="moves" data-move-index="${inspector.moveIndex}" ${pokemon ? "" : "disabled"}>Browse</button>`}</header>
           <div class="teambuilder-column-body teambuilder-move-editor">
-          ${Array.from({ length: 4 }, (_, moveIndex) => {
+          ${silenceChoice || Array.from({ length: 4 }, (_, moveIndex) => {
             const selectedMoveName = displayMoveSlot.moves?.[moveIndex] || "";
             const moveData = selectedMoveName ? teambuilderMoveData(selectedMoveName) : {};
             const fieldValue = selectedMoveName;
@@ -58250,7 +58252,6 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
               </label>
             `;
           }).join("")}
-          ${renderTeambuilderSilencingRepair(slot, pokemon, build, rules)}
           </div>
           <footer class="teambuilder-column-footer teambuilder-loadout-footer">
             <button class="teambuilder-display-field${rules.forcedItem ? " locked" : ""}${inspector.mode==="item" ? " active" : ""}" type="button" data-teambuilder-inspector-trigger="item" ${pokemon && !rules.forcedItem ? "" : "disabled"} title="${rules.forcedItem ? `Forced by curse: ${escapeHtml(rules.forcedItem)}` : ""}">
@@ -58331,6 +58332,15 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
   if (inspector.mode !== "moves") return renderTeambuilderContextInspector(slot, index, player, roster, build, inspector);
   const moveIndex = Math.max(0, Math.min(3, Number(inspector.moveIndex || 0)));
   const rules = teambuilderRuleContextForPokemon(pokemon);
+  if(slot.curseRepairRequired && activeSilencingRepairForBuild(rules,pokemon,build)){
+    return `<section class="teambuilder-inspector">
+      <div class="teambuilder-inspector-title"><h3>Compare moves</h3><span>Silenced</span></div>
+      <p>Keep two moves in the Moves panel. You can edit them after confirming.</p>
+      <div class="teambuilder-move-table header"><span>Move</span><span>Type</span><span>Cat</span><span>Pow</span><span>Acc</span><span>PP</span></div>
+      <div class="teambuilder-move-list">${slot.configuredMoveNames.map(name=>
+        renderTeambuilderMoveRow({...teambuilderMoveData(name),name},{silenceComparison:true})).join("")}</div>
+    </section>`;
+  }
   if (moveIndex >= rules.maxMoves) {
     return `
       <section class="teambuilder-inspector">
@@ -71359,7 +71369,9 @@ function serverUndoButtons(entry) {
   if (decision.status === "undone") return '<span class="undo-status">Undone by host</span>';
   const host = serverUndoView.canUndo;
   const action = host ? "undo" : "request";
-  const label = host ? (pending ? "Approve Step Undo" : "Undo Step") : "Request Step Undo";
+  const vow = entry.type === "vow-of-silence" && state.interactionEvents?.some(e=>e.id===entry.linkedEventId && e.status==="resolved");
+  const label = vow ? (host ? "Undo Vow and restore moves" : "Request Vow undo") :
+    host ? (pending ? "Approve Step Undo" : "Undo Step") : "Request Step Undo";
   return `${decision.blockedReason ? `<p class="undo-status">${escapeHtml(decision.blockedReason)}</p>` : ""}
     ${pending && !host ? '<span class="undo-status">Undo requested · awaiting host</span>' : `<button class="ghost-button" type="button" data-server-undo="${action}" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>${label}</button>`}
     ${host && decision.canApproveBallChanges ? `<button class="ghost-button" type="button" data-server-undo="undo-change-balls" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>Undo + allow Ball changes</button>` : ""}
@@ -72924,6 +72936,16 @@ function bindEvents() {
     }
     if (event.target.closest("[data-teambuilder-reopen-team]")) {
       await reopenTeambuilderTeam(activePlayer().id);
+      return;
+    }
+    const silenceMove=event.target.closest("[data-silencing-repair-move]");
+    if(silenceMove){
+      const panel=silenceMove.closest(".teambuilder-silencing-repair");
+      const options=[...panel.querySelectorAll("[data-silencing-repair-move]")];
+      const count=options.filter(o=>o.checked).length;
+      panel.querySelector("[data-keep-count]").textContent=count+" of 2";
+      for(const option of options)option.disabled=count===2&&!option.checked;
+      panel.querySelector("[data-confirm-silencing-repair]").disabled=count!==2;
       return;
     }
     const recoverSilencingRepair=event.target.closest("[data-recover-silencing-repair]");

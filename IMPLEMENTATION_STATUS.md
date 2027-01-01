@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Vow of Silence and Fairy Tale Transformation, January 1
+
+Undo Transformation to choose again. To withdraw an unopposed Vow during Team Building, close the reopened choice and undo the Vow declaration in the Activity Log. This restores pre-Silence moves on repaired sets. Two moves already meet the limit. Older Transformation decisions without saved selections can clear an inaccessible grant but cannot reconstruct the selection it displaced.
+
+On fresh main 69efd223 with the Fairy Tale, Silencing repair, undo and test changes, 102 of 103 Node cases passed, including [Blastoise with two and four moves](scripts/test-fairy-tale.js), lock protection, retries, independent inventory changes and legacy undo. The Martyrdom class preparation failure also reproduced without overlays. Two [browser cases](scripts/test-class-b-browser.js) passed on 3e521832 with those changes plus app, Fairy Tale dialog, index, styles, browser checks and screenshot diagnostics. Coverage includes 390px and 1366px choices, grant, repair, both undo steps, reload and locked Current Transfer.
+
 ### Rental Stable visibility, January 1
 
 Secret Rental opens on demand in Team Builder and automatically for required replacements. Four browser cases passed on bfcf8ef6 with the compact picker and test overlays, including 12 options at 320, 390 and 1874px, ability shortcuts, reload, undo and Preview payment.

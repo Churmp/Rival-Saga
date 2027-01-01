@@ -216,6 +216,9 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
  assert.equal(created.status,201);
  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),g=store.read(file);
  g.state={...controlStateFixture(id),...require('./class-elemental-fixture')('Fairy Tale Girl',2).state,activePlayerId:'a',activePage:'teambuilder',testMarker:id};
+ g.state.pokemonRecords[0].name='Blastoise';
+ const moves=['Water Gun','Tackle','Bite','Rapid Spin'];
+ Object.assign(g.state.teambuilder.buildsByPlayerId.a[0].slots[0],{moves,ability:'Torrent'});
  const aura=require('../class-silencing-aura');
  aura.seed(g);
  g.state.pokemonRecords[1].effectBuffs=[{id:'temporary',type:'levelBonus',amount:1,temporary:true}];
@@ -250,6 +253,7 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
   await reviewBattleForm(file,'fairy-tale-girl.fairy-tale-transformation','#fairyTalePanel');
   await evaluate("document.querySelector('#fairyTalePanel button').click()");
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:430,height:780,deviceScaleFactor:1,mobile:false});
+  assert.ok(await evaluate("document.querySelector('.fairy-rewards .host-controls-body').innerText.includes('Your Ability is unaffected')"));
   assert.ok(await evaluate("(()=>{const box=document.querySelector('dialog[open] [data-submit]').getBoundingClientRect();return box.width>0&&box.left>=0&&box.right<=innerWidth&&box.bottom<=innerHeight})()"));
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await evaluate(`for(const label of ['Moonblast','Levitate'])[...document.querySelectorAll('dialog[open] [data-choice]')].find(b=>b.textContent===label).click();document.querySelector('dialog[open] [data-submit]').click()`);
@@ -257,12 +261,43 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
   assert.equal(store.read(file).state.pokemonRecords.find(p=>p.id==='mon0').effectBuffs.filter(b=>b.sourceType==='fairy-tale-transformation').length,2);
   const d=store.read(file).undoFoundation.decisions.at(-1);
   assert.equal(store.read(file).fairyAura.offers.length,1);
+  await evaluate("document.querySelector('[data-teambuilder-select-slot=\"0\"]').click()");
+  await waitUntil("document.querySelectorAll('[data-silencing-repair-move]').length===4");
+  assert.equal(await evaluate("els.teambuilderSlots.querySelectorAll('[data-teambuilder-choose-move]').length"),0);
+  assert.equal(await evaluate("els.teambuilderSlots.querySelectorAll('.teambuilder-move-list .teambuilder-move-row').length"),4);
+  assert.equal(await evaluate("els.teambuilderSlots.querySelectorAll('.teambuilder-move-list .teambuilder-source-chip').length"),0);
+  const keep="document.querySelector('[data-confirm-silencing-repair]')";
+  assert.ok(await evaluate(keep+'.disabled'));
+  for(const width of [390,1366]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+    assert.ok(await evaluate(`[...document.querySelectorAll('.teambuilder-silencing-repair label')].every(l=>l.offsetWidth>0&&l.scrollWidth<=l.clientWidth+1&&parseFloat(getComputedStyle(l).fontSize)>=13)`));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await evaluate("document.querySelectorAll('[data-silencing-repair-move]')[1].click()");
+  assert.ok(await evaluate(keep+'.disabled'));
+  await evaluate("document.querySelectorAll('[data-silencing-repair-move]')[2].click()");
+  assert.equal(await evaluate("document.querySelector('[data-keep-count]').textContent"),'2 of 2');
+  assert.ok(await evaluate("document.querySelector('[data-silencing-repair-move]').disabled"));
+  await evaluate(keep+'.click()');
+  await waitUntil("!pendingTeamCommand && state.log.some(r=>r.type==='silencing-choice')");
+  assert.ok(await evaluate("!!els.teambuilderSlots.querySelector('[data-teambuilder-choose-move]')"));
+  assert.deepEqual(store.read(file).state.teambuilder.buildsByPlayerId.a[0].slots[0].moves,['Tackle','Bite','','']);
   await evaluate('els.activityLogTab.click()');
   const button=`document.querySelector('[data-server-undo="undo"][data-decision-id="${d.id}"]:not(:disabled)')`;
   await waitUntil('!!'+button,4000);
   await evaluate(button+'.click()');
   await waitUntil("!!document.querySelector('dialog[open] [data-choice=ability]')",4000);
   assert.ok(!store.read(file).state.pokemonRecords.find(p=>p.id==='mon0').effectBuffs?.some(b=>b.sourceType==='fairy-tale-transformation'));
+  await evaluate("document.querySelector('#fairyChoiceTitle').closest('dialog').querySelector('[data-close]').click()");
+  const vow=store.read(file).undoFoundation.decisions.find(r=>r.type==='undoFairySilence'&&!r.auraId);
+  const withdraw=`document.querySelector('[data-server-undo="undo"][data-decision-id="${vow.id}"]')`;
+  await waitUntil('!!'+withdraw+' && !'+withdraw+'.disabled',5000);
+  await evaluate(withdraw+'.click()');
+  await waitUntil("!state.lingeringStatuses.some(s=>s.type==='curse-silencing')");
+  await cdp.send('Page.reload');
+  await waitUntil("document.querySelector('#fairyTalePanel button')?.textContent==='Vow of Silence'");
+  assert.deepEqual(store.read(file).state.teambuilder.buildsByPlayerId.a[0].slots[0].moves,moves);
+  assert.ok(!await evaluate("!!document.querySelector('[data-confirm-silencing-repair]')"));
   assert.deepEqual(errors,[]);
  }catch(e){throw Error(e.message+' '+errors.join(' | ')+' '+JSON.stringify(await evaluate(`[document.querySelector('#fairyChoiceTitle')?.closest('dialog')?.innerText?.slice(-120),backendSync.version,document.querySelector('#gameHeaderContext')?.textContent,pendingTeamCommand?.body?.command]`))+' saved '+store.read(file).state.interactionEvents.length);}
 });

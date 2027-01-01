@@ -117,6 +117,74 @@ function settle(game){
   return reload(result.game);
 }
 const root=require('../referee-resolution-command');
+for(const count of [2,4])test('Blastoise Vow undo after Transformation, reload and '+count+' original moves',()=>{
+  const g=room(),api=require('../undo-commands');
+  g.state.pokemonRecords[0].name='Blastoise';
+  const moves=['Water Gun','Tackle','Bite','Rapid Spin'].slice(0,count);
+  const original={pokemonRecordId:'p0',ability:'Torrent',moves,moveProvenance:moves.map(moveName=>({moveName,source:'natural'}))};
+  g.state.teambuilder={activeBuildByPlayerId:{a:'draft'},buildsByPlayerId:{a:[{id:'draft',slots:[reload(original)]}]}};
+  const slot=game=>game.state.teambuilder.buildsByPlayerId.a[0].slots[0];
+  const done=settle(use(g).game),declaration=done.undoFoundation.decisions[0];
+  const status=done.state.lingeringStatuses[0];
+  assert.equal(status.payload.repairStatus,count===2?'completed':'required');
+  const key=fairy.view(done,'a').key;
+  let saved=reload(use(done,{command:'fairy-tale-transformation',key,move:'Moonblast',ability:'Levitate',requestId:'grant'}).game);
+  const grant=saved.undoFoundation.decisions.at(-1);
+  if(count>2){
+    const kept=moves.slice(1,3);
+    const result=require('../silencing-repair-commands').execute(saved,'alice',{command:'silencing-choice',playerId:'a',
+      requestId:'keep',expectedVersion:saved.version,buildId:'draft',slotIndex:0,rosterInstanceId:'p0',sourceStatusId:status.id,moveNames:kept},now);
+    assert.ok(result.ok,result.error);
+    saved=reload(result.game);
+    assert.deepEqual(slot(saved).moveProvenance.slice(0,2).map(m=>m.moveName),kept);
+  }
+  slot(saved).moves[0]='Moonblast';
+  slot(saved).ability='Levitate';
+  const command=(game,d)=>({command:'undo',decisionId:d.id,expectedVersion:game.version,requestId:'undo-'+d.id});
+  const locked=reload(saved);
+  locked.state.battleTeams={'Kanto:G2':{a:{locked:true,lockedSlots:[{pokemonRecordId:'p0',setSnapshot:slot(locked)}]}}};
+  assert.equal(api.execute(locked,'host',command(locked,grant),now).status,409);
+  assert.match(api.reason(saved,declaration),/Transformation/);
+  const restored=api.execute(saved,'host',command(saved,grant),now);
+  assert.ok(restored.ok,restored.error);
+  const pending=reload(restored.game);
+  assert.equal(fairy.view(pending,'a').key,key);
+  assert.ok(!slot(pending).moves.includes('Moonblast'));
+  assert.equal(slot(pending).ability,'Torrent');
+  pending.state.players[1].inventory.push({id:'independent'});
+  const request=command(pending,declaration);
+  assert.equal(api.execute(pending,'alice',request,now).status,403);
+  const changed=reload(pending);
+  changed.state.lingeringStatuses[0].expiresAtGym++;
+  assert.equal(api.execute(changed,'host',request,now).ok,false);
+  const answered=reload(pending);
+  answered.state.interactionEvents[0].responses[0].type='immunity';
+  assert.equal(api.execute(answered,'host',request,now).ok,false);
+  const unrelated=reload(pending);
+  slot(unrelated).nature='Modest';
+  const retained=api.execute(unrelated,'host',request,now);
+  assert.equal(slot(retained.game).nature,'Modest');
+  if(count===4){
+    const legacy=reload(saved);
+    delete legacy.undoFoundation.decisions.find(d=>d.id===grant.id).previousSets;
+    const without=api.execute(legacy,'host',command(legacy,grant),now);
+    assert.ok(without.ok,without.error);
+    assert.ok(!slot(without.game).moves.includes('Moonblast'));
+  }
+  const result=api.execute(pending,'host',request,now);
+  assert.ok(result.ok,result.error);
+  const final=reload(result.game);
+  assert.ok(api.execute(final,'host',request,now).duplicate);
+  assert.deepEqual(final.state.players[1].inventory,[{id:'independent'}]);
+  assert.deepEqual(slot(final).moves,moves);
+  assert.deepEqual(slot(final).moveProvenance,original.moveProvenance);
+  assert.equal(final.state.lingeringStatuses.length,0);
+  assert.equal(final.state.interactionEvents.length,0);
+  assert.equal(final.activity.length,0);
+  assert.ok(final.undoFoundation.decisions.every(d=>d.status==='undone'));
+  assert.ok(final.state.log.filter(l=>l.undoable).every(l=>l.undone));
+  assert.ok(fairy.view(final,'a').roster);
+});
 const aura=require('../class-silencing-aura');
 test('Only a successfully resolved Sabotage Aura supplies an exact Martyrdom application',()=>{
   const g=require('./martyrdom-fixture')(),s=g.state;
