@@ -100,3 +100,58 @@ test('declaration updates apply to both clean baselines and recover mismatches w
   if(!invalid){result.state.players[0].balance=9;assert.equal(result.updatedDraftBaseline.players[0].balance,2);}
  }
 });
+
+for (const fault of ['offline','server','truncated','forbidden','edited','switched','undo','exhausted']) {
+  test('automatic Referee resolution recovery: '+fault, async()=>{
+    const sync={version:17,hydrated:true,hydratedBaselineVersion:17,saveIdentityEpoch:2,clientId:'session'};
+    let dirty=false,reads=0;
+    const requests=[],timers=[];
+    const activity={id:'declaration',status:'open',payload:{}};
+    const context=vm.createContext({
+      backendSync:sync,refereeCommandFlights:new Map(),state:{},siteShellState:{authenticatedUserId:'owner'},
+      window:{SagaRoomAuthority:{linked:()=>false}},activeSiteGame:()=>({}),currentBackendGameId:()=>'game',
+      actionRoomGuard:()=>()=>sync.saveIdentityEpoch===2,tokenScenarioSandboxActive:()=>false,
+      backendStateSaveIsDirty:()=>dirty,serverOwnsRefereeActivity:()=>true,
+      getCurrentLivePrompt:()=>({pendingEvent:activity}),currentInteractionPromptStep:()=>({id:'step'}),
+      currentInteractionPromptPriority:()=>({complete:true}),renderLiveRefereePanel:()=>{},
+      setTimeout(fn,ms){
+        if(!ms)timers.push(fn);
+        else{
+          if(fault==='edited')dirty=true;
+          if(fault==='switched'){sync.saveIdentityEpoch++;activity.status='closed';}
+          fn();
+        }
+      },
+      backendFetch:async(path,options)=>{
+        assert.equal(path,'/api/games/game/referee/advance');
+        requests.push(JSON.parse(options.body));
+        if(fault==='forbidden')return {status:403,ok:false,json:async()=>({error:'denied'})};
+        if(fault==='server')return {status:503,ok:false};
+        if(fault==='truncated')return {status:200,ok:true,json:async()=>JSON.parse('{')};
+        throw Error('offline');
+      },
+      loadBackendState:async()=>{
+        reads++;
+        if(fault==='undo'){sync.version++;activity.status='closed';}
+        if(fault==='offline')return false;
+        sync.refereeRecovery.ready=true;
+        return true;
+      }
+    });
+    vm.runInContext(source.slice(source.indexOf('let refereeAutoFlight ='),source.indexOf('const authoritativeRefereeTokenIds')),context);
+    context.scheduleRefereeCompletion();
+    await timers.shift()();
+    context.scheduleRefereeCompletion();
+    if(fault==='offline'){
+      assert.equal(timers.length,0,'do not reissue until a fresh read succeeds');
+      sync.refereeRecovery.ready=true;
+      context.scheduleRefereeCompletion();
+    }
+    if(timers.length)await timers.shift()();
+    context.scheduleRefereeCompletion();
+    assert.equal(timers.length,0,'never spin after a second failure');
+    assert.equal(reads,['forbidden','edited','switched'].includes(fault)?0:1);
+    assert.equal(requests.length,['offline','server','truncated','exhausted'].includes(fault)?2:1);
+    for(const body of requests)assert.deepEqual(body,{activityId:'declaration',expectedVersion:17,clientId:'session'});
+  });
+}

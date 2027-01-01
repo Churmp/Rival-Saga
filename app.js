@@ -17032,6 +17032,7 @@ const backendSync = {
   stateSaveInFlight: null,
   draftRoutingBaseline: null,
   hydratedBaselineVersion: null,
+  refereeRecovery: null,
   loadedStateGameId: "",
   saveIdentityEpoch: 0,
   saveRequestedRevision: 0,
@@ -19748,6 +19749,7 @@ function resetPlayerSaveIdentity() {
   resetPrivateGameplayView();
   window.SagaRoomChatUI?.reset();
   backendSync.saveIdentityEpoch += 1;
+  backendSync.refereeRecovery = null;
   backendSync.draftRoutingBaseline = null;
   if (backendSync.saveTimer) clearTimeout(backendSync.saveTimer);
   backendSync.saveTimer = null;
@@ -20114,6 +20116,7 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
   const loadingGameId = backendSync.gameId;
   const loadingUserId = siteShellState.authenticatedUserId;
   const loadingIdentityEpoch = backendSync.saveIdentityEpoch;
+  const recovery = backendSync.refereeRecovery;
   const loadingRevision = backendSync.saveRequestedRevision;
   const startingVersion = Number(backendSync.version || 0);
   const sameLoadContext = () => backendSync.enabled && loadingGameId === backendSync.gameId
@@ -20260,6 +20263,13 @@ async function loadBackendState({ renderAfter = true, background = false, onTran
     if (delayedEffectResume.changed) saveState({ immediate: true });
     if (renderAfter) render();
     backendSync.loadStatus = "success";
+    // Reads started before the interruption cannot authorize another attempt.
+    if (recovery && backendSync.refereeRecovery === recovery) {
+      if (backendSync.version === recovery.version) {
+        recovery.ready = true;
+        scheduleRefereeCompletion();
+      } else backendSync.refereeRecovery = null;
+    }
     return true;
   } catch (error) {
     if (!sameLoadContext() || tokenScenarioSandboxActive()) return false;
@@ -20408,7 +20418,28 @@ let refereeAutoAttempt = '';
 let refereeAutoError = '';
 let refereeResumeKey = '';
 function refereeStepKey(activity, step) {
-  return `${currentBackendGameId()}:${backendSync.version}:${activity.id}:${step.id}`;
+  return `${currentBackendGameId()}:${backendSync.saveIdentityEpoch}:${backendSync.version}:${activity.id}:${step.id}`;
+}
+async function requestRefereeAdvance(gameId, activityId, expectedVersion, sameStep, retrying) {
+  // Only automatic resolution can be retried here. Never resubmit a
+  // player's pass, response or owner choice.
+  try {
+    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/referee/advance`, {
+      method: 'POST', body: JSON.stringify({ activityId, expectedVersion, clientId: backendSync.clientId })
+    });
+    if (response.status === 408 || response.status >= 500) throw new Error("Live Referee couldn't confirm resolution.");
+    const result = response.ok ? await response.json() : await response.json().catch(() => ({}));
+    return { response, result };
+  } catch (error) {
+    if (retrying || !sameStep() || backendStateSaveIsDirty()) throw error;
+    // Stagger recovering seats. A different trainer may have advanced the room.
+    await new Promise(resolve => setTimeout(resolve, 400 + Math.random() * 600));
+    if (!sameStep() || backendStateSaveIsDirty()) return null;
+    backendSync.refereeRecovery = { key: refereeAutoAttempt, version: expectedVersion, ready: false };
+    // If this read also fails, normal stream recovery can supply the snapshot.
+    if (!await loadBackendState({ background: true })) throw error;
+    return null;
+  }
 }
 function scheduleRefereeCompletion() {
   if (refereeAutoFlight || refereeCommandFlights.size || !backendSync.hydrated || tokenScenarioSandboxActive()) return;
@@ -20421,28 +20452,42 @@ if (!serverOwnsRefereeActivity(activity) || activity.status !== 'open' || ['emer
   if (!currentInteractionPromptPriority(activity, step, state)?.complete) return;
   const gameId = currentBackendGameId();
   const key = refereeStepKey(activity, step);
-  if (refereeAutoAttempt === key) return;
+  const retrying = refereeAutoAttempt === key;
+  if (retrying && !(backendSync.refereeRecovery?.key === key && backendSync.refereeRecovery.ready
+    && backendSync.hydratedBaselineVersion === backendSync.version && !backendStateSaveIsDirty())) return;
+  const room = { members: activeSiteGame()?.members || [], state };
+  if (window.SagaRoomAuthority.linked(room)
+    && !window.SagaRoomAuthority.controlledTrainerIds(room, siteShellState.authenticatedUserId).length) return;
+  const isCurrent = actionRoomGuard();
+  const expectedVersion = backendSync.version;
+  const sameStep = () => {
+    if (!isCurrent() || !backendSync.hydrated || tokenScenarioSandboxActive()) return false;
+    const current = getCurrentLivePrompt()?.pendingEvent;
+    return current?.status === 'open' && refereeStepKey(current, currentInteractionPromptStep(current)) === key;
+  };
+  backendSync.refereeRecovery = null;
   refereeAutoAttempt = key;
   refereeAutoError = '';
   refereeResumeKey = '';
   refereeAutoFlight = true;
   setTimeout(async () => {
     try {
-      const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/referee/advance`, {
-        method: 'POST', body: JSON.stringify({ activityId: activity.id, expectedVersion: backendSync.version, clientId: backendSync.clientId })
-      });
-      const result = await response.json();
-      if (currentBackendGameId() !== gameId) return;
+      if (!sameStep()) return;
+      const reply = await requestRefereeAdvance(gameId, activity.id, expectedVersion, sameStep, retrying);
+      if (!reply || !isCurrent()) return;
+      const { response, result } = reply;
+      if (result.version < backendSync.version) return;
       if (!response.ok) {
         if (response.status === 409) await loadBackendState({ renderAfter: true, background: true });
         throw new Error(result.error || 'Automatic resolution needs attention.');
       }
       if (result.waiting === 'refresh') {
-        await loadBackendState({ renderAfter: false, background: true });
+        await loadBackendState({ background: true, coalesceConcurrentRead: true });
         return;
       }
       if (result.steps?.length) {
-        await loadBackendState({ renderAfter: false, background: true });
+        if (!await loadBackendState({ renderAfter: false, background: true }) || !isCurrent()) return;
+        if (backendSync.version > result.version) { render(); return; }
         resetLiveRefereeScreenState();
       }
       if (result.waiting === 'choice') {
@@ -20453,11 +20498,13 @@ if (!serverOwnsRefereeActivity(activity) || activity.status !== 'open' || ['emer
       if (result.resumeRequired) refereeResumeKey = key;
       renderLiveRefereePanel();
     } catch (error) {
-      refereeAutoError = error.message;
-      renderLiveRefereePanel();
+      if (sameStep()) {
+        refereeAutoError = error.message;
+        renderLiveRefereePanel();
+      }
     } finally {
       refereeAutoFlight = false;
-      if (currentBackendGameId() === gameId) scheduleRefereeCompletion();
+      scheduleRefereeCompletion();
       window.refereeAutoPass?.update();
     }
   }, 0);

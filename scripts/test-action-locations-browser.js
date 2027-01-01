@@ -223,7 +223,7 @@ async function openRouteGame(marker) {
     initialFixture.globalPokemonRules={};
     initialFixture.battleTeams={};
   }
-  if (['AGENDA-ROOM','AGENDA-OUTAGE','AGENDA-RACE','AGENDA-CLAIM','AGENDA-STALLED','AGENDA-DECLARE'].includes(marker)) {
+  if (['AGENDA-ROOM','AGENDA-OUTAGE','AGENDA-RACE','AGENDA-CLAIM','AGENDA-STALLED','AGENDA-DECLARE','AGENDA-CLOSING'].includes(marker)) {
     for (const id of ['blue','green']) initialFixture.players.push({...structuredClone(initialFixture.players[1]),
       id,name:id,inventory:[],pokemonIds:[],siteUserId:''});
     initialFixture.testingTools={freeMode:false,ignoreTurnOrder:false};
@@ -2482,9 +2482,12 @@ test('[Sync] Five trainers replace and recover interrupted Referee declarations'
 
 test('[Sync] Four Referee claims compete with a fifth trainer across three rounds and repeated response windows',()=>runAgendaRoom('handoff'));
 
+test('[Sync] Five trainers recover interrupted automatic resolution across three Action rounds',()=>runAgendaRoom('closing'));
+
 async function runAgendaRoom(mode) {
-  const declarations=mode==='declarations',stalled=mode==='stalled',handoff=declarations||mode==='handoff',outage=mode==='outage',race=mode==='race';
-  const marker=declarations?'AGENDA-DECLARE':stalled?'AGENDA-STALLED':handoff?'AGENDA-CLAIM':race?'AGENDA-RACE':outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
+  const closing=mode==='closing';
+  const declarations=mode==='declarations',stalled=mode==='stalled',handoff=closing||declarations||mode==='handoff',outage=mode==='outage',race=mode==='race';
+  const marker=closing?'AGENDA-CLOSING':declarations?'AGENDA-DECLARE':stalled?'AGENDA-STALLED':handoff?'AGENDA-CLAIM':race?'AGENDA-RACE':outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
   const prefix=marker.toLowerCase();
   await linkOwnerToGold(marker);
   const browser=new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
@@ -2599,7 +2602,7 @@ async function runAgendaRoom(mode) {
           await delay(75);
         }
         assert.fail(expression+" "+JSON.stringify(await query(
-          "[state.activePlayerId,backendSync.version,backendSync.saveStatus,window.sent,window.notes,currentProvisionalDeclaration()?.id,actionTurnInfo().currentPlayerId,getCurrentLivePrompt().type,getCurrentLivePrompt().currentPriorityPlayerId,refereeAutoError]")));
+          "[state.activePlayerId,backendSync.version,backendSync.saveStatus,window.sent,window.notes,currentProvisionalDeclaration()?.id,actionTurnInfo().currentPlayerId,getCurrentLivePrompt().type,getCurrentLivePrompt().currentPriorityPlayerId,refereeAutoError,window.advances]")));
       };
       const beginRace=async (visitor,location='department-store')=>{
         await all(seat=>read(seat,`(()=>{
@@ -2714,15 +2717,43 @@ async function runAgendaRoom(mode) {
       await read(winner,'withdrawProvisionalDeclaration()');
       await waitFor("!currentProvisionalDeclaration() && backendSync.version==="+(initial+2));
       const priority=require('../referee-priority');
+      // Break only automatic resolution. The actual passes and attempted
+      // visits still reach the backend from each of the five sessions.
+      const interruptAdvance=async (eventId,fault)=>Promise.all([...clients.keys()].map(id=>read(id,`(()=>{
+        const original=window.fetch;
+        window.advances=[];
+        window.blockedChecks=0;
+        let unavailableUntil=0;
+        window.fetch=async(url,options)=>{
+          if(url.endsWith('/state') && Date.now()<unavailableUntil){
+            window.blockedChecks++;
+            throw TypeError('Still disconnected');
+          }
+          if(!url.endsWith('/referee/advance') || JSON.parse(options.body).activityId!=='${eventId}')return original(url,options);
+          window.advances.push(JSON.parse(options.body).expectedVersion);
+          if(window.advances.length===1){
+            if('${fault}'==='outage')unavailableUntil=Date.now()+1200;
+            if(unavailableUntil||'${fault}'==='offline')throw TypeError('Brief outage at resolution');
+            if('${fault}'==='unavailable')return new Response('{}',{status:503});
+            const reply=await original(url,options);
+            if(!reply.ok)return reply;
+            if('${fault}'==='lost')throw TypeError('Lost automatic resolution');
+            if('${fault}'==='truncated')return new Response('{',{status:200});
+          }
+          return original(url,options);
+        };
+        window.endAdvanceFault=()=>{window.fetch=original;return window.advances;};
+      })()`)));
       const playWindow=async (seat,species)=>{
         await read(seat,`claimProvisionalEffect({playerId:'${seat}',inventoryRecordId:'${seat}-play',effectContractId:'restrict-token'})`);
-        const fault=seat==='gold'?'lost':seat==='red'?'truncated':'';
+        const fault=closing?'':seat==='gold'?'lost':seat==='red'?'truncated':'';
         if(fault)await interruptDeclaration(seat,'confirm',fault);
         const activity=await read(seat,`state.liveRefereeEffectDraft={...state.liveRefereeEffectDraft,targetText:'${species}'};confirmProvisionalDeclaration()`);
         if(fault)assert.equal(await read(seat,'window.endDeclarationFault()'),true);
         assert.ok(activity?.payload?.serverRefereeOwned);
         const eventId=activity.id;
         const responses=[];
+        if(closing)await interruptAdvance(eventId,['outage','lost','truncated','unavailable','offline'][seats.indexOf(seat)]);
         let undonePass;
         while(responses.length<seats.length){
           const before=store.read(file);
@@ -2735,7 +2766,7 @@ async function runAgendaRoom(mode) {
           await waitFor('backendSync.version==='+before.version,[...clients.keys()]);
           assert.equal(await read('gold','getCurrentLivePrompt().currentPendingEventId'),eventId);
           assert.equal(await check(true),actor);
-          const loseReply=(seat==='gold'||seat==='red') && !responses.length && !undonePass;
+          const loseReply=!closing && (seat==='gold'||seat==='red') && !responses.length && !undonePass;
           // All ten requests leave the clients on the same revision. No one
           // should sneak a visit in as the last pass closes the window.
           await all((id,i)=>read(id,`(()=>{
@@ -2785,6 +2816,20 @@ async function runAgendaRoom(mode) {
         }
         await waitFor("!getCurrentLivePrompt().currentPendingEventId && getCurrentLivePrompt().type==='action-turn'");
         const settled=store.read(file);
+        if(closing){
+          await waitFor('!refereeAutoFlight && backendSync.version==='+settled.version,[...clients.keys()]);
+          const attempts=await all(id=>read(id,'window.endAdvanceFault()'));
+          assert.deepEqual(await read('spectator','window.endAdvanceFault()'),[],'spectator should only observe');
+          assert.ok(attempts.some(list=>list.length),species);
+          if(seat==='gold'){
+            assert.ok((await all(id=>read(id,'window.blockedChecks'))).every(n=>n>0),'all five missed a recovery read');
+            assert.ok(attempts.some(list=>list.length===2),'one trainer must resume the unchanged step');
+          }
+          for(const list of attempts){
+            assert.ok(list.length<=2,JSON.stringify(attempts));
+            for(const version of list)assert.equal(version,settled.version-1);
+          }
+        }
         assert.equal(settled.state.interactionEvents.find(row=>row.id===eventId).status,'resolved');
         assert.equal(settled.state.tokenConsumptions.filter(row=>row.tokenId===seat+'-play').length,1);
         await waitFor('backendSync.version==='+settled.version+' && !backendStateSaveIsDirty() && getCurrentLivePrompt().type==="action-turn"',[...clients.keys()]);
@@ -2816,7 +2861,7 @@ async function runAgendaRoom(mode) {
       const visits=['department-store','gamecorner','pokemon-center'];
       for(const [round,location] of visits.entries())for(const [index,seat] of seats.entries()){
         if(round===index%visits.length)await playWindow(seat,['Garchomp','Gengar','Lucario','Dragonite','Snorlax'][index]);
-        const [stage,fault]=[
+        const [stage,fault]=closing?[]:[
           [['start','lost'],['complete','lost'],['reserve','truncated'],['complete','truncated'],['reserve','stalled']],
           [['reserve','lost'],['complete','stalled'],['start','truncated']],
           [['start','stalled']]
