@@ -6042,6 +6042,9 @@ test("Undo foundation: player request and host approval through Activity Log", a
     renderLog();
   })()`);
   await waitUntil('Boolean(document.querySelector("[data-server-undo=request][data-decision-id="+CSS.escape(window.undoTestId)+"]"))');
+  await evaluate('state.activityLogFilters.undo="undoable"; renderLog()');
+  assert.equal(await evaluate('filteredActivityEntries().some(entry => entry.id === window.undoTestId)'), true);
+  await evaluate('state.activityLogFilters.undo="all"; renderLog()');
   assert.equal(await evaluate("els.addTokenFromSheet.hidden"), true);
   assert.equal(await evaluate('document.querySelectorAll("[data-server-undo=undo]").length'),0);
   await evaluate('document.querySelector("[data-server-undo=request][data-decision-id="+CSS.escape(window.undoTestId)+"]").click()');
@@ -7241,6 +7244,74 @@ test("Game chrome keeps the navigation and menus usable at desktop and mobile si
   } finally {
     await cdp.send("Emulation.clearDeviceMetricsOverride");
   }
+});
+
+test("Activity Log keeps busy history readable and filters local", async () => {
+  await prepareLocation("LOG-BROWSING", "battle-tent");
+  await evaluate(`(() => {
+    const base = { series: state.series, gym: state.gym, playerIds: ["gold"], phase: "action" };
+    state.interactionEvents.push({ ...base, id: "log-window" });
+    const history = [
+      { type: "interaction-pass", item: "Gold chose no response.", linkedEventId: "log-window",
+        createdAt: "2026-12-20T16:51:00Z", playerIds: ["gold"] },
+      { ...base, type: "interaction-resolved", title: "Safeguard resolved", summary: ["Protected the active roster.", "Protection expires next Gym."] },
+      { ...base, action: "purchase", item: "Choice Band", price: 3500, balanceAfter: 6000 },
+      { ...base, action: "pokemon", item: "Added a Pokémon to the active roster", details: ["Encounter at the lake"] },
+      { ...base, action: "battle", item: "Won the final battle", phase: "battle", playerIds: [state.players[1].id] },
+      { ...base, action: "perk", item: "Insurance Policy activated", gym: 8 },
+      ...Array.from({length: 44}, () => ({ ...base, gym: 8, action: "balance", item: "Payday", price: 1000 }))
+    ];
+    state.log = history.map((event, i) => ({
+      id: "example-" + i, timestamp: i ? new Date(Date.parse("2026-12-20T16:51:00Z") - i*60000).toISOString() : undefined, ...event
+    }));
+    state.activityLogCollapsed = false;
+    render();
+    resetActivityLogFilters();
+  })()`);
+  await delay(300);
+  assert.equal(await evaluate('els.activityLog.querySelectorAll(".log-entry").length'), 40);
+  assert.match(await evaluate('els.activityLog.querySelector("strong").textContent'), /Gold chose/);
+  assert.doesNotMatch(await evaluate("els.activityLog.textContent"), /undefined|Invalid Date|NaN/);
+  for (const width of [1440, 390]) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", {width, height: 850, deviceScaleFactor: 1, mobile: false});
+    await delay(180);
+    assert.equal(await evaluate(`[els.activityPanel, els.activityLog].every(el => el.scrollWidth <= el.clientWidth + 1)
+      && els.activityLog.clientHeight > 250 && !document.querySelector("#activityMoreFilters").open`), true);
+    if (process.env.ACTIVITY_SHOTS) {
+      const clip = await evaluate(`(() => { const {x,y,width,height} = els.activityPanel.getBoundingClientRect(); return {x,y,width,height,scale:1}; })()`);
+      const shot = await cdp.send("Page.captureScreenshot", {format: "png", clip});
+      fs.writeFileSync(path.join(process.env.ACTIVITY_SHOTS, "log-" + width + ".png"), Buffer.from(shot.data, "base64"));
+    }
+  }
+  await evaluate(`document.querySelector("#activityThisGym").click(); document.querySelector("#activityHidePasses").click()`);
+  assert.equal(await evaluate('els.activityLog.querySelectorAll(".log-entry").length'), 4);
+  await evaluate(`els.activityLog.querySelector("summary").click(); renderLog()`);
+  assert.equal(await evaluate('els.activityLog.querySelector("details[open]")?.dataset.entry'), "example-1");
+  await evaluate(`document.querySelector("#activityFilterToggle").click();
+    const cat = document.querySelector("#activityCategoryFilter");
+    cat.value = "referee"; cat.dispatchEvent(new Event("change"))`);
+  assert.equal(await evaluate('els.activityLog.querySelectorAll(".log-entry").length'), 1);
+  await evaluate(`document.querySelector('[aria-label="Remove Live Referee"]').click();
+    const trainer = document.querySelector("#activityPlayerFilter");
+    trainer.value = "gold"; trainer.dispatchEvent(new Event("change"))`);
+  assert.equal(await evaluate('els.activityLog.querySelectorAll(".log-entry").length'), 3);
+  await evaluate(`const searchLog = document.querySelector("#activitySearchInput");
+    searchLog.focus(); searchLog.value = "lake"; searchLog.dispatchEvent(new Event("input")); render()`);
+  assert.equal(await evaluate('document.activeElement.id'), "activitySearchInput");
+  assert.equal(await evaluate('els.activityLog.querySelector(".log-entry")?.dataset.entry'), "example-3");
+  await evaluate('document.querySelector("#resetActivityFilters").click(); els.activityLog.querySelector(":scope > button").click()');
+  assert.equal(await evaluate('els.activityLog.querySelectorAll(".log-entry").length'), 50);
+  assert.equal(await evaluate(`(() => {
+    els.activityLog.scrollTop = 600;
+    const target = () => els.activityLog.querySelector('[data-entry="example-11"]').getBoundingClientRect().top;
+    const before = target();
+    state.log.unshift({ ...state.log[0], id: "new-pass", createdAt: "2026-12-20T16:52:00Z" });
+    renderLog();
+    state.log.shift();
+    return Math.abs(target() - before) < 2;
+  })()`), true);
+  assert.equal(await evaluate('state.log[0].timestamp === undefined && !state.log[0].series && !state.log[0].gym'), true);
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
 });
 
 test("League menu exposes Activity Log and opens the undo drawer", async () => {

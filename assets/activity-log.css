@@ -1,0 +1,195 @@
+/* The toolbar stays in reach while the timeline scrolls independently. */
+#activityLogDrawer {
+  --log-accent: color-mix(in srgb, var(--brand) 72%, var(--ink));
+  display: flex;
+  flex-direction: column;
+  width: min(480px, calc(100vw - 24px));
+  border-radius: 18px;
+  padding: 0;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--brand) 14%, transparent), transparent 370px), var(--surface);
+  box-shadow: var(--shadow-strong), inset 0 1px var(--edge-highlight);
+  overscroll-behavior: contain;
+}
+#activityLogDrawer:not(.open) { visibility: hidden; }
+.details-column.drawer-open #activityLogTab { display: none; }
+#activityLogDrawer [hidden] { display: none; }
+#activityLogDrawer .panel-header { margin: 0; padding: 14px 16px 10px; }
+#activityLogDrawer h2 {
+  font-size: clamp(18px, 4.8vw, 22px);
+  letter-spacing: -.035em;
+  margin: 0;
+}
+#activityLogDrawer .inline-actions { flex-direction: row-reverse; gap: 6px; }
+#activityLogDrawer .ghost-button {
+  padding: 5px 10px;
+  min-height: 31px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+#activityLogDrawer .ghost-button:disabled { opacity: .6; cursor: default; }
+#activityLogDrawer :focus-visible { outline: 2px solid var(--log-accent); outline-offset: 1px; }
+#activityLogContent {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#activityFilters { padding: 0 16px 9px; margin: 0; gap: 6px; }
+.activity-find { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 7px; }
+#activityFilters :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: 5px 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+.activity-shortcuts { display: grid; grid-template-columns: 1fr 1.2fr 1fr; align-items: start; gap: 5px; }
+.activity-shortcuts > button { grid-row: 1; z-index: 1; }
+#activityThisGym { grid-column: 1; }
+#activityHidePasses { grid-column: 2; }
+#activityMoreFilters { grid-row: 1; grid-column: 1/-1; min-width: 0; }
+#activityFilterToggle { width: 30%; margin-left: auto; text-align: center; list-style: none; }
+#activityFilterToggle::-webkit-details-marker { display: none; }
+#activityFilterToggle::after { content: " +"; }
+#activityMoreFilters[open] summary::after { content: " −"; }
+#activityMoreFilters .activity-filter-grid { margin: 10px 0; }
+#activityMoreFilters label { min-width: 0; }
+.activity-shortcuts button, #activityFilterToggle, #activityActiveFilters button, #resetActivityFilters {
+  min-height: 32px;
+  padding: 3px 5px;
+  border: 0;
+  background: transparent;
+  color: var(--log-accent);
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 26px;
+  cursor: pointer;
+}
+.activity-shortcuts button:hover, #activityFilterToggle:hover, #resetActivityFilters:hover, #activityActiveFilters button {
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+#activityActiveFilters:empty { display: none; }
+#activityActiveFilters button { padding: 0 10px; min-height: 26px; overflow-wrap: anywhere; border-radius: 20px; }
+.activity-shortcuts button[aria-pressed=true], #activityMoreFilters[open] summary, #activityActiveFilters button:hover {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+#activityLog {
+  position: relative;
+  flex: 1;
+  display: block;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 115px;
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--line);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+#activityLog h3 {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--log-accent);
+  margin: 0;
+  padding: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+#activityLog h3::after { content: ""; height: 1px; flex: 1; background: linear-gradient(90deg,var(--line),transparent); }
+#activityLog .log-entry {
+  --event-color: var(--brand);
+  position: relative;
+  display: block;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 0 0 21px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+#activityLog .log-entry:is([data-category="purchases"],[data-category="money"],[data-category="gym-results"]) { --event-color: var(--gold); }
+#activityLog .log-entry:is([data-category="referee"],[data-category="classes"],[data-category="perks"]) { --event-color: var(--info); }
+#activityLog .log-entry:is([data-category="battle"],[data-category="undo"],[data-category="host-log"]) { --event-color: var(--danger); }
+#activityLog .log-entry.undone { --event-color: var(--muted); opacity: 1; }
+#activityLog .log-entry::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 7px;
+  width: 1px;
+  background: var(--line);
+}
+#activityLog .log-entry::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 15px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--event-color);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--event-color) 15%, var(--surface));
+}
+#activityLog summary {
+  padding: 10px 24px 10px 4px;
+  position: relative;
+  gap: 3px;
+  border-radius: 8px;
+}
+#activityLog summary::after {
+  content: "";
+  position: absolute;
+  top: 15px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+#activityLog details[open] summary::after { transform: rotate(225deg); }
+#activityLog details[open], #activityLog details:hover {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--event-color) 8%, transparent), transparent);
+}
+#activityLog .log-meta { display: flex; align-items: baseline; gap: 3px 8px; flex-wrap: wrap; }
+#activityLog .log-meta b { color: color-mix(in srgb, var(--event-color) 70%, var(--ink)); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+#activityLog time { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
+#activityLog .log-amount { color: var(--log-accent); font-variant-numeric: tabular-nums; }
+#activityLog em { font-style: normal; color: var(--log-accent); }
+#activityLog summary strong { font-size: 14px; }
+#activityLog .undone summary strong { color: var(--muted); text-decoration: line-through; }
+#activityLog .log-summary-list { list-style: none; margin: 0; font-size: 13px; font-weight: 500; color: color-mix(in srgb, var(--muted) 65%, var(--ink)); }
+#activityLog details:not([open]) :is(summary strong,.log-summary-list) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#activityLog details:not([open]) .log-summary-list { -webkit-line-clamp: 1; }
+#activityLog details[open] { padding-bottom: 12px; }
+#activityLog .log-entry p { margin: 0 4px 6px; }
+#activityLog .log-actions { align-items: center; gap: 5px; flex-wrap: wrap; }
+#activityLog .log-actions:empty, #activityLog .log-entry-details:empty { display: none; }
+#activityLog .action-log-step { padding: 10px 4px; border-top: 1px solid var(--line); }
+#activityLog > button { width: 100%; margin-block: 8px; }
+@media (max-width: 520px) {
+  #activityLogDrawer { width: calc(100vw - 16px); right: 8px; bottom: 8px; }
+  #activityLogDrawer .panel-header, #activityFilters, #activityLog { padding-inline: 10px; }
+  #activityLogDrawer .inline-actions { display: flex; }
+  #activityFilters :is(input,select) { min-height: 38px; }
+}
+@media (max-height: 680px) {
+  #activityLogContent { flex: auto; min-height: auto; }
+  #activityLog { overflow: visible; }
+}

@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Activity Log, January 1
+
+The drawer groups consecutive records by Series and Gym. Search, trainer selection, This Gym, Hide passes and detailed filters only affect the local view. Host-recorded passes stay visible. Missing Referee context comes from linked events when available. Export still covers the original history.
+
+On 215ceff1 with client, stylesheet, index and test overlays, four [browser cases](scripts/test-action-locations-browser.js) passed, including 390px and 1440px layouts, live scroll retention, paging, host history and undo requests. A temporary [Frontier scenario](scripts/test-v2-route-runtime-sequences.js) isolated visit completion, server reload, step availability and whole-visit undo with the Action phase initialized and redundant snapshot saves omitted. The full scenario stops at the Graveyard sacrifice preview on both clean main and the candidate. No backend migration or restart.
+
 ### Floating ability notifications, January 1
 
 Team and Shop Class forms and Battle's Available actions float above the workspace. The bell minimizes them locally. Escape closes an expanded form and returns focus to its summary. Agenda and Player sheet links open the original controls. No changes to eligibility, payments or Live Referee priority.
