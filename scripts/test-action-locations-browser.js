@@ -6360,11 +6360,31 @@ test("Private Battle Report: Scout Network, short teams, lost reply, reload and 
     backendSync.eventSource?.close();backendSync.eventSource=null;
     backendFetch=async(url,options)=>{const response=await window.__reportFetch(url,options);if(url.endsWith('/player-teams')){window.__reportRequests.push(JSON.parse(options.body));if(response.ok&&window.__reportLost){window.__reportLost=false;throw new Error('Simulated lost report acknowledgement');}}return response;};
   })()`);
-  assert.deepEqual(await evaluate(`['red','steevee'].map(id=>document.querySelectorAll('[data-report-opponent="'+id+'"]').length)`),[2,1]);
-  await evaluate(`const picks=document.querySelectorAll('[data-report-opponent="red"]');picks[0].value='report-target';picks[1].value='report-third';document.querySelector('[data-report-opponent="steevee"]').value='short-only';document.querySelector('[data-receive-battle-report]').click()`);
+  assert.deepEqual(await evaluate(`['red','steevee'].map(id=>document.querySelectorAll('[data-report-opponent="'+id+'"]').length)`),[3,1]);
+  await evaluate('document.querySelector("[data-battle-focus-tab=reports]").click()');
+  const reportPick=id=>evaluate(`document.querySelector('[data-report-opponent][value="${id}"]').click()`);
+  await reportPick('report-target');
+  await reportPick('report-third');
+  assert.ok(await evaluate('document.querySelector("[data-report-opponent][value=report-other]").disabled&&document.querySelector("[data-receive-battle-report]").disabled'));
+  await reportPick('report-third');
+  await evaluate('renderBattlePhase()');
+  assert.equal(await evaluate('document.querySelector("[data-report-opponent][aria-pressed=true]").value'),'report-target');
+  await reportPick('report-third');
+  await reportPick('short-only');
+  assert.ok(await evaluate('!document.querySelector("[data-receive-battle-report]").disabled'));
+  for(const width of [390,1440]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    await evaluate('document.querySelector("[data-report-session]").scrollIntoView({block:"center",behavior:"instant"})');
+    assert.ok(await evaluate(`[...document.querySelectorAll('[data-report-session] .battle-pick')].every(card=>card.querySelector('img')&&card.scrollWidth<=card.clientWidth+1&&card.getBoundingClientRect().right<=innerWidth)`));
+    if(process.env.SAGA_PREVIEW_SHOTS){
+      await evaluate('Promise.allSettled(document.querySelector("[data-report-session]").closest(".cs-body").getAnimations().map(a=>a.finished)).then(()=>true)');
+      fs.writeFileSync(path.join(process.env.SAGA_PREVIEW_SHOTS,'reports-'+width+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    }
+  }
+  await evaluate('document.querySelector("[data-receive-battle-report]").click()');
   await waitUntil('window.__reportLost===false && !document.querySelector("[data-receive-battle-report]").disabled');
   await evaluate('renderBattlePhase()');
-  assert.equal(await evaluate('document.querySelector("[data-report-opponent]").value'), 'report-target');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-report-opponent][aria-pressed=true]')].map(button=>button.value).sort()`),['report-target','report-third','short-only']);
   await evaluate(`document.querySelector('[data-receive-battle-report]').click()`);
   await waitUntil('currentPrivateGameplayView()?.battleReports?.length===1');
   assert.equal(await evaluate('!!document.querySelector("#battlePhaseView .battle-report-result")'),false);

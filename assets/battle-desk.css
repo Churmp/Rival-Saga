@@ -866,16 +866,81 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#battlePhaseVi
 #battlePhaseView #teamLockView > summary .team-lock-status { margin-inline-start: auto; }
 #battlePhaseView #teamLockView:not([open]) > summary { width: fit-content; max-width: 100%; gap: 14px; }
 #battlePhaseView #teamLockView:not([open]) > summary h2 { font-size: 14px; }
-#battlePhaseView [data-battle-focus-panel="reserve"] .battle-focus-trainer { text-align: center; }
-#battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature {
-  display: grid; grid-template-columns: minmax(0,360px) max-content; justify-content: center; align-items: end;
-  gap: 8px 12px;
+/* Keep preview choices on the same stadium surface as Party substitutions. */
+#battlePhaseView :is([data-battle-picks],.battle-focus-trainer,[data-battle-report-panel]) { min-width: 0; }
+#battlePhaseView [data-battle-picks] { max-width: 1040px; margin: 4px auto; text-align: left; }
+#battlePhaseView [data-battle-picks] .cs-body {
+  background: linear-gradient(100deg,var(--cs-glass),color-mix(in srgb,var(--cs-night) 58%,transparent));
+  padding-block: 12px;
 }
-#battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature > :is(h3,p,small) { grid-column: 1 / -1; }
-#battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature label { text-align: start; min-width: 0; }
-#battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature select { width: 100%; }
+#battlePhaseView [data-battle-picks] :is(p,legend,strong,small,output) { text-transform: none; letter-spacing: normal; }
+#battlePhaseView [data-battle-picks] p { color: var(--cs-ink); font-size: 14px; margin: 0 0 12px; }
+#battlePhaseView [data-battle-picks] fieldset { margin: 0; padding: 7px 0; border: none; min-width: 0; }
+#battlePhaseView [data-partial-preview] fieldset + fieldset { margin-top: 10px; }
+.battle-report-rows {
+  display: grid; gap: 10px 24px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr));
+}
+.battle-report-rows fieldset:has(.battle-pick:nth-child(4)) { grid-column: 1 / -1; }
+#battlePhaseView [data-battle-picks] legend { padding: 0; margin: 0; color: var(--cs-ink); font-size: 16px; }
+#battlePhaseView [data-battle-picks] output,.battle-pick-intro b { color: var(--cs-accent); font-size: 14px; font-weight: 800; }
+#battlePhaseView [data-battle-picks] legend output { margin-inline-start: 6px; font-variant-numeric: tabular-nums; }
+.battle-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill,minmax(min(120px,100%),1fr));
+  gap: 8px;
+}
+#battlePhaseView .battle-pick-grid .battle-pick {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 4px 9px;
+  color: var(--cs-ink);
+  background: radial-gradient(ellipse at 50% 35%,color-mix(in srgb,var(--cs-accent) 14%,transparent),transparent 72%),var(--cs-glass);
+  border: 1px solid var(--cs-edge);
+  border-radius: 13px;
+  text-align: center;
+}
+#battlePhaseView .battle-pick strong { font-size: 14px; color: inherit; overflow-wrap: anywhere; max-width: 100%; }
+#battlePhaseView .battle-pick small { font-size: 12px; color: var(--cs-accent); }
+#battlePhaseView .battle-pick:is(:hover,:focus-visible):enabled { border-color: var(--cs-accent); }
+#battlePhaseView .battle-pick:focus-visible { outline: 2px solid var(--cs-ink); outline-offset: 1px; }
+#battlePhaseView .battle-pick-grid .battle-pick[aria-pressed="true"] {
+  border-color: var(--cs-accent);
+  background: linear-gradient(155deg,color-mix(in srgb,var(--cs-accent) 26%,var(--cs-night)),var(--cs-night));
+  box-shadow: inset 0 -3px var(--cs-accent);
+}
+#battlePhaseView .battle-pick[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute; top: 6px; right: 6px;
+  display: grid; place-items: center; width: 20px; height: 20px;
+  background: var(--cs-accent); color: var(--cs-night); border-radius: 50%; font-weight: 900;
+}
+.battle-pick-intro,.battle-pick-footer {
+  display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px;
+}
+.battle-pick-footer { align-items: center; margin-top: 10px; border-top: 1px solid var(--cs-edge); padding-top: 12px; }
+#battlePhaseView .battle-pick-footer small { color: var(--cs-ink); font-size: 13px; font-weight: 600; flex: 1 1 240px; }
+#battlePhaseView .battle-pick-footer button { min-height: 40px; }
+
+#battlePhaseView #battleRevisionWindowList > .battle-revision-window-stack {
+  max-width: 1040px; margin-inline: auto; gap: 10px;
+}
+#battlePhaseView #battleRevisionWindowList .battle-revision-operation-header {
+  border-inline-start: 3px solid var(--warning);
+  background: linear-gradient(100deg,color-mix(in srgb,var(--warning) 10%,var(--surface)),transparent);
+  padding: 10px 16px;
+}
+#battlePhaseView .battle-revision-window-card { padding: 14px 16px; border-radius: 14px; }
+#battlePhaseView .battle-revision-window-card :is(p,em) { font-size: 14px; line-height: 1.45; }
+#battlePhaseView .battle-revision-window-card strong { font-size: 18px; margin-block: 4px; }
 @media (max-width: 500px) {
-  #battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature { grid-template-columns: minmax(0,1fr); }
-  #battlePhaseView [data-battle-focus-panel="reserve"] .action-visit-feature button { width: 100%; }
+  .battle-pick-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+  #battlePhaseView .battle-pick strong { font-size: 12px; }
+  #battlePhaseView .battle-pick .cs-sprite { width: 48px; height: 48px; }
+  .battle-pick-footer button { width: 100%; }
   #battlePhaseView .battle-focus-nav { justify-content: start; }
 }

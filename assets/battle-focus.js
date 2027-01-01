@@ -3,6 +3,12 @@
 // Presentation only. The server projections remain authoritative for availability,
 // selected sets and private data. Keep decisions separate from read-only intelligence.
 const battleFocusSelection = new Map(), battleReferenceOpen = new Map();
+// Only use the identity supplied by the visible choice, never a private set or roster lookup.
+function battlePickCard(name, caption, attrs, selected, disabled = false) {
+  return `<button type="button" class="battle-pick" ${attrs} aria-pressed="${selected}" ${disabled ? "disabled" : ""}>
+    ${ClassScenes.sprite(name)}<strong>${escapeHtml(name)}</strong><small>${escapeHtml(caption)}</small>
+  </button>`;
+}
 const battleFocusKey = () => JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,backendSync.saveIdentityEpoch,currentPhaseKey(),state.activePlayerId]);
 function battleLoadoutChoicePending(player,team) {
   if (!team?.locked || !battleTeamsRevealed() || !team.lockedSlots?.some(slot=>slot.adaptiveLoadout||slot.equipmentManager)) return false;
@@ -42,7 +48,9 @@ function renderBattleDecisionDesk() {
   const owned=state.players.filter(p=>privatePrepAccessForPlayer(p,'battle decisions').allowed);
   const playerGroup=(id,label,render)=>battleFocusGroup(id,label,owned.map(player=>{
     const body=render(player,teams[player.id]||{});
-    return body?'<div class="battle-focus-trainer"><strong class="battle-focus-owner">'+escapeHtml(player.name)+'</strong>'+body+'</div>':'';
+    if (!body) return '';
+    const owner = ['reserve','reports'].includes(id) ? '' : '<strong class="battle-focus-owner">'+escapeHtml(player.name)+'</strong>';
+    return '<div class="battle-focus-trainer">'+owner+body+'</div>';
   }).join(''));
   const groups=[
     battleFocusGroup('reveals','Team reveal',panel=>renderTeamRevealChoices(panel,view?.teamReveals,{mode:'battle'})),
@@ -120,6 +128,23 @@ document.addEventListener('click',async event=>{
   if(tab){selectBattleFocus(tab.closest('#battleDecisionDesk'),tab.dataset.battleFocusTab);return;}
   const report=event.target.closest?.('#battleDecisionDesk [data-receive-battle-report]');
   if(report){await receivePrivateBattleReport(report);return;}
+  const pick=event.target.closest?.('#battleDecisionDesk [data-report-opponent]');
+  if(pick){toggleBattleReportPick(pick);return;}
+  const choice=event.target.closest?.('#battleDecisionDesk [data-ranger-reserve-select]');
+  if(choice){
+    const panel=choice.closest('[data-reserve-lineup]');
+    for(const card of panel.querySelectorAll('[data-ranger-reserve-select]'))card.setAttribute('aria-pressed',String(card===choice));
+    const current=panel.querySelector('[data-current-reserve]');
+    const name=choice.querySelector('strong').textContent;
+    panel.querySelector('output').textContent=!current ? name+' will sit out this battle.'
+      : current===choice ? name+' stays in Reserve.'
+      : current.querySelector('strong').textContent+' joins the lineup. '+name+' goes to Reserve.';
+    panel.querySelector('[data-ranger-prepare]').disabled=false;
+    return;
+  }
   const reserve=event.target.closest?.('#battleDecisionDesk [data-ranger-prepare]');
-  if(reserve)prepareRangerReserveBattle(reserve.dataset.rangerPrepare,reserve.closest('section').querySelector('[data-ranger-reserve-select]').value);
+  if(reserve){
+    const selected=reserve.closest('[data-reserve-lineup]').querySelector('[data-ranger-reserve-select][aria-pressed="true"]');
+    if(selected)prepareRangerReserveBattle(reserve.dataset.rangerPrepare,selected.value);
+  }
 });

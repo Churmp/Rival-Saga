@@ -62265,10 +62265,9 @@ function renderBattleRevisionWindowList() {
     <div class="battle-revision-window-stack">
       ${operation ? `
         <header class="battle-revision-operation-header">
-          <span>Sabotage Paused</span>
+          <span>${escapeHtml(operation.sourceEffectName || "Sabotage")}</span>
           <strong>Team Revision Required</strong>
-          <p>${escapeHtml(`Waiting for ${pendingNames.join(", ") || "the affected player"} to reconfirm after ${operation.sourceEffectName || "a Sabotage effect"}.`)}</p>
-          <small>New proactive effects and phase advancement remain locked until every task is confirmed.</small>
+          <p>${escapeHtml(`Waiting for ${pendingNames.join(", ") || "the affected player"} to reconfirm. New effects and Team Preview are on hold.`)}</p>
         </header>
       ` : ""}
       ${windows.map((window) => {
@@ -62293,7 +62292,7 @@ function renderBattleRevisionWindowList() {
           <article class="battle-revision-window-card ${validation.valid ? "ready" : "needs-work"}">
             <div>
               <span>${escapeHtml(battleRevisionTypeLabel(window.revisionType))}</span>
-              <strong>${escapeHtml(player?.name || "Player")}${pokemon ? ` - ${escapeHtml(pokemon.name)}` : ""}</strong>
+              <strong>${escapeHtml(player?.name || "Player")}${pokemon ? ` · ${escapeHtml(pokemon.name)}` : ""}</strong>
               <p>${escapeHtml(window.revisionReason || (isMembership ? "Team membership changed. Validate the full revised team." : "Set legality changed. Revise this Pokemon's set only."))}</p>
               ${window.restrictionsApplied?.length ? `<small>${escapeHtml(window.restrictionsApplied.join(" / "))}</small>` : ""}
               <em>${escapeHtml(statusText)}</em>
@@ -62323,34 +62322,41 @@ const partialPreviewDrafts=new Map();
 function partialDraftKey(checkpoint,playerId){
   return JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,checkpoint.gymId,checkpoint.sourceId,playerId]);
 }
+function partialPreviewRow(row,key,selected){
+  return `<legend>${escapeHtml(livePlayerName(row.playerId))} <output>${selected.length} / 2 hidden</output></legend>
+    <div class="battle-pick-grid">${row.pool.map((slot,i)=>battlePickCard(slot.name,
+      selected.includes(slot.id) ? "Hidden" : `Slot ${i+1}`, `data-partial-pokemon="${escapeHtml(slot.id)}"`,
+      selected.includes(slot.id),selected.length===2&&!selected.includes(slot.id))).join("")}</div>
+    <footer class="battle-pick-footer"><small>${row.ready&&!partialPreviewDrafts.has(key)?"Choice saved":selected.length?"Selected Pokémon will stay hidden.":"Your whole pool will be visible."}</small>
+      <button type="button" class="buy-button" data-confirm-partial>${selected.length?'Confirm hidden Pokémon':'Reveal whole pool'}</button>
+    </footer>`;
+}
 function renderPartialPreviewChoices(checkpoint){
   const eligible=checkpoint.trainers.filter(row=>row.eligible);
-  return `<section class="battle-revision-window-stack" data-partial-preview>
-    <header class="battle-revision-operation-header"><strong>Partial Preview</strong>
-    <p>Hide up to two Pokémon until battle, or reveal your whole pool. ${eligible.filter(row=>row.ready).length}/${eligible.length} Trainers ready.</p></header>
+  const body = `<p>Hide up to two Pokémon until battle, or reveal your whole pool.</p>
     ${eligible.filter(row=>row.pool).map(row=>{
       const key=partialDraftKey(checkpoint,row.playerId);
       const selected=(partialPreviewDrafts.get(key)||row.selected).filter(id=>row.pool.some(slot=>slot.id===id));
-      return `<fieldset data-partial-player="${escapeHtml(row.playerId)}"><legend>${escapeHtml(livePlayerName(row.playerId))}</legend>
-        <div class="inline-actions">${row.pool.map(slot=>`<button type="button" class="ghost-button mini-button" data-partial-pokemon="${escapeHtml(slot.id)}"
-          aria-pressed="${selected.includes(slot.id)}"${selected.length===2&&!selected.includes(slot.id)?' disabled':''}>${escapeHtml(slot.name)}</button>`).join('')}</div>
-        <button type="button" class="buy-button mini-button" data-confirm-partial>${selected.length?'Confirm hidden Pokémon':'Reveal whole pool'}</button>
-        ${row.ready?'<span>Choice saved</span>':''}</fieldset>`;
-    }).join('')}</section>`;
+      return `<fieldset data-partial-player="${escapeHtml(row.playerId)}">${partialPreviewRow(row,key,selected)}</fieldset>`;
+    }).join("")}`;
+  return ClassScenes.scene("partial-preview","Partial Preview",`${eligible.filter(row=>row.ready).length}/${eligible.length} Trainers ready`,body,"data-battle-picks data-partial-preview",true);
 }
 document.addEventListener('click',async event=>{
   const button=event.target.closest?.('[data-partial-pokemon],[data-confirm-partial]');
   if(!button||button.disabled)return;
   const checkpoint=currentPrivateGameplayView()?.partialPreview;
-  const playerId=button.closest('[data-partial-player]')?.dataset.partialPlayer;
+  const group=button.closest('[data-partial-player]');
+  const playerId=group?.dataset.partialPlayer;
   const row=checkpoint?.trainers.find(entry=>entry.playerId===playerId&&entry.pool);
   if(!row)return;
   const key=partialDraftKey(checkpoint,playerId);
   const selected=(partialPreviewDrafts.get(key)||row.selected).filter(id=>row.pool.some(slot=>slot.id===id));
   const pick=button.dataset.partialPokemon;
   if(pick){
-    partialPreviewDrafts.set(key,selected.includes(pick)?selected.filter(id=>id!==pick):[...selected,pick].slice(0,2));
-    renderBattleSubstepPanel(battlePhaseSubstep(),phaseTeamsLocked());
+    const next=selected.includes(pick)?selected.filter(id=>id!==pick):[...selected,pick].slice(0,2);
+    partialPreviewDrafts.set(key,next);
+    group.innerHTML=partialPreviewRow(row,key,next);
+    [...group.querySelectorAll('[data-partial-pokemon]')].find(el=>el.dataset.partialPokemon===pick)?.focus({preventScroll:true});
   }else{
     button.disabled=true;
     if(await requestServerTeamChange('choose-partial-preview',playerId,'','',{pokemonIds:selected}))partialPreviewDrafts.delete(key);

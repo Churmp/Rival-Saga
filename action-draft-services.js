@@ -656,10 +656,21 @@ function renderRangerReservePreparation(player, team) {
   if (leads && !leads.revealed) return '<p class="gc-rule-note">Choose your Reserve after the Gym leads are revealed.</p>';
   const lead = leads?.trainers?.find(row => row.playerId === player.id)?.selected;
   const slots = (team.lockedSlots || []).filter(slot => slot.pokemonRecordId && slot.pokemonRecordId !== lead);
-  return `<section class="action-visit-feature"><p class="eyebrow">Reserve Registration · Battle ${battle.order}</p><h3>${reserve ? `${swapsLeft} swaps remaining` : "Choose your starting lineup"}</h3>
-    <p>${reserve ? "Keep your lineup or choose the Pokémon leaving it. The incoming Reserve stays on your team." : "Select one registered Pokémon to hold in Reserve. All registered Pokémon count as brought this Gym."}</p>
-    <label>Reserve after this battle preparation<select data-ranger-reserve-select>${slots.filter((slot) => !reserve || swapsLeft > 0 || slot.pokemonRecordId === reserve.reserveId).map((slot) => `<option value="${escapeHtml(slot.pokemonRecordId)}" ${slot.pokemonRecordId === reserve?.reserveId ? "selected" : ""}>${escapeHtml(slot.selectedBattleSpecies || slot.pokemonName)}</option>`).join("")}</select></label>
-    <button type="button" class="buy-button" data-ranger-prepare="${escapeHtml(player.id)}" ${battle.status === "Not Started" ? "" : "disabled"}>Lock lineup</button></section>`;
+  const current = slots.find(slot => slot.pokemonRecordId === reserve?.reserveId);
+  const name = slot => slot.selectedBattleSpecies || slot.pokemonName || "Pokémon";
+  const choices = slots.filter(slot => !reserve || swapsLeft > 0 || slot === current);
+  const instruction = !reserve ? "Pick one Pokémon to sit out. All registered Pokémon still count as brought this Gym."
+    : swapsLeft ? "Keep your Reserve or pick a teammate to take its place." : "No swaps left. Confirm your current lineup.";
+  const body = `<section data-reserve-lineup>
+    <div class="battle-pick-intro"><p>${instruction}</p>${reserve ? `<b>${swapsLeft} swap${swapsLeft===1?"":"s"} left</b>` : ""}</div>
+    <div class="battle-pick-grid">${choices.map(slot => battlePickCard(name(slot),
+      slot === current ? "Current Reserve" : "Slot " + (team.lockedSlots.indexOf(slot) + 1),
+      `data-ranger-reserve-select value="${escapeHtml(slot.pokemonRecordId)}" ${slot === current ? "data-current-reserve" : ""}`,
+      slot === current, battle.status !== "Not Started")).join("")}</div>
+    <footer class="battle-pick-footer"><output>${current ? escapeHtml(name(current))+" stays in Reserve." : "Choose your Reserve to lock the lineup."}</output>
+      <button type="button" class="buy-button" data-ranger-prepare="${escapeHtml(player.id)}" ${!current || battle.status !== "Not Started" ? "disabled" : ""}>Lock lineup</button>
+    </footer></section>`;
+  return ClassScenes.scene("reserve","Reserve lineup",`${player.name} · Battle ${battle.order}`,body,"data-battle-picks",true);
 }
 
 function prepareRangerReserveBattle(playerId, reserveId) {

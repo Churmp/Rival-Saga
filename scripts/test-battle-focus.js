@@ -52,6 +52,7 @@ test('pre-lock effects are classified separately from genuine preview and matchu
 });
 test('Report selections exist at Team Preview only and received intelligence goes to the builder, privately',()=>{
   const {context,player,rival,change}=fixture();
+  context.ClassScenes={sprite:name=>name,scene:(_id,_title,_owner,body)=>body};
   vm.runInNewContext(source('battle-report-ui.js'),context);
   const options={battleReportOptions:[{playerId:player.id,sessionId:'a',choicesPerOpponent:1,source:'Scout Network'}]};
   context.acceptPrivateGameplayView(options);

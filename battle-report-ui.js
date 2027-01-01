@@ -39,19 +39,33 @@ function renderPrivateBattleReports(player,{mode="all"}={}) {
   const hidden = typeof hiddenInformationActive==='function'&&hiddenInformationActive();
   const ready = !hidden&&currentPhase() === "battle" && battlePhaseStateMeta().substep === "teamPreview";
   const opponents = state.players.filter(opponent => opponent.id !== player.id);
-  const selections = mode==="intel" || mode==="choices"&&!ready ? "" : options.filter(option => !option.used).map((option, index) => `
-    <section class="battle-report-selection" data-report-session="${escapeHtml(option.sessionId)}">
-      <p><strong>${escapeHtml(option.source || 'Report')} ${index + 1}</strong> · ${option.choicesPerOpponent} Pokémon per eligible opponent</p>
-      ${ready ? `<div class="battle-report-opponents">${opponents.filter(opponent=>!option.opponentIds || option.opponentIds.includes(opponent.id)).map(opponent => {
-        const slots = (currentPhaseTeams()[opponent.id]?.lockedSlots || []).filter(slot => slot.pokemonRecordId);
-        const draft = privateReportSelectionDrafts.get(privateReportSelectionKey(player.id, option.sessionId)) || [];
-        const picks = draft.filter(selection => selection.ownerPlayerId === opponent.id);
-        return `<fieldset><legend>${escapeHtml(opponent.name)}</legend>${Array.from({length:Math.min(option.choicesPerOpponent, slots.length)}, (_, pick) =>
-          `<label>Pokémon ${pick + 1}<select data-report-opponent="${escapeHtml(opponent.id)}"><option value="">Choose a revealed Pokémon</option>${slots.map((slot, slotIndex) => `<option value="${escapeHtml(slot.pokemonRecordId)}" ${picks[pick]?.pokemonRecordId === slot.pokemonRecordId ? "selected" : ""}>${slotIndex + 1}. ${escapeHtml(slot.selectedBattleSpecies || slot.pokemonName)}</option>`).join("")}</select></label>`).join("")}</fieldset>`;
-      }).join("")}</div><button type="button" class="buy-button" data-receive-battle-report="${escapeHtml(player.id)}">Confirm selections & receive report</button><small>Selections are final. Only you receive the submitted sets.</small>`
-        : hidden?'<p class="gc-rule-note">Hidden Information prevents this report from selecting revealed Pokémon.</p>':'<p class="gc-rule-note">Choose during Team Preview, after all teams are revealed.</p>'}
-    </section>`).join("");
-  if(mode==="choices")return selections?`<section class="battle-report-panel" data-battle-report-panel>${selections}<small>Received reports appear in Teambuilder → Scouting &amp; exports.</small></section>`:"";
+  const selections = mode === "intel" || !ready ? "" : options.filter(option => !option.used).map((option,index) => {
+    const draft = privateReportSelectionDrafts.get(privateReportSelectionKey(player.id,option.sessionId)) || [];
+    let complete = true;
+    const rows = opponents.filter(opponent => !option.opponentIds || option.opponentIds.includes(opponent.id)).map(opponent => {
+      const slots = (currentPhaseTeams()[opponent.id]?.lockedSlots || []).filter(slot => slot.pokemonRecordId);
+      const limit = Math.min(option.choicesPerOpponent, slots.length);
+      if (!limit) return "";
+      const selected = slots.filter(slot => draft.some(pick => pick.ownerPlayerId === opponent.id && pick.pokemonRecordId === slot.pokemonRecordId)).slice(0,limit);
+      if (selected.length < limit) complete = false;
+      return `<fieldset data-report-limit="${limit}">
+        <legend>${escapeHtml(opponent.name)} <output>${selected.length} / ${limit}</output></legend>
+        <div class="battle-pick-grid">${slots.map((slot,i) => battlePickCard(slot.selectedBattleSpecies || slot.pokemonName || "Pokémon",
+          `Slot ${i+1}`, `data-report-opponent="${escapeHtml(opponent.id)}" value="${escapeHtml(slot.pokemonRecordId)}"`,
+          selected.includes(slot), selected.length === limit && !selected.includes(slot))).join("")}</div>
+      </fieldset>`;
+    }).join("");
+    if (!rows) return "";
+    const body = `<section data-report-session="${escapeHtml(option.sessionId)}">
+      <p>${option.choicesPerOpponent === 1 ? "Choose one Pokémon from each Trainer." : `Choose ${option.choicesPerOpponent} Pokémon from each Trainer, or all of them if fewer are shown.`}</p>
+      <div class="battle-report-rows">${rows}</div>
+      <footer class="battle-pick-footer"><small>Selections are final. Only you can see the report in Team Builder → Scouting &amp; exports.</small>
+        <button type="button" class="buy-button" data-receive-battle-report="${escapeHtml(player.id)}" ${complete ? "" : "disabled"}>Receive report</button>
+      </footer></section>`;
+    return ClassScenes.scene("report",option.source || "Battle Report",
+      player.name + (options.length > 1 ? ` · Report ${index+1}` : ""),body,"data-battle-picks",true);
+  }).join("");
+  if(mode==="choices")return selections ? `<div data-battle-report-panel>${selections}</div>` : "";
   const results = reports.map((report, index) => `<details class="battle-report-result" ${reports.length === 1 ? "open" : ""}><summary>${escapeHtml(report.source || 'Received report')} ${index + 1} · ${report.targets.reduce((count, target) => count + (target.sets?.length || 1), 0)} submitted sets</summary>
     ${!report.targets.length && report.source === 'Foresight' ? '<p class="gc-rule-note">None of your marked Pokémon were brought to this Battle Phase.</p>' : ''}
     ${report.targets.flatMap(target => (target.sets || [target.set]).map((set, setIndex) => ({ ...target, set, setIndex }))).map(target => {
@@ -72,17 +86,43 @@ function renderPrivateBattleReports(player,{mode="all"}={}) {
   if(!selections&&!results&&!scouted&&!spotted)return "";
   return `<section class="battle-report-panel" data-battle-report-panel><header><p class="eyebrow">Private intelligence</p><h3>Battle Reports</h3><p>Submitted information for your Trainer.</p></header>${selections}${results}${scouted}${spotted}</section>`;
 }
+function selectedBattleReportPicks(panel) {
+  return [...panel.querySelectorAll('[data-report-opponent][aria-pressed="true"]')].map(card => ({
+    ownerPlayerId:card.dataset.reportOpponent, pokemonRecordId:card.value
+  }));
+}
+function toggleBattleReportPick(card) {
+  const panel = card.closest("[data-report-session]");
+  const group = card.closest("[data-report-limit]");
+  const submit = panel.querySelector("[data-receive-battle-report]");
+  if (card.disabled || submit.dataset.submitting) return;
+  const limit = Number(group.dataset.reportLimit);
+  card.setAttribute("aria-pressed", String(card.getAttribute("aria-pressed") !== "true"));
+  const count = group.querySelectorAll('[aria-pressed="true"]').length;
+  group.querySelector("output").textContent = `${count} / ${limit}`;
+  for (const other of group.querySelectorAll("[data-report-opponent]")) {
+    other.disabled = count >= limit && other.getAttribute("aria-pressed") !== "true";
+  }
+  const picks = selectedBattleReportPicks(panel);
+  privateReportSelectionDrafts.set(privateReportSelectionKey(submit.dataset.receiveBattleReport,panel.dataset.reportSession),picks);
+  submit.disabled = [...panel.querySelectorAll("[data-report-limit]")].some(row =>
+    row.querySelectorAll('[aria-pressed="true"]').length !== Number(row.dataset.reportLimit));
+}
 async function receivePrivateBattleReport(button) {
   const panel = button.closest("[data-report-session]");
-  const selections = [...panel.querySelectorAll("[data-report-opponent]")].map(select => ({ownerPlayerId:select.dataset.reportOpponent, pokemonRecordId:select.value}));
+  const selections = selectedBattleReportPicks(panel);
   if (!selections.length || selections.some(selection => !selection.pokemonRecordId)) return alert("Choose a revealed Pokémon for each selection.");
   if (new Set(selections.map(selection => JSON.stringify([selection.ownerPlayerId, selection.pokemonRecordId]))).size !== selections.length) return alert("Choose different Pokémon from each opponent.");
   const draftKey = privateReportSelectionKey(button.dataset.receiveBattleReport, panel.dataset.reportSession);
   privateReportSelectionDrafts.set(draftKey, selections);
+  button.dataset.submitting = "true";
   button.disabled = true;
   try {
     const received = await requestServerTeamChange("receive-battle-report", button.dataset.receiveBattleReport, "", "", {sessionId:panel.dataset.reportSession, selections});
     if (received) privateReportSelectionDrafts.delete(draftKey);
     return received;
-  } finally { if (button.isConnected) button.disabled = false; }
+  } finally {
+    delete button.dataset.submitting;
+    if (button.isConnected) button.disabled = false;
+  }
 }

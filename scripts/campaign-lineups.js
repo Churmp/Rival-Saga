@@ -62,8 +62,11 @@ async function prepareMatch(room,match){
     if(!n){
       await send({...reserve,reserveId:lead('silver')},{status:409});
       await switchBrowserSeat(seat(room,'silver'),battlePage);
-      assert.equal(await room.evaluate("!!document.querySelector('[data-ranger-reserve-select] option[value=silver-party-5]')"),false);
-      await room.evaluate("document.querySelector('[data-ranger-reserve-select]').value='silver-spare'");
+      assert.equal(await room.evaluate("!!document.querySelector('[data-ranger-reserve-select][value=silver-party-5]')"),false);
+      assert.equal(await room.evaluate("document.querySelector('[data-ranger-prepare=silver]').disabled"),true);
+      await room.click('[data-battle-focus-tab=reserve]');
+      await room.click('[data-ranger-reserve-select][value=silver-spare]');
+      assert.equal(await room.evaluate("document.querySelector('[data-ranger-reserve-select][aria-pressed=true]').value"),'silver-spare');
       await room.click('[data-ranger-prepare=silver]');
       await room.waitUntil("!pendingTeamCommand && currentPhaseTeams().silver.rangerReserve?.reserveId==='silver-spare'");
       await pauseBrowser();

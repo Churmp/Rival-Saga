@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Battle decision layout Jan 1 | Reserve, private reports, Sabotage revisions and Partial Preview use clearer decisions and Pokémon cards. | Seven focused cases including C19, M10.5 and report retry passed on b3c5abdf with scoped client and test overlays. Refresh only. |
 | Activity Log Jan 1 | Timeline, trainer search, filters and grouped visits in app.js, assets/activity-log.css and index.html. | Four browser cases and a focused grouped undo scenario on 215ceff1 with scoped overlays. Full Frontier test stops at the same Graveyard preview on clean main. Refresh only. |
 | Silence picker Jan 1 | Team Builder move cards and explicit removals, Fairy Tale guidance and browser tests. | Six focused cases passed on d391082c with client and test overlays. C17 timed out at Martyrdom on both baseline and candidate. Refresh only. |
 | Move sorting Jan 1 | Category filters and Best first, Power and Accuracy ordering in cards, class menus, Team Builder and scouting. | 5 Node checks and 16 focused browser scenarios passed on 50b7a10a with client, test and isolated browser-launch overlays. Checked 390px and 1440px. Refresh only. |
