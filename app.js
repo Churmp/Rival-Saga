@@ -31804,6 +31804,37 @@ function arenaTrapCustomizationMoveOptions() {
     .sort((a, b) => a.localeCompare(b));
 }
 
+function renderArenaMoveSlots(slot) {
+  return `<fieldset class="arena-move-slots">
+    <legend>Choose a slot for this battle</legend>
+    <div>${Array.from({length:4}, (_, index) => {
+      const name = slot.moves?.[index] || "";
+      const data = name && teambuilderMoveData(name);
+      return `<label>
+        <input type="radio" name="arena-move-slot" value="${index}" data-arena-slot data-current-move="${escapeHtml(name)}">
+        <span class="arena-slot-card">
+          <small>${name ? "Replace" : "Open slot"} ${index+1}</small>
+          <strong>${escapeHtml(name || "Add move")}</strong>
+          ${name ? renderTeambuilderMoveCategory(data, "loadout") + renderTeambuilderMoveDetails(name, data) : ""}
+        </span>
+      </label>`;
+    }).join("")}</div>
+    <output aria-live="polite">Choose a move and a slot.</output>
+  </fieldset>`;
+}
+
+function updateArenaMovePreview(form) {
+  const field = form.querySelector('[data-arena-trap-customization-field="name"]');
+  const slot = form.querySelector("[data-arena-slot]:checked");
+  const move = field.value.trim();
+  const old = slot?.dataset.currentMove;
+  const valid = move && Array.from(form.querySelectorAll("datalist option")).some(o => o.value === move);
+  form.querySelector("[data-arena-trap-customization-submit]").disabled = !slot || !valid;
+  form.querySelector("output").textContent = !valid ? "Select a move from the list."
+    : !slot ? "Choose a slot for " + move + "."
+    : old ? old + " → " + move : "Add " + move + " to slot " + (Number(slot.value)+1);
+}
+
 function liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen = liveRefereeCurrentScreen()) {
   const status = activeArenaTrapCustomizationStatus();
   if (!status) return "";
@@ -31812,6 +31843,7 @@ function liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen = liveRefe
   const pokemon = findPokemonRecord(status.targetPokemonId);
   const ownerName = owner?.name || "The target player";
   const pokemonName = pokemon?.name || status.targetPokemonName || "the trapped Pokemon";
+  const source = status.payload?.sourceType === "spiderWeb" ? "Spider Web" : "Arena Trap";
   const controlAccess = liveRefereeControlAccess(prompt);
   if (!controlAccess.allowed) {
     return liveRefereeGameScreenMarkup({
@@ -31835,7 +31867,7 @@ function liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen = liveRefe
     const options = SagaBattleChoices.ordered(arenaTrapCustomizationAbilityOptions(), 'ability');
     return `
       <section class="live-referee-game-screen live-referee-effect-screen" data-arena-trap-customization-form>
-        ${liveRefereeSituationMarkup(`Choose ${pokemonName}'s Arena Trap Ability.`)}
+        ${liveRefereeSituationMarkup(`${source} · Choose ${pokemonName}'s Ability for this battle.`)}
         <input type="hidden" data-arena-trap-customization-field="statusId" value="${escapeHtml(status.id)}">
         <input type="hidden" data-arena-trap-customization-field="kind" value="ability">
         <div class="live-referee-menu-form">
@@ -31856,10 +31888,9 @@ function liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen = liveRefe
     const options = SagaBattleChoices.ordered(arenaTrapCustomizationMoveOptions(), 'move', pokemon);
     const build = activeTeamBuildDraftForPlayer(owner?.id || "", { create: true });
     const slot = build?.slots?.find((entry) => entry.pokemonRecordId === pokemon?.id) || {};
-    const defaultMoveSlot = Math.max(0, (slot.moves || []).findIndex((move) => !move));
     return `
       <section class="live-referee-game-screen live-referee-effect-screen" data-arena-trap-customization-form>
-        ${liveRefereeSituationMarkup(`Choose ${pokemonName}'s Arena Trap move.`)}
+        ${liveRefereeSituationMarkup(`${source} · Choose ${pokemonName}'s move.`)}
         <input type="hidden" data-arena-trap-customization-field="statusId" value="${escapeHtml(status.id)}">
         <input type="hidden" data-arena-trap-customization-field="kind" value="move">
         <div class="live-referee-menu-form">
@@ -31868,16 +31899,11 @@ function liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen = liveRefe
             <input type="text" list="arena-trap-move-options" data-arena-trap-customization-field="name" placeholder="Search moves" autocomplete="off">
             <datalist id="arena-trap-move-options">${options.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("")}</datalist>
           </label>
-          <label>
-            <span>Move Slot</span>
-            <select data-arena-trap-customization-field="moveSlotIndex">
-              ${Array.from({ length: 4 }, (_, index) => `<option value="${index}" ${index === (defaultMoveSlot >= 0 ? defaultMoveSlot : 0) ? "selected" : ""}>${index + 1}${slot.moves?.[index] ? ` - Replace ${escapeHtml(slot.moves[index])}` : " - Open"}</option>`).join("")}
-            </select>
-          </label>
+          ${renderArenaMoveSlots(slot)}
         </div>
         ${liveRefereeNavActionsMarkup([
           liveRefereeChoiceButtonMarkup({ label: "Back", screen: "play" }),
-          liveRefereeChoiceButtonMarkup({ label: "Use Move", attrs: "data-arena-trap-customization-submit", variant: "primary" })
+          liveRefereeChoiceButtonMarkup({ label: "Use Move", attrs: "data-arena-trap-customization-submit", variant: "primary", disabled: true })
         ], { compact: true })}
       </section>
     `;
@@ -31896,17 +31922,20 @@ function liveRefereeArenaTrapCustomizationScreenMarkup(prompt, screen = liveRefe
 
 function completeArenaTrapCustomizationFromForm(form) {
   const read = (field) => form?.querySelector(`[data-arena-trap-customization-field="${field}"]`)?.value || "";
+  const selected = form.querySelector("[data-arena-slot]:checked");
+  if (read("kind") === "move" && (!selected || form.querySelector("[data-arena-trap-customization-submit]").disabled)) return false;
+  const moveSlotIndex = Number(selected?.value || 0);
   const prompt = getCurrentLivePrompt();
   const actorPlayerId = liveRefereeControlledPlayerId(prompt);
   if (currentBackendGameId()) return requestServerTeamChange('arena-trap-choice',actorPlayerId,'','',{
-    sourceStatusId:read('statusId'),kind:read('kind'),name:read('name').trim(),moveSlotIndex:Number(read('moveSlotIndex'))
+    sourceStatusId:read('statusId'),kind:read('kind'),name:read('name').trim(),moveSlotIndex
   });
   const resolution = controlTokenEffects?.applyArenaTrapCustomization?.(state, {
     statusId: read("statusId"),
     actorPlayerId,
     kind: read("kind"),
     name: read("name").trim(),
-    moveSlotIndex: Number(read("moveSlotIndex"))
+    moveSlotIndex
   }, controlTokenEffectOptions());
   if (!resolution || resolution.result !== "resolved") {
     alert(resolution?.reason || "That Arena Trap customization could not be applied.");
@@ -35790,6 +35819,9 @@ function enhanceTokenChoiceUi(root,{prompt=getCurrentLivePrompt()}={}) {
       }
       if(matching.length>visibleLimit){const more=create('button','token-choice-more',`Show more · ${matching.length-visibleLimit} remaining`);more.type='button';more.addEventListener('click',()=>{visibleLimit+=48;draw();grid.querySelectorAll('[data-choice-value]')[visibleLimit-48]?.focus();});grid.append(more);}
       if(!matching.length)grid.append(create('p','token-choice-empty','Try another search or Trainer.'));
+    }
+    if (choiceKind === "move" && screen.querySelector("[data-arena-slot]")) {
+      screen.addEventListener("input", () => updateArenaMovePreview(screen));
     }
     if(!isSelect)field.addEventListener('input',()=>draw());
     draw();
@@ -41942,6 +41974,7 @@ function teambuilderSlotForcedMemberStatus(slot) {
 function teambuilderArenaTrapPresentation(forcedStatus, slot = {}) {
   if (!forcedStatus) return null;
   const customization = forcedStatus.payload?.customization || {};
+  const spider = forcedStatus.payload?.sourceType === "spiderWeb";
   const grant = (forcedStatus.payload?.grantedCustomizations || []).find((entry) => (
     entry && entry.status !== "expired" && entry.active !== false
   )) || null;
@@ -41957,6 +41990,8 @@ function teambuilderArenaTrapPresentation(forcedStatus, slot = {}) {
     && recordedMoveSlot < 4
     && String(slot.moves?.[recordedMoveSlot] || "").toLowerCase() === name.toLowerCase();
   return {
+    source: spider ? "Spider Web" : "Arena Trap",
+    optional: Boolean(customization.optional),
     pending: customization.status === "pending",
     completed: Boolean(completed && kind && name),
     kind,
@@ -41972,14 +42007,14 @@ function teambuilderArenaTrapPresentation(forcedStatus, slot = {}) {
 function renderTeambuilderArenaTrapStatus(arena) {
   if (!arena) return "";
   const compensationChip = arena.pending
-    ? `<span class="teambuilder-status-icon choice-required" tabindex="0" aria-label="Choice required" data-tooltip-title="Choice Required" data-tooltip-text="The owner must choose one approved Ability or injectable move before Team Lock."><span aria-hidden="true">!</span></span>`
+    ? `<span class="teambuilder-status-icon choice-required" tabindex="0" aria-label="${arena.source} choice" data-tooltip-title="${arena.source}" data-tooltip-text="Choose a temporary Ability or move in Live Referee${arena.optional ? ', or skip this choice' : ' before Team Lock'}."><span aria-hidden="true">!</span></span>`
     : arena.completed
-      ? `<span class="teambuilder-status-icon injected" tabindex="0" aria-label="Temporary ${escapeHtml(arena.kind)} injected" data-tooltip-title="Injected ${arena.kind === "ability" ? "Ability" : "Move"}" data-tooltip-text="${escapeHtml(arena.name)} is temporarily available for the current Battle Phase because of Arena Trap."><span aria-hidden="true">+</span></span>`
+      ? `<span class="teambuilder-status-icon injected" tabindex="0" aria-label="Temporary ${escapeHtml(arena.kind)} injected" data-tooltip-title="${arena.source}" data-tooltip-text="${escapeHtml(arena.name)} is available for this Battle Phase."><span aria-hidden="true">+</span></span>`
       : "";
   return `
-    <div class="teambuilder-arena-status-row" aria-label="Arena Trap status">
-      <span class="teambuilder-status-icon locked" tabindex="0" aria-label="Locked" data-tooltip-title="Locked" data-tooltip-text="This Pokemon is forced onto the Battle Phase team by Arena Trap and cannot be removed or replaced."><span aria-hidden="true">&#128274;</span></span>
-      <span class="teambuilder-status-icon protected" tabindex="0" aria-label="Curse immune" data-tooltip-title="Curse Immune" data-tooltip-text="This Pokemon cannot receive Curse effects because Arena Trap protects forced team members."><span aria-hidden="true">&#128737;</span></span>
+    <div class="teambuilder-arena-status-row" aria-label="${arena.source} status">
+      <span class="teambuilder-status-icon locked" tabindex="0" aria-label="Locked" data-tooltip-title="Locked" data-tooltip-text="${arena.source} keeps this Pokémon on your team for the Battle Phase."><span aria-hidden="true">&#128274;</span></span>
+      <span class="teambuilder-status-icon protected" tabindex="0" aria-label="Curse immune" data-tooltip-title="Curse Immune" data-tooltip-text="${arena.source} protects this team member from Curses."><span aria-hidden="true">&#128737;</span></span>
       ${compensationChip}
     </div>
   `;
@@ -42006,10 +42041,70 @@ function renderTeambuilderCurseStatus(rules, pokemon) {
 function renderTeambuilderStatusRow(arena, rules, pokemon) {
   const arenaMarkup = arena ? renderTeambuilderArenaTrapStatus(arena) : "";
   const curseMarkup = renderTeambuilderCurseStatus(rules, pokemon);
-  if (!arenaMarkup && !curseMarkup) return `<span class="teambuilder-no-status">No active effects</span>`;
+  if (!arenaMarkup && !curseMarkup) return "";
   if (!arenaMarkup) return `<div class="teambuilder-arena-status-row" aria-label="Active effect status">${curseMarkup}</div>`;
   if (!curseMarkup) return arenaMarkup;
   return `${arenaMarkup}<div class="teambuilder-arena-status-row" aria-label="Active Curse status">${curseMarkup}</div>`;
+}
+
+function teambuilderMoveRepairs(player, pokemon, rules, slot) {
+  const repairs = new Map();
+  if (!pokemon) return repairs;
+  const mark = (name, source) => {
+    if (name) repairs.set(teambuilderCanonicalMoveKey(name), source);
+  };
+  for (const name of rules.bannedMoveNames) mark(name, "Move Deleter");
+  for (const revision of openBattleRevisionWindows({playerId:player.id})) {
+    if (revision.affectedPokemonRecordId !== pokemon.id || !revision.requiredChange?.movesOnly) continue;
+    const source = revision.sourceEffectName || revision.sourceTokenName || "Set change";
+    for (const name of revision.restrictionsApplied || []) mark(name, source);
+    mark(revision.requiredChange.removeMoveName, source);
+  }
+  // A lost TM can also affect a draft that was never locked.
+  for (const [i, grant] of (slot.moveProvenance || []).entries()) {
+    if (grant?.source !== "tm" || !grant.inventoryRecordId || !slot.moves?.[i]) continue;
+    const key = teambuilderCanonicalMoveKey(slot.moves[i]);
+    if (!repairs.has(key) && key === teambuilderCanonicalMoveKey(grant.moveName) &&
+        !player.inventory?.some(item => item.id === grant.inventoryRecordId)) repairs.set(key, "TM unavailable");
+  }
+  return repairs;
+}
+
+function renderSetEffect(id, title, detail, chooseForm = false) {
+  const tag = chooseForm ? "button" : "div";
+  return `<${tag} class="set-effect${chooseForm ? " set-repair-action" : ""}" data-set-effect="${id}"
+    ${chooseForm ? 'type="button" data-teambuilder-inspector-trigger="evolution"' : ""}>
+    <span aria-hidden="true">${statusEmblemGlyph(id, "◆")}</span>
+    <span><strong>${escapeHtml(title)}</strong> ${escapeHtml(detail)}</span>
+  </${tag}>`;
+}
+
+function renderSetConditions(rules, slot, pokemon, needsFormRepair) {
+  const rows = [];
+  if (rules.devolved) {
+    const form = rules.statuses.find(s => s.payload?.devolved)?.payload.devolvedSpeciesName;
+    rows.push(renderSetEffect("devolve", "Devolve", needsFormRepair
+      ? "Review temporary form · " + (form || "Pre-evolution")
+      : (form || "Pre-evolution") + " · Temporary form", needsFormRepair));
+  }
+  if (rules.buffsNegated) {
+    const kept = new Set(rules.effectBuffs.map(b => b.label));
+    const suppressed = new Set(rules.rawBuffs.filter(label => label && !kept.has(label) && !/^-\d+ levels?$/i.test(label)));
+    for (const buff of pokemon.effectBuffs || []) {
+      if (!teambuilderMoveAccessGrantIsActive(buff) || rules.effectBuffs.some(b => b === buff || (b.id && b.id === buff.id))) continue;
+      const label = buff.label || buff.abilityName || buff.moveNames?.join(", ");
+      if (label) suppressed.add(label);
+    }
+    rows.push(renderSetEffect("haze", "Haze", suppressed.size
+      ? "Suppressed · " + [...suppressed].join(", ") : "Buffs temporarily suppressed"));
+  }
+  if (rules.statuses.some(s => s.payload?.invertLevels)) {
+    const total = rules.levelBonuses.reduce((sum, bonus) => sum + bonus.amount, 0);
+    const signed = n => n > 0 ? "+" + n : String(n);
+    const change = total ? signed(-total) + " → " + signed(total) + " levels" : "Level modifiers reversed";
+    rows.push(renderSetEffect("cursed", "Inverse Candy", change + " · Lv. " + slot.level));
+  }
+  return rows.join("");
 }
 
 function activeSilencingRepairForBuild(rules, pokemon, build) {
@@ -56791,6 +56886,11 @@ function renderTeambuilderMoveType(move) {
   return `<span class="teambuilder-type-chip type-${escapeHtml(slugify(type))}">${escapeHtml(type)}</span>`;
 }
 
+function renderTeambuilderMoveDetails(name, data) {
+  return `<span class="teambuilder-move-type${data.type ? ` teambuilder-type-chip type-${escapeHtml(normalizePokemonName(data.type))}` : ""}">${escapeHtml(data.type || "-")}</span>
+    <span class="teambuilder-move-pp"><b>${escapeHtml(name ? teambuilderMovePpValue(data) : "-")}</b><small>PP</small></span>`;
+}
+
 function renderTeambuilderMoveCategory(move, presentation = "text") {
   const category = move?.category || "-";
   if (presentation !== "text") {
@@ -57300,7 +57400,7 @@ function renderTeambuilderStatEditor(slot, index, pokemon, player = activePlayer
           <input id="teambuilderNotes-${index}" type="text" value="${escapeHtml(slot.notes || "")}" placeholder="Build note" data-teambuilder-slot-field="${index}" data-field="notes" data-teambuilder-inspector="details" ${pokemon ? "" : "disabled"}>
         </label>
       </div>
-      <p class="teambuilder-nature-hint" role="status">Type + in an EV box to boost that stat and − in another to lower it. HP is unaffected.</p>
+      ${evDisabled || natureDisabled ? "" : '<p class="teambuilder-nature-hint" role="status">Type + in an EV box to boost that stat and − in another to lower it. HP is unaffected.</p>'}
       <div class="teambuilder-ev-editor-grid">
         <div class="teambuilder-ev-editor-heading"><span>Stat</span><span>Base</span><span>EVs</span><span>IVs</span><span>Final</span></div>
         ${teambuilderEvStats.map((stat) => {
@@ -58180,7 +58280,7 @@ function renderTeambuilderPartyStrip(build, selectedIndex, validation) {
         const forcedStatus = teambuilderSlotForcedMemberStatus(slot);
         const outsideRevisionScope = revisionLocked && pokemon?.id && !revisionPokemonIds.has(pokemon.id);
         return `
-          <button class="teambuilder-party-tab${index === selectedIndex ? " active" : ""}${issues ? " has-issues" : ""}${pokemon ? "" : " empty"}${pokemon?.databaseCandidate ? " database-candidate" : ""}${forcedStatus ? " forced-member" : ""}" type="button" data-teambuilder-select-slot="${index}" role="tab" aria-selected="${index === selectedIndex ? "true" : "false"}" ${outsideRevisionScope ? `disabled title="This Pokemon is outside the current revision scope."` : forcedStatus ? `title="Arena Trapped - forced onto this Battle Phase team"` : ""}>
+          <button class="teambuilder-party-tab${index === selectedIndex ? " active" : ""}${issues ? " has-issues" : ""}${pokemon ? "" : " empty"}${pokemon?.databaseCandidate ? " database-candidate" : ""}${forcedStatus ? " forced-member" : ""}" type="button" data-teambuilder-select-slot="${index}" role="tab" aria-selected="${index === selectedIndex ? "true" : "false"}" ${outsideRevisionScope ? `disabled title="This Pokemon is outside the current revision scope."` : forcedStatus ? `title="Required on this Battle Phase team"` : ""}>
             <span class="teambuilder-party-sprite${pokemonSpriteClassSuffix(pokemon)}">
               ${pokemon ? renderPokemonSpriteContent(pokemon) : `<b>+</b>`}
             </span>
@@ -58275,12 +58375,13 @@ function renderTeambuilderPokemonSelectOptions(slot, roster, build) {
 }
 
 function renderTeambuilderEvolutionInspector(slot, pokemon, index, options, gymNumber = state.gym) {
+  const devolved = teambuilderRuleContextForPokemon(pokemon).devolved;
   const selected = teambuilderSelectedBattleSpecies(slot, pokemon);
   const selectedKey = teambuilderDataKey(selected);
   const hasSelected = options.some((option) => teambuilderDataKey(option.species) === selectedKey);
   return `<section class="teambuilder-inspector teambuilder-evolution-inspector">
-    <div class="teambuilder-inspector-title"><h3>Evolution preview</h3><span>${escapeHtml(pokemonCommittedSpecies(pokemon))}</span></div>
-    <p class="teambuilder-evolution-help">Preview a reachable evolution for this set. Evolution is committed at Team Preview, not here.</p>
+    <div class="teambuilder-inspector-title"><h3>${devolved ? "Devolve · Temporary form" : "Evolution preview"}</h3><span>${escapeHtml(pokemonCommittedSpecies(pokemon))}</span></div>
+    <p class="teambuilder-evolution-help">${devolved ? "Choose an available form, then check its moves and Ability." : "Preview a reachable evolution for this set. Evolution is committed at Team Preview, not here."}</p>
     ${!hasSelected ? `<p class="teambuilder-evolution-warning">${escapeHtml(selected)} is no longer reachable. Choose an available form.</p>` : ""}
     <div class="teambuilder-evolution-list">${options.map(option => {
     const requiredBadges = teambuilderRequiredBadgePointsForSlot({...slot,selectedBattleSpecies:option.species}, gymNumber);
@@ -58409,7 +58510,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
   const battleFormOptions = pokemon ? getBattleFormOptionsForSlot(pokemon, battleFormChoiceCap) : [];
   const hasEvolutionChoice = battleFormOptions.some(option=>option.wouldEvolve);
   const needsFormRepair = pokemon && battleFormOptions.length && !battleFormOptions.some(option=>teambuilderDataKey(option.species)===teambuilderDataKey(formSummary.selectedBattleSpecies));
-  const showEvolutionChoice = hasEvolutionChoice || needsFormRepair;
+  const showEvolutionChoice = (hasEvolutionChoice || needsFormRepair) && !(rules.devolved && needsFormRepair);
   const identityPokemon = formSummary.pending.wouldEvolve || (pokemon && teambuilderDataKey(formSummary.selectedBattleSpecies)!==teambuilderDataKey(pokemonCommittedSpecies(pokemon))) ? {name:formSummary.selectedBattleSpecies} : pokemon;
   const slotControls = currentProfileCanControlPlayer(player) && (!backendSync.enabled || connectedUndoRoom())
     && build.series===state.series && Number(build.gym)===Number(state.gym) ? SagaBattlePerkChoices.slotPerks.map(id=>{
@@ -58431,7 +58532,12 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
   const pokemonTypes = speciesData.types || [];
   const baseStats = teambuilderBaseStatsForPokemon(battlePokemon || pokemon);
   const calculatedStats = teambuilderCalculatedStatsForSlot(effectiveSlot, battlePokemon || pokemon);
-  const selectedAbility = teambuilderAbilityData(slot.ability);
+  const selectedAbility = teambuilderAbilityData(effectiveSlot.ability);
+  const statusRow = renderTeambuilderStatusRow(arenaPresentation, rules, pokemon);
+  const repairs = teambuilderMoveRepairs(player, pokemon, rules, slot);
+  const blockedSlots = (displayMoveSlot.moves || []).map(name => name && repairs.get(teambuilderCanonicalMoveKey(name)));
+  const repairIndex = blockedSlots.findIndex(Boolean);
+  const sealed = rules.noEvs && rules.noIvs && rules.neutralNature;
   const abilityDescription = selectedAbility.shortDesc || selectedAbility.description || selectedAbility.desc || selectedAbility.effect || "";
   return `
     <article class="teambuilder-set-editor teambuilder-stationary-editor">
@@ -58440,8 +58546,8 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
           <header class="teambuilder-column-header"><h4>Slot ${index+1}</h4>
             <div class="teambuilder-slot-actions-inline">
               ${showEvolutionChoice ? `<button class="ghost-button mini-button teambuilder-evolution-trigger" type="button" data-teambuilder-inspector-trigger="evolution" aria-pressed="${inspector.mode==="evolution"}">${needsFormRepair?"Repair form":"Evolution"} <span aria-hidden="true">↗</span></button>` : ""}
-              <button class="ghost-button mini-button" type="button" data-teambuilder-clear-slot="${index}" aria-label="Clear selected slot" ${forcedStatus ? `disabled title="Arena Trapped Pokemon cannot be removed or replaced"` : ""}>Clear</button>
-              ${index >= TEAM_BUILD_MIN_SLOTS ? `<button class="ghost-button mini-button" type="button" data-teambuilder-remove-slot="${index}" aria-label="Remove extra slot" ${forcedStatus ? `disabled title="Arena Trapped Pokemon cannot be removed or replaced"` : ""}>Remove</button>` : ""}
+              <button class="ghost-button mini-button" type="button" data-teambuilder-clear-slot="${index}" aria-label="Clear selected slot" ${forcedStatus ? `disabled title="${arenaPresentation.source} requires this Pokémon"` : ""}>Clear</button>
+              ${index >= TEAM_BUILD_MIN_SLOTS ? `<button class="ghost-button mini-button" type="button" data-teambuilder-remove-slot="${index}" aria-label="Remove extra slot" ${forcedStatus ? `disabled title="${arenaPresentation.source} requires this Pokémon"` : ""}>Remove</button>` : ""}
             </div>
           </header>
           <div class="teambuilder-column-body teambuilder-identity-body">
@@ -58473,10 +58579,11 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
               ${restriction?'':partyPermissionControls(player,build,slot,index)}
             </div>
           </div>
-          <footer class="teambuilder-column-footer teambuilder-status-footer">
+          ${statusRow ? `<footer class="teambuilder-column-footer teambuilder-status-footer">
             <span class="teambuilder-footer-label">Status</span>
-            ${renderTeambuilderStatusRow(arenaPresentation, rules, pokemon)}
-          </footer>
+            ${statusRow}
+          </footer>` : ""}
+          ${pokemon ? renderSetConditions(rules, effectiveSlot, pokemon, needsFormRepair) : ""}
           ${pokemon && formSummary.pending.wouldEvolve ? `<p class="teambuilder-pending-evolution" title="${escapeHtml(formSummary.pending.fromSpecies)} evolves to ${escapeHtml(formSummary.pending.toSpecies)} at Team Preview.">Evolution pending</p>` : ""}
         </section>
         <section class="teambuilder-editor-column teambuilder-set-moves"${silenceChoice ? `
@@ -58484,14 +58591,12 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
           data-build-id="${escapeHtml(build.id)}" data-roster-instance-id="${escapeHtml(pokemon.id)}" data-slot-index="${escapeHtml(silenceChoice.affected.slotIndex)}"` : ""}>
           ${pokemon?ClassScenes.teamLinks(player,pokemon,index):''}
           ${silenceChoice ? renderSilencingMoveHeader(silenceChoice, effectiveSlot.configuredMoveNames.length - 2) : `
-          <header class="teambuilder-column-header"><h4>${rules.maxMoves===2 ? "Moves · Silenced (2 max)" : "Moves"}</h4><button type="button" class="ghost-button mini-button teambuilder-browse-moves" data-teambuilder-inspector-trigger="moves" data-move-index="${inspector.moveIndex}" ${pokemon ? "" : "disabled"}>Browse</button></header>`}
+          <header class="teambuilder-column-header"><h4>${rules.maxMoves===2 ? "Moves · Silenced (2 max)" : "Moves"}</h4><button type="button" class="ghost-button mini-button teambuilder-browse-moves" data-teambuilder-inspector-trigger="moves" data-move-index="${repairIndex >= 0 ? repairIndex : inspector.moveIndex}" ${pokemon ? "" : "disabled"}>Browse</button></header>`}
           <div class="teambuilder-column-body teambuilder-move-editor">
           ${Array.from({ length: 4 }, (_, moveIndex) => {
             const selectedMoveName = displayMoveSlot.moves?.[moveIndex] || "";
             const moveData = selectedMoveName ? teambuilderMoveData(selectedMoveName) : {};
-            const details = `
-              <span class="teambuilder-move-type${moveData.type ? ` teambuilder-type-chip type-${escapeHtml(normalizePokemonName(moveData.type))}` : ""}">${escapeHtml(moveData.type || "-")}</span>
-              <span class="teambuilder-move-pp"><b>${escapeHtml(selectedMoveName ? teambuilderMovePpValue(moveData) : "-")}</b><small>PP</small></span>`;
+            const details = renderTeambuilderMoveDetails(selectedMoveName, moveData);
             if (silenceChoice) {
               if (!selectedMoveName) return "";
               const move = escapeHtml(selectedMoveName);
@@ -58503,6 +58608,16 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
             }
             const fieldValue = selectedMoveName;
             const locked = moveIndex >= rules.maxMoves;
+            if (!locked && blockedSlots[moveIndex]) {
+              const reason = escapeHtml(blockedSlots[moveIndex]);
+              return `<button type="button" class="teambuilder-move-display repair-move"
+                data-teambuilder-inspector-trigger="moves" data-move-index="${moveIndex}" data-move-repair="${reason}"
+                aria-label="${reason} · Replace ${escapeHtml(selectedMoveName)}">
+                <span class="silence-name">${escapeHtml(selectedMoveName)}</span>
+                ${renderTeambuilderMoveCategory(moveData, "loadout")}${details}
+                <small>${reason} · Replace →</small>
+              </button>`;
+            }
             const arenaInjectedMove = arenaPresentation?.completed && arenaPresentation.kind === "move"
               && arenaPresentation.moveSlotIndex === moveIndex
               && String(selectedMoveName).toLowerCase() === arenaPresentation.name.toLowerCase();
@@ -58512,7 +58627,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
                 <input id="teambuilderSlotMoveSearch-${escapeHtml(slugify(player.id))}-${index}-${moveIndex}" type="search" value="${escapeHtml(locked && !effectiveSlot.curseRepairRequired ? "" : fieldValue)}" placeholder="${escapeHtml(locked ? effectiveSlot.curseRepairRequired ? "Choose below" : "Locked by Silencing" : "Choose move")}" autocomplete="off" spellcheck="false" aria-label="Choose move slot ${moveIndex + 1}" title="${escapeHtml(selectedMoveName || "Choose move")}" data-teambuilder-slot-move-search="${index}" data-move-index="${moveIndex}" readonly ${pokemon && !locked ? "" : "disabled"}>
                 ${details}
                 <span class="teambuilder-move-menu" aria-hidden="true">&#8942;</span>
-                ${arenaInjectedMove ? `<small class="teambuilder-move-source" title="Temporary move injected by Arena Trap">Arena</small>` : ""}
+                ${arenaInjectedMove ? `<small class="teambuilder-move-source">${arenaPresentation.source} · This battle</small>` : ""}
               </label>
             `;
           }).join("")}
@@ -58520,19 +58635,21 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
           </div>
           <footer class="teambuilder-column-footer teambuilder-loadout-footer">
             <button class="teambuilder-display-field${rules.forcedItem ? " locked" : ""}${inspector.mode==="item" ? " active" : ""}" type="button" data-teambuilder-inspector-trigger="item" ${pokemon && !rules.forcedItem ? "" : "disabled"} title="${rules.forcedItem ? `Forced by curse: ${escapeHtml(rules.forcedItem)}` : ""}">
-              <span>Item</span>
+              <span>${rules.forcedItem ? "Item · Curse locked" : "Item"}</span>
               <strong>${escapeHtml(effectiveSlot.item || "No item")}</strong>
             </button>
-            <button class="teambuilder-display-field${inspector.mode==="ability" ? " active" : ""}" type="button" data-teambuilder-inspector-trigger="ability" ${pokemon ? "" : "disabled"}>
-              <span>Ability${arenaPresentation?.abilityShownInField ? `<em class="teambuilder-field-source" title="Temporary Ability injected by Arena Trap">Arena Injected</em>` : ""}</span>
-              <strong>${escapeHtml(slot.ability || "Choose ability")}</strong>
+            <button class="teambuilder-display-field${rules.forcedAbility ? " locked" : ""}${inspector.mode==="ability" ? " active" : ""}" type="button" data-teambuilder-inspector-trigger="ability" ${pokemon && !rules.forcedAbility ? "" : "disabled"}>
+              <span>${rules.forcedAbility ? "Ability Hex · Locked" : "Ability"}${arenaPresentation?.abilityShownInField ? `<em class="teambuilder-field-source">${arenaPresentation.source} · This battle</em>` : ""}</span>
+              <strong>${escapeHtml(effectiveSlot.ability || "Choose ability")}</strong>
             </button>
           </footer>
+          ${rules.forcedAbility ? renderSetEffect("ability-hex", "Ability Hex", rules.forcedAbility + " is required for this battle.") : ""}
           <p class="teambuilder-ability-description" title="${escapeHtml(abilityDescription)}">${escapeHtml(abilityDescription || (slot.ability?"Ability description unavailable.":"Choose an ability to see its effect."))}</p>
         </section>
         <section class="teambuilder-editor-column teambuilder-set-stats">
-          <button class="teambuilder-ev-summary" type="button" data-teambuilder-inspector-trigger="details" aria-pressed="${inspector.mode==="details"}" aria-label="Edit EVs, IVs and nature" ${pokemon?"":"disabled"}>
-            <span class="teambuilder-ev-summary-heading"><strong>Stats &amp; EVs</strong><span>${escapeHtml(effectiveSlot.nature || "Neutral")} <b aria-hidden="true">&#8594;</b> Edit</span></span>
+          ${sealed ? renderSetEffect("imprisoned", "Imprison", "Zero EVs and IVs · Neutral nature. Your saved spread is preserved.") : ""}
+          <button class="teambuilder-ev-summary" type="button" data-teambuilder-inspector-trigger="details" aria-pressed="${inspector.mode==="details"}" aria-label="${sealed ? "Stats locked by Imprison" : "Edit EVs, IVs and nature"}" ${sealed ? 'data-stats-sealed disabled' : pokemon ? "" : "disabled"}>
+            <span class="teambuilder-ev-summary-heading"><strong>Stats &amp; EVs</strong><span>${sealed ? "Locked" : `${escapeHtml(effectiveSlot.nature || "Neutral")} <b aria-hidden="true">&#8594;</b> Edit`}</span></span>
             <span class="teambuilder-ev-summary-grid">
               <span class="teambuilder-ev-summary-labels"><span>Stat</span><span>Base</span><span>EVs</span><span>IVs</span><span>Final</span></span>
               ${teambuilderEvStats.map(stat=>{
@@ -58617,7 +58734,8 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
       </section>
     `;
   }
-  const blockedMoveNames = new Set([...rules.bannedMoveNames, ...rules.blockedItemOrMoveNames].map((name) => String(name || "").toLowerCase()));
+  const repairs = teambuilderMoveRepairs(player, pokemon, rules, slot);
+  const blockedMoveNames = new Set(rules.blockedItemOrMoveNames.map(name => teambuilderCanonicalMoveKey(name)));
   const validation=window.SagaTeamBuildValidation;
   const clauses=validation.activePartyClauses(state,player.id,slot.pokemonRecordId);
   const moveRestrictions=['no-recovery','priority-ban','protect-embargo'].some(id=>clauses.has(id));
@@ -58626,10 +58744,11 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
     .map(move=>{
       const restriction=moveRestrictions&&validation.moveRestriction(clauses,teambuilderMoveData(move.name),move.name);
       if(restriction)return {...move,assignable:false,unavailableReason:`${restriction} prohibits this move.`};
-      if(blockedMoveNames.has(move.name.toLowerCase())){
-        const deleted=rules.bannedMoveNames.some(name=>teambuilderCanonicalMoveKey(name)===teambuilderCanonicalMoveKey(move.name));
-        return {...move,assignable:false,unavailableReason:deleted?"Unavailable this Gym because of Move Deleter.":"Blocked by an active Curse."};
-      }
+      const key = teambuilderCanonicalMoveKey(move.name);
+      const source = repairs.get(key);
+      if (source && source !== "TM unavailable") return {...move,assignable:false,
+        unavailableReason:source === "Move Deleter" ? "Unavailable this Gym because of Move Deleter." : source + " removed access to this move."};
+      if (blockedMoveNames.has(key)) return {...move,assignable:false,unavailableReason:"Blocked by an active Curse."};
       return move;
     });
   const otherMoves=(slot.moves||[]).filter((_,i)=>i!==moveIndex).map(name=>String(name||'').toLowerCase());
@@ -58654,6 +58773,8 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
   const unavailableFilteredMoves = filteredMoves.filter((move) => move.assignable === false);
   const {pins}=teambuilderMovePins(player.id,player.id,pokemon.id);
   const selectedMoveName = slot.moves?.[moveIndex] || "";
+  const replacing = selectedMoveName && repairs.get(teambuilderCanonicalMoveKey(selectedMoveName));
+  const unavailableHeading = moveRestrictions || repairs.size || blockedMoveNames.size ? "Unavailable" : "Learnable later";
   const renderMoves=moves=>moves.map(move=>renderTeambuilderMoveRow(move,{
     assignable:true,selected:selectedMoveName&&move.name.toLowerCase()===selectedMoveName.toLowerCase(),slotIndex:index,moveIndex,pins
   })).join('');
@@ -58664,13 +58785,13 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
     const useful=grouped?rest.filter(move=>move.usefulness!=='usually-useless'):rest;
     const niche=grouped?rest.filter(move=>move.usefulness==='usually-useless'):[];
     return (pinned.length?`<div class="teambuilder-move-group-divider"><span>Pinned</span><em>${pinned.length}</em></div>${renderMoves(pinned)}`:'')+
-      renderMoves(useful)+(niche.length?`<div class="teambuilder-move-group-divider usefulness ${unavailable?'unavailable-usefulness':''}"><span>${SagaBattleChoices.moveLabels.niche}${unavailable?' / Learnable Later':''}</span><em>${niche.length}</em></div>${renderMoves(niche)}`:'');
+      renderMoves(useful)+(niche.length?`<div class="teambuilder-move-group-divider usefulness ${unavailable?'unavailable-usefulness':''}"><span>${SagaBattleChoices.moveLabels.niche}${unavailable?' / '+unavailableHeading:''}</span><em>${niche.length}</em></div>${renderMoves(niche)}`:'');
   };
   const smuggling=rawMoveOptions.some(m=>m.smuggledTechnique&&m.assignable!==false);
   return `
     <section class="teambuilder-inspector">
       <div class="teambuilder-inspector-title">
-        <h3>Move ${moveIndex+1}${selectedMoveName ? ` · ${escapeHtml(selectedMoveName)}` : ""}</h3>
+        <h3>${replacing ? "Replace " + escapeHtml(selectedMoveName) : `Move ${moveIndex+1}${selectedMoveName ? " · " + escapeHtml(selectedMoveName) : ""}`}</h3>
         <span>${availableMoveCount}/${moveOptions.length} available</span>
       </div>
       ${smuggling?`<p data-smuggled-guide>Smuggled Technique · Choose one matching Move across your party. Team Lock commits ${escapeHtml(slot.item)} for destruction after battle. Removing the holder or the Plate cancels that cost.</p>`:''}
@@ -58686,7 +58807,7 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
         ${renderGroups(availableFilteredMoves)}
         ${unavailableFilteredMoves.length ? `
           <div class="teambuilder-move-group-divider">
-            <span>${moveRestrictions ? "Unavailable" : "Learnable later"}</span>
+            <span>${unavailableHeading}</span>
             <em>${unavailableFilteredMoves.length}</em>
           </div>
           ${renderGroups(unavailableFilteredMoves,true)}
@@ -58701,6 +58822,8 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
   const pokemon = teambuilderPokemonForSlot(slot, player.id);
   const battlePokemon = teambuilderBattlePokemonForSlot(slot, pokemon);
   const rules = teambuilderRuleContextForPokemon(pokemon);
+  if (inspector.mode === "ability" && rules.forcedAbility)
+    return renderSetEffect("ability-hex", "Ability Hex", rules.forcedAbility + " is locked for this battle.");
   if (inspector.mode === "pokemon") {
     return `
       <section class="teambuilder-inspector">
@@ -73729,10 +73852,13 @@ function bindEvents() {
       const patch = { mode: inspectorTrigger.dataset.teambuilderInspectorTrigger || "details" };
       if (patch.mode === "ability") patch.abilityTier = "all";
       if (patch.mode === "moves") Object.assign(patch,{moveIndex:Number(inspectorTrigger.dataset.moveIndex || 0),moveQuery:"",moveQueryActive:false});
+      if (inspectorTrigger.hasAttribute("data-move-repair")) Object.assign(patch,{moveFilters:{},moveUsefulness:"all",moveFilterMenu:""});
 
       setTeambuilderInspector(activePlayer().id, patch);
       if (patch.mode === "evolution") renderTeambuilder(activePlayer());
       else render();
+      if (inspectorTrigger.matches("[data-move-repair],.set-repair-action"))
+        els.teambuilderSlots?.querySelector(".teambuilder-inspector-pane")?.scrollIntoView({block:"nearest"});
       els.teambuilderSlots?.querySelector(patch.mode === "moves" ? '[data-teambuilder-move-search]' : patch.mode === "item" ? '[data-teambuilder-item-search]' : patch.mode === "ability" ? '[data-teambuilder-ability-search]' : '.teambuilder-inspector-pane')?.focus({preventScroll:true});
       return;
     }

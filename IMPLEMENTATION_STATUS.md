@@ -6,6 +6,12 @@ The host can reopen newly saved scheduled Rival Battles, undo a corrected result
 
 On 733ee568 with scoped undo, payment, client and test overlays, 88 focused checks passed alongside five payout and reward checks and two Activity Log browser regressions. [Browser payout QA](scripts/test-token-browser.js) covered cancel, confirm, reload and the Undone filter. The campaign now checks Advance Payment against the current $50 income rule. There is no full-Gym rollback across a team reveal, protected roll or unsupported choice. Restart the backend and refresh clients.
 
+### Team Builder set effects, January 1
+
+Arena Trap and Spider Web require an explicit move slot and preview the swap in Live Referee. Team Builder marks Move Deleter and Knock Off replacements, shows locked Ability Hex and Imprison fields, names suppressed buffs under Haze, explains Inverse Candy level changes and links Devolve to temporary form selection. The client uses existing owner choices, revisions and undo commands.
+
+On fresh main ab765aa2 with app, index, styles, [browser](scripts/test-token-browser.js), [Control checks](scripts/test-control-token-foundation.js) and screenshot overlays, 15 browser scenarios and two Node cases passed across focused runs. Coverage includes an open slot, full Spider Web set and skip, Arena Trap reload, undo and expiry, confirmed Move Deleter and Devolve edits, Knock Off TM loss, Haze, Inverse Candy, Imprison, Flame Orb, Ability Hex, Silencing, [Vow and locked transfer](scripts/test-class-b-browser.js) and standard roster layout. Reviewed 390px and 1366px renders. No save migration or backend restart.
+
 ### Team Builder draft recovery, January 1
 
 An interrupted draft confirmation stays pending until the same scoped request succeeds or the server rejects it. Reconnecting after a committed save now restores Saved without a refresh. An edit blocked before submission still offers Retry save. A clean Team Ready refresh that overlaps another read no longer creates a conflict. Actual unsaved changes stay protected.

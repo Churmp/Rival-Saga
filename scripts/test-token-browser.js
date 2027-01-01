@@ -6268,9 +6268,22 @@ test('[REF-B5-ARENA] production root, owner compensation, overflow, reload and e
  await evaluate(`(async()=>{for(let i=0;i<8;i++){const a=state.interactionEvents.find(e=>e.id===${JSON.stringify(activity.id)}),p=currentInteractionPromptPriority(a,currentInteractionPromptStep(a),state);if(p.complete||a.status==='resolved')return;await handleLiveTablePass(a.id,p.currentPriorityPlayerId);}throw Error('Arena priority did not finish');})()`);
  await waitUntil('state.interactionEvents.find(e=>e.id==='+JSON.stringify(activity.id)+').status==="resolved"');await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');
  assert.equal(await evaluate("state.teambuilder.teamRepairByPlayerId.red.requiredRemovalCount"),1);
+ await checkArenaMoveCards('Arena Trap');
+ await evaluate("document.querySelector('[data-arena-trap-customization-submit]').click()");
+ await waitUntil("!pendingTeamCommand && state.lingeringStatuses.find(s=>s.type==='arena-trap').payload.customization.status==='completed'");
+ await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');
+ const moveSave=JSON.parse(fs.readFileSync(gamePath,'utf8'));
+ const trapped=moveSave.state.teambuilder.buildsByPlayerId.red[0].slots.find(s=>s.pokemonRecordId===target.id);
+ assert.equal(trapped.moves[2],'Tackle');
+ assert.ok(!trapped.moves[0]);
+ await checkSetEffect('red',target.id,'.arena-injected .teambuilder-move-source',/Arena Trap · This battle/);
+ const moveChoice=moveSave.undoFoundation.decisions.findLast(d=>d.id.startsWith('arena-choice:'));
+ await evaluate(`sendUndoCommand('undo',${JSON.stringify(moveChoice.id)})`);
+ await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');
  assert.equal(await evaluate("(async()=>{const status=state.lingeringStatuses.find(s=>s.type==='arena-trap');const form=document.createElement('form');for(const [key,value] of Object.entries({statusId:status.id,kind:'ability',name:'Adaptability'})){const input=document.createElement('input');input.dataset.arenaTrapCustomizationField=key;input.value=value;form.append(input);}return completeArenaTrapCustomizationFromForm(form);})()"),true);
  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');
  assert.equal(await evaluate("findPokemonRecord('red-garchomp').effectBuffs.some(b=>b.abilityName==='Adaptability' && b.permanent===false)"),true);
+ await checkSetEffect('red',target.id,'.teambuilder-field-source',/Arena Trap · This battle/);
  const saved=JSON.parse(fs.readFileSync(gamePath,'utf8'));assert.ok(saved.arenaTrapChoiceReceipts.length);
  const anonymous=await fetch(`${server.baseUrl}/api/games/${gameId}/player-teams`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({command:'arena-trap-choice',playerId:'red'})});assert.equal(anonymous.status,401);
  const otherUsers=JSON.parse(fs.readFileSync(usersPath,'utf8'));otherUsers.users.push({id:'arena-outsider',loginId:'arena-outsider',displayName:'Rival',role:'player',gameIds:[gameId],passwordSalt:'salt',passwordHash:require('node:crypto').createHash('sha256').update('salt:password').digest('hex')});fs.writeFileSync(usersPath,JSON.stringify(otherUsers));
@@ -8226,6 +8239,61 @@ test("[BROWSER-017] Move Deleter rejects current-Gym selection, import, export, 
 
 // BROWSER-018 migrated to REF-B4-KNOCK-TM below: blind guessing, real server resolution and server undo.
 
+test('[UI-ABILITY-HEX] forced Ability stays visible and locked on the affected set',async()=>{
+  const errorStart=browserErrors.length;
+  const {fixture,now}=require('./ability-hex-fixture');
+  const hex=require('../class-ability-hex'),state=fixture().state;
+  const event={id:'hex',actorPlayerId:'third',payload:{tokenId:'ability-hex-curse',speciesName:'Meganium',forcedAbility:'Stall'}};
+  assert.ok(hex.resolve(state,event,{series:state.series,gym:state.gym,phase:'battle',now}).status);
+  hex.revise(state,event,now);
+  const target=state.pokemonRecords.find(p=>p.trainerId==='aroma'&&p.name==='Meganium');
+  const gameId=await navigateProduction(controlStateFixture('ui-ability-hex'),'ui-ability-hex');
+  await enableFixtureHost(gameId);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const game=store.read(file);
+  game.state=state;
+  store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:false})');
+  await checkSetEffect('aroma',target.id,'[data-teambuilder-inspector-trigger=ability]:disabled',/Ability Hex · Locked.*Stall/);
+  assertNoNewBrowserErrors(errorStart);
+});
+
+async function checkSetEffect(owner, id, selector, expected) {
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  const card=await evaluate(`(()=>{
+    const owner=${JSON.stringify(owner)},id=${JSON.stringify(id)},player=state.players.find(p=>p.id===owner);
+    const build=state.teambuilder.buildsByPlayerId[owner]?.find(b=>b.slots.some(s=>s.pokemonRecordId===id))
+      ||normalizeTeamBuildDraft({id:'display',playerId:owner,series:state.series,gym:state.gym,slots:[{pokemonRecordId:id,moves:['Earthquake'],ability:'Sand Veil',nature:'Adamant',evs:{atk:252}}]},owner);
+    const i=build.slots.findIndex(s=>s.pokemonRecordId===id),root=document.createElement('section');
+    root.innerHTML=renderTeambuilderSelectedSlotEditor(build.slots[i],i,player,battleRosterForPlayer(owner),build,{issues:[]});
+    const text=e=>e?.textContent.trim().replace(/\\s+/g,' ')||'';
+    return {label:text(root.querySelector(${JSON.stringify(selector)})),title:text(root.querySelector('.teambuilder-inspector-title')),
+      groups:[...root.querySelectorAll('.teambuilder-move-group-divider')].map(text)};
+  })()`);
+  assert.match(card.label,expected);
+  if(selector==='[data-move-repair]'){
+    assert.match(card.title,/Replace/);
+    assert.doesNotMatch(card.groups.join(' '),/Learnable later/i);
+  }
+}
+
+async function checkArenaMoveCards(source) {
+  await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+  await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('arenaTrapMove');renderLiveRefereePanel()");
+  await waitUntil("document.querySelectorAll('[data-arena-slot]').length===4");
+  const form="document.querySelector('[data-arena-trap-customization-form]')";
+  assert.ok((await evaluate(form+".textContent")).includes(source));
+  assert.equal(await evaluate(form+".querySelector('[data-arena-slot]:checked')"),null);
+  await evaluate(`(()=>{const field=${form}.querySelector('[data-arena-trap-customization-field=name]');
+    field.value='Tackle';field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  assert.ok(await evaluate(form+".querySelector('[data-arena-trap-customization-submit]').disabled"));
+  await evaluate(form+".querySelectorAll('.arena-slot-card')[2].click()");
+  assert.equal(await evaluate(form+".querySelector('[data-arena-slot]:checked').value"),'2');
+  assert.match(await evaluate(form+".querySelector('output').textContent"),/Tackle/);
+  if(source==='Spider Web')assert.match(await evaluate(form+".querySelector('output').textContent"),/Sand Attack → Tackle/);
+  assert.equal(await evaluate(form+".querySelector('[data-arena-trap-customization-submit]').disabled"),false);
+}
+
 test('[REF-BROWSER-009] Move Deleter opens locked-team repair through the picker and expires at Gym end', async () => {
   const errorStart = browserErrors.length, marker = 'referee-move-deleter';
   const fixture = {...controlStateFixture(marker),perkSystem:{}};
@@ -8266,10 +8334,14 @@ test('[REF-BROWSER-009] Move Deleter opens locked-team repair through the picker
   assert.equal(effects.moveRestrictionForName(saved.state,'Tackle',{series:'Kanto',gym:2}),null);
   assert.equal(saved.state.phaseState['Kanto:G1'].battlePhase.revisionWindows.length,1);
   await evaluate('ensurePokemonBuildDataLoaded({ renderOnLoad: false })');
+  await checkSetEffect('steevee','repair-gible','[data-move-repair]',/Move Deleter.*Replace/);
   const repair = await evaluate(`(() => {
     const window = currentBattleRevisionWindows()[0], build = activeTeamBuildDraftForPlayer('steevee',{create:false});
     const blocked = validateBattleRevisionWindow(window).valid;
-    build.slots.find(slot=>slot.pokemonRecordId==='repair-gible').moves=['Sand Attack'];
+    state.activePlayerId='steevee';state.activeView='teambuilder';activePage='playerHub';
+    renderTeambuilder(activePlayer());
+    els.teambuilderSlots.querySelector('[data-move-repair]').click();
+    els.teambuilderSlots.querySelector('[data-teambuilder-choose-move="Sand Attack"]').click();
     const valid = validateBattleRevisionWindow(window);
     renderBattleRevisionWindowList();
     const actual=build.slots[0], original=window.scopeBaseline.unrelatedSlots[0].snapshot;
@@ -8277,9 +8349,10 @@ test('[REF-BROWSER-009] Move Deleter opens locked-team repair through the picker
   })()`);
   assert.equal(repair.blocked,false); assert.equal(repair.valid,true,JSON.stringify({errors:repair.errors,diff:repair.diff}));
   assert.match(repair.copy,/Move Deleter|Tackle/);
-  // Exercise Gym End separately. An unresolved locked-team repair blocks phase advancement.
+  assert.equal(await evaluate("confirmBattleRevisionWindow(currentBattleRevisionWindows()[0].id)"),true);
   const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
   const end=store.read(file);
+  assert.equal(end.state.battleTeams['Kanto:G1'].steevee.lockedSlots[0].setSnapshot.moves[0],'Sand Attack');
   end.state.currentPhase='shop';
   end.state.phaseState['Kanto:G1']={currentPhase:'shop',flowState:'endGym'};
   const patch=require('../referee-lifecycle').settle(end.state);
@@ -9487,6 +9560,15 @@ for (const sabotage of curseId === "knock-off-curse" ? [false,true,"miss","tm"] 
   const saved = await evaluate("(() => { const p = findPokemonRecord('red-garchomp'); return { status: p.effectBuffs.find(b => b.id === 'smog-level').status, labels: p.buffs }; })()");
   assert.deepEqual(saved, { status: "active", labels: ["+3 Levels", "Native Ribbon"] });
   assert.equal(await evaluate(`state.lingeringStatuses.filter(s=>s.type===${JSON.stringify(statusType)} && s.status==='active').length`), curseId === 'haze-curse' ? 2 : curseId === 'knock-off-curse' ? 0 : 1);
+  const display = {
+    'imprison-curse':['[data-stats-sealed]:disabled',/Locked/],
+    'inverse-candy':['[data-set-effect=cursed]',/Inverse Candy.*\+3 → -3.*97/],
+    'haze-curse':['[data-set-effect=haze]',/Suppressed.*\+3 Levels/],
+    'devolve-token':['[data-set-effect=devolve]',/Gabite/],
+    'flame-curse':['[data-teambuilder-inspector-trigger=item]:disabled',/Curse locked.*Flame Orb/],
+    'knock-off-curse':sabotage==='tm' && ['[data-move-repair]',/Knock Off.*Replace/]
+  }[curseId];
+  if(display)await checkSetEffect('red',target.id,...display);
   const authoritative = JSON.parse(fs.readFileSync(gamePath, "utf8"));
   const context = require("../server-team-rules.js").createValidationContext(authoritative.state, Date.now());
   if (curseId === "silencing-curse") {
@@ -9532,7 +9614,14 @@ for (const sabotage of curseId === "knock-off-curse" ? [false,true,"miss","tm"] 
     assert.equal(authoritative.state.pokemonRecords.find(p=>p.id===target.id).temporarySpeciesOverlay.speciesName,'Gabite');
     if(sabotage) {
       assert.equal(authoritative.state.phaseState['Kanto:G1'].battlePhase.revisionWindows.filter(w=>w.status==='open' && w.affectedPlayerId==='red').length,1);
-      const repair = await evaluate("(async()=>{state.activePlayerId='red';const build=state.teambuilder.buildsByPlayerId.red[0];build.slots[0].selectedBattleSpecies='Gabite';const window=state.phaseState['Kanto:G1'].battlePhase.revisionWindows.find(w=>w.status==='open');return requestServerTeamChange('confirm-revision','red',build.id,window.id)})()");
+      const repair = await evaluate(`(async()=>{
+        state.activePlayerId='red';state.activeView='teambuilder';activePage='playerHub';
+        renderTeambuilder(activePlayer());
+        els.teambuilderSlots.querySelector('.set-repair-action').click();
+        els.teambuilderSlots.querySelector('[data-teambuilder-choose-evolution=Gabite]').click();
+        const revision=currentBattleRevisionWindows().find(w=>w.status==='open');
+        return confirmBattleRevisionWindow(revision.id);
+      })()`);
       assert.equal(repair,true,'Owner repair is accepted through production client');
       await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');
       const repaired=JSON.parse(fs.readFileSync(gamePath,'utf8'));
@@ -14105,18 +14194,23 @@ test('[CLASS-SPIDER-WEB] activation grid, response resolution, optional choice a
  const marker='spider-web',errorStart=browserErrors.length,gameId=await navigateProduction(controlStateFixture(marker),marker);await enableFixtureHost(gameId);await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),g=store.read(file);
  g.state.gym=3;g.state.phaseState={'Kanto:G3':{currentPhase:'action'}};g.state.interactionEvents=[];g.state.lingeringStatuses=[];g.state.teambuilder={};g.state.battleTeams={};
+ g.state.teambuilder={activeBuildByPlayerId:{gold:'web'},buildsByPlayerId:{gold:[{id:'web',playerId:'gold',series:'Kanto',gym:3,
+   slots:[{pokemonRecordId:'spider-self',moves:['Dragon Rage','Sand Tomb','Sand Attack','Bite']}]}]}};
  g.state.players.forEach(p=>{p.badgePoints=20;p.balance=5000;});const actor=g.state.players.find(p=>p.id==='gold');actor.trainerClass='Bug Catcher';actor.trainerClassInstanceId='spider-instance';actor.inventory.push({id:'spider-token',name:'Arena Trap',type:'TOKEN',tokenDefinitionId:'arena-trap'});
  g.state.pokemonRecords=[{id:'spider-self',name:'Gible',trainerId:'gold',status:'Active',rosterType:'Active'},{id:'spider-rival',name:'Gible',trainerId:'red',status:'Active',rosterType:'Active'}];require('../team-rule-context').syncOwnershipLists(g.state);
  g.state.actionPhaseState={selections:{'Kanto-G3':{series:'Kanto',gym:3,turnOrderPlayerIds:g.state.players.map(p=>p.id),playerVisits:Object.fromEntries(g.state.players.map(p=>[p.id,[{id:'done-'+p.id,status:'completed',actionCost:3}]])),actionOperations:[],activeActionOperationId:''}}};store.write(file,g);
  await evaluate('loadBackendState({renderAfter:false})');await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');await evaluate("claimProvisionalEffect({playerId:'gold',inventoryRecordId:'spider-token',effectContractId:'arena-trap'})");
  await evaluate('renderLiveRefereePanel()');await waitUntil('!!document.querySelector(\'[data-arena-mode="spider-web"]\')');await evaluate('document.querySelector(\'[data-arena-mode="spider-web"]\').click()');await waitUntil('!!document.querySelector(\'[data-surging-toggle="spider-self"]\')');
  await evaluate('document.querySelector(\'[data-surging-toggle="spider-self"]\').click()');await evaluate('document.querySelector(\'[data-surging-trainer="red"]\').click()');await evaluate('document.querySelector(\'[data-surging-toggle="spider-rival"]\').click()');
+ fs.mkdirSync(path.join(__dirname,'../artifacts'),{recursive:true});
  await evaluate('persistProvisionalDeclarationDraft({immediate:true})');const spiderShot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/spider-web-picker.png'),Buffer.from(spiderShot.data,'base64'));await evaluate('window.confirm=()=>true');
  const activity=await evaluate('confirmProvisionalDeclaration(document.querySelector("[data-live-referee-effect-form]"))');assert.equal(activity.payload.choiceKind,'spider-web');assert.deepEqual(activity.payload.targetPokemonIds,['spider-self','spider-rival']);
  await evaluate('(async()=>{for(let i=0;i<8;i++){const a=state.interactionEvents.find(e=>e.id==='+JSON.stringify(activity.id)+'),p=currentInteractionPromptPriority(a,currentInteractionPromptStep(a),state);if(p.complete||a.status==="resolved")return;await handleLiveTablePass(a.id,p.currentPriorityPlayerId);}throw Error("priority did not finish");})()');
  await waitUntil('state.interactionEvents.find(e=>e.id==='+JSON.stringify(activity.id)+').status==="resolved"');await evaluate('loadBackendState({renderAfter:false})');
  let saved=store.read(file);assert.equal(saved.state.lingeringStatuses.filter(s=>s.payload?.sourceType==='spiderWeb').length,2);const target=saved.state.lingeringStatuses.find(s=>s.targetPlayerId==='gold');
- await evaluate('renderLiveRefereePanel()');await waitUntil('!!document.querySelector("[data-spider-choice-skip]")');await evaluate('document.querySelector("[data-spider-choice-skip]").click()');await waitUntil('state.lingeringStatuses.find(s=>s.id==='+JSON.stringify(target.id)+').payload.customization.status==="declined"');saved=store.read(file);assert.equal(saved.state.lingeringStatuses.find(s=>s.id===target.id).payload.customization.status,'declined');
+ await checkArenaMoveCards('Spider Web');
+ await evaluate("liveRefereeSetScreen('play');renderLiveRefereePanel()");
+ await waitUntil('!!document.querySelector("[data-spider-choice-skip]")');await evaluate('document.querySelector("[data-spider-choice-skip]").click()');await waitUntil('state.lingeringStatuses.find(s=>s.id==='+JSON.stringify(target.id)+').payload.customization.status==="declined"');saved=store.read(file);assert.equal(saved.state.lingeringStatuses.find(s=>s.id===target.id).payload.customization.status,'declined');
  const choice=saved.undoFoundation.decisions.findLast(d=>d.id.startsWith('arena-choice:'));await evaluate('sendUndoCommand("undo",'+JSON.stringify(choice.id)+')');saved=store.read(file);const rootDecision=saved.undoFoundation.decisions.findLast(d=>d.activityId===activity.id&&d.status==='available'&&d.wholeUse);
  assert.ok(rootDecision);await evaluate('sendUndoCommand("undo-referee-use",'+JSON.stringify(rootDecision.id)+')');await evaluate('loadBackendState({renderAfter:false})');saved=store.read(file);assert.equal(saved.state.lingeringStatuses.filter(s=>s.payload?.sourceType==='spiderWeb').length,0);assert.equal(saved.state.players.find(p=>p.id==='gold').inventory.filter(i=>i.id==='spider-token').length,1);
  assert.deepEqual(browserErrors.slice(errorStart),[]);

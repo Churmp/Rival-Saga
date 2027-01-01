@@ -788,7 +788,7 @@ test("[TCF-024] Arena Trap uses compact Teambuilder status and field-level injec
   assert.match(rendererSource, /teambuilder-evolution-trigger/);
   assert.doesNotMatch(rendererSource, /<span>Battle Species<\/span>/);
   assert.match(rendererSource, /teambuilder-loadout-footer/);
-  assert.match(rendererSource, /Total EV/);
+  assert.match(rendererSource, /teambuilder-ev-summary-total[\s\S]*?data-teambuilder-ev-total>\$\{evTotal\}/);
   assert.match(stylesSource, /\.teambuilder-set-body\s*\{[\s\S]*?grid-template-rows:\s*310px;/);
   assert.match(stylesSource, /\.teambuilder-large-sprite img\s*\{[\s\S]*?width:\s*84px;[\s\S]*?height:\s*84px;/);
   assert.match(stylesSource, /\.teambuilder-loadout-footer\s*\{/);

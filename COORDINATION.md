@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Set effects Jan 1 | Team Builder move repairs, temporary forms and locks, Arena Trap and Spider Web slots. | 15 browser scenarios and two focused Node cases passed on ab765aa2 with client, test and screenshot overlays. Refresh only. |
 | Gym rewind QA Jan 1 | Five-Trainer activity history, payout, undo commands, phase and dependency tests. | Rewinds of 17 and 13 steps, Shop recovery and protected outcome checks passed on 733ee568. Backend restart and client refresh needed. |
 | Gym recap Jan 1 | Battle and Live Referee standings, pay sources, Pokémon and match recap. | Seven browser cases passed on 92627631 with recap and test overlays, including fees, bonuses, reload and correction. Desktop and mobile reviewed. Refresh only. |
 | Team Builder reconnect Jan 1 | Draft replay and overlapping Ready refreshes. | 48 focused checks and four five-Trainer Gyms passed on e4616196 with candidate and test overlays. Local server started after backend edits. Refresh clients. Hosted deployment separate. |

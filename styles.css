@@ -28035,7 +28035,7 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
 .teambuilder-move-display:has(.type-dark) { --move-tone: var(--dex-dark,#8b7566); }
 .teambuilder-move-display:has(.type-steel) { --move-tone: var(--dex-steel,#d7dbe7); }
 .teambuilder-move-display:has(.type-fairy) { --move-tone: var(--dex-fairy,#ffc2f0); }
-.teambuilder-stationary-editor .teambuilder-move-display:has(.teambuilder-type-chip):not(.locked):not(:has(input:placeholder-shown)) {
+.teambuilder-stationary-editor .teambuilder-move-display:has(.teambuilder-type-chip):not(.locked,.repair-move):not(:has(input:placeholder-shown)) {
   border-color: color-mix(in srgb,var(--move-tone) 76%,var(--line));
   background: radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--move-tone) 46%,transparent),transparent 90%),linear-gradient(155deg,color-mix(in srgb,var(--move-tone) 35%,var(--surface)),color-mix(in srgb,var(--move-tone) 16%,var(--surface)));
   box-shadow: inset 0 1px color-mix(in srgb,var(--move-tone) 52%,transparent),0 2px 6px color-mix(in srgb,var(--move-tone) 15%,transparent);
@@ -28067,7 +28067,7 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
   min-width: 0;
   transition: transform .15s, border-color .15s, box-shadow .15s;
 }
-.teambuilder-stationary-editor .silence-move .silence-name {
+.teambuilder-stationary-editor :is(.silence-move,.repair-move) .silence-name {
   grid-area: name;
   color: var(--ink);
   text-transform: none;
@@ -28116,6 +28116,130 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
   .silence-move[aria-pressed="true"]::after { animation: silence-mark .18s ease-out; }
   @keyframes silence-mark { from { opacity: 0; transform: scale(1.65); } }
 }
+
+/* Keep each consequence next to the field it changes. */
+.teambuilder-stationary-editor .set-effect {
+  --accent: var(--warning);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-inline-start: 2px solid var(--accent);
+  background: linear-gradient(100deg,color-mix(in srgb,var(--accent) 16%,transparent),transparent);
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.set-effect[data-set-effect="haze"], .set-effect[data-set-effect="imprisoned"] { --accent: var(--dex-ice,var(--info)); }
+.set-effect[data-set-effect="ability-hex"] { --accent: var(--dex-ghost,var(--brand)); }
+.set-effect > span:first-child { display: grid; place-items: center; flex: none; }
+.set-effect img { width: 25px; height: 25px; }
+.set-effect strong { font-size: 14px; margin-inline-end: 4px; }
+.teambuilder-stationary-editor .set-repair-action {
+  border: none;
+  border-radius: 0 7px 7px 0;
+  padding-block: 8px;
+  width: 100%;
+  cursor: pointer;
+  text-transform: none;
+  font-weight: 650;
+}
+.set-repair-action::after { content: "→"; margin-inline-start: auto; font-size: 20px; }
+.set-repair-action:is(:hover,:focus-visible) { outline: 2px solid var(--brand); }
+.teambuilder-stationary-editor .teambuilder-move-editor button.teambuilder-move-display.repair-move {
+  --alert: color-mix(in srgb,var(--danger) 78%,var(--ink));
+  background: linear-gradient(135deg,color-mix(in srgb,var(--danger) 32%,var(--surface)),var(--surface));
+  border-color: var(--alert);
+  box-shadow: inset 0 0 12px color-mix(in srgb,var(--danger) 17%,transparent);
+  min-width: 0;
+  white-space: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+.teambuilder-stationary-editor .repair-move > small {
+  grid-column: 1/-1;
+  font: 750 12px/1.3 system-ui;
+  color: var(--ink);
+  text-align: center;
+}
+.repair-move .silence-name { text-decoration: line-through 2px var(--alert); }
+.teambuilder-stationary-editor .repair-move:is(:hover,:focus-visible) { outline: 2px solid var(--ink); }
+.teambuilder-stationary-editor :is(.teambuilder-display-field.locked, [data-stats-sealed]):disabled {
+  opacity: 1;
+  filter: none;
+  cursor: default;
+  background: linear-gradient(125deg,color-mix(in srgb,var(--dex-ghost,var(--info)) 21%,var(--surface)),transparent);
+  border-color: color-mix(in srgb,var(--dex-ghost,var(--info)) 60%,var(--line));
+}
+.teambuilder-stationary-editor .teambuilder-display-field.locked > span { white-space: normal; }
+.teambuilder-stationary-editor .teambuilder-display-field .teambuilder-field-source {
+  display: block;
+  margin: 2px auto;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: normal;
+  text-transform: none;
+  color: var(--ink);
+}
+.teambuilder-stationary-editor [data-stats-sealed] .teambuilder-ev-summary-heading > span { color: var(--ink); }
+
+.live-referee-menu-form .arena-move-slots {
+  grid-column: 1/-1;
+  container: arena-slots / inline-size;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.arena-move-slots legend { color: var(--ink); font-size: 14px; font-weight: 800; margin-bottom: 6px; }
+.arena-move-slots > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+@container arena-slots (min-width: 650px) {
+  .arena-move-slots > div { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+.live-referee-menu-form .arena-move-slots label { position: relative; display: grid; min-width: 0; cursor: pointer; }
+.live-referee-menu-form .arena-move-slots input[type="radio"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  opacity: 0;
+}
+.arena-slot-card {
+  display: grid;
+  align-items: center;
+  align-content: center;
+  grid-template-columns: 16px minmax(0,1fr) auto;
+  min-height: 76px;
+  padding: 5px;
+  gap: 4px;
+  text-align: center;
+  color: var(--ink);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: linear-gradient(145deg,color-mix(in srgb,var(--move-tone,var(--brand)) 29%,var(--surface)),var(--surface));
+}
+.arena-slot-card > :is(small,strong) { grid-column: 1/-1; overflow-wrap: anywhere; text-transform: none; line-height: 1.2; }
+.arena-slot-card > strong { font-size: 15px; }
+.arena-slot-card > small, .arena-slot-card .teambuilder-move-pp { font-size: 12px; }
+.arena-slot-card .teambuilder-move-pp { display: flex; align-items: baseline; gap: 1px; }
+.arena-slot-card .teambuilder-move-pp small { font-size: 10px; }
+.arena-move-slots .arena-slot-card > strong { color: var(--ink); }
+.arena-slot-card .teambuilder-move-type { justify-self: center; width: auto; max-width: 100%; font-size: 10px; padding: 1px 6px; }
+.arena-slot-card .teambuilder-move-category { display: grid; place-items: center; position: static; }
+.arena-move-slots input:focus-visible + span { outline: 2px solid var(--ink); }
+.arena-move-slots input:checked + span {
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand),0 0 10px color-mix(in srgb,var(--brand) 40%,transparent);
+}
+.arena-move-slots input:checked + span > small::before { content: "✓ "; }
+.arena-move-slots output { display: block; font-weight: 750; font-size: 14px; text-align: center; padding: 6px; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .set-effect, .repair-move, .arena-move-slots input:checked + span { animation: set-reveal .2s ease-out; }
+  @keyframes set-reveal { from { opacity: .6; transform: translateY(3px); } }
+}
 .teambuilder-stationary-editor .teambuilder-move-category { display: grid; place-items: center; justify-self: center; border-radius: 4px; overflow: hidden; background: color-mix(in srgb,var(--surface) 88%,transparent); font-size: 0; }
 /* Three original, silhouette-readable category glyphs: impact, energy pulse, effect. */
 .teambuilder-category-chip.teambuilder-category-icon { display: grid; place-items: center; justify-self: center; width: 22px; height: 20px; min-height: 20px; padding: 0; background: color-mix(in srgb,var(--surface) 88%,transparent); border-color: color-mix(in srgb,var(--line) 65%,transparent); }
@@ -28130,7 +28254,7 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
 .teambuilder-stationary-editor .teambuilder-move-type { justify-self: center; width: auto; max-width: 100%; padding: 1px 3px; font-size: 10px; line-height: 12px; letter-spacing: 0; }
 .teambuilder-stationary-editor .teambuilder-move-pp { display: flex; white-space: nowrap; gap: 1px; align-items: baseline; font-variant-numeric: tabular-nums; color: var(--ink); font-size: 12px; }
 .teambuilder-stationary-editor .teambuilder-move-display:has(input:placeholder-shown):not(.locked) .teambuilder-move-category { visibility: hidden; }
-.teambuilder-stationary-editor .teambuilder-move-display.arena-injected .teambuilder-move-source { position: static; transform: none; justify-self: center; grid-row: 3; border-radius: 3px; }
+.teambuilder-stationary-editor .teambuilder-move-display.arena-injected .teambuilder-move-source { position: static; transform: none; justify-self: center; grid-column: 1/-1; grid-row: 3; white-space: normal; font-size: 12px; border-radius: 3px; }
 .teambuilder-stationary-editor .teambuilder-loadout-footer .teambuilder-display-field { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; min-height: 44px; border-radius: 6px; background: linear-gradient(150deg,color-mix(in srgb,var(--surface-2) 58%,transparent),color-mix(in srgb,var(--surface) 44%,transparent)); }
 .teambuilder-stationary-editor .teambuilder-loadout-footer .teambuilder-display-field strong { max-width: 100%; font-size: clamp(13px,4cqi,16px); }
 .teambuilder-stationary-editor .teambuilder-loadout-footer .teambuilder-display-field.active { background: color-mix(in srgb,var(--brand) 18%,var(--surface)); }
