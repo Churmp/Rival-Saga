@@ -1,3 +1,29 @@
+/* The Battle testing tab shares its controls with the Battle page. */
+#hostControlsAreas:has([data-host-area="battle"]) {
+  gap: 4px;
+}
+#hostControlsAreas .ghost-button {
+  font-size: .875rem;
+  padding-inline: 8px;
+}
+#hostControlsBody .host-battle-testing .battle-testing {
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: none;
+}
+#hostControlsBody .host-battle-testing .battle-testing p { font-size: .925rem; }
+#hostControlsBody .host-battle-testing .battle-testing button { max-width: 100%; }
+#hostControlsBody .host-battle-testing .battle-testing .buy-button { flex-basis: 100%; min-height: 42px; }
+#hostControlsBody .host-battle-testing .battle-testing .ghost-button { flex: 1 1 175px; min-height: 36px; }
+#hostControlsBody .host-battle-testing header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Battle Phase only. Keep the existing reporting and viewer-safe team controls. */
 body.site-game-active .layout:has(#battlePhaseView:not(.hidden)) { padding-top: 0; }
 body.site-game-active:not(.live-referee-docked-left) .layout:has(#battlePhaseView:not(.hidden)) { padding-left: 0; }

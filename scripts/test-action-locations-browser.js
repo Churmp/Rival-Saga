@@ -6617,6 +6617,87 @@ test("Host Controls previews one evolution and resets all Trainers together", as
   assert.deepEqual(runtimeErrors, []);
 });
 
+test("Host Controls battle testing builds teams, opens Sabotage and simulates and undoes results", async () => {
+  const marker = "HOST-BATTLE-TESTING";
+  const id = await openRouteGame(marker);
+  await linkOwnerToGold(marker);
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const openTools = async () => {
+    await click("#gameMenuToggle");
+    await click("#gameMenuHostControls");
+    await waitUntil("!!document.querySelector('[data-host-area=battle]')");
+    await click("[data-host-area=battle]");
+  };
+  const confirm = async (accept = true) => {
+    await waitUntil("!!document.querySelector('.saga-dialog-accept')",4000);
+    await click(accept ? ".saga-dialog-accept" : ".saga-dialog-cancel");
+  };
+  const shot = async name => {
+    if (!process.env.HOST_BATTLE_SHOTS) return;
+    const capture = await cdp.send('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(path.join(process.env.HOST_BATTLE_SHOTS,name+'.png'),Buffer.from(capture.data,'base64'));
+  };
+  await openTools();
+  assert.match(await evaluate("document.querySelector('#hostControlsBody').innerText"),/Enter Battle Phase/);
+  await click("[data-host-close]");
+  await flushAndQuietCurrentPage();
+  const store = require('../game-record-store').createStore();
+  const file = path.join(server.dataDir,'games',id+'.json');
+  const game = store.read(file), s = game.state, key = s.series+':G'+s.gym;
+  game.version++;
+  s.pokemonRecords = s.players.map(p=>({id:p.id+'-mon',name:'Gible',currentSpecies:'Gible',trainerId:p.id,status:'Active',rosterType:'Active'}));
+  for (const p of s.players) p.pokemonIds=[p.id+'-mon'];
+  s.battleTeams={};s.battleSchedules={};s.battleRecords=[];s.lingeringStatuses=[];s.interactionEvents=[];
+  s.currentPhase='battle';
+  (s.phaseState ||= {})[key]={currentPhase:'battle',flowState:'teamBuild',teamBuildingTotals:require('../perk-runtime').teamBuildingTotals(s),
+    battlePhase:{substep:'teamPreparation',revisionWindows:[],revisionOperations:[]}};
+  store.write(file,game);
+  await evaluate("loadBackendState({renderAfter:true})");
+  await waitUntil("teamReadyWindow()");
+  await openTools();
+  const prepare = '#hostControlsBody [data-team-test=prepare-sabotage]';
+  assert.equal(await evaluate("document.querySelectorAll('#hostControlsBody [data-team-test]').length"),4);
+  assert.equal(await evaluate("new Set([...document.querySelectorAll('[data-host-area]')].map(b=>b.offsetTop)).size"),1);
+  await shot("teams");
+  try {
+    for (const width of [390,320]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+      await shot("phone-"+width);
+      assert.equal(await evaluate("document.querySelector('#hostControlsBody').scrollWidth<=document.querySelector('#hostControlsBody').clientWidth+1"),true);
+    }
+  } finally { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+  await click(prepare);
+  await confirm(false);
+  assert.equal(await evaluate("teamReadyWindow()"),true);
+  await click(prepare);
+  await confirm();
+  await waitUntil("!battleReadyBusy",15000);
+  assert.equal(await evaluate("battlePhaseSubstep()"),'sabotage',await evaluate("document.body.innerText.slice(-600)"));
+  assert.equal(await evaluate('state.activePage'),'battlePhase');
+  assert.ok(s.players.every(p=>store.read(file).state.battleTeams[key][p.id].locked));
+  await openTools();
+  assert.match(await evaluate("document.querySelector('#hostControlsBody').innerText"),/Teams are locked/);
+  await click("[data-host-open-battle]");
+  for (const [button,stage] of [['#revealTeamPreview','teamPreview'],['#beginRivalBattles','rivalBattles']]) {
+    await click(button);
+    await waitUntil("!els.phaseConfirmModal.classList.contains('hidden')",5000);
+    await click('#confirmPhaseAdvance');
+    await waitUntil("battlePhaseSubstep()==="+JSON.stringify(stage),10000);
+  }
+  await flushAndQuietCurrentPage();
+  await openTools();
+  await shot("results");
+  await click('#hostControlsBody [data-battle-test-action=simulate]');
+  await confirm();
+  await waitUntil("!battleSimulationBusy && !!document.querySelector('#hostControlsBody [data-battle-test-action=undo]')",10000);
+  assert.equal(store.read(file).state.battleRecords.filter(r=>r.simulation).length,s.players.length*(s.players.length-1)/2);
+  await click('#hostControlsBody [data-battle-test-action=undo]');
+  await confirm();
+  await waitUntil("!battleSimulationBusy && !!document.querySelector('#hostControlsBody [data-battle-test-action=simulate]')",10000);
+  assert.equal(store.read(file).state.battleRecords.length,0);
+  await click("[data-host-close]");
+});
+
 test("Host Controls opens from Options, inspects phases and saves a balance correction", async () => {
   await prepareLocation("HOST-OPTIONS", "battle-tent");
   await evaluate(`(async () => {

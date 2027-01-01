@@ -8,7 +8,7 @@ window.RivalSagaHostControls = (() => {
   const status = document.querySelector("#hostControlsStatus");
   const contextLabel = document.querySelector("#hostControlsContext");
   const launcher = document.querySelector("#gameMenuHostControls");
-  const areas = { phase: "Phase Progression", trainers: "Trainers", roster: "Roster", inventory: "Inventory", balance: "Balance", setup: "Gym Setup", kits: "Starter Kits" };
+  const areas = { phase: "Phase Progression", battle: "Battle testing", trainers: "Trainers", roster: "Roster", inventory: "Inventory", balance: "Balance", setup: "Gym Setup", kits: "Starter Kits" };
   const phaseNames = { start: "Gym Start", action: "Action", battle: "Battle", "battle-results": "Results", shop: "Shop" };
   const repairs = { roster: { "add-pokemon": "Add Pokémon", "rename-pokemon": "Correct nickname", "reset-evolution": "Reset Evolution", "force-release": "Force release" },
     inventory: { "grant-token": "Grant Token", "remove-token": "Remove Token" }, balance: { "set-balance": "Set balance" } };
@@ -452,13 +452,40 @@ window.RivalSagaHostControls = (() => {
     }).join("")}</section>`;
   }
 
+  function battlePanel() {
+    const preparing = battleTestingMarkup();
+    const inBattle = currentPhase() === "battle";
+    const stage = inBattle && battlePhaseSubstep();
+    const text = tokenScenarioSandboxActive() ? "Leave the Token sandbox to test the room’s battles."
+      : !inBattle ? "Enter Battle Phase to auto-build teams. Simulation unlocks during Rival Battles."
+      : stage === "sabotage" ? "Teams are locked. Resolve any pending decisions, then reveal Team Preview on the Battle page."
+      : stage === "teamPreview" ? "Finish preview decisions, then choose Begin Rival Battles on the Battle page."
+      : battleTestHost() ? "Open Battle to review the schedule and results."
+      : "Team preparation is available during Team Building. Simulate results during Rival Battles before Gym payout.";
+    return `<section class="host-phase-detail host-battle-testing">
+      <header><h3>${escapeHtml(LIVE_REFEREE_FLOW_LABELS[currentLiveRefereeFlowState()] || phaseLabels[currentPhase()])}</h3>
+        <button type="button" class="ghost-button" data-host-open-battle>Open Battle</button></header>
+      ${preparing || `<div class="battle-testing" data-host-results hidden></div><p data-host-battle-help>${text}</p>`}
+    </section>`;
+  }
+
   function renderPanel(focus = "") {
     const { area, playerId, options, detail, preview, action, draft } = session;
     areaNav.innerHTML = Object.entries(areas).map(([id, label]) => btn(id, label, "data-host-area", id === area)).join("");
-    body.innerHTML = area === "kits" ? kitHistory(options.kitPicks) : area === "trainers" ? trainerPanel() : area === "setup" ? hostGymSetupMarkup() : area === "phase" ? preview ? renderRepair() : battleTestingMarkup() + renderPhase() + (options.pendingClassReroll
+    body.innerHTML = area === "battle" ? battlePanel() : area === "kits" ? kitHistory(options.kitPicks) : area === "trainers" ? trainerPanel() : area === "setup" ? hostGymSetupMarkup() : area === "phase" ? preview ? renderRepair() : battleTestingMarkup() + renderPhase() + (options.pendingClassReroll
       ? '<section class="host-phase-detail"><h3>Pending Class Reroll</h3><button type="button" class="ghost-button" data-host-cancel-class>Preview cancellation</button></section>' : "")
       : `<div class="host-controls-tabs host-trainer-picker" role="group" aria-label="Trainers">${options.trainers.map(row => btn(row.id, row.name, "data-host-trainer", row.id === playerId)).join("")}</div>${renderRepair()}`;
     footerActions.innerHTML = "";
+    if (area === "battle") {
+      body.scrollTop = 0;
+      const results = body.querySelector("[data-host-results]");
+      // Inspect the existing draw only. Opening Host Controls must not roll a schedule.
+      const schedule = state.battleSchedules?.[gymResultKey()];
+      if (results && battleTestHost() && schedule?.generatedBattles?.length) {
+        renderBattleTesting(syncScheduleBattleStatuses(structuredClone(schedule)), results);
+        body.querySelector("[data-host-battle-help]").hidden = !results.hidden;
+      }
+    }
     if (preview) {
       footerActions.innerHTML = `<button type="button" class="ghost-button" data-host-back>Back</button>
         <button type="button" class="buy-button${action === "force-release" ? " host-release-button" : ""}" data-host-apply>${action === "reset-evolution" ? "Reset " + preview.after + " Pokémon" : action === "force-release" ? "Confirm forced release" : action === "cancel-class-reroll" ? "Cancel Reroll and refund" : "Apply correction"}</button>`;
@@ -546,7 +573,17 @@ window.RivalSagaHostControls = (() => {
     const button = event.target.closest("button"), view = session;
     if (!button || !view || view.busy) return;
     const data = button.dataset;
-    if (data.hostArea || data.hostAction || button.hasAttribute("data-host-back")) {
+    if (button.hasAttribute("data-host-open-battle") && canOpen()) {
+      dialog.close();
+      openGlobalGameDestination("battlePhase");
+    } else if (data.battleTestAction && view.area === "battle" && canOpen()) {
+      view.busy = true;
+      button.disabled = true;
+      runBattleTest(data.battleTestAction).finally(() => {
+        view.busy = false;
+        if (session === view && dialog.open && view.key === identity() && canOpen()) renderPanel('[data-host-area="battle"]');
+      });
+    } else if (data.hostArea || data.hostAction || button.hasAttribute("data-host-back")) {
       if (data.hostArea && data.hostArea !== view.area) Object.assign(view, { area: data.hostArea, detail: null, playerId: "", phase: "", draft: null });
       if (data.hostAction && data.hostAction !== view.action) Object.assign(view, { action: data.hostAction, draft: null });
       view.preview = null;

@@ -60730,13 +60730,13 @@ function battleTestingMarkup() {
   if (!teamReadyWindow() || !siteShellState.authenticatedUserId ||
       SagaRoomAuthority.ownerId({members:activeSiteGame()?.members||[]})!==siteShellState.authenticatedUserId) return '';
   return `<section class="battle-testing" aria-label="Battle testing">
-    <strong>Battle testing · Host only</strong>
-    <p>Keep legal teams. Save generated teams as separate drafts using each Trainer’s own roster. Starting Sabotage locks everyone’s team.</p>
+    <strong>Prepare teams</strong>
+    <p>Keep valid teams and build the rest from each Trainer’s roster as separate drafts. Starting Sabotage locks everyone’s team.</p>
     <div class="inline-actions">
+      <button type="button" class="buy-button" data-team-test="prepare-sabotage">Prepare &amp; start Sabotage</button>
       <button type="button" class="ghost-button" data-team-test="build-rivals">Auto-build rivals</button>
       <button type="button" class="ghost-button" data-team-test="build-missing">Auto-build missing teams</button>
       <button type="button" class="ghost-button" data-team-test="ready-all">Ready all valid teams</button>
-      <button type="button" class="buy-button" data-team-test="prepare-sabotage">Prepare &amp; start Sabotage</button>
     </div></section>`;
 }
 let battleReadyBusy=false;
@@ -60752,7 +60752,11 @@ document.addEventListener('click',async event=>{
   try {
     const ok=command ? await requestServerTeamChange(command,id,'') :
       teamConfirmed(id) ? await requestServerTeamChange('unready-team',id,'') : await submitAndLockTeambuilderTeam(id);
-    if(ok && command && button.closest('dialog')) button.closest('dialog').close();
+    const dialog = button.closest('dialog');
+    if (ok && command && dialog?.open) {
+      dialog.close();
+      if (battlePhaseSubstep() === 'sabotage') openGlobalGameDestination('battlePhase');
+    }
   } finally {battleReadyBusy=false;button.disabled=false;}
 });
 
@@ -64310,8 +64314,7 @@ function battleTestPlan(schedule) {
   return {remaining,batch:canUndo?batch:null,reason};
 }
 
-function renderBattleTesting(schedule) {
-  const root=document.getElementById('battleResultTesting');
+function renderBattleTesting(schedule, root = document.getElementById('battleResultTesting')) {
   root.replaceChildren();
   root.hidden=!battleTestHost();
   if(root.hidden)return;
@@ -64321,8 +64324,8 @@ function renderBattleTesting(schedule) {
   const label=count===schedule.generatedBattles.length?'Simulate all '+count+' battles':
     'Simulate '+count+' remaining battle'+(count===1?'':'s');
   const disabled=battleSimulationBusy||reason?' disabled':'';
-  root.innerHTML='<div><strong>Host testing</strong><p>'+escapeHtml(reason || (count?
-    'Random results use the locked teams. Finished battles stay unchanged.':'All battles recorded. Review the results before payout.'))+
+  root.innerHTML='<div><strong>Battle simulation</strong><p>'+escapeHtml(reason || (count?
+    'Simulate unplayed battles with the locked teams. Random results count toward standings and payouts.':'All battles recorded. Review the results before payout.'))+
     '</p></div><div class="inline-actions">'+
     (count?'<button class="buy-button" type="button" data-battle-test-action="simulate"'+disabled+'>'+label+'</button>':'')+
     (batch?'<button class="ghost-button" type="button" data-battle-test-action="undo"'+disabled+'>Undo simulation</button>':'')+

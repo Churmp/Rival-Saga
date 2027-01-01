@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Host battle testing Jan 1 | Menu → Host Controls → Battle testing. | 16 checks passed on 43f4348f with app, index, Host Controls, Battle CSS and browser test overlays. Three-Trainer setup, cancellation, Sabotage, Preview, simulation and saved undo, 320/390px and desktop. Live assets verified. Refresh only. |
 | Battle Phase Jan 1 | Full-screen matchup reveal above recording, schedule and history. | 17 checks passed on 7ecbfc87 with app, index, battle-desk CSS and browser test overlays. Seven widths 320–1920px, portraits and initials, private slots, inspector, shortcuts, replay, private reports and loadout reload. Refresh only. |
 | Team Builder natures Dec 31 | Nature labels and EV keyboard shortcuts. | UI-OPEN-ROSTER passed on 69a6b03f with app, styles, index and browser test overlays. Both sign orders, EV preservation, HP, cancellation and disabled selector checked. Local assets verified. Refresh only. Railway promotion separate. |
 | Team Builder readability Dec 31 | Larger Pokémon details, base and final stats, base total and live EV summary. | UI-OPEN-ROSTER passed on f54569e8 with app, styles, index and browser test overlays. Six EV widths from 320 to 1860px, evolution preview, slider drag and caps. Local assets verified. Refresh only. Railway promotion separate. |
