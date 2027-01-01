@@ -25,6 +25,10 @@
   function mount(container, state, playerId, options, refresh) {
     const workspace = document.createElement('div'); workspace.className = 'vr-workspace';
     const main = document.createElement('main'); main.className = 'vr-main';
+    const stage = document.createElement('div'); stage.className = 'vr-stage';
+    const screen = document.createElement('section'); screen.className = 'vr-screen';
+    screen.setAttribute('aria-label','Victory Road decisions');
+    const reveal = document.createElement('div'); reveal.className = 'vr-reveal';
     const theater = document.createElement('section'); theater.className = 'vr-theater'; theater.setAttribute('aria-label','Victory Road wheel');
     const guidance = document.createElement('section');guidance.className='vr-next-step';guidance.setAttribute('aria-label','Your next step');
     const own = document.createElement('div'); own.className = 'vr-own-decisions';
@@ -32,16 +36,21 @@
     container.querySelector('.victory-road-path').replaceChildren(...['Gate','Reward','Collect'].map((label,i)=>{
       const li=document.createElement('li');li.textContent=`0${i+1} ${label}`;return li;
     }));
-    main.append(container.querySelector('.victory-road-path'),theater,guidance,own);
+    stage.append(theater);
+    screen.append(container.querySelector('.victory-road-path'),reveal,guidance,own);
+    main.append(stage,screen);
     for (const node of [...container.children]) if(node.matches('.victory-road-toolbar,[data-vr-spins],[data-vr-training],[data-vr-discovery],[data-vr-route-choices],[data-vr-missing-piece],[data-vr-pokemon],[data-vr-claims]'))own.append(node);
     workspace.append(main,side);container.querySelector('.victory-road-explorer').before(workspace);
     const toolbar=own.querySelector('.victory-road-toolbar');if(toolbar)own.append(toolbar);
     if(options.qaSeats?.length){
       const demo=document.createElement('div');demo.className='vr-demo';
       demo.innerHTML='<span>DEMO</span><label>Testing as <select aria-label="Victory Road test Trainer">'+options.qaSeats.map(p=>`<option value="${esc(p.id)}" ${p.id===playerId?'selected':''}>${esc(p.name)}</option>`).join('')+'</select></label>';
-      workspace.before(demo);demo.querySelector('select').onchange=e=>options.onQaSeat?.(e.target.value);
+      container.querySelector('.victory-road-hero').append(demo);
+      demo.querySelector('select').onchange=e=>options.onQaSeat?.(e.target.value);
     }
-    container.querySelector('.victory-road-explorer').open=false;
+    const explorer=container.querySelector('.victory-road-explorer');
+    explorer.open=false;
+    screen.prepend(explorer);
     const intro=container.querySelector('.victory-road-intro');intro.textContent='Watch the league spin. Plan your reward.';
     let info=null, publicStage=null, watchId='', animation=null, timer=null, disposed=false, displayed='', requestPending=false;
     let animateNext=false, refreshVersion=-1, sideMarkup='';
@@ -90,7 +99,7 @@
     const refreshButton=toolbar?.querySelector('[data-vr-saved]');
     const badge=document.createElement('div');
     badge.className='vr-collect-sigil';
-    own.prepend(badge);
+    stage.append(badge);
     league.addEventListener('click',e=>{
       if(e.target.closest('[data-vr-watch],[data-vr-open-referee],[data-vr-find-shiny]'))league.hidePopover();
     });
@@ -101,8 +110,9 @@
     hero.append(menus);
     menus.querySelector('[data-vr-prepare]').onclick=()=>{
       const odds=container.querySelector('.victory-road-explorer');
-      odds.open=true;
-      odds.scrollIntoView({block:'start',behavior:root.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+      odds.open=!odds.open;
+      screen.scrollTop=0;
+      if(odds.open)odds.querySelector('summary').focus({preventScroll:true});
     };
     let following='',manualView=false,orderMarkup='';
     function showOrder(queue,leader){
@@ -131,36 +141,17 @@
     function remember(key){seen.add(key);try{sessionStorage.setItem('vr-spin:'+options.gameId+':'+key,'seen');}catch{}}
     function wasSeen(key){try{return seen.has(key)||sessionStorage.getItem('vr-spin:'+options.gameId+':'+key)==='seen';}catch{return seen.has(key);}}
     function stageAction(spin){
-      const tools=theater.querySelector('.vr-spin-tools');
-      const note=theater.querySelector('.vr-spin-result small');
+      const note=reveal.querySelector('.vr-spin-result small');
       if(note && spin && !watchId && !animation){
         note.textContent=spin.accepted?'Result confirmed.':'Your result is saved.';
-        const detail=theater.querySelector('.vr-spin-result p');
+        const detail=reveal.querySelector('.vr-spin-result p');
         if(detail && spin.stage==='gate' && spin.accepted)detail.textContent='Next, reveal the reward inside this Gate.';
       }
-      tools?.querySelector('[data-vr-continue]')?.remove();
-      if(!tools||watchId||!spin||animation||theater.hidden||!options.canStart)return;
+      if(watchId||!spin||animation||theater.hidden||!options.canStart)return;
       const card=[...own.querySelectorAll('[data-vr-spins] > .vr-claim')].find(row=>row.dataset.vrRoll===spin.rollId&&!row.hidden);
       if(!card)return;
-      const actions=[...card.querySelectorAll('button[data-vr-command]')].filter(b=>!b.disabled&&!b.closest('[hidden]'));
-      if(!actions.length)return;
-      const only=actions.length===1 && actions[0];
-      const direct=only && ['accept-spin','draw-reward','prepare-token-wheel'].includes(only.dataset.vrCommand)
-        && !card.querySelector('select,input,textarea');
-      card.classList.toggle('vr-inline-action',Boolean(direct));
-      const button=document.createElement('button');
-      button.type='button';
-      button.className='buy-button';
-      button.dataset.vrContinue='';
-      button.textContent=direct?only.textContent:'Review options';
-      button.onclick=()=>{
-        if(!direct || !only.isConnected || only.disabled || card.hasAttribute('aria-busy')){
-          card.scrollIntoView({block:'center',behavior:root.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-          return;
-        }
-        only.click();
-      };
-      tools.prepend(button);
+      const primary=card.querySelector('[data-vr-command="accept-spin"],[data-vr-command="draw-reward"],[data-vr-command="prepare-token-wheel"]');
+      if(primary)primary.dataset.vrContinue='';
     }
     function wheel(spin, play, delay=0) {
       cancel();
@@ -183,31 +174,32 @@
       if(!concealed)lightGate(icon);
       theater.dataset.gate=icon;
       theater.classList.remove('is-spinning');
-      theater.classList.toggle('is-preview',Boolean(spin.preview));
+      reveal.classList.toggle('is-preview',Boolean(spin.preview));
+      reveal.hidden=false;
       theater.hidden=false;
       theater.dataset.spinKey=spin.key;
-      theater.innerHTML=`<div class="vr-spin-caption"><span class="eyebrow">${watchId?'WATCHING':'YOUR '+(spin.stage==='gate'?'GATE':'REWARD')+' WHEEL'}</span><strong>${esc(name)}</strong>${watchId?'<button type="button" class="secondary-button" data-vr-back>My overview</button>':''}</div>
-        ${pool.length?`<div class="vr-wheel-scene"><div class="vr-wheel-pointer" aria-hidden="true"></div><div class="vr-wheel-rim"><div class="vr-wheel-disc" aria-hidden="true" style="background:conic-gradient(${stops.join(',')});transform:rotate(${-angle}deg)">${labels.join('')}</div><div class="vr-wheel-hub" aria-hidden="true">${emblem(icon)}</div></div></div>`:''}
+      theater.innerHTML=pool.length?`<div class="vr-wheel-scene"><div class="vr-wheel-pointer" aria-hidden="true"></div><div class="vr-wheel-rim"><div class="vr-wheel-disc" aria-hidden="true" style="background:conic-gradient(${stops.join(',')});transform:rotate(${-angle}deg)">${labels.join('')}</div><div class="vr-wheel-hub" aria-hidden="true">${emblem(icon)}</div></div></div>`:'';
+      reveal.innerHTML=`<div class="vr-spin-caption"><span class="eyebrow">${watchId?'WATCHING':'YOUR '+(spin.stage==='gate'?'GATE':'REWARD')+' WHEEL'}</span><strong>${esc(name)}</strong>${watchId?'<button type="button" class="secondary-button" data-vr-back>My overview</button>':''}</div>
         <div class="vr-spin-result" role="status"><span class="eyebrow">${spin.chosen?'CHOSEN GATE':'LANDED ON'}</span><h3>${esc(spin.name)}</h3><small>${watchId?'This Trainer makes their own choices.':'Your result is saved.'}</small></div>
         <div class="vr-spin-tools">${canSpin?'<button type="button" class="secondary-button" data-vr-replay>Replay spin</button>':''}</div>`;
       theater.querySelectorAll('.vr-wheel-label').forEach(label=>{
         const finalAngle=(parseFloat(label.style.getPropertyValue('--angle'))-angle+360)%360;
         if(finalAngle>180.01)label.classList.add('vr-flip');
       });
-      const caption=theater.querySelector('.vr-spin-caption');
+      const caption=reveal.querySelector('.vr-spin-caption');
       const sigil=document.createElement('div');
       sigil.className='vr-sigil';
       sigil.innerHTML=emblem(concealed?'league':icon);
       caption.prepend(sigil);
       if(spin.preview){
-        theater.querySelector('[data-vr-back]')?.remove();
-        theater.querySelector('.vr-spin-result').innerHTML='<span class="eyebrow">Gate selection</span><h3>'+esc(spin.name)+'</h3><small>'+esc(spin.detail)+'</small>';
-        if(spin.button)theater.querySelector('.vr-spin-tools').append(spin.button);
+        reveal.querySelector('[data-vr-back]')?.remove();
+        reveal.querySelector('.vr-spin-result').innerHTML='<span class="eyebrow">Gate selection</span><h3>'+esc(spin.name)+'</h3><small>'+esc(spin.detail)+'</small>';
+        if(spin.button)reveal.querySelector('.vr-spin-tools').append(spin.button);
         return;
       }
-      theater.querySelector('[data-vr-back]')?.addEventListener('click',()=>{manualView=true;watchId='';displayed='';cancel();draw();});
-      theater.querySelector('[data-vr-replay]')?.addEventListener('click',()=>wheel(spin,true));
-      const result=theater.querySelector('.vr-spin-result'),tools=theater.querySelector('.vr-spin-tools');
+      reveal.querySelector('[data-vr-back]')?.addEventListener('click',()=>{manualView=true;watchId='';displayed='';cancel();draw();});
+      reveal.querySelector('[data-vr-replay]')?.addEventListener('click',()=>wheel(spin,true));
+      const result=reveal.querySelector('.vr-spin-result'),tools=reveal.querySelector('.vr-spin-tools');
       const describe=()=>{
         const slice=gate?.slices.find(s=>s.name===spin.name || s.id===spin.selectedId);
         const copy=spin.stage==='slice'?slice?.description:watchId?'The Trainer chooses how to proceed.':'Confirm this Gate to reveal its reward.';
@@ -237,7 +229,7 @@
     function draw(){
       if(disposed)return;
       const start=container.querySelector('[data-vr-start]');
-      if(start && theater.contains(start))toolbar.prepend(start);
+      if(start && reveal.contains(start))toolbar.prepend(start);
       const queue=publicStage?.queue;
       const leader=publicStage?.players.find(p=>p.playerId===queue?.[0]);
       const waiting=Boolean(leader && (leader.playerId!==playerId || options.spectating));
@@ -260,10 +252,10 @@
         if(response){title='Responses are in progress';detail='Use the Live Referee to respond or follow the next player’s decision.';referee=true;step=1;}
         else if(path){title='Champion’s Path';detail=!path.gates?'Waiting for the Trainer’s private choice.':path.comparison?'Keep one Lucky Break result.':path.ready?'Choose one landing to resolve.':'Review both paths before revealing the rewards.';step=path.ready?1:0;}
         else if(choice){title=choice.needsTarget?'Choose the result to replace':choice.stage==='gate'?'Choose your Gate result':'Choose your reward result';detail='Your roll is saved. Review it before continuing.';step=choice.stage==='gate'?0:1;}
-        else if(drawReady){title='Discover your reward';detail='Your Gate is saved. Spin its reward wheel below.';step=1;}
+        else if(drawReady){title='Discover your reward';detail='Your Gate is saved. Spin its reward wheel.';step=1;}
         else if(shinyPending){title='Choose your Shiny bonus';detail='Your reward is collected. Select an eligible Pokémon for its cosmetic bonus.';step=2;}
-        else if(pending){title='Finish your reward';detail='Make the remaining choices below, then confirm to collect.';step=base?.gateAcceptedAt?2:0;}
-        else if(extras){title='Your next roll is ready';detail='Start your remaining extra roll below.';}
+        else if(pending){title='Finish your reward';detail='Confirm your choices to collect.';step=base?.gateAcceptedAt?2:0;}
+        else if(extras){title='Your next roll is ready';detail='Start your remaining extra roll.';}
         else if(done){title='Your Victory Road is complete';detail='Your rewards are saved. Follow the Live Referee for the league’s next step.';referee=true;step=2;}
         else if(info.qualification.ready){title='Your next advantage awaits';detail='Start your roll to discover your Gate.';}
         else{title='Waiting for Battle Results';detail=info.qualification.reason||'Your rewards appear when the Gym’s results are finalized.';}
@@ -337,16 +329,24 @@
           wheel(spin,play,animateNext?0:Math.max(0,age));remember(spin.key);animateNext=false;
         }
       }else{
-        cancel();displayed='';theater.hidden=Boolean(info&&(rolls.length||waiting));
-        if(!theater.hidden)theater.innerHTML='<p class="eyebrow">YOUR NEXT ADVANTAGE</p><h3>Make it a good one.</h3><p>Roll your Gate, discover its reward, and make it yours.</p>';
+        cancel();displayed='';
+        theater.hidden=reveal.hidden=true;
+        theater.replaceChildren();
+        reveal.replaceChildren();
       }
-      own.classList.toggle('vr-collecting',Boolean(theater.hidden && leader?.spin && !waiting));
-      if(theater.hidden && leader?.spin){
-        const gate=root.VictoryRoadCatalog.gates.find(g=>g.name===leader.spin.gateName);
-        if(gate){
-          lightGate(gate.id);
-          badge.innerHTML=emblem(gate.id)+'<small>'+esc(gate.name)+'</small>';
+      if(theater.hidden || !theater.firstElementChild){
+        const gate=root.VictoryRoadCatalog.gates.find(g=>g.name===spin?.gateName);
+        const icon=gate?.id||'league';
+        lightGate(icon);
+        if(badge.dataset.icon!==icon){
+          badge.dataset.icon=icon;
+          badge.innerHTML=emblem(icon)+'<small>'+esc(gate?.name||'Victory Road')+'</small>';
         }
+      }
+      const scene=JSON.stringify([turn,displayed,step,title,choice?.rollId,choice?.stage,shinyPending,extras]);
+      if(screen.dataset.scene!==scene && !screen.querySelector('.victory-road-explorer[open]')){
+        screen.dataset.scene=scene;
+        screen.scrollTop=0;
       }
       if(info){
         if(start)start.hidden=waiting||!info.qualification.ready||info.qualification.forfeitedBase||rolls.some(r=>r.source==='base');
@@ -365,7 +365,6 @@
         }
         for(const card of own.querySelectorAll('[data-vr-spins] > .vr-claim')){
           const saved=info.spinChoices?.find(s=>s.rollId===card.dataset.vrRoll);
-          card.classList.remove('vr-inline-action');
           card.classList.toggle('vr-wheel-controls',Boolean(saved&&['gate','slice'].includes(saved.stage)&&saved.status!=='responding'&&!saved.personalGateIds&&!theater.hidden));
           card.hidden=Boolean(saved&&saved.stage!=='gate'&&saved.status==='accepted'&&[...own.querySelectorAll('section.vr-claim')].some(other=>other!==card&&(other.dataset.vrRoll||other.dataset.trainingRoll||other.dataset.discoveryRoll)===saved.rollId));
         }

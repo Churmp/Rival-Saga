@@ -38,8 +38,7 @@
     return `<section class="vr-claim vr-bonus" data-vr-roll="${escape(roll.id)}">
       ${stardust()}<div class="vr-bonus-receipt">&#10003; ${escape(reward)} collected</div>
       <h3><span aria-hidden="true">&#10022;</span> Shiny bonus!</h3>
-      <p>Your roll also unlocked a cosmetic bonus.</p>
-      ${rows.length?`<p>Choose one Pok&eacute;mon to become permanently Shiny. Stats stay the same. Preview colors are approximate.</p>
+      ${rows.length?`<p>Choose one Pokémon to become permanently Shiny. Stats stay the same. Preview colors are approximate.</p>
       <div class="vr-shiny-grid" aria-label="Choose a Shiny recipient">${rows.map(p=>`<label>
         <input type="radio" name="${escape(roll.id)}" value="${escape(p.id)}">
         ${shinyArt(p)}<strong class="vr-option-name">${escape(p.name)}</strong>
@@ -249,10 +248,13 @@
     function spinFeedback(message){
       if(container.vrTurn!==turn)return;
       turn.message=message;
-      const line=container.querySelector('[data-vr-spin-feedback]');
-      if(line){line.textContent=message;line.hidden=!message;}
+      const line=container.querySelector('[data-vr-saved-status]');
+      if(line)line.textContent=message;
       const button=container.querySelector('[data-vr-start]');
-      if(button)button.disabled=turn.busy;
+      if(button){
+        button.disabled=turn.busy;
+        button.setAttribute('aria-busy',String(turn.busy));
+      }
     }
     const expanded=container.dataset.context===context && container.querySelector('.victory-road-explorer')?.open;
     const canChoose=choice?.participants.includes(playerId),chosen=choice?.choices[playerId];
@@ -301,7 +303,6 @@
         <li><span>02</span><div><strong>Discover your reward</strong><small>Spin within that Gate's legal pool.</small></div></li>
         <li><span>✦</span><div><strong>${Math.round(runtime.shinyChance(state)*100)}% Shiny bonus</strong><small>Independent, cosmetic, every full roll.</small></div></li>
       </ol>
-      <p data-vr-spin-feedback role="status" hidden></p>
       <p class="victory-road-timing">${escape(status.reason)}</p>
       ${options.onRead ? `<div class="victory-road-toolbar">
         ${status.ready&&canChoose&&!chosen&&options.canStart?'<label>Victory Road Choice <select data-event-gate>'+runtime.gatePool(status.placement,state).map(g=>'<option value="'+escape(g.id)+'">'+escape(g.name)+'</option>').join('')+'</select></label><button type="button" data-gate-decision="choose-event-gate">Lock Gate</button>':''}
@@ -485,7 +486,7 @@
           (container.vrGeneration===generation || (start && turn.canStart && options.isVisible?.()));
         if(start){
           turn.busy=true;
-          spinFeedback("Starting your spin...");
+          spinFeedback('');
         }
         const writeStatus = message => {
           const line = current() && container.querySelector("[data-vr-saved-status]");
@@ -523,14 +524,14 @@
             const button = container.querySelector("[data-vr-start]");
             if (button) button.hidden = true;
           }
-          writeStatus('Saved rewards are up to date.');
+          if(!start)writeStatus('Saved rewards are up to date.');
         } catch (error) {
-          writeStatus(error.message);
           if(start)spinFeedback(error.message || "Spin unavailable. Please retry.");
+          else writeStatus(error.message);
         } finally {
           if(start){
             turn.busy=false;
-            spinFeedback(turn.message==="Starting your spin..." ? "" : turn.message);
+            spinFeedback(turn.message);
           }
           if (current()) for (const button of container.querySelectorAll("[data-vr-start], [data-vr-saved]")) button.disabled = false;
           if (current() && extraId && toolbarButton.isConnected) toolbarButton.disabled = false;

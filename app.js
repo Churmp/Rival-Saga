@@ -64252,7 +64252,9 @@ function renderVictoryRoadPage() {
   }}:{});
   if(handoff){
     const panel=document.getElementById('victoryRoadPanel');
-    (panel.querySelector('.victory-road-hero')||panel).after(handoff);
+    const screen=panel.querySelector('.vr-screen');
+    if(screen)screen.prepend(handoff);
+    else panel.append(handoff);
     renderRoadHandoff(currentPrivateGameplayView()?.victoryRoadHandoff);
   }
 }

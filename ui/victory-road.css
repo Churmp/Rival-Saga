@@ -1,11 +1,3 @@
-[data-vr-spin-feedback]:not([hidden]) {
-  padding: 10px 16px;
-  background: var(--surface);
-  color: var(--text);
-  border-inline-start: 4px solid var(--gold);
-  border-radius: 10px;
-  font-weight: 700;
-}
 .victory-road-panel.vr-live { padding:clamp(12px,1.5vw,20px); }
 .vr-live .victory-road-intro,.vr-live .victory-road-timing { display:none; }
 .vr-live .victory-road-hero h2 { font-size:clamp(22px,2vw,30px); }
@@ -19,10 +11,6 @@
 @media(min-width:980px) {
   .vr-live .victory-road-hero > div:first-child { display:flex; align-items:baseline; gap:16px; }
   .vr-live .victory-road-qualification { display:flex; align-items:center; gap:8px; }
-  .vr-live .vr-theater:has(.vr-wheel-scene) { display:grid; grid-template-columns:minmax(280px,1.4fr) minmax(152px,1fr); grid-template-rows:1fr auto 1fr; }
-  .vr-live .vr-wheel-scene { grid-row:1/4; grid-column:1; justify-self:center; width:min(100%,356px); }
-  .vr-live .vr-spin-caption { align-self:end; }
-  .vr-live .vr-spin-tools { align-self:start; }
 }
 .vr-order {
   margin:12px 0 22px;
@@ -44,7 +32,7 @@
 .vr-workspace [hidden],.vr-order[hidden] { display:none!important; }
 .victory-road-explorer { scroll-margin-top:90px; }
 @media(prefers-reduced-motion:no-preference) {
-  .vr-order [aria-current],.vr-theater:not(.is-spinning) .vr-spin-result { animation:vr-arrival .48s ease-out both; }
+  .vr-order [aria-current],.vr-main:not(:has(.is-spinning)) .vr-spin-result { animation:vr-arrival .48s ease-out both; }
   @keyframes vr-arrival { from { opacity:.35; transform:translateY(7px); } to { opacity:1; transform:none; } }
 }
 
@@ -109,7 +97,7 @@
 .vr-wheel-pointer { position:absolute; top:-8px; left:50%; transform:translateX(-50%); width:24px; height:30px; background:var(--gold); clip-path:polygon(0 0,100% 0,50% 100%); z-index:2; }
 .vr-spin-result { min-height:84px; display:grid; gap:6px; align-content:center; }.vr-spin-result small { color:var(--muted); font-size:12px; }
 .vr-spin-tools button,.vr-spin-caption button { border:1px solid var(--line); border-radius:9px; padding:9px 13px; background:var(--surface-2); color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
-.vr-main:has(.is-spinning) .vr-own-decisions { visibility:hidden; }
+.vr-main:has(.is-spinning) :is(.vr-own-decisions,.vr-next-step) { display:none; }
 .vr-wheel-controls > h3,.vr-wheel-controls > p:not([role="status"]) { display:none; }
 .vr-wheel-controls .vr-claim-actions { margin:0; }
 .vr-demo { display:flex; align-items:center; gap:10px; padding:7px 10px; margin:0 0 16px; border-radius:8px; background:var(--surface); font-size:12px; }
@@ -455,7 +443,7 @@
 .vr-live .vr-spin-result p,.vr-live .is-preview .vr-spin-result small { display:block; color:var(--vr-paper); font-size:clamp(14px,1.2vw,18px); max-width:37ch; text-wrap:balance; }
 .vr-live .vr-spin-tools .buy-button { border-radius:99px; padding:15px 32px; font-size:17px; background:linear-gradient(var(--vr-metal),color-mix(in srgb,var(--gold) 84%,white)); color:var(--vr-night); box-shadow:0 5px 22px color-mix(in srgb,var(--gold) 28%,transparent); }
 .vr-live .vr-spin-tools .buy-button:hover { transform:translateY(-2px); }
-.vr-live .vr-main:has(.vr-wheel-scene) .vr-next-step:not(:has(button)),.vr-live .vr-inline-action .vr-claim-actions { display:none; }
+.vr-live .vr-screen:has(.vr-reveal:not([hidden]),.vr-claim:not([hidden],.vr-completed)) .vr-next-step:not(:has(button)) { display:none; }
 .vr-live .vr-own-decisions:not([hidden]) { margin:12px auto 0; max-width:1080px; padding:0; }
 .vr-live .vr-own-decisions > .victory-road-toolbar { padding:6px 0; }
 .vr-live .vr-own-decisions .vr-claim:not(.vr-wheel-controls) { background:var(--surface); }
@@ -491,13 +479,6 @@ body:has(#victoryRoadView:not(.hidden) .vr-host-turn [data-end-control]) #traine
 .vr-live .vr-theater:not(:has(.vr-wheel-scene)) { padding-block:34px; }
 .vr-live .vr-order:has(.vr-host-turn) { row-gap:8px; }
 .vr-live .vr-wheel-controls .vr-claim-actions { background:var(--surface); }
-.vr-live .vr-inline-action .vr-claim-actions { display:none; }
-@media(min-width:880px){
-  .vr-live .vr-theater:has(.vr-wheel-scene) { display:grid; grid-template-columns:54% 46%; grid-template-rows:1fr auto 1fr; gap:18px 0; }
-  .vr-live .vr-wheel-scene { grid-row:1/4; grid-column:1; justify-self:center; }
-  .vr-live .vr-spin-caption { align-self:end; }
-  .vr-live .vr-spin-tools { align-self:start; }
-}
 @media(max-width:879px){
   .vr-live .vr-theater { flex-direction:column; }
   .vr-live .vr-wheel-scene { order:-1; }
@@ -544,26 +525,108 @@ body:has(#victoryRoadView:not(.hidden) .vr-host-turn [data-end-control]) #traine
 }
 .vr-live .vr-claim > button:disabled { opacity:.6; cursor:default; }
 .vr-live .vr-claim:not(.vr-completed) > button[data-vr-command]:enabled:hover { filter:brightness(1.1); }
-.vr-collect-sigil { display:none; }
-.vr-live .vr-collecting .vr-collect-sigil { display:block; text-align:center; color:var(--vr-metal); font-size:44px; margin:5vh auto 12px; filter:drop-shadow(0 2px 5px var(--vr-night)); }
-.vr-live .vr-collecting .vr-collect-sigil small { display:block; margin-top:10px; font-size:13px; letter-spacing:.18em; font-weight:800; text-transform:uppercase; text-shadow:0 1px 6px black; }
-.vr-live .vr-collecting .vr-claim:not(.vr-completed):has(button[data-vr-command]):not(:has(input,select,textarea,label,.vr-shiny-grid)) {
-  max-width:760px; margin:0 auto; text-align:center; border-radius:0; color:var(--vr-paper);
-  background:radial-gradient(ellipse at center,color-mix(in srgb,var(--vr-night) 80%,transparent),transparent 72%); box-shadow:none; backdrop-filter:none; text-shadow:0 1px 6px var(--vr-night);
+/* The stage holds the wheel or Gate crest. Only the decision screen scrolls. */
+.vr-live .vr-main {
+  --road-height:clamp(390px,calc(100dvh - 262px),940px);
+  display:grid; grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);
+  align-items:center; min-height:var(--road-height); gap:clamp(12px,2vw,36px);
 }
-.vr-live .vr-collecting .vr-claim:not(.vr-completed) > h3 { font-size:clamp(25px,3.4vw,54px); line-height:1.06; margin:0 0 14px; letter-spacing:-.035em; }
-.vr-live .vr-collecting .vr-claim:not(.vr-completed) > p { font-size:16px; color:inherit; }
-.vr-live .vr-collecting .vr-claim-actions { border-radius:14px; }
-.vr-live .vr-collecting .vr-claim:not(:has(input,select,textarea,label,.vr-shiny-grid)) .vr-claim-actions { background:transparent; justify-content:center; }
-.vr-live .vr-collecting .vr-claim-actions button:not(.secondary-button) { background:var(--vr-metal); color:var(--vr-night); border-radius:99px; padding:14px 24px; }
-.vr-live .vr-collecting .vr-claim p { text-wrap:pretty; }
-.vr-live .vr-collecting .vr-claim p[role=status]:empty { display:none; }
-.vr-live .vr-collecting .vr-claim:not(.vr-completed):not(:has(input,select,textarea,label,.vr-shiny-grid)) { text-shadow:0 2px 4px black; }
+.vr-stage,.vr-screen { min-width:0; }
+.vr-live .vr-demo { padding:2px 10px; margin:0; border-radius:99px; color:var(--vr-paper); background:color-mix(in srgb,var(--vr-night) 68%,transparent); }
+.vr-live .vr-demo select { border-radius:99px; }
+.vr-live .vr-stage .vr-theater { min-height:0; padding-block:0; }
+.vr-live .vr-stage .vr-wheel-scene { width:min(90%,calc(var(--road-height) - 52px),760px); }
+.vr-stage .vr-theater:empty,.vr-theater:has(.vr-wheel-scene):not([hidden]) + .vr-collect-sigil { display:none; }
+.vr-collect-sigil {
+  position:relative; isolation:isolate; width:min(76%,52dvh); aspect-ratio:1; margin:auto;
+  display:grid; place-content:center; gap:1rem; text-align:center; color:var(--vr-metal);
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--vr-night) 84%,transparent),transparent);
+  text-shadow:0 2px 6px var(--vr-night);
+}
+.vr-collect-sigil::before,.vr-collect-sigil::after {
+  content:""; position:absolute; inset:6%; border-radius:50%; border:1px solid currentColor;
+  box-shadow:0 0 35px color-mix(in srgb,currentColor 30%,transparent),inset 0 0 28px color-mix(in srgb,currentColor 18%,transparent);
+}
+.vr-collect-sigil::after {
+  inset:3%; border-style:dashed; opacity:.75;
+  mask-image:conic-gradient(transparent,black,transparent,black,transparent);
+}
+.vr-collect-sigil .vr-emblem { font-size:clamp(60px,9vw,156px); filter:drop-shadow(0 6px 10px var(--vr-night)); }
+.vr-collect-sigil small { font-weight:900; font-size:clamp(12px,1.15vw,20px); letter-spacing:.13em; text-transform:uppercase; color:var(--vr-paper); }
+.vr-screen {
+  box-sizing:border-box; max-height:var(--road-height); overflow:auto; scrollbar-width:thin;
+  overflow-wrap:anywhere; padding:clamp(16px,2vw,32px); border-radius:26px;
+  background:linear-gradient(155deg,color-mix(in srgb,var(--vr-night) 86%,transparent),color-mix(in srgb,var(--vr-night) 58%,transparent));
+  box-shadow:inset 0 1px color-mix(in srgb,var(--vr-metal) 58%,transparent),0 12px 48px color-mix(in srgb,var(--vr-night) 32%,transparent);
+  backdrop-filter:blur(16px);
+}
+.vr-screen .vr-reveal,.vr-screen .vr-next-step {
+  display:grid; justify-items:center; text-align:center; gap:14px; color:var(--vr-paper);
+  text-shadow:0 2px 9px var(--vr-night); padding:0; background:none; margin:14px 0 0;
+}
+.vr-screen .vr-spin-result h3,.vr-screen .vr-next-step strong {
+  margin:0; font-size:clamp(30px,3.4vw,68px); line-height:1.04; font-weight:950;
+  font-style:italic; letter-spacing:-.04em; text-wrap:balance;
+}
+.vr-screen .vr-next-step p { color:inherit; font-size:16px; margin:12px auto; max-width:42ch; text-wrap:balance; }
+.vr-screen .vr-spin-tools:empty,.vr-screen .vr-claim-actions:empty,.vr-screen [data-vr-saved-status]:empty,
+.vr-screen .victory-road-toolbar:not(:has(button:not([hidden]),select,[role=status]:not(:empty))) { display:none; }
+.vr-screen:has(.victory-road-explorer[open]) > :not(.victory-road-explorer) { display:none; }
+.vr-screen .victory-road-explorer summary { position:sticky; top:0; background:var(--surface); z-index:1; }
+.vr-screen .victory-road-explorer summary::after { content:' ×'; color:var(--brand); float:right; }
+.vr-screen .victory-road-explorer .victory-road-toolbar { flex-wrap:wrap; gap:4px; }
+.vr-live .vr-screen .vr-own-decisions .victory-road-toolbar { justify-content:center; color:var(--vr-paper); padding:8px 0 0; }
+.vr-live .vr-screen .vr-own-decisions { margin:0; }
+.vr-live .vr-screen .vr-claim:not(.vr-wheel-controls,.vr-completed) { padding:clamp(14px,1.4vw,24px); color:var(--ink); background:var(--surface); }
+.vr-screen .vr-claim { min-width:0; margin:12px 0 0; }
+.vr-screen .vr-claim h3 { text-wrap:balance; letter-spacing:-.025em; }
+.vr-screen .vr-claim p { text-wrap:pretty; }
+.vr-screen .vr-choice-body { max-height:clamp(134px,calc(var(--road-height) - 315px),400px); }
+.vr-screen .vr-shiny-grid { grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)); }
+.vr-screen :is(button,input,select,textarea,fieldset) { min-width:0; max-width:100%; }
+.vr-screen button { white-space:normal; overflow-wrap:anywhere; }
+.vr-screen .vr-wheel-controls { text-align:center; }
+.vr-screen .vr-wheel-controls .vr-claim-actions { background:none; justify-content:center; padding:6px 0; position:static; }
+.vr-screen .vr-wheel-controls button[data-vr-continue],.vr-screen .vr-claim-actions button[data-training-confirm] {
+  background:linear-gradient(var(--vr-metal),var(--gold)); color:var(--vr-night);
+  border-radius:99px; padding:14px 24px; font-size:16px; box-shadow:0 5px 20px color-mix(in srgb,var(--gold) 20%,transparent);
+}
+.vr-screen .vr-wheel-controls button.secondary-button { color:var(--ink); border-radius:99px; }
+.vr-screen [aria-busy=true][data-vr-start] { cursor:progress; }
+@media(prefers-reduced-motion:no-preference) {
+  .vr-collect-sigil::after { animation:vr-orbit 90s linear infinite; }
+  .vr-collect-sigil .vr-emblem,.vr-screen .vr-claim:not(.vr-completed,.vr-bonus),.vr-screen .vr-next-step { animation:vr-arrival .4s ease-out both; }
+}
+@media(max-width:940px) {
+  .vr-live .vr-main { grid-template-columns:minmax(0,.85fr) minmax(0,1fr); }
+  .vr-screen { padding:14px; }
+  .vr-screen .vr-spin-caption { align-self:center; }
+}
+@media(max-width:680px) {
+  .vr-live .vr-main { --road-height:max(350px,calc(100dvh - 350px)); grid-template-columns:minmax(0,.68fr) minmax(0,1fr); gap:6px; min-height:0; align-items:start; }
+  .vr-live .vr-demo { order:1; }
+  .vr-live .vr-demo select { min-height:28px; }
+  .vr-stage { align-self:center; }
+  .vr-live .vr-stage .vr-wheel-scene { width:90%; }
+  .vr-live .vr-stage .vr-wheel-label > span { font-size:3.2cqw; }
+  .vr-screen { padding:12px 9px; border-radius:18px; }
+  .vr-screen .vr-spin-result h3,.vr-screen .vr-next-step strong { font-size:clamp(20px,5.6vw,32px); }
+  .vr-live .vr-screen .vr-spin-result :is(p,small),.vr-screen .vr-next-step p { font-size:13px; }
+  .vr-live .vr-screen .vr-spin-tools button,.vr-live .vr-screen .vr-wheel-controls button { font-size:13px; padding:10px 14px; }
+  .vr-live .vr-screen .victory-road-path li { font-size:9px; letter-spacing:0; }
+  .vr-live .vr-screen .victory-road-path li+li::before { display:none; }
+  .vr-live .vr-screen .victory-road-path { flex-wrap:wrap; }
+  .vr-main:has(.vr-theater[hidden],.victory-road-explorer[open]) { display:block; }
+  .vr-main:has(.vr-theater[hidden],.victory-road-explorer[open]) .vr-stage { display:none; }
+  .vr-screen .vr-shiny-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .vr-screen .vr-claim-actions { margin-top:4px; padding:6px 0; }
+  .vr-screen .vr-claim-actions button[data-training-confirm] { padding:10px 14px; font-size:14px; }
+  .vr-screen .vr-selection-summary > span { display:inline; margin-left:8px; }
+}
 .vr-live .vr-claim [role=status]:not(:empty) { padding:8px; background:var(--surface); color:var(--ink); text-shadow:none; border-radius:8px; }
 @media(max-width:879px){
   .vr-live .vr-spotlight { padding-right:24px; }
   .vr-live .vr-spotlight > strong { font-size:11px; }
-  .vr-live .vr-collecting .vr-collect-sigil { margin-top:16px; }
 }
 
 #victoryRoadView:has(#vrPandaemonium:not([hidden])) > :is(#victoryRoadPanel,#momentumWheelPanel) {display:none;}
@@ -619,7 +682,6 @@ body:has(#victoryRoadView:not(.hidden) .vr-host-turn [data-end-control]) #traine
 /* Victory Road's independent cosmetic reveal. */
 #victoryRoadPanel:has(.vr-bonus) .vr-next-step {display:none;}
 #victoryRoadPanel:has(.vr-bonus) .vr-vista { filter:brightness(.48); transition:filter .7s; }
-#victoryRoadPanel:has(.vr-bonus) .vr-collect-sigil {display:none;}
 #victoryRoadPanel .vr-bonus,dialog.vr-transformation {
   --starlight:color-mix(in srgb,var(--gold) 56%,white);
   --midnight:color-mix(in srgb,var(--info) 13%,black);
@@ -667,9 +729,27 @@ dialog.vr-transformation {position:fixed;inset:0;margin:auto;width:min(550px,93v
 @keyframes vr-drift {0%,100%{opacity:0;transform:translateY(38px) scale(.35)}50%{opacity:.9;transform:translateY(-6px) scale(1)}}
 @keyframes vr-prism-flash {0%,25%{filter:none;transform:scale(.82)}50%{filter:brightness(0) invert(1) drop-shadow(0 0 25px var(--gold));transform:scale(1.13)}}
 @media(max-width:550px){#victoryRoadPanel .vr-bonus .vr-shiny-grid{grid-template-columns:1fr 1fr;gap:5px;}}
+#victoryRoadPanel .vr-screen .vr-bonus { padding:14px; }
+.vr-own-decisions:has(.vr-bonus) { display:flex; flex-direction:column; }
+.vr-own-decisions [data-vr-claims]:has(.vr-bonus) { order:-1; }
+#victoryRoadPanel .vr-screen .vr-bonus .vr-claim-actions { margin-top:0; position:static; }
+#victoryRoadPanel .vr-screen .vr-bonus .vr-choice-search span { position:absolute; clip-path:inset(50%); }
+#victoryRoadPanel .vr-screen .vr-bonus .vr-choice-search input { margin-bottom:0; }
+#victoryRoadPanel .vr-screen .vr-bonus h3 { font-size:clamp(26px,2.6vw,48px); margin:6px 0; }
+#victoryRoadPanel .vr-screen .vr-bonus p { font-size:13px; }
+#victoryRoadPanel .vr-screen .vr-bonus .vr-shiny-grid { max-height:clamp(130px,calc(var(--road-height) - 395px),310px); margin:6px 0; }
+#victoryRoadPanel .vr-screen .vr-bonus .vr-prism { height:clamp(50px,8vh,95px); }
+@media(max-width:680px) {
+  #victoryRoadPanel .vr-screen .vr-bonus label:has(.vr-prism) { padding:5px; gap:2px; }
+  #victoryRoadPanel .vr-screen .vr-bonus .vr-prism { height:51px; }
+  #victoryRoadPanel .vr-screen .vr-bonus .vr-option-name { font-size:13px; }
+  #victoryRoadPanel .vr-screen .vr-bonus .vr-claim-actions { justify-content:center; }
+}
 @media(prefers-reduced-motion:reduce){#victoryRoadPanel .vr-bonus,#victoryRoadPanel .vr-bonus *,dialog.vr-transformation,dialog.vr-transformation * {animation:none!important;transition:none!important;}}
 
-#victoryRoadPanel:has(#roadHandoff:not([hidden])) :is(.vr-spotlight,.vr-next-step,.victory-road-path,.vr-collect-sigil) { display:none; }
+#victoryRoadPanel:has(#roadHandoff:not([hidden])) :is(.vr-spotlight,.vr-next-step,.victory-road-path) { display:none; }
+.vr-screen #roadHandoff:not([hidden]) { margin:0; padding:12px 0; background:none; box-shadow:none; backdrop-filter:none; }
+.vr-screen #roadHandoff h2 { font-size:clamp(28px,3.4vw,54px); }
 #roadHandoff:not([hidden]) {
   margin:clamp(24px,7vh,76px) auto 24px; max-width:900px; padding:clamp(20px,4vw,48px);
   border-radius:32px; text-align:center; color:var(--vr-paper,var(--text));

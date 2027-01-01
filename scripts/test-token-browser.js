@@ -7335,6 +7335,7 @@ function assertNoNewBrowserErrors(startIndex) {
 }
 
 before(async () => {
+  fs.mkdirSync(path.join(__dirname, "../artifacts"), {recursive:true});
   server = await startTemporaryServer("token-browser",{preload:path.join(__dirname,'five-trainer-gym-draws.js')});
   const debuggingPort = await availablePort();
   syncEndpoint='http://127.0.0.1:'+debuggingPort;
@@ -11134,7 +11135,13 @@ test('[V4-TOKEN1] Token wheel reveal, Load/refund, normal landing, reload, colle
  g.state.phaseState[g.state.series+':G'+g.state.gym]={currentPhase:'battle-results',flowState:'victoryRoad'};g.state.interactionEvents=[];g.state.lingeringStatuses=[];g.state.players.find(p=>p.id===playerId).balance=10000;
  g.state.gymResults=[{id:'token-result',key:g.state.series+':G'+g.state.gym,finalizedAt:'now',placements:g.state.players.map((p,i)=>({playerId:p.id,rank:p.id===playerId?1:i+2}))}];
  const values=[.45,.99],start=require('../victory-road-ledger').start(g,{playerId,expectedVersion:g.version,requestId:'start'},{now:'now',random:()=>values.shift()});assert.equal(start.ok,true,start.reason);g.victoryRoad=start.ledger;store.write(file,g);
- await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePage="battlePhase";render();document.querySelector("[data-vr-saved]").click()');await waitUntil('!!document.querySelector("[data-vr-command=accept-spin]")');await evaluate('document.querySelector("[data-vr-command=accept-spin]").click()');await waitUntil('!!document.querySelector("[data-vr-command=prepare-token-wheel]")');await evaluate('document.querySelector("[data-vr-command=prepare-token-wheel]").click()');await waitUntil('!!document.querySelector("[data-vr-command=load-token-wheel]")');
+ await evaluate('loadBackendState({renderAfter:false})');
+ await evaluate('openGlobalGameDestination("victoryRoad")');
+ await waitUntil('!!document.querySelector(".vr-screen [data-vr-command=accept-spin]")');
+ await evaluate('document.querySelector("[data-vr-command=accept-spin]").click()');
+ await waitUntil('!!document.querySelector("[data-vr-command=prepare-token-wheel]")');
+ await evaluate('document.querySelector("[data-vr-command=prepare-token-wheel]").click()');
+ await waitUntil('!!document.querySelector(".vr-screen [data-vr-command=load-token-wheel]")');
  assert.equal(store.read(file).victoryRoad.rolls[0].tokenWheel.slots.length,12);
  await evaluate('document.querySelector("[data-vr-command=load-token-wheel]").click()');await waitUntil('!!document.querySelector("[data-vr-command=undo-token-load]")');assert.equal(store.read(file).state.players.find(p=>p.id===playerId).balance,7500);
  await evaluate('document.querySelector("[data-vr-spins]").scrollIntoView({block:"center"})');const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/v4-token1-wheel.png'),Buffer.from(shot.data,'base64'));
@@ -15940,6 +15947,7 @@ test('[V6.2-COMPLETE] real reward and Shiny collection, correction, reload and S
   assert.deepEqual(saved.state.players.find(p => p.id === playerId).inventory.filter(i => !beforeIds.includes(i.id)).map(i => i.id), awardedIds);
   assert.ok(saved.victoryRoad.rolls.every(require('../victory-road-entitlements').complete));
   assert.match(await evaluate('document.querySelector(".vr-next-step").textContent'),/Your Victory Road is complete/);
+  await checkRoadScreen('complete','#roadHandoff [data-road-shop]');
   await evaluate('document.querySelector(".vr-next-step").scrollIntoView({block:"center",behavior:"instant"})');
   const completedShot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/vr-review-complete.png'),Buffer.from(completedShot.data,'base64'));
   await evaluate('window.confirm=()=>true;window.vrCompletionError=null;window.alert=m=>window.vrCompletionError=m;document.querySelector("#advancePhase").click()');
@@ -15952,6 +15960,27 @@ test('[V6.2-COMPLETE] real reward and Shiny collection, correction, reload and S
   assert.ok(store.read(file).victoryRoad.rolls.every(require('../victory-road-entitlements').complete));
   assertNoNewBrowserErrors(errorStart);
 });
+
+async function checkRoadScreen(name,selector){
+ for(const width of [1440,390]){
+  try{
+   await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:900,deviceScaleFactor:1,mobile:false});
+   await evaluate('window.scrollTo(0,0)');
+   if(process.env.SAGA_PREVIEW_SHOTS){
+    await new Promise(resolve=>setTimeout(resolve,width===1440?750:100));
+    fs.writeFileSync(path.join(process.env.SAGA_PREVIEW_SHOTS,'road-'+name+'-'+width+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+   }
+   const layout=await evaluate(`(()=>{
+    const panel=document.querySelector('.vr-screen'),stage=document.querySelector('.vr-stage');
+    const action=document.querySelector(${JSON.stringify(selector)});
+    const area=panel.getBoundingClientRect(),visual=stage.getBoundingClientRect(),button=action.getBoundingClientRect();
+    return {right:!visual.width||area.left>=visual.right,contained:panel.contains(action)&&button.width>0&&button.left>=area.left-1&&button.right<=area.right+1,
+      fits:area.right<=innerWidth+1&&panel.scrollWidth<=panel.clientWidth+1,visible:button.bottom<=innerHeight&&button.top>=area.top};
+   })()`);
+   assert.deepEqual(layout,{right:true,contained:true,fits:true,visible:true},name+' at '+width+'px');
+  }finally{await cdp.send('Emulation.clearDeviceMetricsOverride');}
+ }
+}
 
 test('[VR-UI] dedicated page, saved wheel, spectator, collection, reload and undo',async()=>{
  const marker='vr-ui-wheel',errorStart=browserErrors.length;
@@ -15970,8 +15999,9 @@ test('[VR-UI] dedicated page, saved wheel, spectator, collection, reload and und
  const selected=L.select(g,{playerId,rollId:start.roll.id,requestId:'ui-draw',expectedVersion:g.version},{now,eligibility:()=>true,random:()=>choice});assert.equal(selected.ok,true,selected.reason);g.victoryRoad=selected.ledger;
  const rivalId=g.state.players.find(p=>p.id!==playerId).id;
  const rival=L.start(g,{playerId:rivalId,expectedVersion:g.version,requestId:'rival-spin'},{now,random:()=>.01});assert.equal(rival.ok,true,rival.reason);g.victoryRoad=rival.ledger;store.write(file,g);
- await evaluate('loadBackendState({renderAfter:false});openGlobalGameDestination("victoryRoad")');
- await waitUntil('!!document.querySelector(".vr-wheel-disc")');
+ await evaluate('loadBackendState({renderAfter:false})');
+ await evaluate('openGlobalGameDestination("victoryRoad")');
+ await waitUntil('!!document.querySelector(".vr-screen [data-vr-replay],.vr-screen [data-vr-skip]")');
  assert.equal(await evaluate('document.querySelector("#victoryRoadView").classList.contains("hidden")'),false);
  assert.equal(await evaluate('document.querySelector(".victory-road-explorer").open'),false);
  await evaluate('document.querySelector("[data-vr-skip]")?.click();document.querySelector("[data-vr-replay]").click()');
@@ -15985,10 +16015,12 @@ test('[VR-UI] dedicated page, saved wheel, spectator, collection, reload and und
  assert.equal(await evaluate('document.querySelector(".vr-own-decisions").hidden'),true);
  assert.match(await evaluate('document.querySelector(".vr-spin-result").textContent'),/Training Gate/);
  await evaluate('document.querySelector("[data-vr-back]").click()');
+ await checkRoadScreen('reward','[data-vr-command=accept-spin][data-spin-stage=slice]');
  await evaluate('document.querySelector(".vr-theater").scrollIntoView({block:"center"})');
  const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/vr-ui-wheel.png'),Buffer.from(shot.data,'base64'));
  await evaluate('document.querySelector("[data-vr-command=accept-spin][data-spin-stage=slice]").click()');
  await waitUntil('!!document.querySelector("[data-training-pokemon]")');
+ await checkRoadScreen('training','[data-training-confirm]');
  const pokemonId='ui-choice-0';
  await evaluate(`document.querySelector('[data-training-pokemon="${originalId}"]').click();document.querySelector('[data-training-pokemon="${pokemonId}"]').click()`);
  assert.equal(await evaluate('document.querySelectorAll("[data-training-pokemon][aria-pressed=true]").length'),1,'Only the actual single target is highlighted');
@@ -16007,6 +16039,7 @@ test('[VR-UI] dedicated page, saved wheel, spectator, collection, reload and und
  const awarded=store.read(file).state.pokemonRecords.find(p=>p.id===pokemonId);assert.ok(awarded.effectBuffs?.length);
  assert.deepEqual(store.read(file).state.pokemonRecords.find(p=>p.id===originalId).effectBuffs||[],originalBuffs,'Changing selection must not grant to the earlier target');
  assert.equal(await evaluate('document.querySelector("[data-training-undo]").closest("details").open'),false,'Collected reward starts collapsed');
+ await checkRoadScreen('shiny','[data-vr-command="choose-shiny"]');
  const shinySearch=await evaluate(`(()=>{
   const button=document.querySelector('[data-vr-command="choose-shiny"]'),card=button.closest('[data-vr-roll]'),search=card.querySelector('input[type=search]');
   search.value='No match';search.dispatchEvent(new Event('input',{bubbles:true}));search.dispatchEvent(new Event('change',{bubbles:true}));
@@ -16022,7 +16055,7 @@ test('[VR-UI] dedicated page, saved wheel, spectator, collection, reload and und
  assert.equal(shinySearch.retained,pokemonId,'Filtering preserves the exact selected recipient');
  assert.match(shinySearch.summary,/Pikachu/);assert.equal(shinySearch.enabled,true);
 
- await evaluate('window.vrReceipt=document.querySelector("[data-vr-receipts]");vrReceipt.open=true;vrReceipt.querySelector("summary").focus()');
+ await evaluate('document.querySelector(".vr-menus [popovertarget]").click();window.vrReceipt=document.querySelector("[data-vr-receipts]");vrReceipt.open=true;vrReceipt.querySelector("summary").focus()');
  await new Promise(resolve=>setTimeout(resolve,2300));
  assert.ok(await evaluate('vrReceipt===document.querySelector("[data-vr-receipts]")&&vrReceipt.open&&document.activeElement===vrReceipt.querySelector("summary")'),'Unchanged league polling preserves receipt and focus');
  await reloadProduction(marker);await evaluate('openGlobalGameDestination("victoryRoad")');
@@ -16044,11 +16077,12 @@ test('[VR-UI] dedicated page, saved wheel, spectator, collection, reload and und
  await waitUntil('!!document.querySelector("[data-training-confirm]")');
  await evaluate('(()=>{const s=document.querySelector("[data-vr-placement]");s.value="4";s.dispatchEvent(new Event("change",{bubbles:true}));})()');
  assert.equal(await evaluate('document.querySelector("#victoryRoadPanel").dataset.placement'),'4','Odds explorer keeps its change handler');
+ await evaluate('document.querySelector(".vr-screen .victory-road-explorer summary").click()');
  await waitUntil('!!document.querySelector("[data-training-confirm]")');
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
  assert.ok(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),'Narrow page fits');
  await evaluate('document.querySelector(".vr-choice-card .vr-claim-actions").scrollIntoView({block:"end",behavior:"instant"})');
- assert.ok(await evaluate('(()=>{const r=document.querySelector("[data-training-confirm]").getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;})()'),'Narrow confirmation remains accessible below the bounded roster');
+ assert.ok(await evaluate('(()=>{const r=document.querySelector("[data-training-confirm]").getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=innerHeight;})()'),'Narrow confirmation remains accessible beside the Gate');
  const mobile=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/vr-ui-mobile.png'),Buffer.from(mobile.data,'base64'));
  await cdp.send('Emulation.clearDeviceMetricsOverride');assertNoNewBrowserErrors(errorStart);
 });
@@ -16108,7 +16142,13 @@ test('[VR-HOST] play the current Trainer spin and release without rolling again'
   await evaluate("document.querySelector('.vr-host-turn [data-take-trainer]').click()");
   await waitUntil("!!document.querySelector('.vr-spin-tools [data-vr-start]:not([hidden])')");
   assert.equal(await evaluate('state.activePlayerId'),target.id);
+  await checkRoadScreen('start','[data-vr-start]');
+  await evaluate("document.querySelector('[data-vr-prepare]').click()");
+  assert.equal(await evaluate("!!document.querySelector('.vr-screen .victory-road-explorer[open]') && !document.querySelector('[data-vr-start]').getClientRects().length"),true);
+  await evaluate("document.querySelector('.victory-road-explorer summary').click()");
+  assert.equal(await evaluate("!!document.querySelector('[data-vr-start]').getClientRects().length"),true);
   await evaluate("document.querySelector('[data-vr-start]').click()");
+  assert.equal(await evaluate('document.querySelector("[data-vr-spin-feedback]")'),null);
   await waitUntil("!!document.querySelector('[data-vr-command=accept-spin]')",30000);
   await evaluate("document.querySelector('[data-vr-skip]')?.click()");
   await waitUntil("!!document.querySelector('[data-vr-continue]')");
