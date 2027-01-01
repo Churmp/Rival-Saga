@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Collector and move cards, January 1
+
+Collector gives each sprite and type badge a separate row. [Move cards](assets/battle-choice-cards.js) use type colors and fixed stat columns. Staple and Specialist retain the existing Team Builder classifications. Opening a trial loads missing stats and keeps the offered move description.
+
+With scoped client, index, test and screenshot overlays on fresh main c736bd5e, [Class B](scripts/test-class-b-browser.js) checked Lucario above both Fighting and Steel badges and aligned trial stats at 390 and 1440 pixels. Fairy Tale Girl, Feed the Flame, Forecast, Black Belt, Team Builder, Battle Frontier and four [choice ordering checks](scripts/test-battle-choice-order.js) passed across the focused runs. Refresh clients after deployment. No backend or save changes.
+
 ### Compact Class menus, January 1
 
 The [Class menus](assets/class-scenes.js) use compact disclosures for optional choices. Trial tabs keep each Pokémon’s own reward and level amount. Player → Abilities opens progress previews for Frost, Legacy, Trail, Collection, Fame and Infamy. Visitors see the Class explanation or concealed slots. Owner progress comes from existing projections and available records. Shared Technique previews donor level-up moves. Check the recipient’s legal list after saving. The Battle set picker suggests options using Team Builder data. Submission still enforces the complete team rules and existing host approvals.

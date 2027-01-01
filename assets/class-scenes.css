@@ -80,9 +80,9 @@ details.cs-scene>summary:hover,button.cs-preview:hover {
   color:var(--cs-ink);box-shadow:inset 0 0 0 2px var(--cs-accent),inset 0 0 28px var(--cs-edge);border-radius:12px;
 }
 .cs-body button:disabled {opacity:.58}
-.cs-sprite {display:inline-grid;place-items:center;vertical-align:middle;width:62px;height:62px;flex-shrink:0;
+.cs-sprite {display:inline-grid;grid-template:100% / 100%;place-items:center;vertical-align:middle;width:62px;height:62px;max-width:100%;flex-shrink:0;
   background:radial-gradient(ellipse,var(--cs-edge),transparent 69%);filter:drop-shadow(0 4px 4px var(--cs-night))}
-.cs-sprite :is(img,svg) {width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+.cs-sprite :is(img,svg) {display:block;min-width:0;min-height:0;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
 .cs-wall .battle-portrait {width:76px;height:76px;display:grid;place-items:center;border-radius:50%;border:2px solid var(--cs-accent);overflow:hidden;font-size:32px;background:var(--cs-night)}
 .cs-wall .battle-portrait img {width:100%;height:100%;object-fit:cover}
 .cs-hero {gap:12px;font-weight:800}
@@ -124,7 +124,12 @@ details[data-scene=forecast][data-sky=Sun]{--cs-art:url("./team-arenas/alola/gym
 .cs-trail span:last-child {align-self:start}
 .cs-trail span:before {content:"◆";display:block;font-size:26px}
 .cs-wall.cs-types {grid-template-columns:repeat(6,minmax(0,1fr))}
-.cs-types b {display:grid;place-items:center;height:62px;font-size:34px}
+.cs-wall.cs-types article {
+  display:grid;grid-template:var(--sprite-size,62px) auto 1fr / minmax(0,1fr);place-items:start center;gap:7px;
+}
+.cs-types :is(.cs-sprite,b) {display:grid;place-items:center;width:var(--sprite-size,62px);height:100%;font-size:34px}
+.cs-types .pokemon-type-badges {margin:0;justify-content:center}
+@media(max-width:640px){.cs-wall.cs-types {--sprite-size:48px}}
 .cs-types .dim {filter:grayscale(1);opacity:.8}
 #classGallery .lit {color:var(--cs-accent);box-shadow:inset 0 0 24px var(--cs-edge),0 0 12px var(--cs-edge)}
 #classGallery .pokemon-type-badges {justify-content:center}

@@ -100,18 +100,62 @@ dialog.fairy-rewards .host-controls-footer strong { font-size:.95rem; }
 }
 .bc-tabs button[aria-pressed]::before, .bc-results > button.bc-card::before { content:none; }
 .bc-card[aria-pressed=true] .bc-name::before { content:"✓ "; }
-.bc-move { display:grid; width:100%; gap:.48rem; }
-.bc-top, .bc-facts { display:flex; align-items:center; gap:.45rem; width:100%; flex-wrap:wrap; }
-.bc-top { justify-content:space-between; }
+.bc-top { display:flex; align-items:center; justify-content:space-between; gap:.45rem; width:100%; flex-wrap:wrap; }
 .bc-name, .cs-cards .bc-name { font-size:1rem; font-weight:850; }
 .bc-tier, .cs-cards .bc-tier, .bc-source { font-size:.7rem; color:var(--muted); font-weight:750; }
 .bc-tier:is([data-rank=useful],[data-rank=recommended]) { color:color-mix(in srgb,var(--brand) 66%,var(--ink)); }
-.bc-facts, .cs-cards .bc-facts > span { font-size:.82rem; font-weight:800; font-variant-numeric:tabular-nums; }
-.bc-facts small { font-size:.63rem; color:var(--muted); text-transform:uppercase; letter-spacing:.035em; }
-.bc-facts .teambuilder-type-chip, .cs-cards .bc-facts .teambuilder-type-chip { font-weight:900; width:auto; min-width:3.65rem; padding:.19rem .4rem; font-size:.69rem; }
-.bc-facts .teambuilder-category-icon { margin-right:auto; }
-.bc-effect, .cs-cards .bc-move .bc-effect { display:block; text-align:left; font-size:.835rem; line-height:1.38; font-weight:500; color:color-mix(in srgb,var(--ink) 87%,var(--muted)); }
-.bc-move .bc-facts { padding-bottom:.43rem; border-bottom:1px solid color-mix(in srgb,var(--bc-tone,var(--brand)) 33%,transparent); }
+.bc-effect { display:block; text-align:left; font-size:.835rem; line-height:1.38; font-weight:500; color:color-mix(in srgb,var(--ink) 87%,var(--muted)); }
+
+/* Anchor the name, identity row and three stats independently of effect length. */
+.bc-card > .bc-move, .cs-cards > * > .bc-move { margin-bottom:auto; }
+.bc-move {
+  --bc-text:var(--cs-ink,var(--ink));
+  --bc-accent:var(--bc-tone,var(--brand));
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:.45rem;
+  box-sizing:border-box;
+  width:100%;
+  padding:.55rem .6rem .3rem;
+  border-inline-start:3px solid var(--bc-accent);
+  border-radius:.55rem;
+  background:linear-gradient(122deg,color-mix(in srgb,var(--bc-accent) 21%,transparent),transparent 80%);
+  color:var(--bc-text);
+  text-align:left;
+  line-height:1.25;
+}
+.bc-move .bc-name { font-size:1rem; font-weight:850; }
+.bc-move .bc-facts {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-rows:1.45rem auto;
+  align-items:center;
+  row-gap:.45rem;
+  font-variant-numeric:tabular-nums;
+}
+.bc-move .bc-facts .teambuilder-type-chip {
+  justify-self:start; text-align:center; font-weight:900; width:min(100%,4.4rem); min-width:0; padding:.15rem; font-size:.7rem;
+}
+.bc-move .bc-facts .bc-category {
+  display:flex; align-items:center; justify-content:center; gap:.22rem; font-size:.72rem; font-weight:700;
+}
+.bc-move .bc-facts .bc-tier {
+  justify-self:end; color:var(--bc-text); font-size:.68rem; font-weight:750; letter-spacing:.02em;
+  border:1px solid color-mix(in srgb,var(--bc-text) 26%,transparent); border-radius:1rem; padding:.12rem .35rem;
+}
+.bc-move .bc-tier[data-rank=useful] { background:color-mix(in srgb,var(--bc-accent) 28%,transparent); }
+.bc-move .bc-facts > .bc-stat {
+  display:flex; justify-content:center; align-items:baseline; gap:.25rem;
+  background:color-mix(in srgb,var(--bc-text) 7%,transparent);
+  padding:.32rem 0; font-size:.84rem; font-weight:800; white-space:nowrap;
+}
+.bc-move .bc-facts > .bc-tier + .bc-stat { border-radius:.4rem 0 0 .4rem; }
+.bc-move .bc-facts > .bc-stat:last-child { border-radius:0 .4rem .4rem 0; }
+.bc-move .bc-facts small { font-size:.61rem; color:inherit; opacity:.8; text-transform:uppercase; letter-spacing:.035em; }
+.bc-move .bc-effect, .cs-cards .bc-move .bc-effect {
+  min-height:3lh; color:var(--bc-text); opacity:.92; font-size:.835rem; line-height:1.38; font-weight:500;
+}
 button.bc-open { min-height:2rem; font-size:.83rem; padding:.28rem .7rem; justify-self:start; }
 label:has(select:disabled) + button.bc-open { display:none; }
 .cs-cards:has(.bc-move), .action-choice-grid.bc-training, .live-referee-game-screen .surging-target-grid.bc-training, .plot-twist .plot-picker .plot-grid:has(.bc-card) { grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr)); }

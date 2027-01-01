@@ -257,7 +257,7 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
   assert.ok(await evaluate("(()=>{const box=document.querySelector('dialog[open] [data-submit]').getBoundingClientRect();return box.width>0&&box.left>=0&&box.right<=innerWidth&&box.bottom<=innerHeight})()"));
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   const card=name=>"document.querySelector('dialog[open] [data-name="+name+"]')";
-  assert.deepEqual(await evaluate(`(()=>{const m=${card('Moonblast')};return [m.dataset.tier,m.querySelector('.teambuilder-type-chip').textContent,m.querySelector('[role=img]').ariaLabel,...[...m.querySelectorAll('.bc-facts>span:nth-child(n+3)')].map(s=>s.textContent)]})()`),
+  assert.deepEqual(await evaluate(`(()=>{const m=${card('Moonblast')};return [m.dataset.tier,m.querySelector('.teambuilder-type-chip').textContent,m.querySelector('[role=img]').ariaLabel,...[...m.querySelectorAll('.bc-facts>.bc-stat')].map(s=>s.textContent)]})()`),
     ['useful','Fairy','Special','Pow 95','Acc 100%','PP 24']);
   assert.ok(await evaluate(card('Moonblast')+".querySelector('.bc-effect').textContent.length>10"));
   await evaluate(card('Moonblast')+'.click()');
@@ -1102,6 +1102,10 @@ for(const secondary of [false,true])test('Dragon Trial shows all three qualifyin
   const scene="document.querySelector('details[data-scene=trials]')";
   assert.ok(await evaluate("!"+scene+".open&&"+scene+".offsetHeight<90"));
   await evaluate(scene+".querySelector('summary').click()");
+  await waitUntil(scene+`.querySelector('[data-trial-move="Aqua Jet"]').closest('article').querySelector('.bc-facts').textContent.includes('PP 32')`);
+  const aquaJet=scene+`.querySelector('[data-trial-move="Aqua Jet"]').closest('article')`;
+  assert.equal(await evaluate(aquaJet+".querySelector('.bc-category').textContent"),'Physical');
+  assert.match(await evaluate(aquaJet+".querySelector('.bc-effect').textContent"),/goes first/i);
   await evaluate(scene+".querySelector('[data-cs-tab=\"1\"]').click()");
   assert.equal(await evaluate(scene+".querySelector('[data-cs-page]:not([hidden])').dataset.csPage"),'1');
   await evaluate(scene+".querySelector('[data-cs-tab=\"0\"]').click()");
@@ -1109,6 +1113,17 @@ for(const secondary of [false,true])test('Dragon Trial shows all three qualifyin
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
     await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
     assert.ok(await evaluate("(()=>{const el="+scene+".querySelector('.cs-body');return el.scrollWidth<=el.clientWidth+1&&el.offsetHeight<650})()"));
+    const moves=await evaluate(`[...${scene}.querySelectorAll('[data-cs-page="0"] .bc-move')].map(el=>{
+      const top=el.getBoundingClientRect().top;
+      return {tier:el.querySelector('.bc-tier').textContent, fits:el.scrollWidth<=el.clientWidth+1,
+        rows:['.bc-facts','.bc-stat','.bc-effect'].map(sel=>Math.round(el.querySelector(sel).getBoundingClientRect().top-top))};
+    })`);
+    assert.ok(moves.length>1);
+    for(const move of moves){
+      assert.ok(move.fits);
+      assert.match(move.tier,/^(Staple|Specialist)$/);
+      assert.deepEqual(move.rows,moves[0].rows);
+    }
     if(process.env.SCENE_SCREEN)fs.writeFileSync(path.join(process.env.SCENE_SCREEN,'trial-'+width+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
   }
   await cdp.send('Emulation.clearDeviceMetricsOverride');
@@ -2000,7 +2015,13 @@ for(const [name,key] of [['Collector','collection'],['Protagonist','fame'],['Riv
     const s=game.state={...controlStateFixture(id),...f.state,activePlayerId:'a',testMarker:id};
     s.players[0].siteUserId=room.owner.body.user.id;
     s.players.push({id:'b',siteUserId:room.other.body.user.id,name:'Guest',balance:5000,inventory:[],perks:[]});
-    if(key==='collection')s.rosterAcquisitions=[{decisionId:'caught',playerId:'a',pokemonId:'mon0',species:'Charmander',types:['Fire'],rewardKeys:[]}];
+    if(key==='collection'){
+      s.pokemonRecords[1].name='Lucario';
+      s.rosterAcquisitions=[
+        {decisionId:'caught',playerId:'a',pokemonId:'mon0',species:'Charmander',types:['Fire'],rewardKeys:[]},
+        {decisionId:'dual',playerId:'a',pokemonId:'mon1',species:'Lucario',types:['Fighting','Steel'],rewardKeys:[]}
+      ];
+    }
     if(key==='legacy')s.pokemonRecords[1].rosterType='Legacy';
     if(['fame','infamy'].includes(key))s.classStateByPlayerId.a[key]={current:3,max:5,gymKey:'Kanto:G3',credited:['b']};
     room.write(game);
@@ -2011,16 +2032,24 @@ for(const [name,key] of [['Collector','collection'],['Protagonist','fame'],['Riv
     await evaluate("document.querySelector('[data-game-ribbon=sheet]').click();document.querySelector('#sheet-tab-abilities').click()");
     await evaluate("document.querySelector('[data-cs-gallery="+key+"]').click()");
     const d="document.querySelector('#classGallery')";
-    assert.match(await evaluate(d+'.innerText'),key==='collection'?/1 \/ 18/:key==='legacy'?/Machop/:/3 \/ 5/);
+    assert.match(await evaluate(d+'.innerText'),key==='collection'?/3 \/ 18/:key==='legacy'?/Machop/:/3 \/ 5/);
     for(const width of [390,1440]){
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
       await delay(420);
       assert.ok(await evaluate(d+'.scrollWidth<='+d+'.clientWidth+1'));
+      if(key==='collection'){
+        const lucario=`[...document.querySelectorAll('#classGallery .cs-types article')].filter(el=>el.querySelector('small').textContent==='Lucario')`;
+        await waitUntil(lucario+".filter(el=>el.querySelector('img')?.naturalWidth>0).length===2");
+        assert.deepEqual(await evaluate(`${lucario}.map(el=>{
+          const badge=el.querySelector('.pokemon-type-badge'),img=el.querySelector('img').getBoundingClientRect();
+          return [badge.textContent,img.height>0&&img.bottom<=badge.getBoundingClientRect().top];
+        }).sort()`),[['Fighting',true],['Steel',true]]);
+      }
       if(process.env.SCENE_SCREEN)fs.writeFileSync(path.join(process.env.SCENE_SCREEN,'class-'+key+'-'+width+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
     }
     await cdp.send('Emulation.clearDeviceMetricsOverride');
     await evaluate(d+".close();ClassScenes.gallery(activePlayer(),false,'"+key+"')");
-    assert.doesNotMatch(await evaluate(d+'.innerText'),/Machop|1 \/ 18|3 \/ 5|✓ Credited/);
+    assert.doesNotMatch(await evaluate(d+'.innerText'),/Machop|Lucario|3 \/ 18|3 \/ 5|✓ Credited/);
     await evaluate(d+'.close()');
     assert.deepEqual(errors,[]);
   });

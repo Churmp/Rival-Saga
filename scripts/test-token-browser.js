@@ -14858,7 +14858,7 @@ test('[CLASS-BLACKBELT] training choices, reload and Activity Log undo '+seconda
  assert.equal(await evaluate('document.querySelectorAll("[data-blackbelt-move]:not([hidden])").length'),1);
  await evaluate('document.querySelector(\'[data-blackbelt-move="Aqua Jet"]\').click()');
  await waitUntil(`document.querySelector('[data-blackbelt-move="Aqua Jet"] .bc-facts')?.textContent.includes("PP 32")`);
- assert.deepEqual(await evaluate(`(()=>{const m=document.querySelector('[data-blackbelt-move="Aqua Jet"]');return [m.querySelector('b').textContent,m.querySelector('.teambuilder-type-chip').textContent,m.querySelector('[role=img]').ariaLabel,...[...m.querySelectorAll('.bc-facts>span:nth-child(n+3)')].map(s=>s.textContent)]})()`),
+ assert.deepEqual(await evaluate(`(()=>{const m=document.querySelector('[data-blackbelt-move="Aqua Jet"]');return [m.querySelector('b').textContent,m.querySelector('.teambuilder-type-chip').textContent,m.querySelector('[role=img]').ariaLabel,...[...m.querySelectorAll('.bc-facts>.bc-stat')].map(s=>s.textContent)]})()`),
    ['Priority +1','Water','Physical','Pow 40','Acc 100%','PP 32']);
  if(!secondary&&!concurrent){
    await evaluate('Object.assign(state,{liveRefereeWidth:540,liveRefereeHeight:460});renderLiveRefereePanel()');

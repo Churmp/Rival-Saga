@@ -25,6 +25,7 @@
     lightmetal magmaarmor minus pickup plus powerspot propellertail runaway slowstart stall
     stalwart steadfast symbiosis telepathy truant wimpout
   `);
+  const moveLabels = Object.freeze({useful:"Staple", niche:"Specialist"});
   const labels = Object.freeze({recommended:"Recommended", situational:"Situational", low:"Low impact"});
   function abilityTier(name) {
     const id = key(name);
@@ -120,7 +121,7 @@
     return ranked(...args).map(entry => entry.row);
   }
 
-  const api = Object.freeze({abilityTier, labels, ranked, ordered});
+  const api = Object.freeze({abilityTier, labels, moveLabels, ranked, ordered});
   root.SagaBattleChoices = api;
   if (typeof module !== "undefined") module.exports = api;
 })(globalThis);

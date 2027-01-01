@@ -1,16 +1,16 @@
 // Presentation only. Every picker starts with the caller's legal choices.
 window.BattleChoiceCards = (() => {
   "use strict";
-  const labels = {...SagaBattleChoices.labels, useful:"Useful", niche:"Niche"};
+  const labels = {...SagaBattleChoices.labels, ...SagaBattleChoices.moveLabels};
   const esc = value => escapeHtml(String(value ?? ""));
   const detail = ability => ability.shortDesc || ability.description || ability.effect || "Effect unavailable.";
   const fullDetail = ability => ability.description || ability.effect || detail(ability);
-  const stat = (label, value) => '<span><small>'+label+'</small> '+esc(value)+'</span>';
+  const stat = (label, value) => '<span class="bc-stat"><small>'+label+'</small> '+esc(value)+'</span>';
 
   function content(entry, preview = false) {
     const {name, ability, tier} = entry;
-    const data = ability ? teambuilderAbilityData(name) :
-      (!pokemonBuildDataReady() && entry.row?.type ? entry.row : teambuilderMoveData(name));
+    const pending = !ability && !pokemonBuildDataReady() && entry.row?.type;
+    const data = ability ? teambuilderAbilityData(name) : pending ? entry.row : teambuilderMoveData(name);
     const title = '<span class="bc-name">'+esc(name)+'</span>';
     const tag = '<span class="bc-tier" data-rank="'+tier+'">'+labels[tier]+'</span>';
     if (ability) {
@@ -19,18 +19,20 @@ window.BattleChoiceCards = (() => {
     }
     const type = String(data.type || "").toLowerCase();
     const tone = /^[a-z]+$/.test(type) ? ' style="--bc-tone:var(--dex-'+type+',var(--brand))"' : '';
-    return '<span class="bc-move"'+tone+'><span class="bc-top">'+title+tag+'</span>'+
-      '<span class="bc-facts">'+renderTeambuilderMoveType(data)+renderTeambuilderMoveCategory(data,"icon")+
+    const placeholder = pending ? ' data-pending-move="'+esc(name)+'"' : '';
+    return '<span class="bc-move"'+tone+placeholder+'>'+title+
+      '<span class="bc-facts">'+renderTeambuilderMoveType(data)+
+      '<span class="bc-category">'+renderTeambuilderMoveCategory(data,"icon")+esc(data.category || "-")+'</span>'+tag+
       stat("Pow",teambuilderMoveValue(data.power))+stat("Acc",teambuilderMoveAccuracyValue(data))+
       stat("PP",teambuilderMovePpValue(data))+'</span>'+
-      '<span class="bc-effect">'+esc(teambuilderMoveDescription(data))+'</span></span>';
+      '<span class="bc-effect">'+esc(entry.row?.description || teambuilderMoveDescription(data))+'</span></span>';
   }
 
   function picker(section, title, entries, selected, pick) {
     const ranks = [...new Set(entries.map(e => e.tier))];
     const abilities = entries.every(e => e.ability);
     const moves = entries.every(e => !e.ability);
-    const filters = '<select aria-label="Usefulness"><option value="">All tiers</option>'+
+    const filters = '<select aria-label="Filter by tier"><option value="">All tiers</option>'+
       ranks.map(t => '<option value="'+t+'">'+labels[t]+'</option>').join('')+'</select>';
     section.classList.add("bc-picker");
     section.innerHTML = '<h3>'+esc(title)+'<small role="status"></small></h3>'+

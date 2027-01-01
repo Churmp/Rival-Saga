@@ -41523,7 +41523,7 @@ function teambuilderMoveSearchParts(move) {
     move.ailment,
     move.moveClass,
     move.sourceLabel,
-    move.usefulness === "usually-useless" ? "usually useless niche" : "useful good recommended",
+    move.usefulness === "usually-useless" ? "specialist usually useless niche" : "staple useful good recommended",
     move.unavailableReason,
     move.assignable === false ? "locked unavailable" : "available",
     teambuilderMoveDescription(move)
@@ -42983,7 +42983,7 @@ function renderDepartmentStoreDetails(location, player, chrome = {}) {
       ${[['items','Items'],['tms','TMs']].map(([id,label])=>`<button class="ghost-button" data-department-tab="${id}" aria-pressed="${ui.area==='catalog'&&ui.tab===id}">${label}</button>`).join('')}
       ${[['clearance','Clearance'],['tokens','Token Counter'],['sales','Sales']].map(([id,label])=>`<button class="ghost-button" data-department-area="${id}" aria-pressed="${ui.area===id}" ${visit?'':'disabled'} title="${visit?label:'Start a visit to unlock '+label}">${label}</button>`).join('')}
     </nav>
-    ${ui.area==='catalog'?`<div class="department-shop-toolbar"><label><span class="sr-only">Search catalog</span><input data-department-search placeholder="Search name or effect" value="${escapeHtml(ui.search)}"></label><button class="ghost-button" data-department-sort>Sort: ${ui.sort==='useful'?'Useful first':ui.sort==='name'?'A-Z':'Price: low to high'}</button></div>`: ''}
+    ${ui.area==='catalog'?`<div class="department-shop-toolbar"><label><span class="sr-only">Search catalog</span><input data-department-search placeholder="Search name or effect" value="${escapeHtml(ui.search)}"></label><button class="ghost-button" data-department-sort>Sort: ${ui.sort==='useful'?'Staples first':ui.sort==='name'?'A-Z':'Price: low to high'}</button></div>`: ''}
     <div class="department-wallet"><span>Balance <strong>$${formatMoney(player.balance||0)}</strong></span><span>Savings left <strong>$${formatMoney(remaining)}</strong></span></div>
     <div class="department-visit-actions">${visit?'':`<button class="buy-button" type="button" data-department-start>Start Visit · ${actionVisitCostLabel("department-store",player.id)}</button>`}${chrome.actions || ""}</div>
   </header>${chrome.result || ""}<p class="department-visit-terms">${vip ? '40% off regular purchases (up to $8,000).' : '25% off regular purchases (up to $5,000).'} ${platinum ? 'Sell up to three Items or TMs at full value and choose one of five free Clearance offers.' : 'Sell one Item or TM and choose one final-sale Clearance product.'} ${visit?'Use any department during this visit.':'Browse prices for free; start a visit to buy.'}</p>`;
@@ -57338,11 +57338,11 @@ function renderTeambuilderMoveUsefulnessFilter(inspector, moves = []) {
   };
   const options = [
     { value: "all", label: "All" },
-    { value: "useful", label: "Useful" },
-    { value: "usually-useless", label: "Usually Useless" }
+    { value: "useful", label: SagaBattleChoices.moveLabels.useful },
+    { value: "usually-useless", label: SagaBattleChoices.moveLabels.niche }
   ];
   return `
-    <div class="teambuilder-move-usefulness" role="group" aria-label="Filter moves by Pokemon Showdown usefulness" title="Usefulness follows Pokemon Showdown's current teambuilder guidance.">
+    <div class="teambuilder-move-usefulness" role="group" aria-label="Filter moves by tier" title="Staple moves fit common sets. Specialist moves suit particular strategies. Based on Pokemon Showdown team guidance.">
       <span>Show</span>
       <div>
         ${options.map((option) => `
@@ -57719,7 +57719,7 @@ function renderTeambuilderScoutMoves(pokemon,opponent,browser,revealed) {
     return '<div class="teambuilder-scout-move" data-scout-usefulness="'+escapeHtml(row.usefulness)+'" title="'+escapeHtml(teambuilderMoveDescription(row))+'">'+renderTeambuilderMovePin(row.name,pins,true)+'<div><strong>'+escapeHtml(row.name)+'</strong><small class="teambuilder-scout-sources">'+labels.map(([key,label])=>'<span class="'+key+'">'+label+'</span>').join("")+'</small></div>'+renderTeambuilderMoveType(row)+renderTeambuilderMoveCategory(row,"icon")+'<span class="teambuilder-scout-move-power">'+escapeHtml(teambuilderMoveValue(row.power))+'</span></div>';
   };
   return '<div class="teambuilder-scout-move-count">'+visible.length+' matches</div><div class="teambuilder-scout-move-header"><span>Move</span><span>Type</span><span>Cat</span><span>Pow</span></div><div class="teambuilder-scout-move-list" tabindex="0" aria-label="Possible moves" data-scout-key="'+escapeHtml(listKey)+'">'+(pinned.length?'<div class="teambuilder-move-group-divider teambuilder-scout-move-divider"><span>Pinned</span><em>'+pinned.length+'</em></div>'+pinned.map(renderRow).join(""):"")+useful.map(renderRow).join("")+
-    (niche.length?'<div class="teambuilder-move-group-divider usefulness teambuilder-scout-move-divider"><span>Usually Useless</span><em>'+niche.length+'</em></div>'+niche.map(renderRow).join(""):"")+
+    (niche.length?'<div class="teambuilder-move-group-divider usefulness teambuilder-scout-move-divider"><span>'+SagaBattleChoices.moveLabels.niche+'</span><em>'+niche.length+'</em></div>'+niche.map(renderRow).join(""):"")+
     (visible.length?"":'<p class="empty-state compact">No matching moves.</p>')+'</div>';
 }
 function renderTeambuilderScoutDetail(pokemon,opponent,browser,revealed,roster,stars) {
@@ -58563,7 +58563,7 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
     const useful=grouped?rest.filter(move=>move.usefulness!=='usually-useless'):rest;
     const niche=grouped?rest.filter(move=>move.usefulness==='usually-useless'):[];
     return (pinned.length?`<div class="teambuilder-move-group-divider"><span>Pinned</span><em>${pinned.length}</em></div>${renderMoves(pinned)}`:'')+
-      renderMoves(useful)+(niche.length?`<div class="teambuilder-move-group-divider usefulness ${unavailable?'unavailable-usefulness':''}"><span>${unavailable?'Usually Useless / Learnable Later':'Usually Useless'}</span><em>${niche.length}</em></div>${renderMoves(niche)}`:'');
+      renderMoves(useful)+(niche.length?`<div class="teambuilder-move-group-divider usefulness ${unavailable?'unavailable-usefulness':''}"><span>${SagaBattleChoices.moveLabels.niche}${unavailable?' / Learnable Later':''}</span><em>${niche.length}</em></div>${renderMoves(niche)}`:'');
   };
   const smuggling=rawMoveOptions.some(m=>m.smuggledTechnique&&m.assignable!==false);
   return `

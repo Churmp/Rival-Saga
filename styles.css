@@ -26784,8 +26784,8 @@ body:not(.site-game-active) #trainerControlDock { display: none; }
 .transfer-bound { padding: .4rem .6rem; border-inline-start: 2px solid var(--gold); background: var(--surface-2); }
 .transfer-bound small { display: block; }
 
-/* Pokédex card palette, shared with the type badges. */
-#currentBanlistBody {
+/* Type palette for the Pokédex and move cards. */
+#currentBanlistBody, .bc-move {
   --dex-normal: #d6d0bc;
   --dex-fire: #ffb15c;
   --dex-water: #75cfff;
@@ -26804,6 +26804,8 @@ body:not(.site-game-active) #trainerControlDock { display: none; }
   --dex-dark: #8b7566;
   --dex-steel: #d7dbe7;
   --dex-fairy: #ffc2f0;
+}
+#currentBanlistBody {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr));
   align-items: start;
 }

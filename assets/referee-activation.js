@@ -71,7 +71,7 @@ window.SagaRefereeActivation = (() => {
     const options = SagaBattleChoices.ranked(traits(row, selected), row.kind, selected);
     const groups = new Map();
     for (const {tier,name} of options) {
-      const label = SagaBattleChoices.labels[tier] || (tier === "useful" ? "Useful" : "Niche");
+      const label = SagaBattleChoices.labels[tier] || SagaBattleChoices.moveLabels[tier];
       if (!groups.has(label)) groups.set(label, []);
       groups.get(label).push(name);
     }

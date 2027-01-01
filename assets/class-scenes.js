@@ -17,7 +17,7 @@ globalThis.ClassScenes = (() => {
     const moves=kind!=='ability',abilities=kind!=='move';
     return `<div class="cs-tools"><input type="search" ${extra} aria-label="Search choices" placeholder="Search name or type…">
       <select aria-label="Filter choices" data-cs-filter><option value="">All choices</option>
-      ${moves?'<option value="useful">Useful moves</option><option value="niche">Usually useless moves</option>':''}
+      ${moves?Object.entries(SagaBattleChoices.moveLabels).map(([tier,label])=>'<option value="'+tier+'">'+label+' moves</option>').join(''):''}
       ${abilities?Object.entries(SagaBattleChoices.labels).map(([tier,label])=>'<option value="'+tier+'">'+label+' Abilities</option>').join(''):''}
       </select><small role="status"></small></div>`;
   }
@@ -39,6 +39,18 @@ globalThis.ClassScenes = (() => {
     const name=typeof m==='string'?m:m.name;
     return BattleChoiceCards.content({name,tier,row:m});
   }
+  // Trial offers can arrive with just a name, type and effect. Fill in the
+  // stats on first open without resetting the selected tab, search or scroll.
+  document.addEventListener('toggle',async event=>{
+    const scene=event.target;
+    if(!scene.matches?.('details.cs-scene[open]')||!scene.querySelector('.bc-move[data-pending-move]'))return;
+    await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+    if(!scene.isConnected||!pokemonBuildDataReady())return;
+    for(const card of scene.querySelectorAll('.bc-move[data-pending-move]')){
+      const row={name:card.dataset.pendingMove,description:card.querySelector('.bc-effect').textContent};
+      card.outerHTML=moveInfo(row,card.querySelector('.bc-tier').dataset.rank);
+    }
+  },true);
   function trials(player) {
     const rows=(currentPrivateGameplayView()?.starterTrialOptions||[]).filter(r=>r.playerId===player?.id);
     if(!rows.length)return '';
@@ -47,7 +59,7 @@ globalThis.ClassScenes = (() => {
       <span>${esc(r.name)}<small>+${r.levels||2} Lv</small></span></button>`).join('');
     const pages=rows.map((r,i)=>{
       const levels=r.levels||2,command=r.dragonTrial?'dragon-trial':r.partnerBond?'partner-bond':'starter-trial';
-      const claim=name=>`<button type="button" class="buy-button" data-starter-trial="${esc(r.pokemonId)}" data-trial-command="${command}" data-trial-owner="${esc(player.id)}" data-trial-move="${esc(name)}">${name?'Learn '+esc(name)+' · ':''}+${levels} Lv</button>`;
+      const claim=name=>`<button type="button" class="buy-button" data-starter-trial="${esc(r.pokemonId)}" data-trial-command="${command}" data-trial-owner="${esc(player.id)}" data-trial-move="${esc(name)}" ${name?`aria-label="Learn ${esc(name)} · +${levels} Lv"`:''}>${name?'Learn move · ':''}+${levels} Lv</button>`;
       const cards=SagaBattleChoices.ranked(r.moves,'move',r).map(({row,tier})=>
         `<article data-cs-tier="${tier}">${moveInfo(row,tier)}${claim(row.name)}</article>`).join('');
       return `<section data-cs-page="${i}" ${i?'hidden':''}><h3>${title(r)} · ${esc(r.name)}</h3>
