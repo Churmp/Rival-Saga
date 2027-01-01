@@ -15483,6 +15483,49 @@ for(const [multi,secondary] of [[false,false],[true,false],[true,true]])test('[C
  if(multi)assert.deepEqual(persisted.lingeringStatuses.find(s=>s.sourceEffectId==='root').excludedRosterInstanceIds,['copy']);assertNoNewBrowserErrors(errors);
 });
 
+test("[GYM-REWIND] host can cancel and reverse the payout from the Activity Log", async () => {
+  const marker = "gym-rewind", errorStart = browserErrors.length;
+  const gameId = await navigateProduction(controlStateFixture(marker), marker);
+  await enableFixtureHost(gameId);
+  await evaluate("ensureBackendStateSavedBeforeAuthoritativeMutation()");
+  const store = require("../game-record-store").createStore(), file = path.join(server.dataDir, "games", gameId + ".json");
+  const g = store.read(file), s = g.state, owner = require("../room-authority").ownerId(g);
+  s.players = ["Gold","Crystal","Silver","Red","Blue"].map((name, i) => ({ id: "p" + i, name, balance: 1000,
+    sagaPoints: 0, momentum: 0, badgePoints: 2, inventory: [], perks: [], siteUserId: i === 0 ? owner : "" }));
+  Object.assign(s, { series: "Kanto", gym: 2, activePlayerId: "p0", currentPhase: "battle-results",
+    phaseState: { "Kanto:G2": { currentPhase: "battle-results", flowState: "gymPayout" } },
+    battleRecords: [], battleTeams: {}, pokemonRecords: [], gymResults: [], pokemonLog: [], log: [] });
+  for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
+    s.battleRecords.push({ id: "battle-" + i + j, series: "Kanto", gym: 2, player1Id: "p" + i, player2Id: "p" + j,
+      winnerId: "p" + i, player1Differential: 1, player2Differential: -1, player1Pokemon: [], player2Pokemon: [] });
+  }
+  g.version++;
+  store.write(file, g);
+  await evaluate("loadBackendState({renderAfter:false})");
+  await evaluate("sendGymPaymentCommand()");
+  await evaluate("state.activityLogCollapsed = false; render(); resetActivityLogFilters()");
+  const button = 'document.querySelector(\'[data-server-undo="undo"][data-decision-id^="gym-payment:"]\')';
+  await waitUntil("!!" + button);
+  assert.equal(await evaluate(button + ".textContent"), "Reverse Gym payout");
+  const version = await evaluate("backendSync.version");
+  for (const choice of ["cancel", "accept"]) {
+    await evaluate(button + '.closest("details").open=true');
+    await evaluate(button + ".click()");
+    await waitUntil("!!document.querySelector('.saga-dialog-accept')");
+    assert.match(await evaluate("document.querySelector('.saga-dialog-message').textContent"), /all Trainers/);
+    await evaluate("document.querySelector('.saga-dialog-" + choice + "').click()");
+    if (choice === "cancel") assert.equal(await evaluate("backendSync.version"), version);
+  }
+  await waitUntil("state.gymResults.some(r => r.undone)");
+  await evaluate("loadBackendState()");
+  assert.equal(await evaluate("state.battleRecords.length"), 10);
+  assert.equal(await evaluate("state.players.every(p => p.balance === 1000)"), true);
+  assert.equal(await evaluate("state.activityLogFilters.undo='undone'; filteredActivityEntries().some(e => e.type === 'gym-results')"), true);
+  await evaluate("state.activityLogCollapsed=true; render();");
+  await evaluate('backendFetch("/api/users/logout", {method: "POST", body: "{}"}).then(r => r.ok)');
+  assertNoNewBrowserErrors(errorStart, marker);
+});
+
 test('[GYM-RECAP] standings, payout sources, battle records and visible Pokémon changes',async()=>{
   const marker='gym-recap',errorStart=browserErrors.length;
   const gameId=await navigateProduction(controlStateFixture(marker),marker);

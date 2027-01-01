@@ -9,7 +9,13 @@ In linked rooms, expand an earlier decision in the Activity Log and select **Rew
 
 The server limits each range to 20 decisions to bound simulation cost. It rejects unsupported gaps marked undoable, missing checkpoints, protected phase transitions, Gym changes and any failing per-step checks. Only supported decisions are reversed. Automatic triggers, history and revealed outcomes retain their existing rules. Whole-Token undo is a separate explicit host option where the Referee allows restoring the exact Token.
 
-Both preview and confirmation call the existing undo route. Confirmation recomputes the sequence against the expected version and requires an exact match to the preview IDs. A successful rewind preserves the original entries, marks them undone and creates one review, retry receipt and room revision. A failed range writes nothing.
+Both preview and confirmation call the existing undo route. Confirmation recomputes the sequence against the expected version and requires an exact match to the preview IDs. A successful rewind closes the selected decisions and creates one range review, retry receipt and room revision. A failed range writes nothing.
+
+## Battle results and payout
+
+A host can **Reopen matchup** for a newly recorded scheduled Rival Battle or **Restore previous result** after editing a score. Each save must describe one match. Undo restores the prior schedule slot, associated Pokémon stat entries and any older entries displaced from the 300-row feed. Simulated batches keep their separate control. Team Preview stays revealed.
+
+**Reverse Gym payout** uses the same payment reversal as the Battle screen. Both controls close the same decision. Original payment evidence and the separate payment reversal audit survive a range rewind. Used rewards, revealed Victory Road or Momentum outcomes and random Perk offers can prevent reversal. The host can still rewind supported later decisions without changing those outcomes. Older battle saves and payments without Activity Log checkpoints retain their existing controls.
 
 ## Phase returns
 

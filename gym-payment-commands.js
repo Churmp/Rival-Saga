@@ -224,6 +224,9 @@ function execute(game,userId,body,now) {
     next.victoryRoad=require('./victory-road-entitlements').prepare(next,now);
     delete next.state.victoryRoadChoice;
     require('./event-victory-road-choice').project(next);
+    const history = next.undoFoundation || { decisions: [], requests: [], receipts: [] };
+    next.undoFoundation = { ...history, decisions: [...history.decisions, { id: log.id, type: "undoGymPayment",
+      paymentId: payment.id, series: s.series, gym: s.gym, playerId: "", status: "available" }] };
     require('./perk-lucky-shards').open(next,payment,research.batches,now);
     return {ok:true,game:next};
   } catch(error){return fail(error.message);}

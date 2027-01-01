@@ -115,12 +115,12 @@ module.exports=function finishGym(game,index,placements,battleRecordIds){
     assert.equal(entries[0].balanceAfter,p.balance);
     const reduced=row.rank===4&&((index<8&&gym===9)||(index>0&&gym<=3));
     assert.equal(Boolean(entries[0].advancePaymentIds?.length),reduced,key+' '+p.id+' Advance Payment duration');
-    if(reduced)assert.equal(award.totalGymPayout,Math.floor(entries[0].grossAmount/10)*5);
+    if(reduced)assert.equal(award.totalGymPayout,Math.floor(entries[0].grossAmount/100)*50);
     assert.equal(award.record,row.record);
     assert.equal(award.rank,row.rank);
     assert.equal(p.sagaPoints,before.sagaPoints+row.sagaPointsAwarded,key+' points');
     assert.equal(p.balance,before.balance+award.totalGymPayout,key+' cash');
-    assert.equal(p.balance%5,0,key+' cash rounding');
+    assert.equal(award.totalGymPayout%50,0,key+' cash rounding');
     const entitlement=paid.victoryRoad.entitlements.find(e=>e.resultId===record.id&&e.playerId===p.id&&e.source==='base');
     assert.equal(entitlement.status,'earned');
     assert.equal(entitlement.placement,row.rank);

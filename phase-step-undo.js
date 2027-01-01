@@ -47,11 +47,12 @@ function gameplay(state) {
 }
 
 // Store the small inverse, never a full room or a client-supplied restore point.
+const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function signature(state) {
   const view = gameplay(state);
   view.phaseState = require("./referee-resolution-undo").comparablePhaseState(view.phaseState);
   view.moneyLedger ??= [];
-  return createHash("sha256").update(JSON.stringify(view)).digest("hex");
+  return digest(view);
 }
 
 function capture(before, after, entry, patch) {
@@ -87,11 +88,14 @@ function capture(before, after, entry, patch) {
     require("./class-window-commands").initializeActionOrder(next);
   }
   // Entering Battle draws the schedule. Keep the exact draw on return and re-entry.
+  let retainedDraw;
   if (phase.to === "teamBuild" && !before.battleSchedules?.[key] && after.battleSchedules?.[key]) {
     next.battleSchedules = { ...before.battleSchedules, [key]: after.battleSchedules[key] };
+    retainedDraw = { digest: digest(after.battleSchedules[key]), hadSchedules: !!before.battleSchedules };
   }
   if (!equal(gameplay(next), gameplay(after))) return null;
   return { type: "undoPhaseStep", id: entry.id, status: "available", playerId: "", phaseReturn: phase,
+    ...(retainedDraw && { retainedDraw }),
     series: after.series, gym: after.gym, key, changes, previousPhase: previous.currentPhase, expectedSignature: signature(after) };
 }
 
@@ -107,9 +111,58 @@ function orderReason(game, decision) {
   return "";
 }
 
+// Payout corrections must keep their original and balancing entries. For the
+// phase comparison only, peel exact evidence from payments made after this step.
+function matchesBeforePayment(game, decision) {
+  const history = game.undoFoundation.decisions;
+  const ids = new Set(history.slice(history.findIndex(d => d.id === decision.id) + 1)
+    .filter(d => d.type === "undoGymPayment" && d.status === "undone").map(d => d.paymentId));
+  if (!ids.size) return false;
+  const state = { ...game.state };
+  const entries = new Map();
+  const results = new Map();
+  for (const payment of game.gymPayments?.payments || []) {
+    if (!ids.delete(payment.id)) continue;
+    if (!payment.reversal || payment.gymKey !== decision.key) return false;
+    const { result, money } = payment.reversal;
+    results.set(result.id, result);
+    for (const change of payment.changes) {
+      for (const row of [change.money, change.costumeCharge, change.fullPaletteCharge]) if (row) entries.set(row.id, row);
+    }
+    for (const row of money) entries.set(row.id, row);
+  }
+  if (ids.size) return false;
+  const keep = map => row => {
+    if (!equal(map.get(row.id), row)) return true;
+    map.delete(row.id);
+    return false;
+  };
+  state.moneyLedger = (state.moneyLedger || []).filter(keep(entries));
+  state.gymResults = (state.gymResults || []).filter(keep(results));
+  if (entries.size || results.size) return false;
+  if (signature(state) === decision.expectedSignature) return true;
+  if (equal(state.modifierInstances, [])) delete state.modifierInstances;
+  return signature(state) === decision.expectedSignature;
+}
+
+// Returning to Actions retains the server's draw. An earlier checkpoint can
+// still match if this exact, unchanged draw is the only difference.
+function matchesBeforeDraw(game, decision) {
+  if (decision.phaseReturn.to !== "action") return false;
+  const history = game.undoFoundation.decisions;
+  const drawn = history.slice(history.findIndex(d => d.id === decision.id) + 1)
+    .find(d => d.retainedDraw && d.key === decision.key && d.status === "undone");
+  const schedules = game.state.battleSchedules;
+  if (!drawn || !schedules?.[decision.key] || digest(schedules[decision.key]) !== drawn.retainedDraw.digest) return false;
+  const state = { ...game.state, battleSchedules: { ...schedules } };
+  delete state.battleSchedules[decision.key];
+  if (!drawn.retainedDraw.hadSchedules && !Object.keys(state.battleSchedules).length) delete state.battleSchedules;
+  return signature(state) === decision.expectedSignature;
+}
+
 function reason(game, decision) {
   if (Object.keys(require("./shop-orders").orders(game)).length) return "Clear pending Shop orders first.";
-  if (signature(game.state) !== decision.expectedSignature) return "Gameplay changed after this phase began. Undo dependent changes first.";
+  if (signature(game.state) !== decision.expectedSignature && !matchesBeforePayment(game, decision) && !matchesBeforeDraw(game, decision)) return "Gameplay changed after this phase began. Undo dependent changes first.";
   return "";
 }
 

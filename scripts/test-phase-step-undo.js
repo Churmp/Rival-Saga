@@ -139,3 +139,42 @@ test("Rewind from Gym End through Market Watcher reopens original orders without
   assert.equal(result.game.state.players[0].balance, 5000);
   assert.deepEqual(result.game.state.players[0].inventory, []);
 });
+
+test("Five Trainers rewind past Team Building, fifteen purchases and Action entry without redrawing", () => {
+  const initial = room("gymStart");
+  const players = initial.state.players = Array.from({ length: 5 }, (_, i) => ({
+    id: "p" + i, siteUserId: "trainer" + i, balance: 5000, inventory: []
+  }));
+  let game = advance(initial, "action");
+  for (let i = 0; i < 15; i++) {
+    const before = game;
+    game = structuredClone(game);
+    const p = game.state.players[i % 5], id = "buy-" + i;
+    p.balance -= 500;
+    p.inventory.push({ id });
+    game.state.moneyLedger.unshift({ id, amount: -500, playerId: p.id });
+    game.state.log.unshift({ id, playerId: p.id, undoable: true, undoData: { actionType: "undoPurchase" } });
+    game.version++;
+    undo.capture(before, game);
+  }
+  const draw = { generatedBattles: players.flatMap((p, i) => players.slice(i + 1).map(q => ({
+    player1Id: p.id, player2Id: q.id, status: "Not Started"
+  }))) };
+  game = advance(game, "teamBuild", s => { s.battleSchedules = { [key]: draw }; });
+  const execute = (source, cmd) => range.execute(source, { id: "host" }, cmd, "now", (g, u, c, t) => undo.execute(g, u.id, c, t));
+  const preview = { ...command(game, "action"), command: "preview-rewind" };
+  const plan = execute(game, preview);
+  assert.ok(plan.ok, plan.error);
+  assert.equal(plan.decisionIds.length, 17);
+  const result = execute(game, { ...preview, command: "rewind", decisionIds: plan.decisionIds });
+  assert.ok(result.ok, result.error);
+  assert.deepEqual(result.game.state.players, players);
+  assert.deepEqual(result.game.state.moneyLedger, []);
+  assert.deepEqual(result.game.state.phaseState, initial.state.phaseState);
+  assert.deepEqual(result.game.state.battleSchedules[key], draw);
+  const returned = undo.execute(game, "host", command(game, "teamBuild"), "now").game;
+  returned.state.battleSchedules[key].generatedBattles.reverse();
+  const invalid = execute(returned, { ...preview, expectedVersion: returned.version });
+  assert.equal(invalid.status, 409);
+  assert.equal(invalid.blockedId, "action");
+});

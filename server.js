@@ -2257,7 +2257,10 @@ function checkedUndoStep(game, user, body, now) {
   const flowConflict = require('./opening-flow-commands').snapshotConflict(game, result.game.state,{trustedUndo:body.command==='undo'});
   if (flowConflict) return { ok: false, status: 409, error: flowConflict };
   const classUndoDecision=(game.undoFoundation?.decisions||[]).find(d=>d.id===body.decisionId&&d.type==='undoRebrandDecision');
-  const rewardConflict = victoryRoadLedger.snapshotConflict(game, result.game.state, {allowInsuranceUsageUndo:true,allowGuardianUsageUndo:true,
+  // Compare with the verified reversal, including its cancelled unspent entitlements.
+  const paymentBase = undoDecision?.type === "undoGymPayment"
+    ? { ...game, gymPayments: result.game.gymPayments, victoryRoad: result.game.victoryRoad } : game;
+  const rewardConflict = victoryRoadLedger.snapshotConflict(paymentBase, result.game.state, {allowInsuranceUsageUndo:true,allowGuardianUsageUndo:true,
     refereeUndo:!result.duplicate && ["undo","undo-referee-use"].includes(body.command) && rootDecision?.type==="undoRefereeResolution" ? rootDecision : null,
     gymEndModifierUndo,undoDecision,
     classlessUndoPlayerIds:boundaryDecision?.resumedClassChoices?.playerIds,
@@ -2266,7 +2269,7 @@ function checkedUndoStep(game, user, body, now) {
     || require('./post-payout-boundary').snapshotConflict(game, result.game.state,{undoDecision,
       allowClassDecisionUndo:rootDecision?.type==='undoRebrandDecision'||['rebrand','class-shuffle'].includes(rootDecision?.hostileReward?.before?.sliceId)});
   if (rewardConflict) return { ok: false, status: 409, error: rewardConflict };
-  const paymentConflict = require('./gym-payment-commands').snapshotConflict(game,result.game.state,{allowLegacyUndo:true,undoDecision});
+  const paymentConflict = require('./gym-payment-commands').snapshotConflict(paymentBase,result.game.state,{allowLegacyUndo:true,undoDecision});
   if (paymentConflict) return { ok: false, status: 409, error: paymentConflict };
   if (!result.duplicate) {
     if (body.command === "undo") require("./host-controls.js").recordReversal(result.game, user, body.decisionId, result.game.updatedAt);

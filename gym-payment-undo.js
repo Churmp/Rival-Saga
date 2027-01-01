@@ -210,6 +210,11 @@ function reverse(game,payment,userId,now) {
   delete next.state.pokemonAuction;
   delete next.state.victoryRoadChoice;
   const reversal={at:now,actorUserId:userId,result,money,log};
+  // Both the payout screen and Activity Log close the same history step.
+  if (game.undoFoundation?.decisions?.some(d => d.type === "undoGymPayment" && d.paymentId === payment.id)) {
+    next.undoFoundation = { ...game.undoFoundation, decisions: game.undoFoundation.decisions.map(d =>
+      d.type === "undoGymPayment" && d.paymentId === payment.id ? { ...d, status: "undone" } : d) };
+  }
   next.gymPayments={...game.gymPayments,payments:game.gymPayments.payments.map(p=>p.id===payment.id?{...p,reversal}:p)};
   return next;
 }

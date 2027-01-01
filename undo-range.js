@@ -75,7 +75,7 @@ function execute(game, user, command, now, applyStep) {
     }
   }
   const originalIds = new Set(history.map(row => row.id));
-  next.state.log = next.state.log.filter(row => row.type !== "undo-review" || originalIds.has(row.id));
+  next.state.log = next.state.log.filter(row => row.type !== "undo-review" || row.action === "gym-payment-reversal" || originalIds.has(row.id));
   const destination = steps.findLast(step => step.phaseReturn)?.phaseReturn.from;
   next.state.log.unshift({ id: randomUUID(), type: "undo-review", action: "undo", category: "undo",
     series: source.state.series, gym: source.state.gym, actorUserId: user.id, timestamp: now,

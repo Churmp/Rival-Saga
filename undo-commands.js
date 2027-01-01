@@ -20,7 +20,15 @@ function samePhaseState(left, right) {
 function capture(before, after, { tokenLifecycle, resumedClassChoices } = {}) {
   if (!authority.linked(after) || !before.state) return;
   const oldIds = new Set((before.state.log || []).map(entry => entry.id));
-  const fresh = (after.state.log || []).filter(entry => !oldIds.has(entry.id) && entry.undoable && !entry.undone);
+  const added = (after.state.log || []).filter(entry => !oldIds.has(entry.id) && !entry.undone);
+  const fresh = added.filter(entry => entry.undoable);
+  const reports = added.filter(entry => entry.type === "battle" && entry.action === "battle");
+  if (reports.length) {
+    if (reports.length !== 1 || fresh.some(row => row !== reports[0]) || !reports[0].id) return;
+    const decision = require("./battle-record-undo").capture(before.state, after.state, reports[0]);
+    if (decision) (after.undoFoundation ||= { decisions: [], requests: [], receipts: [] }).decisions.push(decision);
+    return;
+  }
   if (fresh.length !== 1) return;
   const entry = fresh[0], type = entry.undoData?.actionType, playerId = entry.undoData?.playerId || entry.playerId;
   if (type === "undoPhaseAdvance") {
@@ -285,9 +293,14 @@ function reason(game, decision) {
   if (decision.type === "undoPurgeBoundary") return require('./referee-purge').reason(game,decision);
   if (decision.type === 'undoBrokeBoyBonus') return require('./perk-broke-boy-bonus').reason(game.state,decision);
   if (decision.type === 'undoShopOrders') return require('./shop-orders').reason(game,decision);
-  if (decision.phaseReturn) {
+  if (decision.phaseReturn || decision.type === "undoGymPayment" || decision.type === "undoBattleRecord") {
     const blocked = require("./phase-step-undo").orderReason(game, decision);
     if (blocked) return blocked;
+  }
+  if (decision.type === "undoBattleRecord") return require("./battle-record-undo").reason(game, decision);
+  if (decision.type === "undoGymPayment") {
+    const payment = game.gymPayments?.payments.find(p => p.id === decision.paymentId && p.log.id === decision.id);
+    return payment ? require("./gym-payment-undo").reason(game, payment) : "Missing the original Gym payment.";
   }
   if (decision.type === "undoPhaseStep") return require("./phase-step-undo").reason(game, decision);
   if (decision.type === "undoRefereeBoundary") return require("./referee-boundary-undo.js").reason(game, decision);
@@ -394,6 +407,8 @@ function view(game, userId) {
     decisions: (store.decisions || []).filter(decision => host || controlled.includes(decision.playerId)).map(decision => ({
       id: decision.id, playerId: decision.playerId, status: decision.status, blockedReason: reason(game, decision),
       ...(rewindCounts.has(decision.id) ? { rewindCount: rewindCounts.get(decision.id) } : {}),
+      ...(host && decision.type === "undoGymPayment" ? { correction: "payout" } : {}),
+      ...(host && decision.type === "undoBattleRecord" ? { correction: decision.prior ? "restoreResult" : "reopenMatch" } : {}),
       ...(host && decision.phaseReturn ? { phaseReturn: decision.phaseReturn } : {}),
       canUndoWholeTokenUse: host && decision.type === "undoRefereeResolution" && !reason(game, decision)
         && !require("./referee-resolution-undo.js").wholeUseReason(game, decision),
@@ -429,6 +444,18 @@ function execute(game, userId, command, now) {
   if (!host && !controlled.includes(decision.playerId)) return fail(403, "You may only request undo of your own decisions.");
   if (!(game.state.log || []).some(entry => entry.id === decision.id && !entry.undone)) return fail(409, "The original decision history is unavailable.");
   if (command.command !== "decline") { const blocked = reason(game, decision); if (blocked) return fail(409, blocked); }
+  // The payment command owns the immutable evidence and balancing ledger entries.
+  // Its reversal is also the audit for this step, including when invoked in a range.
+  if (decision.type === "undoGymPayment" && command.command === "undo") {
+    const payment = game.gymPayments.payments.find(p => p.id === decision.paymentId);
+    let reversed;
+    try { reversed = require("./gym-payment-undo").reverse(game, payment, userId, now); }
+    catch (error) { return fail(409, error.message); }
+    reversed.undoFoundation.receipts = [...(game.undoFoundation.receipts || []), { id: command.requestId, userId, fingerprint }];
+    reversed.version = game.version + 1;
+    reversed.updatedAt = now;
+    return { ok: true, duplicate: false, game: reversed };
+  }
   const next = clone(game), store = next.undoFoundation;
   const pending = store.requests.find(entry => entry.decisionId === decision.id && !entry.scope && entry.status === "pending");
   if (command.command === "request") {
@@ -573,6 +600,8 @@ function execute(game, userId, command, now) {
       require('./perk-broke-boy-bonus').reverse(next.state,decision);
     } else if (decision.type === 'undoShopOrders') {
       require('./shop-orders').reverse(next,decision);
+    } else if (decision.type === "undoBattleRecord") {
+      require("./battle-record-undo").reverse(next.state, decision);
     } else if (decision.type === "undoPhaseStep") {
       require("./phase-step-undo").reverse(next.state, decision);
     } else if (decision.type === "undoRefereeBoundary") {
@@ -754,7 +783,8 @@ function execute(game, userId, command, now) {
   }
   (next.state.log ||= []).unshift({ id: randomUUID(), action: "undo-review", category: "other", type: "undo-review",
     timestamp: now, series: next.state.series, gym: next.state.gym, linkedDecisionId: decision.id,
-    item: command.command === "undo" && decision.phaseReturn ? "Host returned to " + require("./phase-step-undo").label(decision.phaseReturn.from) :
+    item: command.command === "undo" && decision.type === "undoBattleRecord" ? (decision.prior ? "Host restored the previous battle result" : "Host reopened a battle") :
+      command.command === "undo" && decision.phaseReturn ? "Host returned to " + require("./phase-step-undo").label(decision.phaseReturn.from) :
       command.command === "undo-referee-use" ? "Host reversed the whole Token use and restored its exact Token" : command.command === "undo-change-balls" ? "Host undid a Route decision and approved changing its Ball choices" : command.command === "undo" ? "Host undid a player decision" : command.command === "request" ? "Player requested an undo" : "Host declined an undo request",
     actorUserId: userId, undoable: false });
   store.receipts.push({ id: command.requestId, userId, fingerprint });

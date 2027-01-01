@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Five-Trainer Gym rewind, January 1
+
+The host can reopen newly saved scheduled Rival Battles, undo a corrected result and reverse an eligible Gym payout through the Activity Log. [Five-Trainer HTTP tests](scripts/test-five-trainer-rewind.js) cover a 13-step return from payout to Team Preview, individual edits, a late conflict with no writes, retries, payment correction and five private Shop orders. The Shop case seeds completed reward records, restores orders at settlement undo and returns to Victory Road after the owners clear them. [Earlier phase tests](scripts/test-phase-step-undo.js) cover 15 purchases between two advances and preserve the same draw on return to Gym Start.
+
+On 733ee568 with scoped undo, payment, client and test overlays, 88 focused checks passed alongside five payout and reward checks and two Activity Log browser regressions. [Browser payout QA](scripts/test-token-browser.js) covered cancel, confirm, reload and the Undone filter. The campaign now checks Advance Payment against the current $50 income rule. There is no full-Gym rollback across a team reveal, protected roll or unsupported choice. Restart the backend and refresh clients.
+
 ### Team Builder draft recovery, January 1
 
 An interrupted draft confirmation stays pending until the same scoped request succeeds or the server rejects it. Reconnecting after a committed save now restores Saved without a refresh. An edit blocked before submission still offers Retry save. A clean Team Ready refresh that overlaps another read no longer creates a conflict. Actual unsaved changes stay protected.

@@ -71794,7 +71794,8 @@ function serverUndoButtons(entry) {
   const host = serverUndoView.canUndo;
   const action = host ? "undo" : "request";
   const vow = entry.type === "vow-of-silence" && state.interactionEvents?.some(e=>e.id===entry.linkedEventId && e.status==="resolved");
-  const label = phaseBackLabel(decision) || (vow ? (host ? "Undo Vow and restore moves" : "Request Vow undo") :
+  const correction = { payout: "Reverse Gym payout", restoreResult: "Restore previous result", reopenMatch: "Reopen matchup" }[decision.correction];
+  const label = correction || phaseBackLabel(decision) || (vow ? (host ? "Undo Vow and restore moves" : "Request Vow undo") :
     host ? (pending ? "Approve Step Undo" : "Undo Step") : "Request Step Undo");
   return `${decision.blockedReason ? `<p class="undo-status">${escapeHtml(decision.blockedReason)}</p>` : ""}
     ${decision.phaseReturn && decision.rewindCount ? "" : pending && !host ? '<span class="undo-status">Undo requested · awaiting host</span>' : `<button class="ghost-button" type="button" data-server-undo="${action}" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>${label}</button>`}
@@ -72416,6 +72417,7 @@ function filteredActivityEntries() {
   const filters = state.activityLogFilters || {};
   const search = (filters.search || "").trim().toLowerCase();
   const entries = window.RivalSagaHostControls.mergeLog(state.log || []);
+  const reversedPayments = new Set(entries.filter(row => row.action === "gym-payment-reversal").map(row => row.linkedDecisionId));
   const byId = new Map(entries.map(entry => [entry.id, entry]));
   const events = new Map((state.interactionEvents || []).map(event => [event.id, event]));
   const available = new Set();
@@ -72429,6 +72431,7 @@ function filteredActivityEntries() {
   }
   return entries.filter(entry => !filters.hidePasses || entry.type !== "interaction-pass" || entry.hostDecision)
     .map(entry => {
+      if (entry.type === "gym-results" && reversedPayments.has(entry.id)) return { ...entry, undone: true };
       if (entry.type !== "undo-review" || entry.item !== "Host undid a player decision") return entry;
       const original = byId.get(entry.linkedDecisionId);
       return original?.item ? { ...entry, hostDecision: original.hostDecision, item: `Host reversed "${original.item}"` } : entry;
@@ -75550,6 +75553,11 @@ function bindEvents() {
       if (serverButton.dataset.serverUndo === "undo" && serverUndoView?.decisions?.some(d => d.id === serverButton.dataset.decisionId && d.phaseReturn)) {
         await returnToSavedPhase(serverButton.dataset.decisionId);
         return;
+      }
+      if (serverButton.dataset.serverUndo === "undo" && serverUndoView?.decisions?.some(d => d.id === serverButton.dataset.decisionId && d.correction === "payout")) {
+        const key = serverUndoContextKey();
+        if (!await SagaDialog.confirm("Reverse the Gym payout for all Trainers? Battle results will stay on file for correction.")) return;
+        if (key !== serverUndoContextKey() || backendStateSaveIsDirty()) return alert("The room changed. Check the Activity Log again.");
       }
       if (serverButton.dataset.serverUndo === "undo-referee-use" &&
         !await SagaDialog.confirm("Undo the entire Token use and restore its exact Token?")) return;
