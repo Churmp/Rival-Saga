@@ -21,8 +21,8 @@
     node.addEventListener("click", action);
     return node;
   };
-  function context() {
-    try { return contextReader(); } catch { return ""; }
+  function context(scope) {
+    try { return contextReader(scope); } catch { return null; }
   }
   function notice(message, type = "warning") {
     const text = String(message ?? "");
@@ -61,7 +61,7 @@
     if (active || !queue.length) return;
     const request = queue.shift();
     const cancelValue = request.kind === "prompt" ? null : false;
-    if (request.context !== context()) { request.resolve(cancelValue); next(); return; }
+    if (request.context === null || request.context !== context(request.scope)) { request.resolve(cancelValue); next(); return; }
     const dialog = el("dialog", "saga-cinematic-dialog");
     const heading = el("h2", "saga-dialog-title", request.kind === "prompt" ? "Enter details" : "Confirm decision");
     heading.id = "saga-dialog-heading";
@@ -88,7 +88,7 @@
     const finish = value => {
       if (settled) return;
       settled = true;
-      const valid = request.context === context();
+      const valid = request.context === context(request.scope);
       active = null;
       activeRequest = null;
       dialog.close();
@@ -112,9 +112,9 @@
     dialog.showModal();
     if (input) { input.focus(); input.select(); } else cancel.focus();
   }
-  function ask(kind, message, initial = "") {
+  function ask(kind, message, initial = "", scope = "") {
     return new Promise(resolve => {
-      const request = { kind, message: String(message ?? ""), initial: String(initial ?? ""), context: context(), resolve };
+      const request = { kind, message: String(message ?? ""), initial: String(initial ?? ""), scope, context: context(scope), resolve };
       const same = item => item && item.kind === kind && item.message === request.message && item.context === request.context;
       if (same(activeRequest) || queue.some(same)) { resolve(kind === "prompt" ? null : false); return; }
       queue.push(request);
@@ -126,8 +126,8 @@
     notify: notice,
     // Respect a deliberately injected browser QA responder (existing campaign fixtures).
     // Never invoke the original native decision methods.
-    confirm: message => globalThis.confirm !== originalConfirm
-      ? Promise.resolve(globalThis.confirm(message)) : ask("confirm", message),
+    confirm: (message, options) => globalThis.confirm !== originalConfirm
+      ? Promise.resolve(globalThis.confirm(message)) : ask("confirm", message, "", options?.scope),
     prompt: (message, initial) => globalThis.prompt !== originalPrompt
       ? Promise.resolve(globalThis.prompt(message, initial)) : ask("prompt", message, initial),
     setContextReader: reader => { contextReader = reader; }

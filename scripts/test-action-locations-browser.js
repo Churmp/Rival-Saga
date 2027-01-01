@@ -223,7 +223,7 @@ async function openRouteGame(marker) {
     initialFixture.globalPokemonRules={};
     initialFixture.battleTeams={};
   }
-  if (['AGENDA-ROOM','AGENDA-OUTAGE','AGENDA-RACE','AGENDA-CLAIM','AGENDA-STALLED','AGENDA-DECLARE','AGENDA-CLOSING'].includes(marker)) {
+  if (['AGENDA-ROOM','AGENDA-OUTAGE','AGENDA-RACE','AGENDA-CLAIM','AGENDA-STALLED','AGENDA-DECLARE','AGENDA-CLOSING','AGENDA-QUEUE'].includes(marker)) {
     for (const id of ['blue','green']) initialFixture.players.push({...structuredClone(initialFixture.players[1]),
       id,name:id,inventory:[],pokemonIds:[],siteUserId:''});
     initialFixture.testingTools={freeMode:false,ignoreTurnOrder:false};
@@ -2485,10 +2485,13 @@ test('[Sync] Four Referee claims compete with a fifth trainer across three round
 
 test('[Sync] Five trainers recover interrupted automatic resolution across three Action rounds',()=>runAgendaRoom('closing'));
 
+test('[Sync] Five trainers queue visits and pass ahead across three Action rounds',()=>runAgendaRoom('queues'));
+
 async function runAgendaRoom(mode) {
+  const queues=mode==='queues';
   const closing=mode==='closing';
-  const declarations=mode==='declarations',stalled=mode==='stalled',handoff=closing||declarations||mode==='handoff',outage=mode==='outage',race=mode==='race';
-  const marker=closing?'AGENDA-CLOSING':declarations?'AGENDA-DECLARE':stalled?'AGENDA-STALLED':handoff?'AGENDA-CLAIM':race?'AGENDA-RACE':outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
+  const declarations=mode==='declarations',stalled=mode==='stalled',handoff=queues||closing||declarations||mode==='handoff',outage=mode==='outage',race=mode==='race';
+  const marker=queues?'AGENDA-QUEUE':closing?'AGENDA-CLOSING':declarations?'AGENDA-DECLARE':stalled?'AGENDA-STALLED':handoff?'AGENDA-CLAIM':race?'AGENDA-RACE':outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
   const prefix=marker.toLowerCase();
   await linkOwnerToGold(marker);
   const browser=new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
@@ -2870,6 +2873,98 @@ async function runAgendaRoom(mode) {
         window.endVisitFault=()=>{window.fetch=original;window.alert=notify;return [window.interrupted,window.visitPosts,window.visitAlerts]};
       })()`);
       const visits=['department-store','gamecorner','pokemon-center'];
+      if(queues){
+        const observers=[...clients.keys()];
+        const waiting=seats.slice(1);
+        await all(id=>read(id,`(()=>{
+          window.notes=[];window.alert=m=>window.notes.push(m);
+          window.sent=[];
+          const original=window.fetch;
+          window.fetch=async(url,options)=>{
+            if(options.method==='POST' && (url.endsWith('/referee/pass')||url.endsWith('/action-destination-commits')))window.sent.push(url.split('/').pop());
+            return original(url,options);
+          };
+        })()`));
+        const respond=async (owner,location)=>{
+          const species=['Garchomp','Gengar','Lucario','Dragonite','Snorlax'][seats.indexOf(owner)];
+          await read(owner,`claimProvisionalEffect({playerId:'${owner}',inventoryRecordId:'${owner}-play',effectContractId:'restrict-token'})`);
+          const event=await read(owner,`state.liveRefereeEffectDraft.targetText='${species}';confirmProvisionalDeclaration()`);
+          const version=store.read(file).version;
+          if(!location){
+            assert.equal(await read('red','backendSync.version===window.missedTurnVersion'),true);
+            await read('red','connectBackendEvents();true');
+          }
+          await waitFor(`backendSync.version===${version} && !backendSync.eventSource.liveStatus && getCurrentLivePrompt().currentPendingEventId==='${event.id}'`,observers);
+          if(!location){
+            assert.deepEqual(await read('red',"[queuedAction?.id,window.sent.filter(v=>v==='action-destination-commits').length]"),
+              [owner==='blue'?'department-store':'gamecorner',owner==='blue'?0:1],'rejoined queue waits on the new prompt');
+          }
+          const order=await read('gold','getCurrentLivePrompt().waitingOnPlayerIds');
+          assert.equal(order.length,5);
+          assert.equal(await check(true),order[0]);
+          await all(id=>read(id,"state.liveRefereeCollapsed=false;state.liveRefereeScreen='play';renderLiveRefereePanel();true"));
+          const ahead="#liveRefereePanel [data-pass-ahead]:not([hidden])";
+          const pass="#liveRefereePanel [data-live-referee-no-response]:enabled";
+          const click=(id,selector)=>read(id,`document.querySelector('${selector}').click();true`);
+          const delayed=location && waiting.find(id=>id!==order[0] && id!==order[1]);
+          if(location){
+            await Promise.all(waiting.map(id=>read(id,`(()=>{
+              v2SetSelectedActionDestination('${location}');
+              actionPreparationViews.add(actionPreparationKey('${location}',activePlayer()));
+              render();
+              document.querySelector('[data-queue-visit="${location}"]:enabled').click();
+              if(${id!==delayed})document.querySelector('dialog[open] .saga-dialog-accept').click();
+            })()`)));
+          }
+          // Hold priority at the second player while the confirmation dialog
+          // survives an ordinary pass. The other three can pass ahead together.
+          const early=order.slice(2).filter(id=>id!==delayed);
+          await Promise.all(early.map(id=>click(id,ahead)));
+          assert.equal(store.read(file).version,version);
+          await click(order[0],pass);
+          await waitFor(`backendSync.version===${version+1} && !backendSync.eventSource.liveStatus && getCurrentLivePrompt().currentPriorityPlayerId==='${order[1]}'`,observers);
+          if(delayed){
+            await click(delayed,'dialog[open] .saga-dialog-accept');
+            await waitFor("!!queuedAction || window.notes.length",[delayed]);
+            for(const id of waiting)assert.deepEqual(await read(id,'[queuedAction?.id,window.notes]'),[location,[]],id+' queued after pass');
+            await click(delayed,ahead);
+          }
+          await click(order[1],pass);
+          await waitFor("!getCurrentLivePrompt().currentPendingEventId",observers);
+          const saved=store.read(file);
+          if(location)assert.equal(saved.version,version+6);
+          else assert.ok(saved.version>=version+6 && saved.version<=version+8);
+          assert.equal(saved.state.interactionEvents.find(r=>r.id===event.id).status,'resolved');
+          assert.deepEqual(saved.state.interactionEvents.find(r=>r.id===event.id).responses.map(r=>r.playerId),order);
+          assert.equal(saved.state.tokenConsumptions.filter(r=>r.tokenId===owner+'-play').length,1);
+        };
+        for(const [round,location] of visits.entries()){
+          await respond(seats[round],location);
+          await read('gold',`startCurrentRuleLocation('${location}')`);
+          for(const id of seats){
+            await waitFor(`currentActionOperation()?.playerId==='${id}' && !actionServiceInProgress`,[id]);
+            const op=runtime.actionDecisionContext(store.read(file).state).operation;
+            assert.equal(op.playerId,id);
+            assert.equal(op.locationId,location);
+            const handoff=id==='gold' && round<2;
+            if(handoff){
+              await waitFor("currentActionOperation()?.id==='"+op.id+"' && !backendSync.eventSource.liveStatus",['red']);
+              await read('red','window.missedTurnVersion=backendSync.version;backendSync.eventSource.close();true');
+            }
+            await read(id,`completeCurrentVisit([currentBackendGameId(),siteShellState.authenticatedUserId,'${op.id}'])`);
+            if(handoff){
+              const owner=seats[round+3];
+              await waitFor("actionTurnInfo().currentPlayerId==='red' && getCurrentLivePrompt().type==='action-turn'",[owner]);
+              await respond(owner);
+            }
+          }
+          const saved=store.read(file);
+          await waitFor(`backendSync.version===${saved.version} && !backendStateSaveIsDirty() && !queuedAction`,observers);
+          assert.deepEqual(runtime.actionGymState(saved.state).actionOperations.map(op=>[op.playerId,op.status]),visits.slice(0,round+1).flatMap(()=>seats.map(id=>[id,'completed'])));
+        }
+        for(const id of seats)assert.deepEqual(await read(id,"[window.sent.filter(v=>v==='pass').length,window.sent.filter(v=>v==='action-destination-commits').length,window.notes]"),[5,3,[]],id);
+        return;
+      }
       for(const [round,location] of visits.entries())for(const [index,seat] of seats.entries()){
         if(round===index%visits.length)await playWindow(seat,['Garchomp','Gengar','Lucario','Dragonite','Snorlax'][index],location);
         const [stage,fault]=closing?[]:[
@@ -2927,6 +3022,12 @@ async function runAgendaRoom(mode) {
       // A warning for the earlier prompt must not follow the new one.
       assert.equal(await read('gold',`guardPendingEventBeforeAction('Start Visit',()=>window.unexpectedVisit=true)`),false);
       assert.equal(await read('gold',"pendingEventGuardAction?.activityId"),'root');
+      // Unlike a pass, a nested response invalidates an unconfirmed visit.
+      const preparing=(await everyone(id=>read(id,"!!document.querySelector('[data-queue-visit]:enabled')")));
+      const reviewer=seats.find((id,index)=>id!=='gold' && preparing[index]);
+      assert.ok(reviewer,'expected an eligible visit preview');
+      await read(reviewer,"document.querySelector('[data-queue-visit]:enabled').click();true");
+      assert.ok(await read(reviewer,"!!document.querySelector('dialog[open] .saga-dialog-accept')"));
       // Replay Immunity after an accepted response loses its reply and the host undoes it.
       for(const [index,token] of ['immunity','immunity','brick','counter',null,null].entries()){
         const loseReply=index===0;
@@ -2996,6 +3097,8 @@ async function runAgendaRoom(mode) {
         assert.equal(saved.version,before.version+1);
         await waitForSeats("backendSync.version==="+saved.version+" && state.interactionEvents.find(e=>e.id==='root').responses.length==="+(event.responses.length+1));
         if(loseReply){
+          await read(reviewer,"document.querySelector('dialog[open] .saga-dialog-accept').click();true");
+          assert.deepEqual(await read(reviewer,"[!!queuedAction,!!document.querySelector('.saga-notice-message')?.textContent.includes('game changed')]"),[false,true]);
           await read('gold','overridePendingEventGuard()');
           assert.deepEqual(await read('gold',"[!!pendingEventGuardAction,els.pendingEventGuardModal.classList.contains('hidden'),!!window.unexpectedVisit]"),[false,true,false]);
         }

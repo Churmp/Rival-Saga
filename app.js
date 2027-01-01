@@ -50112,6 +50112,17 @@ function checkQueuedAction() {
     .finally(() => render());
 }
 
+function queuedVisitRevision() {
+  // A pass adds one answer and one revision. Undo, a different prompt
+  // or any other write must still invalidate the displayed quote.
+  const prompt = getCurrentLivePrompt();
+  const event = prompt.pendingEvent;
+  if (!event || !serverOwnsRefereeActivity(event)) return backendSync.version;
+  const passes = (event.responses || []).filter(response => response.type === "pass"
+    && interactionResponseAnswerPromptId(event, response) === prompt.currentPromptId);
+  return [event.id, prompt.currentPromptId, backendSync.version - passes.length];
+}
+
 async function queueVisit(button) {
   const id = button.dataset.queueVisit;
   const player = activePlayer();
@@ -50153,8 +50164,11 @@ async function queueVisit(button) {
   job.targets = visitTargets(job,player);
   job.summary = details.join(" · ");
   if (!await SagaDialog.confirm("Queue " + job.label + " for your turn?\n" + job.summary +
-      "\nStarts automatically. Leaving this preview cancels the queue.")) return;
-  if (!button.isConnected || !queueContextMatches(job,player) || !canQueueVisit(id,player,facilityPass || frontierPass)) {
+      "\nStarts automatically. Leaving this preview cancels the queue.", { scope: "queue-visit" })) return;
+  // Remote passes rebuild the preview and replace its original button.
+  const current = activePlayer();
+  if (!queueContextMatches(job,current) || !canQueueVisit(id,current,facilityPass || frontierPass)
+    || !queuedVisitValid(job,current)) {
     alert("The turn or preview changed. Review your choice again.");
     return;
   }
@@ -76619,7 +76633,8 @@ document.addEventListener('click',async e=>{
 });
 
 // Async decisions must not resume against a different room, trainer, or authoritative revision.
-globalThis.SagaDialog?.setContextReader(() => JSON.stringify([
-  currentBackendGameId(), siteShellState.authenticatedUserId, backendSync.saveIdentityEpoch, backendSync.version,
+globalThis.SagaDialog?.setContextReader(scope => JSON.stringify([
+  currentBackendGameId(), siteShellState.authenticatedUserId, backendSync.saveIdentityEpoch,
+  scope === "queue-visit" ? queuedVisitRevision() : backendSync.version,
   state.activePlayerId, state.series, state.gym, currentPhase()
 ]));
