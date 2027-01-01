@@ -2280,7 +2280,7 @@ test('[Sync] Five trainers recover stalled reads and an offline seat across two 
 
 test('[Sync] Five trainers race Action reservations against nested Referee responses',()=>runAgendaRoom('race'));
 
-test('[Sync] Four Referee claims compete with a fifth trainer entering a visit',()=>runAgendaRoom('handoff'));
+test('[Sync] Four Referee claims compete with a fifth trainer across three rounds and repeated response windows',()=>runAgendaRoom('handoff'));
 
 async function runAgendaRoom(mode) {
   const handoff=mode==='handoff',outage=mode==='outage',race=mode==='race';
@@ -2340,7 +2340,7 @@ async function runAgendaRoom(mode) {
       g.state.liveTable={};
       g.refereeDeclarationReceipts={};
       require('../provisional-declaration-runtime').actionGymState(g.state,{create:true}).turnOrderPlayerIds=seats;
-      for(const player of g.state.players)player.inventory=[{id:player.id+'-restrict',type:'TOKEN',name:'Restrict',tokenDefinitionId:'restrict-token'}];
+      for(const player of g.state.players)player.inventory=['restrict','play'].map(key=>({id:player.id+'-'+key,type:'TOKEN',name:'Restrict',tokenDefinitionId:'restrict-token'}));
     }
     g.version++;
     store.write(file,g);
@@ -2391,15 +2391,16 @@ async function runAgendaRoom(mode) {
     if (handoff) {
       const runtime=require('../provisional-declaration-runtime');
       const all=callback=>Promise.all(seats.map(callback));
-      const waitFor=async expression=>{
+      const waitFor=async (expression,participants=seats)=>{
+        const query=code=>Promise.all(participants.map(seat=>read(seat,code)));
         for(let n=0;n<80;n++){
-          if((await all(seat=>read(seat,expression))).every(Boolean)) return;
+          if((await query(expression)).every(Boolean)) return;
           await delay(75);
         }
-        assert.fail(JSON.stringify(await all(seat=>read(seat,
-          "[state.activePlayerId,backendSync.version,backendSync.saveStatus,window.sent,window.notes,currentProvisionalDeclaration()?.id,actionTurnInfo().currentPlayerId]"))));
+        assert.fail(expression+" "+JSON.stringify(await query(
+          "[state.activePlayerId,backendSync.version,backendSync.saveStatus,window.sent,window.notes,currentProvisionalDeclaration()?.id,actionTurnInfo().currentPlayerId,getCurrentLivePrompt().type,getCurrentLivePrompt().currentPriorityPlayerId,refereeAutoError]")));
       };
-      const beginRace=async visitor=>{
+      const beginRace=async (visitor,location='department-store')=>{
         await all(seat=>read(seat,`(()=>{
           const original=window.fetch,notify=window.alert;
           const gate=new Promise(resolve=>window.resumePost=resolve);
@@ -2413,7 +2414,7 @@ async function runAgendaRoom(mode) {
             return original(url,options);
           };
           window.restorePost=()=>{window.fetch=original;window.alert=notify};
-          const command='${seat}'==='${visitor}'?startCurrentRuleLocation('department-store')
+          const command='${seat}'==='${visitor}'?startCurrentRuleLocation('${location}')
             :claimProvisionalEffect({playerId:'${seat}',inventoryRecordId:'${seat}-restrict',effectContractId:'restrict-token'});
           window.result=command.then(()=>[200],error=>[error.status,error.message]);
         })()`));
@@ -2437,8 +2438,87 @@ async function runAgendaRoom(mode) {
       assert.equal(await read('gold',"actionUsedByPlayer('gold')"),0);
       await read(winner,'withdrawProvisionalDeclaration()');
       await waitFor("!currentProvisionalDeclaration() && backendSync.version==="+(initial+2));
-      for(const seat of seats){
-        await beginRace(seat);
+      const priority=require('../referee-priority');
+      const playWindow=async (seat,species)=>{
+        await read(seat,`claimProvisionalEffect({playerId:'${seat}',inventoryRecordId:'${seat}-play',effectContractId:'restrict-token'})`);
+        const activity=await read(seat,`state.liveRefereeEffectDraft={...state.liveRefereeEffectDraft,targetText:'${species}'};confirmProvisionalDeclaration()`);
+        assert.ok(activity?.payload?.serverRefereeOwned);
+        const eventId=activity.id;
+        const responses=[];
+        let undonePass;
+        while(responses.length<seats.length){
+          const before=store.read(file);
+          const event=before.state.interactionEvents.find(row=>row.id===eventId);
+          const step=priority.currentInteractionPromptStep(event);
+          const actor=priority.ensureInteractionPromptPriority(event,step,before.state).currentPriorityPlayerId;
+          assert.ok(seats.includes(actor)&&!responses.includes(actor),JSON.stringify({actor,responses}));
+          // Compare the public prompts at the same revision, including the
+          // spectator, who receives no direct command acknowledgements.
+          await waitFor('backendSync.version==='+before.version,[...clients.keys()]);
+          assert.equal(await read('gold','getCurrentLivePrompt().currentPendingEventId'),eventId);
+          assert.equal(await check(true),actor);
+          const loseReply=(seat==='gold'||seat==='red') && !responses.length && !undonePass;
+          // All ten requests leave the clients on the same revision. No one
+          // should sneak a visit in as the last pass closes the window.
+          await all((id,i)=>read(id,`(()=>{
+            const original=window.fetch, gate=new Promise(resolve=>window.resumePost=resolve);
+            window.sent=[];
+            window.fetch=async(url,options)=>{
+              if(options.method==='POST' && /\\/(action-destination-commits|referee\\/pass)$/.test(url)){
+                window.sent.push(JSON.parse(options.body).expectedVersion);
+                await gate;
+                if(${loseReply} && url.endsWith('/referee/pass')){
+                  const response=await original(url,options);
+                  if(response.ok)throw Error('Lost accepted pass');
+                  return response;
+                }
+              }
+              return original(url,options);
+            };
+            const outcome=promise=>promise.then(()=>200,e=>e.status||e.message);
+            window.result=Promise.all([
+              outcome(reserveAuthoritativeActionDestination({player:activePlayer(),location:{id:'${destinations[i]}'},service:{id:currentRuleLocationConfig('${destinations[i]}').serviceId}})),
+              outcome(sendRefereeCommand('pass',{activityId:'${eventId}',promptId:'${step.id}',playerId:'${id}'}))
+            ]).finally(()=>window.fetch=original);
+          })()`));
+          await waitFor('window.sent.length===2');
+          for(const sent of await all(id=>read(id,'window.sent')))assert.deepEqual(sent,[before.version,before.version]);
+          const results=await all(id=>read(id,'window.resumePost();window.result'));
+          assert.deepEqual(results,seats.map(id=>[409,id!==actor?409:loseReply?'Lost accepted pass':200]),JSON.stringify(results));
+          if(loseReply){
+            // A host undoes the accepted pass before the sender can retry.
+            // The same click on the reopened prompt must be a fresh decision.
+            const accepted=store.read(file);
+            undonePass=accepted.state.log.find(row=>row.type==='interaction-pass' && row.linkedEventId===eventId);
+            assert.ok(undonePass);
+            await waitFor('backendSync.version==='+accepted.version);
+            await evaluate("sendUndoCommand('undo',"+JSON.stringify(undonePass.id)+")");
+            const reverted=store.read(file);
+            assert.equal(reverted.version,accepted.version+1);
+            await waitFor('backendSync.version==='+reverted.version);
+            continue;
+          }
+          responses.push(actor);
+          const after=store.read(file);
+          const updated=after.state.interactionEvents.find(row=>row.id===eventId);
+          assert.deepEqual(updated.responses.map(row=>row.playerId),responses);
+          if(undonePass)assert.notEqual(updated.responses[0].id,undonePass.responseId);
+          assert.deepEqual(runtime.actionGymState(after.state).destinationCommit,runtime.actionGymState(before.state).destinationCommit);
+        }
+        await waitFor("!getCurrentLivePrompt().currentPendingEventId && getCurrentLivePrompt().type==='action-turn'");
+        const settled=store.read(file);
+        assert.equal(settled.state.interactionEvents.find(row=>row.id===eventId).status,'resolved');
+        assert.equal(settled.state.tokenConsumptions.filter(row=>row.tokenId===seat+'-play').length,1);
+        await waitFor('backendSync.version==='+settled.version+' && !backendStateSaveIsDirty() && getCurrentLivePrompt().type==="action-turn"',[...clients.keys()]);
+        for(const player of settled.state.players){
+          const actual=await read(player.id,`[state.interactionEvents.find(e=>e.id==='${eventId}').responses.map(r=>r.playerId),activePlayer().inventory.map(item=>item.id).sort()]`);
+          assert.deepEqual(actual,[responses,player.inventory.map(item=>item.id).sort()],player.id+' after '+species);
+        }
+      };
+      const visits=['department-store','gamecorner','pokemon-center'];
+      for(const [round,location] of visits.entries())for(const [index,seat] of seats.entries()){
+        if(round===index%visits.length)await playWindow(seat,['Garchomp','Gengar','Lucario','Dragonite','Snorlax'][index]);
+        await beginRace(seat,location);
         await read(seat,'window.resumePost();window.result');
         const rejected=await Promise.all(seats.filter(id=>id!==seat).map(id=>read(id,'window.resumePost();window.result')));
         assert.deepEqual(rejected.map(([code])=>code),[409,409,409,409],JSON.stringify(rejected));
@@ -2448,13 +2528,15 @@ async function runAgendaRoom(mode) {
         await read(seat,`completeCurrentVisit([currentBackendGameId(),siteShellState.authenticatedUserId,'${operation.id}'])`);
         const saved=store.read(file);
         assert.equal(runtime.actionGymState(saved.state).actionOperations.find(row=>row.id===operation.id).status,'completed');
-        await waitFor("backendSync.version==="+saved.version+" && !backendStateSaveIsDirty() && actionUsedByPlayer('"+seat+"')===1");
+        await waitFor("backendSync.version==="+saved.version+" && !backendStateSaveIsDirty() && actionUsedByPlayer('"+seat+"')==="+(round+1));
         assert.equal(runtime.currentProvisional(saved.state),null);
         for(const p of saved.state.players)assert.ok(p.inventory.some(item=>item.id===p.id+'-restrict'));
-        const turn=runtime.actionDecisionContext(saved.state).currentPlayerId;
+        const {currentPlayerId:turn,allComplete}=runtime.actionDecisionContext(saved.state);
+        assert.equal(allComplete,round===visits.length-1 && index===seats.length-1);
+        if(allComplete){await waitFor("actionTurnInfo().allComplete");continue;}
         await waitFor("actionTurnInfo().currentPlayerId==="+JSON.stringify(turn)+" && getCurrentLivePrompt().type==='action-turn'");
       }
-      assert.deepEqual(runtime.actionGymState(store.read(file).state).actionOperations.map(row=>row.playerId),seats);
+      assert.deepEqual(runtime.actionGymState(store.read(file).state).actionOperations.map(row=>row.playerId),visits.flatMap(()=>seats));
       return;
     }
     const first=await check();
@@ -2471,7 +2553,9 @@ async function runAgendaRoom(mode) {
         assert.fail('Seats did not converge: '+JSON.stringify(await everyone(seat=>read(seat,
           "[state.activePlayerId,backendSync.version,backendSync.saveStatus,window.sent,window.held,getCurrentLivePrompt().currentPriorityPlayerId]"))));
       };
-      for(const token of ['immunity','brick','counter',null,null]){
+      // Replay Immunity after an accepted response loses its reply and the host undoes it.
+      for(const [index,token] of ['immunity','immunity','brick','counter',null,null].entries()){
+        const loseReply=index===0;
         const before=store.read(file);
         const event=before.state.interactionEvents.find(row=>row.id==='root');
         const step=priority.currentInteractionPromptStep(event);
@@ -2506,6 +2590,11 @@ async function runAgendaRoom(mode) {
             if(options.method==='POST' && (url.includes('/referee/')||url.endsWith('/action-destination-commits'))){
               window.sent.push([url.split('/').pop(),JSON.parse(options.body).expectedVersion]);
               await (url.includes('/referee/')?refereeGate:visitGate);
+              if(${loseReply} && url.endsWith('/referee/respond')){
+                const response=await original(url,options);
+                if(response.ok)throw Error('Lost accepted response');
+                return response;
+              }
             }
             return original(url,options);
           };
@@ -2513,7 +2602,7 @@ async function runAgendaRoom(mode) {
             if(${seat===late}) {window.held=true;await replyGate;}
             return parse(response,options);
           };
-          const outcome=promise=>promise.then(()=>[200],e=>[e.status,e.message]);
+          const outcome=promise=>promise.then(()=>[200],e=>[e.status||e.message,e.message]);
           window.visitResult=outcome(reserveAuthoritativeActionDestination({
             player:activePlayer(),location:{id:'${destinations[i]}'},service:{id:currentRuleLocationConfig('${destinations[i]}').serviceId}
           }));
@@ -2528,7 +2617,7 @@ async function runAgendaRoom(mode) {
         await waitForSeats("state.activePlayerId!=='"+late+"' || window.held");
         await everyone(seat=>read(seat,'window.releaseVisit();window.releaseReferee()'));
         const replies=await everyone(seat=>read(seat,'window.responseResult'));
-        assert.deepEqual(replies.map(row=>row[0]),seats.map(seat=>seat===actor?200:409),JSON.stringify(replies));
+        assert.deepEqual(replies.map(row=>row[0]),seats.map(seat=>seat!==actor?409:loseReply?'Lost accepted response':200),JSON.stringify(replies));
         const saved=store.read(file);
         assert.equal(saved.version,before.version+1);
         await waitForSeats("backendSync.version==="+saved.version+" && state.interactionEvents.find(e=>e.id==='root').responses.length==="+(event.responses.length+1));
@@ -2550,6 +2639,16 @@ async function runAgendaRoom(mode) {
           const actual=await read(seat,"[backendSync.version,backendStateSaveIsDirty(),state.interactionEvents.find(e=>e.id==='root').responses.map(r=>r.id),activePlayer().inventory.map(r=>r.id).sort()]");
           const inventory=saved.state.players.find(p=>p.id===seat).inventory.map(r=>r.id).sort();
           assert.deepEqual(actual,[saved.version,false,updated.responses.map(r=>r.id),inventory],seat+' after '+(token||'pass'));
+        }
+        if(loseReply){
+          const decision=saved.state.log.find(row=>row.responseId===updated.responses.at(-1).id);
+          await evaluate("sendUndoCommand('undo',"+JSON.stringify(decision.id)+")");
+          const reverted=store.read(file);
+          assert.equal(reverted.version,saved.version+1);
+          await waitForSeats(`backendSync.version===${reverted.version} && getCurrentLivePrompt().currentPriorityPlayerId==='${actor}' && state.interactionEvents.find(e=>e.id==='root').responses.length===0`);
+          assert.ok(await read(actor,"activePlayer().inventory.some(item=>item.id==='"+actor+"-item-immunity')"));
+          spent.pop();
+          continue;
         }
         const nextStep=priority.currentInteractionPromptStep(updated);
         const next=priority.ensureInteractionPromptPriority(updated,nextStep,saved.state).currentPriorityPlayerId;
@@ -2645,7 +2744,7 @@ async function runAgendaRoom(mode) {
     const [missedSeat,failedSeat]=faultSeats;
     await read(missedSeat,`window.missedUpdates=0;window.savedStreamHandler=backendSync.eventSource.onmessage;backendSync.eventSource.onmessage=event=>{if(JSON.parse(event.data).type==='state-updated'){window.missedUpdates++;return;}return window.savedStreamHandler(event)};true`);
     await read(failedSeat,`window.failedLoads=0;window.savedNormalize=normalizeState;normalizeState=(...args)=>{normalizeState=window.savedNormalize;window.failedLoads++;throw new Error('Simulated one-time snapshot normalization failure')};true`);
-    // Lose the accepted pass reply, retry the same receipt, then drop the state read.
+    // Lose the accepted pass reply and both the recovery and explicit retry reads.
     const retryResult=await read(first,`(async()=>{
       const original=window.fetch;
       const requests=[];
@@ -2657,7 +2756,7 @@ async function runAgendaRoom(mode) {
           if(requests.length===1 && response.ok)throw new Error('Lost pass receipt');
           return response;
         }
-        if(String(url).endsWith('/state') && ++reads===1)throw new Error('Lost retry read');
+        if(String(url).endsWith('/state') && ++reads<=2)throw new Error('Lost retry read');
         return original(url,options);
       };
       try {
@@ -2668,7 +2767,7 @@ async function runAgendaRoom(mode) {
     })()`);
     assert.equal(retryResult[0],'Lost pass receipt');
     assert.match(retryResult[1],/response was saved/);
-    assert.deepEqual(retryResult.slice(2),[2,1,1]);
+    assert.deepEqual(retryResult.slice(2),[2,1,2]);
     const conflict=await read(staleSeat,`(async()=>{
       const original=window.fetch;
       window.fetch=(url,...args)=>{

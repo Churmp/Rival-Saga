@@ -20527,12 +20527,18 @@ async function sendRefereeCommand(command, { activityId, promptId, playerId, pay
     let pending;
     try { pending = JSON.parse(sessionStorage.getItem(storageKey) || "null"); } catch { pending = null; }
     // Leave uncertain receipts for explicit retries. Never retry them on a timer.
-    // A confirmed response followed by a failed read can outlive an undo.
-    // Only a newer installed snapshot makes the same choice a new command.
-    if (pending?.confirmedVersion && backendSync.loadedStateGameId === gameId
-      && backendSync.hydratedBaselineVersion > pending.confirmedVersion && backendSync.loadStatus === "success") {
-      sessionStorage.removeItem(storageKey);
-      pending = null;
+    // A lost acknowledgement can outlive a host undo. Only retire an
+    // unconfirmed receipt when the installed room records that exact undo.
+    if (pending?.body?.requestId && pending.fingerprint === fingerprint
+      && backendSync.loadedStateGameId === gameId && backendSync.loadStatus === "success") {
+      const responseId = command === "pass" ? `referee-pass:${pending.body.requestId}`
+        : command === "respond" ? `referee-response:${pending.body.requestId}` : "";
+      const undone = responseId && backendSync.hydratedBaselineVersion > pending.body.expectedVersion
+        && backendSync.draftRoutingBaseline?.log?.some(entry => entry.undone && entry.linkedEventId === activityId && entry.responseId === responseId);
+      if (undone || (pending.confirmedVersion && backendSync.hydratedBaselineVersion > pending.confirmedVersion)) {
+        sessionStorage.removeItem(storageKey);
+        pending = null;
+      }
     }
     if (beforePass && pending?.body?.requestId) throw new Error("Check the previous pass in Live Referee.");
     if (!pending || pending.fingerprint !== fingerprint || !pending.body?.requestId) {
@@ -20545,10 +20551,20 @@ async function sendRefereeCommand(command, { activityId, promptId, playerId, pay
       // same transaction. Storage failure must happen before any server write.
       sessionStorage.setItem(storageKey, JSON.stringify(pending));
     }
-    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/referee/${command}`, {
-      method: "POST", body: JSON.stringify(pending.body), deferVersionForRefereeUpdate: command === "pass"
-    });
-    const result = await response.json();
+    let response, result;
+    try {
+      response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/referee/${command}`, {
+        method: "POST", body: JSON.stringify(pending.body), deferVersionForRefereeUpdate: command === "pass"
+      });
+      result = await response.json();
+    } catch (error) {
+      // The stream ignores this client's own writes. Check the room now
+      // instead of waiting for a heartbeat. Keep the receipt for manual retry.
+      if (current() && backendSync.eventSource && !backendStateSaveIsDirty()) {
+        void loadBackendState({ background: true, coalesceConcurrentRead: true });
+      }
+      throw error;
+    }
     if (!current()) throw new Error("The active game or account changed. Reopen the original game to check its result.");
     if (!response.ok) {
       // Only a definitive rejection permits a fresh request. Network errors,
