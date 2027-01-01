@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Battle Phase Jan 1 | Regional stadium, portrait lineups, score in Trainer order and responsive schedule. | 17 distinct checks passed on 7f7453dc with app, index, battle-desk CSS and browser test overlays. Reviewed five-Trainer previews and matchups at 320–1920px, plus replay, private reports and loadout reload. Local assets verified. Refresh only. |
 | Team Builder natures Dec 31 | Nature labels and EV keyboard shortcuts. | UI-OPEN-ROSTER passed on 69a6b03f with app, styles, index and browser test overlays. Both sign orders, EV preservation, HP, cancellation and disabled selector checked. Local assets verified. Refresh only. Railway promotion separate. |
 | Team Builder readability Dec 31 | Larger Pokémon details, base and final stats, base total and live EV summary. | UI-OPEN-ROSTER passed on f54569e8 with app, styles, index and browser test overlays. Six EV widths from 320 to 1860px, evolution preview, slider drag and caps. Local assets verified. Refresh only. Railway promotion separate. |
 | Evolution reset Dec 31 | Host Controls → Roster, Team Builder draft forms and undo. | Server and browser reset cases passed on cd809cc3 with candidate. Restart backend. Locked teams stay protected. |

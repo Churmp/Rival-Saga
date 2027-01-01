@@ -628,6 +628,93 @@ test('MVP cinematic race, ranking scopes and performance viewer',async()=>{
   await cdp.send('Emulation.clearDeviceMetricsOverride');
 });
 
+test('Battle arena keeps previews private and the active matchup readable', async () => {
+  await openRouteGame('BATTLE-ARENA');
+  const capture = async name => {
+    if (!process.env.BATTLE_ARENA_SHOTS) return;
+    const shot = await cdp.send('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(path.join(process.env.BATTLE_ARENA_SHOTS,name+'.png'),Buffer.from(shot.data,'base64'));
+  };
+  const resize = async width => {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:960,deviceScaleFactor:1,mobile:false});
+    await evaluate('window.scrollTo(0,0)');
+    await delay(120);
+  };
+  await resize(1600);
+  await evaluate(`(async()=>{
+    await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+    state.activePage='battlePhase';state.currentPhase='battle';
+    const phase=ensureGymPhaseState();phase.currentPhase='battle';
+    phase.battlePhase={substep:'sabotage',revisionWindows:[],revisionOperations:[]};
+    const people=['Avery','Morgan','Jordan','Riley','Skyler'];
+    const portraits=['ace-trainer','birdkeeper-male','actor-female','blackbelt-male','aroma-lady-female'];
+    const species=['Garchomp','Dragonite','Metagross','Gengar','Tyranitar','Lapras','Scizor','Arcanine','Milotic','Lucario','Heracross','Flygon'];
+    state.players=people.map((name,i)=>({...structuredClone(state.players[i]||state.players[0]),id:state.players[i]?.id||'arena-'+i,name,siteUserId:'arena-user-'+i}));
+    TrainerCoinUI.loadPortraits(currentBackendGameId(),Object.fromEntries(state.players.map((p,i)=>[p.siteUserId,'/assets/trainer-identities/'+portraits[i]+'/portrait.png'])));
+    const template=state.pokemonRecords[0];
+    state.pokemonRecords=[];
+    state.battleTeams[currentPhaseKey()]=Object.fromEntries(state.players.map((player,i)=>{
+      const slots=Array.from({length:6},(_,j)=>{
+        const name=species[(i*5+j)%species.length],id=player.id+'-'+j;
+        state.pokemonRecords.push({...template,id,name,currentSpecies:name,trainerId:player.id,status:'Active',rosterType:'Active'});
+        return {pokemonRecordId:id,selectedBattleSpecies:name,setSnapshot:{}};
+      });
+      player.pokemonIds=slots.map(s=>s.pokemonRecordId);
+      return [player.id,{playerId:player.id,locked:true,selected:player.pokemonIds,lockedSlots:slots}];
+    }));
+    state.battleRecords=[];state.battleSchedules={};state.pendingBattle={};
+    render();
+  })()`);
+  await waitUntil("els.battlePhaseView.offsetWidth>0");
+  assert.match(await evaluate('getComputedStyle(els.battlePhaseView).backgroundImage'),/kanto\/gym-03.webp/);
+  await evaluate(`(async()=>{const arena=new Image();arena.src='/assets/team-arenas/kanto/gym-03.webp';await arena.decode()})()`);
+  assert.equal(await evaluate("els.teamLockCards.querySelectorAll('.mystery').length"),30);
+  await evaluate(`Promise.all([...els.teamLockCards.querySelectorAll('.battle-portrait img')].map(img=>img.decode()))`);
+  await capture('hidden');
+  await evaluate(`battlePhaseStateMeta().substep='teamPreview';grantPublicBattleTeamPreview();renderBattlePhase()`);
+  assert.equal(await evaluate("els.teamLockCards.querySelectorAll('[data-battle-team-slot]').length"),30);
+  assert.doesNotMatch(await evaluate('els.teamLockCards.textContent'),/Max 4 Moves/);
+  await capture('preview');
+  for (const width of [390,320]) {
+    await resize(width);
+    await capture('preview-'+width);
+    assert.equal(await evaluate(`[...els.teamLockCards.children].every(card=>card.scrollWidth<=card.clientWidth+1&&card.offsetHeight<250)`),true);
+  }
+  await resize(1600);
+  await evaluate(`(()=>{
+    battlePhaseStateMeta().substep='rivalBattles';
+    const match=currentBattleSchedule().generatedBattles[0];
+    match.status='In Progress';
+    state.pendingBattle={scheduledBattleId:match.id,player1Id:match.player1Id,player2Id:match.player2Id,winnerId:match.player1Id};
+    renderBattlePhase();
+  })()`);
+  assert.equal(await evaluate("els.teamLockView.open"),false);
+  assert.equal(await evaluate("els.battleForm.querySelectorAll('.battle-portrait img').length"),2);
+  assert.equal(await evaluate("els.battleScheduleList.querySelector('[aria-current]').dataset.scheduleBattleId===state.pendingBattle.scheduledBattleId"),true);
+  const problems=[];
+  for (const width of [1920,1600,1366,1024,768,390,320]) {
+    await resize(width);
+    await capture('match-'+width);
+    const errors=await evaluate(`(()=>{
+      const root=els.battlePhaseView;
+      const bad=[root,...root.querySelectorAll('.battle-phase-workspace,.battle-form,.battle-card-layout,.battle-stat-entry,.battle-player-card,.battle-order-panel,.battle-schedule-row,.gym-results-panel,.battle-phase-rail,.battle-open-controls')].filter(n=>n.offsetWidth&&n.scrollWidth>n.clientWidth+2).map(n=>[n.className,n.scrollWidth,n.clientWidth]);
+      const rect=selector=>root.querySelector(selector).getBoundingClientRect();
+      const a=rect('.battle-player-card.p1 .battle-portrait'),b=rect('.battle-player-card.p2 .battle-portrait'),vs=rect('.battle-versus');
+      if (!a.width||a.right>vs.left||b.left<vs.right||vs.bottom>rect('.battle-center-card label').top) bad.push('matchup overlap');
+      return bad;
+    })()`);
+    if(errors.length)problems.push({width,errors});
+  }
+  assert.deepEqual(problems,[]);
+  await evaluate(`els.battleP1Stats.querySelector('.battle-fainted').click()`);
+  assert.match(await evaluate('els.battleDifferentialPreview.textContent'),/5 – 6\s+Differential\s+-1 \/ \+1/);
+  await evaluate("els.battleWinner.value=els.battlePlayer2.value;els.battleWinner.dispatchEvent(new Event('change'))");
+  assert.match(await evaluate('els.battleDifferentialPreview.textContent'),/5 – 6\s+Differential\s+-1 \/ \+1/);
+  await evaluate("els.teamLockView.querySelector('summary').click()");
+  assert.equal(await evaluate('els.teamLockView.open'),true);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+});
+
 test('Standings stage, points ties, lap rollover and narrow layout',async()=>{
   await openRouteGame('STANDINGS-UI');
   await evaluate(`document.querySelector('[data-page="leaderboard"]').click()`);

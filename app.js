@@ -17408,8 +17408,10 @@ const els = {
   battlePlayer2: document.querySelector("#battlePlayer2"),
   battlePlayer1Name: document.querySelector("#battlePlayer1Name"),
   battlePlayer2Name: document.querySelector("#battlePlayer2Name"),
-  battlePlayer1Sub: document.querySelector("#battlePlayer1Sub"),
-  battlePlayer2Sub: document.querySelector("#battlePlayer2Sub"),
+  battlePlayer1Portrait: document.querySelector("#battlePlayer1Portrait"),
+  battlePlayer2Portrait: document.querySelector("#battlePlayer2Portrait"),
+  battlePlayer1Lineup: document.querySelector("#battlePlayer1Lineup"),
+  battlePlayer2Lineup: document.querySelector("#battlePlayer2Lineup"),
   battlePlayer1TeamStrip: document.querySelector("#battlePlayer1TeamStrip"),
   battlePlayer2TeamStrip: document.querySelector("#battlePlayer2TeamStrip"),
   battleWinner: document.querySelector("#battleWinner"),
@@ -60538,7 +60540,7 @@ function battleTeamSlotStatusLabels(slot, pokemon) {
   const ruleStatus = pokemonGlobalRuleStatus(pokemon);
   if (["Banned", "Restricted"].includes(ruleStatus)) labels.push(ruleStatus);
   const rules = teambuilderRuleContextForPokemon(pokemon);
-  if (rules.maxMoves) labels.push(`Max ${rules.maxMoves} Moves`);
+  if (rules.maxMoves && Number(rules.maxMoves) !== 4) labels.push(`Max ${rules.maxMoves} Moves`);
   if (rules.forcedItem) labels.push(rules.forcedItem);
   return [...new Set(labels)].slice(0, 3);
 }
@@ -60752,6 +60754,13 @@ document.addEventListener('click',async event=>{
   } finally {battleReadyBusy=false;button.disabled=false;}
 });
 
+function battleTrainerPortrait(player) {
+  const portrait = player && TrainerCoinUI.portrait(player);
+  return `<div class="battle-portrait" aria-hidden="true">${portrait
+    ? `<img src="${escapeHtml(portrait)}" alt="" decoding="async">`
+    : escapeHtml(player?.name?.slice(0, 1).toUpperCase() || "?")}</div>`;
+}
+
 function renderTeamLockCards() {
   const teams = currentPhaseTeams();
   const viewer = battleViewerContext();
@@ -60772,18 +60781,18 @@ function renderTeamLockCards() {
     card.className = `team-lock-card battle-team-overview-card${team.locked ? " locked" : ""}${validation.valid ? "" : " invalid"}`;
     card.innerHTML = `
       <div class="team-lock-card-header">
+        ${battleTrainerPortrait(player)}
         <div>
-          <p class="eyebrow">${team.locked ? `Locked Snapshot · Rev ${view.revisionNumber}` : ready ? "Confirmed" : "Building"}</p>
-          <h3>${player.name}</h3>
+          <h3>${escapeHtml(player.name)}</h3>
           <p class="team-badge-summary">${readyWindow ? (ready?"Ready for Team Lock":"Preparing a private team") : team.locked ? `${view.submittedCount} submitted · ${view.badgePointsUsed} Badge Points used` : `${draftCount} drafted · ${draftBadges} Badge Points reserved`}${teamDecision?" · Team decision available":""}${revisionWindows.length ? ` · ${revisionWindows.length} revision pending` : ""}</p>
-        </div>
-        <div class="inline-actions">
-          ${access.allowed ? `<button class="ghost-button team-edit" type="button" data-player-id="${player.id}">${team.locked ? "View in Teambuilder" : "Build in Teambuilder"}</button>` : ""}
-          ${readyWindow && !team.locked && access.allowed && !loadoutAlternateContext(draft) && !SagaTeamRuleContext.delayedLock(state,player.id) ? `<button class="buy-button" type="button" data-ready-trainer="${escapeHtml(player.id)}">${ready?'Unready':'Confirm Ready'}</button>`:''}
-          <span class="battle-team-state ${team.locked ? "locked" : ready ? "ready" : "waiting"}">${team.locked ? "Locked" : ready ? "Ready" : "Waiting"}</span>
+          <span class="battle-team-state ${team.locked ? "locked" : ready ? "ready" : "waiting"}">${team.locked ? (view.revisionNumber > 1 ? `Locked · Rev ${view.revisionNumber}` : "Locked") : ready ? "Ready" : "Building"}</span>
         </div>
       </div>
-      ${team.locked ? renderBattleTeamStrip(view) : readyWindow ? "" : `<div class="battle-team-awaiting"><span>${draftCount || 0}/${battleTeamSlotCount(player.id)} slots prepared</span><small>Team contents remain private until locked and revealed.</small></div>`}
+      ${team.locked ? renderBattleTeamStrip(view) : readyWindow ? "" : `<div class="battle-team-awaiting"><span>${draftCount || 0}/${battleTeamSlotCount(player.id)} slots prepared</span></div>`}
+      ${access.allowed ? `<div class="inline-actions">
+        <button class="ghost-button team-edit" type="button" data-player-id="${escapeHtml(player.id)}">${team.locked ? "View in Teambuilder" : "Build in Teambuilder"}</button>
+        ${readyWindow && !team.locked && !loadoutAlternateContext(draft) && !SagaTeamRuleContext.delayedLock(state,player.id) ? `<button class="buy-button" type="button" data-ready-trainer="${escapeHtml(player.id)}">${ready?'Unready':'Confirm Ready'}</button>`:''}
+      </div>` : ""}
       ${access.allowed && validation.errors.length && !team.locked ? `<p class="battle-rule-warning">${validation.errors.slice(0, 2).map(escapeHtml).join(" ")}</p>` : ""}
     `;
     return card;
@@ -60794,7 +60803,8 @@ function renderTeamLockCards() {
   const count=ready.length;
   els.teamLockStatus.textContent = readyWindow ? `${count}/${required.length} ready` : `${lockedCount}/${state.players.length} locked`;
   document.getElementById('teamReadyTools').innerHTML=readyWindow?
-    '<p>Editing a team clears its Ready status. All teams lock together when the last Trainer confirms.</p>'+battleTestingMarkup():'';
+    '<p>Editing a team clears its Ready status. All teams lock together when the last Trainer confirms.</p>'+battleTestingMarkup():
+    lockedCount < state.players.length ? '<p>Team contents remain private until locked and revealed.</p>' : '';
 }
 
 function startedBattleLineup(playerId,battleId=state.pendingBattle?.scheduledBattleId){
@@ -61084,8 +61094,12 @@ async function selectScheduledBattle(scheduleBattleId) {
 
 function renderBattleSchedule(schedule = currentBattleSchedule()) {
   const names = new Map(state.players.map((player) => [player.id, player.name]));
+  const completed = schedule.generatedBattles.filter(battle => battle.status === "Completed").length;
+  const revealed = battleTeamsRevealed();
+  document.getElementById("battleScheduleCount").textContent = schedule.generatedBattles.length
+    ? `${completed}/${schedule.generatedBattles.length} played` : schedule.seedSourceLabel || "Awaiting draw";
   els.seedOrderDisplay.innerHTML = `
-    <p><strong>Seed Order:</strong> ${escapeHtml(schedule.seedSourceLabel || schedule.seedSource)}</p>
+    <p>${escapeHtml(schedule.seedSourceLabel || schedule.seedSource || "")}</p>
     <ol>${schedule.seedOrder.map((playerId, index) => `<li><span>${index + 1}. ${escapeHtml(names.get(playerId) || "Unknown")}</span></li>`).join("")}</ol>
   `;
   els.battleScheduleList.replaceChildren(...schedule.generatedBattles.map((battle) => {
@@ -61097,19 +61111,20 @@ function renderBattleSchedule(schedule = currentBattleSchedule()) {
     button.type = "button";
     button.className = `battle-schedule-row${state.pendingBattle.scheduledBattleId === battle.id ? " active" : ""} ${battle.status.toLowerCase().replaceAll(" ", "-")}`;
     button.dataset.scheduleBattleId = battle.id;
+    if (button.classList.contains("active")) button.setAttribute("aria-current", "true");
     button.innerHTML = `
       <span>R${battle.round}</span>
       <strong>${escapeHtml(names.get(battle.player1Id) || "Player 1")} vs ${escapeHtml(names.get(battle.player2Id) || "Player 2")}</strong>
-      <em>${battle.status}</em>
-      <small>#${battle.order} - ${escapeHtml(bye)}${record ? ` | Winner: ${escapeHtml(winner || "Unknown")} | Diff ${escapeHtml(differential)}` :
-        scheduledBattleAction(battle)}</small>
+      <em>${escapeHtml(battle.status)}</em>
+      <small>#${battle.order}${bye ? " · " + escapeHtml(bye) : ""}${record ? ` | Winner: ${escapeHtml(winner || "Unknown")} | Diff ${escapeHtml(differential)}` :
+        revealed ? scheduledBattleAction(battle) : ""}</small>
     `;
     return button;
   }));
 }
 
 function scheduledBattleAction(battle){
-  if(battle.status!=='Not Started'||!(currentPrivateGameplayView()?.finalGambit?.battles.includes(battle.id)||authoritativeMatchupRequired()||downhillMatch(battle)))return ' | Select to record';
+  if(battle.status!=='Not Started'||!(currentPrivateGameplayView()?.finalGambit?.battles.includes(battle.id)||authoritativeMatchupRequired()||downhillMatch(battle)))return '';
   const short=currentPrivateGameplayView()?.shortMatch;
   if(shortMatchActive()&&!short?.battles?.find(row=>row.battleId===battle.id)?.trainers.every(row=>row.ready))return ' | Prepare lineups';
   return ' | Start matchup';
@@ -61127,7 +61142,7 @@ function calculatedBattleDifferential() {
     return {
       player1: margin,
       player2: -margin,
-      text: `Score: ${p1Alive}-${p2Alive} | Differential: ${margin > 0 ? "+" : ""}${margin} / ${-margin > 0 ? "+" : ""}${-margin}`
+      text: `${p1Alive} – ${p2Alive}\nDifferential  ${margin > 0 ? "+" : ""}${margin} / ${-margin > 0 ? "+" : ""}${-margin}`
     };
   }
   if (winnerId === els.battlePlayer2.value) {
@@ -61135,7 +61150,7 @@ function calculatedBattleDifferential() {
     return {
       player1: -margin,
       player2: margin,
-      text: `Score: ${p2Alive}-${p1Alive} | Differential: ${-margin > 0 ? "+" : ""}${-margin} / ${margin > 0 ? "+" : ""}${margin}`
+      text: `${p1Alive} – ${p2Alive}\nDifferential  ${-margin > 0 ? "+" : ""}${-margin} / ${margin > 0 ? "+" : ""}${margin}`
     };
   }
   return { player1: 0, player2: 0, text: "Winner must be one of the selected players." };
@@ -61153,11 +61168,15 @@ function updateBattleRecordingPreview() {
     state.pendingBattle.winnerId = savedRecord.winnerId;
     els.battleNotes.value = savedRecord.notes || "";
   }
-  els.battleLabelPreview.textContent = savedRecord?.battleLabel || nextBattleLabel();
+  els.battleLabelPreview.textContent = scheduled?.round && scheduled.roundBattle
+    ? `Round ${scheduled.round} · Battle ${scheduled.roundBattle}` : savedRecord?.battleLabel || "Manual matchup";
+  els.battleLabelPreview.title = savedRecord?.battleLabel || nextBattleLabel();
   els.battlePlayer1Name.textContent = p1?.name || "Player 1";
   els.battlePlayer2Name.textContent = p2?.name || "Player 2";
-  els.battlePlayer1Sub.textContent = scheduled ? `Round ${scheduled.round}, Battle ${scheduled.roundBattle}` : "Manual matchup";
-  els.battlePlayer2Sub.textContent = scheduled ? `Round ${scheduled.round}, Battle ${scheduled.roundBattle}` : "Manual matchup";
+  els.battlePlayer1Portrait.innerHTML = battleTrainerPortrait(p1);
+  els.battlePlayer2Portrait.innerHTML = battleTrainerPortrait(p2);
+  els.battlePlayer1Lineup.textContent = els.battlePlayer1Name.textContent;
+  els.battlePlayer2Lineup.textContent = els.battlePlayer2Name.textContent;
   const viewer = battleViewerContext();
   if (els.battlePlayer1TeamStrip) {
     els.battlePlayer1TeamStrip.innerHTML = renderBattleTeamStrip(getBattleTeamView({
@@ -62148,8 +62167,8 @@ function renderBattleSubstepPanel(substep, locked) {
   els.battleSubstepView.classList.remove("hidden");
   if (revealed) {
     els.battleSubstepEyebrow.textContent = BATTLE_PHASE_SUBSTEP_LABELS[substep] || "Team Preview";
-    els.battleSubstepTitle.textContent = substep==="teamPreview"?"Review the teams":"Matchups";
-    els.battleSubstepCopy.textContent = substep==="teamPreview"?"Check the revealed teams and use any preview effects before battles begin.":"Choose a matchup from the schedule below.";
+    els.battleSubstepTitle.textContent = substep==="teamPreview"?"Team Preview":"Choose a matchup";
+    els.battleSubstepCopy.textContent = substep==="teamPreview"?"Inspect the teams and use preview effects before battles begin.":"Select a pair of Trainers in the match schedule.";
     els.battleSubstepDetail.textContent = "";
     if(hiddenInformationActive()){
       els.battleSubstepTitle.textContent=substep==='teamPreview'?'Blind Team Preview':'Hidden Information';
@@ -62159,7 +62178,7 @@ function renderBattleSubstepPanel(substep, locked) {
   } else {
     els.battleSubstepEyebrow.textContent = "Sabotage";
     const revisionOperation = currentBlockingBattleRevisionOperation();
-    els.battleSubstepTitle.textContent = revisionOperation ? "Sabotage Paused - Team Revision Required" : "Sabotage Is Active";
+    els.battleSubstepTitle.textContent = revisionOperation ? "Sabotage paused for team revisions" : "Sabotage";
     els.battleSubstepCopy.textContent = revisionOperation ? "An affected player must revise and reconfirm their locked team." : "Teams are locked and hidden.";
     els.battleSubstepDetail.textContent = revisionOperation
       ? `Waiting on ${revisionOperation.pendingPlayers.map((playerId) => state.players.find((player) => player.id === playerId)?.name).filter(Boolean).join(", ") || "the affected player"}.`
@@ -62282,7 +62301,7 @@ function renderBattlePhaseRail(substep) {
   const currentIndex = substep==='finished'?steps.length:Math.max(0, steps.findIndex(([id]) => id === substep));
   const openRevisions = openBattleRevisionWindows().length;
   els.battlePhaseRail.innerHTML = steps.map(([id, label], index) => `
-    <span class="${index < currentIndex ? "complete" : index === currentIndex ? "current" : "upcoming"}">
+    <span class="${index < currentIndex ? "complete" : index === currentIndex ? "current" : "upcoming"}"${index === currentIndex ? ' aria-current="step"' : ""}>
       <i>${index < currentIndex ? "✓" : index + 1}</i>
       <b>${escapeHtml(label)}</b>
       ${index === currentIndex && openRevisions ? `<small>${openRevisions} revision${openRevisions === 1 ? "" : "s"}</small>` : ""}
@@ -62634,6 +62653,12 @@ function renderBattlePhase() {
   const revealed = BATTLE_PHASE_REVEALED_SUBSTEPS.includes(substep);
   const canRecordBattles = locked && revealed && !openBattleRevisionWindows().length;
   els.battlePhaseContext.textContent = `${state.series} · Gym ${state.gym}`;
+  const gym = Number(state.gym);
+  if (TEAM_ARENA_REGIONS.includes(state.series) && Number.isInteger(gym) && gym >= 1 && gym <= 9) {
+    els.battlePhaseView.style.setProperty("--battle-arena", `url("/assets/team-arenas/${state.series.toLowerCase()}/gym-0${gym}.webp")`);
+  } else {
+    els.battlePhaseView.style.removeProperty("--battle-arena");
+  }
   const battleFlow=currentLiveRefereeFlowState();
   renderBattlePhaseRail(battleFlow==='gymPayout'?'battleDataReporting':battleFlow==='victoryRoad'?'victoryRoad':currentPhase()==='shop'?'finished':substep);
   if (canRecordBattles) {
@@ -62669,7 +62694,12 @@ function renderBattlePhase() {
   els.battleRecordingView.classList.toggle("hidden", !canRecordBattles);
   els.battleCompleteState.classList.toggle("hidden", !showCompleteState);
   els.battleForm.classList.toggle("hidden", showCompleteState||waitingForStart);
-  if (canRecordBattles && !showCompleteState && !waitingForStart) updateBattleRecordingPreview();
+  const matchOpen = canRecordBattles && !showCompleteState && !waitingForStart;
+  els.battleSubstepView.classList.toggle("battle-match-open", matchOpen && substep === "rivalBattles" &&
+    battleFlow === "rivalBattles" && !hiddenInformationActive() && !allScheduledBattlesComplete(schedule) &&
+    !currentPrivateGameplayView()?.openLeads?.waiting);
+  els.battleSubstepEyebrow.hidden = els.battleSubstepEyebrow.textContent === els.battleSubstepTitle.textContent;
+  if (matchOpen) updateBattleRecordingPreview();
   const currentRecords = currentGymBattleRecords();
   renderBattleRecords(currentRecords);
   renderGymResultsPreview(calculateGymResults(state.series,state.gym,schedule), { renderRoad: false });
