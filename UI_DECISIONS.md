@@ -2,6 +2,8 @@
 
 These are presentation conventions, not gameplay rules. Apply them to new work and shared components; do not silently change gameplay to fit a layout.
 
+- **Ability notifications.** Keep Team and Shops Class forms and Battle's Available actions in a floating lower-right notification on their own page. Let players minimize it with the bell and reopen the original controls from Agenda. Keep the workspace stationary as offers appear or expand. Leave room for the Host switcher on phones.
+
 - **Move and Ability choices.** Use [battle choice ordering](assets/battle-choice-order.js) for browsable rewards and catalogs. Show Team Builder's Staple moves first, including support and utility moves. Label situational picks Specialist. Use the shared type-themed move card with consistent positions for category, tier, power, accuracy, PP and effect. For Abilities, show Recommended, Situational and Low impact in that order within each availability group. These are curated singles recommendations. Keep low-impact choices accessible and respect pins and explicit sorts. Preserve the original indices of rolled options, the order of equipped sets and the history of completed choices.
 
 - **Battle Phase.** Give the matchup the first screen in the current Series and Gym stadium. Frame the VS mark with equipped portraits or initials, Trainer names, Gym records and visible team members. Keep hidden slots anonymous and Trainer Overview expandable. Put the result form, schedule and saved battle records below the preview with direct shortcuts. Remaining Pokémon and differential read in Trainer order, even when the second Trainer wins. Keep pre-lock editing in Teambuilder.

@@ -7633,6 +7633,21 @@ test('[BATTLE-PAGE] host previews, starts Rival Battles and reloads from Battle'
   await evaluate("openGlobalGameDestination('battlePhase')");
   assert.ok(await evaluate("!!document.querySelector('#battleEffectChoices [data-battle-token=toxic-curse]')"));
   assert.equal(await evaluate("!!document.querySelector('#battleEffectChoices [data-battle-token=wicked-blow]')"),false);
+  for(const width of [390,1440]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+    const tray="document.querySelector('#battleEffectChoices').closest('.ability-notices')";
+    const height="document.getElementById('battleSubstepView').offsetHeight";
+    const before=await evaluate(height);
+    assert.ok(await evaluate(`(()=>{const el=${tray},r=el.getBoundingClientRect();return getComputedStyle(el).position==='fixed'&&r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));
+    assert.ok(await evaluate(`(()=>{const el=document.querySelector('#battleEffectChoices [data-battle-token=toxic-curse]'),r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()`));
+    await evaluate(tray+".querySelector('button').click()");
+    await evaluate("renderBattlePhase()");
+    assert.equal(await evaluate("document.getElementById('battleEffectChoices').offsetHeight"),0);
+    assert.equal(await evaluate(height),before);
+    await evaluate(tray+".querySelector('button').click()");
+    assert.ok(await evaluate("document.querySelector('#battleEffectChoices [data-battle-token]').offsetWidth>0"));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
   for(const [button,step] of [['revealTeamPreview','teamPreview'],['beginRivalBattles','rivalBattles']]){
     await evaluate(`document.getElementById('${button}').click()`);
     await waitUntil("!els.phaseConfirmModal.classList.contains('hidden')");
@@ -14968,10 +14983,15 @@ test('[CLASS-SECRET-RENTAL] private preparation UI, reload and host undo',async(
      assert.equal(await evaluate(rental+'.open'),false);
      assert.match(await evaluate(rental+'.querySelector("summary").textContent'),/12 available/);
      assert.ok(await evaluate(rental+'.offsetHeight>0 && '+rental+'.offsetHeight<=56'));
+     const workTop="document.querySelector('.teambuilder-layout').getBoundingClientRect().top";
+     const before=await evaluate(workTop);
+     assert.ok(await evaluate(`(()=>{const el=${rental}.querySelector('summary'),r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()`));
      await capture('closed-'+width);
      await evaluate(rental+'.querySelector("summary").click()');
      assert.equal(await evaluate(rental+'.querySelectorAll("[data-secret-rental]").length'),12);
      assert.ok(await evaluate(rental+'.offsetHeight<=350 && '+rental+'.scrollWidth<='+rental+'.clientWidth+1'));
+     assert.equal(await evaluate(workTop),before);
+     assert.ok(await evaluate(`(()=>{const r=${rental}.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));
      await capture('open-'+width);
      await evaluate(rental+'.querySelector("[data-secret-rental=miraidon]").focus()');
      assert.ok(await evaluate(rental+'.querySelector("[data-secret-rental=miraidon]").getBoundingClientRect().bottom<='+rental+'.getBoundingClientRect().bottom+1'));

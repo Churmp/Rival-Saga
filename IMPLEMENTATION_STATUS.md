@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Floating ability notifications, January 1
+
+Team and Shop Class forms and Battle's Available actions float above the workspace. The bell minimizes them locally. Escape closes an expanded form and returns focus to its summary. Agenda and Player sheet links open the original controls. No changes to eligibility, payments or Live Referee priority.
+
+On fresh main bd7ae810 with client, index, test and screenshot overlays, 12 distinct browser scenarios passed across [Class B](scripts/test-class-b-browser.js), [manual choices](scripts/test-action-locations-browser.js) and [Team and Battle](scripts/test-token-browser.js). Checks covered stationary layout, the Host switcher on phones, Agenda navigation, reload and undo. A focused M9.10 overlay verified the separate Battle Ready Week Team form, badge discount and reload. Full M9.10 still expects Electric in Live Referee and M143-ECHO times out before incoming. Both reproduced without client changes. M9.10 needs an artifacts directory in the isolated checkout. Refresh clients only.
+
 ### Collector and move cards, January 1
 
 Collector gives each sprite and type badge a separate row. [Move cards](assets/battle-choice-cards.js) use type colors and fixed stat columns. Staple and Specialist retain the existing Team Builder classifications. Opening a trial loads missing stats and keeps the offered move description.

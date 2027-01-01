@@ -1,3 +1,108 @@
+/* These trays are descendants of their page so navigating away also hides
+   them. Only the visible notification occupies pointer space. */
+.ability-notices {
+  --notice-edge:clamp(10px,1.3vw,22px);
+  --notice-width:calc(100vw - 2 * var(--notice-edge));
+  --notice-bottom:calc(var(--notice-edge) + var(--notice-lift,0px) + env(safe-area-inset-bottom));
+  --notice-height:calc(100dvh - var(--game-header-height,68px) - var(--notice-edge) - var(--notice-bottom));
+  position:fixed;
+  z-index:48;
+  inset:auto var(--notice-edge) var(--notice-bottom) auto;
+  width:fit-content;
+  max-width:min(27rem,var(--notice-width));
+  max-height:var(--notice-height);
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding:6px;
+  color:var(--ink);
+  border:1px solid color-mix(in srgb,var(--gold) 54%,var(--line));
+  border-radius:20px;
+  background:linear-gradient(125deg,color-mix(in srgb,var(--gold) 13%,var(--surface)),var(--surface) 58%,var(--surface-2));
+  box-shadow:var(--shadow-soft),0 12px 34px color-mix(in srgb,black 30%,transparent);
+  text-align:left;
+}
+.ability-notices:not(:has(.manual-class-form,#fairyTalePanel:not([hidden]) button,#battleEffectChoices:not([hidden]) > strong)),
+.private-prep-locked .ability-notices {display:none}
+.ability-notices .ability-notice-toggle {
+  position:relative;
+  flex:none;
+  display:grid;
+  place-items:center;
+  width:38px;
+  height:38px;
+  padding:0;
+  border-radius:50%;
+  border:1px solid color-mix(in srgb,var(--gold) 60%,var(--line));
+  background:color-mix(in srgb,var(--gold) 15%,var(--surface));
+  color:var(--ink);
+  cursor:pointer;
+}
+.ability-notice-toggle::after {
+  content:"";
+  position:absolute;
+  top:0;right:0;
+  width:8px;height:8px;
+  border:2px solid var(--surface);
+  border-radius:50%;
+  background:var(--brand);
+}
+.ability-notice-toggle:is(:hover,:focus-visible) {outline:2px solid var(--brand);outline-offset:1px}
+.ability-notices:not(:has(.manual-class-form[open])):has(.ability-notice-toggle[aria-expanded=false]) {
+  border-radius:50%;padding:2px;
+}
+.ability-notices:not(:has(.manual-class-form[open])) .ability-notice-toggle[aria-expanded=false] + .ability-stack {display:none!important}
+.ability-notices .ability-stack {
+  min-width:0;
+  max-height:min(37dvh,calc(var(--notice-height) - 14px));
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+}
+.ability-notices .manual-class-form {
+  display:block;
+  box-sizing:border-box;
+  margin:0;
+  max-width:100%;
+  width:100%;
+}
+.ability-notices .manual-class-form:not(.cs-scene) {padding:0;border-radius:14px}
+.ability-notices .manual-class-form:not(.cs-scene) > summary {padding:10px 12px;overflow-wrap:anywhere}
+.ability-notices .manual-class-form:not(.cs-scene,[data-rental-form])[open] {padding:6px 14px 14px}
+.ability-notices .manual-class-form + .manual-class-form {margin-top:5px}
+.ability-notices .manual-class-form > summary {box-sizing:border-box;width:100%;margin:0}
+.ability-notices:has(.manual-class-form[open]) {
+  width:min(76rem,var(--notice-width));
+  max-width:none;
+  display:block;
+}
+.ability-notices:has(.manual-class-form[open]) :is(.ability-notice-toggle,.manual-class-form:not([open]),#fairyTalePanel) {display:none}
+.ability-notices:has(.manual-class-form[open]) .ability-stack {max-height:calc(var(--notice-height) - 14px)}
+.ability-notices .manual-class-form[open] > summary {scroll-margin:0}
+.ability-notices:has(.manual-class-form:not(.cs-scene,[data-rental-form])[open]) {width:min(48rem,var(--notice-width))}
+#battlePhaseView .ability-notices #battleEffectChoices {
+  display:grid;gap:6px;border:0;padding:6px 8px;
+}
+#battlePhaseView .ability-notices #battleEffectChoices strong {font-size:.85rem;color:var(--ink)}
+#battlePhaseView .ability-notices .battle-effect-actions {margin:0}
+.ability-notices .battle-effect-actions button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:640px){
+  .ability-notices .cs-scene:not([open]) > summary {padding:7px 10px;gap:3px 7px}
+  .ability-notices .cs-scene:not([open]) > summary::after {display:none}
+  .ability-notices .manual-class-form[data-rental-form] summary {padding:7px;font-size:13px}
+}
+
+/* Leave the Host switcher and response controls reachable below the tray. */
+@media(max-width:1600px){
+  body:has(#trainerControlDock.host-switcher:not([hidden])) .ability-notices:has(.manual-class-form[open]) {--notice-lift:52px}
+}
+@media(max-width:850px){
+  body:has(#trainerControlDock.host-switcher:not([hidden])) .ability-notices {--notice-lift:52px}
+  body:has(#autoPassDock:not([hidden])) .ability-notices {--notice-lift:64px}
+  body:has(#autoPassDock:not([hidden])):has(#trainerControlDock.host-switcher:not([hidden])) .ability-notices {--notice-lift:116px}
+}
+
 /* Compact commands expand over existing regional scenery. */
 .cs-scene, .cs-preview, #classGallery, .cs-set {
   --cs-night:color-mix(in srgb,var(--surface) 14%,black);

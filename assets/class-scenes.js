@@ -13,6 +13,64 @@ globalThis.ClassScenes = (() => {
     if(!panel)return;
     for(const d of panel.querySelectorAll('details[data-scene]'))d.open=d.dataset.scene===key;
   }
+  // Keep each notice inside its owning page. Its original form, event handlers
+  // and access checks stay in place even while the notice is tucked away.
+  for(const tray of document.querySelectorAll('.ability-notices')){
+    const stack=tray.querySelector('.ability-stack');
+    const toggle=document.createElement('button');
+    toggle.type='button';
+    toggle.className='ability-notice-toggle';
+    toggle.setAttribute('aria-controls',stack.id);
+    toggle.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20q2 2 4 0M12 2v1"/></svg>';
+    tray.prepend(toggle);
+    const opened=()=>stack.querySelectorAll('details.manual-class-form[open]');
+    const identity=()=>{
+      const labels=Array.from(stack.querySelectorAll('.manual-class-form > summary,#fairyTalePanel > button,#battleEffectChoices > strong,[data-battle-token],[data-review-ability]'),el=>el.textContent);
+      const gym=currentPhaseKey(),phase=state.phaseState?.[gym];
+      return JSON.stringify([currentBackendGameId(),gym,phase?.flowState,phase?.battlePhase?.substep,activePlayer()?.id,labels]);
+    };
+    // Watch only while minimized. A fresh seat, phase or offer should surface
+    // again without re-opening the same choices after every ordinary redraw.
+    let minimizedFor;
+    const changes=new MutationObserver(()=>{
+      if(minimizedFor!==identity())show(true);
+    });
+    function show(visible){
+      changes.disconnect();
+      if(!visible){
+        minimizedFor=identity();
+        changes.observe(stack,{childList:true,subtree:true});
+      }
+      toggle.setAttribute('aria-expanded',String(visible));
+      toggle.title=(visible?'Minimize ':'Show ')+tray.getAttribute('aria-label');
+      toggle.setAttribute('aria-label',toggle.title);
+    }
+    show(true);
+    toggle.onclick=()=>{
+      const hide=toggle.getAttribute('aria-expanded')==='true';
+      if(hide)for(const form of opened())form.open=false;
+      show(!hide);
+    };
+    // Agenda and Player sheet links can open a form programmatically.
+    stack.addEventListener('toggle',event=>{
+      const form=event.target;
+      if(!form.matches('details.manual-class-form[open]'))return;
+      show(true);
+      for(const other of opened())if(other!==form)other.open=false;
+    },true);
+    tray.addEventListener('keydown',event=>{
+      if(event.key!=='Escape'||event.defaultPrevented||toggle.getAttribute('aria-expanded')!=='true')return;
+      event.stopPropagation();
+      const [form]=opened();
+      if(form){
+        form.open=false;
+        form.querySelector('summary').focus({preventScroll:true});
+      }else{
+        show(false);
+        toggle.focus({preventScroll:true});
+      }
+    });
+  }
   function search(kind,extra='') {
     const moves=kind!=='ability',abilities=kind!=='move';
     return `<div class="cs-tools"><input type="search" ${extra} aria-label="Search choices" placeholder="Search name or type…">

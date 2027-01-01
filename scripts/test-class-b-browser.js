@@ -1140,7 +1140,15 @@ for(const secondary of [false,true])test('Dragon Trial shows all three qualifyin
   await waitUntil(count+'===3');
   const scene="document.querySelector('details[data-scene=trials]')";
   assert.ok(await evaluate("!"+scene+".open&&"+scene+".offsetHeight<90"));
+  const shopTop="document.querySelector('#shopView .shop-mode-tabs').getBoundingClientRect().top";
+  const beforeNotice=await evaluate(shopTop);
+  const bell=scene+".closest('.ability-notices').querySelector('.ability-notice-toggle')";
+  await evaluate(bell+".click()");
+  assert.equal(await evaluate(scene+".offsetHeight"),0);
+  assert.equal(await evaluate(shopTop),beforeNotice);
+  await evaluate(bell+".click()");
   await evaluate(scene+".querySelector('summary').click()");
+  assert.equal(await evaluate(shopTop),beforeNotice);
   await waitUntil(scene+`.querySelector('[data-trial-move="Aqua Jet"]').closest('article').querySelector('.bc-facts').textContent.includes('PP 32')`);
   const aquaJet=scene+`.querySelector('[data-trial-move="Aqua Jet"]').closest('article')`;
   assert.equal(await evaluate(aquaJet+".querySelector('.bc-category').textContent"),'Physical');
@@ -1166,6 +1174,11 @@ for(const secondary of [false,true])test('Dragon Trial shows all three qualifyin
     if(process.env.SCENE_SCREEN)fs.writeFileSync(path.join(process.env.SCENE_SCREEN,'trial-'+width+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
   }
   await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await evaluate(scene+".querySelector('summary').focus()");
+  await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  assert.ok(await evaluate("!"+scene+".open && document.activeElement==="+scene+".querySelector('summary')"));
+  await evaluate(bell+".click()");
   const trialReminder=`document.querySelector('#agendaAbilities [data-review-ability="class:dragon-tamer.dragon-trial"]')`;
   await waitUntil('!!'+trialReminder);
   assert.equal(await evaluate(trialReminder+'.previousElementSibling.textContent'),'Before advancing');

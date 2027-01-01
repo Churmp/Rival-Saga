@@ -59104,16 +59104,21 @@ function renderTeambuilder(player, { useArenaPreview = true } = {}) {
   if(!rentalPanel){
     rentalPanel=document.createElement('div');
     rentalPanel.dataset.secretRentalPanel='';
-    els.teambuilderView.querySelector('.teambuilder-hero').after(rentalPanel);
+    document.getElementById('teamNotices').prepend(rentalPanel);
   }
   const classForms=renderDragonsPresence(player)+renderStanceOptions(player)+renderClassControlOptions(player)+
     (globalThis.SagaCurrentTransferUI?.render(player)||'')+renderSecretRentalPicker(player)+globalThis.SagaForecastTraining.render(player,false)+
-    renderSharedTechniquePicker(player)+renderOldFriendsPicker(player)+battleReadyWeekPicker(player);
+    renderSharedTechniquePicker(player)+renderOldFriendsPicker(player);
   renderManualClassPanel(rentalPanel,classForms,player,access.allowed);
+  const notices=rentalPanel.closest('.ability-notices');
+  // The Gym modifier and draft are regular workspace controls, outside the floating Class forms.
+  els.teambuilderView.querySelector('[data-battle-ready-week-surface]')?.remove();
+  const weekMarkup=battleReadyWeekPicker(player);
+  if(weekMarkup)notices.insertAdjacentHTML('afterend',weekMarkup);
   let draftPanel=els.teambuilderView.querySelector('[data-battle-draft-surface]');
   const draftMarkup=renderBattleDrafts(player.id);
   if(draftMarkup){
-    if(!draftPanel){draftPanel=document.createElement('div');draftPanel.dataset.battleDraftSurface='';rentalPanel.after(draftPanel);}
+    if(!draftPanel){draftPanel=document.createElement('div');draftPanel.dataset.battleDraftSurface='';notices.after(draftPanel);}
     draftPanel.innerHTML=draftMarkup;
   }else draftPanel?.remove();
     const roster = battleRosterForPlayer(player.id);
@@ -69072,7 +69077,7 @@ function renderClassLoanCard(player) {
     (option.paydayCost?' Payday costs $'+formatMoney(option.paydayCost)+' before borrowing.':''):
     '$'+formatMoney(option.remaining)+' remaining. '+(option.minimum===option.maximum?'Pay $'+formatMoney(option.minimum)+' this Gym.':
       'Choose a payment between $'+formatMoney(option.minimum)+' and $'+formatMoney(option.maximum)+'.');
-  return '<details open class="action-visit-feature manual-class-form" data-loan-form data-player="'+playerId+'"><summary>Loan</summary><p>'+terms+'</p><section class="inline-actions">'+
+  return '<details class="action-visit-feature manual-class-form" data-loan-form data-player="'+playerId+'"><summary>Loan</summary><p>'+terms+'</p><section class="inline-actions">'+
     (option.repay?'<input type="number" aria-label="Loan repayment" data-loan-amount min="'+option.minimum+'" max="'+option.maximum+'" step="'+(option.remaining%50===0?50:1)+'" value="'+option.minimum+'">':'')+
     '<button class="buy-button" type="button" data-class-loan="'+(option.borrow?'borrow':'repay')+'" data-loan-player="'+playerId+'">'+
     (option.borrow?'Borrow $10,000':'Confirm repayment')+'</button></section></details>';
@@ -69203,12 +69208,7 @@ document.addEventListener('submit',async event=>{
 
 function renderShop(player) {
   const access = privatePrepAccessForPlayer(player, "shop");
-  let loanPanel=els.shopView?.querySelector('[data-class-loan-panel]');
-  if(!loanPanel&&els.shopView){
-    loanPanel=document.createElement('div');
-    loanPanel.dataset.classLoanPanel='';
-    els.shopView.prepend(loanPanel);
-  }
+  const loanPanel=els.shopView?.querySelector('[data-class-loan-panel]');
   if(loanPanel){
     const html=renderStanceOptions(player)+renderClassControlOptions(player)+renderClassLoanCard(player)+
       renderYoungsterRewards(player)+globalThis.SagaForecastTraining.render(player,true)+ClassScenes.trials(player)+
