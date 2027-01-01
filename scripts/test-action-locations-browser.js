@@ -7173,7 +7173,7 @@ test("Host Controls previews one evolution and resets all Trainers together", as
   assert.deepEqual(runtimeErrors, []);
 });
 
-test("Host simulation runs ready battles and leaves the next Ranger choice open", async () => {
+test("Host simulation carries the latest locked Reserve through later battles without spending swaps", async () => {
   const marker="HOST-RESERVE-SIM", id=await openRouteGame(marker);
   await linkOwnerToGold(marker);
   await flushAndQuietCurrentPage();
@@ -7205,30 +7205,54 @@ test("Host simulation runs ready battles and leaves the next Ranger choice open"
   await evaluate("loadBackendState({renderAfter:true})");
   await evaluate("openGlobalGameDestination('battlePhase');window.confirm=()=>true");
   const plan=()=>evaluate("(()=>{const p=battleTestPlan(currentBattleSchedule());return [p.reason,p.ready.map(b=>b.order),p.waiting]})()");
-  assert.equal(await evaluate('prepareRangerReserveBattle("gold","gold-sim-6")'),true);
+  assert.deepEqual((await plan())[1],[1,3,4,6,7,9]);
+  assert.match((await plan())[2],/Battle 2 .*Reserve/);
+  assert.equal(await evaluate('prepareRangerReserveBattle("gold","gold-sim-2")'),true);
   const [reason,ready,waiting]=await plan();
   assert.equal(reason,'');
-  assert.deepEqual(ready,[1,2,3,4,6,7,9]);
-  assert.match(waiting,/Battle 5 .*Reserve/);
+  assert.deepEqual(ready,[1,2,3,4,5,6,7,8,9,10]);
+  assert.equal(waiting,'');
+  assert.match(await evaluate('document.getElementById("battleResultTesting").textContent'),/last locked Reserve lineup.*Simulate all 10 battles/);
+  const lineup=r=>r.player1Id==='gold'?r.player1Pokemon:r.player2Id==='gold'?r.player2Pokemon:null;
+  const locked=store.read(file).state.battleTeams[key].gold.rangerReserve;
   await evaluate("runBattleTest('simulate')");
   const first=store.read(file).state;
-  assert.equal(first.battleRecords.length,7);
-  const battle=first.battleRecords.find(r=>r.scheduledBattleId===schedule.generatedBattles[1].id);
-  assert.equal(battle.player2Pokemon.length,6);
-  assert.ok(!battle.player2Pokemon.some(p=>p.pokemonId==='gold-sim-6'));
-  assert.ok(!first.pendingBattle.scheduledBattleId);
+  assert.equal(first.battleRecords.length,10);
+  const played=first.battleRecords.map(lineup).filter(Boolean);
+  assert.equal(played.length,4);
+  for(const side of played)assert.deepEqual(side.map(p=>p.pokemonId),locked.currentIds);
+  assert.deepEqual(first.battleTeams[key].gold.rangerReserve,locked);
   await evaluate("loadBackendState({renderAfter:true})");
-  assert.deepEqual((await plan())[1],[]);
+  await evaluate("runBattleTest('undo')");
+  const reset=store.read(file);
+  assert.equal(reset.state.battleRecords.length,0);
+  assert.deepEqual(reset.state.battleTeams[key].gold.rangerReserve,locked);
+
+  // Keep one played result and lock a real swap for the next matchup.
+  const battle=first.battleRecords.find(r=>r.scheduledBattleId===schedule.generatedBattles[1].id);
+  delete battle.simulation;
+  reset.state.battleRecords=[battle];
+  Object.assign(reset.state.battleSchedules[key].generatedBattles[1],{status:'Completed',battleRecordId:battle.id});
+  reset.version++;
+  store.write(file,reset);
+  await evaluate("loadBackendState({renderAfter:true})");
   assert.equal(await evaluate('prepareRangerReserveBattle("gold","gold-sim-5")'),true);
-  assert.deepEqual((await plan())[1],[5]);
+  const swapped=store.read(file).state.battleTeams[key].gold.rangerReserve;
+  assert.equal(swapped.swaps.length,1);
+  assert.notDeepEqual(swapped.currentIds,locked.currentIds);
   await evaluate("runBattleTest('simulate')");
-  assert.equal(store.read(file).state.battleRecords.length,8);
+  const second=store.read(file).state;
+  assert.equal(second.battleRecords.length,10);
+  for(const r of second.battleRecords.filter(lineup)){
+    assert.deepEqual(lineup(r).map(p=>p.pokemonId),r.id===battle.id?locked.currentIds:swapped.currentIds);
+  }
+  assert.deepEqual(second.battleTeams[key].gold.rangerReserve,swapped);
   await evaluate("loadBackendState({renderAfter:true})");
   await evaluate("runBattleTest('undo')");
   const restored=store.read(file).state;
-  assert.deepEqual(restored.battleRecords.map(r=>r.id),first.battleRecords.map(r=>r.id));
-  assert.equal(restored.battleTeams[key].gold.rangerReserve.swaps.length,1);
-  assert.deepEqual((await plan())[1],[5]);
+  assert.deepEqual(restored.battleRecords.map(r=>r.id),[battle.id]);
+  assert.deepEqual(restored.battleTeams[key].gold.rangerReserve,swapped);
+  assert.equal((await plan())[1].length,9);
   assert.deepEqual(runtimeErrors,[]);
 });
 
