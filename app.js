@@ -19746,6 +19746,7 @@ function markBackendRemoteConflict(message, payload = {}) {
 }
 
 function resetPlayerSaveIdentity() {
+  if (pendingEventGuardAction) closePendingEventGuardModal();
   resetPrivateGameplayView();
   window.SagaRoomChatUI?.reset();
   backendSync.saveIdentityEpoch += 1;
@@ -26455,16 +26456,41 @@ function closePendingEventGuardModal() {
 function openPendingEventGuardModal(activity, actionName, callback) {
   pendingEventGuardAction = {
     activityId: activity.id,
+    promptId: currentInteractionPromptStep(activity).id,
+    playerId: state.activePlayerId,
+    isCurrent: actionRoomGuard(),
     actionName,
     callback
   };
+  renderPendingEventGuard();
+}
+
+function guardedActivity(guard) {
+  if (!guard || guard !== pendingEventGuardAction || !guard.isCurrent() || guard.playerId !== state.activePlayerId) return null;
+  const activity = getCurrentPendingEvent();
+  return activity?.id === guard.activityId && currentInteractionPromptStep(activity).id === guard.promptId ? activity : null;
+}
+
+function canOverridePendingEvent(activity) {
+  return currentUserCanUndo() && !provisionalDeclarationRuntime.isProvisionalActivity(activity)
+    && !serverOwnsRefereeActivity(activity)
+    && !legacyRefereeMutationBlocked(activity.payload?.tokenId || activity.payload?.tokenName || activity.sourceId);
+}
+
+function renderPendingEventGuard() {
+  const activity = guardedActivity(pendingEventGuardAction);
+  if (!activity) return closePendingEventGuardModal();
+  const { actionName } = pendingEventGuardAction;
+  const canOverride = canOverridePendingEvent(activity);
+  if (els.pendingEventGuardOverride) els.pendingEventGuardOverride.hidden = !canOverride;
   const playerIds = livePromptPlayerIds(activity);
   const waitingNames = livePlayerNames(playerIds.waitingOnPlayerIds, "No players waiting");
   const respondedNames = livePlayerNames(playerIds.respondedPlayerIds, "None");
   const passedNames = livePlayerNames(playerIds.passedPlayerIds, "None");
   if (els.pendingEventGuardTitle) els.pendingEventGuardTitle.textContent = actionName ? `Pause Before ${actionName}` : "Timeline Paused";
   if (els.pendingEventGuardMessage) {
-    els.pendingEventGuardMessage.textContent = `A response window is still open: ${pendingEventGuardText(activity)}. Finalize or cancel it before continuing.`;
+    const next = canOverride ? "Finalize or cancel it before continuing." : "Finish this response window in Live Referee before continuing.";
+    els.pendingEventGuardMessage.textContent = `${pendingEventGuardText(activity)}. ${next}`;
   }
   if (els.pendingEventGuardDetails) {
     els.pendingEventGuardDetails.innerHTML = `
@@ -26499,19 +26525,17 @@ function openTableControlsFromGuard() {
 
 async function overridePendingEventGuard() {
   const guard = pendingEventGuardAction;
-  const activity = guard?.activityId ? liveActivityById(guard.activityId) : getCurrentPendingEvent();
-  if (activity) {
-    if (provisionalDeclarationRuntime.isProvisionalActivity(activity)) {
-      alert("An unconfirmed declaration cannot be finalized or overridden. The declarer must confirm or withdraw, or the host may release it as recovery.");
-      return;
-    }
-    if (!await liveCanFinalizeActivity(activity)) return;
-    state.liveTable = normalizeLiveTableState({ ...(state.liveTable || {}), lastResolvedEventId: activity.id });
-    resolveInteractionActivity(activity.id, "resolved", { renderAfter: false });
-  }
-  pendingEventGuardAction = null;
-  els.pendingEventGuardModal?.classList.add("hidden");
-  Promise.resolve(guard?.callback?.()).catch((error) => {
+  const activity = guardedActivity(guard);
+  if (!activity || !canOverridePendingEvent(activity)) return;
+  const version = backendSync.version;
+  const warning = liveEventCompletionWarning(activity);
+  if (warning && !await SagaDialog.confirm(warning)) return;
+  // The room can change while the host is reading the confirmation.
+  if (guardedActivity(guard) !== activity || version !== backendSync.version
+    || warning !== liveEventCompletionWarning(activity) || !canOverridePendingEvent(activity)) return;
+  if (!resolveInteractionActivity(activity.id, "resolved", { renderAfter: false })) return;
+  closePendingEventGuardModal();
+  Promise.resolve(guard.callback?.()).catch((error) => {
     console.error("Pending event guard override failed", error);
     render();
   });
@@ -35213,6 +35237,7 @@ function syncLiveRefereePlayerTargetHooks() {
 
 const liveRefereeDisclosureMemory = new Map();
 function renderLiveRefereePanel() {
+  if (pendingEventGuardAction) renderPendingEventGuard();
   renderGymGuide();
   if (!els.liveRefereePanel) return;
   const trainingDrafts = SagaTypePackageTrainingUI.capture(els.liveRefereePanel);

@@ -216,3 +216,40 @@ test("[LRL-010] production wiring uses lifecycle blocking and host-only failure 
   assert.match(appSource, /Only a host or site admin can recover a failed event/);
   assert.match(serverSource, /resource === "activity" && !resourceId && req\.method === "POST"/);
 });
+
+for (const change of ["none", "failed", "replacement", "prompt", "pass", "owner", "trainer", "room", "host", "server"]) {
+  test("Live Referee blocked Action confirmation: " + change, async () => {
+    const source = fs.readFileSync(require.resolve("../app.js"), "utf8");
+    const guards = source.slice(source.indexOf("function pendingEventGuardText("), source.indexOf("function livePlayerName("));
+    let pending = { id: "root", prompt: "first" }, accept, resolutions = 0, starts = 0;
+    const context = {
+      pendingEventGuardAction: null, state: { activePlayerId: "red" }, backendSync: { version: 3 },
+      els: { pendingEventGuardOverride: {} }, actionRoomGuard: () => () => context.sameRoom,
+      sameRoom: true, owner: change !== "trainer", currentUserCanUndo: () => context.owner,
+      getCurrentPendingEvent: () => pending, currentInteractionPromptStep: event => ({ id: event.prompt }),
+      livePromptPlayerIds: () => ({}), livePlayerNames: () => "", liveEventCompletionWarning: () => "Wait?",
+      provisionalDeclarationRuntime: { isProvisionalActivity: () => false },
+      serverOwnsRefereeActivity: () => change === "server", legacyRefereeMutationBlocked: () => false,
+      SagaDialog: { confirm: () => new Promise(resolve => { accept = resolve; }) },
+      resolveInteractionActivity: () => { resolutions++; return change !== "failed"; }
+    };
+    require("node:vm").runInNewContext(guards, context);
+    assert.equal(context.guardPendingEventBeforeAction("Visit", () => starts++), false);
+    const result = context.overridePendingEventGuard();
+    const allowed = !["trainer", "server"].includes(change);
+    assert.equal(context.els.pendingEventGuardOverride.hidden, !allowed);
+    assert.equal(Boolean(accept), allowed);
+    if (change === "replacement") pending = { id: "another", prompt: "first" };
+    if (change === "prompt") pending.prompt = "nested";
+    if (change === "pass") context.backendSync.version++;
+    if (change === "owner") context.state.activePlayerId = "blue";
+    if (change === "room") context.sameRoom = false;
+    if (change === "host") context.owner = false;
+    context.renderPendingEventGuard();
+    accept?.(true);
+    await result;
+    assert.equal(resolutions, ["none", "failed"].includes(change) ? 1 : 0);
+    assert.equal(starts, change === "none" ? 1 : 0);
+    if (["none", "replacement", "prompt", "owner", "room"].includes(change)) assert.equal(context.pendingEventGuardAction, null);
+  });
+}

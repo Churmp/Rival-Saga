@@ -2745,7 +2745,7 @@ async function runAgendaRoom(mode) {
         };
         window.endAdvanceFault=()=>{window.fetch=original;return window.advances;};
       })()`)));
-      const playWindow=async (seat,species)=>{
+      const playWindow=async (seat,species,location)=>{
         await read(seat,`claimProvisionalEffect({playerId:'${seat}',inventoryRecordId:'${seat}-play',effectContractId:'restrict-token'})`);
         const fault=closing?'':seat==='gold'?'lost':seat==='red'?'truncated':'';
         if(fault)await interruptDeclaration(seat,'confirm',fault);
@@ -2767,6 +2767,15 @@ async function runAgendaRoom(mode) {
           await waitFor('backendSync.version==='+before.version,[...clients.keys()]);
           assert.equal(await read('gold','getCurrentLivePrompt().currentPendingEventId'),eventId);
           assert.equal(await check(true),actor);
+          if(closing){
+            if(!responses.length)await read(seat,`startCurrentRuleLocation('${location}')`);
+            assert.equal(await read(seat,"els.pendingEventGuardOverride.hidden"),true,'server decisions stay in Referee');
+            const details=await read(seat,`[!els.pendingEventGuardModal.classList.contains('hidden'),
+              ...Array.from(els.pendingEventGuardDetails.querySelectorAll('small'),node=>node.textContent)]`);
+            const names=ids=>ids.map(id=>before.state.players.find(p=>p.id===id).name).join(', ');
+            const remaining=priority.ensureInteractionPromptPriority(event,step,before.state).remainingPlayerIds;
+            assert.deepEqual(details,[true,names(remaining),'None',names(responses)||'None'],seat+' blocked visit after '+responses.length+' passes');
+          }
           const loseReply=!closing && (seat==='gold'||seat==='red') && !responses.length && !undonePass;
           // All ten requests leave the clients on the same revision. No one
           // should sneak a visit in as the last pass closes the window.
@@ -2819,6 +2828,7 @@ async function runAgendaRoom(mode) {
         const settled=store.read(file);
         if(closing){
           await waitFor('!refereeAutoFlight && backendSync.version==='+settled.version,[...clients.keys()]);
+          assert.equal(await read(seat,"!pendingEventGuardAction && els.pendingEventGuardModal.classList.contains('hidden')"),true,'visit warning closed on resolution');
           const attempts=await all(id=>read(id,'window.endAdvanceFault()'));
           assert.deepEqual(await read('spectator','window.endAdvanceFault()'),[],'spectator should only observe');
           assert.ok(attempts.some(list=>list.length),species);
@@ -2861,7 +2871,7 @@ async function runAgendaRoom(mode) {
       })()`);
       const visits=['department-store','gamecorner','pokemon-center'];
       for(const [round,location] of visits.entries())for(const [index,seat] of seats.entries()){
-        if(round===index%visits.length)await playWindow(seat,['Garchomp','Gengar','Lucario','Dragonite','Snorlax'][index]);
+        if(round===index%visits.length)await playWindow(seat,['Garchomp','Gengar','Lucario','Dragonite','Snorlax'][index],location);
         const [stage,fault]=closing?[]:[
           [['start','lost'],['complete','lost'],['reserve','truncated'],['complete','truncated'],['reserve','stalled']],
           [['reserve','lost'],['complete','stalled'],['start','truncated']],
@@ -2913,6 +2923,10 @@ async function runAgendaRoom(mode) {
         assert.fail('Seats did not converge: '+JSON.stringify(await everyone(seat=>read(seat,
           "[state.activePlayerId,backendSync.version,backendSync.saveStatus,window.sent,window.held,getCurrentLivePrompt().currentPriorityPlayerId]"))));
       };
+      // The root ID stays the same when a nested response takes priority.
+      // A warning for the earlier prompt must not follow the new one.
+      assert.equal(await read('gold',`guardPendingEventBeforeAction('Start Visit',()=>window.unexpectedVisit=true)`),false);
+      assert.equal(await read('gold',"pendingEventGuardAction?.activityId"),'root');
       // Replay Immunity after an accepted response loses its reply and the host undoes it.
       for(const [index,token] of ['immunity','immunity','brick','counter',null,null].entries()){
         const loseReply=index===0;
@@ -2981,6 +2995,10 @@ async function runAgendaRoom(mode) {
         const saved=store.read(file);
         assert.equal(saved.version,before.version+1);
         await waitForSeats("backendSync.version==="+saved.version+" && state.interactionEvents.find(e=>e.id==='root').responses.length==="+(event.responses.length+1));
+        if(loseReply){
+          await read('gold','overridePendingEventGuard()');
+          assert.deepEqual(await read('gold',"[!!pendingEventGuardAction,els.pendingEventGuardModal.classList.contains('hidden'),!!window.unexpectedVisit]"),[false,true,false]);
+        }
         assert.equal(await read(slow,'window.releaseRead();window.earlyRead'),before.version);
         assert.equal(await read(slow,'backendSync.version'),saved.version);
         await read(late,'window.releaseReply()');
@@ -3106,9 +3124,18 @@ async function runAgendaRoom(mode) {
           return response;
         };
       })()`)));
+      // One trainer leaves the warning open and misses both the last pass
+      // and the next visit. Rejoin on the same page, without a reload.
+      const away=order.find(id=>id!=='gold' && id!==next);
+      assert.equal(await read(away,`(()=>{
+        window.staleStarts=0;
+        guardPendingEventBeforeAction('Start Visit',()=>window.staleStarts++);
+        backendSync.eventSource.close();
+        return !els.pendingEventGuardModal.classList.contains('hidden');
+      })()`),true);
       await read(next,pass(next));
       const ready="getCurrentLivePrompt().type==='action-turn' && !refereeAutoFlight && !backendSync.pendingGameplayWrites.size";
-      await Promise.all([...clients.keys()].map(seat=>waitFor(seat,ready,220)));
+      await Promise.all([...clients.keys()].filter(seat=>seat!==away).map(seat=>waitFor(seat,ready,220)));
       const held=await Promise.all([...clients.keys()].map(seat=>read(seat,'window.advanceStalled')));
       assert.equal(held.filter(Boolean).length,1);
       const after=store.read(file);
@@ -3122,7 +3149,12 @@ async function runAgendaRoom(mode) {
       await read('gold',`completeCurrentVisit([currentBackendGameId(),siteShellState.authenticatedUserId,'${operation.id}'])`);
       const saved=store.read(file);
       assert.equal(runtime.actionDecisionContext(saved.state).currentPlayerId,'red');
+      assert.equal(await read(away,'backendSync.version'),settled.version);
+      await read(away,'connectBackendEvents();true');
       for(const seat of clients.keys())await waitFor(seat,`backendSync.version===${saved.version} && actionTurnInfo().currentPlayerId==='red' && !backendStateSaveIsDirty()`);
+      await read(away,'overridePendingEventGuard()');
+      assert.deepEqual(await read(away,"[window.staleStarts,els.pendingEventGuardModal.classList.contains('hidden'),!!pendingEventGuardAction]"),[0,true,false]);
+      assert.equal(store.read(file).version,saved.version);
       return;
     }
     if (outage) {
