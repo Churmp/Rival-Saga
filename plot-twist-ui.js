@@ -40,14 +40,15 @@ globalThis.PlotTwistUI=(()=>{
     let picker='';
     if(draft.field){
       const choices=[...new Set(options(player,offer,slot,draft))];
-      const names=draft.field==='item'?choices.sort((a,b)=>a.localeCompare(b)):
-        SagaBattleChoices.ordered(choices,draft.field==='ability'?'ability':'move',slot.selectedBattleSpecies,draft);
+      const item=draft.field==='item';
+      const entries=item?choices.sort((a,b)=>a.localeCompare(b)).map(name=>({name})):
+        SagaBattleChoices.ranked(choices,draft.field==='ability'?'ability':'move',slot.selectedBattleSpecies,draft);
       picker=`<div class="plot-picker"><div class="inline-actions">
         <input type="search" data-plot-filter placeholder="Find ${label(draft.field)}" aria-label="Filter ${label(draft.field)} choices">
         <button type="button" class="ghost-button" data-plot-option="">Clear</button>
         <button type="button" class="ghost-button" data-plot-close>Back</button></div>
-        <div class="plot-grid">${names.map(name=>`<button type="button" class="ghost-button" data-plot-option="${escapeHtml(name)}" aria-pressed="${chosen(draft,draft.field)===name}">${escapeHtml(name)}</button>`).join('')}</div>
-        <small data-plot-empty ${names.length?'hidden':''}>No matching choices.</small></div>`;
+        <div class="plot-grid">${entries.map(entry=>`<button type="button" class="${item?'ghost-button':'bc-card'}" data-plot-option="${escapeHtml(entry.name)}" aria-pressed="${chosen(draft,draft.field)===entry.name}">${item?escapeHtml(entry.name):BattleChoiceCards.content(entry)}</button>`).join('')}</div>
+        <small data-plot-empty ${entries.length?'hidden':''}>No matching choices.</small></div>`;
     }
     return header+`<h4>${escapeHtml(slot.selectedBattleSpecies)}</h4>
       <div class="plot-grid">${fields.map(k=>{

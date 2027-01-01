@@ -37,6 +37,7 @@
     panel.hidden=!offer;
     panel.replaceChildren();
     if(!offer)return;
+    dialog.classList.toggle('fairy-rewards',!!offer.key);
     if(offer.auraId){
       panel.innerHTML='<button class="buy-button" type="button">Silencing Aura</button>';
       panel.firstElementChild.onclick=()=>dialog.showModal();
@@ -61,7 +62,6 @@
       return;
     }
     const reward=!!offer.key;
-    dialog.classList.toggle('fairy-rewards',reward);
     const title=reward?'Fairy Tale Transformation · '+offer.name:'Vow of Silence';
     panel.innerHTML='<section class="route-class-choice"><button type="button" class="buy-button">'+escapeHtml(title)+'</button> '+
       (reward?'Choose both permanent rewards.':'Once per Gym · Limit one of your Pokémon to two moves for two Gyms.')+'</section>';
@@ -70,25 +70,62 @@
       '<p class="fairy-limit">Silence limits each set to two moves. If a set has more, choose two to keep in Team Builder. Your Ability is unaffected.</p></div>'+
       '<footer class="host-controls-footer"><strong aria-live="polite"></strong><button type="button" class="buy-button" data-submit disabled>'+(reward?'Grant both rewards':'Declare Vow')+'</button></footer>';
     const body=dialog.querySelector('.host-controls-body');
-    function grid(field,label,list){
+    const summary=dialog.querySelector('footer strong');
+    const submitButton=dialog.querySelector('[data-submit]');
+    if(reward){
+      const tabs=document.createElement('nav');
+      tabs.className='bc-tabs';
+      tabs.setAttribute('aria-label','Transformation rewards');
+      tabs.innerHTML='<button type="button" data-page="move">1 · Move</button><button type="button" data-page="ability">2 · Ability</button>';
+      body.append(tabs);
+      const page=field=>{
+        body.dataset.page=field;
+        for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.page===field));
+      };
+      tabs.onclick=event=>{if(event.target.dataset.page)page(event.target.dataset.page);};
+      page('move');
+      summary.textContent='Choose a move and an Ability';
+      const panels={};
+      for(const field of ['move','ability']){
+        const panel=document.createElement('section');
+        panel.dataset.field=field;
+        panel.textContent='Loading details…';
+        panels[field]=panel;
+        body.append(panel);
+      }
+      function pick(field,entry){
+        summary.removeAttribute('role');
+        selected[field]=entry.name;
+        tabs.querySelector('[data-page="'+field+'"]').textContent='✓ '+entry.name;
+        summary.textContent=[selected.move||'Choose a move',selected.ability||'Choose an Ability'].join('  +  ');
+        submitButton.disabled=busy||!(selected.move&&selected.ability);
+      }
+      ensurePokemonBuildDataLoaded({renderOnLoad:false}).then(()=>{
+        if(identity!==current || !dialog.contains(body))return;
+        BattleChoiceCards.picker(panels.move,'Normal or Fairy move',
+          SagaBattleChoices.ranked(offer.moves,'move',offer.name),null,entry=>pick('move',entry));
+        BattleChoiceCards.picker(panels.ability,'Ability ending in -ate or -ize',
+          SagaBattleChoices.ranked(offer.abilities,'ability'),null,entry=>pick('ability',entry));
+      });
+    }else{
       const section=document.createElement('section');
-      section.innerHTML='<h3>'+label+'</h3><input type="search" aria-label="Filter '+label+'" placeholder="Search '+(field==='move'?'moves':field==='ability'?'Abilities':'roster')+'"><div class="token-choice-grid"></div>';
+      section.innerHTML='<h3>Active Roster</h3><input type="search" aria-label="Filter Active Roster" placeholder="Search roster"><div class="token-choice-grid"></div>';
       const cards=section.lastElementChild;
-      for(const item of list){
+      for(const item of offer.roster){
         const button=document.createElement('button');
         button.type='button';
         button.className='ghost-button';
-        button.textContent=item.name||item;
-        button.dataset.choice=field;
+        button.textContent=item.name;
+        button.dataset.choice='pokemonId';
         button.setAttribute('aria-pressed','false');
         button.onclick=()=>{
           for(const other of cards.children){
             other.setAttribute('aria-pressed',String(other===button));
             other.className=other===button?'buy-button':'ghost-button';
           }
-          selected[field]=item.id||item;
-          dialog.querySelector('strong').textContent=reward?[selected.move,selected.ability].filter(Boolean).join(' · '):item.name;
-          dialog.querySelector('[data-submit]').disabled=busy||Boolean(reward&&!(selected.move&&selected.ability));
+          selected.pokemonId=item.id;
+          summary.textContent=item.name;
+          submitButton.disabled=busy;
         };
         cards.append(button);
       }
@@ -98,10 +135,6 @@
       };
       body.append(section);
     }
-    if(reward){
-      grid('move','1 · Normal or Fairy move',SagaBattleChoices.ordered(offer.moves,'move'));
-      grid('ability','2 · Ability ending in -ate or -ize',SagaBattleChoices.ordered(offer.abilities,'ability'));
-    }else grid('pokemonId','Active Roster',offer.roster);
     dialog.querySelector('[data-close]').onclick=()=>dialog.close();
     dialog.querySelector('[data-submit]').onclick=async e=>{
       if(busy||identity!==JSON.stringify([currentBackendGameId(),option()]))return;
@@ -111,7 +144,7 @@
         if(await submit(reward?'fairy-tale-transformation':'vow-of-silence',offer.playerId,
           {...selected,...(reward?{key:offer.key}:{})})&&current===identity)dialog.close();
       }catch(error){
-        if(identity===current)dialog.querySelector('strong').textContent=error.message;
+        if(identity===current){summary.setAttribute('role','alert');summary.textContent=error.message;}
       }finally{busy=false;e.target.disabled=false;render();}
     };
     panel.querySelector('button').onclick=()=>dialog.showModal();

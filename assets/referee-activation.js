@@ -81,11 +81,11 @@ window.SagaRefereeActivation = (() => {
     const kind = row.kind === "ability" ? "Ability" : "Move";
     const chooser = row.kind && selected ? `
       <label class="ref-trait">${kind} for ${name(selected)}
-        <select data-ref-trait ${options.length ? "" : "disabled"}>
+        <select data-ref-trait data-recipient-id="${escapeHtml(selected.id)}" ${options.length ? "" : "disabled"}>
           <option value="">${options.length ? "Choose " + (row.kind === "ability" ? "an Ability" : "a move") : "No legal choices"}</option>
           ${[...groups].map(([label,names]) => `<optgroup label="${label}">${names.map(n => `<option ${draft.trait === n ? "selected" : ""}>${escapeHtml(n)}</option>`).join("")}</optgroup>`).join("")}
         </select>
-      </label>` : "";
+      </label>${options.length ? BattleChoiceCards.browse(row.kind) : ''}` : "";
     const cards = targets.map(p => `
       <button type="button" class="ref-recipient" data-ref-recipient="${escapeHtml(p.id)}" aria-pressed="${selected === p}">
         ${renderPokemonSpriteContent(p)}<strong>${name(p)}</strong>

@@ -1,0 +1,179 @@
+// Presentation only. Every picker starts with the caller's legal choices.
+window.BattleChoiceCards = (() => {
+  "use strict";
+  const labels = {...SagaBattleChoices.labels, useful:"Useful", niche:"Niche"};
+  const esc = value => escapeHtml(String(value ?? ""));
+  const detail = ability => ability.shortDesc || ability.description || ability.effect || "Effect unavailable.";
+  const fullDetail = ability => ability.description || ability.effect || detail(ability);
+  const stat = (label, value) => '<span><small>'+label+'</small> '+esc(value)+'</span>';
+
+  function content(entry, preview = false) {
+    const {name, ability, tier} = entry;
+    const data = ability ? teambuilderAbilityData(name) :
+      (!pokemonBuildDataReady() && entry.row?.type ? entry.row : teambuilderMoveData(name));
+    const title = '<span class="bc-name">'+esc(name)+'</span>';
+    const tag = '<span class="bc-tier" data-rank="'+tier+'">'+labels[tier]+'</span>';
+    if (ability) {
+      return '<span class="bc-top">'+title+tag+'</span>'+
+        (preview ? '' : '<span class="bc-effect">'+esc(detail(data))+'</span>');
+    }
+    const type = String(data.type || "").toLowerCase();
+    const tone = /^[a-z]+$/.test(type) ? ' style="--bc-tone:var(--dex-'+type+',var(--brand))"' : '';
+    return '<span class="bc-move"'+tone+'><span class="bc-top">'+title+tag+'</span>'+
+      '<span class="bc-facts">'+renderTeambuilderMoveType(data)+renderTeambuilderMoveCategory(data,"icon")+
+      stat("Pow",teambuilderMoveValue(data.power))+stat("Acc",teambuilderMoveAccuracyValue(data))+
+      stat("PP",teambuilderMovePpValue(data))+'</span>'+
+      '<span class="bc-effect">'+esc(teambuilderMoveDescription(data))+'</span></span>';
+  }
+
+  function picker(section, title, entries, selected, pick) {
+    const ranks = [...new Set(entries.map(e => e.tier))];
+    const abilities = entries.every(e => e.ability);
+    const moves = entries.every(e => !e.ability);
+    const filters = '<select aria-label="Usefulness"><option value="">All tiers</option>'+
+      ranks.map(t => '<option value="'+t+'">'+labels[t]+'</option>').join('')+'</select>';
+    section.classList.add("bc-picker");
+    section.innerHTML = '<h3>'+esc(title)+'<small role="status"></small></h3>'+
+      '<div class="bc-tools"><input type="search" autocomplete="off" placeholder="'+
+      (abilities?'Name or effect':'Name, type or effect')+'" aria-label="Search '+esc(title)+'">'+filters+'</div>'+
+      '<div class="bc-results" tabindex="0" aria-label="'+esc(title)+'"></div>';
+    const results = section.querySelector(".bc-results");
+    const query = section.querySelector("input");
+    const filter = section.querySelector("select");
+    const count = section.querySelector('[role="status"]');
+    const preview = document.createElement("div");
+    preview.className = "bc-preview";
+    if (!moves) section.append(preview);
+    let chosen;
+    const items = entries.map(entry => {
+      const button = document.createElement("button");
+      const kind = entry.ability ? "ability" : "move";
+      button.type = "button";
+      button.className = "bc-card";
+      button.dataset.choice = kind;
+      button.dataset.name = entry.name;
+      button.dataset.tier = entry.tier;
+      button.innerHTML = content(entry, abilities) + (entry.source ? '<span class="bc-source">'+esc(entry.source)+'</span>' : '');
+      const info = entry.ability ? fullDetail(teambuilderAbilityData(entry.name)) : "";
+      if (info) button.setAttribute("aria-description", info);
+      const match = [entry.name, button.textContent, info, button.querySelector('[role="img"]')?.ariaLabel].join(" ").toLowerCase();
+      const item = {button, entry, info, match};
+      if (entry === selected) chosen = item;
+      button.setAttribute("aria-pressed", String(entry === selected));
+      button.onfocus = () => show(item);
+      button.onpointerenter = () => show(item);
+      button.onclick = () => {
+        chosen?.button.setAttribute("aria-pressed","false");
+        chosen = item;
+        button.setAttribute("aria-pressed","true");
+        show(item);
+        pick(entry);
+      };
+      results.append(button);
+      return item;
+    });
+    function show(item) {
+      if (moves) return;
+      const active = item?.info && !item.button.hidden ? item : chosen?.info && !chosen.button.hidden ? chosen : items.find(i=>!i.button.hidden && i.info);
+      preview.hidden = !active;
+      if (active) preview.innerHTML = '<b>'+esc(active.entry.name)+'</b> '+esc(active.info);
+    }
+    function update() {
+      const words = query.value.trim().toLowerCase().split(/\s+/);
+      let visible = 0;
+      for (const {button,entry,match} of items) {
+        button.hidden = !!(filter.value && entry.tier !== filter.value) || !words.every(word => match.includes(word));
+        if (!button.hidden) visible++;
+      }
+      count.textContent = visible+' / '+entries.length;
+      results.classList.toggle("bc-empty", !visible);
+      results.scrollTop = 0;
+      show(items.find(i => !i.button.hidden));
+    }
+    results.onpointerleave = () => show(items.find(i=>i.button === document.activeElement));
+    results.onfocusout = event => { if (!results.contains(event.relatedTarget)) show(); };
+    query.oninput = filter.onchange = update;
+    update();
+    if (chosen) show(chosen);
+  }
+
+  // Add after the field's label. Retain the select and dispatch its usual change,
+  // including exact source values when two donors offer the same Ability.
+  function browse(kind) {
+    const label = kind === "ability" ? "Browse Abilities" : kind === "move" ? "Browse moves" : "Browse rewards";
+    return '<button type="button" class="ghost-button bc-open" aria-haspopup="dialog" data-bc-open="'+kind+'">'+label+'</button>';
+  }
+
+  function open(select, kind, title) {
+    if (!select || select.disabled || !select.isConnected) return;
+    const dialog = document.createElement("dialog");
+    dialog.className = "host-controls-dialog bc-dialog";
+    dialog.setAttribute("aria-label",title);
+    dialog.innerHTML = '<header><h2>'+esc(title)+'</h2><button class="ghost-button" type="button" data-cancel>Close</button></header>'+
+      '<section>Loading details…</section><footer class="host-controls-footer"><span aria-live="polite"></span>'+
+      '<button class="buy-button" type="button" disabled data-use>Use selection</button></footer>';
+    const confirm = dialog.querySelector("[data-use]");
+    const summary = dialog.querySelector("footer span");
+    const origin = currentBackendGameId();
+    const epoch = backendSync.saveIdentityEpoch;
+    const panel = select.closest("#liveRefereePanel");
+    const owner = activePlayer()?.id;
+    const version = backendSync.version;
+    function valid() {
+      if (origin !== currentBackendGameId() || epoch !== backendSync.saveIdentityEpoch || owner !== activePlayer()?.id) return false;
+      // The first data load can redraw the Referee. Reconnect only to the same
+      // unambiguous field and recipient, with all legal choices still intact.
+      if (!select.isConnected && panel?.isConnected && version === backendSync.version) {
+        const same = [...panel.querySelectorAll("select")].filter(next =>
+          next.name === select.name && JSON.stringify(next.dataset) === JSON.stringify(select.dataset)
+          && next.closest("[data-training-context]")?.dataset.trainingContext === select.closest("[data-training-context]")?.dataset.trainingContext
+          && next.options.length === select.options.length
+          && [...next.options].every((option,i) => option.value === select.options[i].value));
+        if (same.length === 1) select = same[0];
+      }
+      return select.isConnected && !select.disabled;
+    }
+    const observer = new MutationObserver(() => { if (!valid()) dialog.close(); });
+    observer.observe(document.body,{subtree:true,childList:true});
+    dialog.onclose = () => { observer.disconnect(); dialog.remove(); };
+    dialog.querySelector("[data-cancel]").onclick = () => dialog.close();
+    document.body.append(dialog);
+    dialog.showModal();
+    ensurePokemonBuildDataLoaded({renderOnLoad:false}).then(() => {
+      if (!dialog.open || !valid()) return dialog.close();
+      const rows = Array.from(select.options).filter(o=>o.value && !o.disabled && !o.parentElement.disabled).map(option => ({
+        name:option.dataset.battleName || option.textContent.trim(),
+        kind:option.dataset.battleKind || kind,
+        option
+      }));
+      const recipient = select.dataset.recipientId && findPokemonRecord(select.dataset.recipientId);
+      const entries = SagaBattleChoices.ranked(rows,null,recipient).map(entry => {
+        const parent = entry.row.option.parentElement;
+        return {...entry, source:kind === 'mixed' && parent.tagName === "OPTGROUP" ? parent.label : ""};
+      });
+      let selected = entries.find(e => e.row.option.selected);
+      function choose(entry) {
+        selected = entry;
+        summary.textContent = entry.name + (entry.source ? ' · '+entry.source : '');
+        confirm.disabled = false;
+      }
+      if (selected) choose(selected);
+      picker(dialog.querySelector("section"),"Choose one",entries,selected,choose);
+      dialog.querySelector("input").focus({preventScroll:true});
+      confirm.onclick = () => {
+        const original = selected?.row.option;
+        const option = valid() && original && select.options[original.index];
+        if (option && option.value === original.value && !option.disabled && !option.parentElement.disabled) {
+          select.selectedIndex = option.index;
+          select.dispatchEvent(new Event("change",{bubbles:true}));
+        }
+        dialog.close();
+      };
+    });
+  }
+  document.addEventListener("click",event => {
+    const button = event.target.closest?.("[data-bc-open]");
+    if (button) open(button.previousElementSibling?.querySelector("select"), button.dataset.bcOpen, button.textContent);
+  });
+  return {content, picker, browse};
+})();

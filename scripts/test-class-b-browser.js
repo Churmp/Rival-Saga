@@ -256,7 +256,30 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
   assert.ok(await evaluate("document.querySelector('.fairy-rewards .host-controls-body').innerText.includes('Your Ability is unaffected')"));
   assert.ok(await evaluate("(()=>{const box=document.querySelector('dialog[open] [data-submit]').getBoundingClientRect();return box.width>0&&box.left>=0&&box.right<=innerWidth&&box.bottom<=innerHeight})()"));
   await cdp.send('Emulation.clearDeviceMetricsOverride');
-  await evaluate(`for(const label of ['Moonblast','Levitate'])[...document.querySelectorAll('dialog[open] [data-choice]')].find(b=>b.textContent===label).click();document.querySelector('dialog[open] [data-submit]').click()`);
+  const card=name=>"document.querySelector('dialog[open] [data-name="+name+"]')";
+  assert.deepEqual(await evaluate(`(()=>{const m=${card('Moonblast')};return [m.dataset.tier,m.querySelector('.teambuilder-type-chip').textContent,m.querySelector('[role=img]').ariaLabel,...[...m.querySelectorAll('.bc-facts>span:nth-child(n+3)')].map(s=>s.textContent)]})()`),
+    ['useful','Fairy','Special','Pow 95','Acc 100%','PP 24']);
+  assert.ok(await evaluate(card('Moonblast')+".querySelector('.bc-effect').textContent.length>10"));
+  await evaluate(card('Moonblast')+'.click()');
+  assert.ok(await evaluate("document.querySelector('dialog[open] [data-submit]').disabled"));
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:820,deviceScaleFactor:1,mobile:false});
+  await evaluate("document.querySelector('.bc-tabs [data-page=ability]').click()");
+  assert.ok(await evaluate(card('Levitate')+'.offsetWidth>0'));
+  await evaluate(`(()=>{const q=document.querySelector('.fairy-rewards [data-field=ability] input');q.value='pixilate';q.dispatchEvent(new Event('input'));})()`);
+  assert.ok(await evaluate(card('Levitate')+'.hidden'));
+  assert.match(await evaluate("document.querySelector('.fairy-rewards .bc-preview').textContent"),/Pixilate.*Fairy/i);
+  await evaluate(`(()=>{const q=document.querySelector('.fairy-rewards [data-field=ability] input');q.value='';q.dispatchEvent(new Event('input'));})()`);
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1366,height:850,deviceScaleFactor:1,mobile:false});
+  await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+  await evaluate(card('Levitate')+'.focus()');
+  assert.equal(await evaluate("document.activeElement?.dataset.name"),'Levitate');
+  assert.match(await evaluate("document.querySelector('.fairy-rewards .bc-preview').textContent"),/Levitate.*Ground/i);
+  await evaluate(`(()=>{const tier=document.querySelector('.fairy-rewards [data-field=ability] select');tier.value='recommended';tier.dispatchEvent(new Event('change'));})()`);
+  assert.equal(await evaluate(card('Levitate')+'.hidden'),false);
+  assert.equal(await evaluate("document.querySelectorAll('.fairy-rewards [data-choice=ability]:not([hidden]):not([data-tier=recommended])').length"),0);
+  await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:false});
+  await evaluate(card('Levitate')+".click();document.querySelector('dialog[open] [data-submit]').click()");
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
   await waitUntil("state.pokemonRecords.find(p=>p.id==='mon0')?.effectBuffs?.some(b=>b.abilityName==='Levitate')",5000);
   assert.equal(store.read(file).state.pokemonRecords.find(p=>p.id==='mon0').effectBuffs.filter(b=>b.sourceType==='fairy-tale-transformation').length,2);
   const d=store.read(file).undoFoundation.decisions.at(-1);
@@ -294,8 +317,9 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
   await waitUntil('!!'+withdraw+' && !'+withdraw+'.disabled',5000);
   await evaluate(withdraw+'.click()');
   await waitUntil("!state.lingeringStatuses.some(s=>s.type==='curse-silencing')");
+  const beforeReload=await evaluate('performance.timeOrigin');
   await cdp.send('Page.reload');
-  await waitUntil("document.querySelector('#fairyTalePanel button')?.textContent==='Vow of Silence'");
+  await waitUntil("performance.timeOrigin!=="+beforeReload+" && document.querySelector('#fairyTalePanel button')?.textContent==='Vow of Silence'");
   assert.deepEqual(store.read(file).state.teambuilder.buildsByPlayerId.a[0].slots[0].moves,moves);
   assert.ok(!await evaluate("!!document.querySelector('[data-confirm-silencing-repair]')"));
   assert.deepEqual(errors,[]);
@@ -501,6 +525,7 @@ test('Feed The Flame owner reward grids, save/reload and host Activity Log undo'
  await open(owner);await evaluate('backendSync.stateSaveInFlight?.catch(()=>{})');await delay(150);const normalized=await evaluate('createPersistableStateSnapshot(state)'),seed=store.read(file);seed.state=normalized;store.write(file,seed);await evaluate('loadBackendState({renderAfter:true})');
  await switchResultForms(file,true);
  await evaluate('document.querySelector("[data-feed-field=movePokemonId][data-feed-pokemon=bug]").click()');
+ await waitUntil("!!document.querySelector('[data-feed-move=\"Belly Drum\"] .bc-facts')");
  await evaluate("document.querySelector('[data-feed-move=\"Belly Drum\"]').click()");
  const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/class-b-feed-rewards.png'),Buffer.from(shot.data,'base64'));
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:430,height:900,deviceScaleFactor:1,mobile:false});await evaluate('renderLiveRefereePanel()');
@@ -2301,7 +2326,12 @@ for(const classSource of ['primary','classy'])test('Type Package Live Referee do
      const labels=await evaluate(`[...document.querySelector('[data-package-training] form').elements[${JSON.stringify(field)}].options].map(o=>o.textContent)`);
      throw Error(error.message+'; available choices: '+JSON.stringify(labels));
    }
-   await evaluate(button+'.click()');
+   if(field==='trait'&&classSource==='primary'){
+     await evaluate("document.querySelector('[data-package-training] [data-bc-open]').click()");
+     const card=`[...document.querySelectorAll('dialog.bc-dialog[open] .bc-card')].find(b=>b.dataset.name==='Wonder Guard'&&b.textContent.includes(${JSON.stringify(copy2)}))`;
+     await waitUntil('!!('+card+')',4000);
+     await evaluate(card+".click();document.querySelector('dialog.bc-dialog [data-use]').click()");
+   }else await evaluate(button+'.click()');
  }
  const trainingPanel="document.querySelector('[data-package-training]')";
  const selection=()=>evaluate(`(()=>{const panel=${trainingPanel},form=panel.querySelector('form');

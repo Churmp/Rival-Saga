@@ -14,7 +14,7 @@
         escapeHtml(o.className)+' · Type Package training</strong></summary><form><p>Release two '+escapeHtml(o.primary)+'- or '+escapeHtml(o.secondary)+
         '-type Pokémon to teach one permanent move or Ability.</p><label>Recipient<select required name="recipient"><option value="">Choose a Pokémon</option>'+
         monOptions(o.recipients,o.recipients)+'</select></label><label>First release<select required name="first"></select></label>'+
-        '<label>Second release<select required name="second"></select></label><label>Training<select required name="trait"></select></label>'+
+        '<label>Second release<select required name="second"></select></label><label>Training<select required name="trait"></select></label>'+BattleChoiceCards.browse('mixed')+
         '<button type="submit" class="primary-button" disabled>Release and train</button></form></details>';
     }).join('');
   }
@@ -42,12 +42,14 @@
     const second=fill(form.elements.second,'Choose second material',monOptions(eligible.filter(p=>p.id!==first.value),offer.recipients));
     restoreSelection(second,draft?.second);
     const group=(label,rows)=>'<optgroup label="'+escapeHtml(label)+'">'+rows.map(([source,name,id])=>
-      valueOption(JSON.stringify([source,name,id]),source==='move'?name:name+' · '+label)).join('')+'</optgroup>';
+      '<option data-battle-kind="'+(source==='move'?'move':'ability')+'" data-battle-name="'+escapeHtml(name)+'" value="'+
+      escapeHtml(JSON.stringify([source,name,id]))+'">'+escapeHtml(source==='move'?name:name+' · '+label)+'</option>').join('')+'</optgroup>';
     let options=group(offer.primary+' moves',SagaBattleChoices.ordered(offer.moves,'move',target).map(m=>['move',m]))+
       group('Class Ability list',SagaBattleChoices.ordered(offer.listed,'ability').map(a=>['listed',a]));
     for(const p of eligible.filter(p=>[first.value,second.value].includes(p.id)))
       options+=group('Inherit from '+SagaTemporaryActionOptions.pokemonLabel(p,offer.recipients),SagaBattleChoices.ordered(p.abilities,'ability').map(a=>['donor',a,p.id]));
     const trait=fill(form.elements.trait,'Choose a move or Ability',options);
+    trait.dataset.recipientId=recipient.value;
     restoreSelection(trait,draft?.trait);
     const button=form.querySelector('button[type=submit]');
     const pending=pendingPurchases.has(form.closest('[data-training-context]').dataset.trainingContext);

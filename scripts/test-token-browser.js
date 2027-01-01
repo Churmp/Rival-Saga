@@ -557,7 +557,13 @@ for(const perkId of ['cool-move','cool-ability','coaching'])for(const phase of [
     assert.equal(await evaluate(declare+'.disabled'),true);
     await evaluate(el('[data-ref-recipient="'+pokemon.id+'"]')+'.click()');
     assert.equal(await evaluate(declare+'.disabled'),true);
-    await evaluate("(()=>{const t="+el('[data-ref-trait]')+";t.value="+JSON.stringify(trait)+";t.onchange();renderLiveRefereePanel()})()");
+    await evaluate(el('[data-bc-open]')+'.click()');
+    const catalog="document.querySelector('dialog.bc-dialog[open]')";
+    await waitUntil(catalog+"?.querySelector('.bc-card')");
+    await evaluate(`(()=>{const input=${catalog}.querySelector('input');input.value=${JSON.stringify(trait)};input.dispatchEvent(new Event('input'));})()`);
+    await evaluate(`Array.from(${catalog}.querySelectorAll('.bc-card:not([hidden])')).find(b=>b.dataset.name===${JSON.stringify(trait)}).click()`);
+    assert.equal(await evaluate(declare+'.disabled'),true);
+    await evaluate(catalog+".querySelector('[data-use]').click();renderLiveRefereePanel()");
     assert.equal(await evaluate(el('[data-ref-trait]')+'.value'),trait);
     assert.equal(await evaluate(declare+'.disabled'),false);
     if(perkId==='coaching'){
@@ -573,7 +579,7 @@ for(const perkId of ['cool-move','cool-ability','coaching'])for(const phase of [
     const selector='[data-development-perk="'+perkId+'"]';
     await evaluate('renderPerkRollStatus(state.players[0])');
     assert.ok(await evaluate('!!document.querySelector('+JSON.stringify(selector)+')'));
-    const selected=await evaluate(`(()=>{const panel=document.querySelector(${JSON.stringify(selector)}),p=panel.querySelector('[data-recipient]'),t=panel.querySelector('[data-trait]');p.value=${JSON.stringify(pokemon.id)};p.onchange();t.value=${JSON.stringify(trait)};t.onchange();if(panel.querySelector('button').disabled)return false;panel.querySelector('button').click();return true;})()`);
+    const selected=await evaluate(`(()=>{const panel=document.querySelector(${JSON.stringify(selector)}),p=panel.querySelector('[data-recipient]'),t=panel.querySelector('[data-trait]');p.value=${JSON.stringify(pokemon.id)};p.onchange();t.value=${JSON.stringify(trait)};t.onchange();if(panel.querySelector('[data-declare-trait]').disabled)return false;panel.querySelector('[data-declare-trait]').click();return true;})()`);
     assert.equal(selected,true);
   }
   await waitUntil('state.interactionEvents.some(e=>e.payload?.perkId==='+JSON.stringify(perkId)+')&&!perkCommandBusy');
@@ -14851,7 +14857,9 @@ test('[CLASS-BLACKBELT] training choices, reload and Activity Log undo '+seconda
  await evaluate('document.querySelector("[data-blackbelt-search]").value="aqua";document.querySelector("[data-blackbelt-search]").dispatchEvent(new Event("input",{bubbles:true}))');
  assert.equal(await evaluate('document.querySelectorAll("[data-blackbelt-move]:not([hidden])").length'),1);
  await evaluate('document.querySelector(\'[data-blackbelt-move="Aqua Jet"]\').click()');
- assert.match(await evaluate(`document.querySelector('[data-blackbelt-move="Aqua Jet"]').innerText`),/\+1[\s\S]*Water · Physical · 40 power · 100%/);
+ await waitUntil(`document.querySelector('[data-blackbelt-move="Aqua Jet"] .bc-facts')?.textContent.includes("PP 32")`);
+ assert.deepEqual(await evaluate(`(()=>{const m=document.querySelector('[data-blackbelt-move="Aqua Jet"]');return [m.querySelector('b').textContent,m.querySelector('.teambuilder-type-chip').textContent,m.querySelector('[role=img]').ariaLabel,...[...m.querySelectorAll('.bc-facts>span:nth-child(n+3)')].map(s=>s.textContent)]})()`),
+   ['Priority +1','Water','Physical','Pow 40','Acc 100%','PP 32']);
  if(!secondary&&!concurrent){
    await evaluate('Object.assign(state,{liveRefereeWidth:540,liveRefereeHeight:460});renderLiveRefereePanel()');
    assert.equal(await evaluate(`document.querySelector('[data-training-summary]').textContent`),'Aqua Jet');

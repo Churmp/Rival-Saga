@@ -1,0 +1,137 @@
+/* Reward catalogs keep the action and selection outside the scrolling list. */
+dialog.fairy-rewards, dialog.bc-dialog {
+  width: min(72rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  background: radial-gradient(ellipse at 86% -12%,color-mix(in srgb,var(--dex-fairy,var(--brand)) 18%,transparent),transparent 57%),var(--surface);
+  overflow: hidden;
+}
+dialog.bc-dialog { width: min(62rem, calc(100vw - 2rem)); }
+dialog.fairy-rewards .host-controls-body {
+  grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
+  grid-template-rows: auto auto minmax(12rem, 1fr);
+  gap: .4rem 1.15rem;
+}
+dialog.fairy-rewards .host-controls-body > p { font-size: .9rem; }
+dialog.fairy-rewards .host-controls-body > .fairy-limit { font-size: .8rem; }
+dialog.fairy-rewards .host-controls-footer strong { font-size:.95rem; }
+.bc-dialog .host-controls-footer span { flex: 1 1 9rem; font-weight: 750; }
+.bc-dialog > section { padding: 1rem 1.4rem; }
+.bc-tabs { display:none; }
+.bc-picker {
+  min-width: 0;
+  min-height: 0;
+  display:flex;
+  flex-direction:column;
+  gap: .5rem;
+}
+.bc-picker h3 { display:flex; align-items:center; justify-content:space-between; font-size:1rem; gap: .5rem; }
+.bc-picker h3 small { color:var(--muted); font-size:.77rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.bc-tools { display:flex; gap:.4rem; }
+.bc-picker .bc-tools :is(input,select) {
+  min-width:0;
+  color:var(--ink);
+  margin:0;
+  border:1px solid var(--line);
+  border-radius:.65rem;
+  padding:.5rem .62rem;
+  background:var(--surface-2);
+  font:inherit;
+  font-size:.875rem;
+}
+.bc-tools input { flex:1; }
+.bc-tools select { max-width:50%; }
+.bc-results {
+  display:grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr));
+  grid-auto-rows:max-content;
+  align-content:start;
+  gap:.55rem;
+  overflow:auto;
+  overscroll-behavior:contain;
+  min-height: 0;
+  height: min(55dvh,34rem);
+  scrollbar-width:none;
+  padding:.18rem;
+  border-radius:.65rem;
+}
+.bc-results:focus-visible { outline:1px solid var(--brand); }
+.bc-empty::after { content:"No matches. Try another search or tier."; padding:.75rem; color:var(--muted); }
+.bc-preview {
+  background:linear-gradient(100deg,color-mix(in srgb,var(--brand) 13%,transparent),transparent);
+  border-inline-start:3px solid var(--brand);
+  padding:.65rem .8rem;
+  font-size:.875rem;
+  line-height:1.45;
+  min-height:5rem;
+  max-height:8rem;
+  overflow:auto;
+  scrollbar-width:none;
+}
+.bc-preview b { display:block; margin-bottom:.2rem; }
+.bc-picker .bc-results > button.bc-card[data-choice], .bc-training > button.bc-card, .plot-twist .plot-grid > .bc-card {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:.4rem;
+  padding:.72rem .8rem;
+  border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);
+  border-radius:.8rem;
+  background:linear-gradient(120deg,color-mix(in srgb,var(--ink) 6%,var(--surface)),var(--surface-2));
+  box-shadow:inset 0 1px color-mix(in srgb,var(--ink) 7%,transparent),0 3px 8px color-mix(in srgb,var(--bg) 28%,transparent);
+  color:var(--ink);
+  cursor:pointer;
+  width:100%;
+  font:inherit;
+  text-align:left;
+  line-height:1.3;
+  min-width:0;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+.bc-picker .bc-results > button.bc-card[data-choice][hidden], .bc-training > button.bc-card[hidden], .plot-twist .plot-grid > button.bc-card[hidden] { display:none; }
+.bc-picker .bc-results > button.bc-card[data-choice]:is(:focus-visible,:hover), .bc-training > button.bc-card:is(:hover,:focus-visible), .plot-grid > button.bc-card:is(:hover,:focus-visible) {
+  border-color:var(--brand);
+  background:color-mix(in srgb,var(--brand) 9%,var(--surface-2));
+}
+.bc-picker .bc-results > button.bc-card[data-choice][aria-pressed=true], .bc-training > button.bc-card[aria-pressed=true], .plot-grid > button.bc-card[aria-pressed=true] {
+  border-color:var(--brand);
+  box-shadow:inset .24rem 0 var(--brand);
+  background:linear-gradient(115deg,color-mix(in srgb,var(--brand) 24%,var(--surface)),var(--surface-2));
+}
+.bc-tabs button[aria-pressed]::before, .bc-results > button.bc-card::before { content:none; }
+.bc-card[aria-pressed=true] .bc-name::before { content:"✓ "; }
+.bc-move { display:grid; width:100%; gap:.48rem; }
+.bc-top, .bc-facts { display:flex; align-items:center; gap:.45rem; width:100%; flex-wrap:wrap; }
+.bc-top { justify-content:space-between; }
+.bc-name, .cs-cards .bc-name { font-size:1rem; font-weight:850; }
+.bc-tier, .cs-cards .bc-tier, .bc-source { font-size:.7rem; color:var(--muted); font-weight:750; }
+.bc-tier:is([data-rank=useful],[data-rank=recommended]) { color:color-mix(in srgb,var(--brand) 66%,var(--ink)); }
+.bc-facts, .cs-cards .bc-facts > span { font-size:.82rem; font-weight:800; font-variant-numeric:tabular-nums; }
+.bc-facts small { font-size:.63rem; color:var(--muted); text-transform:uppercase; letter-spacing:.035em; }
+.bc-facts .teambuilder-type-chip, .cs-cards .bc-facts .teambuilder-type-chip { font-weight:900; width:auto; min-width:3.65rem; padding:.19rem .4rem; font-size:.69rem; }
+.bc-facts .teambuilder-category-icon { margin-right:auto; }
+.bc-effect, .cs-cards .bc-move .bc-effect { display:block; text-align:left; font-size:.835rem; line-height:1.38; font-weight:500; color:color-mix(in srgb,var(--ink) 87%,var(--muted)); }
+.bc-move .bc-facts { padding-bottom:.43rem; border-bottom:1px solid color-mix(in srgb,var(--bc-tone,var(--brand)) 33%,transparent); }
+button.bc-open { min-height:2rem; font-size:.83rem; padding:.28rem .7rem; justify-self:start; }
+label:has(select:disabled) + button.bc-open { display:none; }
+.cs-cards:has(.bc-move), .action-choice-grid.bc-training, .live-referee-game-screen .surging-target-grid.bc-training, .plot-twist .plot-picker .plot-grid:has(.bc-card) { grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr)); }
+@media (max-width:760px) {
+  dialog.fairy-rewards,dialog.bc-dialog { width:calc(100vw - .8rem); max-height:calc(100dvh - .8rem); }
+  dialog.fairy-rewards .host-controls-body { display:flex; flex-direction:column; }
+  dialog.fairy-rewards .host-controls-body > .bc-picker { min-height:12rem; }
+  .fairy-rewards [data-page=ability] [data-field=move], .fairy-rewards [data-page=move] [data-field=ability] { display:none; }
+  .bc-tabs { display:grid; grid-template-columns:1fr 1fr; gap:.3rem; margin-top:.25rem; }
+  .bc-tabs button { color:var(--muted); background:transparent; font:inherit; font-size:.86rem; font-weight:800; border:none; border-bottom:2px solid var(--line); padding:.55rem .2rem; overflow-wrap:anywhere; }
+  .bc-tabs button[aria-pressed=true] { color:var(--ink); border-color:var(--brand); }
+  dialog:is(.fairy-rewards,.bc-dialog) :is(header,.host-controls-footer,.host-controls-body), .bc-dialog > section { padding:.7rem .85rem; }
+  dialog:is(.fairy-rewards,.bc-dialog) h2 { font-size:1.05rem; }
+  .fairy-rewards .host-controls-footer .buy-button { width:100%; }
+  dialog.fairy-rewards .host-controls-footer strong { display:none; }
+  dialog.fairy-rewards .host-controls-footer strong[role=alert] { display:block; }
+  .bc-picker h3 { font-size:.9rem; }
+  .bc-results { height:min(50dvh,30rem); }
+}
+@media (max-height:490px) {
+  dialog.bc-dialog > section { overflow:auto; }
+  .bc-picker .bc-results { min-height:9rem; }
+}

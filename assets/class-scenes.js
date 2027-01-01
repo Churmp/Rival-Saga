@@ -37,10 +37,7 @@ globalThis.ClassScenes = (() => {
   });
   function moveInfo(m,tier){
     const name=typeof m==='string'?m:m.name;
-    const data={...(pokemonBuildDataReady()?teambuilderMoveData(name):{}),...(typeof m==='string'?{name}:m)};
-    const stats=[data.type,data.category,data.power&&data.power!=='—'?data.power+' BP':'',data.accuracy?teambuilderMoveAccuracyValue(data):'',data.pp?teambuilderMovePpValue(data)+' PP':''].filter(Boolean);
-    return '<strong>'+esc(data.name)+'</strong><small>'+esc([tier==='useful'?'Useful':'Niche',...stats].join(' · '))+'</small>'+
-      (data.description||data.shortDesc||data.effect?'<span>'+esc(teambuilderMoveDescription(data))+'</span>':'');
+    return BattleChoiceCards.content({name,tier,row:m});
   }
   function trials(player) {
     const rows=(currentPrivateGameplayView()?.starterTrialOptions||[]).filter(r=>r.playerId===player?.id);

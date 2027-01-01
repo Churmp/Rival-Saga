@@ -32139,21 +32139,22 @@ function renderBlackbeltTrainingChoice(){
   const pickingMove=priority&&draft.pokemonId&&selected;
   const search=(draft.search||'').trim().toLowerCase();
   const matches=m=>[m.name,m.type,m.category,m.priority&&'+'+m.priority].join(' ').toLowerCase();
-  const moves=pickingMove?SagaBattleChoices.ordered(selected.moves,'move',who).map(m=>{
+  if(pickingMove&&!pokemonBuildDataReady())ensurePokemonBuildDataLoaded();
+  const moves=pickingMove?SagaBattleChoices.ranked(selected.moves,'move',who).map(entry=>{
+    const m=entry.row;
     const stats=[m.type,m.category,m.power>0&&m.power+' power',m.accuracy>0&&m.accuracy+'%'].filter(Boolean).join(' · ');
     const effect=m.description&&!/^Inflicts regular damage( with no additional effect)?\.$/.test(m.description)?m.description:'';
-    return `<button type="button" class="live-referee-choice-button${draft.move===m.name?' selected':''}" title="${escapeHtml(effect||stats)}"
+    return `<button type="button" class="bc-card live-referee-choice-button${draft.move===m.name?' selected':''}" title="${escapeHtml(effect||stats)}"
     data-blackbelt-move="${escapeHtml(m.name)}" data-blackbelt-match="${escapeHtml(matches(m))}"
     aria-pressed="${draft.move===m.name}" ${matches(m).includes(search)?'':'hidden'}>
-    <strong>${escapeHtml(m.name)}${m.priority?` <b aria-label="Priority +${m.priority}">+${m.priority}</b>`:''}</strong>
-    <small>${escapeHtml(stats)}</small>${effect?`<small>${escapeHtml(effect)}</small>`:''}</button>`;
+    ${BattleChoiceCards.content(entry)}${m.priority?`<b>Priority +${m.priority}</b>`:''}</button>`;
   }).join(''):'';
   const detail=priority?'Permanently teach one priority move.':'Restrict through next Gym. Gain +252 EV capacity while you retain this ability.';
   const picker=pickingMove?`<div class="training-toolbar">
       <button type="button" class="ghost-button" data-blackbelt-change>${escapeHtml(who?.nickname||who?.name||'Pokémon')} · Change</button>
       <input type="search" data-blackbelt-search aria-label="Search priority moves" value="${escapeHtml(draft.search||'')}" placeholder="Move, type, category or +1">
     </div>
-    ${liveRefereePickerScrollMarkup(`<div class="surging-target-grid" data-training-moves>${moves}</div>
+    ${liveRefereePickerScrollMarkup(`<div class="surging-target-grid bc-training" data-training-moves>${moves}</div>
       <p data-training-empty ${selected.moves.some(m=>matches(m).includes(search))?'hidden':''}>No matching moves.</p>`,'Priority moves')}`
     :liveRefereePickerScrollMarkup(`<div class="surging-target-grid" data-training-roster>${roster.map(p=>{
       const row=ability.pokemon.find(r=>r.pokemonId===p.id);
@@ -32415,9 +32416,10 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
   if(seasonal?.payload?.classAbility==='seasonal'&&prompt.currentPromptStep?.kind==='event'&&
     currentInteractionPromptPriority(seasonal,prompt.currentPromptStep,state)?.complete){
     const pending=currentPrivateGameplayView()?.seasonalMoves?.find(r=>r.activityId===seasonal.id);
+    if(pending&&!pokemonBuildDataReady())ensurePokemonBuildDataLoaded();
     if(pending)return liveRefereeGameScreenMarkup({situation:'Natural Adaptation',detail:'Choose a permanent Egg Move for '+seasonal.payload.targetSpecies+'.',
-      body:liveRefereePickerScrollMarkup('<div class="action-choice-grid">'+SagaBattleChoices.ordered(pending.moves,'move',seasonal.payload.targetSpecies).map(m=>
-        '<button class="action-choice-card" data-seasonal-move="'+escapeHtml(m)+'">'+escapeHtml(m)+'</button>').join('')+'</div>','Egg Moves')});
+      body:liveRefereePickerScrollMarkup('<div class="action-choice-grid bc-training">'+SagaBattleChoices.ranked(pending.moves,'move',seasonal.payload.targetSpecies).map(entry=>
+        '<button class="action-choice-card bc-card" data-seasonal-move="'+escapeHtml(entry.name)+'">'+BattleChoiceCards.content(entry)+'</button>').join('')+'</div>','Egg Moves')});
   }
   if(prompt.pendingEvent?.sourceType==='route-screech-choice'){
     const buttons=routeScreechButtons(prompt.pendingEvent);
@@ -58222,7 +58224,8 @@ function freshBloodControl(player,slot,index){
   if(!pokemon||rules.broughtBefore(state,pokemon.id))return '';
   const moves=SagaBattleChoices.ordered(rules.freshMoves(state,pokemon,pokemonSagaTier),'move',pokemon,slot);
   if(!moves.length)return '';
-  return `<div class="teambuilder-info-row"><label>Fresh Blood · public Move<select data-specialist-access="fresh-blood">${moves.map(name=>'<option>'+escapeHtml(name)+'</option>').join('')}</select></label>
+  return `<div class="teambuilder-info-row"><label>Fresh Blood · public Move<select data-specialist-access="fresh-blood" data-recipient-id="${escapeHtml(pokemon.id)}">${moves.map(name=>'<option>'+escapeHtml(name)+'</option>').join('')}</select></label>
+    ${BattleChoiceCards.browse("move")}
     <button type="button" class="ghost-button mini-button" data-specialist-grant="fresh-blood" data-pokemon="${escapeHtml(pokemon.id)}" data-slot-index="${index}">Announce</button></div>`;
 }
 function gimmickGuyControls(player,slot,index){
@@ -68925,7 +68928,12 @@ function seasonalChoices(options,pick){
   if(!choice)return html;
   if(mine&&adaptation){
     html+='<p><strong>Natural Adaptation</strong> · +2 permanent Levels'+(choice.moves.length?' and one permanent Egg Move.':' · No eligible Egg Moves.')+'</p>';
-    if(choice.moves.length)html+=group('Choose an Egg Move','move',SagaBattleChoices.ordered(choice.moves,'move',choice.name).map(m=>[m,m]));
+    if(choice.moves.length){
+      if(!pokemonBuildDataReady())ensurePokemonBuildDataLoaded();
+      html+='<div class="seasonal-group"><h3>Choose an Egg Move</h3><div class="action-choice-grid bc-training" data-seasonal-list="move">'+
+        SagaBattleChoices.ranked(choice.moves,'move',choice.name).map(entry=>
+          '<button type="button" class="action-choice-card bc-card" aria-pressed="'+(pick.move===entry.name)+'" data-pick="move" value="'+escapeHtml(entry.name)+'">'+BattleChoiceCards.content(entry)+'</button>').join('')+'</div></div>';
+    }
   }
   const owner=escapeHtml(livePlayerName(pick.owner));
   html+='<div class="seasonal-summary"><strong>'+escapeHtml(record.name+' → '+choice.name+(pick.move?' · '+pick.move:''))+'</strong>';
@@ -70058,7 +70066,7 @@ function winnerRewardPanel(row){
     '<p>'+note+'</p>'+(row.choices.length?
     (tabs?'<div class="winner-reward-tabs" role="group" aria-label="Trainer">'+tabs+'</div>':'')+
     '<div class="winner-reward-fields"><label>'+(unban?'Banned species':tribute?'Rival’s donor':'Ban target')+'<select data-winner-target></select></label>'+
-    (tribute?'<label>Your recipient<select data-winner-recipient disabled></select></label><label>Permanent Move<select data-winner-move disabled></select></label>':'')+
+    (tribute?'<label>Your recipient<select data-winner-recipient disabled></select></label><label>Permanent Move<select data-winner-move disabled></select></label>'+BattleChoiceCards.browse('move'):'')+
     '</div><p data-winner-cost aria-live="polite"></p>':'<p>No legal choice is available. Pass to close this opportunity.</p>')+
     '<div class="winner-reward-tabs">'+(row.choices.length?'<button type="button" class="buy-button" data-winner-confirm disabled>Confirm '+(tribute?'Tribute':unban?'Unban':'Ban')+'</button>':'')+
     '<button type="button" class="ghost-button" data-winner-pass>Pass on '+(tribute?'Tribute':unban?'Unban':'Ban')+'</button></div></fieldset>';
@@ -70084,6 +70092,7 @@ function bindWinnerReward(row){
   if(recipient){
     recipient.onchange=()=>{
       const moves=chosen()?.recipients.find(r=>r.id===recipient.value)?.moves||[];
+      move.dataset.recipientId=recipient.value;
       fill(move,'Choose a Move',SagaBattleChoices.ordered(moves,'move',findPokemonRecord(recipient.value)).map(name=>({value:name,name})));
       update();
     };
@@ -70216,7 +70225,8 @@ function renderPerkRollStatus(player) {
     return uses.map(use=>`<fieldset data-development-perk="${id}" data-assignment="${escapeHtml(use.id)}"><legend>${escapeHtml(name)} · ${use.usesRemaining} left${id==='coaching'?' this Gym':''}</legend>
       <label>Pokémon <select data-recipient><option value="">Choose a Pokémon</option>${targets.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(tmShopPokemonDisplayLabel(p,targets))+'</option>').join('')}</select></label>
       <label>${id==='cool-ability'?'Ability':'Move'} <select data-trait disabled><option value="">Choose a Pokémon first</option></select></label>
-      <button class="ghost-button" type="button" disabled>Declare ${escapeHtml(name)}</button></fieldset>`);
+      ${BattleChoiceCards.browse(id==='cool-ability'?'ability':'move')}
+      <button class="ghost-button" type="button" data-declare-trait disabled>Declare ${escapeHtml(name)}</button></fieldset>`);
   }).join('') : '';
   const formats=formatsAvailable.map(({id,pass})=>
       `<div><button class="ghost-button" data-move-format="${id}" data-assignment="${escapeHtml(pass.id)}">Use ${id==='stabmons'?'STABMons':'Bluntmons'} · ${pass.usesRemaining} left</button>
@@ -70370,11 +70380,12 @@ function renderPerkRollStatus(player) {
   }
   els.infoPerkStatus.querySelectorAll('[data-development-perk]').forEach(panel=>{
     const id=panel.dataset.developmentPerk,kind=SagaDevelopmentPerks.kind(id);
-    const recipient=panel.querySelector('[data-recipient]'),trait=panel.querySelector('[data-trait]'),button=panel.querySelector('button');
+    const recipient=panel.querySelector('[data-recipient]'),trait=panel.querySelector('[data-trait]'),button=panel.querySelector('[data-declare-trait]');
     recipient.onchange=()=>{
       const p=findPokemonRecord(recipient.value);
       const choices=p?frontierRewardOptions(p,{id:kind+'-injection',reward:kind}):[];
       trait.replaceChildren(new Option('Choose '+(kind==='move'?'a move':'an Ability'),''),...SagaBattleChoices.ordered(choices,kind,p).map(o=>new Option(o.name,o.name)));
+      trait.dataset.recipientId=p?.id||'';
       trait.disabled=!choices.length;button.disabled=true;
     };
     trait.onchange=()=>{button.disabled=!trait.value;};
