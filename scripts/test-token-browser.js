@@ -16859,6 +16859,20 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  await evaluate('renderTeambuilder(activePlayer())');
  await chooseNature('Adamant');
  assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].nature'),'Adamant');
+ // Start with the caret beside zero, without selecting or deleting it first.
+ for(const [id,digits] of [['teambuilderEv-0-spa','100'],['teambuilderIv-0-spe','10']]){
+   const field=`document.getElementById("${id}")`;
+   await evaluate(field+'.focus()');
+   assert.equal(await evaluate(field+'.value'),'0');
+   await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',windowsVirtualKeyCode:35});
+   await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',windowsVirtualKeyCode:35});
+   for(const text of digits)await cdp.send('Input.insertText',{text});
+   assert.equal(await evaluate(field+'.value'),digits);
+   if(id==='teambuilderEv-0-spa')assert.equal((await signedEvs())[3],'100−');
+   await evaluate(field+'.select()');
+   await cdp.send('Input.insertText',{text:'0'});
+   await evaluate(field+'.blur()');
+ }
  // The entire read-only summary opens the dedicated EV console.
  assert.equal(await evaluate('document.querySelector(".teambuilder-ev-summary").getAttribute("aria-pressed")==="true"&&!!document.querySelector("#teambuilderEv-0-atk")'),true);
  const sync=await evaluate(`(()=>{const slider=document.querySelector('#teambuilderEvRange-0-atk');slider.value='120';slider.dispatchEvent(new Event('input',{bubbles:true}));const root=document.querySelector('.teambuilder-stationary-editor');return {same:slider===document.querySelector('#teambuilderEvRange-0-atk'),values:[...root.querySelectorAll('[data-teambuilder-slot-ev][data-stat="atk"]')].map(x=>Number(x.value)).concat(Number(root.querySelector('[data-teambuilder-ev-display="atk"]').textContent)),totals:[...root.querySelectorAll('[data-teambuilder-ev-total]')].map(x=>Number(x.textContent)),stats:[...root.querySelectorAll('[data-teambuilder-calculated-stat="atk"]')].map(x=>Number(x.textContent)),remaining:Number(root.querySelector('[data-teambuilder-ev-remaining]').textContent),bar:root.querySelector('[data-teambuilder-ev-bar="atk"]').style.getPropertyValue('--ev-width'),fill:slider.style.getPropertyValue('--ev-fill')};})()`);

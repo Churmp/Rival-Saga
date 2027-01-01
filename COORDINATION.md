@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Team Builder zero entry Jan 1 | Typing digits replaces a lone zero in EV and IV boxes. | UI-OPEN-ROSTER passed on c85613b5 and 1ee0b021 with scoped app, index and browser test overlays. Verified 100 EVs with a nature drop and 10 IVs. Refresh only. |
 | Class menus Jan 1 | Gym rewards, Abilities galleries, Team shortcuts and Battle set selection. | 27 browser scenarios and 240 focused Node checks on c85613b5 with scoped client and test changes, including the repaired guidance fixture. Refresh clients after deployment. No backend change. |
 | Move and Ability browsing Jan 1 | Shared presentation ranking across Team Builder, shops, Referee, rewards and class pickers. | 13 focused checks passed on 4413e076 with client and test overlays, including all 826 move defaults, ability tiers, reward indices, search and mobile layout. Assets verified on 4173. Refresh only. |
 | Team Builder issue preview Jan 1 | Hover, focus or tap the issue count to see slot names and validation messages. | UI-OPEN-ROSTER passed on 69efd223 with scoped app, styles, index and test changes. Desktop and mobile screenshots, Escape, cleared issues and retained selection verified. Refresh only. |

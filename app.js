@@ -73368,6 +73368,11 @@ function bindEvents() {
     }
   });
   els.teambuilderSlots?.addEventListener("beforeinput", (event) => {
+    const input = event.target;
+    if (input.value === "0" && input.matches('input[type="number"][data-teambuilder-slot-ev], input[type="number"][data-teambuilder-slot-iv]') &&
+        !event.isComposing && /^\d+$/.test(event.data)) {
+      input.select();
+    }
     if (event.cancelable && ["+", "-", "−"].includes(event.data)) handleTeambuilderNatureSign(event, event.data);
   });
   els.teambuilderSlots?.addEventListener("paste", (event) => {
