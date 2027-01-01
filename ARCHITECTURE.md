@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Activity Log rewind
+
+The host can preview and reverse a consecutive range through [undo-range.js](undo-range.js). The server runs the same checked undo command for each step, checks the ordered selection again at confirmation and persists one revision. The client labels preview IDs from history already delivered to the host. See the [undo foundation](UNDO_FOUNDATION.md) for scope and limits.
+
 ### Class menus and progress previews
 
 [ClassScenes and ClassSetEditor](assets/class-scenes.js) render local disclosures, galleries, search and battle set controls. [Player sheet](ui/player-sheet.js) checks the current seat before passing inspection access to a gallery and rechecks it on context changes. Review links open the existing live control without exercising the ability. Menus consume existing offers, use [battle choice ranking](assets/battle-choice-order.js) for presentation, and keep original identifiers, command indices, prices and submit handlers. The server still owns legality, payment, persistence and undo. A new presentation does not add a public projection.

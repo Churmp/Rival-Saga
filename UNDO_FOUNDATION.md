@@ -3,6 +3,14 @@
 
 # Undo foundation
 
+## Host rewind
+
+In linked rooms, expand an earlier decision in the Activity Log and select **Rewind to before this**. The host previews the selected decision and all newer outstanding decisions across Trainers, including filtered rows. The newest step runs first. A blocked individual step can succeed after its dependencies are reversed. The preview contains IDs and version only. Ordinary undo requests remain available to seated Trainers.
+
+The server limits each range to 20 decisions to bound simulation cost. It rejects unsupported gaps marked undoable, missing checkpoints, protected phase transitions, Gym changes and any failing per-step checks. Only supported decisions are reversed. Automatic triggers, history and revealed outcomes retain their existing rules. Whole-Token undo is a separate explicit host option where the Referee allows restoring the exact Token.
+
+Both preview and confirmation call the existing undo route. Confirmation recomputes the sequence against the expected version and requires an exact match to the preview IDs. A successful rewind preserves the original entries, marks them undone and creates one review, retry receipt and room revision. A failed range writes nothing.
+
 ## Ownership and entry point
 
 Only the current room owner executes undo. Site administrators have no implicit bypass. Seated players may request reversal of decisions belonging to their current Trainer; requests do not authorize reversal. Hosts approve or decline through the Activity Log. Unlinked demos keep their legacy single-controller handlers.

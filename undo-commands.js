@@ -352,10 +352,25 @@ function view(game, userId) {
   const host = policy.canUndo(game, userId);
   const controlled = authority.controlledTrainerIds(game, userId);
   const store = game.undoFoundation || {};
+  const rewindCounts = new Map();
+  if (host) {
+    const decisions = store.decisions || [];
+    const limit = require("./undo-range").MAX_STEPS;
+    let count = 0;
+    for (let i = decisions.length - 1; i >= 0 && count < limit; i--) {
+      const step = decisions[i];
+      if (step.status === "undone") continue;
+      if (step.status !== "available" || step.type === "undoRefereeBoundary"
+        || (step.series != null && step.series !== game.state.series)
+        || (step.gym != null && step.gym !== game.state.gym)) break;
+      if (++count > 1) rewindCounts.set(step.id, count);
+    }
+  }
   return { version: game.version, canUndo: host,
     actionGroups: require("./action-undo-groups.js").view(game, userId, execute),
     decisions: (store.decisions || []).filter(decision => host || controlled.includes(decision.playerId)).map(decision => ({
       id: decision.id, playerId: decision.playerId, status: decision.status, blockedReason: reason(game, decision),
+      ...(rewindCounts.has(decision.id) ? { rewindCount: rewindCounts.get(decision.id) } : {}),
       canUndoWholeTokenUse: host && decision.type === "undoRefereeResolution" && !reason(game, decision)
         && !require("./referee-resolution-undo.js").wholeUseReason(game, decision),
       canApproveBallChanges: host && decision.type === "undoRouteStart" && Boolean(decision.replayKey)

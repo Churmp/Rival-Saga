@@ -6016,6 +6016,51 @@ test("Curse Ritual: authenticated Token reward, no immediate effect, undo, reloa
   assert.deepEqual(runtimeErrors,[]);
 });
 
+test("Host previews a filtered rewind, cancels, then reverses both corrections", async () => {
+  await prepareLocation("UNDO-RANGE", "gamecorner");
+  await evaluate(`(async () => {
+    await backendFetch('/api/users',{method:'POST',body:JSON.stringify({loginId:'rewind-host',password:'range-password',createOnly:true})});
+    await backendFetch('/api/games/'+backendSync.gameId+'/claim',{method:'POST',body:'{}'});
+    const room = await (await backendFetch('/api/games/'+backendSync.gameId+'/room-authority')).json();
+    await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({
+      command:'assign-seat',playerId:'gold',userId:'rewind-host',requestId:'rewind-seat',expectedVersion:room.version
+    })});
+    await loadSiteShellData();
+    await loadBackendState();
+    state.activePlayerId = "gold";
+    window.beforeGrants = activePlayer().inventory.length;
+  })()`);
+  await evaluate(`window.beforeCorrection = activePlayer().balance; renderSheet(activePlayer()); els.addTokenFromSheet.click();
+    els.addTokenOptions.querySelector('[data-token-option-id="legacy-ticket"]').click()`);
+  await waitUntil("!els.addTokenOptions.inert && activePlayer().inventory.length === window.beforeGrants + 1");
+  await evaluate('RivalSagaHostControls.correctResource("gold", "set-balance", window.beforeCorrection + 500, "Correction check")');
+  await evaluate(`state.activityLogCollapsed = false; render(); resetActivityLogFilters()`);
+  const button = 'document.querySelector(\'[data-server-undo="preview-rewind"]\')';
+  await waitUntil("!!" + button, 5000);
+  await evaluate(`const search = document.querySelector("#activitySearchInput");
+    search.value = "token grant"; search.dispatchEvent(new Event("input"))`);
+  assert.doesNotMatch(await evaluate("els.activityLog.textContent"), /balance correction/i);
+  await evaluate(button + '.closest("details").open=true');
+  assert.match(await evaluate(button + '.textContent'), /2 steps/);
+  const version = await evaluate("backendSync.version");
+  for (const action of ["cancel", "accept"]) {
+    await evaluate(button + ".click()");
+    await waitUntil("!!document.querySelector('.saga-dialog-accept')");
+    assert.match(await evaluate("document.querySelector('.saga-dialog-message').textContent"), /Undo 2 decisions.*1\..*balance correction.*2\..*token grant/is);
+    await evaluate("document.querySelector('.saga-dialog-" + action + "').click()");
+    if (action === "cancel") {
+      assert.equal(await evaluate("backendSync.version"), version);
+      assert.equal(await evaluate("activePlayer().inventory.length === window.beforeGrants + 1"), true);
+    }
+  }
+  await waitUntil("state.log.some(row => row.item === 'Host rewound 2 decisions')");
+  await evaluate("loadBackendState()");
+  assert.equal(await evaluate("activePlayer().inventory.length === window.beforeGrants"), true);
+  assert.equal(await evaluate("activePlayer().balance === window.beforeCorrection"), true);
+  assert.equal(await evaluate("state.log.filter(row => row.type === 'host-correction' && row.undone).length"), 2);
+  assert.equal(await evaluate("backendSync.version"), version + 1);
+});
+
 test("Undo foundation: player request and host approval through Activity Log", async () => {
   await prepareLocation('UNDO-FOUNDATION','gamecorner');
   await evaluate(`(async()=>{

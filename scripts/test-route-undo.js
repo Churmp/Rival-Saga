@@ -130,3 +130,34 @@ test("Route request and review survive JSON reload without delivering hidden res
   const restored = JSON.parse(JSON.stringify(requested.game));
   assert.equal(undo.execute(restored, "host", { ...command, requestId: "approve", expectedVersion: 3 }, "later").ok, true);
 });
+
+test("Rewind through acquisition retains the same revealed result and discovery history", () => {
+  const before = fixture();
+  const game = structuredClone(before);
+  game.version++;
+  game.state.players[0].inventory = [{ id: "bonus", name: "Bonus Token" }];
+  game.state.log.unshift({ id: "later", undoable: true, playerId: "p", undoData: { actionType: "undoManualTokenAdd", playerId: "p" } });
+  undo.capture(before, game);
+  const range = require("../undo-range");
+  const applyStep = (source, user, step, now) => undo.execute(source, user.id, step, now);
+  const host = { id: "host" };
+  const preview = { command: "preview-rewind", decisionId: "decision", expectedVersion: game.version, requestId: "range" };
+  const plan = range.execute(game, host, preview, "now", applyStep);
+  assert.deepEqual(plan.decisionIds, ["later", "decision"], plan.error);
+  assert.equal(game.state.pokemonRecords.length, 1);
+  const result = range.execute(game, host, { ...preview, command: "rewind", decisionIds: plan.decisionIds }, "now", applyStep);
+  assert.ok(result.ok, result.error);
+  const state = result.game.state, route = state.v2.routeEncounterBySeriesId.Kanto.routes[0];
+  assert.equal(route.encounterResults[0].status, "unresolved");
+  assert.deepEqual(route.encounterResults[0].revisions, [{ displayName: "Gible" }]);
+  assert.deepEqual(route.publicDiscoveryResidentIds, ["known"]);
+  assert.equal(state.v2.routeEncounterBySeriesId.Kanto.counters.acquisition, 1);
+  assert.equal(state.v2.actionPhaseBySeriesId.Kanto.spends[0].status, "spent");
+  assert.equal(state.pokemonRecords.length, 0);
+  assert.equal(state.players[0].inventory, undefined);
+  const gap = structuredClone(game);
+  gap.state.log.unshift({ id: "unknown", undoable: true });
+  assert.equal(range.execute(gap, host, preview, "now", applyStep).blockedId, "unknown");
+  game.state.gym++;
+  assert.equal(range.execute(game, host, preview, "now", applyStep).status, 409);
+});

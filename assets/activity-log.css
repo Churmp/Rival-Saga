@@ -180,6 +180,15 @@
 #activityLog details[open] { padding-bottom: 12px; }
 #activityLog .log-entry p { margin: 0 4px 6px; }
 #activityLog .log-actions { align-items: center; gap: 5px; flex-wrap: wrap; }
+#activityLog [data-server-undo="preview-rewind"] {
+  color: var(--log-accent);
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--line));
+}
+#activityLog [data-server-undo="preview-rewind"]:hover {
+  background: var(--brand);
+  color: var(--on-brand);
+}
 #activityLog .log-actions:empty, #activityLog .log-entry-details:empty { display: none; }
 #activityLog .action-log-step { padding: 10px 4px; border-top: 1px solid var(--line); }
 #activityLog > button { width: 100%; margin-block: 8px; }

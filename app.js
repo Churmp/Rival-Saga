@@ -71606,12 +71606,75 @@ async function sendUndoCommand(command, decisionId) {
   } catch (error) { if (context()) alert(error.message || "Could not synchronize undo. Retry after reconnecting."); }
 }
 
+let reviewingRewind = false;
+async function previewActivityRewind(decisionId) {
+  if (reviewingRewind || !connectedUndoRoom() || !currentUserCanUndo()) return;
+  const context = serverUndoContextKey();
+  const gameId = currentBackendGameId(), userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
+  const sameRoom = () => currentBackendGameId() === gameId && siteShellState.authenticatedUserId === userId && backendSync.saveIdentityEpoch === epoch;
+  if (context !== serverUndoLoadedKey || !serverUndoView?.canUndo) return;
+  const expectedVersion = serverUndoView.version;
+  const url = "/api/games/" + encodeURIComponent(currentBackendGameId()) + "/undo";
+  const requestId = crypto.randomUUID();
+  const rows = new Map(window.RivalSagaHostControls.mergeLog(state.log || []).map(row => [row.id, row]));
+  const events = new Map((state.interactionEvents || []).map(event => [event.id, event]));
+  const label = id => {
+    const row = rows.get(id);
+    if (!row) return "";
+    const entry = activityDisplayEntry(row, events);
+    const decision = serverUndoView?.decisions?.find(d => d.id === id);
+    const trainer = state.players.find(p => p.id === decision?.playerId)?.name;
+    const description = String(activityUndoLabel(entry) || entry.title || entry.item || "").replace(/\s+/g, " ").trim();
+    return trainer && !description.includes(trainer) ? trainer + " · " + description : description;
+  };
+  const post = async (command, decisionIds) => {
+    const response = await backendFetch(url, { method: "POST", body: JSON.stringify({
+      command, decisionId, decisionIds, requestId, expectedVersion, clientId: backendSync.clientId
+    }) });
+    const result = await response.json();
+    if (!response.ok) {
+      const blocked = label(result.blockedId);
+      throw new Error([blocked, result.error || "Cannot rewind this decision."].filter(Boolean).join("\n"));
+    }
+    return result;
+  };
+  reviewingRewind = true;
+  try {
+    if (backendStateSaveIsDirty()) throw new Error("Wait for pending changes to save, then preview again.");
+    const preview = await post("preview-rewind");
+    if (context !== serverUndoContextKey()) return;
+    const labels = preview.decisionIds.map(label);
+    if (labels.some(text => !text)) throw new Error("Some decisions are missing from this log. Refresh before rewinding.");
+    const message = [
+      "Undo " + labels.length + " decisions across the room?",
+      "Newest first, including decisions hidden by your filters",
+      labels.map((text, index) => (index + 1) + ". " + text).join("\n"),
+      "All listed decisions will be undone together. Revealed rolls stay fixed. This cannot be redone automatically."
+    ].join("\n\n");
+    if (!await SagaDialog.confirm(message)) return;
+    if (context !== serverUndoContextKey() || backendStateSaveIsDirty() || !currentUserCanUndo()) {
+      throw new Error("The game changed. Preview the rewind again.");
+    }
+    const result = await post("rewind", preview.decisionIds);
+    // Our own version announcement can arrive before the HTTP response.
+    if (!sameRoom()) return;
+    serverUndoView = result;
+    serverUndoLoadedKey = "";
+    await loadBackendState({ renderAfter: true });
+    if (sameRoom() && !state.activityLogCollapsed) renderLog();
+  } catch (error) {
+    if (sameRoom()) alert(error.message || "Check the Activity Log before trying again.");
+  } finally {
+    reviewingRewind = false;
+  }
+}
+
 function serverUndoButtons(entry) {
   if (!entry.undoable && !serverUndoView?.decisions?.some(item => item.id === entry.id)) return "";
   if (serverUndoLoadedKey !== serverUndoContextKey()) return '<span class="undo-status">Checking server undo availability…</span>';
   const decision = serverUndoView?.decisions?.find(item => item.id === entry.id);
   const pending = serverUndoView?.requests?.find(item => item.decisionId === entry.id && !item.scope && item.status === "pending");
-  if (!decision) return entry.undoable ? '<span class="undo-status">This decision needs a safe server undo adapter.</span>' : "";
+  if (!decision) return entry.undoable ? '<span class="undo-status">This decision has no saved undo information.</span>' : "";
   if (decision.status === "undone") return '<span class="undo-status">Undone by host</span>';
   const host = serverUndoView.canUndo;
   const action = host ? "undo" : "request";
@@ -71621,6 +71684,8 @@ function serverUndoButtons(entry) {
   return `${decision.blockedReason ? `<p class="undo-status">${escapeHtml(decision.blockedReason)}</p>` : ""}
     ${pending && !host ? '<span class="undo-status">Undo requested · awaiting host</span>' : `<button class="ghost-button" type="button" data-server-undo="${action}" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>${label}</button>`}
     ${host && decision.canApproveBallChanges ? `<button class="ghost-button" type="button" data-server-undo="undo-change-balls" data-decision-id="${escapeHtml(entry.id)}" ${decision.blockedReason ? "disabled" : ""}>Undo + allow Ball changes</button>` : ""}
+    ${host && decision.canUndoWholeTokenUse ? `<button class="ghost-button" type="button" data-server-undo="undo-referee-use" data-decision-id="${escapeHtml(entry.id)}">Undo use &amp; restore Token</button>` : ""}
+    ${host && decision.rewindCount ? `<button class="ghost-button" type="button" data-server-undo="preview-rewind" data-decision-id="${escapeHtml(entry.id)}">Rewind to before this · ${decision.rewindCount} steps</button>` : ""}
     ${host && pending ? `<button class="ghost-button" type="button" data-server-undo="decline" data-decision-id="${escapeHtml(entry.id)}">Decline Request</button>` : ""}`;
 }
 
@@ -75360,6 +75425,12 @@ function bindEvents() {
     const serverButton = event.target.closest("[data-server-undo]");
     if (serverButton) {
       event.preventDefault(); event.stopPropagation();
+      if (serverButton.dataset.serverUndo === "preview-rewind") {
+        await previewActivityRewind(serverButton.dataset.decisionId);
+        return;
+      }
+      if (serverButton.dataset.serverUndo === "undo-referee-use" &&
+        !await SagaDialog.confirm("Undo the entire Token use and restore its exact Token?")) return;
       if (serverButton.dataset.serverUndo.endsWith('-action') && serverButton.dataset.serverUndo !== 'decline-action') {
         const group=serverUndoView?.actionGroups?.find(g=>g.id===serverButton.dataset.decisionId);
         if (!await SagaDialog.confirm((serverButton.dataset.serverUndo==='undo-action'?'Undo':'Request undo of')+' the entire '+(group?.label||'Action')+'? All remaining steps will be reversed together.')) return;

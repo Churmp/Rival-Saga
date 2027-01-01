@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Multi-step undo, January 1
+
+Hosts can preview and rewind up to 20 supported decisions through the [Activity Log](UNDO_FOUNDATION.md). Eligible Referee entries also expose whole-Token undo. The server must restart and clients must refresh.
+
+On b3c5abdf with server, undo and test overlays, 111 Node checks passed, including [multi-Trainer persistence, stale requests, late failure and retry](scripts/test-undo-server.js) and [saved Route outcomes](scripts/test-route-undo.js). Three existing Activity Log browser cases and a two-grant cancellation and reload check passed with scoped client overlays. On 9af05ea5 the [filtered rewind](scripts/test-action-locations-browser.js) included a hidden balance correction, canceled safely and then reversed both corrections in one revision. M8.4 passed with a temporary [Token Holiday browser overlay](scripts/test-token-browser.js) using the new whole-Token button. No live game was rewound.
+
 ### Activity Log, January 1
 
 The drawer groups consecutive records by Series and Gym. Search, trainer selection, This Gym, Hide passes and detailed filters only affect the local view. Host-recorded passes stay visible. Missing Referee context comes from linked events when available. Export still covers the original history.

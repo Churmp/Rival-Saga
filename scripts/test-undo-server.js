@@ -60,3 +60,79 @@ test("HTTP request/approval persists, restricts actors and never returns inverse
   const forged = structuredClone(reloaded.state); forged.log.find(entry => entry.id === "undo-purchase").undone = false;
   assert.equal((await request(base + "/state", owner, { state: forged, expectedVersion: reloaded.version }, "PUT")).status, 403);
 });
+
+test("Host rewind previews without writes and persists all decisions or none", async () => {
+  const owner = (await request("/api/users", "", { loginId: "range-owner", password: "range-password", createOnly: true })).cookie;
+  const player = (await request("/api/users", "", { loginId: "range-player", password: "range-password", createOnly: true })).cookie;
+  const created = await request("/api/games", owner, { id: "range-room", members: [{ userId: "range-player" }] });
+  const base = "/api/games/range-room";
+  const state = controlStateFixture("range-room");
+  state.players.forEach(p => { p.siteUserId = ""; });
+  state.perkSystem = {};
+  const init = await request(base + "/state", owner, { state, expectedVersion: created.body.game.version }, "PUT");
+  assert.equal(init.status, 200);
+  const seat = state.players[0].id;
+  const assigned = await request(base + "/room-authority", owner, { command: "assign-seat", playerId: seat,
+    userId: "range-player", requestId: "range-seat", expectedVersion: init.body.version });
+  assert.equal(assigned.status, 200);
+  const file = require("node:path").join(server.dataDir, "games", "range-room.json");
+  const store = require("../game-record-store").createStore();
+  const original = store.read(file);
+  let saved = original;
+  for (const [index, trainer] of [0, 1, 0].entries()) {
+    const next = structuredClone(saved);
+    const actor = next.state.players[trainer];
+    actor.balance -= 1000;
+    actor.inventory.push({ id: "item-" + index, name: "Sample purchase", type: "ITEM" });
+    (next.state.moneyLedger ||= []).push({ id: "money-" + index, playerId: actor.id, amount: -1000 });
+    next.state.log.unshift({ id: "buy-" + index, playerId: actor.id, action: "purchase", undoable: true,
+      undoData: { actionType: "undoPurchase", playerId: actor.id } });
+    next.version++;
+    require("../undo-commands").capture(saved, next);
+    saved = next;
+  }
+  store.write(file, saved);
+  const endpoint = base + "/undo";
+  const preview = { command: "preview-rewind", requestId: "rewind-id", decisionId: "buy-0", expectedVersion: saved.version };
+  const post = (body, cookie = owner) => request(endpoint, cookie, body);
+  assert.equal((await post(preview, player)).status, 403);
+  const view = (await request(endpoint, owner)).body;
+  assert.equal(view.decisions[0].rewindCount, 3);
+  assert.ok(view.decisions[0].blockedReason);
+  assert.equal((await request(endpoint, player)).body.decisions[0].rewindCount, undefined);
+  const before = store.read(file);
+  const plan = await post(preview);
+  assert.equal(plan.status, 200, JSON.stringify(plan.body));
+  assert.deepEqual(plan.body, { ok: true, preview: true, version: saved.version, decisionIds: ["buy-2", "buy-1", "buy-0"] });
+  const apply = { ...preview, command: "rewind", decisionIds: plan.body.decisionIds };
+  assert.equal((await post(apply, player)).status, 403);
+  assert.equal((await post({ ...apply, decisionIds: ["buy-2", "buy-0"] })).status, 409);
+  assert.equal((await post({ ...apply, expectedVersion: saved.version - 1 })).status, 409);
+  assert.deepEqual(store.read(file), before);
+
+  const damaged = structuredClone(saved);
+  damaged.state.moneyLedger.find(row => row.id === "money-0").amount = -2000;
+  store.write(file, damaged);
+  const snapshot = store.read(file);
+  for (const command of [preview, apply]) {
+    const blocked = await post(command);
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.blockedId, "buy-0");
+    assert.deepEqual(store.read(file), snapshot);
+  }
+  store.write(file, saved);
+  const done = await post(apply);
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.version, saved.version + 1);
+  assert.equal((await post(apply)).body.duplicate, true);
+  assert.equal((await post({ ...apply, decisionId: "buy-1" })).status, 409);
+  const after = store.read(file);
+  assert.deepEqual(after.state.players.map(p => p.balance), original.state.players.map(p => p.balance));
+  assert.deepEqual(after.state.players.map(p => p.inventory), original.state.players.map(p => p.inventory));
+  assert.deepEqual(after.state.moneyLedger, original.state.moneyLedger || []);
+  assert.equal(after.state.log.filter(row => row.type === "undo-review").length, 1);
+  assert.equal(after.state.log.filter(row => row.undone).length, 3);
+  const reloaded = (await request(base + "/state", player)).body;
+  assert.equal(reloaded.version, done.body.version);
+  assert.equal(JSON.stringify(reloaded).includes("undoFoundation"), false);
+});

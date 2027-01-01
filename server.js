@@ -2232,6 +2232,49 @@ function trainerPortraitProjection(game, users) {
   return portraits;
 }
 
+// Keep the same post-inverse checks for single undo and each step of a host rewind.
+function checkedUndoStep(game, user, body, now) {
+  const result = require("./undo-commands.js").execute(game, user.id, body, now);
+  if (!result.ok) return result;
+  const decisions=game.undoFoundation?.decisions||[];
+  const rootDecision=decisions.find(row=>row.id===body.decisionId);
+  const cornerSteps=body.command==='undo-action'&&rootDecision?.type==='undoGameCornerVisit'?
+    decisions.filter(row=>row.sessionId===rootDecision.visitId&&row.status==='available'):[];
+  const undoDecision=body.command==='undo'?rootDecision:cornerSteps.findLast(row=>row.type==='undoModifierRoulette');
+  const openingConflict = require('./gym-opening-commands').snapshotConflict(game, result.game.state,undoDecision);
+  if (openingConflict) return { ok: false, status: 409, error: openingConflict };
+  const boundaryDecision = undoDecision?.type==='undoRefereeBoundary' ? undoDecision : null;
+  const gymEndModifierUndo = require('./modifier-gym-end').expiries(boundaryDecision);
+  const modifierConflict = require('./modifier-resource-grant-commands').snapshotConflict(game, result.game.state,
+    {allowActionVisitUndo:true,allowBountyUndo:true,gymEndModifierUndo,undoDecision});
+  if (modifierConflict) return { ok: false, status: 409, error: modifierConflict };
+  const reversedFacilityLedger=cornerSteps.length?cornerSteps.flatMap(row=>row.payment||row.ledger||[]):
+    undoDecision?.type==='undoModifierRoulette'?undoDecision.payment:undoDecision?.ledger;
+  const facilityConflict = require('./modifier-facilities').snapshotConflict(game, result.game.state,reversedFacilityLedger);
+  if (facilityConflict) return { ok: false, status: 409, error: facilityConflict };
+  const eventEngineConflict = require('./event-engine-commands').snapshotConflict(game, result.game.state);
+  if (eventEngineConflict) return { ok: false, status: 409, error: eventEngineConflict };
+  const flowConflict = require('./opening-flow-commands').snapshotConflict(game, result.game.state,{trustedUndo:body.command==='undo'});
+  if (flowConflict) return { ok: false, status: 409, error: flowConflict };
+  const classUndoDecision=(game.undoFoundation?.decisions||[]).find(d=>d.id===body.decisionId&&d.type==='undoRebrandDecision');
+  const rewardConflict = victoryRoadLedger.snapshotConflict(game, result.game.state, {allowInsuranceUsageUndo:true,allowGuardianUsageUndo:true,
+    refereeUndo:!result.duplicate && ["undo","undo-referee-use"].includes(body.command) && rootDecision?.type==="undoRefereeResolution" ? rootDecision : null,
+    gymEndModifierUndo,undoDecision,
+    classlessUndoPlayerIds:boundaryDecision?.resumedClassChoices?.playerIds,
+    classDecisionUndoPlayerId:classUndoDecision?.playerId,
+    restrictionOrderUndoIds:(game.undoFoundation?.decisions||[]).find(d=>d.id===body.decisionId)?.restrictionOrderUndoIds||[]})
+    || require('./post-payout-boundary').snapshotConflict(game, result.game.state,{undoDecision,
+      allowClassDecisionUndo:rootDecision?.type==='undoRebrandDecision'||['rebrand','class-shuffle'].includes(rootDecision?.hostileReward?.before?.sliceId)});
+  if (rewardConflict) return { ok: false, status: 409, error: rewardConflict };
+  const paymentConflict = require('./gym-payment-commands').snapshotConflict(game,result.game.state,{allowLegacyUndo:true,undoDecision});
+  if (paymentConflict) return { ok: false, status: 409, error: paymentConflict };
+  if (!result.duplicate) {
+    if (body.command === "undo") require("./host-controls.js").recordReversal(result.game, user, body.decisionId, result.game.updatedAt);
+    syncGameActivitiesFromState(result.game);
+  }
+  return result;
+}
+
 async function handleApi(req, res, url) {
   if ((req.method === 'GET' && ['/api/trainer-coins/progress', '/api/trainer-coins'].includes(url.pathname)) ||
       (req.method === 'PUT' && url.pathname === '/api/trainer-coins/equipped')) {
@@ -2665,44 +2708,14 @@ const encounterTokenMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/(game-ma
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Vary", "Cookie");
     if (req.method === "GET") return sendJson(res, 200, undo.view(game, user.id));
-    const result = undo.execute(game, user.id, isPlainObject(body) ? body : {}, nowIso());
-    if (!result.ok) return sendJson(res, result.status, { error: result.error, currentVersion: game.version });
-    const decisions=game.undoFoundation?.decisions||[];
-    const rootDecision=decisions.find(row=>row.id===body.decisionId);
-    const cornerSteps=body.command==='undo-action'&&rootDecision?.type==='undoGameCornerVisit'?
-      decisions.filter(row=>row.sessionId===rootDecision.visitId&&row.status==='available'):[];
-    const undoDecision=body.command==='undo'?rootDecision:cornerSteps.findLast(row=>row.type==='undoModifierRoulette');
-    const openingConflict = require('./gym-opening-commands').snapshotConflict(game, result.game.state,undoDecision);
-    if (openingConflict) return sendJson(res, 409, { error: openingConflict, currentVersion: game.version });
-    const boundaryDecision = undoDecision?.type==='undoRefereeBoundary' ? undoDecision : null;
-    const gymEndModifierUndo = require('./modifier-gym-end').expiries(boundaryDecision);
-    const modifierConflict = require('./modifier-resource-grant-commands').snapshotConflict(game, result.game.state,
-      {allowActionVisitUndo:true,allowBountyUndo:true,gymEndModifierUndo,undoDecision});
-    if (modifierConflict) return sendJson(res,409,{error:modifierConflict,currentVersion:game.version});
-    const reversedFacilityLedger=cornerSteps.length?cornerSteps.flatMap(row=>row.payment||row.ledger||[]):
-      undoDecision?.type==='undoModifierRoulette'?undoDecision.payment:undoDecision?.ledger;
-    const facilityConflict = require('./modifier-facilities').snapshotConflict(game, result.game.state,reversedFacilityLedger);
-    if (facilityConflict) return sendJson(res,409,{error:facilityConflict,currentVersion:game.version});
-    const eventEngineConflict = require('./event-engine-commands').snapshotConflict(game, result.game.state);
-    if (eventEngineConflict) return sendJson(res, 409, { error: eventEngineConflict, currentVersion: game.version });
-    const flowConflict = require('./opening-flow-commands').snapshotConflict(game, result.game.state,{trustedUndo:body.command==='undo'});
-    if (flowConflict) return sendJson(res, 409, { error: flowConflict, currentVersion: game.version });
-    const classUndoDecision=(game.undoFoundation?.decisions||[]).find(d=>d.id===body.decisionId&&d.type==='undoRebrandDecision');
-    const rewardConflict = victoryRoadLedger.snapshotConflict(game, result.game.state, {allowInsuranceUsageUndo:true,allowGuardianUsageUndo:true,
-      refereeUndo:!result.duplicate && ["undo","undo-referee-use"].includes(body.command) && rootDecision?.type==="undoRefereeResolution" ? rootDecision : null,
-      gymEndModifierUndo,undoDecision,
-      classlessUndoPlayerIds:boundaryDecision?.resumedClassChoices?.playerIds,
-      classDecisionUndoPlayerId:classUndoDecision?.playerId,
-      restrictionOrderUndoIds:(game.undoFoundation?.decisions||[]).find(d=>d.id===body.decisionId)?.restrictionOrderUndoIds||[]})
-      || require('./post-payout-boundary').snapshotConflict(game, result.game.state,{undoDecision,
-        allowClassDecisionUndo:rootDecision?.type==='undoRebrandDecision'||['rebrand','class-shuffle'].includes(rootDecision?.hostileReward?.before?.sliceId)});
-    if (rewardConflict) return sendJson(res,409,{error:rewardConflict,currentVersion:game.version});
-    const paymentConflict = require('./gym-payment-commands').snapshotConflict(game,result.game.state,{allowLegacyUndo:true,undoDecision});
-    if(paymentConflict)return sendJson(res,409,{error:paymentConflict,currentVersion:game.version});
+    const range = body?.command === "preview-rewind" || body?.command === "rewind";
+    const result = range
+      ? require("./undo-range").execute(game, user, body, nowIso(), checkedUndoStep)
+      : checkedUndoStep(game, user, isPlainObject(body) ? body : {}, nowIso());
+    if (!result.ok) return sendJson(res, result.status, { error: result.error, blockedId: result.blockedId, currentVersion: game.version });
+    if (result.preview) return sendJson(res, 200, result);
     if (!result.duplicate) {
-      if (body.command === "undo") require("./host-controls.js").recordReversal(result.game, user, body.decisionId, result.game.updatedAt);
-      syncGameActivitiesFromState(result.game);
-      writeGame(result.game,{undo:body.command==='undo'});
+      writeGame(result.game,{undo:body.command==='undo' || range});
       if (result.game.hostAudit?.length !== game.hostAudit?.length) broadcast(gameId, { type: "host-log-updated", gameId });
       broadcast(gameId, { type: "state-updated", gameId, version: result.game.version, clientId: String(body.clientId || "") });
     }
