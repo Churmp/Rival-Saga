@@ -223,7 +223,7 @@ async function openRouteGame(marker) {
     initialFixture.globalPokemonRules={};
     initialFixture.battleTeams={};
   }
-  if (['AGENDA-ROOM','AGENDA-OUTAGE','AGENDA-RACE','AGENDA-CLAIM'].includes(marker)) {
+  if (['AGENDA-ROOM','AGENDA-OUTAGE','AGENDA-RACE','AGENDA-CLAIM','AGENDA-STALLED'].includes(marker)) {
     for (const id of ['blue','green']) initialFixture.players.push({...structuredClone(initialFixture.players[1]),
       id,name:id,inventory:[],pokemonIds:[],siteUserId:''});
     initialFixture.testingTools={freeMode:false,ignoreTurnOrder:false};
@@ -2278,13 +2278,15 @@ test('[C6] Presence protects one copy while Cursed Mark propagates Ability Hex',
 test('Agenda room · five signed-in seats and a spectator, response handoff, reconnect and undo',()=>runAgendaRoom('agenda'));
 test('[Sync] Five trainers recover stalled reads and an offline seat across two passes',()=>runAgendaRoom('outage'));
 
+test('[Sync] Stalled Referee replies release later clicks across five passes, reconnect and a visit',()=>runAgendaRoom('stalled'));
+
 test('[Sync] Five trainers race Action reservations against nested Referee responses',()=>runAgendaRoom('race'));
 
 test('[Sync] Four Referee claims compete with a fifth trainer across three rounds and repeated response windows',()=>runAgendaRoom('handoff'));
 
 async function runAgendaRoom(mode) {
-  const handoff=mode==='handoff',outage=mode==='outage',race=mode==='race';
-  const marker=handoff?'AGENDA-CLAIM':race?'AGENDA-RACE':outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
+  const stalled=mode==='stalled',handoff=mode==='handoff',outage=mode==='outage',race=mode==='race';
+  const marker=stalled?'AGENDA-STALLED':handoff?'AGENDA-CLAIM':race?'AGENDA-RACE':outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
   const prefix=marker.toLowerCase();
   await linkOwnerToGold(marker);
   const browser=new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
@@ -2320,7 +2322,8 @@ async function runAgendaRoom(mode) {
     const e=require('./referee-response-fixture').undeclaredFixture().state.interactionEvents[0];
     Object.assign(e,{actorPlayerId:'green',eligiblePlayerIds:seats,gym:g.state.gym,series:g.state.series});
     Object.assign(e.payload,{serverRefereeOwned:true});
-    if (race) {
+    if (race || stalled) {
+      if(stalled)require('../provisional-declaration-runtime').actionGymState(g.state,{create:true}).turnOrderPlayerIds=seats;
       const fixture=require('./referee-response-fixture').undeclaredFixture().state;
       g.state.currentPhase='action';
       g.state.tokenConsumptions=[{...fixture.tokenConsumptions[0],playerId:e.actorPlayerId}];
@@ -2658,6 +2661,111 @@ async function runAgendaRoom(mode) {
           assert.equal(await read(seat,attention),seat===next,seat+' agenda priority after '+(token||'pass'));
         }
       }
+      return;
+    }
+    if (stalled) {
+      const order=await read(first,'getCurrentLivePrompt().waitingOnPlayerIds');
+      const [headers,body,late,returning,next]=order;
+      const waitFor=async (seat,expression,attempts=70)=>{
+        for(let i=0;i<attempts;i++){
+          if(await read(seat,expression))return;
+          await delay(100);
+        }
+        assert.fail(seat+' waiting for '+expression+' '+JSON.stringify(await read(seat,
+          '[backendSync.version,getCurrentLivePrompt().currentPriorityPlayerId,backendSync.pendingGameplayWrites.size,refereeCommandFlights.size,window.reply]')));
+      };
+      const pass=seat=>`sendRefereeCommand('pass',{activityId:'root',promptId:'event:root',playerId:'${seat}'})`;
+      // The first three commands really commit. Lose the headers, stall the
+      // body, and hold a valid reply until the fourth trainer reconnects.
+      await read(returning,"backendSync.eventSource.close();window.away=true");
+      for(const [i,seat] of [headers,body,late].entries()){
+        await waitFor(seat,`getCurrentLivePrompt().currentPriorityPlayerId==='${seat}'`);
+        await read(seat,`(()=>{
+          const original=window.fetch;
+          window.sent=[];
+          window.fetch=async(url,options)=>{
+            if(!url.endsWith('/referee/pass'))return original(url,options);
+            window.sent.push(JSON.parse(options.body).requestId);
+            const response=await original(url,options);
+            if(window.sent.length!==1 || !response.ok)return response;
+            const signal=options.signal;
+            window.committed=true;
+            if(${i===2}){
+              await new Promise(resolve=>window.releaseReply=resolve);
+              return response;
+            }
+            if(${i===0})return new Promise((_,reject)=>signal?.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+            return new Response(new ReadableStream({start(controller){
+              signal?.addEventListener('abort',()=>controller.error(signal.reason),{once:true});
+            }}),{status:response.status,headers:response.headers});
+          };
+          ${pass(seat)}.then(()=>window.reply='accepted',error=>window.reply=error.message);
+        })()`);
+        await waitFor(seat,'window.committed');
+        assert.equal(store.read(file).version,beforeBrowsing+i+1);
+      }
+      assert.equal(await read(returning,'backendSync.version'),beforeBrowsing);
+      await read(returning,'connectBackendEvents();true');
+      await waitFor(returning,`getCurrentLivePrompt().currentPriorityPlayerId==='${returning}'`);
+      await read(returning,pass(returning));
+      const settled=store.read(file);
+      assert.equal(settled.version,beforeBrowsing+4);
+      assert.deepEqual(settled.state.interactionEvents[0].responses.map(row=>row.playerId),order.slice(0,4));
+      for(const seat of clients.keys())await waitFor(seat,`backendSync.version===${settled.version} && getCurrentLivePrompt().currentPriorityPlayerId==='${next}'`);
+      // Both trainers try to enter a location while their pass replies are
+      // outstanding. The server must eventually hear and reject both clicks.
+      for(const seat of [headers,body]){
+        await read(seat,`(()=>{
+          window.visit=reserveAuthoritativeActionDestination({
+            player:activePlayer(),location:{id:'department-store'},service:{id:currentRuleLocationConfig('department-store').serviceId}
+          }).then(()=>200,error=>error.status);
+        })()`);
+      }
+      await read(late,'window.releaseReply();true');
+      await waitFor(late,"window.reply==='accepted'");
+      for(const seat of [headers,body]){
+        await waitFor(seat,'window.reply && !backendSync.pendingGameplayWrites.size && !refereeCommandFlights.size',190);
+        assert.match(await read(seat,'window.reply'),/couldn't confirm/,seat+' '+await read(seat,'window.reply'));
+        assert.equal(await read(seat,'window.visit'),409);
+        assert.equal(await read(seat,'window.sent.length'),1);
+        // An explicit retry must reuse the original receipt, even though the
+        // shared prompt has advanced. No second pass or visit may be saved.
+        assert.equal(await read(seat,pass(seat)+'.then(result=>result.duplicate)'),true);
+        assert.deepEqual(await read(seat,'[window.sent.length,new Set(window.sent).size]'),[2,1]);
+      }
+      assert.equal(await check(true),next);
+      assert.equal(store.read(file).version,settled.version);
+      // The last pass triggers automatic resolution. Stall only the reply
+      // that actually advanced the event, then play the next legal visit.
+      await Promise.all([...clients.keys()].map(seat=>read(seat,`(()=>{
+        const original=window.fetch;
+        window.advanceStalled=false;
+        window.fetch=async(url,options)=>{
+          const response=await original(url,options);
+          if(url.endsWith('/referee/advance') && response.ok && (await response.clone().json()).steps?.length){
+            window.advanceStalled=true;
+            return new Promise((_,reject)=>options.signal?.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
+          }
+          return response;
+        };
+      })()`)));
+      await read(next,pass(next));
+      const ready="getCurrentLivePrompt().type==='action-turn' && !refereeAutoFlight && !backendSync.pendingGameplayWrites.size";
+      await Promise.all([...clients.keys()].map(seat=>waitFor(seat,ready,220)));
+      const held=await Promise.all([...clients.keys()].map(seat=>read(seat,'window.advanceStalled')));
+      assert.equal(held.filter(Boolean).length,1);
+      const after=store.read(file);
+      assert.equal(after.state.interactionEvents[0].status,'resolved');
+      assert.deepEqual(after.state.interactionEvents[0].responses.map(row=>row.playerId),order);
+      assert.equal(after.version,settled.version+2);
+      await read('gold',"startCurrentRuleLocation('department-store')");
+      const runtime=require('../provisional-declaration-runtime');
+      const operation=runtime.actionDecisionContext(store.read(file).state).operation;
+      assert.equal(operation?.playerId,'gold');
+      await read('gold',`completeCurrentVisit([currentBackendGameId(),siteShellState.authenticatedUserId,'${operation.id}'])`);
+      const saved=store.read(file);
+      assert.equal(runtime.actionDecisionContext(saved.state).currentPlayerId,'red');
+      for(const seat of clients.keys())await waitFor(seat,`backendSync.version===${saved.version} && actionTurnInfo().currentPlayerId==='red' && !backendStateSaveIsDirty()`);
       return;
     }
     if (outage) {

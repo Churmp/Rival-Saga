@@ -18040,6 +18040,11 @@ function sendBackendRequest(path, options = {}) {
 
   const { sandboxSessionId = "", deferVersionForRefereeUpdate = false, ...fetchOptions } = options;
   const mutatesGameplay = backendRequestMutatesGameplay(path, fetchOptions);
+  // Start the deadline after any Payday confirmation. A stalled reply
+  // (including the cloned body below) must not block subsequent writes.
+  const refereeDeadline = mutatesGameplay && !fetchOptions.signal && /\/referee\/(pass|respond|resolve|resolve-response|advance)$/.test(path)
+    ? AbortSignal.timeout(15000) : null;
+  if (refereeDeadline) fetchOptions.signal = refereeDeadline;
   const compactStateRead = Boolean(globalThis.SagaGameCodec) && ((!mutatesGameplay && /\/state$/.test(String(path)))
     || /\/provisional-declarations(?:\/|$)/.test(String(path)));
   if (mutatesGameplay
@@ -18080,6 +18085,9 @@ function sendBackendRequest(path, options = {}) {
     .then(async (response) => {
       const payload = await (compactStateRead && response.headers.get('X-Saga-Encoding') === 'lossless-v1'
         ? response.json() : response.clone().json()).catch(() => null);
+      // A failed cloned stream can surface a generic network error instead
+      // of the deadline. Preserve the reason before handing back the body.
+      if (!payload && refereeDeadline?.aborted) throw refereeDeadline.reason;
       const acknowledgedVersion = Number(payload?.version || payload?.currentVersion || 0);
       if (currentRoom() && acknowledgedVersion > 0 && !(deferVersionForRefereeUpdate && response.ok && (payload?.refereeUpdate || payload?.stateUpdate))) {
         backendSync.version = Math.max(Number(backendSync.version || 0), acknowledgedVersion);
@@ -20562,6 +20570,9 @@ async function sendRefereeCommand(command, { activityId, promptId, playerId, pay
       // instead of waiting for a heartbeat. Keep the receipt for manual retry.
       if (current() && backendSync.eventSource && !backendStateSaveIsDirty()) {
         void loadBackendState({ background: true, coalesceConcurrentRead: true });
+      }
+      if (error.name === "TimeoutError" || error.name === "AbortError") {
+        throw new Error("Live Referee couldn't confirm your choice. Check the current prompt before retrying.");
       }
       throw error;
     }
