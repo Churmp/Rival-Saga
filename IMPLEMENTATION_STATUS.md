@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Rescue Shelter, January 1
+
+Rescue Shelter now interrupts a release and lets the owner replace the donor or abandon the effect. Fixed targets and empty pools keep the original failure path. Pending pre-claim prompts use the new rule. Completed rescues stay settled.
+
+On c7f87f11 with scoped source and test overlays, 64 focused checks passed, including two headless browser cases using the route suite's launch flags. Coverage includes protected Inheritance, replacement and abandonment for both Mastery rewards, Estate Office, Dragon Deals, Later, Loser, Ability Hex, Birthright, owner authorization, retry, reload and ordered undo. The separate Fly Lucky Break stage assertion also failed on clean c7f87f11 (Pichu versus Pikachu). No full campaign certification.
+
 ### Game menu review, January 1
 
 Move browsers share type, category and ranking controls across training, rewards, scouting and species references. Filters keep the original pick identities. Equipped slots and fixed offers retain their source order. Rescue Shelter waits for move details before ranking TMs. Trainer Overview shows public Instant Fusion pairings after reveal.

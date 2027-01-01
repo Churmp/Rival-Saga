@@ -402,6 +402,52 @@ for(const role of [false,true])test((role?'Actor Role · ':'')+'Scientist declar
  assert.equal(store.read(file).state.effectOperations.filter(op=>op.operationType==='contingencyProtocol').length,1);
  assert.deepEqual(errors,[]);
 });
+test('Rescue Shelter replacement survives reload and the owner confirms a second release',async()=>{
+  errors.length=0;
+  const id='shelter-new-donor';
+  const post=async(url,body,cookie='')=>{
+    const response=await fetch(server.baseUrl+url,{method:'POST',headers:{'content-type':'application/json',cookie},body:JSON.stringify(body)});
+    assert.equal(response.status,201);
+    return {body:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};
+  };
+  const auth=await post('/api/users',{loginId:id,displayName:'Seller',password:'test-password',createOnly:true});
+  await post('/api/games',{id},auth.cookie);
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',id+'.json'),game=store.read(file);
+  game.state={...controlStateFixture(id),series:'Kanto',gym:3,currentPhase:'action',phaseState:{},activePage:'actionPhase',activePlayerId:'a',testMarker:id,
+    players:[{id:'a',siteUserId:auth.body.user.id,name:'Seller',balance:1000,inventory:[],perks:[]},
+      {id:'b',siteUserId:'breeder',name:'Breeder',trainerClass:'Breeder',balance:500,inventory:[],perks:[]}],
+    pokemonRecords:['Kadabra','Alakazam'].map((name,i)=>({id:'mon'+i,trainerId:'a',name,currentSpecies:name,status:'Active',rosterType:'Active',effectBuffs:[]})),
+    modifierInstances:[{id:'sale',modifierId:'buyback-program',gymKey:'Kanto:G3',status:'active'}],
+    pokemonTierOverrides:{kadabra:{balanceTier:'Safari'},alakazam:{balanceTier:'Safari'}},testingTools:{demoMode:false}};
+  game.members.push({userId:'breeder',role:'player'});store.write(file,game);
+  const [name,value]=auth.cookie.split('=');await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+  await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=actionPhase'});
+  await waitUntil('typeof state!=="undefined"&&state.testMarker==='+JSON.stringify(id));
+  await evaluate('backendSync.stateSaveInFlight?.catch(()=>{})');
+  const seed=store.read(file);seed.state=await evaluate('createPersistableStateSnapshot(state)');
+  const run=(g,u,c)=>{
+    const r=require('../roster-commands').execute(g,u,{...c,expectedVersion:g.version,requestId:c.command},new Date().toISOString());
+    assert.ok(r.ok,r.error);return r.game;
+  };
+  const start=run(seed,auth.body.user.id,{command:'buyback',playerId:'a',pokemonId:'mon0'});
+  const pending=run(start,'breeder',{command:'shelter-response',playerId:'b',activityId:start.state.liveTable.currentPendingEventId,choice:'claim'});
+  assert.ok(pending.state.interactionEvents[0].payload.replacement);
+  store.write(file,pending);
+  await cdp.send('Page.reload');await delay(200);
+  await waitUntil('typeof state!=="undefined"&&state.testMarker==='+JSON.stringify(id)+'&&!!currentPrivateGameplayView()?.shelterReplacement');
+  await evaluate('state.liveRefereeCollapsed=false;renderLiveRefereePanel()');
+  await waitUntil('!!document.querySelector("[data-rescue-donor=mon1]")');
+  assert.equal(await evaluate('document.querySelectorAll("[data-rescue-donor]").length'),1);
+  await evaluate('document.querySelector("[data-rescue-donor=mon1]").click()');
+  await waitUntil('!!document.querySelector("[data-rescue-finish=replace]:not(:disabled)")');
+  await evaluate('document.querySelector("[data-rescue-finish=replace]").click()');
+  await waitUntil('state.pokemonRecords.find(p=>p.id==="mon1").status==="Released"');
+  const result=store.read(file);
+  assert.equal(result.state.pokemonRecords.find(p=>p.id==='mon0').rosterType,'Daycare');
+  assert.ok(result.state.players[0].balance>1000);
+  assert.deepEqual(errors,[]);
+});
+
 test('Rescue Shelter Live Referee claim survives reload and Activity Log undo reopens the release',async()=>{
  errors.length=0;
  const id='class-c-shelter-release';

@@ -36,7 +36,7 @@ function commitResolved(state,boundary,playerId,now){
   const prior=rows(state).find(r=>r.id===id);
   if(prior){
     if(prior.targetPlayerId!==playerId||prior.pokemonId!==source.pokemonId||!equal(prior.releaseSource,source))throw Error('This interception already belongs to another choice.');
-    return {state,duplicate:true,sourceResult:'negated',operation:prior};
+    return {state,duplicate:true,sourceResult:prior.sourceResult,operation:prior};
   }
   const p=target(state,source);
   if(!boundary.eligiblePlayerIds.includes(playerId)||!available(state,playerId)||playerId===p.trainerId||!equal(p,boundary.pokemon))throw Error('The release or Breeder eligibility changed.');
@@ -54,10 +54,10 @@ function commitResolved(state,boundary,playerId,now){
   rescued.breederStatus={status:'Daycare',sourceType:'rescue-shelter',sourceEffectId:id,depositId:id,
     placedAtSeries:state.series,placedAtGym:Number(state.gym),pendingFacilityRewards:['+3 Levels','TM Move Pending']};
   const operation={id,operationType:'rescueShelter',sourceEffectId:source.id,targetPlayerId:playerId,previousOwnerPlayerId:p.trainerId,
-    pokemonId:p.id,releaseSource:structuredClone(source),sourceResult:'negated',series:state.series,gym:Number(state.gym),timestamp:now};
+    pokemonId:p.id,releaseSource:structuredClone(source),sourceResult:'intercepted',series:state.series,gym:Number(state.gym),timestamp:now};
   next.effectOperations.push(operation);
   context.syncOwnershipLists(next);
-  return {state:next,operation,sourceResult:'negated',patch:inverse.diff(state,next)};
+  return {state:next,operation,sourceResult:operation.sourceResult,patch:inverse.diff(state,next)};
 }
 function returnDue(state,now){
   if(!(state.pokemonRecords||[]).some(p=>p.breederStatus?.sourceType==='rescue-shelter'&&p.breederStatus.status==='Daycare'&&p.rosterType==='Daycare'

@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Rescue Shelter replacement
+
+[Shelter](class-shelter-release.js) records the transfer before handing the same event to the release owner. [Replacement options](shelter-replacement.js) are projected to that owner and rebuilt on submit. Patch a copy of the original continuation, retain the next material index and use the existing source resolver. A fixed donor or empty pool goes directly to the source's failure path. Undo the reward or downstream decisions, then the owner's choice, then the rescue. Never persist the candidate menu in shared state.
+
 ### Activity Log rewind
 
 For out-of-order battle corrections, [battle result undo](battle-record-undo.js) checks newer independent reports against a temporary view of the affected battle and stat arrays. It restores only the selected slot and recalculates the displaced feed entries for surviving reversals. Newer edits to the same result, missing evidence and other outstanding decisions block this path. Host simulations use a separate, single batch checkpoint derived from the accepted schedule, records and stat rows. The Battle screen and Activity Log use the same server inverse for new supported batches.

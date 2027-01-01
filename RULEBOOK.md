@@ -3,6 +3,14 @@
 
 # Rival Saga Rulebook
 
+## Breeder — Rescue Shelter and forced replacement
+
+**Owner ruling, January 1, 2027.** Once per Gym, before a rival's eligible voluntary, recoverable Release, [Breeder](https://app.notion.com/p/3d6ee8471dea81859fd1d087ba55b1aa) may take the exact Pokémon into Daycare. Apply the usual transfer protections first. A pass or blocked rescue continues the original Release. A rescued Pokémon never enters the released pool or earns Release triggers. It joins the Breeder's roster next Gym with the normal +3 Levels and TM move.
+
+After a successful rescue, the releasing Trainer must supply another legal Pokémon to continue or abandon the effect. If no replacement is legal, the effect fails. The rescue stands either way. Keep committed costs, uses and other required sacrifices under the source's normal failure rules. No cash alternative, extra roll or refund. This supersedes earlier instructions that prohibited substitution or automatically canceled the source.
+
+Replace only the interrupted Release. Keep other materials distinct and preserve their slots. Rechoose the recipient and applicable donor traits for Inheritance and DNA Splice. Keep fixed recipients, prices, eligibility and unrelated targets. Replacing a donor is part of resolution, opens no new response window and cannot trigger another Shelter on that slot. Other original Releases retain normal timing. Only an actual Release grants its normal follow-ups.
+
 ## Starting stage and evolution paths
 
 **Owner ruling, December 31, 2026.** A newly generated Pokémon starts at the lowest stage of its evolution line. Keep the rolled or selected species for encounter history, pool eligibility and acquisition type rewards. Use the actual committed stage for roster and battle rules. A Zweilous roll gives Deino. The Trainer can keep Deino or evolve forward to Zweilous and later Hydreigon under ordinary requirements. Committing an evolution is permanent. The Trainer cannot choose an earlier stage.
@@ -1292,7 +1300,7 @@ See the [economic implementation audit](ECONOMIC_AUDIT.md) for existing payment 
 **Once per Gym during Sabotage**, Release exactly 3 legally releasable Ghost- or Bug-type Pokémon you own, in any combination, from your Active Roster. Choose one Pokémon species and one Ability from **Truant, Slow Start, or Stall**. Apply Ability Hex as a species-wide Curse for the upcoming Battle Phase.
 
 - Choose three distinct Pokémon. A Ghost/Bug Pokémon counts once. The Releases are the entire native activation cost. Ability Hex adds no Action, cash or Curse Token cost of its own. Sanctuary still applies to voluntary species targeting.
-- All three Releases must succeed. If Rescue Shelter prevents a Release, the Curse fails. The other completed Releases and the Gym use stay spent. You cannot substitute another Pokémon. Recovery after a successful Release does not undo that Release.
+- All three Releases must succeed. Apply Rescue Shelter's forced replacement rule to an intercepted Release. If the Trainer abandons or cannot replace the sacrifice, the Curse fails and the other Releases and Gym use stay spent. Recovery after a successful Release does not undo that Release.
 - The species choice is independent of hidden locked teams. It can miss. Resolve the ordinary Curse response and protection sequence for every eligible matching copy, including unfielded copies. A miss or negation leaves the Releases and Gym use spent.
 - Each affected Pokémon must use the chosen Ability through this Battle Phase. Only its owner revises an affected locked set. Normal Ability access returns when the Battle Phase ends.
 - Cursed Mark and Hexproof Breaker apply normally. Hexproof Breaker refunds no Curse Token for Ability Hex.

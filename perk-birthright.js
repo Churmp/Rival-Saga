@@ -61,8 +61,8 @@ function shelter(game,id){
   return finish?.birthrightResult||'pending';
 }
 function resolve(game,state,event,now){
-  const d=verify(game,event);
   const status=shelter(game,event.id);
+  const d={...verify(game,event),...(typeof status==='object'?status:{})};
   if(status==='claimed')return {result:'negated',reason:'Rescue Shelter intercepted the donor. No Inheritance was granted.'};
   if(status==='pending')throw Error('Finish Rescue Shelter first.');
   let prepared;

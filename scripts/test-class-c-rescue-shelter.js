@@ -6,11 +6,11 @@ function fixture(){return {series:'Kanto',gym:3,seriesOrder:['Kanto','Johto'],pl
   pokemonRecords:[{id:'mon',trainerId:'owner',name:'Pikachu',currentSpecies:'Pikachu',status:'Active',rosterType:'Active',effectBuffs:[{id:'old',type:'levelBonus',amount:2}]}],moneyLedger:[]};}
 function source(state,kind='buyback'){return {id:'release-source',kind,playerId:'owner',pokemonId:'mon',recoverable:true,voluntary:true,series:state.series,gym:state.gym};}
 function intercepted(state=fixture()){return rescue.commitResolved(state,rescue.prepare(state,source(state)),'breeder','now');}
-test('pre-release interception transfers exact development into Daycare and negates benefit without releasing',()=>{
+test('pre-release interception transfers exact development into Daycare without settling the source',()=>{
   const original=fixture(),before=structuredClone(original),boundary=rescue.prepare(original,source(original));
   assert.deepEqual(boundary.eligiblePlayerIds,['breeder']);assert.deepEqual(original,before);
   const r=rescue.commitResolved(original,boundary,'breeder','now'),p=r.state.pokemonRecords[0];
-  assert.equal(r.sourceResult,'negated');assert.equal(p.id,'mon');assert.equal(p.trainerId,'breeder');assert.equal(p.rosterType,'Daycare');
+  assert.equal(r.sourceResult,'intercepted');assert.equal(p.id,'mon');assert.equal(p.trainerId,'breeder');assert.equal(p.rosterType,'Daycare');
   assert.equal(p.releasedAt,undefined);assert.equal(p.releasedByEffectId,undefined);assert.deepEqual(p.effectBuffs,before.pokemonRecords[0].effectBuffs);
   assert.deepEqual(r.state.players.map(p=>p.balance),[1000,2000]);assert.deepEqual(r.state.moneyLedger,[]);
   assert.equal(require('../perk-vulture').open({state:r.state},source(original),['mon'],'now'),undefined);

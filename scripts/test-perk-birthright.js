@@ -98,16 +98,20 @@ test('Backup Save follows successful Inheritance and cannot reverse the grant',(
   assert.equal(saved.state.pokemonRecords[1].effectBuffs.at(-1).donorId,'donor');
   assert.deepEqual(reverse(reverse(saved)).state.pokemonRecords,g.state.pokemonRecords);
 });
-for(const choice of ['pass','claim'])test('Rescue Shelter '+choice+' precedes the atomic Birthright release',()=>{
+for(const choice of ['pass','replace','abandon'])test('Rescue Shelter '+choice+' precedes the atomic Birthright release',()=>{
   const g=fixture();g.state.players[1].trainerClass='Breeder';
   const offered=resolve(declare(g)),event=offered.state.interactionEvents[0];
   assert.equal(event.sourceType,'rescue-shelter-choice');
   assert.deepEqual(offered.state.pokemonRecords,g.state.pokemonRecords);
-  const next=reload(ok(require('../class-shelter-release').respond(offered,'blair',{command:'rescue-shelter',activityId:event.id,playerId:'b',choice,expectedVersion:offered.version,requestId:'respond'},now)));
+  let next=reload(ok(require('../class-shelter-release').respond(offered,'blair',{command:'rescue-shelter',activityId:event.id,playerId:'b',choice:choice==='pass'?'pass':'claim',expectedVersion:offered.version,requestId:'respond'},now)));
+  if(choice!=='pass')next=reload(ok(require('../roster-commands').execute(next,'alex',{command:'shelter-response',activityId:event.id,
+    playerId:'a',choice,expectedVersion:next.version,requestId:'decide',replacement:{donorId:'other',recipientId:'recipient'}},now)));
   const done=resolve(next);
-  assert.equal(done.state.pokemonRecords[0].rosterType,choice==='claim'?'Daycare':'Released');
-  assert.equal(done.state.pokemonRecords[1].effectBuffs.length,choice==='claim'?2:3);
-  assert.deepEqual(reverse(reverse(reverse(done))).state.pokemonRecords,g.state.pokemonRecords);
+  assert.equal(done.state.pokemonRecords[0].rosterType,choice==='pass'?'Released':'Daycare');
+  assert.equal(done.state.pokemonRecords[1].effectBuffs.length,choice==='abandon'?2:3);
+  assert.equal(done.state.pokemonRecords[2].rosterType,choice==='replace'?'Released':'Active');
+  const restored=reverse(reverse(reverse(done)));
+  assert.deepEqual((choice==='pass'?restored:reverse(restored)).state.pokemonRecords,g.state.pokemonRecords);
 });
 
 test('Birthright rejects an unusable donor before spending and excludes forbidden additions',()=>{

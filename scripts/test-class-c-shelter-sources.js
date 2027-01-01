@@ -55,7 +55,7 @@ for(const source of ['quick-ball','spider-web'])for(const choice of ['claim','pa
   });
 }
 
-for(const slice of ['inheritance','dna-splice'])for(const choice of ['claim','pass']){
+for(const slice of ['inheritance','dna-splice'])for(const choice of ['claim','pass','replace','abandon']){
  test(slice+' '+choice+' through Victory Road, Live Referee and authenticated undo endpoints',async()=>{
   const id='shelter-'+slice+'-'+choice,base='games/'+id+'/';
   await post('games',{id},owner.cookie);
@@ -69,6 +69,12 @@ for(const slice of ['inheritance','dna-splice'])for(const choice of ['claim','pa
   s.gymResults=[{id:'paid',key:'Kanto:G3',finalizedAt:'now',placements:[{playerId:'a',rank:1},{playerId:'b',rank:2}]}];
   for(const p of s.pokemonRecords)p.rosterType='Active';
   s.pokemonRecords.push({id:'recipient',name:'Lucario',trainerId:'a',rosterType:'Active',status:'Active',effectBuffs:[]});
+  const reselect=['replace','abandon'].includes(choice);
+  if(reselect)s.pokemonRecords.push({id:'second',name:'Gengar',trainerId:'a',rosterType:'Active',status:'Active',effectBuffs:[]});
+  if(reselect&&slice==='inheritance'){
+    const insurance=require('../insurance-policy').apply({...s,gym:2},{id:'policy',playerId:'a'},'now');
+    (s.lingeringStatuses||=[]).push(insurance.effect);
+  }
   const ledger=require('../victory-road-ledger'),values=[.36,.99];
   const started=ledger.start(game,{playerId:'a',expectedVersion:game.version,requestId:'start'},{now:'now',random:()=>values.shift()});
   assert.ok(started.ok,started.reason);game.victoryRoad=started.ledger;
@@ -81,9 +87,37 @@ for(const slice of ['inheritance','dna-splice'])for(const choice of ['claim','pa
   const choices=[{donorId:'a',pokemonId:'recipient',...(slice==='dna-splice'?{move:donor.moves[0],ability:donor.abilities[0]}:{})}];
   await send('victory-road',{command:'claim',rollId,choices,playerId:'a'},owner.cookie,'declare');
   const pending=read(),event=pending.state.interactionEvents[0];assert.equal(pending.version,game.version+1);
-  await send('roster',{command:'shelter-response',choice,activityId:event.id,playerId:'b'},breeder.cookie,'response');
+  await send('roster',{command:'shelter-response',choice:reselect?'claim':choice,activityId:event.id,playerId:'b'},breeder.cookie,'response');
+  if(reselect&&slice==='inheritance'){
+    const defense=read().state.interactionEvents.find(e=>e.id===event.id);
+    assert.equal(defense.payload.defenseKind,'insurance');
+    assert.equal(defense.payload.replacement,undefined);
+    await send('roster',{command:'shelter-response',choice:'allow',activityId:event.id,playerId:'a'},owner.cookie,'decline');
+  }
+  if(reselect){
+    const g=read(),e=g.state.interactionEvents.find(row=>row.id===event.id);
+    assert.ok(e.payload.replacement);assert.equal(e.payload.playerId,'a');assert.equal(e.payload.responsesAllowed,false);
+    assert.equal(g.victoryRoad.rolls[0].rewardStatus,'pending');
+    const helper=require('../shelter-replacement');
+    assert.equal(helper.view(g,['b']),undefined);
+    const menu=helper.view(g,['a']),row=menu.donors.find(r=>r.id==='recipient');
+    assert.ok(row);assert.ok(!menu.donors.some(r=>r.id==='a'));
+    const replacement={donorId:row.id,recipientId:'second',...(slice==='dna-splice'?{move:row.moves[0],ability:row.abilities[0]}:{})};
+    const cmd={command:'shelter-response',choice,activityId:event.id,playerId:'a',...(choice==='replace'?{replacement}:{})};
+    const check=(body,cookie)=>fetch(server.baseUrl+'/api/'+base+'roster',{method:'POST',headers:{cookie,'content-type':'application/json'},
+      body:JSON.stringify({...body,requestId:'invalid',expectedVersion:g.version})});
+    assert.equal((await check(cmd,breeder.cookie)).status,403);
+    assert.equal((await check({...cmd,choice:'replace',replacement:{...replacement,donorId:'a'}},owner.cookie)).status,409);
+    assert.equal(read().version,g.version);
+    await send('roster',cmd,owner.cookie,'decision');
+    const v=read().version;
+    await send('roster',cmd,owner.cookie,'decision');assert.equal(read().version,v);
+    const mons=read().state.pokemonRecords;
+    assert.equal(mons.find(p=>p.id==='recipient').rosterType,choice==='replace'?'Released':'Active');
+    assert.equal(mons.find(p=>p.id==='second').effectBuffs.length>0,choice==='replace');
+  }
   const resolved=read();assert.equal(resolved.victoryRoad.rolls[0].rewardStatus,'completed');
-  assert.equal(resolved.state.pokemonRecords[0].rosterType,choice==='claim'?'Daycare':'Released');
+  assert.equal(resolved.state.pokemonRecords[0].rosterType,choice==='pass'?'Released':'Daycare');
   const award=resolved.coldStorageAwards?.[0];
   assert.equal(Boolean(award),choice==='pass');
   if(award){
@@ -100,7 +134,7 @@ for(const slice of ['inheritance','dna-splice'])for(const choice of ['claim','pa
  });
 }
 
-for(const service of ['estate-office','blood-price','heir'])for(const choice of ['claim','pass','substitute']){
+for(const service of ['estate-office','blood-price','heir'])for(const choice of ['claim','pass','substitute','replace']){
  test(service+' donor release, '+choice+', retry and ordered Activity Log undo through HTTP',async()=>{
   const estate=service==='estate-office',location=estate?service:'dragons-den';
   const id='shelter-'+service+'-'+choice,base='games/'+id+'/';
@@ -112,6 +146,7 @@ for(const service of ['estate-office','blood-price','heir'])for(const choice of 
    pokemonRecords:['Lucario','Kingdra'].map((name,i)=>({id:i?'donor':'recipient',name,trainerId:'a',status:'Active',rosterType:'Active',effectBuffs:[]}))};
   Object.assign(s.players[0],{trainerClass:'Fisherman',trainerClassInstanceId:'fish',inventory:[{id:'owned',type:'TOKEN',name:'Honey',canonicalId:'honey-token'}]});
   s.classStateByPlayerId={a:{className:'Fisherman',instanceId:'fish'}};
+  if(choice==='replace')s.pokemonRecords.push({...s.pokemonRecords[1],id:'backup',effectBuffs:[]});
   if(choice==='substitute')s.lingeringStatuses=[{id:'shield',type:'substitute-attached',targetPokemonId:'donor',status:'active',series:'Kanto',gym:3,payload:{blocksNextAffectingEffect:true}}];
   g.members.push({role:'player',userId:breeder.user.id});
   const gym=timing.actionGymState(s,{create:true});gym.turnOrderPlayerIds=['a','b'];
@@ -139,11 +174,18 @@ for(const service of ['estate-office','blood-price','heir'])for(const choice of 
     body:JSON.stringify({...cancel,expectedVersion:pending.version})});
   assert.equal(refused.status,409);assert.match((await refused.json()).error,/Rescue Shelter/);
   assert.equal(pending.state.players[0].balance,10000);assert.deepEqual(pending.state.pokemonRecords,s.pokemonRecords);
-  const reply={command:'shelter-response',playerId:'b',activityId:event.id,choice:choice==='substitute'?'claim':choice};
+  const reply={command:'shelter-response',playerId:'b',activityId:event.id,choice:choice==='pass'?'pass':'claim'};
   await send('roster',reply,breeder.cookie,'respond');
   assert.ok((await send('roster',reply,breeder.cookie,'respond')).duplicate);
+  if(choice==='replace'){
+    const menu=require('../shelter-replacement').view(read(),['a']);
+    const row=menu.donors.find(d=>d.id==='backup');
+    const replacement={donorId:row.id,...(estate?{recipientId:'recipient'}:{move:row.moves[0],ability:row.abilities?.[0]})};
+    await send('roster',{...reply,playerId:'a',choice:'replace',replacement},owner.cookie,'replace');
+    assert.equal(read().state.pokemonRecords.find(p=>p.id==='backup').status,'Released');
+  }
   const done=read(),mon=done.state.pokemonRecords.find(p=>p.id==='donor');
-  assert.equal(mon.rosterType,choice==='claim'?'Daycare':'Released');
+  assert.equal(mon.rosterType,['replace','claim'].includes(choice)?'Daycare':'Released');
   assert.equal(done.state.players[0].balance,service==='blood-price'?10000:8000);
   assert.equal(done.state.pokemonRecords.find(p=>p.id==='recipient').effectBuffs.length>0,choice!=='claim');
   if(choice==='substitute')assert.notEqual(done.state.lingeringStatuses[0].status,'active');
@@ -159,6 +201,7 @@ for(const service of ['estate-office','blood-price','heir'])for(const choice of 
     await undo(read().undoFoundation.decisions.at(-1));
   }
   await undo(decisions.at(-1));await undo(decisions.at(-2));
+  if(choice==='replace')await undo(decisions.at(-3));
   assert.equal(read().coldStorageAwards?.length||0,0);
   if(choice==='substitute')assert.deepEqual(read().state.lingeringStatuses,s.lingeringStatuses);
   assert.deepEqual(read().state.interactionEvents[0],event);assert.equal(read().state.players[0].balance,10000);

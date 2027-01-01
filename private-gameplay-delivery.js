@@ -232,6 +232,7 @@ function project(game, userId = "") {
         .map(({tier,name})=>({tier,name}));
       return [{playerId,classInstanceId:current.instanceId,entries}];
     }),
+    shelterReplacement:require('./shelter-replacement').view(game,controlled),
     seasonalMoves:controlled.map(id=>require('./class-seasonal').pendingMove(game,id)).filter(Boolean),
     encounterExpert:controlled.flatMap(id=>require('./class-encounter-expert').offers(game,id)),
     typeCollector:controlled.flatMap(id=>require('./class-collector').offers(game,id)),

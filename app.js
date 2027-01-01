@@ -34687,12 +34687,13 @@ function renderLiveRefereeScreenBody(prompt, context = {}) {
   const shelter=prompt.pendingEvent?.sourceType==='rescue-shelter-choice' && prompt.pendingEvent;
   if(shelter&&!['host','history'].includes(liveRefereeCurrentScreen())){
     const owner=activePlayer(),p=shelter.payload,target=findPokemonRecord(p.pokemonId);
+    if(p.replacement)return renderShelterReplacement(shelter,owner,target);
     const choices=owner?.id===p.playerId&&currentProfileCanControlPlayer(owner)
       ? (p.protection?[['protect',p.defenseKind==='insurance'?'Use Insurance Policy':p.defenseKind==='guardian'?'Use Guardian Angel':'Spend Presence'],['allow','Pass']]:[['claim','Use Rescue Shelter'],['pass','Pass']]).map(([choice,label])=>
         liveRefereeChoiceButtonMarkup({label,attrs:'data-shelter-response="'+choice+'" data-shelter-event="'+escapeHtml(shelter.id)+'"'})):[];
     return liveRefereeGameScreenMarkup({className:'recovery-screen',situation:'Rescue Shelter',
       detail:!choices.length?'Waiting for '+livePlayerName(p.playerId)+' to respond.':p.protection?'Protect this Pokémon from Rescue Shelter?':
-        'Rescue before release. After Daycare, this Pokémon joins your roster with +3 Levels and a TM move of your choice.',
+        'Take this Pokémon into Daycare for +3 Levels and a TM move. Its owner can offer another legal Pokémon or abandon the effect.',
       body:choices.length?recoverySubjectMarkup(target):'',
       choices:liveRefereeNavActionsMarkup(choices,{compact:true})});
   }
@@ -76680,6 +76681,70 @@ function recoverySubjectMarkup(pokemon) {
     </div>
   </div>`, 'Pokémon awaiting a decision');
 }
+
+let shelterDraft;
+function renderShelterReplacement(event,owner,rescued){
+  const menu=currentPrivateGameplayView()?.shelterReplacement;
+  const playerId=event.payload.playerId;
+  if(owner?.id!==playerId||!currentProfileCanControlPlayer(owner)||menu?.activityId!==event.id)
+    return liveRefereeGameScreenMarkup({situation:'Rescue Shelter',detail:'Waiting for '+livePlayerName(playerId)+' to choose another Pokémon or abandon the effect.'});
+  const key=[event.id,event.updatedAt,playerId].join('/');
+  if(shelterDraft?.key!==key)shelterDraft={key,pick:{}};
+  const pick=shelterDraft.pick,donor=menu.donors.find(d=>d.id===pick.donorId);
+  const recipients=(donor?.recipients||menu.recipients)?.filter(t=>t.id!==donor?.id);
+  const ids=menu.donors.map(d=>d.id);
+  const subject=d=>{
+    const mon=findPokemonRecord(d.id);
+    return mon?recoveryPokemonName(mon,ids):d.name;
+  };
+  const tiles=menu.donors.map(d=>{
+    const mon=findPokemonRecord(d.id);
+    return '<button type="button" class="live-referee-choice-button" data-rescue-donor="'+escapeHtml(d.id)+'">'+
+      (mon?'<span class="recovery-sprite">'+renderPokemonSpriteContent(mon)+'</span>':'')+escapeHtml(subject(d))+'</button>';
+  });
+  let ready=!!donor;
+  function field(name,title,items){
+    if(!items)return '';
+    if(!items.some(item=>(item.id||item)===pick[name]))ready=false;
+    return '<label>'+title+' <select data-rescue-field="'+name+'"><option value="">Choose…</option>'+
+      items.map(item=>'<option value="'+escapeHtml(item.id||item)+'"'+(pick[name]===(item.id||item)?' selected':'')+'>'+
+        escapeHtml(item.id?subject(item):item)+'</option>').join('')+'</select></label>';
+  }
+  const body=donor?'<div class="recovery-subject"><span class="recovery-sprite">'+renderPokemonSpriteContent(findPokemonRecord(donor.id))+
+    '</span><div><strong>Release '+escapeHtml(subject(donor))+'</strong>'+
+    field('recipientId','Recipient',recipients)+field('type','Natural type',donor.types)+
+    field('move','Move',donor.moves)+field('ability','Ability',donor.abilities)+'</div></div>':
+    '<div class="surging-target-grid recovery-grid">'+tiles.join('')+'</div>';
+  const actions=[];
+  if(donor){
+    actions.push(liveRefereeChoiceButtonMarkup({label:'Change Pokémon',attrs:'data-rescue-donor=""'}));
+    actions.push(liveRefereeChoiceButtonMarkup({label:'Release '+subject(donor),variant:'primary',attrs:'data-rescue-finish="replace"',disabled:!ready}));
+  }
+  actions.push(liveRefereeChoiceButtonMarkup({label:'Abandon effect',attrs:'data-rescue-finish="abandon"'}));
+  return liveRefereeGameScreenMarkup({className:'recovery-screen',eyebrow:'Rescue Shelter · '+menu.kind.replaceAll('-',' '),
+    situation:donor?'Confirm the new release':'Choose another Pokémon',
+    detail:(rescued?.name||'Your Pokémon')+' entered Daycare. '+(tiles.length?'Release another Pokémon to continue. It cannot be rescued again. ':'No legal replacement remains. ')+'Abandoning forfeits the effect and keeps paid costs spent.',
+    body:liveRefereePickerScrollMarkup(body,'Replacement release'),choices:liveRefereeNavActionsMarkup(actions,{compact:true})});
+}
+document.addEventListener('change',e=>{
+  if(!shelterDraft||!e.target.matches('[data-rescue-field]'))return;
+  shelterDraft.pick[e.target.dataset.rescueField]=e.target.value;
+  renderLiveRefereePanel();
+});
+document.addEventListener('click',async e=>{
+  const button=e.target.closest('[data-rescue-donor],[data-rescue-finish]');
+  if(!button||!shelterDraft)return;
+  const current=getCurrentLivePrompt()?.pendingEvent;
+  if(!current?.payload?.replacement||current.payload.playerId!==activePlayer()?.id)return;
+  const choice=button.dataset.rescueFinish;
+  if(!choice){
+    shelterDraft.pick={donorId:button.dataset.rescueDonor};
+    return renderLiveRefereePanel();
+  }
+  if(choice==='abandon'&&!await SagaDialog.confirm('Give up this effect? The rescued Pokémon stays in Daycare and paid costs stay spent.'))return;
+  await sendRosterCommand('shelter-response',current.payload.playerId,{activityId:current.id,choice,
+    ...(choice==='replace'?{replacement:{...shelterDraft.pick}}:{})});
+});
 
 function renderVultureChoice(event){
   const {playerId,releasedIds,releaseId}=event.payload;

@@ -2,12 +2,13 @@
 const {randomUUID}=require('node:crypto');
 const equal=require('node:util').isDeepStrictEqual;
 const shelter=require('./class-rescue-shelter');
+const replacement=require('./shelter-replacement');
 const inverse=require('./victory-road-all-in-consequences');
 const kind='rescue-shelter-choice';
 function sync(game,event,now){
   require('./interaction-situation-lifecycle').syncActivity(event,{
     status:event.status==='open'?'awaitingChoice':'resolved',actingPlayerId:event.payload.playerId,
-    requiredAction:event.status==='open'?'Respond to Rescue Shelter.':''
+    requiredAction:event.status==='open'?(event.payload.replacement?'Choose another release or abandon the effect.':'Respond to Rescue Shelter.'):''
   },{now});
   game.activity=[structuredClone(event),...(game.activity||[]).filter(row=>row.id!==event.id)];
 }
@@ -71,21 +72,31 @@ function respond(game,userId,c,now,resumeRelease){
   const fail=(status,error)=>({ok:false,status,error});
   if(!userId||!require('./trainer-control').openingTrainerIds(game,userId).includes(c.playerId))return fail(403,'Only the responding Trainer may choose.');
   if(![c.requestId,c.activityId].every(x=>typeof x==='string'&&x.length&&x.length<=200))return fail(400,'Invalid response.');
-  const fingerprint=JSON.stringify([c.command,c.activityId,c.playerId,c.choice]);
+  const fingerprint=JSON.stringify([c.command,c.activityId,c.playerId,c.choice,...(c.choice==='replace'?[c.replacement]:[])]);
   const prior=game.rosterReceipts?.find(r=>r.id===c.requestId&&r.userId===userId);
   if(prior)return prior.fingerprint===fingerprint?{ok:true,duplicate:true,game}:fail(409,'Request already used.');
   const next=structuredClone(game),s=next.state,event=s.interactionEvents?.find(e=>e.id===c.activityId);
   if(game.version!==c.expectedVersion||event?.sourceType!==kind||event.status!=='open'||s.liveTable?.currentPendingEventId!==event.id||
     event.payload.playerId!==c.playerId||event.series!==s.series||Number(event.gym)!==Number(s.gym))return fail(409,'Refresh the current release response.');
-  const start=next.undoFoundation.decisions.find(d=>d.boundary?.source.id===event.id&&d.status==='available');
-  if(!start)return fail(409,'Missing release decision.');
-  const boundary=start.boundary,source=boundary.source,before=structuredClone(event),p=event.payload;
+  const original=next.undoFoundation.decisions.find(d=>d.boundary?.source.id===event.id&&d.status==='available');
+  if(!original)return fail(409,'Missing release decision.');
+  const before=structuredClone(event),p=event.payload;
   let output=next,patch,release,protection,finished=false,negated=false;
   try{
+    const replacing=p.replacement===true;
+    if(replacing){
+      if(!['replace','abandon'].includes(c.choice)||original.playerId!==c.playerId||
+        !s.effectOperations?.some(op=>op.operationType==='rescueShelter'&&op.releaseSource?.id===event.id&&op.pokemonId===p.pokemonId))
+        throw Error('Restore the pending Rescue Shelter replacement.');
+      finished=true;
+      negated=c.choice==='abandon';
+    }
+    const start=replacing&&!negated?replacement.select(next,original,c.replacement,now):original;
+    const boundary=start.boundary,source=boundary.source;
     const route=source.kind==='quick-ball',web=source.kind==='spider-web';
     const mastery=start.continuation?.masteryRollId;
     const temporary=start.continuation?.temporaryVisitKey;
-    const mon=route||web||mastery||temporary||source.kind==='forecast-transfer'||source.kind==='family-memory'?s.pokemonRecords.find(p=>p.id===source.pokemonId):require('./roster-commands').releaseTarget(next,source.playerId,source.pokemonId);
+    const mon=negated?boundary.pokemon:route||web||mastery||temporary||source.kind==='forecast-transfer'||source.kind==='family-memory'?s.pokemonRecords.find(p=>p.id===source.pokemonId):require('./roster-commands').releaseTarget(next,source.playerId,source.pokemonId);
     const drag=source.kind==='drag-under';
     const training=start.continuation?.training;
     let copySource;
@@ -94,9 +105,11 @@ function respond(game,userId,c,now,resumeRelease){
       copySource=require('./class-actor-performances').pendingSource(next,start.quickChange,source.playerId,ability);
       if(!copySource)throw Error('The copied release is no longer available. Undo its declaration first.');
     }
-    if(start.continuation?.birthright){
+    if(negated){
+      // The donor already belongs to the Breeder. Settle the existing cost only.
+    }else if(start.continuation?.birthright){
       const parent=s.interactionEvents.find(e=>e.id===start.continuation.birthright&&e.status==='open');
-      if(!parent||require('./perk-birthright').verify(next,parent).pokemonId!==mon.id)throw Error('Restore the pending Birthright release.');
+      if(!parent||require('./perk-birthright').verify(next,parent).pokemonId!==original.boundary.source.pokemonId)throw Error('Restore the pending Birthright release.');
     }else if(start.continuation?.forecast)require('./class-forecast-transfer').validate(next,start.continuation.forecast,true);
     else if(start.continuation?.maroon)require('./class-maroon').material(next,source.playerId,source.pokemonId);
     else if(start.continuation?.hex)require('./ability-hex-command').material(next,source.playerId,source.pokemonId);
@@ -119,46 +132,61 @@ function respond(game,userId,c,now,resumeRelease){
     }else if(source.kind==='graduate-research')require('./class-graduate-research').validate(s,mon,source.id,copySource);
     else require('./modifier-roster-market').releaseTerms(releaseContext(next,source.id),mon,source.kind);
     if(!equal(mon,boundary.pokemon))throw Error('The selected Pokémon changed.');
-    const claim=p.protection&&next.undoFoundation.decisions.findLast(d=>d.after?.id===event.id&&d.protection&&d.status==='available');
-    const breeder=p.breederId||claim?.playerId||c.playerId;
-    if(p.protection&&(!claim||(!p.defenseKind||p.defenseKind==='presence')&&!require('./class-presence-counter').pendingSource(s,claim.protection)))throw Error('Presence availability changed. Undo the pending claim first.');
-    if(p.protection?!['protect','allow'].includes(c.choice):!['claim','pass'].includes(c.choice))throw Error('Choose an available response.');
-    if(c.choice==='pass'){
-      p.playerId=start.owners.slice(start.owners.indexOf(c.playerId)+1).find(id=>shelter.available(s,id));
-      finished=!p.playerId;
-    }else{
-      const result=shelter.commitResolved(s,boundary,breeder,now);
-      finished=true;
-      if(!result.blocked){
-        const id=mon.id;
-        const answers=p.defenseAnswers||{};
-        if(p.protection){
-          const kind=p.defenseKind||'presence',protect=c.choice==='protect';
-          (answers[kind]||={})[source.playerId]=kind==='presence'
-            ?{target:claim.protection,protect,pokemonIds:protect?[id]:[]}:protect?[id]:[];
+    if(!replacing){
+      const claim=p.protection&&next.undoFoundation.decisions.findLast(d=>d.after?.id===event.id&&d.protection&&d.status==='available');
+      const breeder=p.breederId||claim?.playerId||c.playerId;
+      if(p.protection&&(!claim||(!p.defenseKind||p.defenseKind==='presence')&&!require('./class-presence-counter').pendingSource(s,claim.protection)))throw Error('Presence availability changed. Undo the pending claim first.');
+      if(p.protection?!['protect','allow'].includes(c.choice):!['claim','pass'].includes(c.choice))throw Error('Choose an available response.');
+      if(c.choice==='pass'){
+        p.playerId=start.owners.slice(start.owners.indexOf(c.playerId)+1).find(id=>shelter.available(s,id));
+        finished=!p.playerId;
+      }else{
+        const result=shelter.commitResolved(s,boundary,breeder,now);
+        finished=true;
+        if(!result.blocked){
+          const id=mon.id;
+          const answers=p.defenseAnswers||{};
+          if(p.protection){
+            const kind=p.defenseKind||'presence',protect=c.choice==='protect';
+            (answers[kind]||={})[source.playerId]=kind==='presence'
+              ?{target:claim.protection,protect,pokemonIds:protect?[id]:[]}:protect?[id]:[];
+          }
+          const defense=require('./universal-defense').resolve(s,{
+            effect:{effectType:'steal',sourceEffectId:event.id,sourcePlayerId:breeder},
+            threats:[{trainerId:source.playerId,pokemonId:id}],insuranceEligible:true,offerRosterPresence:true,choices:answers,
+            options:{series:s.series,gym:s.gym,now,makeId:randomUUID}
+          });
+          if(defense.pending){
+            if(p.protection&&p.defenseKind===defense.kind)throw Error('The protection offer changed. Review the pending claim.');
+            protection=defense.pending;p.protection=true;p.playerId=source.playerId;p.breederId=breeder;
+            p.defenseKind=defense.kind;p.defenseAnswers=answers;finished=false;
+          }else if(defense.remaining.length){next.state=result.state;negated=true;}
         }
-        const defense=require('./universal-defense').resolve(s,{
-          effect:{effectType:'steal',sourceEffectId:event.id,sourcePlayerId:breeder},
-          threats:[{trainerId:source.playerId,pokemonId:id}],insuranceEligible:true,offerRosterPresence:true,choices:answers,
-          options:{series:s.series,gym:s.gym,now,makeId:randomUUID}
-        });
-        if(defense.pending){
-          if(p.protection&&p.defenseKind===defense.kind)throw Error('The protection offer changed. Review the pending claim.');
-          protection=defense.pending;p.protection=true;p.playerId=source.playerId;p.breederId=breeder;
-          p.defenseKind=defense.kind;p.defenseAnswers=answers;finished=false;
-        }else if(defense.remaining.length){next.state=result.state;negated=true;}
+        if(web&&negated){
+          const status=next.state.lingeringStatuses.find(row=>row.id===start.continuation.sourceStatusId);
+          status.payload.endChoice={choice:'release',playerId:source.playerId,decidedAt:now,tokenId:'',negatedBy:event.id};
+        }
+        patch=inverse.diff(game.state,next.state);
+        if(!equal(game.state.doubleMajor,next.state.doubleMajor))patch.changes.push({field:'doubleMajor',whole:true,before:game.state.doubleMajor,after:structuredClone(next.state.doubleMajor)});
+        if(negated&&replacement.options(next,start,now).donors.length){
+          // The rescue is committed independently. Only the release owner may
+          // finish this same event. No new priority cycle or second rescue.
+          event.payload={serverRefereeOwned:true,responsesAllowed:false,playerId:source.playerId,pokemonId:mon.id,replacement:true};
+          event.actorPlayerId=source.playerId;
+          event.updatedAt=now;
+          sync(next,event,now);
+          record(next,event,before,c.playerId,'Rescue Shelter: '+mon.name+' entered Daycare. Waiting for a replacement.',now,{patch});
+          (next.rosterReceipts||=[]).push({id:c.requestId,userId,fingerprint});
+          next.version++;next.updatedAt=now;
+          return {ok:true,game:next};
+        }
       }
-      if(web&&negated){
-        const status=next.state.lingeringStatuses.find(row=>row.id===start.continuation.sourceStatusId);
-        status.payload.endChoice={choice:'release',playerId:source.playerId,decidedAt:now,tokenId:'',negatedBy:event.id};
-      }
-      patch=inverse.diff(game.state,next.state);
-      if(negated && source.kind==='graduate-research'){
-        const prior=next.state.graduateResearchUses;
-        require('./class-graduate-research').record(next.state,boundary.pokemon,event.id,false);
-        patch.changes.push({field:'graduateResearchUses',whole:true,before:prior,after:structuredClone(next.state.graduateResearchUses)});
-      }
-      if(!equal(game.state.doubleMajor,next.state.doubleMajor))patch.changes.push({field:'doubleMajor',whole:true,before:game.state.doubleMajor,after:structuredClone(next.state.doubleMajor)});
+    }
+    if(negated && source.kind==='graduate-research'){
+      patch||=inverse.diff(game.state,next.state);
+      const prior=next.state.graduateResearchUses;
+      require('./class-graduate-research').record(next.state,boundary.pokemon,event.id,false);
+      patch.changes.push({field:'graduateResearchUses',whole:true,before:prior,after:structuredClone(next.state.graduateResearchUses)});
     }
     event.updatedAt=now;
     if(finished){event.status='resolved';next.state.liveTable.currentPendingEventId=start.previousPending||'';}
@@ -167,7 +195,8 @@ function respond(game,userId,c,now,resumeRelease){
     const resumeOriginal=finished&&!negated;
     if(start.continuation?.birthright){
       record(next,event,before,c.playerId,negated?'Rescue Shelter intercepted Birthright.':'Rescue Shelter response for Birthright.',now,
-        {patch,protection,...(finished?{birthrightResult:negated?'claimed':'passed'}:{})});
+        {patch,protection,...(finished?{birthrightResult:negated?'claimed':replacing?
+          {pokemonId:mon.id,targetPokemonId:c.replacement.recipientId}:'passed'}:{})});
     }else if(finished&&source.kind==='contingency-protocol'){
       if(!negated){
         require('./class-contingency-protocol').pay(next.state,source,mon,event.id,now);
@@ -264,6 +293,12 @@ function respond(game,userId,c,now,resumeRelease){
       const taxCollector=release?.taxCollector;
       if(taxCollector)delete release.taxCollector;
       record(output,event,before,c.playerId,label,now,{patch,release,protection,...(taxCollector?{taxCollector}:{})});
+    }
+    if(replacing){
+      const decision=output.undoFoundation.decisions.findLast(d=>d.after?.id===event.id&&d.status==='available');
+      const row=output.state.log.find(r=>r.id===decision.id);
+      if(row)row.item=negated?'Rescue Shelter: abandoned the effect after losing '+mon.name+'.':
+        'Rescue Shelter: chose '+mon.name+' in place of '+original.boundary.pokemon.name+'.';
     }
     (output.rosterReceipts||=[]).push({id:c.requestId,userId,fingerprint});output.version=game.version+1;output.updatedAt=now;
     return {ok:true,game:output};

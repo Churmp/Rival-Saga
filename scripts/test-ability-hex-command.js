@@ -94,7 +94,7 @@ test('A bench-only match and a legal absent species both spend all Releases and 
     assert.equal(released(done).length,3);
   }
 });
-for(const claim of [false,true])test('Rescue Shelter '+(claim?'claims the second sacrifice without substitution':'passes all three fixed Releases'),()=>{
+for(const claim of [false,'replace','abandon'])test('Rescue Shelter '+(claim?'claims the second sacrifice then owner chooses '+claim:'passes all three fixed Releases'),()=>{
   const g=fixture();role(g.state,'aroma','Breeder');extra(g,'third');
   let next=cast(g);
   for(let i=0;i<3;i++){
@@ -105,13 +105,23 @@ for(const claim of [false,true])test('Rescue Shelter '+(claim?'claims the second
     const send=(g,u)=>require('../roster-commands').execute(g,u,cmd,now);
     assert.equal(send(next,'third-user').status,403);
     next=ok(send(next,'aroma-user'));assert.ok(send(next,'aroma-user').duplicate);
-    if(i===1&&claim)break;
+    if(i===1&&claim){
+      const pending=next.state.interactionEvents.find(r=>r.id===e.id);
+      assert.equal(pending.payload.replacement,true);
+      next=ok(require('../roster-commands').execute(next,'third-user',{...cmd,choice:claim,playerId:'third',requestId:'decision',
+        expectedVersion:next.version,replacement:{donorId:'one'}},now));
+      break;
+    }
   }
   assert.equal(hex.offer(next,'third'),undefined);
-  if(claim){
+  if(claim==='abandon'){
     assert.equal(root(next),undefined);assert.equal(mon(next,'donor1').trainerId,'aroma');
     assert.deepEqual(released(next),['donor0','donor2']);
     assert.equal(mon(next,'one').status,'Active');
+  }else if(claim==='replace'){
+    assert.equal(mon(next,'donor1').rosterType,'Daycare');
+    assert.deepEqual(released(next),['donor0','donor2','one']);
+    assert.ok(root(next));
   }else{
     assert.equal(released(next).length,3);assert.equal(root(ok(settle(next))).resolution,'resolved');
   }

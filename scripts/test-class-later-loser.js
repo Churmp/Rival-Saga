@@ -62,17 +62,26 @@ function respond(game,choice){
   assert.ok(result.ok,result.error);
   return save(result.game);
 }
-for(const second of [false,true])test('Shelter intercepts '+(second?'second':'first')+' release, cancels only the selection and host undo restores both',()=>{
+for(const second of [false,true])for(const choice of ['replace','abandon'])test('Shelter intercepts '+(second?'second':'first')+' release, '+choice+' and host undo restores both',()=>{
   const {g,c}=setup(true);
   const opened=save(route.execute(g,'alice',c,'now').game);
   const before=second?respond(opened,'pass'):opened;
-  const result=respond(before,'claim'),s=result.state;
+  const rescued=respond(before,'claim'),menu=require('../private-gameplay-delivery').project(rescued,'alice').shelterReplacement;
+  assert.deepEqual(menu.donors.map(d=>d.id),['p3']);
+  const answer=require('../roster-commands').execute(rescued,'alice',{command:'shelter-response',choice,playerId:'a',
+    activityId:menu.activityId,requestId:'decision',expectedVersion:rescued.version,replacement:{donorId:'p3'}},'later');
+  assert.ok(answer.ok,answer.error);
+  const result=save(answer.game),s=result.state;
   assert.equal(s.pokemonRecords.find(p=>p.id===(second?'p1':'p0')).rosterType,'Daycare');
   assert.equal(s.pokemonRecords.find(p=>p.id===(second?'p0':'p1')).status,'Released');
   assert.equal(s.classStateByPlayerId.a.infamy.current,1);
   assert.deepEqual(later.options(result,'a'),[]);
-  assert.equal(s.v2.routeEncounterBySeriesId.Kanto.routes[0].pendingEncounterOpportunities[0].status,'pending');
-  const restored=reverse(result);
+  assert.equal(s.pokemonRecords.find(p=>p.id==='p3').status,choice==='replace'?'Released':'Active');
+  if(choice==='abandon')assert.equal(s.v2.routeEncounterBySeriesId.Kanto.routes[0].pendingEncounterOpportunities[0].status,'pending');
+  else assert.equal(s.v2.routeEncounterBySeriesId.Kanto.routes[0].encounterResults.length,1);
+  const reopened=reverse(choice==='replace'?reverse(result):result);
+  assert.ok(reopened.state.interactionEvents.find(e=>e.id===menu.activityId).payload.replacement);
+  const restored=reverse(reopened);
   assert.deepEqual(restored.state.pokemonRecords,before.state.pokemonRecords);
   assert.deepEqual(restored.state.players,before.state.players);
   assert.deepEqual(restored.state.classStateByPlayerId,before.state.classStateByPlayerId);
