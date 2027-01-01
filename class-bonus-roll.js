@@ -48,7 +48,12 @@ function options(game,trigger){
       throw Error('Restore the original Fusion and Scientist first.');
     return require('./class-scientist').specimenPool(s,trigger.playerId);
   }
-  if(p?.trainerId!==trigger.playerId||!equal(trigger.flock?flock.eligible(game,p):fighting.eligible(s,p),trigger.source))
+  // Next-Tier awards can start at an earlier evolution. Lucky Break must
+  // recheck the species awarded by this spin, just as the initial claim does.
+  const origin=p?.acquisitionMetadata;
+  const momentum=origin?.sourceType==='momentum-wheel' && trigger.sourceId==='vr-pokemon:'+origin.rollId;
+  const subject=momentum && p.acquiredSpeciesName ? {...p,currentSpecies:p.acquiredSpeciesName} : p;
+  if(p?.trainerId!==trigger.playerId||!equal(trigger.flock?flock.eligible(game,subject):fighting.eligible(s,subject),trigger.source))
     throw Error('Restore the Pokémon and its '+label(trigger)+' source first.');
   return typed.pool(s,trigger.playerId,trigger.flock?'Flying':'Fighting');
 }

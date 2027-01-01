@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Conditional reward menus Jan 1 | Momentum rewards, rare move catalogs and Lucky Break eligibility. | All nine claims and desktop and mobile layout checks passed on cf99244c with scoped source and test overlays. Restart the shared backend when idle for Lucky Break, then refresh. |
 | Rescue Shelter Jan 1 | Forced replacement and Live Referee donor selection. | 64 focused checks passed on c7f87f11 with candidate and test overlays. Restart backend when idle, then refresh. |
 | Momentum Wheel Jan 1 | Cinematic wheel and right-hand prompts. | Five focused browser cases on 45dd9bfc with UI and test overlays, desktop and mobile reviewed. Longer Gym runs stopped at Game Corner, reproduced on clean 14259e69. Refresh only. |
 | Game menu review Jan 1 | Move catalogs and small-screen menus. | Desktop and phone scan and 16 focused cases passed across 34833e76 and 14259e69 with client and test overlays. Refresh the browser. No restart. |

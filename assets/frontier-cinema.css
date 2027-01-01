@@ -66,6 +66,15 @@
   width: 76px; height: 76px; object-fit: contain;
 }
 #actionLocationBoard [data-visit-location="battle-tent"] .frontier-choice[hidden] { display: none !important; }
+#actionLocationBoard [data-visit-location="battle-tent"] .frontier-reward-grid.bc-training {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));
+  gap:6px;
+}
+#actionLocationBoard [data-visit-location="battle-tent"] .bc-training .frontier-choice[data-frontier-option] {
+  display:flex;flex-direction:column;align-items:stretch;justify-content:start;
+  padding:4px;text-align:left;white-space:normal;
+}
 #actionLocationBoard [data-visit-location="battle-tent"] .action-pass-picker { width: min(100%, 640px); margin: 8px auto; }
 #actionLocationBoard [data-visit-location="battle-tent"] :is([data-frontier-confirm],.action-commit-gate) { margin-inline: auto; }
 #actionLocationBoard [data-visit-location="battle-tent"] .action-training-offers {

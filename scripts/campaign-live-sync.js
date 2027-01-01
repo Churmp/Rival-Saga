@@ -263,7 +263,7 @@ module.exports = async function observe({t,server,gameId,read,seats,cookies,CdpC
           }while(Date.now()<end);
           assert.deepEqual(result,[version,'saved',ids],seats[i].id+' Ready list');
           const badges=await view(tab,`Array.from(els.teamLockCards.children,card=>card.querySelector('.battle-team-state').textContent)`);
-          assert.deepEqual(badges,seats.map(p=>ids.includes(p.id)?'Ready':'Waiting'),seats[i].id+' team badges');
+          assert.deepEqual(badges,seats.map(p=>ids.includes(p.id)?'Ready':'Building'),seats[i].id+' team badges');
         }));
       };
       const confirm=async count=>{

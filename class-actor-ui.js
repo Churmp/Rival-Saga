@@ -43,9 +43,14 @@ globalThis.SagaActorUI=(()=>{
   function stickFields(visit){
     const field=type=>{
       const label=type==='TM'?'TM':'Item';
-      const options=visit.options.map((r,i)=>r.type===type?option(String(i),r.ownerName+' · '+r.name+
-        (r.fee?' · $'+r.fee.toLocaleString('en-US')+' Payday':' · No fee')):'').join('');
-      return '<label>'+label+' theft<select data-actor-stick>'+option('','Choose '+(type==='TM'?'a TM':'an Item'))+options+'</select></label>';
+      const options=visit.options.map((r,i)=>{
+        if(r.type!==type)return '';
+        const source=r.ownerName+(r.fee?' · $'+r.fee.toLocaleString('en-US')+' Payday':' · No fee');
+        return '<option value="'+i+'" data-battle-name="'+escapeHtml(r.name)+'" data-battle-source="'+escapeHtml(source)+'">'+
+          escapeHtml(r.name+' · '+source)+'</option>';
+      }).join('');
+      return '<label>'+label+' theft<select data-actor-stick>'+option('','Choose '+(type==='TM'?'a TM':'an Item'))+options+'</select></label>'+
+        (type==='TM'&&options?BattleChoiceCards.browse('move'):'');
     };
     return '<div class="spotlight-targets">'+(visit.count===2?'<span>Dirty Tricks · Choose two different visitors.</span>':'')+
       visit.categories.map(field).join('')+'</div><p data-stick-review aria-live="polite"></p>';
@@ -379,7 +384,7 @@ globalThis.SagaActorUI=(()=>{
       if(offer.seasonal)return {title,detail:'Choose any earned Egg Move in Live Referee after responses.',input};
       if(owner!==offer.playerId)return {title,detail:'The form changes permanently if the trainer accepts.',price:true,input};
       const moves=SagaBattleChoices.ordered(target.moves||[],'move'),move=moves[path[3]];
-      if(target.moves?.length&&!move)return rows(title+' · Choose an Egg Move',moves.map(m=>[m]));
+      if(target.moves?.length&&!move)return {...rows(title+' · Choose an Egg Move',moves.map(m=>[m])),moves:true};
       return {title,detail:'Permanent form change'+(target.moves?' · Natural Adaptation +2 Levels':'')+(move?' · '+move:''),
         input:{...input,move:move||''}};
     }
@@ -443,7 +448,7 @@ globalThis.SagaActorUI=(()=>{
     if(p.recipes){
       const recipe=p.recipes[first],tm=recipe?.products[second];
       if(!recipe)return rows('Choose three matching Shards',p.recipes.map(r=>[r.color+' Shards',r.products.length+' TMs']));
-      if(!tm)return rows('Choose a TM · 3 '+recipe.color+' Shards',recipe.products.map(t=>[t.name]));
+      if(!tm)return {...rows('Choose a TM · 3 '+recipe.color+' Shards',recipe.products.map(t=>[t.name])),moves:true};
       return {title:'Spend 3 '+recipe.color+' Shards for '+tm.name,input:{color:recipe.color,tmId:tm.id}};
     }
     const owners=[...new Set(p.records.map(r=>r.owner))],owner=owners[first];
@@ -458,7 +463,7 @@ globalThis.SagaActorUI=(()=>{
     return {title:summary,detail:label(choice),input:{pokemonId:r.id,owner,choice:choice.id}};
   }
   function performanceFields(offer,path){
-    const {title,detail,options,price,confirm}=performanceStep(offer,path);
+    const {title,detail,options,price,confirm,input,moves}=performanceStep(offer,path);
     const heading='<div data-performance data-path="'+path.join(',')+'"><p><strong>'+escapeHtml(title)+'</strong></p>'+
       (detail?'<p>'+escapeHtml(detail)+'</p>':'');
     if(!options&&offer.seasonal)return heading+'<button type="button" class="ghost-button" data-performance-back>Change form</button></div>';
@@ -467,13 +472,15 @@ globalThis.SagaActorUI=(()=>{
       '<div class="live-referee-screen-actions"><button type="button" class="ghost-button" data-performance-back>Back</button>'+
       '<button type="button" class="buy-button" data-performance-confirm>Confirm release</button></div></div>';
     if(!options&&offer.performance.swap)return heading+
-      '<div class="live-referee-inline-stack"><form class="live-referee-inline-stack" data-performance-set>'+
-      renderPartySwapFields()+'</form><div class="live-referee-screen-actions">'+
+      '<div class="live-referee-inline-stack"><form class="live-referee-inline-stack" data-performance-set data-legacy-player="'+escapeHtml(offer.playerId)+'">'+
+      '<input type="hidden" name="incoming" value="'+escapeHtml(input.incomingId)+'">'+
+      '<input type="hidden" name="outgoing" value="'+escapeHtml(input.outgoingId)+'">'+
+      ClassSetEditor.editor(findPokemonRecord(input.incomingId))+'</form><div class="live-referee-screen-actions">'+
       '<button type="button" class="ghost-button" data-performance-back>Back</button>'+
       '<button type="button" class="buy-button" data-performance-confirm>Request host confirmation</button></div></div></div>';
     return heading+
-      (options?((options.length>10?'<input type="search" data-performance-filter placeholder="Search choices" aria-label="Search choices">':'')+
-        '<div class="token-choice-grid">'+options.map(([name,note],i)=>
+      (options?((moves||options.length>10?'<input type="search" data-performance-filter placeholder="Search choices" aria-label="Search choices">':'')+
+        '<div class="token-choice-grid"'+(moves?' data-performance-moves':'')+'>'+options.map(([name,note],i)=>
           '<button type="button" class="token-choice-card" data-performance-pick="'+i+'"><span class="token-choice-card-copy"><strong>'+
           escapeHtml(name)+'</strong>'+(note?'<small>'+escapeHtml(note)+'</small>':'')+'</span></button>').join('')+'</div>'):'')+
       (price?'<label>Request payment ($) <input data-performance-price type="number" required min="0" step="1" value="0"></label> ':'')+
@@ -481,13 +488,13 @@ globalThis.SagaActorUI=(()=>{
       (!options?'<button type="button" class="'+(confirm?'buy-button':'secondary-button')+'" data-performance-confirm>'+(confirm?escapeHtml(confirm):price?'Send offer':offer.performance.smuggled?'Use copy in Team Builder':'Perform copy')+'</button>':'')+'</div>';
   }
   document.addEventListener('input',e=>{
-    if(!e.target.matches('[data-performance-filter]'))return;
+    if(!e.target.matches('[data-performance-filter]')||e.target.parentElement.querySelector('[data-performance-moves]'))return;
     const q=e.target.value.trim().toLowerCase();
     for(const row of e.target.closest('[data-performance]').querySelectorAll('[data-performance-pick]'))
       row.style.display=row.textContent.toLowerCase().includes(q)?'':'none';
   });
   document.addEventListener('click',e=>{
-    const button=e.target.closest('[data-performance] button');
+    const button=e.target.closest('[data-performance-pick],[data-performance-back],[data-performance-confirm]');
     if(!button)return;
     const box=button.closest('[data-performance]'),path=box.dataset.path?box.dataset.path.split(',').map(Number):[];
     const {event,owner,mode}=button.closest('[data-actor-panel]').dataset;
@@ -517,6 +524,8 @@ globalThis.SagaActorUI=(()=>{
     else path.push(Number(button.dataset.performancePick));
     const panel=box.closest('[data-actor-panel]');
     box.outerHTML=performanceFields(offer,path);
+    const grid=panel.querySelector('[data-performance-moves]');
+    if(grid)BattleChoiceCards.decorate(grid,grid,null,b=>b.querySelector('strong').textContent,panel.querySelector('[data-performance-filter]'));
     if(offer.sharedReward||offer.seasonal)updateFollowUp(panel);
   });
   function panel(player,offer){

@@ -427,7 +427,7 @@
 .manual-class-form button[type=submit] { justify-self:start; min-height:40px; }
 .manual-class-form button[disabled] { opacity:.55; box-shadow:none; }
 .manual-class-form [data-ruin-workshop] {
-  grid-template-columns: minmax(8rem,auto) minmax(9rem,1fr) minmax(13rem,1.4fr) auto;
+  grid-template-columns: minmax(7rem,auto) minmax(7rem,1fr) minmax(9rem,1.4fr) auto auto;
   align-items:center;
 }
 .manual-class-form [data-ruin-workshop] small { display:block; color:var(--muted); }

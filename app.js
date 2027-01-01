@@ -28971,6 +28971,41 @@ function partingShotEditorState(){
 function curtainChoices(playerId,id){
  return currentPrivateGameplayView()?.curtainCall?.find(o=>o.playerId===playerId)?.slots.find(s=>s.pokemonId===id)?.curses||[];
 }
+// Keep editable inputs and their existing validation. Guesses use the public
+// TM catalog only and never inspect a rival's inventory or set.
+document.addEventListener("click",event=>{
+  const button=event.target.closest?.("[data-browse-parting],[data-browse-guess],[data-browse-injection]");
+  if(!button)return;
+  if(button.hasAttribute("data-browse-guess")){
+    const input=button.closest("fieldset").querySelector("[data-knock-guess]");
+    BattleChoiceCards.open(input,"move","Browse TMs",()=>workshopTms(teambuilderDataSource().moves).map(({tm})=>tm.name));
+    return;
+  }
+  const contest=button.closest("[data-contest-claim]");
+  const pokemon=findPokemonRecord(contest?.querySelector("[data-claim-target]").value || button.dataset.browseParting);
+  if(!pokemon)return;
+  if(contest){
+    const reward=contest.querySelector("[data-claim-kind]").value;
+    const kind=reward==="ability"?"ability":"move";
+    const input=contest.querySelector("[data-claim-name]");
+    input.dataset.recipientId=pokemon.id;
+    BattleChoiceCards.open(input,kind,"Contest · "+pokemon.name,()=>
+      frontierRewardOptions(pokemon,{reward}).map(option=>option.name));
+    return;
+  }
+  const input=button.closest(".parting-move").querySelector("[data-parting-set]");
+  const owner=state.players.find(p=>p.id===pokemon.trainerId);
+  const set=partingShotEditorState();
+  input.dataset.recipientId=pokemon.id;
+  BattleChoiceCards.open(input,"move",pokemon.name+" · "+input.closest("label").querySelector("span").textContent,()=>{
+    const battle=teambuilderBattlePokemonForSlot({...set,pokemonRecordId:pokemon.id},pokemon);
+    return legalMoveOptionsForPokemon(battle,owner,{pokemonRecord:pokemon,heldSlot:set}).map(move=>move.name);
+  });
+});
+document.addEventListener("change",event=>{
+  if(event.target.matches?.("[data-claim-target],[data-claim-kind]"))
+    event.target.closest("[data-contest-claim]").querySelector("[data-claim-name]").value="";
+});
 function partingShotPickerMarkup({prompt,tokenName,metadata,actor}){
  const draft=liveRefereeEffectDraftFor(tokenName,actor?.id||''),ids=draft.targetPokemonIds||[],set=partingShotEditorState();
  const {locked,forced,hidden,reserves,reason}=SagaTeamRuleContext.partingShotOptions(state,actor.id,controlTokenEffects);
@@ -28989,7 +29024,8 @@ function partingShotPickerMarkup({prompt,tokenName,metadata,actor}){
  return liveRefereeEffectTargetScreenMarkup({prompt,tokenName,metadata,className:"parting-shot-screen",situation:reason||'Replace one Party member.',submitLabel:'Confirm Parting Shot',submitDisabled:!!reason||!incoming||!locked.has(ids[0])||forced.has(ids[0])||hidden.has(ids[0])||curses.length>1&&!curses.some(c=>c.id===partingShotEditor.curseId),fields:
  ids.map(id=>'<input type="hidden" data-surging-selected value="'+escapeHtml(id)+'">').join('')+'<h3>Leaving the Party</h3>'+grid(party,0)+'<h3>Joining the Party</h3>'+grid(reserves,1)+
  curtain+(!incoming?'':'<h3>Incoming set</h3><p>Uses the outgoing slot’s Badges. Your set stays private.</p>'+field('Battle species','selectedBattleSpecies',set.selectedBattleSpecies)+field('Ability','ability',set.ability)+field('Held item','item',set.item)+field('Nature','nature',set.nature)+field('Tera type','teraType',set.teraType)+
- [0,1,2,3].map(i=>field('Move '+(i+1),'move'+i,set.moves?.[i])).join('')+
+ [0,1,2,3].map(i=>'<div class="parting-move">'+field('Move '+(i+1),'move'+i,set.moves?.[i])+
+  '<button type="button" class="ghost-button" data-browse-parting="'+escapeHtml(incoming.id)+'" aria-haspopup="dialog">Browse moves</button></div>').join('')+
  '<details><summary>EVs and IVs</summary>'+['hp','atk','def','spa','spd','spe'].map(k=>field(k.toUpperCase()+' EV','ev-'+k,set.evs?.[k]??0)+field(k.toUpperCase()+' IV','iv-'+k,set.ivs?.[k]??31)).join('')+'</details>')});
 }
 document.addEventListener('input',event=>{
@@ -29657,6 +29693,7 @@ function knockOffGuessMarkup(draft,copyLabel) {
       </div>
       <input type="text" maxlength="120" autocomplete="off" data-knock-guess="${i}" ${i?'':'data-live-referee-effect-field="moveName"'}
         value="${escapeHtml(moveName)}" aria-label="${choiceKind==='tm'?'TM move':'Held Item'} for ${escapeHtml(title)}" placeholder="${choiceKind==='tm'?'TM move name':'Held Item name'}">
+      ${choiceKind==='tm'?'<button type="button" class="ghost-button" data-browse-guess aria-haspopup="dialog">Browse TMs</button>':''}
     </fieldset>`;
   }).join('')}</div>`;
 }
@@ -34453,7 +34490,7 @@ function openingProcedureMarkup(opening,prompt) {
         if(!r.injection||c.claimed.includes(r.playerId)||!currentProfileCanControlPlayer(state.players.find(p=>p.id===r.playerId)))continue;
         const targets=[...new Set([...activeRosterForPlayer(r.playerId),...legacyRosterForPlayer(r.playerId)].map(p=>p.id))];
         const kinds=r.injection==='stab'?['stab']:['move','ability'];
-        forms.push(`<fieldset data-contest-claim><legend>${escapeHtml(livePlayerName(r.playerId))} · Contest injection</legend><label>Pokémon <select data-claim-target>${targets.map(t=>'<option value="'+escapeHtml(t)+'">'+escapeHtml(name(t))+'</option>').join('')}</select></label><label>Injection <select data-claim-kind>${kinds.map(k=>'<option value="'+k+'">'+k.toUpperCase()+'</option>').join('')}</select></label><label>Move or ability name <input data-claim-name></label>${liveRefereeChoiceButtonMarkup({label:'Apply injection',attrs:'data-opening-flow="contest-inject" data-opening-player="'+escapeHtml(r.playerId)+'"'})}</fieldset>`);
+        forms.push(`<fieldset data-contest-claim><legend>${escapeHtml(livePlayerName(r.playerId))} · Contest injection</legend><label>Pokémon <select data-claim-target>${targets.map(t=>'<option value="'+escapeHtml(t)+'">'+escapeHtml(name(t))+'</option>').join('')}</select></label><label>Injection <select data-claim-kind>${kinds.map(k=>'<option value="'+k+'">'+k.toUpperCase()+'</option>').join('')}</select></label><label>Move or Ability <input data-claim-name></label><button type="button" class="ghost-button" data-browse-injection aria-haspopup="dialog">Browse choices</button>${liveRefereeChoiceButtonMarkup({label:'Apply injection',attrs:'data-opening-flow="contest-inject" data-opening-player="'+escapeHtml(r.playerId)+'"'})}</fieldset>`);
       }
       const body=results?forms.join('')+results.map(r=>'<p>#'+r.rank+' '+escapeHtml(livePlayerName(r.playerId))+' · '+r.votes+' votes · $'+r.cash.toLocaleString()+'</p>').join(''):entries.map(e=>'<p>'+escapeHtml(name(e.pokemonId))+' · '+escapeHtml(livePlayerName(e.playerId))+'</p>').join('');
       return liveRefereeGameScreenMarkup({situation:results?'Contest standings':'Round '+c.round+' of 5 · '+c.category,detail:results?(c.paid?'Cash and prize Pokémon awarded. Choose your injections.':'Award the placement prizes.'):entries.length?'Vote privately for another Trainer’s entry.':'Submit one active or legacy Pokémon privately.',body,choices:liveRefereeNavActionsMarkup(choices,{compact:true})});
@@ -59222,6 +59259,7 @@ function renderBattleDrafts(playerId){
       <h3>${escapeHtml(offer.label)}</h3>
       ${offer.choices.length?`<label>${offer.modifierId==='ability-draft'?'Ability':'Move'} <select name="optionId">
         ${offer.choices.map(name=>`<option value="${escapeHtml(name)}" ${name===option?'selected':''}>${escapeHtml(name)}</option>`).join('')}</select></label>
+        ${BattleChoiceCards.browse(offer.modifierId==='ability-draft'?'ability':'move')}
         <label>Pokémon <select name="pokemonId">${battleDraftTargets(offer,option,offer.assignment?.pokemonId)}</select></label>
         <button class="buy-button" type="submit" data-draft-assign>${offer.assignment?'Update choice':'Save choice'}</button>
         ${offer.lucky?.canCompare?'<button type="button" class="ghost-button" data-draft-command="lucky-team">Lucky Break · Compare batches</button>':''}
@@ -64072,6 +64110,72 @@ document.addEventListener('click',async event=>{
   }
 });
 
+// Keep the server's option values and the existing Flock Bonus change listener.
+function bindMomentumChoices(form, wheel) {
+  const select = form.elements.choice;
+  if (!select) return;
+  const species = wheel.outcome.id === "next-tier";
+  const required = wheel.count;
+  const claim = form.querySelector(".buy-button");
+  const catalog = species ? null : new Map(activeTokenCatalog().map(row => [row.id,row]));
+  const cards = [...select.options].filter(option=>option.value).map(option=>{
+    const name = option.text;
+    const detail = species ? getPokemonTypes(name).join(" · ") : catalog.get(option.value)?.description || "";
+    return {option,name,detail,search:(name+" "+detail).toLowerCase()};
+  });
+  const panel = select.parentElement;
+  if (!cards.length) {
+    panel.insertAdjacentHTML("beforeend","<p>No eligible rewards remain. Check the available rerolls.</p>");
+    claim.disabled = true;
+    return;
+  }
+  const prompt = species ? "Choose one "+wheel.tier+" Pokémon" : "Choose "+required+" different Tokens";
+  panel.insertAdjacentHTML("beforeend",`
+    <div class="momentum-filter"><strong>${escapeHtml(prompt)}</strong>
+      <input type="search" aria-label="Search rewards" placeholder="${species?'Name or type':'Token or effect'}" autocomplete="off">
+    </div>
+    <div class="momentum-catalog" aria-label="${escapeHtml(prompt)}" role="group" tabindex="0"></div>
+    <div class="momentum-picks" aria-live="polite"></div>`);
+  const grid = panel.querySelector(".momentum-catalog");
+  const summary = panel.querySelector(".momentum-picks");
+  const search = panel.querySelector("input");
+  const dex = species && new Map(pokemonSpeciesNameOptions().map(row=>[pokemonRuleKey(row.displayName),Number(row.dex)]));
+  grid.innerHTML = cards.map(({name,detail},index)=>{
+    const number = dex && dex.get(pokemonRuleKey(name));
+    const art = number ? `<img loading="lazy" alt="" src="assets/dex-artwork/${number}.webp">` : "";
+    return `<button type="button" data-reward-index="${index}">${art}<span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(detail)}</small></span></button>`;
+  }).join("")+'<p hidden>No matches. Try another search.</p>';
+  const buttons = [...grid.querySelectorAll("button")];
+  function sync() {
+    const picks = cards.filter(row=>row.option.selected);
+    claim.disabled = picks.length !== required;
+    buttons.forEach((button,i)=>{
+      const pressed = cards[i].option.selected;
+      button.setAttribute("aria-pressed",String(pressed));
+      button.disabled = !species && !pressed && picks.length >= required;
+    });
+    summary.innerHTML = `<strong>${picks.length} / ${required} selected</strong>` + picks.map(row=>
+      `<button type="button" data-reward-index="${cards.indexOf(row)}" aria-label="Remove ${escapeHtml(row.name)}">${escapeHtml(row.name)} ×</button>`
+    ).join("");
+  }
+  search.addEventListener("input",()=>{
+    const query = search.value.trim().toLowerCase();
+    buttons.forEach((button,i)=>{button.hidden = !cards[i].search.includes(query);});
+    grid.querySelector("p").hidden = buttons.some(button=>!button.hidden);
+    grid.scrollTop = 0;
+  });
+  panel.addEventListener("click",event=>{
+    const button = event.target.closest("[data-reward-index]");
+    if (!button || form.hasAttribute("aria-busy")) return;
+    const {option} = cards[button.dataset.rewardIndex];
+    if (species) select.value = option.selected ? "" : option.value;
+    else option.selected = !option.selected;
+    select.dispatchEvent(new Event("change",{bubbles:true}));
+  });
+  select.addEventListener("change",sync);
+  sync();
+}
+
 function bindMomentumRosters(form,wheel,injections,option) {
   const root=form.querySelector('[data-momentum-rosters]');
   if (!root) return null;
@@ -64086,7 +64190,7 @@ function bindMomentumRosters(form,wheel,injections,option) {
     chosen.clear();
     active=0;
     const options=wheel.smogOptions||wheel.groups?.flatMap(group=>group.options)||
-      injections.find(item=>item.id===form.elements.injection.value)?.options||[];
+      injections.find(item=>item.id===form.elements.injection?.value)?.options||[];
     groups=state.players.map(player=>{
       const rows=options.map(item=>{
         const id=item.pokemonId||item.id,pokemon=records.get(id);
@@ -64135,9 +64239,17 @@ function bindMomentumRosters(form,wheel,injections,option) {
       claim.disabled=restriction&&picks.length!==wheel.groups.length;
       if (smog) claim.textContent=!picks.length?'Finish without clearing buffs':picks.some(row=>row.useful)?'Apply Clear Smog':'Confirm · No buffs to clear';
     } else {
-      claim.disabled=!picks.length;
-      const kind=form.elements.injection.value==='almost-any-ability'?'ability':'move';
-      summary.innerHTML=picks.length?`<label>Customization<select name="customization" required>${SagaBattleChoices.ordered(picks[0].moves,kind,picks[0]).map(name=>option({id:name,name})).join('')}</select></label>${BattleChoiceCards.browse(kind)}`:'';
+      claim.disabled=true;
+      const kind=form.elements.injection?.value==='almost-any-ability'?'ability':'move';
+      summary.innerHTML=picks.length?`<strong>${escapeHtml(picks[0].name)}</strong>
+        <select hidden name="customization" data-recipient-id="${escapeHtml(picks[0].id)}">
+          <option value="">Choose ${kind==='ability'?'an Ability':'a move'}</option>
+          ${picks[0].moves.map(name=>option({id:name,name})).join('')}
+        </select>${BattleChoiceCards.browse(kind)}<output></output>`:'';
+      summary.querySelector('select')?.addEventListener('change',event=>{
+        summary.querySelector('output').textContent=event.target.value;
+        claim.disabled=!event.target.value;
+      });
     }
   }
   root.addEventListener('click',event=>{
@@ -64197,21 +64309,33 @@ async function renderMomentumWheel(playerId) {
     if (!wheel) {panel.hidden=true;return;}
     const option=({id,name})=>`<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`;
     const options=wheel.options||[];
-    const select=`<label>${wheel.tier?`${escapeHtml(wheel.tier)} Pokémon`:'Choose '+wheel.count+' different Tokens'}
-      <select name="choice" ${wheel.count>1?`multiple size="${Math.min(7,options.length)}"`:''} required>${wheel.count===1?'<option value="">Choose a Pokémon</option>':''}${options.map(option).join('')}</select></label>`;
+    const select=`<div data-momentum-catalog>
+      <select hidden name="choice" ${wheel.count>1?'multiple':''}>${wheel.count===1?'<option value="">Choose a Pokémon</option>':''}${options.map(option).join('')}</select></div>`;
     const injection=wheel.injections?.filter(row=>row.options.length)||[];
     const rosterChoices=wheel.injections||wheel.groups||wheel.smogOptions;
+    const rewardId=name=>name==='Next-Tier Pokémon'?'next-tier':name==='Ditto Token'?'ditto':slugify(name);
+    const rewardDetails={
+      cash:'Receive $10,000 before income modifiers.',
+      ditto:'Add one Ditto Token to your inventory.',
+      'master-ball':'Add one Master Ball to your inventory.',
+      injection:'Choose a permanent move or Ability for one eligible Pokémon.',
+      'protection-package':'Choose two different Protection Tokens.',
+      'curse-package':'Choose three different Curse Tokens.',
+      'next-tier':'Recruit one eligible Pokémon from the next tier.',
+      'clear-smog':'Clear eligible permanent buffs from up to two Pokémon.',
+      'restriction-order':'Restrict one species per Trainer for the next two Gyms.'
+    };
     panel.dataset.momentumState=wheel.completed?'completed':wheel.blocked?'blocked':wheel.outcome?'landed':'ready';
     panel.innerHTML=`<h3 id="momentumWheelTitle">Momentum Wheel</h3>
       <section class="vr-claim">${wheel.outcome&&!wheel.luckyComparison?`<h4 role="status">${escapeHtml(wheel.outcome.name)}</h4>`:''}
       ${wheel.completed?`<p>Received ${escapeHtml(wheel.summary)}.</p>`:wheel.blocked?`<p>${escapeHtml(wheel.blocked)}</p>`:
       wheel.luckyComparison?`<form><p class="eyebrow">Lucky Break · Choose one reward</p>
-        <div class="vr-batch-options">${wheel.luckyComparison.map((name,i)=>`<div><strong>${i?'Reroll':'Original'}</strong><p>${escapeHtml(name)}</p></div>`).join('')}</div>
+        <div class="vr-batch-options">${wheel.luckyComparison.map((name,i)=>`<div><strong>${i?'Reroll':'Original'}</strong><p>${escapeHtml(name)}</p><small>${escapeHtml(rewardDetails[rewardId(name)]||'')}</small></div>`).join('')}</div>
         <div class="vr-claim-actions vr-batch-actions"><button data-momentum-lucky="keep-original">Keep original</button>
           <button data-momentum-lucky="keep-reroll">Keep reroll</button></div></form>`:
       !wheel.outcome?`<details><summary>Nine equally likely rewards</summary><p>${wheel.slices.map(escapeHtml).join(' · ')}</p></details><form><button class="buy-button">Spin Momentum Wheel</button></form>`:
       `<form>${wheel.injections&&injection.length?`<label>Injection <select name="injection">${injection.map(option).join('')}</select></label>`:''}
-       ${rosterChoices?'<div data-momentum-rosters></div>':wheel.count?select:''}
+       ${rosterChoices?'<div data-momentum-rosters></div>':wheel.count?select:`<p>${escapeHtml(rewardDetails[wheel.outcome.id]||'')}</p>`}
        <button class="buy-button" ${wheel.injections&&!injection.length||wheel.count&&!options.length?'disabled':''}>Collect reward</button>
        ${wheel.rerollSources?.map(t=>'<button class="ghost-button" data-momentum-reroll="'+escapeHtml(t.id)+'" formnovalidate>'+escapeHtml(t.label)+'</button>').join('')||''}
        ${wheel.canUseLuckyBreak?'<button class="ghost-button" data-momentum-lucky="use-lucky-break" formnovalidate>Use Lucky Break</button>':''}
@@ -64228,6 +64352,7 @@ async function renderMomentumWheel(playerId) {
       fields.choice.addEventListener("change",updateFlock);
       updateFlock();
     }
+    bindMomentumChoices(form,wheel);
     const rosterValues=bindMomentumRosters(form,wheel,injection,option);
     form.addEventListener('submit',async event=>{
       event.preventDefault();
@@ -64237,6 +64362,7 @@ async function renderMomentumWheel(playerId) {
       const choices=rosterValues?rosterValues():
         Array.from(fields.choice?.selectedOptions||[],row=>row.value);
       const command=button.hasAttribute('data-momentum-reroll')?'reroll':button.dataset.momentumLucky||(wheel.outcome?'claim':'spin');
+      if(command==='claim'&&form.querySelector('.buy-button').disabled)return;
       const useFlockBonus=Boolean(flockButton&&event.submitter===flockButton);
       const reroll=command==='reroll'?{...wheel.reroll,tokenId:button.dataset.momentumReroll}:undefined;
       const choiceKey=JSON.stringify([command,reroll?null:choices,useFlockBonus,reroll]),retry=form.momentumRetry;
@@ -69501,8 +69627,8 @@ function renderRuinWorkshop(player) {
       <strong>${category}<small>3 ${color} Shards</small></strong>
       <input type="search" data-workshop-search aria-label="Search ${category}s" placeholder="Move or type…" autocomplete="off">
       <select name="tm" required aria-label="Choose a ${category}"><option value="">Choose a TM</option>
-        ${products.map(({tm,move})=>'<option value="'+escapeHtml(tm.id)+'">'+escapeHtml(tm.name+' · '+move.type)+'</option>').join('')}
-      </select>
+        ${products.map(({tm,move})=>'<option data-battle-name="'+escapeHtml(tm.name)+'" value="'+escapeHtml(tm.id)+'">'+escapeHtml(tm.name+' · '+move.type)+'</option>').join('')}
+      </select>${BattleChoiceCards.browse('move')}
       <button class="buy-button" type="submit">Exchange Shards</button>
       <output aria-live="polite"></output></form>`;
   }).join('')+'</details>';
@@ -76245,10 +76371,20 @@ function renderClassWheelStep(session,progress,upcoming) {
       task={...task,tier:choice.tier,step:choice.step,total:choice.total,options:choice.options.map(p=>({...p,type:p.tier,description:'',category:''}))};
     }
     if(['family-archive','battle-box-rebuild'].includes(task?.kind))return renderClassArchive(session,owner,canChoose);
+    if(canChoose&&!speciesChoice&&task?.options?.length&&!pokemonBuildDataReady())ensurePokemonBuildDataLoaded();
     const labels={'psychic-tm':'Psychic TM','fighting-tm':'Fighting TM','rock-tm':'Rock TM','sound-normal-electric-tm':'Sound, Normal or Electric TM','partner-pokemon':'your Partner Pokémon','unban':'a species to Unban','higher-tier-pokemon':'your Elite Recruit','rental-stable':`${task?.tier||''} rental`,'best-friend':'your Best Friend'};
     return `<section class="live-referee-game-screen live-referee-effect-screen class-tm-choice"><div class="live-referee-effect-heading"><span class="eyebrow">${escapeHtml(owner?.trainerClass||'Class acquisition')}</span><h2>Choose ${escapeHtml(labels[task?.kind]||'your acquisition reward')}</h2></div>
       <p>${canChoose?(bestFriend?'Choose a Great-tier-or-lower Pokémon. Your Starter stays with you.':rental?`Selection ${task.step} of ${task.total}. Rentals stay separate from your owned roster.`:partner?'Your Partner joins your roster immediately. Normal fielding restrictions still apply.':ace?'Elite Recruit: Unban first, then recruit from exactly one tier above your current cap. Normal fielding restrictions apply.':'Choose one TM to keep permanently.'):`Waiting for ${escapeHtml(owner?.name||'the receiving Trainer')} to choose.`}</p>
-      ${canChoose&&task?.options?.length?`<label>${speciesChoice?'Find Pokémon':'Find a move'}<input type="search" data-class-tm-filter placeholder="${speciesChoice?'Pokémon name or tier':'Move name or type'}" autocomplete="off"></label><div class="class-tm-grid" tabindex="0" aria-label="Eligible TM choices">${(speciesChoice?task.options:SagaBattleChoices.ordered(task.options,'move')).map(option=>`<article class="live-referee-effect-card" data-class-tm-card="${escapeHtml((option.name+' '+option.type).toLowerCase())}"><h3>${escapeHtml(option.name)}</h3><span>${escapeHtml(option.type||'')} ${escapeHtml(option.category||'')}</span><p>${escapeHtml(option.description||'')}</p><button type="button" class="buy-button" data-rebrand-command="${speciesChoice?choiceCommand:'choose-tm'}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(option.id)}">${bestFriend?'Choose Best Friend':rental?'Add to Rental Stable':partner?'Choose Partner':ace?(task.kind==='unban'?'Unban this species':'Recruit this Pokémon'):'Take this TM'}</button>${(partner||bestFriend||task.kind==='higher-tier-pokemon')&&canOfferFlockBonus(owner,getPokemonTypes(option.name))?`<button type="button" class="ghost-button" data-rebrand-flock data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(option.id)}">Choose with Flock Bonus</button>`:''}</article>`).join('')}</div>`:canChoose&&(ace||rental)?`<p>No eligible species remain for this step.</p><button type="button" class="buy-button" data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="">Continue</button>`:''}</section>`;
+      ${canChoose&&task?.options?.length?`
+        <label>${speciesChoice?'Find Pokémon':'Find a move'}<input type="search" data-class-tm-filter placeholder="${speciesChoice?'Pokémon name or tier':'Move name or type'}" autocomplete="off"></label>
+        ${speciesChoice?`<div class="class-tm-grid" tabindex="0" aria-label="Eligible Pokémon">${task.options.map(option=>`<article class="live-referee-effect-card" data-class-tm-card="${escapeHtml((option.name+' '+option.type).toLowerCase())}"><h3>${escapeHtml(option.name)}</h3><span>${escapeHtml(option.type||'')} ${escapeHtml(option.category||'')}</span><p>${escapeHtml(option.description||'')}</p><button type="button" class="buy-button" data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(option.id)}">${bestFriend?'Choose Best Friend':rental?'Add to Rental Stable':partner?'Choose Partner':ace?(task.kind==='unban'?'Unban this species':'Recruit this Pokémon') :''}</button>${(partner||bestFriend||task.kind==='higher-tier-pokemon')&&canOfferFlockBonus(owner,getPokemonTypes(option.name))?`<button type="button" class="ghost-button" data-rebrand-flock data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(option.id)}">Choose with Flock Bonus</button>`:''}</article>`).join('')}</div>`
+          :BattleChoiceCards.moveTools()+`<div class="class-tm-grid bc-training" tabindex="0" aria-label="Eligible TM choices">
+            ${SagaBattleChoices.ranked(task.options,'move').map(entry=>`
+              <article data-tier="${entry.tier}" data-class-tm-card="${escapeHtml((entry.name+' '+entry.row.type).toLowerCase())}">
+                ${BattleChoiceCards.content(entry)}
+                <button type="button" class="buy-button" data-rebrand-command="choose-tm" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="${escapeHtml(entry.row.id)}">Take this TM</button>
+              </article>`).join('')}
+          </div>`}`:canChoose&&(ace||rental)?`<p>No eligible species remain for this step.</p><button type="button" class="buy-button" data-rebrand-command="${choiceCommand}" data-rebrand-session="${escapeHtml(session.id)}" data-rebrand-product="">Continue</button>`:''}</section>`;
   }
   const actor = state.players.find(p => p.id === session.controllerPlayerId);
   const canAct = currentProfileCanControlPlayer(actor);
@@ -76309,7 +76445,9 @@ const rebrandFlights = new Set();
 document.addEventListener('input',event=>{
   if(!event.target.matches?.('[data-class-tm-filter]'))return;
   const query=event.target.value.trim().toLowerCase();
-  event.target.closest('.class-tm-choice')?.querySelectorAll('[data-class-tm-card]').forEach(card=>{card.hidden=!card.dataset.classTmCard.includes(query);});
+  const grid=event.target.closest('.class-tm-choice')?.querySelector('.class-tm-grid');
+  if(grid?.classList.contains('bc-training'))return BattleChoiceCards.filterTraining(grid,card=>card.dataset.classTmCard.includes(query));
+  grid?.querySelectorAll('[data-class-tm-card]').forEach(card=>{card.hidden=!card.dataset.classTmCard.includes(query);});
 });
 document.addEventListener('click', async event => {
   const button = event.target.closest?.('[data-rebrand-command]');

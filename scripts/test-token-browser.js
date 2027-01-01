@@ -2400,7 +2400,23 @@ test('[E12] Rival Contest reveals a full field after reload and advances after f
     const kind=r.injection==='stab'?'stab':'ability';
     const selection=require('../frontier-training-commands').options(paid.state,target,{reward:kind,id:kind+'-injection'})[0].name;
     const claim={playerId:r.playerId,targetId:target.id,kind,selection};
-    await evaluate(`(()=>{const c=${JSON.stringify(claim)},button=[...document.querySelectorAll('[data-opening-flow=contest-inject]')].find(b=>b.dataset.openingPlayer===c.playerId),f=button.closest('fieldset');f.querySelector('[data-claim-target]').value=c.targetId;f.querySelector('[data-claim-kind]').value=c.kind;f.querySelector('[data-claim-name]').value=c.selection;button.click();})()`);
+    const trigger=`[data-opening-flow=contest-inject][data-opening-player="${claim.playerId}"]`;
+    await evaluate(`(()=>{
+      const c=${JSON.stringify(claim)},f=document.querySelector(${JSON.stringify(trigger)}).closest('fieldset');
+      f.querySelector('[data-claim-target]').value=c.targetId;
+      f.querySelector('[data-claim-kind]').value=c.kind;
+      f.querySelector('[data-browse-injection]').click();
+    })()`);
+    await waitUntil("!!document.querySelector('dialog[open].bc-dialog .bc-card')");
+    await evaluate(`(()=>{
+      const dialog=document.querySelector('dialog[open].bc-dialog'),button=document.querySelector(${JSON.stringify(trigger)});
+      const card=[...dialog.querySelectorAll('.bc-card')].find(b=>b.dataset.name===${JSON.stringify(selection)});
+      if(!card)throw Error('Legal Contest choice missing');
+      if(${kind==='stab'}&&!dialog.querySelector('[data-bc-type]'))throw Error('Missing Contest type filter');
+      card.click();dialog.querySelector('[data-use]').click();
+      if(button.closest('fieldset').querySelector('[data-claim-name]').value!==card.dataset.name)throw Error('Wrong Contest selection');
+      button.click();
+    })()`);
     await waitUntil('!gymOpeningBusy',10000);
   }
   await resume();
@@ -3225,6 +3241,7 @@ async function runFiveTrainerGym(t,{tie,masterBall=false,restriction=false,smog=
    await evaluate("state.activePage='actionPhase';v2SetSelectedActionDestination('gamecorner');render()");
    assert.ok((await evaluate("sendGameCornerCommand('start')"))?.serverOwned);
    await evaluate("state.activePage='actionPhase';v2SetSelectedActionDestination('gamecorner');render()");
+   await click('[data-corner-view="modifier-roulette"]');
    await click('[data-corner-modifier-spin]');
    await click('[data-corner-modifier-choice='+JSON.stringify(natural.id)+']');
    await click('[data-corner-modifier-choice=prize-money]');
@@ -6005,6 +6022,17 @@ for(const perk of ['','Backup Save','Vulture','handoff'])test(perk==='handoff'?'
  assertNoNewBrowserErrors(errorStart);
 });
 
+async function chooseSuggestedMove(trigger,type,name){
+ await evaluate("document.querySelector("+JSON.stringify(trigger)+").click()");
+ await waitUntil("!!document.querySelector('dialog[open].bc-dialog [data-bc-type]')");
+ await evaluate(`(()=>{
+   const d=document.querySelector('dialog[open].bc-dialog'),field=d.querySelector('[data-bc-type]');
+   field.value=${JSON.stringify(type)};field.dispatchEvent(new Event('change',{bubbles:true}));
+   const card=[...d.querySelectorAll('.bc-card:not([hidden])')].find(row=>row.dataset.name===${JSON.stringify(name)});
+   if(!card)throw Error("Missing move suggestion");card.click();d.querySelector('[data-use]').click();
+ })()`);
+}
+
 for(const [roar,curtain] of [[false,false],[true,false],[true,true]])test('[REF-B5-PARTING] production private preparation swap and reconfirmation'+(roar?' with Ancient Roar':'')+(curtain?' and Curtain Call':''),async()=>{
  const atomicWrite=(file,data)=>{const temp=file+'.parting-fixture';fs.writeFileSync(temp,data);fs.renameSync(temp,file);};
  const errorStart=browserErrors.length,marker='browser-b5-parting'+(roar?'-roar':'')+(curtain?'-curtain':'');
@@ -6051,7 +6079,9 @@ for(const [roar,curtain] of [[false,false],[true,false],[true,true]])test('[REF-
    assert.equal(await evaluate("document.querySelectorAll('[data-curtain-curse]').length"),2);
    await evaluate("document.querySelector('[data-curtain-curse=second]').click()");
  }
- await evaluate("for(const [key,value] of Object.entries({selectedBattleSpecies:'Gible',ability:'Sand Veil',move0:'Tackle'})){const input=document.querySelector(\'[data-parting-set=\"'+key+'\"]');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}");
+ await evaluate("for(const [key,value] of Object.entries({selectedBattleSpecies:'Gible',ability:'Sand Veil'})){const input=document.querySelector(\'[data-parting-set=\"'+key+'\"]');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}");
+ await chooseSuggestedMove('[data-browse-parting]','Normal','Tackle');
+ assert.equal(await evaluate("document.querySelector('[data-parting-set=move0]').value"),'Tackle');
  assert.deepEqual(await evaluate("liveRefereeEffectDraftFromForm(document.querySelector(\'[data-live-referee-effect-form]')).targetPokemonIds"),['red-garchomp','arena-other-0']);
  await evaluate('window.confirm=()=>true');
  const activity=await evaluate('confirmProvisionalDeclaration()');assert.equal(activity.payload.serverRefereeOwned,true);
@@ -14064,7 +14094,7 @@ for(const [token,name] of [['knock-off-curse','Knock Off'],['wicked-blow','Wicke
     assert.equal(await evaluate("els.liveRefereePanel.querySelector('[data-live-referee-effect-submit]').disabled"),true);
     const guess=(index,name)=>evaluate(`(()=>{const el=els.liveRefereePanel.querySelectorAll('[data-knock-guess]')[${index}];el.value='${name}';el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await click('[data-knock-kind=tm]');
-    await guess(0,'Fire Blast');
+    await chooseSuggestedMove('[data-browse-guess]','Fire','Fire Blast');
     assert.equal(await evaluate("els.liveRefereePanel.querySelector('[data-live-referee-effect-submit]').disabled"),true);
     await guess(1,'Leftovers');
     await click('.surging-selection [data-surging-toggle=pick-red]');
@@ -14550,6 +14580,135 @@ for(const kind of ['takeover','waiver'])test('[CLASS-FIGHTING-ROSTER-'+kind+'] c
  await complete(true);assert.deepEqual(bonuses(store.read(file)).map(p=>p.name),bonuses(first).map(p=>p.name));
  assert.equal(await evaluate('saveState({immediate:true,immediateBackend:true})'),true,await evaluate('backendSync.saveError'));await reloadProduction(marker);assert.equal(bonuses(store.read(file)).length,count);
  assert.deepEqual(browserErrors.slice(errorStart).filter(e=>!e.includes('409 (Conflict)')||!e.includes('/api/games/'+gameId+'/state')),[]);
+});
+
+test('[MENU-REWARDS] Momentum outcomes, filters and explicit picks',async()=>{
+ const marker='momentum-menus',errorStart=browserErrors.length;
+ const gameId=await navigateProduction(controlStateFixture(marker),marker);
+ await enableFixtureHost(gameId);
+ await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+ const F=require('./fighting-draw-followups-fixture'),source=F.open(F.fixture('momentum'),'momentum');
+ const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json'),base=store.read(file);
+ for(const key of Object.keys(source))if(!['id','state','version','members'].includes(key))base[key]=source[key];
+ base.state={...base.state,...source.state,marker,activePlayerId:'gold',testingTools:{freeMode:true,controlledPlayerId:'gold'}};
+ base.state.players.forEach(p=>p.siteUserId=p.id==='gold'?require('../room-authority').ownerId(base):'');
+ Object.assign(require('../provisional-declaration-runtime').actionGymState(base.state,{create:true}),{turnOrderPlayerIds:base.state.players.map(p=>p.id),selectedLocationId:''});
+ const panel="document.querySelector('#momentumWheelPanel')";
+ const field=selector=>panel+'.querySelector('+JSON.stringify(selector)+')';
+ const click=selector=>evaluate(field(selector)+'.click()');
+ const change=(selector,value)=>evaluate(`(()=>{const control=${field(selector)};control.value=${JSON.stringify(value)};control.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+ for(const outcome of ['next-tier','clear-smog','restriction-order','cash','ditto','master-ball','protection-package','curse-package','injection']){
+  const g=structuredClone(base);
+  g.version=store.read(file).version+1;
+  g.momentumWheel.spins[0].outcome=outcome;
+  store.write(file,g);
+  await evaluate("loadBackendState({renderAfter:false})");
+  await evaluate("state.activePlayerId='gold';state.activePage='victoryRoad';state.liveRefereeCollapsed=true;render();renderMomentumWheel('gold')");
+  const wheel=require('../momentum-wheel').view(g,require('../room-authority').ownerId(g),'gold');
+  await waitUntil(panel+'.querySelector("h4")?.textContent==='+JSON.stringify(wheel.outcome.name),5000);
+  for(const width of [1366,390]){
+   await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+   assert.ok(await evaluate(`(()=>{const form=${panel}.querySelector('form');return form.offsetWidth>0&&form.scrollWidth<=form.clientWidth+2})()`),outcome+' at '+width);
+  }
+  if(outcome==='injection'){
+   await change('[name=injection]','move-injection');
+   await click('[data-target]');
+   assert.ok(await evaluate(field('form .buy-button')+'.disabled'));
+   await click('[data-bc-open=move]');
+   await waitUntil("!!document.querySelector('dialog[open] [data-bc-type]')");
+   const selected=await evaluate(`(()=>{
+     const dialog=document.querySelector('dialog[open].bc-dialog'),type=dialog.querySelector('[data-bc-type]');
+     type.value='Water';type.dispatchEvent(new Event('change',{bubbles:true}));
+     const visible=[...dialog.querySelectorAll('.bc-card:not([hidden])')];
+     if(!visible.length||!visible.every(b=>b.querySelector('.bc-move').dataset.moveType==='Water'))throw Error('Water filter');
+     visible[0].click();dialog.querySelector('[data-use]').click();return visible[0].dataset.name;
+   })()`);
+   assert.equal(await evaluate(field('[name=customization]')+'.value'),selected);
+   assert.equal(await evaluate(field('form .buy-button')+'.disabled'),false);
+  }else if(outcome==='restriction-order'){
+   const tabs=await evaluate(panel+'.querySelectorAll(".momentum-tabs [data-trainer]").length');
+   assert.equal(tabs,wheel.groups.length);
+   for(let i=0;i<tabs;i++){
+    await click('.momentum-tabs [data-trainer="'+i+'"]');
+    await click('button[data-target]');
+   }
+   assert.equal(await evaluate(panel+'.querySelectorAll(".momentum-picks [data-remove]").length'),tabs);
+  }else if(wheel.count){
+   assert.ok(await evaluate(field('form .buy-button')+'.disabled'));
+   for(let i=0;i<wheel.count;i++)await click('.momentum-catalog [data-reward-index="'+i+'"]');
+   assert.equal(await evaluate(field('form .buy-button')+'.disabled'),false);
+   await evaluate(`(()=>{const q=${field('.momentum-filter input')};q.value="zzz-none";q.dispatchEvent(new Event("input",{bubbles:true}))})()`);
+   assert.equal(await evaluate(field('.momentum-catalog button:not([hidden])')+'===null'),true);
+   assert.deepEqual(await evaluate(`Array.from(${field('[name=choice]')}.selectedOptions,o=>o.value)`),wheel.options.slice(0,wheel.count).map(o=>o.id));
+   await click('.momentum-picks button');
+   assert.ok(await evaluate(field('form .buy-button')+'.disabled'));
+   await evaluate(`(()=>{const q=${field('.momentum-filter input')};q.value="";q.dispatchEvent(new Event("input",{bubbles:true}))})()`);
+   await click('.momentum-catalog [data-reward-index="0"]');
+  }
+  assert.equal(await evaluate(field('form .buy-button')+'.disabled'),false,outcome);
+  await click('form .buy-button');
+  await waitUntil(panel+'.dataset.momentumState==="completed"',8000);
+  const saved=store.read(file).momentumWheel.spins[0];
+  assert.ok(saved.completedAt&&saved.summary,outcome);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+ }
+ assertNoNewBrowserErrors(errorStart);
+});
+
+test('[MENU-OFFERS] Type, category and order keep the original reward IDs',async()=>{
+ const marker='menu-conditional-offers',errorStart=browserErrors.length;
+ const gameId=await navigateProduction(controlStateFixture(marker),marker);
+ await enableFixtureHost(gameId);
+ await evaluate('ensurePokemonBuildDataLoaded({renderOnLoad:false})');
+ const result=await evaluate(`(()=>{
+   const box=document.createElement('div');document.body.append(box);
+   const choices=['Tackle','Hydro Pump','Surf','Protect'].map(name=>({name,kind:'move'}));
+   const filter=(key,value)=>{
+     const select=box.querySelector('[data-bc-'+key+']');select.value=value;
+     select.dispatchEvent(new Event('change',{bubbles:true}));
+   };
+   const names=()=>[...box.querySelectorAll('.bc-training > :not([hidden]) .bc-name')].map(n=>n.textContent);
+   const group={name:'Blastoise',pokemonId:'example',choices};
+   let picked;
+   VictoryRoadTrainingUI.render(box,[{sliceId:'move-draft',rollId:'test',pokemonBatch:{options:[group]},pokemonAcceptedAt:'now'}],command=>picked=command.choices[0]);
+   filter('type','Water');filter('order','power-asc');
+   const draft=names();
+   box.querySelector('[data-experiment-choice="0:2"] .bc-name').click();
+   filter('category','Status');
+   const empty=names();
+   box.querySelector('[data-experiment-confirm]').click();
+   box.innerHTML=renderFrontierRewardGrid({pending:{offerId:'move-injection',choices:[{pokemonName:group.name,options:choices}]}});
+   filter('type','Water');filter('category','Special');filter('order','power-asc');
+   const frontier=names();box.querySelector('[data-frontier-option]:not([hidden]) .bc-name').click();
+   const index=box.querySelector('[data-frontier-choice]').value;
+   box.innerHTML=renderClassWheelStep({targetPlayerId:activePlayer().id,status:'awaiting-on-obtain',id:'sample',requiredEffects:[
+     {kind:'sound-normal-electric-tm',status:'pending',options:['Thunderbolt','Discharge','Hyper Voice'].map((name,i)=>({...teambuilderMoveData(name),name,id:'tm-'+i}))}
+   ]});
+   filter('type','Electric');
+   const q=box.querySelector('[data-class-tm-filter]');q.value='charge';q.dispatchEvent(new Event('input',{bubbles:true}));
+   const ids=[...box.querySelectorAll('[data-class-tm-card]:not([hidden]) button')].map(b=>b.dataset.rebrandProduct);
+   const originalView=privateGameplayView, playerId=activePlayer().id;
+   const actor=(performance,path)=>{
+     const offer={eventId:'sample',mode:'quick',playerId,performance};
+     privateGameplayView={gameId:currentBackendGameId(),userId:siteShellState.authenticatedUserId,
+       epoch:backendSync.saveIdentityEpoch,gymId:currentPhaseKey(),data:{actorCopies:[offer]}};
+     box.innerHTML='<div data-actor-panel data-event="sample" data-mode="quick" data-owner="'+playerId+'">'+
+       '<div data-performance data-path="'+path+'"><button data-performance-pick="0"></button></div></div>';
+     box.querySelector('button').click();
+   };
+   actor({recipes:[{color:'Blue',products:[{name:'Hydro Pump'},{name:'Surf'},{name:'Thunderbolt'}]}]},'');
+   filter('type','Water');filter('order','power-asc');
+   box.querySelector('[data-performance-pick]:not([hidden]) .bc-name').click();
+   const recipe=box.querySelector('[data-performance]').dataset.path;
+   const [outgoing,incoming]=state.pokemonRecords.filter(p=>p.trainerId===playerId);
+   actor({swap:{outgoing:[outgoing.id],incoming:[{id:incoming.id,pool:'active'}]}},'0');
+   box.querySelector('[data-set-browse="move1"]').click();
+   const swap=!!box.querySelector('[data-performance-set] [data-bc-type]');
+   privateGameplayView=originalView;
+   box.remove();return {draft,empty,move:picked.move||picked.name,frontier,index,ids,recipe,swap};
+ })()`);
+ assert.deepEqual(result,{draft:['Surf','Hydro Pump'],empty:[],move:'Surf',frontier:['Surf','Hydro Pump'],index:'2',ids:['tm-1'],recipe:'0,1',swap:true});
+ assertNoNewBrowserErrors(errorStart);
 });
 
 for(const [kind,flock,lucky] of [['momentum',false],['vulture',false],['momentum',true],['vulture',true],['vulture',false,true],['momentum',true,true]])test((lucky?'[LUCKY-RECOVERY] ':'')+'[CLASS-'+(flock?'FLOCK':'FIGHTING')+'-FOLLOWUP-'+kind+'] owner claim, bonus, saved reload and Activity Log correction',async()=>{

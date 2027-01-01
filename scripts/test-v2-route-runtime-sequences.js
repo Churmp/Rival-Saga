@@ -217,6 +217,7 @@ async function openRouteGame(marker) {
   const payload = await created.json();
   if (!created.ok) throw new Error(`Could not create V2 Route test game: ${created.status}`);
   const fixtureState = routeFixture(marker);
+  if (marker === 'FRONTIER-SERVER') fixtureState.currentPhase='action';
   // Seed linked visit cases before the first save. A client may not replace
   // a roster or release a Pokémon by sending a room snapshot.
   if (['RANGER-SERVER','CORNER-SERVER','GRAVEYARD-EFFECT','GRAVEYARD-SERVER','CENTER-SERVER','FRONTIER-SERVER'].includes(marker)) {
@@ -826,6 +827,9 @@ test("Frontier server start and Battle Ready share roster effects and replay off
     await backendFetch('/api/games/'+backendSync.gameId+'/room-authority',{method:'POST',body:JSON.stringify({command:'assign-seat',playerId:'gold',userId:'frontier-host',requestId:'frontier-seat',expectedVersion:room.version})});
     await loadSiteShellData();await loadBackendState();state.activePlayerId='gold';
     v2SetSelectedActionDestination('battle-tent');render();
+    // Persist the fixture's initial phase history before the server records undo snapshots.
+    ensureGymPhaseState();
+    await saveState({immediate:true,immediateBackend:true});
     const beforeActions=actionUsedByPlayer('gold');
     for(const destination of ['department-store','graveyard','ranger-base','gamecorner','pokemon-center','bulletin-board']) {
       v2SetSelectedActionDestination(destination);render();
@@ -835,7 +839,7 @@ test("Frontier server start and Battle Ready share roster effects and replay off
       if(!document.querySelector('[data-action-preview-back="'+destination+'"]'))throw Error('Missing free Back: '+destination);
       if(['graveyard','gamecorner','ranger-base'].includes(destination)&&document.querySelector('.action-visit-controls details'))throw Error('Preparation still collapsed');
       if(destination==='graveyard'){
-        if(!document.querySelector('.action-preview-pokemon'))throw Error('Sacrifice roster not visible');
+        if(!document.querySelector('#draftGraveyardSacrifices + .action-choice-picker .action-choice-card')?.offsetWidth)throw Error('Sacrifice roster not visible');
         document.querySelector('[data-action-guide]').click();
         if(document.querySelectorAll('.action-reference-entry').length!==8)throw Error('Rite guide incomplete');
         document.querySelector('[data-action-guide-back]').click();
@@ -874,10 +878,14 @@ test("Frontier server start and Battle Ready share roster effects and replay off
       const gym=ensureActionPhaseGymState();
       const blocked=await backendFetch('/api/games/'+backendSync.gameId+'/action-destination-commits/'+gym.destinationCommit.id+'/complete',{method:'POST',body:JSON.stringify({expectedVersion:backendSync.version,operationId:currentActionOperation().id})});
       if(blocked.status!==409)throw Error('Pending training did not block completion');
+      await ensurePokemonBuildDataLoaded({renderOnLoad:false});
+      v2SetSelectedActionDestination('battle-tent');
       render();
-      if(document.querySelector('[data-frontier-reward-group] select'))throw Error('Reward dropdown remains');
+      if(document.querySelector('[data-frontier-reward-group] select:not(.bc-sort select)'))throw Error('Reward dropdown remains');
+      const picker=document.querySelector('[data-frontier-reward-group] details');
+      if(picker){picker.open=true;hydrateFrontierRewardGrid(picker);}
       const rewardCard=document.querySelector('[data-frontier-option]');
-      const picker=rewardCard.closest('details');if(picker)picker.open=true;
+      if(!rewardCard)throw Error('Missing training options: '+els.actionLocationBoard.innerText.slice(0,320));
       const filter=document.querySelector('[data-frontier-filter]');
       if(filter){filter.value='no-such-move-xyz';filter.dispatchEvent(new Event('input',{bubbles:true}));if(document.querySelector('[data-frontier-option]:not([hidden])'))throw Error('Move filter failed');filter.value='';filter.dispatchEvent(new Event('input',{bubbles:true}));}
       rewardCard.click();
@@ -911,6 +919,7 @@ test("Frontier server start and Battle Ready share roster effects and replay off
     render();loadServerUndoView();
     for(let i=0;i<50&&serverUndoLoadedKey!==serverUndoContextKey();i++)await new Promise(r=>setTimeout(r,20));
     if(document.querySelector('[data-action-undo-history]'))throw Error('Undo panel must not appear in Action workspace');
+    state.activityLogCollapsed=false;
     resetActivityLogFilters();await saveState({immediate:true,immediateBackend:true});await loadBackendState();loadServerUndoView();
     for(let i=0;i<100&&serverUndoLoadedKey!==serverUndoContextKey();i++)await new Promise(r=>setTimeout(r,20));
     renderLog();
@@ -966,11 +975,16 @@ test("Frontier server start and Battle Ready share roster effects and replay off
   if(document.querySelector('.department-product'))throw Error('Search failed');
   departmentShopUi.search='';departmentShopUi.tab='items';departmentShopUi.category='all';render();
   await startCurrentRuleLocation('department-store');
+  // Search across collections. The current store scrolls the workspace, not a nested shelf.
+  const search=document.querySelector('[data-department-search]');
+  search.value='a';search.dispatchEvent(new Event('input',{bubbles:true}));
   const workspace=document.querySelector('.action-visit-workspace');
   const products=document.querySelector('.department-shop-products');
-  workspace.scrollTop=350;products.scrollTop=120;
+  workspace.scrollTop=350;
+  const scrollableShelf=['auto','scroll'].includes(getComputedStyle(products).overflowY);
+  if(scrollableShelf)products.scrollTop=120;
   const expectedWorkspaceScroll=workspace.scrollTop,expectedProductsScroll=products.scrollTop;
-  if(!expectedWorkspaceScroll||!expectedProductsScroll)throw Error('Store scroll fixture did not scroll');
+  if(!expectedWorkspaceScroll||(scrollableShelf&&!expectedProductsScroll))throw Error('Store scroll fixture did not scroll');
   if([...els.actionLocationBoard.querySelectorAll('select')].some(select=>getComputedStyle(select).display!=='none'))throw Error('Visible Action dropdown remains');
   const saleSelect=document.getElementById('departmentSellSelect');
   if(saleSelect){

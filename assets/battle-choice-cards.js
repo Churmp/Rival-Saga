@@ -58,7 +58,7 @@ window.BattleChoiceCards = (() => {
     const tools = event.target.closest?.(".bc-sort");
     const grid = tools?.nextElementSibling;
     if (!grid?.matches(".bc-training,.plot-grid")) return;
-    const input = grid.closest(".plot-picker,.live-referee-game-screen")?.querySelector("[data-plot-filter],[data-blackbelt-search],[data-feed-search]");
+    const input = grid.closest(".frontier-picker,.class-tm-choice,.plot-picker,.live-referee-game-screen")?.querySelector("[data-frontier-filter],[data-class-tm-filter],[data-plot-filter],[data-blackbelt-search],[data-feed-search]");
     if (input) input.dispatchEvent(new Event("input",{bubbles:true}));
     else filterTraining(grid);
   });
@@ -170,7 +170,7 @@ window.BattleChoiceCards = (() => {
     return '<button type="button" class="ghost-button bc-open" aria-haspopup="dialog" data-bc-open="'+kind+'">'+label+'</button>';
   }
 
-  function open(select, kind, title) {
+  function open(select, kind, title, suggestions = null) {
     if (!select || select.disabled || !select.isConnected) return;
     const dialog = document.createElement("dialog");
     dialog.className = "host-controls-dialog bc-dialog";
@@ -189,7 +189,7 @@ window.BattleChoiceCards = (() => {
       if (origin !== currentBackendGameId() || epoch !== backendSync.saveIdentityEpoch || owner !== activePlayer()?.id) return false;
       // The first data load can redraw the Referee. Reconnect only to the same
       // unambiguous field and recipient, with all legal choices still intact.
-      if (!select.isConnected && panel?.isConnected && version === backendSync.version) {
+      if (!suggestions && !select.isConnected && panel?.isConnected && version === backendSync.version) {
         const same = [...panel.querySelectorAll("select")].filter(next =>
           next.name === select.name && JSON.stringify(next.dataset) === JSON.stringify(select.dataset)
           && next.closest("[data-training-context]")?.dataset.trainingContext === select.closest("[data-training-context]")?.dataset.trainingContext
@@ -207,17 +207,17 @@ window.BattleChoiceCards = (() => {
     dialog.showModal();
     ensurePokemonBuildDataLoaded({renderOnLoad:false}).then(() => {
       if (!dialog.open || !valid()) return dialog.close();
-      const rows = Array.from(select.options).filter(o=>o.value && !o.disabled && !o.parentElement.disabled).map(option => ({
+      const rows = suggestions ? suggestions().map(name=>({name,kind})) : Array.from(select.options).filter(o=>o.value && !o.disabled && !o.parentElement.disabled).map(option => ({
         name:option.dataset.battleName || option.textContent.trim(),
         kind:option.dataset.battleKind || option.dataset.kind || kind,
         option
       }));
       const recipient = select.dataset.recipientId && findPokemonRecord(select.dataset.recipientId);
       const entries = SagaBattleChoices.ranked(rows,null,recipient).map(entry => {
-        const parent = entry.row.option.parentElement;
-        return {...entry, source:kind === 'mixed' && parent.tagName === "OPTGROUP" ? parent.label : ""};
+        const parent = entry.row.option?.parentElement;
+        return {...entry, source:entry.row.option?.dataset.battleSource || (kind === 'mixed' && parent?.tagName === "OPTGROUP" ? parent.label : "")};
       });
-      let selected = entries.find(e => e.row.option.selected);
+      let selected = entries.find(e => suggestions ? e.name===select.value : e.row.option.selected);
       function choose(entry) {
         selected = entry;
         summary.textContent = entry.name + (entry.source ? ' · '+entry.source : '');
@@ -227,6 +227,15 @@ window.BattleChoiceCards = (() => {
       picker(dialog.querySelector("section"),"Choose one",entries,selected,choose);
       dialog.querySelector("input").focus({preventScroll:true});
       confirm.onclick = () => {
+        if (suggestions) {
+          if (valid() && selected) {
+            select.value = selected.name;
+            select.dispatchEvent(new Event("input",{bubbles:true}));
+            select.dispatchEvent(new Event("change",{bubbles:true}));
+          }
+          dialog.close();
+          return;
+        }
         const original = selected?.row.option;
         const option = valid() && original && select.options[original.index];
         if (option && option.value === original.value && !option.disabled && !option.parentElement.disabled) {
@@ -305,5 +314,5 @@ window.BattleChoiceCards = (() => {
     table.scrollTop=0;
   });
 
-  return {content, picker, browse, moveTools, arrange, matchesMove, filterTraining, decorate};
+  return {content, picker, browse, open, moveTools, arrange, matchesMove, filterTraining, decorate};
 })();

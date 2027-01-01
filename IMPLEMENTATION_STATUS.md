@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Conditional reward menus, January 1
+
+The Momentum Wheel keeps its wheel and side panel. Next-Tier and Token packages show searchable choices and removable picks. Injection opens the shared battle catalog. Lucky Break now rechecks the awarded species for a Momentum follow-up even if it joins at an earlier evolution.
+
+On cf99244c with scoped client, bonus eligibility and test overlays, 38 distinct checks passed. The isolated browser checked all nine outcomes at 1366 and 390 pixels and saved each claim. Focused checks covered filtered choice IDs, Frontier replay and undo, Parting Shot, Knock Off, Rival Contest, copied sets and the Lucky Break follow-up after reload and undo. Five-Trainer Cash, Master Ball, Restriction Order and Clear Smog runs reached Gym 2. The shared server needs a restart for the eligibility change.
+
 ### Rescue Shelter, January 1
 
 Rescue Shelter now interrupts a release and lets the owner replace the donor or abandon the effect. Fixed targets and empty pools keep the original failure path. Pending pre-claim prompts use the new rule. Completed rescues stay settled.
