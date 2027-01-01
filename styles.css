@@ -27766,9 +27766,16 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
 .teambuilder-ev-budget-side { text-align: right; }
 .teambuilder-ev-budget-side strong { font-size: 22px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .teambuilder-ev-budget-track { grid-column: 1/-1; height: 7px; border-radius: 999px; background: linear-gradient(90deg,color-mix(in srgb,var(--brand) 75%,var(--ink)) var(--ev-budget),color-mix(in srgb,var(--line) 65%,var(--surface)) var(--ev-budget)); }
-.teambuilder-stationary-editor .teambuilder-stat-controls { grid-template-columns: minmax(95px, .65fr) minmax(120px,1.35fr); gap: 10px; }
-.teambuilder-stationary-editor .teambuilder-stat-controls label { gap: 4px; font-size: 12px; }
+.teambuilder-stationary-editor .teambuilder-stat-controls { grid-template-columns: minmax(265px,1fr) minmax(110px,1fr); gap: 10px; }
+.teambuilder-stationary-editor .teambuilder-stat-controls label { min-width: 0; gap: 4px; font-size: 12px; }
 .teambuilder-stationary-editor .teambuilder-stat-controls :is(input,select) { min-height: 36px; border-radius: 5px; font-size: 14px; }
+.teambuilder-nature-hint { margin: -3px 0 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.teambuilder-nature-hint.pending { color: var(--ink); font-weight: 800; }
+.teambuilder-stat-editor:has([data-field="nature"]:disabled, [data-teambuilder-slot-ev]:disabled) .teambuilder-nature-hint { display: none; }
+@container (max-width: 435px) {
+  .teambuilder-stationary-editor .teambuilder-stat-controls { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .teambuilder-stationary-editor .teambuilder-stat-controls select { width: 100%; min-width: 0; font-size: 13px; padding-inline: 6px; }
+}
 .teambuilder-ev-editor-grid { display: grid; gap: 0; min-width: 0; }
 .teambuilder-ev-editor-heading,.teambuilder-ev-editor-row {
   display: grid;

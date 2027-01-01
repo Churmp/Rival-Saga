@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Team Builder natures Dec 31 | Nature labels and EV keyboard shortcuts. | UI-OPEN-ROSTER passed on 69a6b03f with app, styles, index and browser test overlays. Both sign orders, EV preservation, HP, cancellation and disabled selector checked. Local assets verified. Refresh only. Railway promotion separate. |
 | Team Builder readability Dec 31 | Larger Pokémon details, base and final stats, base total and live EV summary. | UI-OPEN-ROSTER passed on f54569e8 with app, styles, index and browser test overlays. Six EV widths from 320 to 1860px, evolution preview, slider drag and caps. Local assets verified. Refresh only. Railway promotion separate. |
 | Evolution reset Dec 31 | Host Controls → Roster, Team Builder draft forms and undo. | Server and browser reset cases passed on cd809cc3 with candidate. Restart backend. Locked teams stay protected. |
 | Token readability Dec 31 | Responsive art across inventory, abilities, handbook, Referee, trades, Shop and rewards. | Seven browser cases passed on 1f08cbce with scoped CSS, index, browser test and screenshot overlays. Six widths from 320 to 2560px, plus keyboard, trade reload and rewards. Live CSS verified. Refresh only. |

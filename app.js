@@ -56290,13 +56290,56 @@ function renderTeambuilderSummaryCard(label, value, detail = "") {
 
 function teambuilderNatureOptions() {
   const natures = teambuilderDataSource().natures || [];
-  return natures.length ? natures : [
-    "Hardy", "Lonely", "Brave", "Adamant", "Naughty",
-    "Bold", "Docile", "Relaxed", "Impish", "Lax",
-    "Timid", "Hasty", "Serious", "Jolly", "Naive",
-    "Modest", "Mild", "Quiet", "Bashful", "Rash",
-    "Calm", "Gentle", "Sassy", "Careful", "Quirky"
-  ];
+  const labels = Object.fromEntries(teambuilderEvStats.map(stat => [stat.id, stat.label]));
+  return (natures.length ? natures : Object.keys(teambuilderNatureModifiers)).map(value => {
+    const {plus, minus} = teambuilderNatureModifiers[value] || {};
+    const effect = plus ? `+10% ${labels[plus]}, −10% ${labels[minus]}` : "Neutral";
+    return {value, label: `${value} (${effect})`};
+  });
+}
+
+// A single sign is only a local selection. Only an actual nature goes into the draft.
+function showTeambuilderNaturePick(pane, pick) {
+  const select = pane.querySelector('[data-field="nature"]');
+  const hint = pane.querySelector(".teambuilder-nature-hint");
+  if (!hint || select?.disabled || select?.value !== pick.nature) return;
+  pane.pendingNaturePick = pick;
+  const boost = pick.sign === "+";
+  hint.textContent = `${boost ? "+" : "−"}${teambuilderStatLabels[pick.stat]} selected. Type ${boost ? "−" : "+"} in another EV box. Esc cancels.`;
+  hint.classList.add("pending");
+}
+
+function handleTeambuilderNatureSign(event, sign, digits = "") {
+  const target = event.target;
+  if (!target.matches('input[type="number"][data-teambuilder-slot-ev]') || target.disabled) return;
+  event.preventDefault();
+  const pane = target.closest(".teambuilder-inspector-pane");
+  const select = pane.querySelector('[data-field="nature"]');
+  const stat = target.dataset.stat;
+  if (!select || select.disabled || stat === "hp" || !requirePrivatePrepAccess(activePlayer(), "teambuilder")) return;
+  const index = Number(target.dataset.teambuilderSlotEv);
+  const nature = select.value;
+  const pending = pane.pendingNaturePick;
+  const pair = pending ? {[pending.sign === "+" ? "plus" : "minus"]: pending.stat} : {...teambuilderNatureModifiers[nature]};
+  pair[sign === "+" ? "plus" : "minus"] = stat;
+  const match = pair.plus && pair.minus && Object.keys(teambuilderNatureModifiers).find(name => {
+    const effect = teambuilderNatureModifiers[name];
+    return effect.plus === pair.plus && effect.minus === pair.minus;
+  });
+  // A sign on its own preserves the allocation even if the box was cleared first.
+  if (digits || target.value === "") target.value = digits || target.defaultValue;
+  const changedEv = target.value !== target.defaultValue;
+  if (changedEv && !updateTeamBuildEv(index, stat, target.value)) return;
+  if (match) {
+    delete pane.pendingNaturePick;
+    if (!updateTeamBuildSlot(index, {nature:match})) return;
+  } else {
+    showTeambuilderNaturePick(pane, {nature, stat, sign});
+  }
+  if (match || changedEv) {
+    saveState();
+    render();
+  }
 }
 
 function teambuilderGrantedAbilityOptionsForPokemon(pokemon) {
@@ -56977,6 +57020,7 @@ function renderTeambuilderStatEditor(slot, index, pokemon, player = activePlayer
           <input id="teambuilderNotes-${index}" type="text" value="${escapeHtml(slot.notes || "")}" placeholder="Build note" data-teambuilder-slot-field="${index}" data-field="notes" data-teambuilder-inspector="details" ${pokemon ? "" : "disabled"}>
         </label>
       </div>
+      <p class="teambuilder-nature-hint" role="status">Type + in an EV box to boost that stat and − in another to lower it. HP is unaffected.</p>
       <div class="teambuilder-ev-editor-grid">
         <div class="teambuilder-ev-editor-heading"><span>Stat</span><span>Base</span><span>EVs</span><span>IVs</span><span>Final</span></div>
         ${teambuilderEvStats.map((stat) => {
@@ -58837,6 +58881,9 @@ function renderTeambuilder(player, { useArenaPreview = true } = {}) {
     }
   }
   const currentPane = els.teambuilderSlots?.querySelector(".teambuilder-inspector-pane");
+  if (previousPane?.pendingNaturePick && currentPane?.dataset.selectionKey === previousPanelKey) {
+    showTeambuilderNaturePick(currentPane, previousPane.pendingNaturePick);
+  }
   if (currentPane?.dataset.selectionKey === previousPanelKey && previousScroll) {
     const currentList = currentPane.querySelector(".teambuilder-move-list,.teambuilder-choice-list") || currentPane.querySelector(".teambuilder-selection-scroll");
     if (currentList) currentList.scrollTop = previousScroll;
@@ -72994,10 +73041,23 @@ function bindEvents() {
       render();
     }
   });
+  els.teambuilderSlots?.addEventListener("beforeinput", (event) => {
+    if (event.cancelable && ["+", "-", "−"].includes(event.data)) handleTeambuilderNatureSign(event, event.data);
+  });
+  els.teambuilderSlots?.addEventListener("paste", (event) => {
+    if (!event.target.matches('[data-teambuilder-slot-ev]')) return;
+    const signed = event.clipboardData?.getData("text").trim().match(/^(\d*)([+−-])$/);
+    if (signed) handleTeambuilderNatureSign(event, signed[2], signed[1]);
+  });
   els.teambuilderSlots?.addEventListener("keydown", (event) => {
     const target = event.target;
+    if (["+", "-", "−"].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      handleTeambuilderNatureSign(event, event.key);
+      return;
+    }
     if (event.key === "Escape" && target.closest(".teambuilder-inspector-pane")) {
       event.preventDefault();
+      delete target.closest(".teambuilder-inspector-pane").pendingNaturePick;
       setTeambuilderInspector(activePlayer().id,{moveQuery:"",moveQueryActive:false,moveFilterMenu:"",itemQuery:"",abilityQuery:""});
       renderTeambuilder(activePlayer());
       return;
@@ -73024,6 +73084,7 @@ function bindEvents() {
       return;
     }
     if (target.matches("[data-teambuilder-slot-field]")) {
+      if (target.dataset.field === "nature") delete target.closest(".teambuilder-inspector-pane").pendingNaturePick;
       if (!target.hasAttribute("data-teambuilder-preserve-inspector")) {
         setTeambuilderInspector(activePlayer().id, { mode: target.dataset.teambuilderInspector || "details" });
       }
