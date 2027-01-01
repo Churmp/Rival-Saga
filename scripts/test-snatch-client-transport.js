@@ -65,9 +65,9 @@ test('compact declaration transport decodes once for version acknowledgement and
  let decodes=0,reads=0,headers;
  const codec=require('../game-storage-codec'),payload={version:7,state:{log:[{text:'history'.repeat(1000)}]}};
  const response=new Response(codec.stringify(payload),{headers:{'X-Saga-Encoding':'lossless-v1'}}),text=response.text.bind(response);response.text=()=>{reads++;return text();};
- const context=vm.createContext({URL,API_ORIGIN:'http://127.0.0.1:4173',confirmPaydayRequest:()=>true,backendRequestMutatesGameplay:()=>true,
+ const context=vm.createContext({URL,AbortSignal,API_ORIGIN:'http://127.0.0.1:4173',confirmPaydayRequest:()=>true,backendRequestMutatesGameplay:()=>true,
  tokenScenarioSandbox:{canPersistGameplay:()=>true},backendSync:{version:6,pendingGameplayWrites:new Set()},SagaGameCodec:{parse:t=>{decodes++;return codec.parse(t);}},
- fetch:async(_url,options)=>{headers=options.headers;return response;}});
+ fetch:async(_url,options)=>{assert.ok(options.signal instanceof AbortSignal);headers=options.headers;return response;}});
  const start=source.indexOf('function backendFetch('),end=source.indexOf('function activeSiteProfileId(',start);vm.runInContext(source.slice(start,end),context);
  const result=await context.backendFetch('/api/games/test/provisional-declarations',{method:'POST',body:'{}'});
  assert.equal(headers.accept,'application/vnd.rival-saga.lossless+json');assert.equal(context.backendSync.version,7);

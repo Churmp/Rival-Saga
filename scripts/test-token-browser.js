@@ -895,7 +895,9 @@ test('[REF-B5-PURGE] [BROWSER-030] production no-response declaration, authorita
  assert.equal(await evaluate("state.players.find(p=>p.id==='gold').balance"),11500);assert.equal(await evaluate("state.gymResults.length"),1);
  assert.equal(await evaluate("state.lingeringStatuses.find(s=>s.type==='curse-purge').status"),'resolved');
  assert.equal(await evaluate("state.pokemonRecords.filter(p=>p.unrecoverable&&!p.releasedByEffectId).length"),0);
- await evaluate('window.confirm=()=>true;renderGymResultsPreview();document.querySelector("[data-undo-gym-payment]").click()');
+ await evaluate('renderGymResultsPreview();document.querySelector("[data-undo-gym-payment]").click()');
+ await waitUntil("!!document.querySelector('dialog[open] .saga-dialog-accept')");
+ await evaluate("document.querySelector('dialog[open] .saga-dialog-accept').click()");
  await waitUntil('state.gymResults[0].undone && !gymPaymentBusy',30000);
  assert.equal(await evaluate("state.pokemonRecords.filter(p=>p.unrecoverable).length"),0);
  assert.equal(await evaluate("state.players.find(p=>p.id==='gold').balance"),5000);
@@ -15457,14 +15459,19 @@ for(const secondary of [false,true])test('[CLASS-ACE-PAYOUT] shared preview, aut
  for(let i=0;i<5;i++)for(let j=i+1;j<5;j++)g.state.battleRecords.push({id:'ace-'+i+j,series:'Kanto',gym:2,player1Id:'p'+i,player2Id:'p'+j,winnerId:'p'+i,player1Differential:2,player2Differential:-2,player1Pokemon:[],player2Pokemon:[]});g.version++;store.write(file,g);
  g.state.pokemonRecords=[{id:'elite-mon',name:'Pikachu',trainerId:'p0',status:'Active',rosterType:'Active'}];
  g.state.battleTeams={'Kanto:G2':{p0:{locked:true,lockedSlots:[{pokemonRecordId:'elite-mon'}]}}};
- if(secondary){g.state.players[0].trainerClass='Sage';delete g.state.classStateByPlayerId.p0;require('./double-major-test-fixture')(g.state,'p0','Ace Trainer');}
+ if(secondary){
+   // Keep the Ace payout fixture independent of Sage's completed-party Blessing choice.
+   Object.assign(g.state.players[0],{trainerClass:'Ranger',trainerClassInstanceId:'ranger'});
+   g.state.classStateByPlayerId.p0={className:'Ranger',instanceId:'ranger'};
+   require('./double-major-test-fixture')(g.state,'p0','Ace Trainer');
+ }
  store.write(file,g);
  await evaluate('loadBackendState({renderAfter:false})');await evaluate('window.__aceError=null;window.alert=m=>window.__aceError=m;state.activePage="battlePhase";render();renderGymResultsPreview()');assert.match(await evaluate('els.gymResultsPreview.textContent'),/Momentum Mastery/);assert.match(await evaluate('els.gymResultsPreview.textContent'),/Badge Case/);
  await evaluate('sendGymPaymentCommand()');assert.equal(await evaluate('window.__aceError'),null);const saved=store.read(file),payment=saved.gymPayments.payments[0];assert.equal(saved.state.players[0].badgePoints,4);assert.equal(payment.result.placements.find(p=>p.playerId==='p0').momentumMoney,2250);
  await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');await evaluate('state.activePage="battlePhase";render();renderGymResultsPreview()');assert.match(await evaluate('els.gymResultsPreview.textContent'),/Momentum Mastery/);
  assert.equal(await evaluate('teambuilderRuleContextForPokemon(findPokemonRecord("elite-mon")).evCapBonuses.reduce((n,b)=>n+b.amount,0)'),50);
  assert.deepEqual(await evaluate('(({total,perStat})=>({total,perStat}))(teambuilderEvCapsForSlot({},findPokemonRecord("elite-mon")))'),{total:560,perStat:252});
- await evaluate('els.gymResultsPreview.scrollIntoView({block:"start"})');const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/class-ace-payout.png'),Buffer.from(shot.data,'base64'));
+ await evaluate('els.gymResultsPreview.scrollIntoView({block:"start"})');const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.mkdirSync(path.join(__dirname,'../artifacts'),{recursive:true});fs.writeFileSync(path.join(__dirname,'../artifacts/class-ace-payout.png'),Buffer.from(shot.data,'base64'));
  await evaluate('window.confirm=()=>true;document.querySelector("[data-undo-gym-payment]").click()');await waitUntil('state.players.find(p=>p.id==="p0").badgePoints===2');assert.equal(store.read(file).state.players[0].balance,1000);assertNoNewBrowserErrors(errorStart);
  assert.equal(await evaluate('teambuilderRuleContextForPokemon(findPokemonRecord("elite-mon")).evCapBonuses.reduce((n,b)=>n+b.amount,0)'),0);
 });

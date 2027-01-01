@@ -223,7 +223,7 @@ async function openRouteGame(marker) {
     initialFixture.globalPokemonRules={};
     initialFixture.battleTeams={};
   }
-  if (['AGENDA-ROOM','AGENDA-OUTAGE','AGENDA-RACE','AGENDA-CLAIM','AGENDA-STALLED'].includes(marker)) {
+  if (['AGENDA-ROOM','AGENDA-OUTAGE','AGENDA-RACE','AGENDA-CLAIM','AGENDA-STALLED','AGENDA-DECLARE'].includes(marker)) {
     for (const id of ['blue','green']) initialFixture.players.push({...structuredClone(initialFixture.players[1]),
       id,name:id,inventory:[],pokemonIds:[],siteUserId:''});
     initialFixture.testingTools={freeMode:false,ignoreTurnOrder:false};
@@ -2478,11 +2478,13 @@ test('[Sync] Stalled Referee replies release later clicks across five passes, re
 
 test('[Sync] Five trainers race Action reservations against nested Referee responses',()=>runAgendaRoom('race'));
 
+test('[Sync] Five trainers replace and recover interrupted Referee declarations',()=>runAgendaRoom('declarations'));
+
 test('[Sync] Four Referee claims compete with a fifth trainer across three rounds and repeated response windows',()=>runAgendaRoom('handoff'));
 
 async function runAgendaRoom(mode) {
-  const stalled=mode==='stalled',handoff=mode==='handoff',outage=mode==='outage',race=mode==='race';
-  const marker=stalled?'AGENDA-STALLED':handoff?'AGENDA-CLAIM':race?'AGENDA-RACE':outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
+  const declarations=mode==='declarations',stalled=mode==='stalled',handoff=declarations||mode==='handoff',outage=mode==='outage',race=mode==='race';
+  const marker=declarations?'AGENDA-DECLARE':stalled?'AGENDA-STALLED':handoff?'AGENDA-CLAIM':race?'AGENDA-RACE':outage?'AGENDA-OUTAGE':'AGENDA-ROOM',id=await openRouteGame(marker);
   const prefix=marker.toLowerCase();
   await linkOwnerToGold(marker);
   const browser=new CdpClient((await waitForJson(agendaDebugEndpoint+'/json/version')).webSocketDebuggerUrl);
@@ -2635,12 +2637,89 @@ async function runAgendaRoom(mode) {
       assert.equal(await read('gold','backendStateSaveIsDirty()'),false);
       assert.equal(store.read(file).version,initial+1);
       assert.equal(await read('gold',"actionUsedByPlayer('gold')"),0);
+      const interruptDeclaration=(seat,stage,fault)=>read(seat,`(()=>{
+        const original=window.fetch;
+        window.interrupted=false;
+        const gate=new Promise(resolve=>window.restoreReply=resolve);
+        window.fetch=async(url,options)=>{
+          const response=await original(url,options);
+          if(!response.ok || window.interrupted || !url.includes('/provisional-declarations'))return response;
+          const kind=url.endsWith('/provisional-declarations')?'claim':url.split('/').pop();
+          if(kind!=='${stage}')return response;
+          window.interrupted=true;
+          if('${fault}'==='stalled')return new Promise((_,reject)=>options.signal?.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
+          if(kind==='draft')await gate;
+          if('${fault}'==='truncated')return new Response('{',{status:response.status});
+          throw Error('Lost '+kind+' reply');
+        };
+        window.endDeclarationFault=()=>{window.fetch=original;return window.interrupted};
+      })()`);
+      if(declarations){
+        // A host release starts on the first declaration. Its preflight
+        // reaches the server only after the next trainer has claimed.
+        await read('gold',`(()=>{
+          const original=fetchAuthoritativeGameState;
+          const gate=new Promise(resolve=>window.resumeRelease=resolve);
+          fetchAuthoritativeGameState=async()=>{
+            fetchAuthoritativeGameState=original;
+            window.waitingToRelease=true;
+            await gate;
+            return original();
+          };
+          window.hostResult=withdrawProvisionalDeclaration({hostRelease:true}).then(row=>row?.id||null);
+        })()`);
+        await waitFor('window.waitingToRelease',['gold']);
+        await read(winner,'withdrawProvisionalDeclaration()');
+        await waitFor("!currentProvisionalDeclaration() && backendSync.version==="+(initial+2));
+        const next=rivals.find(id=>id!==winner);
+        const claim=seat=>`claimProvisionalEffect({playerId:'${seat}',inventoryRecordId:'${seat}-restrict',effectContractId:'restrict-token'})`;
+        const replacement=await read(next,claim(next));
+        assert.notEqual(replacement.id,pending.id);
+        await waitFor('currentProvisionalDeclaration()?.id==='+JSON.stringify(replacement.id));
+        const before=store.read(file).version;
+        const released=await read('gold','window.resumeRelease();window.hostResult');
+        assert.equal(store.read(file).version,before,'stale release must not cancel '+replacement.id);
+        assert.equal(released,null);
+        assert.equal(runtime.currentProvisional(store.read(file).state).id,replacement.id);
+        await read(next,'withdrawProvisionalDeclaration()');
+        await waitFor("!currentProvisionalDeclaration() && backendSync.version==="+(before+1));
+        for(const [index,seat] of seats.entries()){
+          const [stage,fault]=[['claim','lost'],['draft','lost'],['withdraw','truncated'],['release','lost'],['draft','stalled']][index];
+          const sender=stage==='release'?'gold':seat;
+          const startVersion=store.read(file).version;
+          await interruptDeclaration(sender,stage,fault);
+          const active=await read(seat,claim(seat));
+          assert.ok(active?.id,stage);
+          await waitFor('currentProvisionalDeclaration()?.id==='+JSON.stringify(active.id));
+          if(stage==='draft'){
+            await read(seat,`state.liveRefereeEffectDraft.targetText='Abra';
+              window.savedDraft=persistProvisionalDeclarationDraft({immediate:true}).then(()=>true);
+              true`);
+            await waitFor('window.interrupted',[seat]);
+            await read(seat,"state.liveRefereeEffectDraft.targetText='Gengar';window.restoreReply();window.savedDraft");
+            assert.equal(await read(seat,'state.liveRefereeEffectDraft.targetText'),'Gengar');
+            await read(seat,"persistProvisionalDeclarationDraft({immediate:true})");
+            assert.equal(runtime.currentProvisional(store.read(file).state).payload.draftSelections.targetText,'Gengar');
+          }
+          await read(stage==='release'?'gold':seat,`withdrawProvisionalDeclaration({hostRelease:${stage==='release'}})`);
+          assert.equal(await read(sender,'window.endDeclarationFault()'),true,stage);
+          const after=store.read(file);
+          assert.equal(after.version,startVersion+(stage==='draft'?4:2));
+          assert.equal(runtime.currentProvisional(after.state),null);
+          assert.ok(after.state.players.find(p=>p.id===seat).inventory.some(item=>item.id===seat+'-restrict'));
+          await waitFor('!currentProvisionalDeclaration() && backendSync.version==='+after.version,[...clients.keys()]);
+        }
+        return;
+      }
       await read(winner,'withdrawProvisionalDeclaration()');
       await waitFor("!currentProvisionalDeclaration() && backendSync.version==="+(initial+2));
       const priority=require('../referee-priority');
       const playWindow=async (seat,species)=>{
         await read(seat,`claimProvisionalEffect({playerId:'${seat}',inventoryRecordId:'${seat}-play',effectContractId:'restrict-token'})`);
+        const fault=seat==='gold'?'lost':seat==='red'?'truncated':'';
+        if(fault)await interruptDeclaration(seat,'confirm',fault);
         const activity=await read(seat,`state.liveRefereeEffectDraft={...state.liveRefereeEffectDraft,targetText:'${species}'};confirmProvisionalDeclaration()`);
+        if(fault)assert.equal(await read(seat,'window.endDeclarationFault()'),true);
         assert.ok(activity?.payload?.serverRefereeOwned);
         const eventId=activity.id;
         const responses=[];
@@ -2744,8 +2823,13 @@ async function runAgendaRoom(mode) {
         ][round][index]||[];
         if(fault)await interruptVisit(seat,stage,fault);
         await beginRace(seat,location);
-        await read(seat,'window.resumePost();window.result');
+        // Let rivals submit as soon as the server accepts the visitor's
+        // request, even when the acknowledgement stalls on the way back.
+        await read(seat,'window.resumePost();true');
+        if(fault==='stalled' && stage!=='complete')await waitFor('window.interrupted',[seat]);
+        else await read(seat,'window.result');
         const rejected=await Promise.all(seats.filter(id=>id!==seat).map(id=>read(id,'window.resumePost();window.result')));
+        await read(seat,'window.result');
         assert.deepEqual(rejected.map(([code])=>code),[409,409,409,409],JSON.stringify(rejected));
         await all(id=>read(id,'window.restorePost()'));
         const operation=runtime.actionGymState(store.read(file).state).actionOperations.find(row=>row.status==='resolving');

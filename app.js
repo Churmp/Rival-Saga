@@ -17663,6 +17663,7 @@ let liveRefereeWickedBlowDataPromise = null;
 let liveRefereeWickedBlowDataError = "";
 let provisionalDeclarationDraftTimer = null;
 let provisionalDeclarationDraftInFlight = null;
+let provisionalDraftEditor = null;
 
 function normalizeClientLocalStateSnapshot(snapshot = {}) {
   const source = snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? snapshot : {};
@@ -18046,7 +18047,7 @@ function sendBackendRequest(path, options = {}) {
   const mutatesGameplay = backendRequestMutatesGameplay(path, fetchOptions);
   // Start the deadline after any Payday confirmation. A stalled reply
   // (including the cloned body below) must not block subsequent writes.
-  const refereeDeadline = mutatesGameplay && !fetchOptions.signal && /\/referee\/(pass|respond|resolve|resolve-response|advance)$/.test(path)
+  const refereeDeadline = mutatesGameplay && !fetchOptions.signal && /\/(?:referee\/(?:pass|respond|resolve|resolve-response|advance)|provisional-declarations(?:\/[^/]+\/(?:draft|confirm|withdraw|release))?)$/.test(path)
     ? AbortSignal.timeout(15000) : null;
   if (refereeDeadline) fetchOptions.signal = refereeDeadline;
   const compactStateRead = Boolean(globalThis.SagaGameCodec) && ((!mutatesGameplay && /\/state$/.test(String(path)))
@@ -20293,9 +20294,9 @@ function pauseBackendEventsForSandbox() {
   backendSync.eventSource = null;
 }
 
-async function fetchAuthoritativeGameState() {
+async function fetchAuthoritativeGameState(signal) {
   if (!backendSync.enabled || !backendSync.gameId) throw new Error("The authoritative backend is unavailable.");
-  const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/state`);
+  const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/state`, { signal });
   if (!response.ok) throw new Error(`Backend load failed (${response.status})`);
   const payload = await response.json();
   return {
@@ -20315,6 +20316,12 @@ function provisionalDeclarationDraft(activity = currentProvisionalDeclaration())
 function hydrateLiveRefereeFromProvisionalDeclaration(activity = currentProvisionalDeclaration()) {
   if (!activity || !provisionalDeclarationRuntime.isProvisionalActivity(activity)) return false;
   const actorPlayerId = String(activity.payload?.declaringPlayerId || activity.actorPlayerId || "");
+  // A heartbeat can deliver a saved draft while its acknowledgement is
+  // still pending. Keep edits made since that write on the same owner's tab.
+  if ((provisionalDeclarationDraftInFlight || provisionalDeclarationDraftTimer)
+    && provisionalDraftEditor?.id === activity.id && provisionalDraftEditor.isCurrent()
+    && state.liveRefereeEffectDraft?.actorPlayerId === actorPlayerId
+    && liveRefereeControlledPlayerId(getCurrentLivePrompt()) === actorPlayerId) return true;
   const effectName = String(activity.payload?.effectName || activity.title || "Effect");
   const draft = provisionalDeclarationDraft(activity);
   state.liveRefereeSelectedEffectName = effectName;
@@ -20699,6 +20706,29 @@ function provisionalClaimKey({ playerId, inventoryRecordId, effectContractId, de
   ].join(":");
 }
 
+async function sendDeclarationMutation(path, options, isCurrent, declarationId, stage, draft = null) {
+  let response;
+  try {
+    response = await backendFetch(path, options);
+    const payload = await readAuthoritativeTimingResponse(response, { isCurrent });
+    if (!payload.state) throw new Error("The declaration reply was incomplete.");
+    return payload;
+  } catch (error) {
+    // A lost acknowledgement is not permission to play a Token twice. Read
+    // the room once and require evidence for this exact declaration.
+    if (!isCurrent() || backendStateSaveIsDirty() || (response && !response.ok)) throw error;
+    const revision = backendSync.saveRequestedRevision;
+    const snapshot = await fetchAuthoritativeGameState(AbortSignal.timeout(15000));
+    if (!isCurrent() || backendStateSaveIsDirty() || revision !== backendSync.saveRequestedRevision
+      || olderTimingPayload(snapshot)) throw error;
+    const activity = snapshot.state?.interactionEvents?.find(row => row.id === declarationId);
+    if (activity?.payload?.declarationStage !== stage) throw error;
+    if (draft && (activity.payload.declarationRevision !== draft.revision + 1
+      || JSON.stringify(provisionalDeclarationDraft(activity)) !== JSON.stringify(draft.selections))) throw error;
+    return { ...snapshot, activity };
+  }
+}
+
 async function claimProvisionalEffect({ playerId, inventoryRecordId, effectContractId, mysticForesight=false } = {}) {
   if (!playerId || !inventoryRecordId || !effectContractId) throw new Error("Choose one exact owned effect.");
   const gameId = backendSync.gameId, userId = siteShellState.authenticatedUserId, epoch = backendSync.saveIdentityEpoch;
@@ -20731,14 +20761,15 @@ async function claimProvisionalEffect({ playerId, inventoryRecordId, effectContr
     applyAuthoritativeTimingPayload(authoritative);
     throw new Error(timing.reason || "Control Timing is no longer open.");
   }
-  const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations`, {
+  const declarationId = `provisional-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const payload = await sendDeclarationMutation(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations`, {
     method: "POST",
     headers: { Prefer: 'return=referee-update' }, deferVersionForRefereeUpdate: true,
     body: JSON.stringify({
       clientId: backendSync.clientId,
       expectedVersion: authoritative.version,
       updateBaseVersion: authoritative.version,
-      declarationId: `provisional-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      declarationId,
       claimKey: provisionalClaimKey({ playerId, inventoryRecordId, effectContractId, decision: timing.decision }),
       ...(mysticForesight?{mysticForesight:true}:{}),
       declaringPlayerId: playerId,
@@ -20746,8 +20777,7 @@ async function claimProvisionalEffect({ playerId, inventoryRecordId, effectContr
       effectContractId,
       draftSelections: {}
     })
-  });
-  const payload = await readAuthoritativeTimingResponse(response, { isCurrent: current });
+  }, current, declarationId, "provisional");
   applyAuthoritativeTimingPayload(payload, { hydrateDeclaration: true, renderAfter: false });
   state.liveRefereeCollapsed = false;
   state.liveRefereeWindowMode = "floating";
@@ -20774,6 +20804,7 @@ async function persistProvisionalDeclarationDraft({ immediate = false } = {}) {
   const requestedActivityId = activity.id;
   const draftGameId = currentBackendGameId(), draftEpoch = backendSync.saveIdentityEpoch;
   const sameDraftSession = () => currentBackendGameId() === draftGameId && backendSync.saveIdentityEpoch === draftEpoch;
+  provisionalDraftEditor = { id: requestedActivityId, isCurrent: actionRoomGuard() };
   const requestedDraft = provisionalDraftFromLiveRefereeState(activity);
   const send = async () => {
     const previousRequest = provisionalDeclarationDraftInFlight;
@@ -20782,7 +20813,7 @@ async function persistProvisionalDeclarationDraft({ immediate = false } = {}) {
       if (!sameDraftSession()) return null;
       const current = currentProvisionalDeclaration();
       if (!current || current.id !== requestedActivityId || !provisionalDeclarationRuntime.isProvisionalActivity(current)) return null;
-      const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations/${encodeURIComponent(current.id)}/draft`, {
+      const payload = await sendDeclarationMutation(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations/${encodeURIComponent(current.id)}/draft`, {
         method: "PUT",
         headers: { Prefer: 'return=referee-update' }, deferVersionForRefereeUpdate: true,
         body: JSON.stringify({
@@ -20792,8 +20823,7 @@ async function persistProvisionalDeclarationDraft({ immediate = false } = {}) {
           expectedDeclarationRevision: Number(current.payload.declarationRevision || 1),
           draftSelections: requestedDraft
         })
-      });
-      const payload = await readAuthoritativeTimingResponse(response, { isCurrent: sameDraftSession });
+      }, sameDraftSession, requestedActivityId, "provisional", { revision: Number(current.payload.declarationRevision || 1), selections: requestedDraft });
       const newerLocalDraft = sameDraftSession() && currentProvisionalDeclaration()?.id === requestedActivityId
         && JSON.stringify(provisionalDraftFromLiveRefereeState(currentProvisionalDeclaration())) !== JSON.stringify(requestedDraft)
         ? structuredClone(state.liveRefereeEffectDraft) : null;
@@ -20818,18 +20848,22 @@ async function persistProvisionalDeclarationDraft({ immediate = false } = {}) {
   return null;
 }
 
-async function withdrawProvisionalDeclaration({ hostRelease = false } = {}) {
+async function withdrawProvisionalDeclaration({ hostRelease = false, declarationId = currentProvisionalDeclaration()?.id } = {}) {
+  if (!declarationId || currentProvisionalDeclaration()?.id !== declarationId) return null;
+  const isCurrent = actionRoomGuard();
   if (provisionalDeclarationDraftTimer) clearTimeout(provisionalDeclarationDraftTimer);
   provisionalDeclarationDraftTimer = null;
   if (provisionalDeclarationDraftInFlight) await provisionalDeclarationDraftInFlight.catch(() => {});
+  if (!isCurrent() || currentProvisionalDeclaration()?.id !== declarationId) return null;
   const authoritative = await prepareAuthoritativeTimingMutation();
+  if (!isCurrent() || olderTimingPayload(authoritative)) return null;
   const activity = provisionalDeclarationRuntime.currentProvisional(authoritative.state);
-  if (!activity) {
-    applyAuthoritativeTimingPayload(authoritative);
+  if (activity?.id !== declarationId) {
+    if (authoritative.version > backendSync.version && !backendStateSaveIsDirty()) applyAuthoritativeTimingPayload(authoritative);
     return null;
   }
   const operation = hostRelease ? "release" : "withdraw";
-  const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations/${encodeURIComponent(activity.id)}/${operation}`, {
+  const payload = await sendDeclarationMutation(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations/${encodeURIComponent(activity.id)}/${operation}`, {
     method: "POST",
     body: JSON.stringify({
       clientId: backendSync.clientId,
@@ -20837,8 +20871,8 @@ async function withdrawProvisionalDeclaration({ hostRelease = false } = {}) {
       declaringPlayerId: liveRefereeControlledPlayerId(getCurrentLivePrompt()),
       userId: activeSiteProfileId()
     })
-  });
-  const payload = await readAuthoritativeTimingResponse(response);
+  }, isCurrent, declarationId, "withdrawn");
+  if (olderTimingPayload(payload)) return null;
   resetLiveRefereeScreenState();
   applyAuthoritativeTimingPayload(payload, { hydrateDeclaration: false });
   return payload.activity || null;
@@ -20865,7 +20899,7 @@ async function confirmProvisionalDeclaration(form) {
     applyAuthoritativeTimingPayload(authoritative);
     throw new Error("This declaration is no longer provisional.");
   }
-  const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations/${encodeURIComponent(activity.id)}/confirm`, {
+  const payload = await sendDeclarationMutation(`/api/games/${encodeURIComponent(backendSync.gameId)}/provisional-declarations/${encodeURIComponent(activity.id)}/confirm`, {
     method: "POST",
     headers: { Prefer: 'return=referee-update' }, deferVersionForRefereeUpdate: true,
     body: JSON.stringify({
@@ -20876,8 +20910,8 @@ async function confirmProvisionalDeclaration(form) {
       declaringPlayerId: activity.payload?.declaringPlayerId || "",
       draftSelections
     })
-  });
-  const payload = await readAuthoritativeTimingResponse(response, { isCurrent: () => currentBackendGameId() === gameId && backendSync.saveIdentityEpoch === epoch });
+  }, () => currentBackendGameId() === gameId && backendSync.saveIdentityEpoch === epoch, activity.id, "confirmed");
+  if (olderTimingPayload(payload)) return null;
   resetLiveRefereeScreenState();
   applyAuthoritativeTimingPayload(payload, { hydrateDeclaration: false });
   return payload.activity || null;
@@ -36279,10 +36313,13 @@ async function handleLiveTableClick(event) {
   const provisionalRelease = liveClosestEventTarget(event, "[data-provisional-declaration-release]");
   if (provisionalRelease) {
     event.preventDefault();
+    const declarationId = currentProvisionalDeclaration()?.id;
+    const isCurrent = actionRoomGuard();
     if (!await SagaDialog.confirm("Release this abandoned declaration? No Token has been consumed.")) return;
+    if (!isCurrent() || !declarationId || currentProvisionalDeclaration()?.id !== declarationId) return;
     provisionalRelease.disabled = true;
     try {
-      await withdrawProvisionalDeclaration({ hostRelease: true });
+      await withdrawProvisionalDeclaration({ hostRelease: true, declarationId });
     } catch (error) {
       alert(error?.message || "The declaration could not be released.");
       if (provisionalRelease.isConnected) provisionalRelease.disabled = false;
@@ -63993,7 +64030,9 @@ function renderGymResultsPreview(result = calculateGymResults(), { renderRoad = 
   els.finalizeGymResults.hidden = currentLiveRefereeFlowState()!=='gymPayout' || !currentUserCanUndo() || Boolean(finalized);
   els.finalizeGymResults.disabled = !result.complete || Boolean(finalized);
   els.gymResultsPreview.querySelector('[data-undo-gym-payment]')?.addEventListener('click',async event=>{
-    if(await SagaDialog.confirm('Reverse this Gym payment so its Battle results can be corrected? Later spending, reward use or revealed outcomes may prevent automatic undo. History will be retained.'))sendGymPaymentCommand({command:'undo',paymentId:event.currentTarget.dataset.undoGymPayment});
+    const paymentId=event.currentTarget.dataset.undoGymPayment;
+    const isCurrent=actionRoomGuard();
+    if(await SagaDialog.confirm('Reverse this Gym payment so its Battle results can be corrected? Later spending, reward use or revealed outcomes may prevent automatic undo. History will be retained.') && isCurrent())sendGymPaymentCommand({command:'undo',paymentId});
   });
   els.gymResultsPreview.querySelectorAll('[data-auction-correction]').forEach(b=>b.addEventListener('click',()=>sendGymOpeningCommand('auction-'+b.dataset.auctionCorrection,{})));
   els.gymResultsPreview.querySelector('[data-purge-correction]')?.addEventListener('click',()=>sendGymPaymentCommand({command:purgePending?'purge-replay':'purge-restart',paymentId:finalized.paymentId}));
