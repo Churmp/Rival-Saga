@@ -160,6 +160,182 @@ test("Correcting a result and undoing twice restores the prior result, then the 
   }
 });
 
+test("Reopen any of ten results, retain the other nine and then undo every remaining report", async () => {
+  const room = seed("rewind-selective");
+  const initial = room.read(), s = initial.state;
+  s.pokemonLog = Array.from({ length: 300 }, (_, i) => ({ id: "older-" + i }));
+  delete s.pokemonRecords[0].log;
+  room.write(initial);
+  for (let i = 0; i < 10; i++) await room.save(s => { s.pokemonRecords[0].log ||= []; report(s, i); });
+  const full = room.read();
+  const cmd = step(room, "add-0");
+  assert.equal((await room.api("undo", cmd, "green")).status, 403);
+  assert.equal((await room.api("undo", { ...cmd, expectedVersion: 1 })).status, 409);
+  assert.deepEqual(room.read(), full);
+  const view = (await room.api("undo")).body;
+  assert.equal(view.decisions.filter(d => d.correction === "reopenMatch" && !d.blockedReason).length, 10);
+  const response = await room.api("undo", cmd);
+  assert.equal(response.status, 200, response.body.error);
+  const partial = room.read(), kept = partial.state;
+  assert.deepEqual(kept.battleRecords, full.state.battleRecords.slice(0, 9));
+  assert.deepEqual(kept.battleSchedules[key].generatedBattles.slice(1), full.state.battleSchedules[key].generatedBattles.slice(1));
+  assert.deepEqual(kept.battleSchedules[key].generatedBattles[0], s.battleSchedules[key].generatedBattles[0]);
+  assert.deepEqual(kept.pokemonLog, [...full.state.pokemonLog.slice(0, 18), ...s.pokemonLog].slice(0, 300));
+  assert.equal(kept.log.filter(e => e.undone).length, 1);
+  assert.equal((await room.api("undo", cmd)).body.duplicate, true);
+  assert.deepEqual(room.read(), partial);
+  for (const user of ids) {
+    const reload = (await room.api("state", undefined, user)).body;
+    assert.deepEqual(reload.state.battleRecords, kept.battleRecords);
+    assert.ok(!reload.undoFoundation);
+  }
+  for (const i of [5, 2, 7]) {
+    const result = await room.api("undo", step(room, "add-" + i));
+    assert.equal(result.status, 200, result.body.error);
+  }
+  const preview = { ...step(room, "add-1"), command: "preview-rewind" };
+  const plan = await room.api("undo", preview);
+  assert.equal(plan.status, 200, plan.body.error);
+  assert.deepEqual(plan.body.decisionIds, [9, 8, 6, 4, 3, 1].map(i => "add-" + i));
+  const result = await room.api("undo", { ...preview, command: "rewind", decisionIds: plan.body.decisionIds });
+  assert.equal(result.status, 200, result.body.error);
+  const end = room.read().state;
+  for (const field of ["battleRecords", "battleSchedules", "pokemonRecords", "pokemonLog", "pendingBattle", "moneyLedger"]) {
+    assert.deepEqual(end[field], s[field], field);
+  }
+});
+
+test("Undo one score edit beneath unrelated results but reject missing evidence and newer edits", async () => {
+  const room = seed("rewind-edit-middle");
+  await room.save(s => report(s, 0));
+  await room.save(s => report(s, 0, true));
+  await room.save(s => report(s, 1));
+  const saved = room.read();
+  assert.equal((await room.api("undo", step(room, "add-0"))).status, 409);
+  for (const change of [s => s.log.shift(), s => s.pokemonLog[0].notes = "modified", s => s.log.unshift({ id: "unknown", undoable: true })]) {
+    const damaged = structuredClone(saved);
+    change(damaged.state);
+    room.write(damaged);
+    assert.equal((await room.api("undo", step(room, "edit-0"))).status, 409);
+    assert.deepEqual(room.read(), damaged);
+  }
+  room.write(saved);
+  const result = await room.api("undo", step(room, "edit-0"));
+  assert.equal(result.status, 200, result.body.error);
+  assert.equal(room.read().state.battleRecords[1].winnerId, "red");
+  assert.deepEqual(room.read().state.battleRecords[0], saved.state.battleRecords[0]);
+});
+
+function simulate(s, first) {
+  const schedule = s.battleSchedules[key].generatedBattles, count = schedule.length - first;
+  const records = [];
+  for (let i = first; i < schedule.length; i++) {
+    const previousStatus = schedule[i].status;
+    report(s, i);
+    s.log.shift();
+    const record = s.battleRecords.shift();
+    record.simulation = { id: "batch", count, previousStatus };
+    record.createdAt = record.updatedAt = "now";
+    records.push(record);
+    for (const row of s.pokemonLog.slice(0, 2)) row.simulationId = "batch";
+  }
+  s.battleRecords.unshift(...records);
+  s.log.unshift({ id: "sim", type: "battle-simulation", action: "battle", item: "Simulated battles", quantity: count, undoable: false });
+}
+
+test("Only an exact batch receives a checkpoint and the old simulation control closes it once", () => {
+  const game = seed("simulation-compat").read(), undo = require("../undo-commands");
+  const simulated = structuredClone(game);
+  simulate(simulated.state, 0);
+  for (const change of [s => s.log[0].quantity--, s => s.pokemonLog[0].notes = "changed",
+    s => s.battleRecords[0].simulation.previousStatus = "Completed", s => s.log[0].simulationId = "wrong"]) {
+    const bad = structuredClone(simulated);
+    change(bad.state);
+    undo.capture(game, bad);
+    assert.ok(!bad.undoFoundation?.decisions.length);
+  }
+  undo.capture(game, simulated);
+  assert.equal(simulated.undoFoundation.decisions[0].status, "available");
+  const removed = structuredClone(simulated);
+  removed.state = structuredClone(game.state);
+  removed.state.log = [{ id: "remove", type: "battle-simulation", action: "battle", quantity: 10 }, ...simulated.state.log];
+  undo.capture(simulated, removed);
+  assert.equal(removed.undoFoundation.decisions[0].status, "undone");
+  assert.equal(removed.state.log[1].undone, true);
+  assert.equal(removed.state.log[0].linkedDecisionId, "sim");
+});
+
+test("Rewind a paid Gym across a simulation batch without losing the earlier real match", async () => {
+  const room = seed("rewind-simulation");
+  const g = room.read();
+  g.state.pokemonLog = Array.from({ length: 299 }, (_, i) => ({ id: "old-" + i }));
+  room.write(g);
+  await room.save(s => report(s, 0));
+  const real = room.read();
+  await room.save(s => simulate(s, 1));
+  const batch = room.read();
+  assert.equal(batch.undoFoundation.decisions.at(-1).type, "undoBattleSimulation");
+  assert.equal((await room.api("undo", step(room, "sim"), "blue")).status, 403);
+  const changed = structuredClone(batch);
+  changed.state.battleRecords[0].winnerId = "changed";
+  room.write(changed);
+  assert.equal((await room.api("undo", step(room, "sim"))).status, 409);
+  assert.deepEqual(room.read(), changed);
+  room.write(batch);
+  await room.save(results);
+  const paid = await room.api("gym-payment", { command: "pay", requestId: "pay", expectedVersion: room.read().version, gymKey: key });
+  assert.equal(paid.status, 200, paid.body.error);
+  const before = room.read(), preview = { ...step(room, "sim"), command: "preview-rewind" };
+  const plan = await room.api("undo", preview);
+  assert.equal(plan.status, 200, plan.body.error);
+  assert.deepEqual(plan.body.decisionIds, [before.gymPayments.payments[0].log.id, "to-payout", "sim"]);
+  assert.deepEqual(room.read(), before);
+  const cmd = { ...preview, command: "rewind", decisionIds: plan.body.decisionIds };
+  const result = await room.api("undo", cmd);
+  assert.equal(result.status, 200, result.body.error);
+  const end = room.read();
+  assert.equal(end.version, before.version + 1);
+  for (const field of ["battleRecords", "battleSchedules", "pokemonRecords", "pokemonLog", "pendingBattle", "players"]) {
+    assert.deepEqual(end.state[field], real.state[field], field);
+  }
+  assert.equal((await room.api("undo", cmd)).body.duplicate, true);
+  assert.deepEqual(room.read(), end);
+  const last = await room.api("undo", step(room, "add-0"));
+  assert.equal(last.status, 200, last.body.error);
+  assert.deepEqual(room.read().state.pokemonLog, g.state.pokemonLog);
+});
+
+test("Return from payout to correct the first match, report it again and rewind all ten", async () => {
+  const room = seed("rewind-replay-first"), initial = room.read();
+  await play(room);
+  assert.equal((await room.api("undo", step(room, "add-0", "paid"))).status, 409);
+  async function rewind(id) {
+    const preview = { ...step(room, id, "rewind-" + id), command: "preview-rewind" };
+    const plan = await room.api("undo", preview);
+    assert.equal(plan.status, 200, plan.body.error);
+    const result = await room.api("undo", { ...preview, command: "rewind", decisionIds: plan.body.decisionIds });
+    assert.equal(result.status, 200, result.body.error);
+    return plan.body.decisionIds;
+  }
+  assert.equal((await rewind("to-payout")).length, 2);
+  const correction = await room.api("undo", step(room, "add-0"));
+  assert.equal(correction.status, 200, correction.body.error);
+  const retained = room.read().state.battleRecords;
+  assert.equal(retained.length, 9);
+  await room.save(s => {
+    report(s, 0);
+    s.log[0].id = "replacement";
+    s.pendingBattle = { scheduledBattleId: "" };
+  });
+  assert.deepEqual(room.read().state.battleRecords.slice(1), retained);
+  assert.deepEqual(await rewind("add-1"), ["replacement", ...Array.from({ length: 9 }, (_, i) => "add-" + (9 - i))]);
+  const final = room.read().state;
+  for (const field of ["battleRecords", "battleSchedules", "pokemonLog", "pokemonRecords", "pendingBattle", "players"]) {
+    assert.deepEqual(final[field], initial.state[field], field);
+  }
+  assert.equal(final.moneyLedger.length, 10);
+});
+
 test("A changed stat on the earliest result blocks the entire rewind after nine valid inverses", async () => {
   const room = seed("rewind-blocked");
   for (let i = 0; i < 10; i++) await room.save(s => report(s, i));

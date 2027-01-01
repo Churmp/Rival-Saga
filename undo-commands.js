@@ -23,6 +23,13 @@ function capture(before, after, { tokenLifecycle, resumedClassChoices } = {}) {
   const added = (after.state.log || []).filter(entry => !oldIds.has(entry.id) && !entry.undone);
   const fresh = added.filter(entry => entry.undoable);
   const reports = added.filter(entry => entry.type === "battle" && entry.action === "battle");
+  const simulations = added.filter(entry => entry.type === "battle-simulation" && entry.action === "battle");
+  if (simulations.length) {
+    if (simulations.length === 1 && simulations[0].id && !fresh.length && !reports.length) {
+      require("./battle-record-undo").captureSimulation(before, after, simulations[0]);
+    }
+    return;
+  }
   if (reports.length) {
     if (reports.length !== 1 || fresh.some(row => row !== reports[0]) || !reports[0].id) return;
     const decision = require("./battle-record-undo").capture(before.state, after.state, reports[0]);
@@ -293,11 +300,12 @@ function reason(game, decision) {
   if (decision.type === "undoPurgeBoundary") return require('./referee-purge').reason(game,decision);
   if (decision.type === 'undoBrokeBoyBonus') return require('./perk-broke-boy-bonus').reason(game.state,decision);
   if (decision.type === 'undoShopOrders') return require('./shop-orders').reason(game,decision);
-  if (decision.phaseReturn || decision.type === "undoGymPayment" || decision.type === "undoBattleRecord") {
+  if (decision.phaseReturn || decision.type === "undoGymPayment" || decision.type === "undoBattleSimulation") {
     const blocked = require("./phase-step-undo").orderReason(game, decision);
     if (blocked) return blocked;
   }
   if (decision.type === "undoBattleRecord") return require("./battle-record-undo").reason(game, decision);
+  if (decision.type === "undoBattleSimulation") return require("./battle-record-undo").simulationReason(game, decision);
   if (decision.type === "undoGymPayment") {
     const payment = game.gymPayments?.payments.find(p => p.id === decision.paymentId && p.log.id === decision.id);
     return payment ? require("./gym-payment-undo").reason(game, payment) : "Missing the original Gym payment.";
@@ -408,6 +416,7 @@ function view(game, userId) {
       id: decision.id, playerId: decision.playerId, status: decision.status, blockedReason: reason(game, decision),
       ...(rewindCounts.has(decision.id) ? { rewindCount: rewindCounts.get(decision.id) } : {}),
       ...(host && decision.type === "undoGymPayment" ? { correction: "payout" } : {}),
+      ...(host && decision.type === "undoBattleSimulation" ? { correction: "simulation", matchCount: decision.matches.length } : {}),
       ...(host && decision.type === "undoBattleRecord" ? { correction: decision.prior ? "restoreResult" : "reopenMatch" } : {}),
       ...(host && decision.phaseReturn ? { phaseReturn: decision.phaseReturn } : {}),
       canUndoWholeTokenUse: host && decision.type === "undoRefereeResolution" && !reason(game, decision)
@@ -600,8 +609,11 @@ function execute(game, userId, command, now) {
       require('./perk-broke-boy-bonus').reverse(next.state,decision);
     } else if (decision.type === 'undoShopOrders') {
       require('./shop-orders').reverse(next,decision);
+    } else if (decision.type === "undoBattleSimulation") {
+      if (!require("./battle-record-undo").reverseSimulation(next.state, decision)) return fail(409, "The original simulation history could not be restored.");
     } else if (decision.type === "undoBattleRecord") {
-      require("./battle-record-undo").reverse(next.state, decision);
+      const blocked = require("./battle-record-undo").reverse(next, decision);
+      if (blocked) return fail(409, blocked);
     } else if (decision.type === "undoPhaseStep") {
       require("./phase-step-undo").reverse(next.state, decision);
     } else if (decision.type === "undoRefereeBoundary") {
@@ -783,7 +795,8 @@ function execute(game, userId, command, now) {
   }
   (next.state.log ||= []).unshift({ id: randomUUID(), action: "undo-review", category: "other", type: "undo-review",
     timestamp: now, series: next.state.series, gym: next.state.gym, linkedDecisionId: decision.id,
-    item: command.command === "undo" && decision.type === "undoBattleRecord" ? (decision.prior ? "Host restored the previous battle result" : "Host reopened a battle") :
+    item: command.command === "undo" && decision.type === "undoBattleSimulation" ? "Host removed " + decision.matches.length + " simulated battle results" :
+      command.command === "undo" && decision.type === "undoBattleRecord" ? (decision.prior ? "Host restored the previous battle result" : "Host reopened a battle") :
       command.command === "undo" && decision.phaseReturn ? "Host returned to " + require("./phase-step-undo").label(decision.phaseReturn.from) :
       command.command === "undo-referee-use" ? "Host reversed the whole Token use and restored its exact Token" : command.command === "undo-change-balls" ? "Host undid a Route decision and approved changing its Ball choices" : command.command === "undo" ? "Host undid a player decision" : command.command === "request" ? "Player requested an undo" : "Host declined an undo request",
     actorUserId: userId, undoable: false });

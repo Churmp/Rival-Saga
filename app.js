@@ -64926,6 +64926,21 @@ async function runBattleTest(action) {
     if(before!==context() || !battleTestHost() || schedule!==currentBattleSchedule())return alert('The game changed. Review the schedule and try again.');
     const group=undo?batch:{id:crypto.randomUUID(),count:ready.length,at:new Date().toISOString()};
     if(undo){
+      // Use the same checked inverse as the Activity Log when this batch has
+      // a server checkpoint. Older batches still use the original controls.
+      const row = state.log.find(entry => entry.type === "battle-simulation" && entry.simulationId === group.id && !entry.undone);
+      if (row && connectedUndoRoom()) {
+        const response = await backendFetch(`/api/games/${encodeURIComponent(currentBackendGameId())}/undo`);
+        if (!response.ok) throw Error("Could not check the saved simulation.");
+        const view = await response.json();
+        if (context() !== before || view.version !== backendSync.version) throw Error("The room changed. Check the latest results.");
+        const step = view.decisions.find(d => d.id === row.id && d.correction === "simulation");
+        if (step) {
+          if (step.blockedReason) throw Error(step.blockedReason);
+          await sendUndoCommand("undo", row.id);
+          return;
+        }
+      }
       const removed=new Map(currentGymBattleRecords().filter(r=>r.simulation?.id===group.id).map(r=>[r.id,r]));
       state.battleRecords=state.battleRecords.filter(r=>!removed.has(r.id));
       for(const b of schedule.generatedBattles){
@@ -64956,6 +64971,7 @@ async function runBattleTest(action) {
     syncScheduleBattleStatuses(schedule);
     suggestNextBattle(schedule);
     addLogEntry({action:'battle',category:'pokemon',player:'Host testing',type:'battle-simulation',
+      simulationId:group.id,
       item:(undo?'Removed simulated results':'Simulated battles')+' · '+group.count+' · '+phaseCode(),quantity:group.count,
       price:0,balanceAfter:0,undoable:false,undone:false});
     syncPlayerPokemonLists();
@@ -71924,7 +71940,7 @@ function serverUndoButtons(entry, decisions) {
   }
   const action = host ? "undo" : "request";
   const vow = entry.type === "vow-of-silence" && state.interactionEvents?.some(e=>e.id===entry.linkedEventId && e.status==="resolved");
-  const correction = { payout: "Reverse Gym payout", restoreResult: "Restore previous result", reopenMatch: "Reopen matchup" }[decision.correction];
+  const correction = { payout: "Reverse Gym payout", simulation: "Undo simulation", restoreResult: "Restore previous result", reopenMatch: "Reopen matchup" }[decision.correction];
   const label = correction || phaseBackLabel(decision) || (vow ? (host ? "Undo Vow and restore moves" : "Request Vow undo") :
     host ? (pending ? "Approve Step Undo" : "Undo Step") : "Request Step Undo");
   return `${decision.blockedReason ? `<p class="undo-status">${escapeHtml(decision.blockedReason)}</p>` : ""}
@@ -75757,7 +75773,13 @@ function bindEvents() {
         await returnToSavedPhase(serverButton.dataset.decisionId);
         return;
       }
-      if (serverButton.dataset.serverUndo === "undo" && serverUndoView?.decisions?.some(d => d.id === serverButton.dataset.decisionId && d.correction === "payout")) {
+      const correction = serverButton.dataset.serverUndo === "undo" && serverUndoView?.decisions?.find(d => d.id === serverButton.dataset.decisionId);
+      if (correction?.correction === "simulation") {
+        const key = serverUndoContextKey();
+        if (!await SagaDialog.confirm(`Remove ${correction.matchCount} simulated battle ${correction.matchCount === 1 ? "result" : "results"}? Manually reported matches will stay on file.`)) return;
+        if (key !== serverUndoContextKey() || backendStateSaveIsDirty()) return alert("The room changed. Check the Activity Log again.");
+      }
+      if (correction?.correction === "payout") {
         const key = serverUndoContextKey();
         if (!await SagaDialog.confirm("Reverse the Gym payout for all Trainers? Battle results will stay on file for correction.")) return;
         if (key !== serverUndoContextKey() || backendStateSaveIsDirty()) return alert("The room changed. Check the Activity Log again.");

@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Selective battle corrections, January 1
+
+On 34833e76 with isolated undo, client and test changes, 155 Node and seven browser cases passed. [Five-Trainer tests](scripts/test-five-trainer-rewind.js) reopen match one of ten, preserve the other nine, correct an edit under a later report, restore capped stat history, re-report after payout reversal and rewind a paid simulation alongside a manual result. [Browser checks](scripts/test-action-locations-browser.js) cover repeated simulation, both undo controls, cancellation, reload, Team Preview, Reserve and Adaptive Loadout. A batch reverses together. Other phase, disclosure and random reward limits remain. Restart the backend and refresh clients.
+
 ### Activity Log search and rewind points, January 1
 
 Search matches words in any order, ignores accents and includes visit names. The host Rewind filter shows individual multi-step targets from the server, including steps inside grouped visits. Filters never narrow the actual rewind. Preview and confirmation still use the existing server checks.

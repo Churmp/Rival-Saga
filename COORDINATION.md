@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Selective battle undo Jan 1 | Independent match corrections and simulation batches in the Activity Log. | 155 Node cases and seven browser cases on 34833e76 with scoped backend, client and test overlays. Restart the backend when idle and refresh. |
 | Activity browsing Jan 1 | Activity Log search and host rewind points. | Five browser cases and a typing sample passed on 82b93f16 with scoped client, test and timing overlays. Refresh only. |
 | Victory Road screen Jan 1 | Right-side prompts, spin choices, odds, rewards and handoff. | Eight browser cases on 66129034 with UI and test overlays, including Token Wheel passing separately after a combined-run beforeunload warning. Desktop and phone reviewed. Refresh only. |
 | Set effects Jan 1 | Team Builder move repairs, temporary forms and locks, Arena Trap and Spider Web slots. | 15 browser scenarios and two focused Node cases passed on ab765aa2 with client, test and screenshot overlays. Refresh only. |

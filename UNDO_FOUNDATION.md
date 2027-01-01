@@ -13,7 +13,9 @@ Both preview and confirmation call the existing undo route. Confirmation recompu
 
 ## Battle results and payout
 
-A host can **Reopen matchup** for a newly recorded scheduled Rival Battle or **Restore previous result** after editing a score. Each save must describe one match. Undo restores the prior schedule slot, associated Pokémon stat entries and any older entries displaced from the 300-row feed. Simulated batches keep their separate control. Team Preview stays revealed.
+A host can **Reopen matchup** for a scheduled Rival Battle or **Restore previous result** after editing a score. Each manual save must describe one match. Newer reports for other matches can stay in place when their records, schedule slots and stat history still match. Undo newer edits to the same match first. The server restores displaced entries in the 300-row stat feed and keeps later reports reversible. After payout, rewind to before the move to Gym Payout first, then select the match in Rival Battles.
+
+**Undo simulation** removes a supported host test batch together. The Activity Log and Battle screen share one checkpoint. A range rewind can include the batch. Earlier manual results stay in place unless the range also selects them. Older simulations without a checkpoint keep their Battle screen control. Team Preview stays revealed.
 
 **Reverse Gym payout** uses the same payment reversal as the Battle screen. Both controls close the same decision. Original payment evidence and the separate payment reversal audit survive a range rewind. Used rewards, revealed Victory Road or Momentum outcomes and random Perk offers can prevent reversal. The host can still rewind supported later decisions without changing those outcomes. Older battle saves and payments without Activity Log checkpoints retain their existing controls.
 

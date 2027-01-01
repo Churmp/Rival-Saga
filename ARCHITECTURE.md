@@ -2,6 +2,8 @@
 
 ### Activity Log rewind
 
+For out-of-order battle corrections, [battle result undo](battle-record-undo.js) checks newer independent reports against a temporary view of the affected battle and stat arrays. It restores only the selected slot and recalculates the displaced feed entries for surviving reversals. Newer edits to the same result, missing evidence and other outstanding decisions block this path. Host simulations use a separate, single batch checkpoint derived from the accepted schedule, records and stat rows. The Battle screen and Activity Log use the same server inverse for new supported batches.
+
 [Battle result undo](battle-record-undo.js) compares the saved before and after records for one scheduled match. It keeps the previous result for edits, the schedule slot, and displaced stat history in private undo data. The payment checkpoint references the existing [payout reversal](gym-payment-undo.js). Phase checks account for a retained draw or a reversed payment only when the server can match the exact saved evidence. Neither history is erased on phase return.
 
 [Phase returns](phase-step-undo.js) recognize adjacent transitions from server phase records and history. Ordinary steps store changed controls and a gameplay fingerprint. The server keeps the original matchup draw on return. Lifecycle, Market Watcher and Shop settlement retain their own inverses. Only recognized steps carry a return destination. The host receives that destination and availability through the existing undo view. Empty battle revision lists created while browsing are equivalent to absent defaults. Nonempty revision history still participates in dependency checks.

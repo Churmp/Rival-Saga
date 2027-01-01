@@ -7431,11 +7431,41 @@ test("Host Controls battle testing builds teams, opens Sabotage and simulates an
   await confirm();
   await waitUntil("!battleSimulationBusy && !!document.querySelector('#hostControlsBody [data-battle-test-action=undo]')",10000);
   assert.equal(store.read(file).state.battleRecords.filter(r=>r.simulation).length,s.players.length*(s.players.length-1)/2);
+  const checkpoint = store.read(file).undoFoundation.decisions.at(-1);
+  assert.equal(checkpoint.type, "undoBattleSimulation");
   await click('#hostControlsBody [data-battle-test-action=undo]');
   await confirm();
   await waitUntil("!battleSimulationBusy && !!document.querySelector('#hostControlsBody [data-battle-test-action=simulate]')",10000);
   assert.equal(store.read(file).state.battleRecords.length,0);
+  assert.equal(store.read(file).undoFoundation.decisions.find(d => d.id === checkpoint.id).status, "undone");
+  assert.equal(store.read(file).state.log.find(row => row.id === checkpoint.id).undone, true);
+  await click('#hostControlsBody [data-battle-test-action=simulate]');
+  await confirm();
+  await waitUntil("!battleSimulationBusy && state.battleRecords.length > 0");
+  assert.equal(store.read(file).state.battleRecords.length, checkpoint.matches.length);
   await click("[data-host-close]");
+  await evaluate("state.activityLogCollapsed=false;render();resetActivityLogFilters()");
+  const selector = '[data-server-undo="undo"][data-decision-id="' + store.read(file).undoFoundation.decisions.at(-1).id + '"]';
+  await waitUntil('!!document.querySelector('+JSON.stringify(selector + ":enabled")+')',5000);
+  assert.equal(await evaluate('document.querySelector('+JSON.stringify(selector)+').textContent'), "Undo simulation");
+  for (const accept of [false, true]) {
+    await evaluate('document.querySelector('+JSON.stringify(selector)+').closest("details").open=true');
+    await click(selector);
+    await confirm(accept);
+    if (!accept) assert.ok(store.read(file).state.battleRecords.length);
+  }
+  await waitUntil("state.battleRecords.length===0");
+  await evaluate("loadBackendState({renderAfter:true})");
+  assert.equal(store.read(file).state.battleRecords.length, 0);
+  await evaluate("state.activityLogCollapsed=false;render();resetActivityLogFilters()");
+  await waitUntil('serverUndoLoadedKey === serverUndoContextKey()');
+  const back = await evaluate('serverUndoView.decisions.find(d => d.phaseReturn?.from === "teamPreview")');
+  assert.equal(back.blockedReason, "");
+  await click("#activityPhaseBack");
+  await confirm();
+  await waitUntil('battlePhaseSubstep()==="teamPreview"');
+  assert.equal(store.read(file).state.phaseState[key].flowState, "teamPreview");
+  assert.deepEqual(runtimeErrors, []);
 });
 
 test("Host Controls opens from Options, inspects phases and saves a balance correction", async () => {
