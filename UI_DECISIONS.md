@@ -2,7 +2,7 @@
 
 These are presentation conventions, not gameplay rules. Apply them to new work and shared components; do not silently change gameplay to fit a layout.
 
-- **Battle Phase.** Use the current Series and Gym stadium across the page. Group each Trainer’s visible team under their portrait and keep hidden slots anonymous. During Rival Battles, collapse Trainer Overview and place the two Trainers around the score. Both the remaining Pokémon and differential read in Trainer order, even when the second Trainer wins. Keep the schedule alongside the matchup on wide screens and provide a jump to it on smaller screens. Keep pre-lock editing in Teambuilder.
+- **Battle Phase.** Give the matchup the first screen in the current Series and Gym stadium. Frame the VS mark with equipped portraits or initials, Trainer names, Gym records and visible team members. Keep hidden slots anonymous and Trainer Overview expandable. Put the result form, schedule and saved battle records below the preview with direct shortcuts. Remaining Pokémon and differential read in Trainer order, even when the second Trainer wins. Keep pre-lock editing in Teambuilder.
 
 - **Token artwork.** Use the 108px Shop illustration as the desktop reference for browsing, choosing and reviewing Tokens. Allow up to 116px on large screens and scale down to 68px on phones. Let narrow grids wrap, keep names and counts readable, and respect the width of a resized Live Referee. Keep purchase and confirmation controls clear of the artwork.
 

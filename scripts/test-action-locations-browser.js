@@ -635,8 +635,8 @@ test('Battle arena keeps previews private and the active matchup readable', asyn
     const shot = await cdp.send('Page.captureScreenshot',{format:'png'});
     fs.writeFileSync(path.join(process.env.BATTLE_ARENA_SHOTS,name+'.png'),Buffer.from(shot.data,'base64'));
   };
-  const resize = async width => {
-    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:960,deviceScaleFactor:1,mobile:false});
+  const resize = async (width,height=960) => {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     await evaluate('window.scrollTo(0,0)');
     await delay(120);
   };
@@ -666,12 +666,15 @@ test('Battle arena keeps previews private and the active matchup readable', asyn
     render();
   })()`);
   await waitUntil("els.battlePhaseView.offsetWidth>0");
-  assert.match(await evaluate('getComputedStyle(els.battlePhaseView).backgroundImage'),/kanto\/gym-03.webp/);
+  assert.match(await evaluate('getComputedStyle(document.querySelector(".battle-showcase")).backgroundImage'),/kanto\/gym-03.webp/);
+  assert.equal(await evaluate('els.battlePreview.hidden'),true);
   await evaluate(`(async()=>{const arena=new Image();arena.src='/assets/team-arenas/kanto/gym-03.webp';await arena.decode()})()`);
   assert.equal(await evaluate("els.teamLockCards.querySelectorAll('.mystery').length"),30);
   await evaluate(`Promise.all([...els.teamLockCards.querySelectorAll('.battle-portrait img')].map(img=>img.decode()))`);
   await capture('hidden');
   await evaluate(`battlePhaseStateMeta().substep='teamPreview';grantPublicBattleTeamPreview();renderBattlePhase()`);
+  assert.equal(await evaluate("els.battlePreview.querySelectorAll('[data-battle-team-slot]').length"),12);
+  await evaluate("els.teamLockView.open=true");
   assert.equal(await evaluate("els.teamLockCards.querySelectorAll('[data-battle-team-slot]').length"),30);
   assert.doesNotMatch(await evaluate('els.teamLockCards.textContent'),/Max 4 Moves/);
   await capture('preview');
@@ -689,23 +692,40 @@ test('Battle arena keeps previews private and the active matchup readable', asyn
     renderBattlePhase();
   })()`);
   assert.equal(await evaluate("els.teamLockView.open"),false);
-  assert.equal(await evaluate("els.battleForm.querySelectorAll('.battle-portrait img').length"),2);
+  assert.equal(await evaluate("els.battlePreview.querySelectorAll('.battle-portrait img').length"),2);
   assert.equal(await evaluate("els.battleScheduleList.querySelector('[aria-current]').dataset.scheduleBattleId===state.pendingBattle.scheduledBattleId"),true);
   const problems=[];
   for (const width of [1920,1600,1366,1024,768,390,320]) {
-    await resize(width);
+    await resize(width,({1366:768,1024:768,390:844,320:640})[width]);
     await capture('match-'+width);
     const errors=await evaluate(`(()=>{
       const root=els.battlePhaseView;
       const bad=[root,...root.querySelectorAll('.battle-phase-workspace,.battle-form,.battle-card-layout,.battle-stat-entry,.battle-player-card,.battle-order-panel,.battle-schedule-row,.gym-results-panel,.battle-phase-rail,.battle-open-controls')].filter(n=>n.offsetWidth&&n.scrollWidth>n.clientWidth+2).map(n=>[n.className,n.scrollWidth,n.clientWidth]);
       const rect=selector=>root.querySelector(selector).getBoundingClientRect();
       const a=rect('.battle-player-card.p1 .battle-portrait'),b=rect('.battle-player-card.p2 .battle-portrait'),vs=rect('.battle-versus');
-      if (!a.width||a.right>vs.left||b.left<vs.right||vs.bottom>rect('.battle-center-card label').top) bad.push('matchup overlap');
+      if (!a.width||a.x+a.width/2>=vs.left||b.x+b.width/2<=vs.right||vs.bottom>rect('#battlePlayer1Name').top) bad.push('matchup overlap');
+      if(rect('.battle-phase-workspace').top<innerHeight-2)bad.push('records above fold');
+      if(rect('.battle-matchup-team-strip').bottom>innerHeight)bad.push('lineup below fold');
       return bad;
     })()`);
     if(errors.length)problems.push({width,errors});
   }
   assert.deepEqual(problems,[]);
+  await resize(1366,768);
+  await evaluate(`TrainerCoinUI.loadPortraits(currentBackendGameId(),{});renderBattlePhase()`);
+  assert.equal(await evaluate("els.battlePreview.querySelectorAll('.battle-portrait img').length"),0);
+  await capture('initials');
+  await evaluate("els.battlePreview.querySelector('[data-battle-team-slot]').click()");
+  assert.equal(await evaluate("document.querySelector('#battleTeamSlotInspector').open"),true);
+  await evaluate("document.querySelector('#battleTeamSlotInspector').close()");
+  for (const id of ['battleRecordsList','battleScheduleList','battleForm']) {
+    await evaluate(`document.querySelector('[data-battle-jump="${id}"]').click()`);
+    assert.equal(await evaluate(`document.activeElement===els.${id}.closest('.leaderboard-panel')`),true);
+  }
+  await resize(1600);
+  await evaluate(`document.querySelector('[data-battle-jump="battleForm"]').click()`);
+  await delay(300);
+  await capture('recording');
   await evaluate(`els.battleP1Stats.querySelector('.battle-fainted').click()`);
   assert.match(await evaluate('els.battleDifferentialPreview.textContent'),/5 – 6\s+Differential\s+-1 \/ \+1/);
   await evaluate("els.battleWinner.value=els.battlePlayer2.value;els.battleWinner.dispatchEvent(new Event('change'))");

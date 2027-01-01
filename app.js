@@ -17403,6 +17403,8 @@ const els = {
   teamLockCards: document.querySelector("#teamLockCards"),
   battleForm: document.querySelector("#battleForm"),
   battleLabelPreview: document.querySelector("#battleLabelPreview"),
+  battlePreview: document.querySelector("#battlePreview"),
+  battleRecordTitle: document.querySelector("#battleRecordTitle"),
   editLockedTeams: document.querySelector("#editLockedTeams"),
   battlePlayer1: document.querySelector("#battlePlayer1"),
   battlePlayer2: document.querySelector("#battlePlayer2"),
@@ -61156,42 +61158,42 @@ function calculatedBattleDifferential() {
   return { player1: 0, player2: 0, text: "Winner must be one of the selected players." };
 }
 
-function updateBattleRecordingPreview() {
+function renderBattlePreview(match, scheduled, placements) {
+  els.battlePreview.hidden = !match;
+  if (!match) {
+    els.battlePlayer1TeamStrip.replaceChildren();
+    els.battlePlayer2TeamStrip.replaceChildren();
+    return;
+  }
+  const viewer = battleViewerContext();
+  els.battleLabelPreview.textContent = scheduled?.round && scheduled.roundBattle
+    ? `Round ${scheduled.round} · Battle ${scheduled.roundBattle}` : "Rival Battle";
+  for (const side of [1, 2]) {
+    const id = match[`player${side}Id`];
+    const player = state.players.find(entry => entry.id === id);
+    const result = placements.find(entry => entry.playerId === id);
+    const prefix = "battlePlayer" + side;
+    els[prefix + "Name"].textContent = player?.name || "Player " + side;
+    els[prefix + "Portrait"].innerHTML = battleTrainerPortrait(player);
+    document.getElementById(prefix + "Record").textContent = result
+      ? `Gym record   ${result.wins} W  ·  ${result.losses} L` : "";
+    els[prefix + "TeamStrip"].innerHTML = renderBattleTeamStrip(getBattleTeamView({
+      ownerPlayerId: id, viewerPlayerId: viewer.playerId, host: viewer.isHost
+    }), { compact: true });
+  }
+}
+
+function updateBattleRecordingPreview(scheduled) {
   if (!battleTeamsRevealed()) return;
-  const p1 = state.players.find((player) => player.id === els.battlePlayer1.value);
-  const p2 = state.players.find((player) => player.id === els.battlePlayer2.value);
-  const schedule = currentBattleSchedule();
-  const scheduled = schedule.generatedBattles.find((battle) => battle.id === state.pendingBattle.scheduledBattleId);
   const savedRecord = scheduledBattleRecord(scheduled);
   if (savedRecord) {
     els.battleWinner.value = savedRecord.winnerId;
     state.pendingBattle.winnerId = savedRecord.winnerId;
     els.battleNotes.value = savedRecord.notes || "";
   }
-  els.battleLabelPreview.textContent = scheduled?.round && scheduled.roundBattle
-    ? `Round ${scheduled.round} · Battle ${scheduled.roundBattle}` : savedRecord?.battleLabel || "Manual matchup";
-  els.battleLabelPreview.title = savedRecord?.battleLabel || nextBattleLabel();
-  els.battlePlayer1Name.textContent = p1?.name || "Player 1";
-  els.battlePlayer2Name.textContent = p2?.name || "Player 2";
-  els.battlePlayer1Portrait.innerHTML = battleTrainerPortrait(p1);
-  els.battlePlayer2Portrait.innerHTML = battleTrainerPortrait(p2);
+  els.battleRecordTitle.textContent = savedRecord?.battleLabel || nextBattleLabel();
   els.battlePlayer1Lineup.textContent = els.battlePlayer1Name.textContent;
   els.battlePlayer2Lineup.textContent = els.battlePlayer2Name.textContent;
-  const viewer = battleViewerContext();
-  if (els.battlePlayer1TeamStrip) {
-    els.battlePlayer1TeamStrip.innerHTML = renderBattleTeamStrip(getBattleTeamView({
-      ownerPlayerId: p1?.id || "",
-      viewerPlayerId: viewer.playerId,
-      host: viewer.isHost
-    }), { compact: true });
-  }
-  if (els.battlePlayer2TeamStrip) {
-    els.battlePlayer2TeamStrip.innerHTML = renderBattleTeamStrip(getBattleTeamView({
-      ownerPlayerId: p2?.id || "",
-      viewerPlayerId: viewer.playerId,
-      host: viewer.isHost
-    }), { compact: true });
-  }
   renderBattleStatInputs(els.battleP1Stats, els.battlePlayer1.value, savedRecord?.player1Pokemon || []);
   renderBattleStatInputs(els.battleP2Stats, els.battlePlayer2.value, savedRecord?.player2Pokemon || []);
   battleReplayEditor.render(savedRecord);
@@ -62686,7 +62688,10 @@ function renderBattlePhase() {
   els.battleWinner.value = pending.winnerId;
   els.teamLockView.classList.remove("hidden");
   const overviewScope=JSON.stringify([currentBackendGameId(),currentPhaseKey(),substep,battleFlow]);
-  if(els.teamLockView.dataset.overviewScope!==overviewScope){els.teamLockView.dataset.overviewScope=overviewScope;els.teamLockView.open=!['rivalBattles','battleDataReporting','victoryRoad'].includes(substep)&&!['gymPayout','victoryRoad'].includes(battleFlow);}
+  if (els.teamLockView.dataset.overviewScope !== overviewScope) {
+    els.teamLockView.dataset.overviewScope = overviewScope;
+    els.teamLockView.open = !canRecordBattles && !['gymPayout','victoryRoad'].includes(battleFlow);
+  }
   renderBattleSubstepPanel(substep, locked);
   renderBattleHandoff(schedule);
   renderBattleTesting(schedule);
@@ -62699,10 +62704,16 @@ function renderBattlePhase() {
     battleFlow === "rivalBattles" && !hiddenInformationActive() && !allScheduledBattlesComplete(schedule) &&
     !currentPrivateGameplayView()?.openLeads?.waiting);
   els.battleSubstepEyebrow.hidden = els.battleSubstepEyebrow.textContent === els.battleSubstepTitle.textContent;
-  if (matchOpen) updateBattleRecordingPreview();
+  const results = calculateGymResults(state.series,state.gym,schedule);
+  // A waiting matchup can be previewed without starting it or changing pendingBattle.
+  const upcoming = selectedScheduled || schedule.generatedBattles.find(row => row.status !== "Completed");
+  const preview = matchOpen ? pending : canRecordBattles && waitingForStart && !showCompleteState ? upcoming : null;
+  renderBattlePreview(preview, matchOpen ? selectedScheduled : upcoming, results.placements);
+  els.battlePhaseView.querySelector('[data-battle-jump="battleForm"]').hidden = !matchOpen;
+  if (matchOpen) updateBattleRecordingPreview(selectedScheduled);
   const currentRecords = currentGymBattleRecords();
   renderBattleRecords(currentRecords);
-  renderGymResultsPreview(calculateGymResults(state.series,state.gym,schedule), { renderRoad: false });
+  renderGymResultsPreview(results, { renderRoad: false });
   renderBattleSchedule(schedule);
   renderBattleHistory();
 }
@@ -74767,7 +74778,14 @@ function bindEvents() {
       els.battleDifferentialPreview.textContent = calculatedBattleDifferential().text;
     });
   });
-  els.battleRecordingView?.addEventListener("click", (event) => {
+  els.battlePhaseView.querySelector(".battle-shortcuts").addEventListener("click", event => {
+    const button = event.target.closest("[data-battle-jump]");
+    if (!button) return;
+    const panel = els[button.dataset.battleJump].closest(".leaderboard-panel");
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: "start" });
+  });
+  els.battlePreview.addEventListener("click", (event) => {
     const slotButton = event.target.closest("[data-battle-team-slot]");
     if (!slotButton) return;
     openBattleTeamSlotInspector(slotButton.dataset.ownerPlayerId || "", slotButton.dataset.battleTeamSlot || "");
@@ -74821,10 +74839,14 @@ function bindEvents() {
       await pickLiveRefereeEffect({dataset:{liveRefereeEffectPick:group.name}});
     } finally { button.disabled=false; }
   });
-  els.battleScheduleList.addEventListener("click", (event) => {
+  els.battleScheduleList.addEventListener("click", async (event) => {
     const button = event.target.closest(".battle-schedule-row");
     if (!button) return;
-    selectScheduledBattle(button.dataset.scheduleBattleId);
+    const id = button.dataset.scheduleBattleId;
+    await selectScheduledBattle(id);
+    if (state.activePage === "battlePhase" && !els.battlePreview.hidden && state.pendingBattle.scheduledBattleId === id) {
+      els.battlePreview.scrollIntoView({ block: "center" });
+    }
   });
   els.regenerateBattleSchedule.addEventListener("click", async () => {
     const existing = state.battleSchedules[gymResultKey()];
