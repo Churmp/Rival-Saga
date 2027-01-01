@@ -20888,6 +20888,38 @@ function actionRoomGuard() {
   return () => gameId === currentBackendGameId() && userId === siteShellState.authenticatedUserId && epoch === backendSync.saveIdentityEpoch;
 }
 
+async function recoverActionReply(error, isCurrent) {
+  // A missing reply doesn't tell us whether the server committed. Reconcile
+  // once, without resending the write or replacing unsaved client edits.
+  if (!isCurrent() || (error.status && error.status < 500) || backendStateSaveIsDirty()) return false;
+  return await loadBackendState({ background: true, coalesceConcurrentRead: true }) && isCurrent();
+}
+
+// On a lost service reply the reservation may already have become a
+// resolving visit. Never ask to release a visit the server actually opened.
+async function postVisitCommand(path, body, locationId) {
+  const reservation = body.command === "start" && matchingAcceptedActionDestination({
+    playerId: body.playerId, locationId, serviceId: currentRuleLocationConfig(locationId).serviceId
+  });
+  const isCurrent = actionRoomGuard();
+  try {
+    const response = await backendFetch(path, {
+      method: "POST", body: JSON.stringify(body),
+      ...(reservation ? { signal: AbortSignal.timeout(15000) } : {})
+    });
+    const result = await response.json();
+    return { ok: response.ok, error: result.error };
+  } catch (error) {
+    if (!reservation || !await recoverActionReply(error, isCurrent)) throw error;
+    const gym = provisionalDeclarationRuntime.actionGymState(state);
+    const commit = gym?.destinationCommit;
+    const operation = gym?.actionOperations?.find(row => row.id === commit?.operationId);
+    if (commit?.id !== reservation.id || operation?.status !== "resolving"
+      || operation.playerId !== body.playerId || operation.locationId !== locationId) throw error;
+    return { ok: true, recovered: true };
+  }
+}
+
 async function reserveAuthoritativeActionDestination({ player, location, service } = {}) {
   const isCurrent = actionRoomGuard();
   const authoritative = await prepareAuthoritativeTimingMutation();
@@ -20897,24 +20929,36 @@ async function reserveAuthoritativeActionDestination({ player, location, service
     isBlocking: interactionSituationLifecycle.isBlocking
   });
   const requestId = `destination-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/action-destination-commits`, {
-    method: "POST",
-    body: JSON.stringify({
-      clientId: backendSync.clientId,
-      expectedVersion: authoritative.version,
-      requestId,
-      commitId: requestId,
-      playerId: player?.id || "",
-      actionNumber: hostTestingOverrideEnabled()
-        ? actionUsedByPlayer(player?.id || "") + 1
-        : timing.decision?.actionNumber || 0,
-      locationId: location?.id || "",
-      serviceId: service?.id || ""
-    })
-  });
-  const payload = await readAuthoritativeTimingResponse(response, { isCurrent });
-  applyAuthoritativeTimingPayload(payload, { renderAfter: false, hydrateDeclaration: false });
-  return payload.commit;
+  const request = {
+    clientId: backendSync.clientId,
+    expectedVersion: authoritative.version,
+    requestId,
+    commitId: requestId,
+    playerId: player?.id || "",
+    actionNumber: hostTestingOverrideEnabled()
+      ? actionUsedByPlayer(player?.id || "") + 1
+      : timing.decision?.actionNumber || 0,
+    locationId: location?.id || "",
+    serviceId: service?.id || ""
+  };
+  try {
+    const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/action-destination-commits`, {
+      method: "POST", body: JSON.stringify(request), signal: AbortSignal.timeout(15000)
+    });
+    const payload = await readAuthoritativeTimingResponse(response, { isCurrent });
+    if (!payload.commit?.id || !payload.state) throw new Error("Unable to confirm the Action reservation.");
+    applyAuthoritativeTimingPayload(payload, { renderAfter: false, hydrateDeclaration: false });
+  } catch (error) {
+    if (!await recoverActionReply(error, isCurrent)) throw error;
+  }
+  // A late success can arrive after the reservation has already been used
+  // or released. Only continue this exact, still-unstarted reservation.
+  const accepted = matchingAcceptedActionDestination(request);
+  if (accepted?.id !== requestId || accepted.requestId !== requestId || accepted.operationId
+    || accepted.actionNumber !== request.actionNumber) {
+    throw new Error("This Action reservation is no longer available. Check the current turn.");
+  }
+  return accepted;
 }
 
 async function releaseAuthoritativeActionDestination(commit, reason = "The selected Action destination did not start.") {
@@ -39099,21 +39143,21 @@ async function completeCurrentVisit([roomId, userId, operationId]) {
   }
   if (backendSync.enabled && backendSync.hydrated) {
     if (session && previousSession) { Object.keys(session).forEach((key) => delete session[key]); Object.assign(session, previousSession); }
+    const isCurrent = actionRoomGuard();
     try {
       const gymState = ensureActionPhaseGymState();
       const commit = gymState.destinationCommit;
       if (!commit?.id || commit.operationId !== operation.id) throw new Error("The Action destination no longer matches this visit.");
       const response = await backendFetch(`/api/games/${encodeURIComponent(backendSync.gameId)}/action-destination-commits/${encodeURIComponent(commit.id)}/complete`, {
-        method: "POST",
+        method: "POST", signal: AbortSignal.timeout(15000),
         body: JSON.stringify({
           clientId: backendSync.clientId,
           expectedVersion: Number(backendSync.version || 0),
           operationId: operation.id
         })
       });
-      const payload = await readAuthoritativeTimingResponse(response, {
-        isCurrent: () => roomId === currentBackendGameId() && userId === siteShellState.authenticatedUserId
-      });
+      const payload = await readAuthoritativeTimingResponse(response, { isCurrent });
+      if (payload.operation?.id !== operationId) throw new Error("Unable to confirm the end of this visit.");
       if (olderTimingPayload(payload)) return;
       if (!applyAuthoritativeTimingPayload(payload, { renderAfter: true, hydrateDeclaration: false })) {
         const currentGym = ensureActionPhaseGymState();
@@ -39132,7 +39176,11 @@ async function completeCurrentVisit([roomId, userId, operationId]) {
       }
       return;
     } catch (error) {
-      alert(error?.message || "The Action visit could not be completed.");
+      if (await recoverActionReply(error, isCurrent)) {
+        const saved = provisionalDeclarationRuntime.actionGymState(state)?.actionOperations?.find(row => row.id === operationId);
+        if (saved?.status === "completed" && saved.playerId === operation.playerId && saved.visitId === operation.visitId) return;
+      }
+      if (isCurrent()) alert(error?.message || "The Action visit could not be completed.");
       return;
     }
   }
@@ -42628,14 +42676,11 @@ async function sendDepartmentStoreCommand(command, selection, useShopRegular=fal
       pendingDepartmentStoreCommand = { fingerprint, body: { command, selection, ...(useShopRegular?{useShopRegular:true}:{}), ...(useBlackMarket?{useBlackMarket:true}:{}), visitId: visit?.id || "", playerId: player.id,
         expectedVersion: backendSync.version, requestId: crypto.randomUUID(), clientId: backendSync.clientId } };
     }
-    const response = await backendFetch(`/api/games/${encodeURIComponent(gameId)}/department-store`, {
-      method: "POST", body: JSON.stringify(pendingDepartmentStoreCommand.body) });
-    const result = await response.json();
+    const result = await postVisitCommand(`/api/games/${encodeURIComponent(gameId)}/department-store`, pendingDepartmentStoreCommand.body, "department-store");
     if (!current()) return;
-    if (!response.ok) { pendingDepartmentStoreCommand = null; throw new Error(result.error || "Store transaction failed."); }
     pendingDepartmentStoreCommand = null;
-    await loadBackendState();
-    render();
+    if (!result.ok) throw new Error(result.error || "Store transaction failed.");
+    if (!result.recovered) await loadBackendState();
     return activeDepartmentStoreVisit(player.id);
   } catch (error) { if (current()) alert(error.message || "Unable to complete the store transaction. Retry the same choice."); }
 }
@@ -44674,10 +44719,11 @@ async function sendCenterCommand(command,pokemonId='',treatment={}) {
   const fingerprint=JSON.stringify([gameId,userId,epoch,player.id,command,pokemonId,treatment]);
   if(pendingCenterCommand?.fingerprint!==fingerprint){await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
    pendingCenterCommand={fingerprint,body:{command,pokemonId,...treatment,playerId:player.id,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};}
-  const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/pokemon-center',{method:'POST',body:JSON.stringify(pendingCenterCommand.body)});
-  const result=await response.json();if(!current())return;
-  if(!response.ok){pendingCenterCommand=null;throw Error(result.error||'Center service failed.');}
-  pendingCenterCommand=null;await loadBackendState();render();
+  const result=await postVisitCommand('/api/games/'+encodeURIComponent(gameId)+'/pokemon-center',pendingCenterCommand.body,'pokemon-center');
+  if(!current())return;
+  pendingCenterCommand=null;
+  if(!result.ok)throw Error(result.error||'Center service failed.');
+  if(!result.recovered)await loadBackendState();
  }catch(error){if(current())alert(error.message||'Unable to use Center. Retry the same selection.');}
 }
 

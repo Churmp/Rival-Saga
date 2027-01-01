@@ -191,6 +191,11 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
         await until(()=>choice()?.payload.pokemonId==='donor'+i,'shelter '+i);
         await delivered();
         if(i===1)await reconnect('fifth');
+        // A command acknowledgement can advance the version before the
+        // previous donor's buttons have been replaced on the owner's tab.
+        const eventId=choice().id;
+        await until(async()=> (await Promise.all(seats.map(seat=>view(seat,
+          'getCurrentLivePrompt().currentPendingEventId')))).every(id=>id===eventId),'shelter prompt '+i);
         for(const seat of seats)assert.equal(await view(seat,'!!'+button('[data-shelter-response="claim"]')),seat==='fifth',seat+' shelter access');
         if(presence&&i===1){
           const before=read();
@@ -218,7 +223,8 @@ module.exports=async function play({server,CdpClient,agendaDebugEndpoint,waitFor
           await checkPublicState();
           await reconnect('fifth');
         }
-        await click('fifth','[data-shelter-response="pass"]');
+        await click('fifth','[data-shelter-response="pass"][data-shelter-event="'+eventId+'"]');
+        await until(()=>choice()?.id!==eventId,'shelter pass '+i);
       }
     }
     await until(()=>root()?.status==='open','Ability Hex declared');

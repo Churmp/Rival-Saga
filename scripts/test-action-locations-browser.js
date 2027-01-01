@@ -2714,18 +2714,49 @@ async function runAgendaRoom(mode) {
           assert.deepEqual(actual,[responses,player.inventory.map(item=>item.id).sort()],player.id+' after '+species);
         }
       };
+      // Break only the reply after the server has accepted this trainer's
+      // reservation, service start or completion. Keep the live stream running.
+      const interruptVisit=async (seat,stage,fault)=>read(seat,`(()=>{
+        const original=window.fetch,notify=window.alert;
+        window.visitPosts=[];window.interrupted=false;window.visitAlerts=[];
+        window.alert=message=>window.visitAlerts.push(message);
+        window.fetch=async(url,options)=>{
+          const opening=options.method==='POST' && /\\/(department-store|game-corner|pokemon-center)$/.test(url) && JSON.parse(options.body).command==='start';
+          if(options.method!=='POST'||(!opening && !url.includes('/action-destination-commits')))return original(url,options);
+          const kind=opening?'start':url.endsWith('/action-destination-commits')?'reserve':url.split('/').pop();
+          window.visitPosts.push(kind);
+          const reply=await original(url,options);
+          if(!reply.ok||kind!=='${stage}'||window.interrupted)return reply;
+          window.interrupted=true;
+          if('${fault}'==='lost')throw Error('Lost '+kind+' reply');
+          if('${fault}'==='truncated')return new Response('{',{status:reply.status});
+          return new Promise((_,reject)=>options.signal?.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
+        };
+        window.endVisitFault=()=>{window.fetch=original;window.alert=notify;return [window.interrupted,window.visitPosts,window.visitAlerts]};
+      })()`);
       const visits=['department-store','gamecorner','pokemon-center'];
       for(const [round,location] of visits.entries())for(const [index,seat] of seats.entries()){
         if(round===index%visits.length)await playWindow(seat,['Garchomp','Gengar','Lucario','Dragonite','Snorlax'][index]);
+        const [stage,fault]=[
+          [['start','lost'],['complete','lost'],['reserve','truncated'],['complete','truncated'],['reserve','stalled']],
+          [['reserve','lost'],['complete','stalled'],['start','truncated']],
+          [['start','stalled']]
+        ][round][index]||[];
+        if(fault)await interruptVisit(seat,stage,fault);
         await beginRace(seat,location);
         await read(seat,'window.resumePost();window.result');
         const rejected=await Promise.all(seats.filter(id=>id!==seat).map(id=>read(id,'window.resumePost();window.result')));
         assert.deepEqual(rejected.map(([code])=>code),[409,409,409,409],JSON.stringify(rejected));
         await all(id=>read(id,'window.restorePost()'));
         const operation=runtime.actionGymState(store.read(file).state).actionOperations.find(row=>row.status==='resolving');
-        assert.equal(operation?.playerId,seat,'only the current trainer starts a visit');
+        assert.equal(operation?.playerId,seat,'expected visit for '+seat+' after '+fault+' '+stage+' '+JSON.stringify(await read(seat,'[window.notes,ensureActionPhaseGymState().destinationCommit]')));
         await read(seat,`completeCurrentVisit([currentBackendGameId(),siteShellState.authenticatedUserId,'${operation.id}'])`);
         const saved=store.read(file);
+        if(fault){
+          assert.deepEqual(await read(seat,'window.endVisitFault()'),[true,['reserve','start','complete'],[]],seat+' '+fault+' '+stage);
+          assert.deepEqual(await read(seat,'window.notes'),[],seat+' start alert');
+          assert.equal(await read(seat,'backendSync.version'),saved.version,seat+' caught up without waiting for a heartbeat');
+        }
         assert.equal(runtime.actionGymState(saved.state).actionOperations.find(row=>row.id===operation.id).status,'completed');
         await waitFor("backendSync.version==="+saved.version+" && !backendStateSaveIsDirty() && actionUsedByPlayer('"+seat+"')==="+(round+1));
         assert.equal(runtime.currentProvisional(saved.state),null);

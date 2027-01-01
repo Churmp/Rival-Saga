@@ -634,10 +634,12 @@ async function sendGameCornerCommand(command,selection={}) {
       const fingerprint=JSON.stringify([gameId,userId,epoch,player.id,command,selection]);
       if(pendingGameCornerCommand?.fingerprint!==fingerprint){await ensureBackendStateSavedBeforeAuthoritativeMutation();if(!current())return;
         pendingGameCornerCommand={fingerprint,body:{command,...selection,playerId:player.id,requestId:crypto.randomUUID(),expectedVersion:backendSync.version,clientId:backendSync.clientId}};}
-      const response=await backendFetch('/api/games/'+encodeURIComponent(gameId)+'/game-corner',{method:'POST',body:JSON.stringify(pendingGameCornerCommand.body)});
-      const result=await response.json();if(!current())return;
-      if(!response.ok){pendingGameCornerCommand=null;throw Error(result.error||'Unable to start Game Corner.');}
-      pendingGameCornerCommand=null;await loadBackendState();render();return modernActionSession('gamecorner',player.id);
+      const result=await postVisitCommand('/api/games/'+encodeURIComponent(gameId)+'/game-corner',pendingGameCornerCommand.body,'gamecorner');
+      if(!current())return;
+      pendingGameCornerCommand=null;
+      if(!result.ok)throw Error(result.error||'Unable to start Game Corner.');
+      if(!result.recovered)await loadBackendState();
+      return modernActionSession('gamecorner',player.id);
     }catch(error){if(current())alert(error.message||'Unable to start Game Corner. Retry to recover the same request.');return null;}
   }
   return null;

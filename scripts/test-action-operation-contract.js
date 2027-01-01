@@ -29,6 +29,41 @@ test("backend mutation tracking acknowledges versions before full-state saves co
   assert.match(appSource, /while \(backendSync\.pendingGameplayWrites\.size\)/);
 });
 
+test("lost visit replies never adopt another reservation or overwrite a changed room", async () => {
+  const source = appSource.slice(appSource.indexOf("function actionRoomGuard("), appSource.indexOf("async function releaseAuthoritativeActionDestination("))
+    + appSource.slice(appSource.indexOf("function matchingAcceptedActionDestination("), appSource.indexOf("function createLocationActionVisit("));
+  const runtime = require("../provisional-declaration-runtime");
+  for (const failure of ["other request", "other trainer", "released", "unsaved edit", "room switch", "denied"]) {
+    const gym = {};
+    const sync = { gameId: "game", saveIdentityEpoch: 1 };
+    let writes = 0, reads = 0;
+    const reserve = require("node:vm").runInNewContext(source + "\nreserveAuthoritativeActionDestination", {
+      AbortSignal, backendSync: sync, siteShellState: { authenticatedUserId: "owner" },
+      currentBackendGameId: () => sync.gameId, backendStateSaveIsDirty: () => failure === "unsaved edit",
+      hostTestingOverrideEnabled: () => false, ensureActionPhaseGymState: () => gym,
+      prepareAuthoritativeTimingMutation: async () => ({ version: 9 }),
+      provisionalDeclarationRuntime: { ...runtime, controlTimingStatus: () => ({ decision: { actionNumber: 1 } }) },
+      interactionSituationLifecycle: {}, actionPhaseRules: { actionsPerPlayer: 3 },
+      backendFetch: async (path, options) => {
+        writes++;
+        const body = JSON.parse(options.body);
+        gym.destinationCommit = { ...body, id: body.commitId, status: "accepted", operationId: "" };
+        if (failure === "other request") gym.destinationCommit.requestId = "unrelated";
+        if (failure === "other trainer") gym.destinationCommit.playerId = "red";
+        if (failure === "released") gym.destinationCommit.status = "released";
+        if (failure === "room switch") sync.saveIdentityEpoch++;
+        if (failure === "denied") throw Object.assign(new Error("Denied"), { status: 403 });
+        throw new Error("Lost acknowledgement");
+      },
+      loadBackendState: async () => { reads++; return true; }
+    });
+    await assert.rejects(reserve({ player: { id: "gold" }, location: { id: "gamecorner" }, service: { id: "gamecorner-visit" } }),
+      /reservation is no longer available|Lost acknowledgement|Denied/, failure);
+    assert.equal(writes, 1, failure);
+    assert.equal(reads, ["other request", "other trainer", "released"].includes(failure) ? 1 : 0, failure);
+  }
+});
+
 test("manual location completion uses the compact authoritative command", () => {
   assert.match(appSource, /async function finishCurrentActionOperation\(\)/);
   assert.match(appSource, /action-destination-commits\/\$\{encodeURIComponent\(commit\.id\)\}\/complete/);
