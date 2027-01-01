@@ -325,19 +325,25 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
   assert.equal(await evaluate("els.teambuilderSlots.querySelectorAll('[data-teambuilder-choose-move]').length"),0);
   assert.equal(await evaluate("els.teambuilderSlots.querySelectorAll('.teambuilder-move-list .teambuilder-move-row').length"),4);
   assert.equal(await evaluate("els.teambuilderSlots.querySelectorAll('.teambuilder-move-list .teambuilder-source-chip').length"),0);
-  const keep="document.querySelector('[data-confirm-silencing-repair]')";
-  assert.ok(await evaluate(keep+'.disabled'));
-  for(const width of [390,1366]){
+  const remove="document.querySelector('[data-confirm-silencing-repair]')";
+  const cards="document.querySelectorAll('[data-silencing-repair-move]')";
+  assert.ok(await evaluate(remove+'.disabled'));
+  assert.ok(await evaluate(`[...${cards}].every(card=>card.getAttribute('aria-pressed')==='false'&&!card.disabled&&card.querySelector('.teambuilder-type-chip')&&card.querySelector('.teambuilder-move-pp'))`));
+  for(const width of [320,390,1366]){
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
-    assert.ok(await evaluate(`[...document.querySelectorAll('.teambuilder-silencing-repair label')].every(l=>l.offsetWidth>0&&l.scrollWidth<=l.clientWidth+1&&parseFloat(getComputedStyle(l).fontSize)>=13)`));
+    assert.ok(await evaluate(`[...${cards}].every(l=>l.offsetWidth>0&&l.scrollWidth<=l.clientWidth+1&&parseFloat(getComputedStyle(l.querySelector('.silence-name')).fontSize)>=14)`));
   }
   await cdp.send('Emulation.clearDeviceMetricsOverride');
-  await evaluate("document.querySelectorAll('[data-silencing-repair-move]')[1].click()");
-  assert.ok(await evaluate(keep+'.disabled'));
-  await evaluate("document.querySelectorAll('[data-silencing-repair-move]')[2].click()");
-  assert.equal(await evaluate("document.querySelector('[data-keep-count]').textContent"),'2 of 2');
-  assert.ok(await evaluate("document.querySelector('[data-silencing-repair-move]').disabled"));
-  await evaluate(keep+'.click()');
+  await evaluate(cards+"[0].querySelector('.silence-name').click()");
+  assert.ok(await evaluate(remove+'.disabled'));
+  await evaluate(cards+'[3].click()');
+  assert.equal(await evaluate("document.querySelector('[data-silence-preview]').textContent"),'Keeping Tackle and Bite');
+  assert.ok(await evaluate(cards+'[1].disabled'));
+  await evaluate(cards+'[0].click()');
+  assert.ok(await evaluate(remove+'.disabled && !'+cards+'[1].disabled'));
+  await evaluate(cards+'[0].click()');
+  assert.deepEqual(store.read(file).state.teambuilder.buildsByPlayerId.a[0].slots[0].moves,moves);
+  await evaluate(remove+'.click()');
   await waitUntil("!pendingTeamCommand && state.log.some(r=>r.type==='silencing-choice')");
   assert.ok(await evaluate("!!els.teambuilderSlots.querySelector('[data-teambuilder-choose-move]')"));
   assert.deepEqual(store.read(file).state.teambuilder.buildsByPlayerId.a[0].slots[0].moves,['Tackle','Bite','','']);
@@ -866,6 +872,8 @@ for(const grantKind of ['package-move','package-ability','curse-devolve-buried',
  if(['permanent','curse-locked-haze'].includes(grantKind)){
    await reviewBattleForm(file,'engineer.current-transfer','[data-current-transfer-panel]');
  }
+ await evaluate("document.querySelector('[data-scene=current]:not([open]) > summary')?.click()");
+ await waitUntil("!!document.querySelector('[data-transfer-donor]')?.offsetWidth",4000);
  await evaluate(`document.querySelector('[data-transfer-donor="${reversed?'target':'donor'}"]').click()`);
  await evaluate(`document.querySelector('[data-transfer-target="${reversed?'donor':'target'}"]').click()`);
  assert.equal(await evaluate("document.querySelectorAll('.transfer-pokemon').length"),2);
@@ -926,7 +934,7 @@ for(const grantKind of ['package-move','package-ability','curse-devolve-buried',
  if(grantKind==='curse-locked-silencing'){
   await evaluate(`document.querySelector('[data-game-ribbon=teambuilder]').click();document.querySelector('[data-teambuilder-select-slot="1"]').click()`);
   await waitUntil('!!document.querySelector("[data-confirm-silencing-repair]")');
-  await evaluate("[...document.querySelectorAll('[data-silencing-repair-move]')].slice(0,2).forEach(el=>el.click());document.querySelector('[data-confirm-silencing-repair]').click()");
+  await evaluate("[...document.querySelectorAll('[data-silencing-repair-move]')].slice(2).forEach(el=>el.click());document.querySelector('[data-confirm-silencing-repair]').click()");
   try{await waitUntil('state.log.some(r=>r.type==="silencing-choice")');}catch(error){const client=await evaluate('state.teambuilder.buildsByPlayerId.a'),savedDraft=store.read(file).state.teambuilder.buildsByPlayerId.a;const diffs=[];function diff(a,b,p=''){if(JSON.stringify(a)===JSON.stringify(b))return;if(a&&b&&typeof a==='object'&&typeof b==='object'){for(const k of new Set([...Object.keys(a),...Object.keys(b)]))diff(a[k],b[k],p+'.'+k);}else diffs.push([p,a,b]);}diff(client,savedDraft);throw Error(error.message+' '+JSON.stringify({errors,diffs}));}
   assert.equal(store.read(file).state.battleTeams['Kanto:G3'].a.lockedSlots[1].setSnapshot.moves.filter(Boolean).length,2);
   choiceDecision=store.read(file).undoFoundation.decisions.at(-1);

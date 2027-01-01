@@ -9506,7 +9506,7 @@ for (const sabotage of curseId === "knock-off-curse" ? [false,true,"miss","tm"] 
     }
     await evaluate(`(()=>{window.silencingOriginalAlert=window.alert;window.silencingTestAlerts=[];window.alert=m=>window.silencingTestAlerts.push(String(m));state.activePlayerId='red';const build=state.teambuilder.buildsByPlayerId.red[0],p=findPokemonRecord('red-garchomp'),status=state.lingeringStatuses.find(s=>s.type==='curse-silencing');
       renderTeambuilder(activePlayer());
-      const choices=els.teambuilderSlots.querySelectorAll('[data-silencing-repair-move]');choices[0].checked=true;choices[1].checked=true;els.teambuilderSlots.querySelector(\'[data-confirm-silencing-repair]').click();})()`);
+      const choices=els.teambuilderSlots.querySelectorAll('[data-silencing-repair-move]');choices[2].click();choices[3].click();els.teambuilderSlots.querySelector(\'[data-confirm-silencing-repair]').click();})()`);
     for(let tries=0;tries<60;tries++){if(await evaluate("!pendingTeamCommand && state.teambuilder?.buildsByPlayerId?.red?.[0]?.slots?.[0]?.moves?.filter(Boolean).length===2"))break;await delay(100);}
     await evaluate('window.alert=window.silencingOriginalAlert');
     const chosen=JSON.parse(fs.readFileSync(gamePath,'utf8'));assert.ok(chosen.silencingRepairReceipts?.length,'Owner choice reached server: '+JSON.stringify(await evaluate('({alerts:window.silencingTestAlerts,player:activePlayer().id,pending:pendingTeamCommand})')));

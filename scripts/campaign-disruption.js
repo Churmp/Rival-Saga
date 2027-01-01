@@ -69,7 +69,7 @@ async function sabotage(room){
     await room.click('[data-teambuilder-select-slot="3"]');
     assert.equal(await evaluate("els.teambuilderSlots.querySelectorAll('[data-silencing-repair-move]').length"),3);
     await evaluate(`(()=>{const choices=els.teambuilderSlots.querySelectorAll('[data-silencing-repair-move]');
-      choices[0].click();choices[1].click();els.teambuilderSlots.querySelector('[data-confirm-silencing-repair]').click()})()`);
+      choices[2].click();els.teambuilderSlots.querySelector('[data-confirm-silencing-repair]').click()})()`);
     await waitUntil("!pendingTeamCommand && !els.teambuilderSlots.querySelector('[data-confirm-silencing-repair]')");
     assert.deepEqual(party(room,id)[3].setSnapshot.moves.filter(Boolean),['Tackle','Gust']);
     assert.ok(!pending().some(r=>r.playerId===id));

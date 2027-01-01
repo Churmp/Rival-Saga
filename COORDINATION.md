@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Silence picker Jan 1 | Team Builder move cards and explicit removals, Fairy Tale guidance and browser tests. | Six focused cases passed on d391082c with client and test overlays. C17 timed out at Martyrdom on both baseline and candidate. Refresh only. |
 | Move sorting Jan 1 | Category filters and Best first, Power and Accuracy ordering in cards, class menus, Team Builder and scouting. | 5 Node checks and 16 focused browser scenarios passed on 50b7a10a with client, test and isolated browser-launch overlays. Checked 390px and 1440px. Refresh only. |
 | Team Builder zero entry Jan 1 | Typing digits replaces a lone zero in EV and IV boxes. | UI-OPEN-ROSTER passed on c85613b5 and 1ee0b021 with scoped app, index and browser test overlays. Verified 100 EVs with a nature drop and 10 IVs. Refresh only. |
 | Battle choice cards Jan 1 | Ranked move cards, Ability previews and searchable class and perk choices, including Fairy Tale Transformation. | 24 focused browser cases on 0c727bbd with client and test overlays. Blessing and Encore passed with focused Class D overlays on 1ee0b021 and 0c727bbd respectively. Desktop and phone layouts reviewed. Refresh only. |

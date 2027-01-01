@@ -67,7 +67,7 @@
       (reward?'Choose both permanent rewards.':'Once per Gym · Limit one of your Pokémon to two moves for two Gyms.')+'</section>';
     dialog.innerHTML='<header><h2 id="fairyChoiceTitle">'+escapeHtml(title)+'</h2><button type="button" class="ghost-button" data-close>Close</button></header>'+
       '<div class="host-controls-body"><p>'+(reward?'Unlock one move and one Ability permanently. Your equipped set stays the same.':'Choose one Pokémon on your Active Roster. Trainers can respond before Silence takes effect.')+'</p>'+
-      '<p class="fairy-limit">Silence limits each set to two moves. If a set has more, choose two to keep in Team Builder. Your Ability is unaffected.</p></div>'+
+      '<p class="fairy-limit">Silence limits each set to two moves. If a set has more, select the moves to remove in Team Builder. Your Ability is unaffected.</p></div>'+
       '<footer class="host-controls-footer"><strong aria-live="polite"></strong><button type="button" class="buy-button" data-submit disabled>'+(reward?'Grant both rewards':'Declare Vow')+'</button></footer>';
     const body=dialog.querySelector('.host-controls-body');
     const summary=dialog.querySelector('footer strong');

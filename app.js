@@ -42007,19 +42007,31 @@ function renderSilencingLockedRecovery(player, build) {
   return [...statusIds].map(id => `<div class="teambuilder-forced-repair" data-silencing-repair-player-id="${escapeHtml(player.id)}" data-silencing-repair-status-id="${escapeHtml(id)}" data-build-id="${escapeHtml(build?.id || '')}"><strong>Silencing move choice</strong><span>Restore your locked set to choose two moves.</span><button type="button" class="mini-button primary" data-recover-silencing-repair>Restore move choice</button></div>`).join("");
 }
 
-function renderTeambuilderSilencingRepair(slot, pokemon, build, rules) {
-  const context = activeSilencingRepairForBuild(rules, pokemon, build);
-  if (!context || (slot.moves || []).filter(Boolean).length <= rules.maxMoves) return "";
-  const moveNames = (slot.moves || []).filter(Boolean);
-  return `
-    <div class="teambuilder-silencing-repair" data-silencing-repair-player-id="${escapeHtml(pokemon.trainerId)}" data-silencing-repair-status-id="${escapeHtml(context.status.id)}" data-build-id="${escapeHtml(build.id)}" data-roster-instance-id="${escapeHtml(pokemon.id)}" data-slot-index="${escapeHtml(context.affected.slotIndex)}">
-      ${context.repair.recovery ? '<strong>Restore this set to choose two moves.</strong>' : `
-        <strong>Choose 2 moves to keep <span aria-live="polite" data-keep-count>0 of 2</span></strong>
-        <div role="group" aria-label="Moves to keep">${moveNames.map(move=>`<label><input type="checkbox" value="${escapeHtml(move)}" data-silencing-repair-move><span>${escapeHtml(move)}</span></label>`).join("")}</div>
-        <button type="button" class="mini-button primary" data-confirm-silencing-repair disabled>Keep selected moves</button>`}
-      <button type="button" class="mini-button" data-recover-silencing-repair>${context.repair.recovery ? "Restore move choice" : "Refresh choices"}</button>
-    </div>
-  `;
+function renderSilencingMoveHeader(choice, count) {
+  const action = choice.repair.recovery
+    ? '<button type="button" class="mini-button" data-recover-silencing-repair>Restore choices</button>'
+    : '<button type="button" class="mini-button" data-confirm-silencing-repair disabled>Confirm</button>';
+  const instruction = count === 1 ? "Select 1 move to remove" : "Select 2 moves to remove";
+  return `<header class="teambuilder-column-header silence-heading">
+    <h4>${choice.repair.recovery ? "Silenced" : instruction}</h4>
+    ${action}
+  </header>`;
+}
+
+function toggleSilencingRemoval(button) {
+  const panel = button.closest("[data-silencing-repair-status-id]");
+  const cards = [...panel.querySelectorAll("[data-silencing-repair-move]")];
+  const needed = cards.length - 2;
+  button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
+  const remaining = cards.filter(card => card.getAttribute("aria-pressed") === "false");
+  const selected = cards.length - remaining.length;
+  for (const card of remaining) card.disabled = selected === needed;
+  const confirm = panel.querySelector("[data-confirm-silencing-repair]");
+  confirm.disabled = selected !== needed;
+  confirm.textContent = selected === needed ? "Remove " + selected : "Confirm";
+  panel.querySelector("[data-silence-preview]").textContent = selected === needed
+    ? "Keeping " + remaining.map(card => card.value).join(" and ")
+    : selected ? "Select 1 more move to remove" : "The other two moves stay equipped.";
 }
 
 function refreshTeambuilderForcedTeamState(playerId) {
@@ -58324,7 +58336,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
   const rules = teambuilderRuleContextForPokemon(pokemon);
   const effectiveSlot = teambuilderEffectiveSlot(slot, pokemon);
   const displayMoveSlot = effectiveSlot.curseRepairRequired ? slot : effectiveSlot;
-  const silenceChoice = renderTeambuilderSilencingRepair(slot, pokemon, build, rules);
+  const silenceChoice = effectiveSlot.curseRepairRequired && activeSilencingRepairForBuild(rules, pokemon, build);
   const evCaps = partyEditorEvCaps(build,index,battlePokemon || pokemon);
   const inspector = teambuilderInspectorState(player.id);
   const evTotal = teambuilderEvStats.reduce((total, stat) => total + Number(effectiveSlot.evs?.[stat.id] || 0), 0);
@@ -58421,13 +58433,28 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
           </footer>
           ${pokemon && formSummary.pending.wouldEvolve ? `<p class="teambuilder-pending-evolution" title="${escapeHtml(formSummary.pending.fromSpecies)} evolves to ${escapeHtml(formSummary.pending.toSpecies)} at Team Preview.">Evolution pending</p>` : ""}
         </section>
-        <section class="teambuilder-editor-column teambuilder-set-moves">
+        <section class="teambuilder-editor-column teambuilder-set-moves"${silenceChoice ? `
+          data-silencing-repair-player-id="${escapeHtml(pokemon.trainerId)}" data-silencing-repair-status-id="${escapeHtml(silenceChoice.status.id)}"
+          data-build-id="${escapeHtml(build.id)}" data-roster-instance-id="${escapeHtml(pokemon.id)}" data-slot-index="${escapeHtml(silenceChoice.affected.slotIndex)}"` : ""}>
           ${pokemon?ClassScenes.teamLinks(player,pokemon,index):''}
-          <header class="teambuilder-column-header"><h4>${rules.maxMoves===2 ? "Moves · Silenced (2 max)" : "Moves"}</h4>${silenceChoice ? "" : `<button type="button" class="ghost-button mini-button teambuilder-browse-moves" data-teambuilder-inspector-trigger="moves" data-move-index="${inspector.moveIndex}" ${pokemon ? "" : "disabled"}>Browse</button>`}</header>
+          ${silenceChoice ? renderSilencingMoveHeader(silenceChoice, effectiveSlot.configuredMoveNames.length - 2) : `
+          <header class="teambuilder-column-header"><h4>${rules.maxMoves===2 ? "Moves · Silenced (2 max)" : "Moves"}</h4><button type="button" class="ghost-button mini-button teambuilder-browse-moves" data-teambuilder-inspector-trigger="moves" data-move-index="${inspector.moveIndex}" ${pokemon ? "" : "disabled"}>Browse</button></header>`}
           <div class="teambuilder-column-body teambuilder-move-editor">
-          ${silenceChoice || Array.from({ length: 4 }, (_, moveIndex) => {
+          ${Array.from({ length: 4 }, (_, moveIndex) => {
             const selectedMoveName = displayMoveSlot.moves?.[moveIndex] || "";
             const moveData = selectedMoveName ? teambuilderMoveData(selectedMoveName) : {};
+            const details = `
+              <span class="teambuilder-move-type${moveData.type ? ` teambuilder-type-chip type-${escapeHtml(normalizePokemonName(moveData.type))}` : ""}">${escapeHtml(moveData.type || "-")}</span>
+              <span class="teambuilder-move-pp"><b>${escapeHtml(selectedMoveName ? teambuilderMovePpValue(moveData) : "-")}</b><small>PP</small></span>`;
+            if (silenceChoice) {
+              if (!selectedMoveName) return "";
+              const move = escapeHtml(selectedMoveName);
+              return `<button type="button" class="teambuilder-move-display silence-move" data-silencing-repair-move
+                value="${move}" aria-label="Remove ${move}" aria-pressed="false" ${silenceChoice.repair.recovery ? "disabled" : ""}>
+                <span class="silence-name">${move}</span>
+                ${renderTeambuilderMoveCategory(moveData, "loadout")}${details}
+              </button>`;
+            }
             const fieldValue = selectedMoveName;
             const locked = moveIndex >= rules.maxMoves;
             const arenaInjectedMove = arenaPresentation?.completed && arenaPresentation.kind === "move"
@@ -58437,13 +58464,13 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
               <label class="teambuilder-move-display${inspector.mode === "moves" && inspector.moveIndex === moveIndex ? " active" : ""}${locked ? " locked" : ""}${arenaInjectedMove ? " arena-injected" : ""}">
                 ${renderTeambuilderMoveCategory(moveData, "loadout")}
                 <input id="teambuilderSlotMoveSearch-${escapeHtml(slugify(player.id))}-${index}-${moveIndex}" type="search" value="${escapeHtml(locked && !effectiveSlot.curseRepairRequired ? "" : fieldValue)}" placeholder="${escapeHtml(locked ? effectiveSlot.curseRepairRequired ? "Choose below" : "Locked by Silencing" : "Choose move")}" autocomplete="off" spellcheck="false" aria-label="Choose move slot ${moveIndex + 1}" title="${escapeHtml(selectedMoveName || "Choose move")}" data-teambuilder-slot-move-search="${index}" data-move-index="${moveIndex}" readonly ${pokemon && !locked ? "" : "disabled"}>
-                <span class="teambuilder-move-type${moveData.type ? ` teambuilder-type-chip type-${escapeHtml(normalizePokemonName(moveData.type))}` : ""}">${escapeHtml(moveData.type || "-")}</span>
-                <span class="teambuilder-move-pp"><b>${escapeHtml(selectedMoveName ? teambuilderMovePpValue(moveData) : "-")}</b><small>PP</small></span>
+                ${details}
                 <span class="teambuilder-move-menu" aria-hidden="true">&#8942;</span>
                 ${arenaInjectedMove ? `<small class="teambuilder-move-source" title="Temporary move injected by Arena Trap">Arena</small>` : ""}
               </label>
             `;
           }).join("")}
+          ${silenceChoice ? `<span data-silence-preview role="status">${silenceChoice.repair.recovery ? "Restore this set to choose your moves." : "The other two moves stay equipped."}</span>` : ""}
           </div>
           <footer class="teambuilder-column-footer teambuilder-loadout-footer">
             <button class="teambuilder-display-field${rules.forcedItem ? " locked" : ""}${inspector.mode==="item" ? " active" : ""}" type="button" data-teambuilder-inspector-trigger="item" ${pokemon && !rules.forcedItem ? "" : "disabled"} title="${rules.forcedItem ? `Forced by curse: ${escapeHtml(rules.forcedItem)}` : ""}">
@@ -58527,7 +58554,7 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
   if(slot.curseRepairRequired && activeSilencingRepairForBuild(rules,pokemon,build)){
     return `<section class="teambuilder-inspector">
       <div class="teambuilder-inspector-title"><h3>Compare moves</h3><span>Silenced</span></div>
-      <p>Keep two moves in the Moves panel. You can edit them after confirming.</p>
+      <p>Select the moves to remove on ${escapeHtml(pokemon.name)}’s move cards. Tap a marked card again to undo your selection.</p>
       <div class="teambuilder-move-table header"><span>Move</span><span>Type</span><span>Cat</span><span>Pow</span><span>Acc</span><span>PP</span></div>
       <div class="teambuilder-move-list">${slot.configuredMoveNames.map(name=>
         renderTeambuilderMoveRow({...teambuilderMoveData(name),name},{silenceComparison:true})).join("")}</div>
@@ -59219,8 +59246,8 @@ function renderTeambuilder(player, { useArenaPreview = true } = {}) {
       currentPhaseTeams()[player.id]?.locked && !openBattleRevisionWindows({playerId:player.id}).length && !forcedRepair) {
     for (const root of [els.teambuilderRoster,els.teambuilderSpeciesBrowser,els.teambuilderSlots]) {
       root?.querySelectorAll('input,select,textarea,button').forEach(control=>{
-        if (control.closest('.teambuilder-io-panel') || (!control.matches('[data-teambuilder-reopen-team],[data-teambuilder-select-slot],[data-teambuilder-export]') &&
-            !control.closest('.teambuilder-submission-bar,.teambuilder-forced-repair,.silencing-locked-recovery,.teambuilder-silencing-repair'))) control.disabled=true;
+        if (control.closest('.teambuilder-io-panel') || (!control.matches('[data-teambuilder-reopen-team],[data-teambuilder-select-slot],[data-teambuilder-export],[data-silencing-repair-move],[data-confirm-silencing-repair],[data-recover-silencing-repair]') &&
+            !control.closest('.teambuilder-submission-bar,.teambuilder-forced-repair,.silencing-locked-recovery'))) control.disabled=true;
       });
     }
   }
@@ -73149,12 +73176,7 @@ function bindEvents() {
     }
     const silenceMove=event.target.closest("[data-silencing-repair-move]");
     if(silenceMove){
-      const panel=silenceMove.closest(".teambuilder-silencing-repair");
-      const options=[...panel.querySelectorAll("[data-silencing-repair-move]")];
-      const count=options.filter(o=>o.checked).length;
-      panel.querySelector("[data-keep-count]").textContent=count+" of 2";
-      for(const option of options)option.disabled=count===2&&!option.checked;
-      panel.querySelector("[data-confirm-silencing-repair]").disabled=count!==2;
+      toggleSilencingRemoval(silenceMove);
       return;
     }
     const recoverSilencingRepair=event.target.closest("[data-recover-silencing-repair]");
@@ -73164,8 +73186,9 @@ function bindEvents() {
     const confirmSilencingRepair = event.target.closest("[data-confirm-silencing-repair]");
     if (confirmSilencingRepair) {
       const repairElement = confirmSilencingRepair.closest("[data-silencing-repair-status-id]");
-      const moveNames = [...(repairElement?.querySelectorAll("[data-silencing-repair-move]:checked") || [])]
-        .map((input) => input.value);
+      const moveNames = [...repairElement.querySelectorAll('[data-silencing-repair-move][aria-pressed="false"]')]
+        .map(card => card.value);
+      if (moveNames.length !== 2) return;
       if (backendSync.enabled && !tokenScenarioSandboxActive()) {
         await requestServerTeamChange("silencing-choice", repairElement.dataset.silencingRepairPlayerId, repairElement.dataset.buildId, "", {
           sourceStatusId:repairElement.dataset.silencingRepairStatusId,rosterInstanceId:repairElement.dataset.rosterInstanceId,

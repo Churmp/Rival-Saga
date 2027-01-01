@@ -20,6 +20,10 @@ With the scoped client, index, gallery assets and browser test overlays on fresh
 
 ### Vow of Silence and Fairy Tale Transformation, January 1
 
+Silencing starts with every move unmarked. Select one of three moves or two of four to remove, review the two remaining moves and confirm. Sets with two or fewer moves skip this step.
+
+Six focused browser cases passed on fresh main d391082c with Team Builder, Fairy Tale UI, styles, index, browser test and campaign overlays plus screenshot diagnostics. Blastoise kept the two middle moves through confirmation, with undo and reload covered. Checked 320px, 390px and 1366px layouts, locked Current Transfer, Silencing, Sabotage, recovery and immunity. C17 saved both three-move repairs before timing out at Martyrdom, which also timed out on unmodified main.
+
 Undo Transformation to choose again. To withdraw an unopposed Vow during Team Building, close the reopened choice and undo the Vow declaration in the Activity Log. This restores pre-Silence moves on repaired sets. Two moves already meet the limit. Older Transformation decisions without saved selections can clear an inaccessible grant but cannot reconstruct the selection it displaced.
 
 On fresh main 69efd223 with the Fairy Tale, Silencing repair, undo and test changes, 102 of 103 Node cases passed, including [Blastoise with two and four moves](scripts/test-fairy-tale.js), lock protection, retries, independent inventory changes and legacy undo. The Martyrdom class preparation failure also reproduced without overlays. Two [browser cases](scripts/test-class-b-browser.js) passed on 3e521832 with those changes plus app, Fairy Tale dialog, index, styles, browser checks and screenshot diagnostics. Coverage includes 390px and 1366px choices, grant, repair, both undo steps, reload and locked Current Transfer.
