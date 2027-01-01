@@ -3453,10 +3453,12 @@ body.game-menu-open {
   }
 
   .game-league-menu-groups {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-    padding-inline: 14px;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr));
+    gap: 12px;
+    padding: 12px 14px;
   }
+  .game-league-menu-groups button { padding: 7px 4px 7px 10px; }
+  .game-league-menu-groups button small { line-height: 1.3; white-space: normal; }
 }
 
 .global-app-shell {
@@ -26958,6 +26960,18 @@ body.site-game-active:not(.live-referee-docked-bottom) .layout:has(#banlistView:
 @media (max-width: 700px) {
   #pokemonIndexFilters .dex-form-toggle { min-height: 40px; }
 }
+@media (min-width: 360px) and (max-width: 600px) {
+  #currentBanlistBody { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .dex-card .dex-art { height: clamp(104px,28vw,140px); }
+  .dex-number { left: 6px; top: 6px; font-size: 11px; }
+  .dex-summary { padding: 7px; grid-template-rows: auto auto minmax(3rem,auto) auto auto; }
+  .dex-summary h3 { font-size: 1rem; white-space: normal; overflow-wrap: anywhere; }
+  .dex-classification { flex-wrap: wrap; gap: 3px; }
+  .dex-classification > span { padding-inline-start: 4px; }
+  .dex-traits dd, .dex-stats dd { font-size: 12px; }
+  .dex-ability { white-space: normal; }
+  .dex-stats { gap: 5px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 
 .bet-match {
   display: grid;
@@ -28833,7 +28847,7 @@ body.site-game-active .workbench:has(#mvpRaceView:not(.hidden)) {
 }
 @media (max-width: 620px) {
   #mvpRaceView { padding: 18px 16px; gap: 16px; --mvp-scene-depth: max(1050px, 100dvh); }
-  #mvpRaceView .mvp-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #mvpRaceView .mvp-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #mvpRaceView .mvp-featured-grid:where(:not(.mvp-featured-1):not(.mvp-featured-2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #mvpRaceView .mvp-featured-grid { gap: 14px 10px; }
   #mvpRaceView .mvp-featured-1 { grid-template-columns: minmax(0, 1fr); }
@@ -28990,6 +29004,10 @@ body.site-game-active .workbench:has(#mvpRaceView:not(.hidden)) {
 }
 @media (max-width: 620px) {
   #mvpRaceView .mvp-toolbar { padding: 8px 7px; gap: 9px; }
+  @media (min-width: 365px) {
+    #mvpRaceView .mvp-toolbar { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    #mvpRaceView .mvp-toolbar :is(input,select) { padding-inline: 2px; font-size: 13px; }
+  }
   #mvpRaceView .mvp-battle-toolbar { gap: 12px; }
   #mvpRaceView .mvp-performance-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 15px; }
   #mvpRaceView .mvp-battle-detail-card { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; }

@@ -28,30 +28,54 @@ dialog.fairy-rewards .host-controls-footer strong { font-size:.95rem; }
 .bc-picker h3 small { color:var(--muted); font-size:.77rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .bc-tools { display:flex; gap:.4rem; }
 .bc-sort {
-  display:flex;
-  flex-wrap:wrap;
-  gap:.4rem;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:clamp(3px,.6vw,7px);
   min-width:0;
   margin-block:.35rem;
 }
 .bc-picker > .bc-sort { margin:0; }
-.cs-tools > .bc-sort { flex:1 1 16rem; margin:0; }
-.bc-sort select {
-  flex:1 1 7rem;
-  width:auto;
+.cs-tools > .bc-sort { flex:1 1 21rem; margin:0; }
+.bc-sort select[data-bc-category],.bc-sort select[data-bc-order],.bc-sort select[data-bc-type] {
+  width:100%;
   min-width:0;
   max-width:100%;
   margin:0;
-  padding:.43rem .55rem;
+  padding:.42rem clamp(2px,.45vw,8px);
   font:inherit;
-  font-size:.84rem;
+  font-size:clamp(12px,1.1vw,14px);
   color:var(--ink);
   background:var(--surface-2);
   border:1px solid var(--line);
   border-radius:.65rem;
 }
 .bc-sort select:focus-visible { outline:2px solid var(--brand); }
-.bc-training.bc-empty::after { content:"No matching moves."; padding:.55rem; color:var(--muted); }
+.bc-training.bc-empty::after, .bc-catalog.bc-empty:not(:has(p))::after,
+.teambuilder-species-moves.bc-empty::after, .pokedex-move-preview.bc-empty::after {
+  content:"No matching moves. Try another type or category.";
+  grid-column:1/-1;
+  padding:.55rem;
+  color:var(--muted);
+}
+.bc-catalog:is(.vr-shiny-grid,.action-choice-grid,.token-choice-grid) {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));
+  align-content:start;
+  gap:.5rem;
+  max-height:min(46dvh,31rem);
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.bc-catalog > button:has(.bc-move) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  height:auto;
+  padding:3px;
+  text-align:left;
+  white-space:normal;
+}
+.bc-catalog > button[hidden], [data-move-rank][hidden] { display:none !important; }
 [data-training-moves].bc-empty::after, .plot-grid.bc-empty::after { content:none; }
 .bc-picker .bc-tools :is(input,select) {
   min-width:0;

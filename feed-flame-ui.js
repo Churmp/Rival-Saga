@@ -15,13 +15,14 @@
   const cards=entries.map(entry=>{
     const m=entry.row,match=(m.name+' '+m.type).toLowerCase(),chosen=draft.move===m.name;
     const hidden=!match.includes(draft.search.toLowerCase())||
+      (ready&&draft.type&&teambuilderMoveData(m.name).type!==draft.type)||
       (ready&&draft.category&&teambuilderMoveData(m.name).category!==draft.category);
     return `<button type="button" class="bc-card live-referee-choice-button${chosen?' selected':''}"
       data-feed-move="${escapeHtml(m.name)}" data-feed-match="${escapeHtml(match)}" aria-pressed="${chosen}" ${hidden?'hidden':''}>
       ${BattleChoiceCards.content(entry)}</button>`;
   }).join('');
   return `<label>Find an Egg Move<input type="search" data-feed-search value="${escapeHtml(draft.search)}" placeholder="Move name or type"></label>
-    ${BattleChoiceCards.moveTools(draft.category,order)}
+    ${BattleChoiceCards.moveTools(draft.category,order,draft.type)}
     <div class="surging-target-grid bc-training" data-applied-order="${escapeHtml(order)}">${cards}</div>`;
  }
  function render(){
@@ -49,6 +50,7 @@
   const tools=grid.previousElementSibling;
   draft.order=tools.querySelector('[data-bc-order]').value;
   draft.category=tools.querySelector('[data-bc-category]').value;
+  draft.type=tools.querySelector('[data-bc-type]').value;
   BattleChoiceCards.filterTraining(grid,b=>b.dataset.feedMatch.includes(draft.search.toLowerCase()));
  });
  document.addEventListener('click',async e=>{

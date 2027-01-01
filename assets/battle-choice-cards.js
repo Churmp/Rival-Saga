@@ -7,11 +7,12 @@ window.BattleChoiceCards = (() => {
   const fullDetail = ability => ability.description || ability.effect || detail(ability);
   const stat = (label, value) => '<span class="bc-stat"><small>'+label+'</small> '+esc(value)+'</span>';
 
-  function moveTools(category = "", order = "best") {
+  function moveTools(category = "", order = "best", type = "") {
     const select = (key,label,options,current) => '<select data-bc-'+key+' aria-label="'+label+'">'+
       options.map(([value,text])=>'<option value="'+value+'"'+(current===value?' selected':'')+'>'+text+'</option>').join("")+'</select>';
     return '<div class="bc-sort">'+
-      select("category","Move category",[["","All categories"],["Physical","Physical"],["Special","Special"],["Status","Status"]],category)+
+      select("type","Move type",[["","All types"],...tmTypeOrder.filter(t=>t!=="All"&&t!=="Unknown").map(t=>[t,t])],type)+
+      select("category","Move category",[["","Category"],["Physical","Physical"],["Special","Special"],["Status","Status"]],category)+
       select("order","Order moves",[["best","Best first"],["power","Power ↓"],["power-asc","Power ↑"],
         ["accuracy","Accuracy ↓"],["accuracy-asc","Accuracy ↑"]],order)+'</div>';
   }
@@ -31,18 +32,21 @@ window.BattleChoiceCards = (() => {
     grid.scrollTop = 0;
   }
 
-  function matchesCategory(card, category) {
-    return !category || card.querySelector(".bc-move")?.dataset.category === category;
+  function matchesMove(card, category, type) {
+    if (!type && !category) return true;
+    const data = card.querySelector(".bc-move")?.dataset;
+    return !!data && (!category || data.category === category) && (!type || data.moveType === type);
   }
 
   // Inline training screens share the controls but own their text searches.
   function filterTraining(grid, matches = () => true) {
     const tools = grid.previousElementSibling;
     const category = tools.querySelector("[data-bc-category]").value;
+    const type = tools.querySelector("[data-bc-type]").value;
     arrange(grid, tools.querySelector("[data-bc-order]").value);
     let count = 0;
     for (const card of grid.children) {
-      card.hidden = !matchesCategory(card,category) || !matches(card);
+      card.hidden = !matchesMove(card,category,type) || !matches(card);
       if (!card.hidden) count++;
     }
     grid.classList.toggle("bc-empty", !count);
@@ -72,7 +76,7 @@ window.BattleChoiceCards = (() => {
     const type = String(data.type || "").toLowerCase();
     const tone = /^[a-z]+$/.test(type) ? ' style="--bc-tone:var(--dex-'+type+',var(--brand))"' : '';
     const placeholder = pending ? ' data-pending-move="'+esc(name)+'"' : '';
-    return '<span class="bc-move" data-move-name="'+esc(name)+'" data-category="'+esc(data.category)+
+    return '<span class="bc-move" data-move-name="'+esc(name)+'" data-move-type="'+esc(data.type)+'" data-category="'+esc(data.category)+
       '" data-power="'+esc(data.power)+'" data-accuracy="'+esc(data.accuracy)+'"'+tone+placeholder+'>'+title+
       '<span class="bc-facts">'+renderTeambuilderMoveType(data)+
       '<span class="bc-category">'+renderTeambuilderMoveCategory(data,"icon")+esc(data.category || "-")+'</span>'+tag+
@@ -97,6 +101,7 @@ window.BattleChoiceCards = (() => {
     const query = section.querySelector("input");
     const filter = section.querySelector("select");
     const category = section.querySelector("[data-bc-category]");
+    const type = section.querySelector("[data-bc-type]");
     const order = section.querySelector("[data-bc-order]");
     const count = section.querySelector('[role="status"]');
     const preview = document.createElement("div");
@@ -141,7 +146,7 @@ window.BattleChoiceCards = (() => {
       if (order) arrange(results,order.value);
       let visible = 0;
       for (const {button,entry,match} of items) {
-        button.hidden = !matchesCategory(button,category?.value)
+        button.hidden = !matchesMove(button,category?.value,type?.value)
           || !!(filter.value && entry.tier !== filter.value) || !words.every(word => match.includes(word));
         if (!button.hidden) visible++;
       }
@@ -153,7 +158,7 @@ window.BattleChoiceCards = (() => {
     results.onpointerleave = () => show(items.find(i=>i.button === document.activeElement));
     results.onfocusout = event => { if (!results.contains(event.relatedTarget)) show(); };
     query.oninput = filter.onchange = update;
-    if (order) order.onchange = category.onchange = update;
+    if (order) order.onchange = category.onchange = type.onchange = update;
     update();
     if (chosen) show(chosen);
   }
@@ -204,7 +209,7 @@ window.BattleChoiceCards = (() => {
       if (!dialog.open || !valid()) return dialog.close();
       const rows = Array.from(select.options).filter(o=>o.value && !o.disabled && !o.parentElement.disabled).map(option => ({
         name:option.dataset.battleName || option.textContent.trim(),
-        kind:option.dataset.battleKind || kind,
+        kind:option.dataset.battleKind || option.dataset.kind || kind,
         option
       }));
       const recipient = select.dataset.recipientId && findPokemonRecord(select.dataset.recipientId);
@@ -234,7 +239,71 @@ window.BattleChoiceCards = (() => {
   }
   document.addEventListener("click",event => {
     const button = event.target.closest?.("[data-bc-open]");
-    if (button) open(button.previousElementSibling?.querySelector("select"), button.dataset.bcOpen, button.textContent);
+    if (button) {
+      const field=button.previousElementSibling;
+      open(field?.matches("select") ? field : field?.querySelector("select"), button.dataset.bcOpen, button.textContent);
+    }
   });
-  return {content, picker, browse, moveTools, arrange, matchesCategory, filterTraining};
+
+  // Keep the original buttons, indices and handlers when an existing reward
+  // list is rebuilt by its search field. The filters belong to this panel only.
+  const filters = new WeakMap();
+  function decorate(grid, owner, pokemon, names = button => button.textContent.trim(), search = null) {
+    if (!grid || grid.classList.contains("bc-catalog")) return;
+    const current = filters.get(owner) || {};
+    grid.classList.add("bc-catalog");
+    grid.insertAdjacentHTML("beforebegin",moveTools(current.category,current.order,current.type));
+    const tools = grid.previousElementSibling;
+    const buttons = [...grid.children];
+    const rows = buttons.map(button => ({button,name:names(button)})).filter(row=>row.name);
+    const refresh = () => {
+      if (!grid.isConnected && owner.isConnected) return;
+      const ranked = SagaBattleChoices.ranked(rows,"move",pokemon);
+      for (const entry of ranked) {
+        const button = entry.row.button;
+        button.dataset.tier = entry.tier;
+        button.innerHTML = content(entry);
+      }
+      grid.append(...ranked.map(entry=>entry.row.button));
+      grid.dataset.appliedOrder = "best";
+      apply();
+    };
+    function apply() {
+      const type = tools.querySelector("[data-bc-type]").value;
+      const category = tools.querySelector("[data-bc-category]").value;
+      const order = tools.querySelector("[data-bc-order]").value;
+      filters.set(owner,{type,category,order});
+      arrange(grid,order);
+      const query = search?.value.trim().toLowerCase();
+      for (const {button} of rows) button.hidden = !matchesMove(button,category,type) || !!(query && !button.textContent.toLowerCase().includes(query));
+      grid.classList.toggle("bc-empty",!rows.some(({button})=>!button.hidden));
+      grid.scrollTop = 0;
+    }
+    tools.addEventListener("change",apply);
+    search?.addEventListener("input",apply);
+    if (pokemonBuildDataReady()) refresh();
+    else ensurePokemonBuildDataLoaded({renderOnLoad:false}).then(refresh);
+  }
+
+  // Keep reference tables compact. Their original row order is the species-aware ranking.
+  document.addEventListener("change",event=>{
+    const tools=event.target.closest?.(".bc-sort");
+    const table=tools?.nextElementSibling;
+    if(!table?.matches(".teambuilder-species-moves,.pokedex-move-preview"))return;
+    const type=tools.querySelector("[data-bc-type]").value;
+    const category=tools.querySelector("[data-bc-category]").value;
+    const order=tools.querySelector("[data-bc-order]").value;
+    const rows=Array.from(table.querySelectorAll("[data-move-rank]"),node=>{
+      const name=node.querySelector("strong").textContent;
+      const move=teambuilderMoveData(name);
+      node.hidden=!!(type && type!==move.type || category && category!==move.category);
+      return {node,name,power:move.power,accuracy:move.accuracy};
+    });
+    rows.sort((a,b)=>order==="best" ? a.node.dataset.moveRank-b.node.dataset.moveRank : SagaBattleChoices.compareMoves(a,b,order));
+    table.append(...rows.map(r=>r.node));
+    table.classList.toggle("bc-empty",rows.length>0 && rows.every(r=>r.node.hidden));
+    table.scrollTop=0;
+  });
+
+  return {content, picker, browse, moveTools, arrange, matchesMove, filterTraining, decorate};
 })();

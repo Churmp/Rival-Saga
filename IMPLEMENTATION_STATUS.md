@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Game menu review, January 1
+
+Move browsers share type, category and ranking controls across training, rewards, scouting and species references. Filters keep the original pick identities. Equipped slots and fixed offers retain their source order. Rescue Shelter waits for move details before ranking TMs. Trainer Overview shows public Instant Fusion pairings after reveal.
+
+With scoped client and test overlays, 15 focused cases on 34833e76 covered move order, scouting, class rewards, Arena Trap, Spider Web, training and Rescue Shelter undo. A temporary browser scan checked the main destinations at 1366×820 and 390×844, route hit areas, Victory Road selection and Pokédex filters. On 14259e69 the [party edit scenario](scripts/team-reveal-browser.js) covered private preparation, Pit Stop selection by type and the spectator overview. Conditional menus were sampled.
+
 ### Selective battle corrections, January 1
 
 On 34833e76 with isolated undo, client and test changes, 155 Node and seven browser cases passed. [Five-Trainer tests](scripts/test-five-trainer-rewind.js) reopen match one of ten, preserve the other nine, correct an edit under a later report, restore capped stat history, re-report after payout reversal and rewind a paid simulation alongside a manual result. [Browser checks](scripts/test-action-locations-browser.js) cover repeated simulation, both undo controls, cancellation, reload, Team Preview, Reserve and Adaptive Loadout. A batch reverses together. Other phase, disclosure and random reward limits remain. Restart the backend and refresh clients.

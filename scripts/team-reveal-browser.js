@@ -117,6 +117,13 @@ module.exports=async function run({server,cdp,controlStateFixture,evaluate,waitU
   }
   if(edits){
     async function edit(command){
+      if(command==='instant-fusion'){
+        await evaluate("document.querySelector('[data-game-ribbon=teambuilder]').click()");
+        await waitUntil("!!document.querySelector('[data-teambuilder-prep-decisions] [data-party-edit=instant-fusion]')");
+        await evaluate("document.querySelector('[data-teambuilder-prep-decisions]').open=true");
+      } else {
+        await evaluate("document.querySelector('[data-battle-focus-tab=party-edits]')?.click()");
+      }
       await waitUntil("!!document.querySelector('[data-party-edit="+command+"]')",6000);
       await evaluate(`(()=>{
         const panel=document.querySelector('[data-party-edit=${command}]');
@@ -124,12 +131,26 @@ module.exports=async function run({server,cdp,controlStateFixture,evaluate,waitU
         const slot=panel.querySelector('select');
         slot.selectedIndex=1;slot.onchange();
         const second=panel.querySelectorAll('select')[1];
-        if('${command}'==='pit-stop')second.value='Sand Attack';else second.selectedIndex=1;
+        if('${command}'==='pit-stop')return panel.querySelector('[data-bc-open=move]').click();
+        second.selectedIndex=1;
         second.onchange();
-        const button=panel.querySelector('button');
+        const button=panel.querySelector('button.buy-button');
         if(button.disabled)throw Error('Missing choice');
         button.click();
       })()`);
+      if(command==='pit-stop'){
+        await waitUntil("!!document.querySelector('dialog[open] [data-bc-type]')");
+        await evaluate(`(()=>{
+          const dialog=document.querySelector('dialog[open].bc-dialog');
+          const type=dialog.querySelector('[data-bc-type]');
+          type.value='Ground';type.dispatchEvent(new Event('change',{bubbles:true}));
+          dialog.querySelector('[data-name="Sand Attack"]:not([hidden])').click();
+          dialog.querySelector('[data-use]').click();
+          const panel=document.querySelector('[data-party-edit=pit-stop]');
+          if(panel.querySelectorAll('select')[1].value!=='Sand Attack')throw Error('Move not selected');
+          panel.querySelector('button.buy-button').click();
+        })()`);
+      }
       await waitUntil('!perkCommandBusy',8000);
       assert.deepEqual(errors,[]);
     }
@@ -145,7 +166,11 @@ module.exports=async function run({server,cdp,controlStateFixture,evaluate,waitU
     await edit('pit-stop');
     assert.deepEqual(read().state.battleTeams[gymId].a.lockedSlots[0].setSnapshot.moves,['Sand Attack']);
     await open(2);
-    await waitUntil("document.querySelector('[data-fusion-report]')?.innerText.includes('Gible + Pikachu')",6000);
+    await waitUntil("!!document.querySelector('#teamLockCards [data-fusion-report]')",6000);
+    await evaluate("document.querySelector('#teamLockView:not([open]) > summary')?.click()");
+    const pairing=await evaluate(`(()=>{const row=document.querySelector('#teamLockCards [data-fusion-report]');
+      return [row.textContent.trim(),row.getClientRects().length>0]})()`);
+    assert.deepEqual(pairing,['Instant Fusion · Gible + Pikachu',true]);
     assert.ok(!await evaluate("!!document.querySelector('[data-party-edit]')"));
     // Advance the isolated fixture to Shopping and use the real save boundary for Gym End.
     const shop=read();

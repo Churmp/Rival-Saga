@@ -359,6 +359,19 @@ body.live-referee-docked-bottom .layout:has(#playerHubView:not(.hidden) #sheetVi
  .has-vector-frame .saga-profile__stats { position:static; width:100%; height:162px; grid-row:2; }
  .has-vector-frame .saga-profile__stats--left { grid-column:1; }
  .has-vector-frame .saga-profile__stats--right { grid-column:2; }
+ @media (max-width: 560px) {
+  #saga-trainer-card .saga-profile__identity {
+   display:grid; grid-template-columns:80px minmax(0,1fr);
+   align-items:center; column-gap:10px; padding:0 6px;
+  }
+  #saga-trainer-card .saga-profile__identity .saga-profile__avatar-wrap {
+   grid-row:1 / 4; width:78px; height:78px; margin:0;
+  }
+  #saga-trainer-card .saga-profile__identity :is(.saga-profile__name,.saga-profile__title,.saga-profile__class) {
+   grid-column:2; margin-block:2px; justify-self:center; min-width:0;
+  }
+  #saga-trainer-card .saga-profile__stats { height:auto; min-height:138px; padding-block:8px; }
+ }
  .has-vector-frame .saga-stat { padding:0; grid-template-columns:24px minmax(0,1fr); column-gap:5px; }
  .has-vector-frame .saga-stat dt svg { width:24px; height:24px; padding:5px; }
  .has-vector-frame .saga-stat dt span { font-size:10px; }

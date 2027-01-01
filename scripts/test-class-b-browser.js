@@ -263,7 +263,7 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
   const moveBox="document.querySelector('.fairy-rewards [data-field=move]')";
   const changeFilter=(selector,value)=>evaluate(`(()=>{const field=${moveBox}.querySelector('${selector}');field.value='${value}';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   const shown=()=>evaluate(`[...${moveBox}.querySelectorAll('.bc-card:not([hidden])')].map(b=>[b.dataset.name,b.dataset.tier,b.querySelector('.bc-move').dataset.category])`);
-  const toolsFit=()=>evaluate(`(()=>{const box=${moveBox},fields=[...box.querySelectorAll('.bc-sort select')];return fields.length===2&&fields.every(el=>{
+  const toolsFit=()=>evaluate(`(()=>{const box=${moveBox},fields=[...box.querySelectorAll('.bc-sort select')];return fields.length===3&&fields.every(el=>{
     const r=el.getBoundingClientRect();
     return r.width>=100&&r.height>=28&&r.left>=0&&r.right<=innerWidth&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el;
   })})()`);
@@ -284,6 +284,10 @@ test('Fairy Tale Girl owner grids, free Vow, persisted Transformation and reload
     assert.ok(rows.length&&rows.every(r=>r[2]===category));
   }
   await changeFilter('select','useful');
+  await changeFilter('[data-bc-type]','Fairy');
+  assert.ok((await shown()).some(r=>r[0]==='Moonblast'));
+  assert.ok(await evaluate(`[...${moveBox}.querySelectorAll('.bc-card:not([hidden]) .bc-move')].every(m=>m.dataset.moveType==='Fairy')`));
+  await changeFilter('[data-bc-type]','');
   assert.ok((await shown()).every(r=>r[1]==='useful'&&r[2]==='Special'));
   await changeFilter('select','');
   await changeFilter('[data-bc-category]','');

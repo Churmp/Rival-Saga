@@ -11,7 +11,7 @@ globalThis.SagaActorUI=(()=>{
       return ids.map((id,i)=>option(id,list[i]+(list.filter(n=>n===list[i]).length>1?' (Copy '+list.slice(0,i+1).filter(n=>n===list[i]).length+')':''))).join('');
     };
     if(offer.legacy)return '<label>Legacy donor<select data-copy-legacy><option value="">Choose Pokémon</option>'+names(offer.legacy.donors.map(d=>d.id))+'</select></label>'+
-      '<label>Move for this Gym<select data-copy-move><option value="">Choose a donor first</option></select></label>'+
+      '<label>Move for this Gym<select data-copy-move><option value="">Choose a donor first</option></select></label>'+BattleChoiceCards.browse('move')+
       '<label>Team recipient<select data-copy-recipient><option value="">Choose Pokémon</option>'+names(offer.legacy.recipientIds)+'</select></label>';
     const {donorIds,count}=offer.technique;
     return '<p>Choose '+count+' Ice '+(count===1?'donor':'donors')+'. Donors sit out this Battle Phase. TM moves still require the TM.</p>'+

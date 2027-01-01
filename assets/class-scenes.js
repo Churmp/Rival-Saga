@@ -83,6 +83,7 @@ globalThis.ClassScenes = (() => {
     const query=box.querySelector('input').value.trim().toLowerCase(),tier=box.querySelector('select').value;
     const sky=box.closest('.cs-scene')?.dataset.sky;
     const category=box.querySelector('[data-bc-category]')?.value;
+    const type=box.querySelector('[data-bc-type]')?.value;
     const grid=box.nextElementSibling;
     if(grid?.matches('.cs-cards')){
       BattleChoiceCards.arrange(grid,box.querySelector('[data-bc-order]')?.value||'best');
@@ -90,7 +91,7 @@ globalThis.ClassScenes = (() => {
     }
     let count=0;
     for(const el of box.parentElement.querySelectorAll('[data-cs-tier]')){
-      el.hidden=!!(!BattleChoiceCards.matchesCategory(el,category)||(sky&&sky!=='All'&&el.dataset.weather&&!el.dataset.weather.includes(sky))||(tier&&el.dataset.csTier!==tier)||!el.textContent.toLowerCase().includes(query));
+      el.hidden=!!(!BattleChoiceCards.matchesMove(el,category,type)||(sky&&sky!=='All'&&el.dataset.weather&&!el.dataset.weather.includes(sky))||(tier&&el.dataset.csTier!==tier)||!el.textContent.toLowerCase().includes(query));
       if(!el.hidden)count++;
     }
     box.querySelector('small').textContent=count?count+' shown':'No matches';
@@ -155,7 +156,7 @@ globalThis.ClassScenes = (() => {
     if(active)openScene(next,active);
     const old=panel.querySelector('.cs-tools'),box=next.querySelector('.cs-tools');
     if(old&&box){
-      for(const type of ['input','select','[data-bc-category]','[data-bc-order]']){
+      for(const type of ['input','select','[data-bc-type]','[data-bc-category]','[data-bc-order]']){
         const from=old.querySelector(type),to=box.querySelector(type);
         if(from&&to)to.value=from.value;
       }

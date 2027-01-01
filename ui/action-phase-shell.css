@@ -500,15 +500,19 @@ body.site-game-active:has(.v2-action-phase-screen) .activity-log-tab{
   .v2-action-phase-screen .v2-action-destination-stage:has(> .hero-copy)::after {
     background: linear-gradient(0deg, rgb(0 0 0 / .94), rgb(0 0 0 / .60) 48%, transparent 95%);
   }
-  .v2-action-phase-screen .hero-copy {
+  #actionLocationBoard .v2-action-destination-stage > .hero-copy {
     position: relative;
+    align-self: start;
     inset: auto;
     transform: none;
+    box-sizing: border-box;
     width: 100%;
-    padding: 20px 22px 32px;
+    max-width: none;
+    padding: clamp(24px,12dvh,115px) 20px calc(68px + env(safe-area-inset-bottom));
   }
+  #actionLocationBoard .hero-copy .cta-row { margin-top: 14px; gap: 10px; }
+  #actionLocationBoard .hero-copy .cta { padding: 12px 16px; min-height: 44px; }
   .v2-action-phase-screen .hero-copy p { margin: 10px 0 18px; }
-  .v2-action-phase-screen .hero-copy .cta-row { gap: 12px; }
   .v2-action-phase-screen .action-visit-workspace:has(> [data-action-preview-back]) {
     max-width: 100%;
     margin: 0;

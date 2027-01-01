@@ -8285,6 +8285,9 @@ async function checkArenaMoveCards(source) {
   const form="document.querySelector('[data-arena-trap-customization-form]')";
   assert.ok((await evaluate(form+".textContent")).includes(source));
   assert.equal(await evaluate(form+".querySelector('[data-arena-slot]:checked')"),null);
+  await evaluate(`(()=>{const field=${form}.querySelector('[data-bc-type]');
+    field.value='Normal';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  assert.ok(await evaluate(`(()=>{const moves=[...${form}.querySelectorAll('.bc-move')];return moves.length && moves.every(m=>m.dataset.moveType==='Normal')})()`));
   await evaluate(`(()=>{const field=${form}.querySelector('[data-arena-trap-customization-field=name]');
     field.value='Tackle';field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   assert.ok(await evaluate(form+".querySelector('[data-arena-trap-customization-submit]').disabled"));
@@ -16999,6 +17002,9 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  assert.equal(await evaluate(`(()=>{const first=document.querySelector('.teambuilder-scout-move');const {key}=teambuilderMovePins('a','b','b2');teambuilderMovePinCache.delete(key);return first.querySelector('strong').textContent==='Tackle'&&first.querySelector('button').getAttribute('aria-pressed')==='true'&&teambuilderMovePins('a','b','b2').pins.has(teambuilderCanonicalMoveKey('Tackle'))&&!teambuilderMovePins('a','b','b1').pins.has(teambuilderCanonicalMoveKey('Tackle'));})()`),true);
  await evaluate(`document.querySelector('[data-teambuilder-scout-move-pin="Tackle"]').click()`);
  const scoutFilter=(field,value)=>evaluate(`(()=>{const f=document.querySelector('.teambuilder-scout-move-section [data-bc-${field}]');f.value='${value}';f.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+ await scoutFilter('type','Electric');
+ assert.ok(await evaluate(`(()=>{const rows=[...document.querySelectorAll('.teambuilder-scout-move strong')];return rows.some(r=>r.textContent==='Thunderbolt')&&rows.every(r=>teambuilderMoveData(r.textContent).type==='Electric')})()`));
+ await scoutFilter('type','');
  await scoutFilter('category','Physical');
  await scoutFilter('order','power');
  const physical=await evaluate("[...document.querySelectorAll('.teambuilder-scout-move')].map(r=>[r.querySelector('[role=img]').ariaLabel,Number(r.querySelector('.teambuilder-scout-move-power').textContent)||0])");
