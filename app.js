@@ -56336,6 +56336,13 @@ function showTeambuilderNaturePick(pane, pick) {
   if (!hint || select?.disabled || select?.value !== pick.nature) return;
   pane.pendingNaturePick = pick;
   const boost = pick.sign === "+";
+  pane.querySelectorAll(".teambuilder-ev-box").forEach(box => {
+    const input = box.querySelector("input");
+    const suffix = box.querySelector(".teambuilder-ev-sign");
+    const picked = input.dataset.stat === pick.stat;
+    suffix.textContent = picked ? (boost ? "+" : "−") : "";
+    input.setAttribute("aria-description", picked ? (boost ? "Pending nature boost" : "Pending nature drop") : "");
+  });
   hint.textContent = `${boost ? "+" : "−"}${teambuilderStatLabels[pick.stat]} selected. Type ${boost ? "−" : "+"} in another EV box. Esc cancels.`;
   hint.classList.add("pending");
 }
@@ -57061,13 +57068,17 @@ function renderTeambuilderStatEditor(slot, index, pokemon, player = activePlayer
           const statMax = teambuilderUsableEvCap(Math.min(evCaps.perStat, Math.max(0, evCaps.total - otherTotal)));
           const natureModifier = teambuilderNatureModifier(nature, stat.id);
           const natureClass = natureModifier > 1 ? "boosted" : natureModifier < 1 ? "lowered" : "";
+          const natureSign = natureModifier > 1 ? "+" : natureModifier < 1 ? "−" : "";
           return `
             <div class="teambuilder-ev-editor-row ${natureClass}">
-              <strong title="${escapeHtml(teambuilderStatLabels[stat.id])}"><span class="stat-short">${escapeHtml(stat.label)}</span><span class="stat-full">${escapeHtml(teambuilderStatLabels[stat.id])}</span><small>${natureModifier>1?'+':natureModifier<1?'−':''}</small></strong>
+              <strong title="${escapeHtml(teambuilderStatLabels[stat.id])}"><span class="stat-short">${escapeHtml(stat.label)}</span><span class="stat-full">${escapeHtml(teambuilderStatLabels[stat.id])}</span><small>${natureSign}</small></strong>
               <span class="teambuilder-ev-base"><b>${escapeHtml(baseStats[stat.id] || 0)}</b><i class="teambuilder-base-stat-bar" style="--base-width: ${teambuilderBaseStatBarWidth(baseStats[stat.id])}"></i></span>
               <div class="teambuilder-ev-control">
                 <input id="teambuilderEvRange-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-slider" type="range" min="0" max="${escapeHtml(sliderCap)}" step="${TEAM_BUILD_EV_STEP}" value="${escapeHtml(ev)}" style="--ev-fill: ${sliderCap?Math.min(100,ev/sliderCap*100):0}%; --ev-available: ${sliderCap?Math.min(100,statMax/sliderCap*100):0}%" title="Up to ${statMax} EVs available for this stat" data-teambuilder-slot-ev="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" aria-label="${escapeHtml(stat.label)} EV slider" ${evDisabled ? "disabled" : ""}>
-                <input id="teambuilderEv-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-number" type="number" min="0" max="${escapeHtml(statMax)}" step="${TEAM_BUILD_EV_STEP}" value="${escapeHtml(ev)}" aria-label="${escapeHtml(stat.label)} EV" data-teambuilder-slot-ev="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" ${evDisabled ? "disabled" : ""}>
+                <span class="teambuilder-ev-box">
+                  <input id="teambuilderEv-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-number" type="number" min="0" max="${escapeHtml(statMax)}" step="${TEAM_BUILD_EV_STEP}" value="${escapeHtml(ev)}" aria-label="${escapeHtml(stat.label)} EV" aria-description="${natureSign ? `Nature ${natureSign}10%` : ""}" data-teambuilder-slot-ev="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" ${evDisabled ? "disabled" : ""}>
+                  <b class="teambuilder-ev-sign" aria-hidden="true">${natureSign}</b>
+                </span>
               </div>
               <input id="teambuilderIv-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-number" type="number" min="0" max="31" step="1" value="${escapeHtml(iv)}" aria-label="${escapeHtml(stat.label)} IV" data-teambuilder-slot-iv="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" ${ivDisabled ? "disabled" : ""}>
               <em data-teambuilder-calculated-stat="${escapeHtml(stat.id)}">${escapeHtml(calculatedStats[stat.id] || 0)}</em>

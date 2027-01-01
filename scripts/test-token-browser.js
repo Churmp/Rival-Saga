@@ -16766,6 +16766,10 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  assert.equal(Object.fromEntries(options).Timid,'Timid (+10% Spe, −10% Atk)');
  const chooseNature=value=>evaluate(`(()=>{const el=document.querySelector('#teambuilderNature-0');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  const naturePick=()=>evaluate(`(()=>{const slot=activeTeamBuildDraftForPlayer("a").slots[0];return [slot.nature,document.querySelector('#teambuilderNature-0').value,slot.evs.atk,!!document.querySelector('.teambuilder-nature-hint.pending')];})()`);
+ const signedEvs=()=>evaluate(`[...document.querySelectorAll('.teambuilder-ev-box')].map(box=>{
+   const input=box.querySelector('input'),suffix=box.querySelector('.teambuilder-ev-sign');
+   return input.value+suffix.textContent;
+ })`);
  const signEv=async(stat,key,digits)=>{
    await evaluate(`document.querySelector('#teambuilderEv-0-${stat}').select()`);
    if(digits)await cdp.send('Input.insertText',{text:digits});
@@ -16783,11 +16787,15 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  await chooseNature('');
  await signEv('atk','+','252');
  assert.deepEqual(await naturePick(),['','',252,true]);
+ assert.deepEqual(await signedEvs(),['0','252+','0','0','0','0']);
  await signEv('spa','-');
  assert.deepEqual(await naturePick(),['Adamant','Adamant',252,false]);
+ assert.deepEqual(await signedEvs(),['0','252+','0','0−','0','0']);
  await signEv('spe','+');
  assert.deepEqual(await naturePick(),['Jolly','Jolly',252,false]);
+ assert.deepEqual(await signedEvs(),['0','252','0','0−','0','0+']);
  await chooseNature('Hardy');
+ assert.deepEqual(await signedEvs(),['0','252','0','0','0','0']);
  await signEv('atk','-','16');
  assert.deepEqual(await naturePick(),['Hardy','Hardy',16,true]);
  await signEv('spe','+');
@@ -16830,6 +16838,7 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].evs.hp'),4);
  assert.equal(await evaluate('document.querySelector("#teambuilderEvRange-0-hp").max'),"252");
  assert.equal(await evaluate('document.querySelector(".teambuilder-ev-summary [data-teambuilder-ev-total]").textContent'),"508");
+ assert.deepEqual(await signedEvs(),['4','252+','0','0−','0','252']);
  assert.deepEqual(await evaluate("[...document.querySelectorAll('.teambuilder-ev-base b')].map(el=>Number(el.textContent))"),await summaryBases());
  assert.equal(await evaluate("document.querySelector('.teambuilder-ev-summary-total strong').textContent"),"300");
  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-teambuilder-calculated-stat=atk]')].map(el=>Number(el.textContent))"),[262,262]);
@@ -16844,6 +16853,11 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
        visibleBars:bars.filter(bar=>bar.offsetHeight>0&&bar.offsetWidth>0).length};
    })()`);
    assert.ok(overview.visibleBars===6&&overview.overflow<=2&&overview.baseSize>=16&&(width<1600||overview.width>=330),JSON.stringify(overview));
+   const signsFit=await evaluate(`[...document.querySelectorAll('.teambuilder-ev-sign:not(:empty)')].every(sign=>{
+     const input=sign.previousElementSibling,box=input.getBoundingClientRect(),r=sign.getBoundingClientRect();
+     return r.width>0&&r.left>=box.right-parseFloat(getComputedStyle(input).paddingRight)-1&&r.right<=box.right&&input.scrollWidth<=input.clientWidth+1;
+   })`);
+   assert.ok(signsFit,'EV suffix overlaps digits at '+width);
    const fit=await evaluate(`(()=>{const grid=document.querySelector('.teambuilder-ev-editor-grid'),pane=document.querySelector('.teambuilder-inspector-pane'),slider=grid.querySelector('input[type=range]');return {grid:grid.clientWidth,scroll:grid.scrollWidth,pane:pane.clientWidth,slider:slider.getBoundingClientRect().width,count:grid.querySelectorAll('input[type=range]').length};})()`);
    assert.ok(fit.scroll<=fit.grid+2&&fit.count===6&&fit.slider>=25,JSON.stringify(fit));
    const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-set-ev-'+width+'.png'),Buffer.from(shot.data,'base64'));

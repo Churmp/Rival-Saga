@@ -27810,6 +27810,23 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
 .teambuilder-ev-control { display: grid; grid-template-columns: minmax(35px,1fr) 56px; align-items: center; gap: 8px; }
 .teambuilder-ev-editor-row .teambuilder-stat-number { width: 100%; min-width: 0; min-height: 36px; padding: 0 2px; font-size: 16px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; border-radius: 5px; }
 .teambuilder-ev-editor-row .teambuilder-stat-number::-webkit-inner-spin-button { margin: 0; }
+.teambuilder-ev-box { position: relative; min-width: 0; }
+.teambuilder-ev-box input[type="number"] { appearance: textfield; }
+.teambuilder-ev-box input::-webkit-inner-spin-button { appearance: none; }
+.teambuilder-ev-box:has(.teambuilder-ev-sign:not(:empty)) input { text-align: right; padding-inline-end: 1.2em; }
+.teambuilder-ev-sign {
+  position: absolute;
+  inset: 0 .2em 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1em;
+  pointer-events: none;
+  font-size: 16px;
+  font-weight: 900;
+}
+.boosted .teambuilder-ev-sign { color: var(--success); }
+.lowered .teambuilder-ev-sign { color: var(--danger); }
+.teambuilder-stat-editor:has(.teambuilder-nature-hint.pending) .teambuilder-ev-sign { color: var(--ink); }
 @container (min-width: 540px) {
   .teambuilder-ev-editor-heading,.teambuilder-ev-editor-row { grid-template-columns: 86px minmax(92px,1fr) minmax(160px,1.8fr) 52px 70px; }
   .teambuilder-ev-editor-row .stat-full { display: inline; }
@@ -27897,7 +27914,8 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
   .teambuilder-ev-editor-row .teambuilder-stat-number { appearance: textfield; }
   .teambuilder-ev-editor-row .teambuilder-stat-number::-webkit-inner-spin-button { appearance: none; }
   .teambuilder-ev-base b,.teambuilder-ev-editor-row > em { font-size: 16px; }
-  .teambuilder-ev-control { grid-template-columns: minmax(25px,1fr) 38px; gap: 4px; }
+  .teambuilder-ev-control { grid-template-columns: minmax(25px,1fr) 46px; gap: 4px; }
+  .teambuilder-ev-sign { font-size: 13px; }
   .teambuilder-stationary-editor .teambuilder-choice-row { grid-template-columns: minmax(0,1fr) auto; }
   .teambuilder-stationary-editor .teambuilder-choice-row p { grid-column: 1/-1; }
 }
