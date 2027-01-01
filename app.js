@@ -56988,7 +56988,7 @@ function renderTeambuilderStatEditor(slot, index, pokemon, player = activePlayer
           const natureClass = natureModifier > 1 ? "boosted" : natureModifier < 1 ? "lowered" : "";
           return `
             <div class="teambuilder-ev-editor-row ${natureClass}">
-              <strong title="${escapeHtml(teambuilderStatLabels[stat.id] || stat.label)}">${escapeHtml(stat.label)} <small>${natureModifier>1?'+':natureModifier<1?'−':''}</small></strong>
+              <strong title="${escapeHtml(teambuilderStatLabels[stat.id])}"><span class="stat-short">${escapeHtml(stat.label)}</span><span class="stat-full">${escapeHtml(teambuilderStatLabels[stat.id])}</span><small>${natureModifier>1?'+':natureModifier<1?'−':''}</small></strong>
               <span class="teambuilder-ev-base"><b>${escapeHtml(baseStats[stat.id] || 0)}</b><i class="teambuilder-base-stat-bar" style="--base-width: ${teambuilderBaseStatBarWidth(baseStats[stat.id])}"></i></span>
               <div class="teambuilder-ev-control">
                 <input id="teambuilderEvRange-${index}-${escapeHtml(stat.id)}" class="teambuilder-stat-slider" type="range" min="0" max="${escapeHtml(sliderCap)}" step="${TEAM_BUILD_EV_STEP}" value="${escapeHtml(ev)}" style="--ev-fill: ${sliderCap?Math.min(100,ev/sliderCap*100):0}%; --ev-available: ${sliderCap?Math.min(100,statMax/sliderCap*100):0}%" title="Up to ${statMax} EVs available for this stat" data-teambuilder-slot-ev="${index}" data-stat="${escapeHtml(stat.id)}" data-teambuilder-inspector="details" aria-label="${escapeHtml(stat.label)} EV slider" ${evDisabled ? "disabled" : ""}>
@@ -58120,14 +58120,25 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
         </section>
         <section class="teambuilder-editor-column teambuilder-set-stats">
           <button class="teambuilder-ev-summary" type="button" data-teambuilder-inspector-trigger="details" aria-pressed="${inspector.mode==="details"}" aria-label="Edit EVs, IVs and nature" ${pokemon?"":"disabled"}>
-            <span class="teambuilder-ev-summary-heading"><strong>EV spread</strong><span>${escapeHtml(effectiveSlot.nature || "Neutral")} <b aria-hidden="true">&#8594;</b> Edit</span></span>
+            <span class="teambuilder-ev-summary-heading"><strong>Stats &amp; EVs</strong><span>${escapeHtml(effectiveSlot.nature || "Neutral")} <b aria-hidden="true">&#8594;</b> Edit</span></span>
             <span class="teambuilder-ev-summary-grid">
+              <span class="teambuilder-ev-summary-labels"><span>Stat</span><span>Base</span><span>EVs</span><span>IVs</span><span>Final</span></span>
               ${teambuilderEvStats.map(stat=>{
                 const ev=Number(effectiveSlot.evs?.[stat.id]||0),iv=Number(effectiveSlot.ivs?.[stat.id]??31),modifier=teambuilderNatureModifier(effectiveSlot.nature,stat.id);
-                return `<span class="teambuilder-ev-summary-stat ${modifier>1?"boosted":modifier<1?"lowered":""}"><span class="teambuilder-ev-summary-stat-top"><b>${escapeHtml(stat.label)}</b><strong data-teambuilder-calculated-stat="${escapeHtml(stat.id)}">${escapeHtml(calculatedStats[stat.id]||0)}</strong></span><i data-teambuilder-ev-bar="${escapeHtml(stat.id)}" style="--ev-width: ${evCaps.perStat?Math.min(100,ev/evCaps.perStat*100):0}%"></i><span class="teambuilder-ev-summary-values"><span><b data-teambuilder-ev-display="${escapeHtml(stat.id)}">${ev}</b> EV</span><span><b data-teambuilder-iv-display="${escapeHtml(stat.id)}">${iv}</b> IV</span></span></span>`;
+                return `<span class="teambuilder-ev-summary-stat ${modifier>1?"boosted":modifier<1?"lowered":""}">
+                  <b>${escapeHtml(stat.label)}${modifier>1?"+":modifier<1?"−":""}</b>
+                  <b class="teambuilder-summary-base">${baseStats[stat.id] || "–"}</b>
+                  <i data-teambuilder-ev-bar="${stat.id}" style="--ev-width: ${evCaps.perStat?Math.min(100,ev/evCaps.perStat*100):0}%"></i>
+                  <b data-teambuilder-ev-display="${stat.id}">${ev}</b>
+                  <span data-teambuilder-iv-display="${stat.id}">${iv}</span>
+                  <strong data-teambuilder-calculated-stat="${stat.id}">${calculatedStats[stat.id] || "–"}</strong>
+                </span>`;
               }).join("")}
             </span>
-            <span class="teambuilder-ev-summary-total"><span>EV total</span><strong><b data-teambuilder-ev-total>${evTotal}</b> / ${escapeHtml(evCaps.total)}</strong></span>
+            <span class="teambuilder-ev-summary-total">
+              <span>Base total <strong>${Object.values(baseStats).reduce((sum,value)=>sum+value,0) || "–"}</strong></span>
+              <span>EVs <strong><b data-teambuilder-ev-total>${evTotal}</b> / ${escapeHtml(evCaps.total)}</strong></span>
+            </span>
           </button>
           ${evCaps.stoneNote?`<p class="teambuilder-stat-note" data-stone-pool aria-live="polite">${escapeHtml(evCaps.stoneNote)}</p>`:''}
         </section>
@@ -58406,7 +58417,7 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
     <section class="teambuilder-inspector">
       <div class="teambuilder-inspector-title">
         <h3>EVs &amp; stats</h3>
-        <span>${escapeHtml(pokemon.name)}</span>
+        <span>${escapeHtml(battlePokemon?.name || pokemon.name)} · Lv. ${escapeHtml(slot.level || TEAM_BUILD_DEFAULT_LEVEL)}</span>
       </div>
       ${renderTeambuilderStatEditor(slot, index, battlePokemon || pokemon, player, build)}
     </section>

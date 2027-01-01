@@ -16572,6 +16572,7 @@ test('[ROCKET-STEAL] post-payout chooser exposes only the Class-issued copy and 
   assert.equal(store.read(file).state.interactionEvents.at(-1).payload.exactInventoryRecordId,selected);
 });
 test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and preserve exact selection',async()=>{
+ fs.mkdirSync(path.join(__dirname,'../artifacts'),{recursive:true});
  const marker='ui-open-roster',errorStart=browserErrors.length;
  const gameId=await navigateProduction(controlStateFixture(marker),marker);await enableFixtureHost(gameId);
  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
@@ -16696,8 +16697,11 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  await evaluate('document.querySelector("[data-teambuilder-inspector-trigger=evolution]").click()');
  assert.equal(await evaluate('!document.querySelector(".teambuilder-set-identity [data-field=selectedBattleSpecies]")&&!!document.querySelector("[data-teambuilder-choose-evolution=Gabite]:not(:disabled)")'),true);
  await evaluate('document.querySelector("[data-teambuilder-choose-evolution=Gabite]").click()');
+ const summaryBases=()=>evaluate("[...document.querySelectorAll('.teambuilder-summary-base')].map(el=>Number(el.textContent))");
+ assert.deepEqual(await summaryBases(),[68,90,65,50,55,82]);
  assert.deepEqual(await evaluate('[activeTeamBuildDraftForPlayer("a").slots[0].selectedBattleSpecies,findPokemonRecord("a1").currentSpecies,document.querySelector(".teambuilder-pokemon-name strong").textContent]'),['Gabite','Gible','Gabite']);
  await evaluate('document.querySelector("[data-teambuilder-choose-evolution=Gible]").click()');
+ assert.deepEqual(await summaryBases(),[58,70,45,40,45,42]);
  assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].selectedBattleSpecies'),'Gible');
  await evaluate('document.querySelector("[data-teambuilder-inspector-trigger=moves]").click()');
 
@@ -16749,13 +16753,25 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  assert.equal(await evaluate('activeTeamBuildDraftForPlayer("a").slots[0].evs.hp'),4);
  assert.equal(await evaluate('document.querySelector("#teambuilderEvRange-0-hp").max'),"252");
  assert.equal(await evaluate('document.querySelector(".teambuilder-ev-summary [data-teambuilder-ev-total]").textContent'),"508");
+ assert.deepEqual(await evaluate("[...document.querySelectorAll('.teambuilder-ev-base b')].map(el=>Number(el.textContent))"),await summaryBases());
+ assert.equal(await evaluate("document.querySelector('.teambuilder-ev-summary-total strong').textContent"),"300");
+ assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-teambuilder-calculated-stat=atk]')].map(el=>Number(el.textContent))"),[262,262]);
 
- for(const [width,height] of [[1600,1000],[1280,900],[390,844]]){
+ for(const [width,height] of [[1860,923],[1600,1000],[1280,900],[1121,768],[390,844],[320,640]]){
    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+   if(width<=390)await evaluate("document.querySelector('.teambuilder-stat-editor').scrollIntoView({block:'center',behavior:'instant'})");
+   const overview=await evaluate(`(()=>{
+     const summary=document.querySelector('.teambuilder-ev-summary'),base=document.querySelector('.teambuilder-ev-base b');
+     const bars=[...document.querySelectorAll('.teambuilder-ev-base .teambuilder-base-stat-bar')];
+     return {overflow:summary.scrollWidth-summary.clientWidth,baseSize:parseFloat(getComputedStyle(base).fontSize),width:summary.clientWidth,
+       visibleBars:bars.filter(bar=>bar.offsetHeight>0&&bar.offsetWidth>0).length};
+   })()`);
+   assert.ok(overview.visibleBars===6&&overview.overflow<=2&&overview.baseSize>=16&&(width<1600||overview.width>=330),JSON.stringify(overview));
    const fit=await evaluate(`(()=>{const grid=document.querySelector('.teambuilder-ev-editor-grid'),pane=document.querySelector('.teambuilder-inspector-pane'),slider=grid.querySelector('input[type=range]');return {grid:grid.clientWidth,scroll:grid.scrollWidth,pane:pane.clientWidth,slider:slider.getBoundingClientRect().width,count:grid.querySelectorAll('input[type=range]').length};})()`);
    assert.ok(fit.scroll<=fit.grid+2&&fit.count===6&&fit.slider>=25,JSON.stringify(fit));
    const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-set-ev-'+width+'.png'),Buffer.from(shot.data,'base64'));
  }
+ await evaluate("window.scrollTo({top:0,behavior:'instant'})");
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
 
  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
