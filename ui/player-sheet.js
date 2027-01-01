@@ -56,6 +56,7 @@
       abilities.hidden = !show;
       if (show) renderAbilities(abilities);
       else {
+        if (gallery?.open) gallery.close();
         abilities.querySelector("[data-ability-receipt]").textContent="";
         const output = abilities.querySelector("[data-ability-results]");
         output.replaceChildren();
@@ -240,6 +241,73 @@
         rule:SagaAbilityGuide.tokenRule(id) || entry?.description || entry?.rulesText || group.definition.rulesText || group.description }];
     }).sort((a,b)=>b.value-a.value || a.name.localeCompare(b.name));
   }
+  let gallery, stableScroll, stableSlots;
+  let stableContext = "";
+  function stableFor(player) {
+    const record = state.classStateByPlayerId?.[player.id];
+    if (player.trainerClass==="Rich Kid" && record?.className==="Rich Kid" &&
+        record.instanceId && record.instanceId===player.trainerClassInstanceId) return record;
+  }
+  function updateStablePages() {
+    gallery.querySelector('[data-stable-page="-1"]').disabled = stableScroll.scrollLeft < 1;
+    gallery.querySelector('[data-stable-page="1"]').disabled =
+      stableScroll.scrollLeft + stableScroll.clientWidth >= stableScroll.scrollWidth - 1;
+  }
+  function mountStable() {
+    gallery = document.getElementById("rentalGallery");
+    stableScroll = gallery.querySelector(".stable-scroll");
+    stableSlots = gallery.querySelector("ol");
+    stableScroll.addEventListener("scroll",updateStablePages,{passive:true});
+    window.addEventListener("resize",()=>{ if (gallery.open) updateStablePages(); });
+    gallery.addEventListener("click",event=>{
+      const direction = Number(event.target.closest("[data-stable-page]")?.dataset.stablePage);
+      if (direction) stableScroll.scrollBy({left:direction*stableScroll.clientWidth});
+    });
+    gallery.addEventListener("close",()=>{
+      if (gallery.open) return;
+      stableSlots.replaceChildren();
+      stableSlots.signature = stableContext = "";
+      gallery.querySelector("[data-stable-owner]").textContent = "";
+    });
+  }
+  function renderStable(player, opening=false) {
+    if (!opening && !gallery?.open) return;
+    if (!gallery) mountStable();
+    const record = stableFor(player);
+    const view = currentPrivateGameplayView();
+    const personal = canInspect(player,view);
+    const context = JSON.stringify([currentBackendGameId(),siteShellState.authenticatedUserId,
+      backendSync.saveIdentityEpoch,player.id,record?.instanceId,personal]);
+    if (!record || (!opening && context!==stableContext)) return gallery.close();
+    stableContext = context;
+    const picks = personal && view.rentalStables?.find(row=>
+      row.playerId===player.id && row.classInstanceId===record.instanceId);
+    const tiers = SagaTeamFormRules.tiers;
+    const slots = tiers.map(tier=>{
+      const revealed = record.rentalStable?.find(row=>row.tier===tier && row.used===true);
+      const name = revealed?.name || picks?.entries?.find(row=>row.tier===tier)?.name;
+      return {tier,name,used:Boolean(revealed)};
+    });
+    gallery.querySelector("[data-stable-owner]").textContent = player.name + (personal ? " · Your picks" : " · Rich Kid");
+    gallery.querySelector("[data-stable-count]").textContent = slots.filter(row=>row.used).length+" / "+tiers.length+" revealed";
+    const signature = JSON.stringify(slots);
+    if (signature!==stableSlots.signature) {
+      stableSlots.innerHTML = slots.map(({tier,name,used},i)=>`
+        <li class="${used?'revealed':name?'personal':'concealed'}" style="--slot:${i}">
+          <span class="stable-tier"><b>${i+1}</b> ${escapeHtml(tier)}</span>
+          <span class="stable-medallion" aria-hidden="true">${name?renderPokemonSpriteContent({name}):'?'}</span>
+          <strong>${name?escapeHtml(name):personal?'Unfilled':'Hidden'}</strong>
+          <span class="stable-fee">$${formatMoney((i+1)*1000)}</span>
+          ${used?'<small>Used</small>':''}
+        </li>`).join("");
+      stableSlots.signature = signature;
+    }
+    if (opening) {
+      gallery.showModal();
+      gallery.scrollTop = stableScroll.scrollLeft = 0;
+    }
+    updateStablePages();
+  }
   function renderAbility(row, player) {
     const esc = escapeHtml;
     const meta = [...[row.timing].flat().map(t=>timings[t]),labels[row.status]].filter(Boolean);
@@ -277,6 +345,11 @@
     if (row.status === "choose" && row.key === "token:quick-ball-token") {
       body = '<details class="ability-picker"><summary>Choose encounters</summary><div data-quick-picker></div></details>';
     }
+    if (row.key==="class:rich-kid.rental-stable" && stableFor(player)) {
+      const used = stableFor(player).rentalStable?.filter(r=>r.used===true).length || 0;
+      body += `<button type="button" data-open-stable aria-haspopup="dialog" aria-controls="rentalGallery">
+        View Rental Stable <span>${used} / ${SagaTeamFormRules.tiers.length} revealed</span></button>`;
+    }
     return '<article class="sheet-ability" data-ability-key="'+esc(row.key)+'" data-status="'+esc(row.status || "public")+'">'+
       '<header>'+(row.art || '')+'<h4>'+esc(row.name)+'</h4>'+(badge?'<strong>'+esc(badge)+'</strong>':'')+'</header>'+
       '<div class="ability-meta">'+meta.map(label=>'<span>'+esc(label)+'</span>').join("")+'</div>'+
@@ -295,6 +368,7 @@
   });
   function renderAbilities(panel) {
     const player = activePlayer();
+    renderStable(player);
     const view = currentPrivateGameplayView();
     const status = view?.effectStatus?.version===backendSync.version ? view?.effectStatus : null;
     const inspect = canInspect(player,view);
@@ -421,6 +495,7 @@
       return;
     }
     const player = activePlayer();
+    if (button.hasAttribute("data-open-stable")) return renderStable(player,true);
     if(!canInspect(player,currentPrivateGameplayView()))return;
     if(button.dataset.classPicker){
       await reviewClass(button.dataset.classPicker,player.id,button);
@@ -512,7 +587,7 @@
       youngsterRewards:choices.youngsterRewards,starterTrialOptions:choices.starterTrialOptions,
       stickUps:choices.stickUps,
       ruinResearch:choices.ruinResearch,ninjaHazardPay:choices.ninjaHazardPay,soundKoReport:choices.soundKoReport,
-      classLoanOptions:choices.classLoanOptions,secretRentalOptions:choices.secretRentalOptions,
+      classLoanOptions:choices.classLoanOptions,secretRentalOptions:choices.secretRentalOptions,rentalStables:choices.rentalStables,
       helpingHandOptions:choices.helpingHandOptions,treasureIslandOptions:choices.treasureIslandOptions,sailorPassages:choices.sailorPassages,
       aromaRewardOptions:choices.aromaRewardOptions,encoreTraining:choices.encoreTraining,toxicCultivationOptions:choices.toxicCultivationOptions,
       oldFriendsOptions:choices.oldFriendsOptions,warStoriesOptions:choices.warStoriesOptions,sharedTechniqueOptions:choices.sharedTechniqueOptions,

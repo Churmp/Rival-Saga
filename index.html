@@ -124,7 +124,7 @@
     <script defer src="victory-road-presentation.js?v=road-stability-1-road-preview-1"></script>
     <script defer src="victory-road-ui.js?v=road-stability-1-emblems-1-road-preview-1"></script>
     <script defer src="plot-twist-ui.js?v=1"></script>
-    <script defer src="battle-report-ui.js?v=7"></script>
+    <script defer src="battle-report-ui.js?v=8"></script>
     <script defer src="ranger-adaptive-ui.js?v=10"></script>
     <script defer src="loadout-workspace.js?v=1"></script>
     <script defer src="assets/battle-focus.js?v=1"></script>
@@ -138,12 +138,12 @@
     <script defer src="bulletin-automation.js?v=4"></script>
     <script defer src="bulletin-prediction-ui.js"></script>
     <link rel="stylesheet" href="ui/trainer-card.css?v=direct-choices-1-31">
-    <link rel="stylesheet" href="ui/player-sheet.css?v=11">
+    <link rel="stylesheet" href="ui/player-sheet.css?v=12">
     <script defer src="ui/track-a-abilities.js?v=2-rules1-handbook1"></script>
     <script defer src="ui/track-b-abilities.js?v=inventory-1-referee-training-1-open-shop-1-4-handbook1"></script>
     <script defer src="ui/track-c-abilities.js?v=8-rules1-cast1-handbook1"></script>
     <script defer src="assets/ability-guide.js?v=2-rules1-groups1-cast1-handbook1"></script>
-    <script defer src="ui/player-sheet.js?v=guide-1-island-1-inventory-1-defense-1-19-cinematic-dialog-1-rules1-groups1-handbook1"></script>
+    <script defer src="ui/player-sheet.js?v=stable-1-guide-1-island-1-inventory-1-defense-1-19-cinematic-dialog-1-rules1-groups1-handbook1"></script>
     <script defer src="ui/trainer-card-template.js?v=2"></script>
     <script defer src="ui/trainer-backgrounds.js?v=8"></script>
     <script defer src="ui/trainer-card.js?v=direct-choices-1-33"></script>
@@ -410,6 +410,24 @@
       <form id="roomChatForm"><label class="sr-only" for="roomChatText">Message</label><textarea id="roomChatText" maxlength="2000" placeholder="Write to this room…" rows="2"></textarea><div class="room-chat-compose-footer"><button id="roomChatRefresh" class="ghost-button mini-button" type="button">Refresh</button><button id="roomChatSend" class="buy-button" type="submit">Send</button></div></form>
       <p id="roomChatStatus" class="room-chat-status" role="status"></p>
     </aside>
+    <dialog id="rentalGallery" aria-labelledby="stableTitle" aria-describedby="stableRule">
+      <header>
+        <div><p data-stable-owner></p><h2 id="stableTitle">Rental Stable</h2></div>
+        <form method="dialog"><button type="submit" aria-label="Close Rental Stable" autofocus>×</button></form>
+      </header>
+      <div class="stable-caption">
+        <p id="stableRule">One rental per Gym. Each Pokémon is revealed and paid for at Team Preview, then cannot be used again.</p>
+        <strong role="status" data-stable-count></strong>
+      </div>
+      <div class="stable-pages">
+        <button type="button" data-stable-page="-1" aria-label="Earlier tiers">‹</button>
+        <span>Swipe to view all tiers</span>
+        <button type="button" data-stable-page="1" aria-label="Later tiers">›</button>
+      </div>
+      <div class="stable-scroll" tabindex="0" role="region" aria-label="Rental tiers and Team Preview fees">
+        <ol></ol>
+      </div>
+    </dialog>
     <dialog id="collectorPromotion" class="host-controls-dialog" aria-labelledby="collectorTitle">
       <header><div><span class="eyebrow">Collector</span><h2 id="collectorTitle">Complete the Collection</h2></div>
         <button type="button" class="ghost-button" data-collection-close>Close</button></header>

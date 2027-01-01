@@ -1172,6 +1172,95 @@ for(const {ability,phase,scenario} of manualCases) {
   });
 }
 
+test('Rental Stable gallery · public tiers, owner picks, paid reveals and narrow screens',async()=>{
+  const id='stable-gallery';
+  const {read,write,owner,other,host,request,base}=await require('./class-d-payout-fixture').seed(server,id,id+'-');
+  const game=read(),s=game.state,c=s.classStateByPlayerId.ninja;
+  const tiers=require('../team-form-rules').tiers;
+  const names=['Chimchar','Arctibax','Simipour','Dhelmise','Copperajah','Porygon2','Meloetta','Serperior','Samurott-Hisui','Mewtwo','Kyogre','Miraidon'];
+  s.players[0].trainerClass=c.className='Rich Kid';
+  c.rentalStable=tiers.map((tier,i)=>({tier,name:names[i],speciesId:names[i].toLowerCase(),used:false,classInstanceId:c.instanceId}));
+  s.classAcquisitions=[{id:'setup',targetPlayerId:'ninja',classInstanceId:c.instanceId,status:'completed',
+    requiredEffects:[{kind:'rental-stable',status:'completed',selections:c.rentalStable.map(({tier,name,speciesId})=>({tier,name,speciesId}))}]}];
+  s.liveRefereeCollapsed=true;
+  write(game);
+  const click=selector=>evaluate(`document.querySelector('${selector}').click()`);
+  const capture=async label=>{
+    if(!process.env.RENTAL_SHOTS)return;
+    await delay(950);
+    fs.writeFileSync(path.join(process.env.RENTAL_SHOTS,label+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  };
+  async function open(account){
+    const [name,value]=account.cookie.split('=');
+    await cdp.send('Network.setCookie',{name,value,url:server.baseUrl});
+    const loaded=cdp.once('Page.loadEventFired',60000);
+    await cdp.send('Page.navigate',{url:server.baseUrl+'/?view=game&game='+id+'&page=playerHub'});
+    await loaded;
+    await waitUntil(`backendSync.hydrated && state.testMarker==='${id}' && currentPrivateGameplayView()?.effectStatus &&
+      siteShellState.authenticatedUserId===${JSON.stringify(account.body.user.id)}`,7500);
+    await evaluate('switchActivePlayer("ninja")');
+    await click('[data-game-ribbon=sheet]');
+    await click('#sheet-tab-abilities');
+    await waitUntil('document.querySelector("[data-open-stable]")?.offsetWidth>0',3500);
+    await evaluate('document.querySelector("[data-open-stable]").focus()');
+    await click('[data-open-stable]');
+    await waitUntil('document.querySelector("#rentalGallery").open',2000);
+  }
+  const rows=()=>evaluate(`Array.from(document.querySelectorAll('#rentalGallery li'),el=>[
+    el.querySelector('.stable-tier').textContent,el.querySelector('strong').textContent,el.querySelector('.stable-fee').textContent,
+    !!el.querySelector('img'),!!el.querySelector('small')])`);
+  const expected=(personal,used=[])=>tiers.map((tier,i)=>[i+1+' '+tier,personal||used.includes(i)?names[i]:'Hidden',
+    '$'+(i+1)+',000',personal||used.includes(i),used.includes(i)]);
+  for(const account of [other,host]){
+    for(const endpoint of ['/state','/player-view','']){
+      const response=await request(base+endpoint,null,account.cookie);
+      assert.equal(response.status,200);
+      assert.doesNotMatch(JSON.stringify(response.body),/miraidon|kyogre|porygon2/i);
+    }
+  }
+  try {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+    await open(other);
+    assert.deepEqual(await rows(),expected(false));
+    await capture('stable-hidden');
+    await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await waitUntil('!document.querySelector("#rentalGallery").open && document.activeElement.matches("[data-open-stable]")',2000);
+    await open(owner);
+    assert.deepEqual(await rows(),expected(true));
+    await capture('stable-owner');
+    await click('#rentalGallery form button');
+    const paid=read(),used=[0,4,10];
+    for(const i of used)paid.state.classStateByPlayerId.ninja.rentalStable[i].used=true;
+    paid.version++;
+    write(paid);
+    await open(host);
+    assert.deepEqual(await rows(),expected(false,used));
+    await open(other);
+    assert.deepEqual(await rows(),expected(false,used));
+    assert.doesNotMatch(await evaluate('document.querySelector("#rentalGallery").outerHTML'),/miraidon|porygon2/i);
+    for(const width of [1440,1024,390,320]){
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:width>900?850:780,deviceScaleFactor:1,mobile:false});
+      await delay(100);
+      const layout=await evaluate(`(()=>{
+        const d=document.querySelector('#rentalGallery'),list=d.querySelector('.stable-scroll'),cells=[...d.querySelectorAll('li')];
+        return [d.scrollWidth<=d.clientWidth+1,new Set(cells.map(el=>el.offsetTop)).size,list.scrollWidth<=list.clientWidth+1,
+          cells.every(el=>el.scrollWidth<=el.clientWidth+1)];
+      })()`);
+      assert.deepEqual(layout,[true,2,width>900,true],String(width));
+      if(width===1440||width===390)await capture('stable-public-'+width);
+      if(width===390){
+        await click('[data-stable-page="1"]');
+        await waitUntil('document.querySelector(".stable-scroll").scrollLeft>0',2000);
+      }
+    }
+    await evaluate('switchActivePlayer("aroma")');
+    await evaluate('SagaPlayerSheet.sync()');
+    await waitUntil('!document.querySelector("#rentalGallery").open && !document.querySelector("[data-open-stable]")',2000);
+    assert.deepEqual(read().state.classStateByPlayerId,paid.state.classStateByPlayerId);
+  } finally {await cdp.send('Emulation.clearDeviceMetricsOverride');}
+});
+
 for(const [name,ability,task,command] of [
   ['Rich Kid','rich-kid.rental-stable','rental-stable','choose-rental'],
   ['Ace Trainer','ace-trainer.elite-recruit','unban','ace-unban'],

@@ -225,6 +225,13 @@ function project(game, userId = "") {
     classLoanOptions: controlled.map(id=>require('./class-loan-commands').view(game,id)).filter(Boolean),
     rentalScoutOptions: controlled.map(id=>require('./ranger-visit').scoutOption(game,id)).filter(Boolean),
     secretRentalOptions: controlled.map(id=>require('./secret-rental-commands').view(game,id)).filter(Boolean),
+    rentalStables: controlled.flatMap(playerId=>{
+      const current=state.classStateByPlayerId?.[playerId];
+      if(current?.className!=='Rich Kid'||!current.instanceId||!Array.isArray(current.rentalStable))return [];
+      const entries=current.rentalStable.filter(row=>row.classInstanceId===current.instanceId)
+        .map(({tier,name})=>({tier,name}));
+      return [{playerId,classInstanceId:current.instanceId,entries}];
+    }),
     seasonalMoves:controlled.map(id=>require('./class-seasonal').pendingMove(game,id)).filter(Boolean),
     encounterExpert:controlled.flatMap(id=>require('./class-encounter-expert').offers(game,id)),
     typeCollector:controlled.flatMap(id=>require('./class-collector').offers(game,id)),

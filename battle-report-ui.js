@@ -8,6 +8,7 @@ function privateReportSelectionKey(playerId, sessionId) {
 }
 function resetPrivateGameplayView() {
   privateGameplayView = null;
+  document.getElementById("rentalGallery")?.close();
   privateReportSelectionDrafts.clear();
   globalThis.PlotTwistUI?.clear();
   document.querySelectorAll("[data-battle-report-panel],[data-teambuilder-battle-reference],[data-teambuilder-prep-decisions]").forEach(panel => panel.remove());

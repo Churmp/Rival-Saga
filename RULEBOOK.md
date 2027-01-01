@@ -459,6 +459,8 @@ At next-Gym opening, the recipient selects one Event from the full eligible cata
 
 Secret Rental's Tier value is the one-based Battle Tier index: LC = 1, LC Elite = 2, continuing through Master Elite = 12. Its Team Preview fee is $1,000 multiplied by that value. A player who cannot afford the fee cannot use the rental. These are Steven's explicit clarifications of the native Rich Kid rule; other normal team rules remain in effect.
 
+**Rental Stable visibility — January 1, 2027.** Only the Rich Kid can see their unused picks. Everyone can see the twelve ordered Battle Tiers and their fees. Preparing or locking a rental reveals nothing. When the rental is brought to Team Preview and paid for, its slot reveals the Pokémon and stays marked used for that Rental Stable. The gallery does not reveal its battle set.
+
 ## Victory Road Great Reset — December 2, 2026
 
 Chaos Gate's recipient chooses one category for all rivals: permanent Level gains/losses, Battle Certifications and permanent Badge reductions, or eligible permanent Move/Ability customization. The recipient is unaffected. Curses, temporary effects and unrelated development remain unchanged; applicable protections and personal Victory Road responses apply. This differs from the Gym Event's Pokémon Buff Reset.

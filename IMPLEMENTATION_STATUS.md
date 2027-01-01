@@ -4,7 +4,9 @@
 
 Secret Rental opens on demand in Team Builder and automatically for required replacements. Four browser cases passed on bfcf8ef6 with the compact picker and test overlays, including 12 options at 320, 390 and 1874px, ability shortcuts, reload, undo and Preview payment.
 
-Only the controlling Trainer sees the picker. A diagnostic in the isolated signed-in browser fixture confirmed that the host and rival still receive stable species in shared Class data. The prepared choice stays hidden until fielded at Team Preview, which logs the species and fee. The [Rich Kid rules](https://app.notion.com/p/3d6ee8471dea81b1ad0ccd394e646a13) specify secrecy for that choice and leave visibility of the full list unspecified. No delivery changes in this UI update.
+The [visibility ruling](RULEBOOK.md#secret-rental-fee--approved-december-2-2026) closes the former shared Class data leak. Player → Abilities → View Rental Stable shows all 12 tiers and fees. Only the controlling Trainer receives unused picks. The paid Team Preview flag reveals each used species. Shared Class data, setup selections and nested undo copies omit unused identities. No save migration. Restart the backend and refresh existing tabs.
+
+On isolated main 4a4b02ce with delivery, sheet, dialog and scoped test overlays, 34 delivery and rental checks and 17 integration cases passed, including seven multiplayer scenarios. [Browser coverage](scripts/test-action-locations-browser.js) checked owner, rival and host views, seeded used entries, keyboard dismissal, Trainer changes and 320–1440px layouts. [Settlement coverage](scripts/test-secret-rental.js) checked actual payment, persistence, partial updates, tampering and undo. On a3ae704a the two Team Builder cases passed and the [Promotion HTTP case](scripts/test-victory-road-server.js) verified all twelve choices, private delivery, retry and host undo after initializing fixture Routes before acquisition.
 
 ### Host evolution reset, December 31
 

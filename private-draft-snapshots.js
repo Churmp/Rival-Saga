@@ -57,8 +57,28 @@ function defenseView(key,entry,owned){
 function smokeUsage(rows) {
   return rows.map(({ playerId, series, gym }) => ({ playerId, series, gym }));
 }
+// Even the owner's shared snapshot carries only public facts. The full stable
+// travels separately in the account-scoped private gameplay view. Class setup
+// and historical copies must not disclose the selections a second way.
+function rentalProjection(record, key) {
+  if (key === "rentalStable" && Array.isArray(record?.rentalStable)) {
+    return record.rentalStable.map(row => row.used === true
+      ? {tier:row.tier, used:true, name:row.name}
+      : {tier:row.tier, used:false});
+  }
+  if (key === "selections" && record?.kind === "rental-stable" && Array.isArray(record.selections)) {
+    return record.selections.map(row => ({tier:row.tier}));
+  }
+}
+function requiresPrivateDelivery(game) {
+  // Losing the last linked account must not publish a former seat's rentals.
+  const s = game.state;
+  return authority.linked(game) || Object.values(s?.classStateByPlayerId || {}).some(row => row?.rentalStable)
+    || s?.classAcquisitions?.some(session => session.requiredEffects?.some(effect => effect.kind === "rental-stable"))
+    || s?.classChangeRecords?.some(row => row.previousClassState?.rentalStable);
+}
 function project(payload, game, userId) {
-  if (!authority.linked(game)) return payload;
+  if (!requiresPrivateDelivery(game)) return payload;
   const owned = new Set(authority.controlledTrainerIds(game, userId));
   const edits=require('./perk-party-edits'),hidden=edits.privateRows(game,owned);
   function visit(value) {
@@ -66,6 +86,10 @@ function project(payload, game, userId) {
     if (!object(value)) return value;
     if(hidden.length) value=edits.mask(value,hidden);
     return Object.fromEntries(Object.entries(value).map(([key, entry]) => {
+      if (key === "rentalStable" || key === "selections") {
+        const projected = rentalProjection(value, key);
+        if (projected) return [key, projected];
+      }
       if (key === "smokeSignalUses" && Array.isArray(entry)) return [key, smokeUsage(entry)];
       if (key === "smokeSignal" && object(entry)) return [key, { message: entry.message }];
       if(key==='defenseAnswers'&&object(entry))return Object.fromEntries(Object.entries(entry).map(([kind,answers])=>[kind,defenseView('guardianChoices',answers,owned)]));
@@ -98,7 +122,7 @@ function project(payload, game, userId) {
 }
 
 function restore(game, incomingState, userId) {
-  if (!authority.linked(game) || !game.state) return { ok: true, state: incomingState };
+  if (!game.state || !requiresPrivateDelivery(game)) return { ok: true, state: incomingState };
   const owned = new Set(authority.controlledTrainerIds(game, userId));
   let conflict = false;
   function merge(previous, incoming, collection = "") {
@@ -161,7 +185,16 @@ function restore(game, incomingState, userId) {
       }
       return restored;
     }
-    const result = Object.fromEntries(Object.entries(incoming).map(([key, entry]) => [key, merge(previous?.[key], entry, key)]));
+    const result = Object.fromEntries(Object.entries(incoming).map(([key, entry]) => {
+      if (key === "rentalStable" || key === "selections") {
+        const projected = rentalProjection(previous, key);
+        if (projected) {
+          if (!isDeepStrictEqual(entry, projected) || (key === "selections" && incoming.kind !== previous.kind)) conflict = true;
+          return [key, structuredClone(previous[key])];
+        }
+      }
+      return [key, merge(previous?.[key], entry, key)];
+    }));
     if(previous?.protocolPending||previous?.massBackupChoices||previous?.massPaymentChoices||previous?.guardianPending||previous?.insurancePending||previous?.guardianChoices||previous?.insuranceChoices||previous?.defenseAnswers||previous?.scopedPresenceChoices||previous?.presencePending||previous?.presenceChoice||previous?.presenceChoices||previous?.saveTheDayChoices){
       for(const key of Object.keys(previous)){
         if(!Object.hasOwn(incoming,key)&&(defenseAnswers.has(key)||isDefenseOffer(key,previous[key])||key==='defenseAnswers'))result[key]=structuredClone(previous[key]);

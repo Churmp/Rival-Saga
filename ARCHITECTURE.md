@@ -1,5 +1,9 @@
 > **Authority: IMPLEMENTATION ARCHITECTURE**
 
+### Rental Stable visibility
+
+[Shared snapshots](private-draft-snapshots.js) expose tiers and used flags, plus names for used entries. Acquisition selections retain tier progress only. This applies recursively to history and partial updates. Restore unchanged projections from the authoritative save before Class validation. [Private gameplay delivery](private-gameplay-delivery.js) supplies picks by controlled Trainer and Class instance to the [Abilities gallery](ui/player-sheet.js). [Preview settlement](secret-rental-commands.js) owns the used flag, so the gallery needs no separate reveal ledger.
+
 ### Evolution on acquisition
 
 [Starting fields](pokemon-acquisition-record.js) separate the rolled species from the playable stage before the [canonical award](versions/next-action-phase/implementation/route-pokemon-acquisition.js) enters a save or undo record. Preserve acquiredSpeciesName and Route revision data for provenance. Transfers and recoveries reuse existing records. [Team form rules](team-form-rules.js) share the same path with manual evolution, battle previews and restoration pricing. Keep the supplemental form edges aligned with the exact-form reroll catalog via the [evolution tests](scripts/test-evolution-acquisition.js). The roster snapshot guard protects lock fields and Series cleanup expires them.

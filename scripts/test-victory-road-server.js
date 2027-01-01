@@ -75,6 +75,9 @@ test('Promotion automatic Class grants persist through HTTP, reject another seat
   const id='class-'+className.toLowerCase().replaceAll(' ','-');
   seed(id,g=>{
    g.state.players[0].trainerClass=noGrant.includes(className)?'Firebreather':'Ranger';g.state.players[1].trainerClass=noGrant.includes(className)?'Engineer':'Hiker';
+   // The first /state read initializes missing Routes. Do that before the
+   // acquisition checkpoint so checking each viewer leaves undo untouched.
+   if(className==='Rich Kid')require('../route-action-commands').ensureRoutes(g.state);
    const L=require('../victory-road-ledger'),R=require('../victory-road-runtime');
    const draw=(pool,key)=>(pool.slice(0,pool.findIndex(p=>p.id===key)).reduce((n,p)=>n+p.weight,0)+.001)/pool.reduce((n,p)=>n+p.weight,0);
    const values=[draw(R.gatePool(1),'identity'),.99];
@@ -150,6 +153,20 @@ test('Promotion automatic Class grants persist through HTTP, reject another seat
     r=await request(`/api/games/${id}/rebrand`,{method:'POST',body});assert.equal(r.response.status,200);
    }
    assert.equal(saved(id).state.classStateByPlayerId['trainer-0'].rentalStable.length,tiers.length);assert.equal(saved(id).state.pokemonRecords.length,0);
+   const stable=saved(id).state.classStateByPlayerId['trainer-0'].rentalStable;
+   for(const user of ['alice','bob','host']){
+     const shared=await request(`/api/games/${id}/state`,{user});
+     assert.equal(shared.response.status,200);
+     const state=shared.payload.state;
+     assert.deepEqual(state.classStateByPlayerId['trainer-0'].rentalStable,tiers.map(tier=>({tier,used:false})));
+     const task=state.classAcquisitions.at(-1).requiredEffects.find(t=>t.kind==='rental-stable');
+     assert.deepEqual(task.selections,tiers.map(tier=>({tier})));
+     const view=await request(`/api/games/${id}/player-view`,{user});
+     assert.equal(view.response.status,200);
+     const picks=view.payload.private.rentalStables;
+     if(user==='alice')assert.deepEqual(picks[0].entries,stable.map(({tier,name})=>({tier,name})));
+     else assert.deepEqual(picks,[]);
+   }
    for(let n=0;n<tiers.length;n++){
     const g=saved(id);r=await request(`/api/games/${id}/undo`,{user:'host',method:'POST',body:{command:'undo',decisionId:g.rebrandUndo.filter(d=>d.status==='available').at(-1).id,requestId:'undo-rental-'+n,expectedVersion:g.version}});assert.equal(r.response.status,200,JSON.stringify(r.payload));
    }
