@@ -15964,6 +15964,59 @@ test('[V6.2-COMPLETE] real reward and Shiny collection, correction, reload and S
   assertNoNewBrowserErrors(errorStart);
 });
 
+for(const [marker,outcome] of [['five-trainer-momentum','Cash'],['five-trainer-restriction','Restriction Order']]){
+ test('[MOMENTUM-SCENE] saved landing, replay, reload and '+outcome,async()=>{
+  const errorStart=browserErrors.length;
+  const gameId=await navigateProduction(controlStateFixture(marker),marker);
+  await enableFixtureHost(gameId);
+  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const game=store.read(file),source=require('./fighting-draw-followups-fixture').fixture('momentum');
+  game.state={...game.state,...source.state,marker,activePlayerId:'gold',testingTools:{freeMode:true,controlledPlayerId:'gold'}};
+  game.state.players.forEach(p=>p.siteUserId=p.id==='gold'?require('../room-authority').ownerId(game):'');
+  game.victoryRoad=source.victoryRoad;
+  store.write(file,game);
+  await evaluate('loadBackendState({renderAfter:false})');
+  await evaluate('openGlobalGameDestination("victoryRoad")');
+  await waitUntil("!!document.querySelector('.vr-momentum .vr-wheel-disc')");
+  await checkRoadScreen('momentum-start','#momentumWheelPanel form .buy-button');
+  await evaluate("document.querySelector('#momentumWheelPanel form button').click()");
+  await waitUntil("!!document.querySelector('[data-momentum-skip]')");
+  assert.equal(await evaluate("document.querySelector('#momentumWheelPanel .vr-claim').hidden"),true);
+  if(outcome==='Cash')await waitUntil("!!document.querySelector('[data-momentum-replay]')");
+  else await evaluate("document.querySelector('[data-momentum-skip]').click()");
+  const landing=await evaluate(`(()=>{
+    const disc=document.querySelector('.vr-momentum .vr-wheel-disc');
+    return [...disc.children].find(label=>parseFloat(label.style.getPropertyValue('--angle'))===-parseFloat(disc.style.transform.slice(7)))?.textContent;
+  })()`);
+  assert.equal(landing,outcome);
+  const version=store.read(file).version;
+  await evaluate("document.querySelector('[data-momentum-replay]').click();document.querySelector('[data-momentum-skip]').click()");
+  assert.equal(store.read(file).version,version,'Replay is visual only');
+  await reloadProduction(marker);
+  await evaluate('openGlobalGameDestination("victoryRoad")');
+  await waitUntil("!!document.querySelector('#momentumWheelPanel h4')");
+  assert.equal(await evaluate("document.querySelector('#momentumWheelPanel h4').textContent"),outcome);
+  assert.equal(await evaluate("!!document.querySelector('[data-momentum-skip]')"),false);
+  await checkRoadScreen('momentum-'+outcome.split(' ')[0],'#momentumWheelPanel form .buy-button');
+  if(outcome==='Restriction Order'){
+    await evaluate(`(()=>{
+      const root=document.querySelector('#momentumWheelPanel');
+      for(let i=0;i<root.querySelectorAll('[data-trainer]').length;i++){
+        root.querySelectorAll('[data-trainer]')[i].click();
+        root.querySelector('[data-target]').click();
+      }
+    })()`);
+    await evaluate("document.querySelector('[data-momentum-replay]').click();document.querySelector('[data-momentum-skip]').click()");
+    assert.equal(await evaluate("document.querySelectorAll('#momentumWheelPanel [data-remove]').length"),5,'Replay preserves pending picks');
+  }
+  await evaluate("document.querySelector('#momentumWheelPanel form .buy-button').click()");
+  await waitUntil("document.querySelector('#momentumWheelPanel')?.textContent.includes('Received ')");
+  assert.equal(store.read(file).momentumWheel.spins.length,1);
+  assertNoNewBrowserErrors(errorStart);
+ });
+}
+
 async function checkRoadScreen(name,selector){
  for(const width of [1440,390]){
   try{

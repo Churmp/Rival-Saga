@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Momentum Wheel Jan 1 | Cinematic wheel and right-hand prompts. | Five focused browser cases on 45dd9bfc with UI and test overlays, desktop and mobile reviewed. Longer Gym runs stopped at Game Corner, reproduced on clean 14259e69. Refresh only. |
 | Game menu review Jan 1 | Move catalogs and small-screen menus. | Desktop and phone scan and 16 focused cases passed across 34833e76 and 14259e69 with client and test overlays. Refresh the browser. No restart. |
 | Selective battle undo Jan 1 | Independent match corrections and simulation batches in the Activity Log. | 155 Node cases and seven browser cases on 34833e76 with scoped backend, client and test overlays. Restart the backend when idle and refresh. |
 | Activity browsing Jan 1 | Activity Log search and host rewind points. | Five browser cases and a typing sample passed on 82b93f16 with scoped client, test and timing overlays. Refresh only. |

@@ -616,8 +616,8 @@ body:has(#victoryRoadView:not(.hidden) .vr-host-turn [data-end-control]) #traine
   .vr-live .vr-screen .victory-road-path li { font-size:9px; letter-spacing:0; }
   .vr-live .vr-screen .victory-road-path li+li::before { display:none; }
   .vr-live .vr-screen .victory-road-path { flex-wrap:wrap; }
-  .vr-main:has(.vr-theater[hidden],.victory-road-explorer[open]) { display:block; }
-  .vr-main:has(.vr-theater[hidden],.victory-road-explorer[open]) .vr-stage { display:none; }
+  .vr-main:has(.vr-theater[hidden]:last-of-type,.victory-road-explorer[open]) { display:block; }
+  .vr-main:has(.vr-theater[hidden]:last-of-type,.victory-road-explorer[open]) .vr-stage { display:none; }
   .vr-screen .vr-shiny-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .vr-screen .vr-claim-actions { margin-top:4px; padding:6px 0; }
   .vr-screen .vr-claim-actions button[data-training-confirm] { padding:10px 14px; font-size:14px; }
@@ -772,7 +772,34 @@ dialog.vr-transformation {position:fixed;inset:0;margin:auto;width:min(550px,93v
 .direct-ban .button-row,.direct-ban .panda-rivals {display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
 .direct-ban .buy-button {justify-self:start;}
 @media(max-width:540px) {.direct-ban .vr-roster-choice {flex-direction:column;}}
-#momentumWheelTitle {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+/* Keep Momentum in the same stage and decision screen through collection. */
+.vr-stage:has(.vr-momentum) > :not(.vr-momentum) {display:none;}
+.vr-live .vr-screen:has(#momentumWheelPanel:not([hidden])) .vr-reveal {display:none;}
+.vr-momentum {--vr-light:var(--vr-metal);}
+.vr-live .vr-momentum .vr-wheel-disc {
+  --vr-wedge-0:color-mix(in srgb,var(--gold) 32%,var(--vr-night));
+  --vr-wedge-1:color-mix(in srgb,var(--vr-discovery) 35%,var(--vr-night));
+  --vr-wedge-2:color-mix(in srgb,var(--vr-format) 36%,var(--vr-night));
+}
+.vr-live .vr-momentum .vr-wheel-hub .vr-emblem {fill:currentColor;filter:drop-shadow(0 0 9px var(--gold));}
+.vr-live .vr-momentum .vr-wheel-label > span {text-wrap:balance;}
+#roadHandoff[data-road-step=momentum]:has(#momentumWheelPanel[data-momentum-state=landed]:not([hidden])) [data-road-summary] > :not(.button-row) {display:none;}
+#momentumWheelTitle {font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--vr-metal);margin:0;}
+#momentumWheelPanel:not([data-momentum-state=landed]) #momentumWheelTitle {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+#momentumWheelPanel .vr-spin-tools {margin-top:14px;}
+#momentumWheelPanel .vr-spin-tools:empty {display:none;}
+#momentumWheelPanel .vr-spin-tools p {flex-basis:100%;font-size:clamp(20px,2.4vw,38px);font-weight:900;font-style:italic;}
+#momentumWheelPanel h4 {background:none;padding:0;color:var(--vr-metal);font-size:clamp(28px,3.2vw,58px);letter-spacing:-.045em;line-height:1.08;font-weight:950;font-style:italic;margin:0;text-wrap:balance;}
+#momentumWheelPanel[data-momentum-state=completed] h4 {font-size:18px;letter-spacing:0;}
+#momentumWheelPanel .vr-claim p {color:inherit;font-size:15px;text-wrap:pretty;margin:4px auto 10px;}
+#momentumWheelPanel .vr-claim p[role=status]:not(:empty) {color:var(--ink);}
+#momentumWheelPanel .vr-batch-options {flex-basis:100%;color:var(--ink);}
+#momentumWheelPanel .vr-claim-actions {background:transparent;justify-content:center;}
+#momentumWheelPanel form :is(.ghost-button,[data-momentum-lucky]) {background:color-mix(in srgb,var(--vr-metal) 12%,var(--vr-night));color:var(--vr-paper);border:1px solid var(--vr-metal);border-radius:99px;padding:11px 16px;cursor:pointer;}
+#momentumWheelPanel form button:disabled {opacity:.55;cursor:default;}
+@media(prefers-reduced-motion:no-preference) {
+  #momentumWheelPanel .vr-claim:not([hidden]) {animation:vr-arrival .45s ease-out both;}
+}
 #momentumWheelPanel .vr-claim {background:transparent;color:inherit;box-shadow:none;border:0;padding:0;}
 #momentumWheelPanel summary {cursor:pointer;color:var(--vr-metal,var(--brand));}
 #momentumWheelPanel form {display:flex;flex-wrap:wrap;justify-content:center;align-items:end;gap:10px;margin-top:18px;}
@@ -792,15 +819,26 @@ dialog.vr-transformation {position:fixed;inset:0;margin:auto;width:min(550px,93v
   background:var(--vr-metal,var(--brand));color:var(--vr-night,var(--surface));
 }
 #momentumWheelPanel input[type=search] {width:min(100%,320px);margin:12px auto;}
-#momentumWheelPanel .vr-shiny-grid {max-height:min(32vh,320px);overflow:auto;}
+#momentumWheelPanel .vr-shiny-grid {max-height:clamp(115px,calc(var(--road-height) - 415px),300px);overflow:auto;}
 #momentumWheelPanel .vr-roster-choice {padding:8px;font-size:14px;overflow-wrap:anywhere;}
 #momentumWheelPanel .vr-roster-choice img {width:42px;height:42px;object-fit:contain;flex:none;}
 #momentumWheelPanel .vr-roster-choice small {display:block;margin-top:3px;font-size:11px;}
 #momentumWheelPanel .vr-roster-choice[data-useful=true] small {color:var(--gold);font-weight:800;}
 #momentumWheelPanel .vr-roster-choice[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--brand);}
-#momentumWheelPanel .momentum-picks:not(:empty) {margin:12px auto 4px;font-size:14px;}
-@media(max-width:480px) {
-  #momentumWheelPanel form {padding-bottom:32px;}
+#momentumWheelPanel .momentum-picks:not(:empty) {margin:10px auto 4px;font-size:14px;max-height:100px;overflow:auto;}
+@media(max-width:680px) {
+  .vr-main:has(.vr-momentum) {align-items:center;}
+  .vr-screen #roadHandoff:has(#momentumWheelPanel:not([hidden])) h2,#momentumWheelPanel h4 {font-size:clamp(21px,5vw,30px);}
+  #roadHandoff:has(#momentumWheelPanel:not([hidden])) :is(.eyebrow,summary) {font-size:11px;}
+  #roadHandoff:has(#momentumWheelPanel:not([hidden])) :is(p,.buy-button) {font-size:13px;}
+  #roadHandoff:has(#momentumWheelPanel:not([hidden])) .buy-button {padding:10px 14px;}
+  #momentumWheelPanel form {margin-top:8px;}
+  #momentumWheelPanel input[type=search] {margin:6px auto;}
+  #momentumWheelPanel .vr-shiny-grid {grid-template-columns:repeat(auto-fit,minmax(min(85px,100%),1fr));gap:4px;}
+  #momentumWheelPanel .momentum-picks:not(:empty) {margin:6px auto;max-height:62px;}
+  #momentumWheelPanel .momentum-tabs {margin-top:6px;}
+  #momentumWheelPanel .vr-roster-choice img {width:32px;height:32px;}
+  #momentumWheelPanel .momentum-tabs button,#momentumWheelPanel .momentum-picks button {font-size:12px;padding:7px;}
   #momentumWheelPanel button {scroll-margin-bottom:60px;}
-  #momentumWheelPanel .vr-roster-choice {flex-direction:column;text-align:center;gap:3px;}
+  #momentumWheelPanel .vr-roster-choice {flex-direction:column;text-align:center;gap:3px;font-size:12px;padding:5px;}
 }

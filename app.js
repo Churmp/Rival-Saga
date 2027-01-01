@@ -64024,17 +64024,19 @@ function renderRoadHandoff(end) {
   root.hidden=!end || state.activePage!=='victoryRoad' || currentLiveRefereeFlowState()!=='victoryRoad';
   const panel=document.getElementById('momentumWheelPanel');
   if(root.hidden || !['momentum','shopping','battle'].includes(end.next)){
+    window.VictoryRoadPresentation?.clearMomentum(panel);
     panel.hidden=true;
     delete panel.dataset.wheelKey;
     panel.replaceChildren();
   }
   if(root.hidden)return;
+  root.dataset.roadStep=end.next;
   const button=(label,attr)=>'<button type="button" class="buy-button" '+attr+'>'+esc(label)+'</button>';
   let title,detail,actions='';
   if(end.next==='momentum'){
     title='Momentum Wheel';
     const waiting=names.map(p=>p.name).join(', ');
-    detail=current?'Finish your Momentum Wheel reward to unlock Shopping.':
+    detail=current?'Collect your reward to unlock Shopping.':
       'Waiting for '+waiting+' to spin and collect before Shopping.';
     if(end.review)detail='Review earned wheels for '+waiting+'. Once collected, use Shopping in the top bar.';
     else if(current && names.length>1)detail+=' Also pending: '+names.filter(p=>p!==current).map(p=>p.name).join(', ')+'.';
@@ -64167,10 +64169,19 @@ async function renderMomentumWheel(playerId) {
   const earned=finalizedGymResult()?.momentumRewards?.some(row=>row.kind==='momentum-wheel'&&row.playerId===playerId&&row.status==='pending');
   const canView=state.activePage==='victoryRoad'&&backendSync.enabled&&earned&&currentLiveRefereeFlowState()==='victoryRoad'
     &&currentProfileCanControlPlayer(state.players.find(row=>row.id===playerId));
-  if (!canView) {panel.hidden=true;delete panel.dataset.wheelKey;panel.replaceChildren();return;}
+  if (!canView) {
+    window.VictoryRoadPresentation?.clearMomentum(panel);
+    panel.hidden=true;
+    delete panel.dataset.wheelKey;
+    delete panel.momentumSpin;
+    panel.replaceChildren();
+    return;
+  }
   const gameId=currentBackendGameId(),epoch=backendSync.saveIdentityEpoch;
   const key=JSON.stringify([gameId,epoch,playerId,backendSync.version]);
-  if (panel.dataset.wheelKey===key) return;
+  if (panel.dataset.wheelKey===key && panel.momentumStage===panel.closest('.vr-main')) return;
+  window.VictoryRoadPresentation?.clearMomentum(panel);
+  panel.momentumStage=panel.closest('.vr-main');
   panel.dataset.wheelKey=key;
   const current=()=>key===panel.dataset.wheelKey&&gameId===currentBackendGameId()&&epoch===backendSync.saveIdentityEpoch&&playerId===state.activePlayerId&&state.activePage==='victoryRoad';
   const url=`/api/games/${encodeURIComponent(gameId)}/momentum-wheel`;
@@ -64189,14 +64200,15 @@ async function renderMomentumWheel(playerId) {
       <select name="choice" ${wheel.count>1?`multiple size="${Math.min(7,options.length)}"`:''} required>${wheel.count===1?'<option value="">Choose a Pokémon</option>':''}${options.map(option).join('')}</select></label>`;
     const injection=wheel.injections?.filter(row=>row.options.length)||[];
     const rosterChoices=wheel.injections||wheel.groups||wheel.smogOptions;
+    panel.dataset.momentumState=wheel.completed?'completed':wheel.blocked?'blocked':wheel.outcome?'landed':'ready';
     panel.innerHTML=`<h3 id="momentumWheelTitle">Momentum Wheel</h3>
-      <section class="vr-claim">${wheel.outcome?`<h4>${escapeHtml(wheel.outcome.name)}</h4>`:''}
+      <section class="vr-claim">${wheel.outcome&&!wheel.luckyComparison?`<h4 role="status">${escapeHtml(wheel.outcome.name)}</h4>`:''}
       ${wheel.completed?`<p>Received ${escapeHtml(wheel.summary)}.</p>`:wheel.blocked?`<p>${escapeHtml(wheel.blocked)}</p>`:
       wheel.luckyComparison?`<form><p class="eyebrow">Lucky Break · Choose one reward</p>
         <div class="vr-batch-options">${wheel.luckyComparison.map((name,i)=>`<div><strong>${i?'Reroll':'Original'}</strong><p>${escapeHtml(name)}</p></div>`).join('')}</div>
         <div class="vr-claim-actions vr-batch-actions"><button data-momentum-lucky="keep-original">Keep original</button>
           <button data-momentum-lucky="keep-reroll">Keep reroll</button></div></form>`:
-      !wheel.outcome?`<details><summary>Nine equally likely results</summary><p>${wheel.slices.map(escapeHtml).join(' · ')}</p></details><form><button class="buy-button">Spin Momentum Wheel</button></form>`:
+      !wheel.outcome?`<details><summary>Nine equally likely rewards</summary><p>${wheel.slices.map(escapeHtml).join(' · ')}</p></details><form><button class="buy-button">Spin Momentum Wheel</button></form>`:
       `<form>${wheel.injections&&injection.length?`<label>Injection <select name="injection">${injection.map(option).join('')}</select></label>`:''}
        ${rosterChoices?'<div data-momentum-rosters></div>':wheel.count?select:''}
        <button class="buy-button" ${wheel.injections&&!injection.length||wheel.count&&!options.length?'disabled':''}>Collect reward</button>
@@ -64204,6 +64216,7 @@ async function renderMomentumWheel(playerId) {
        ${wheel.canUseLuckyBreak?'<button class="ghost-button" data-momentum-lucky="use-lucky-break" formnovalidate>Use Lucky Break</button>':''}
        ${wheel.flockAvailable?'<button class="buy-button" data-flock-bonus hidden>Collect with Flock Bonus</button>':''}</form>`}
       <p role="status" data-momentum-message></p></section>`;
+    window.VictoryRoadPresentation?.showMomentum(panel,wheel);
     const form=panel.querySelector('form');
     if (!form) return;
     const fields=form.elements;
@@ -64218,7 +64231,7 @@ async function renderMomentumWheel(playerId) {
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       const button=event.submitter||form.querySelector('.buy-button');
-      if (!current()||!button||button.disabled||form.hasAttribute('aria-busy')) return;
+      if (!current()||!button||button.disabled||form.hasAttribute('aria-busy')||panel.momentumAnimation) return;
       const message=panel.querySelector('[data-momentum-message]');
       const choices=rosterValues?rosterValues():
         Array.from(fields.choice?.selectedOptions||[],row=>row.value);
@@ -64238,6 +64251,7 @@ async function renderMomentumWheel(playerId) {
         const payload=await readAuthoritativeTimingResponse(response,{isCurrent:current});if(!current())return;
         if (payload.duplicate) await loadBackendState({renderAfter:false});
         else applyAuthoritativeTimingPayload(payload,{renderAfter:false});
+        if(['spin','use-lucky-break','reroll'].includes(command))panel.momentumSpin=wheel.entitlementId;
         delete panel.dataset.wheelKey;
         render();
       }catch(error){if(current()){message.textContent=error.message;form.removeAttribute('aria-busy');button.disabled=false;if(flockButton)flockButton.disabled=false;}}

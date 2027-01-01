@@ -15,6 +15,7 @@
     format:'M12 2l10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5',
     risk:'M5 3h14l2 2v14l-2 2H5l-2-2V5zM8 7v2m8 6v2m-4-6v2m4-6v2m-8 6v2',
     chaos:'M13 2L4 14h7l-1 8 10-13h-8zM3 5l2 2m14 10 2 2',
+    momentum:'M14 2 4 14h7l-1 8 10-13h-7z',
     league:'M3 20h18M6 20V9l6-6 6 6v11M10 20v-8l2-2 2 2v8'
   };
   function emblem(id){
@@ -22,6 +23,75 @@
   }
   const duration = 5100;
   const seen = new Set();
+  function paintWheel(theater,spin,icon) {
+    const pool=spin.pool.filter(p=>Number(p.weight)>0),total=pool.reduce((n,p)=>n+p.weight,0);
+    let offset=0,angle=0;const stops=[],labels=[];
+    for(const [i,row] of pool.entries()){
+      const start=offset/total*360;offset+=row.weight;const end=offset/total*360,mid=(start+end)/2;
+      if(row.id===spin.selectedId)angle=mid;
+      const fill=spin.stage==='gate'&&marks[row.id]?'color-mix(in srgb,var(--vr-'+row.id+') 32%,var(--surface))':'var(--vr-wedge-'+i%3+')';
+      stops.push(fill+' '+start+'deg '+end+'deg');
+      labels.push(`<span class="vr-wheel-label" style="--angle:${mid}deg"><span>${spin.stage==='gate'?emblem(row.id):''}${esc(row.name)}</span></span>`);
+    }
+    theater.innerHTML=pool.length?`<div class="vr-wheel-scene"><div class="vr-wheel-pointer" aria-hidden="true"></div><div class="vr-wheel-rim"><div class="vr-wheel-disc" aria-hidden="true" style="background:conic-gradient(${stops.join(',')});transform:rotate(${-angle}deg)">${labels.join('')}</div><div class="vr-wheel-hub" aria-hidden="true">${emblem(icon)}</div></div></div>`:'';
+    // Orient labels relative to the final wheel angle without changing the landing.
+    theater.querySelectorAll('.vr-wheel-label').forEach(label=>{
+      const finalAngle=(parseFloat(label.style.getPropertyValue('--angle'))-angle+360)%360;
+      if(finalAngle>180.01)label.classList.add('vr-flip');
+    });
+    return {angle,canSpin:pool.length>1&&!spin.chosen&&!spin.preview};
+  }
+  function rotateWheel(theater,angle){
+    return theater.querySelector('.vr-wheel-disc').animate([{transform:'rotate(0deg)'},{transform:`rotate(${2160-angle}deg)`}],{duration,easing:'cubic-bezier(.12,.68,.12,1)',fill:'forwards'});
+  }
+  function clearMomentum(panel){
+    panel.momentumAnimation?.cancel();
+    panel.momentumAnimation=null;
+    panel.momentumStage?.querySelector('.vr-momentum')?.remove();
+    delete panel.momentumStage;
+  }
+  function showMomentum(panel,wheel){
+    const main=panel.closest('.vr-main'),stage=main?.querySelector('.vr-stage');
+    if(!stage)return;
+    clearMomentum(panel);
+    panel.momentumStage=main;
+    const theater=document.createElement('section');
+    theater.className='vr-theater vr-momentum';
+    theater.setAttribute('aria-label','Momentum Wheel');
+    stage.append(theater);
+    const pool=wheel.slices.map(name=>({name,id:name,weight:1}));
+    const result=wheel.luckyComparison?.[1]||wheel.outcome?.name.split(' · ')[0];
+    const {angle}=paintWheel(theater,{pool,selectedId:result},'momentum');
+    const claim=panel.querySelector('.vr-claim');
+    const controls=document.createElement('div');
+    controls.className='vr-spin-tools';
+    panel.append(controls);
+    const screen=main.querySelector('.vr-screen');
+    screen.scrollTop=0;
+    const reduce=root.matchMedia('(prefers-reduced-motion: reduce)');
+    function finish(){
+      panel.momentumAnimation?.cancel();
+      panel.momentumAnimation=null;
+      theater.classList.remove('is-spinning');
+      claim.hidden=false;
+      controls.innerHTML=result&&!reduce.matches?'<button type="button" class="secondary-button" data-momentum-replay>Replay spin</button>':'';
+      controls.querySelector('button')?.addEventListener('click',play);
+    }
+    function play(){
+      if(reduce.matches||claim.querySelector('form[aria-busy]'))return;
+      claim.hidden=true;
+      theater.classList.add('is-spinning');
+      controls.innerHTML='<p role="status">Spinning for your reward…</p><button type="button" class="secondary-button" data-momentum-skip>Skip animation</button>';
+      controls.querySelector('button').onclick=finish;
+      screen.scrollTop=0;
+      panel.momentumAnimation=rotateWheel(theater,angle);
+      panel.momentumAnimation.onfinish=finish;
+    }
+    const requested=panel.momentumSpin===wheel.entitlementId;
+    if(!wheel.blocked)delete panel.momentumSpin;
+    finish();
+    if(requested&&result&&!wheel.blocked&&!wheel.completed)play();
+  }
   function mount(container, state, playerId, options, refresh) {
     const workspace = document.createElement('div'); workspace.className = 'vr-workspace';
     const main = document.createElement('main'); main.className = 'vr-main';
@@ -155,21 +225,11 @@
     }
     function wheel(spin, play, delay=0) {
       cancel();
-      const pool=spin.pool.filter(p=>Number(p.weight)>0),total=pool.reduce((n,p)=>n+p.weight,0);
-      let offset=0,angle=0;const stops=[],labels=[];
-      for(const [i,row] of pool.entries()){
-        const start=offset/total*360;offset+=row.weight;const end=offset/total*360,mid=(start+end)/2;
-        if(row.id===spin.selectedId)angle=mid;
-        const fill=spin.stage==='gate'&&marks[row.id]?'color-mix(in srgb,var(--vr-'+row.id+') 32%,var(--surface))':'var(--vr-wedge-'+i%3+')';
-        stops.push(fill+' '+start+'deg '+end+'deg');
-        labels.push(`<span class="vr-wheel-label" style="--angle:${mid}deg"><span>${spin.stage==='gate'?emblem(row.id):''}${esc(row.name)}</span></span>`);
-      }
-      // Orient labels relative to the final wheel angle without changing the landing.
       const watcher=publicStage?.players.find(p=>p.playerId===watchId);
       const name=watcher?.name||(state.players||[]).find(p=>p.id===playerId)?.name||'Trainer';
-      const canSpin=pool.length>1&&!spin.chosen&&!spin.preview;
       const gate=root.VictoryRoadCatalog.gates.find(g=>g.name===spin.gateName || (spin.stage==='gate'&&g.id===spin.selectedId));
       const icon=gate?.id||'league';
+      const {angle,canSpin}=paintWheel(theater,spin,icon);
       const concealed=spin.stage==='gate'&&play&&canSpin&&!root.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if(!concealed)lightGate(icon);
       theater.dataset.gate=icon;
@@ -178,14 +238,9 @@
       reveal.hidden=false;
       theater.hidden=false;
       theater.dataset.spinKey=spin.key;
-      theater.innerHTML=pool.length?`<div class="vr-wheel-scene"><div class="vr-wheel-pointer" aria-hidden="true"></div><div class="vr-wheel-rim"><div class="vr-wheel-disc" aria-hidden="true" style="background:conic-gradient(${stops.join(',')});transform:rotate(${-angle}deg)">${labels.join('')}</div><div class="vr-wheel-hub" aria-hidden="true">${emblem(icon)}</div></div></div>`:'';
       reveal.innerHTML=`<div class="vr-spin-caption"><span class="eyebrow">${watchId?'WATCHING':'YOUR '+(spin.stage==='gate'?'GATE':'REWARD')+' WHEEL'}</span><strong>${esc(name)}</strong>${watchId?'<button type="button" class="secondary-button" data-vr-back>My overview</button>':''}</div>
         <div class="vr-spin-result" role="status"><span class="eyebrow">${spin.chosen?'CHOSEN GATE':'LANDED ON'}</span><h3>${esc(spin.name)}</h3><small>${watchId?'This Trainer makes their own choices.':'Your result is saved.'}</small></div>
         <div class="vr-spin-tools">${canSpin?'<button type="button" class="secondary-button" data-vr-replay>Replay spin</button>':''}</div>`;
-      theater.querySelectorAll('.vr-wheel-label').forEach(label=>{
-        const finalAngle=(parseFloat(label.style.getPropertyValue('--angle'))-angle+360)%360;
-        if(finalAngle>180.01)label.classList.add('vr-flip');
-      });
       const caption=reveal.querySelector('.vr-spin-caption');
       const sigil=document.createElement('div');
       sigil.className='vr-sigil';
@@ -221,7 +276,7 @@
         result.innerHTML='<span class="eyebrow">THE WHEEL IS SPINNING</span><h3>Here we go…</h3><small>The league can watch this spin.</small>';
         tools.innerHTML='<button type="button" class="secondary-button" data-vr-skip>Skip animation</button>';
         tools.querySelector('button').onclick=finish;
-        animation=theater.querySelector('.vr-wheel-disc').animate([{transform:'rotate(0deg)'},{transform:`rotate(${2160-angle}deg)`}],{duration,easing:'cubic-bezier(.12,.68,.12,1)',fill:'forwards'});
+        animation=rotateWheel(theater,angle);
         if(delay>0)animation.currentTime=Math.min(delay,duration);
         animation.onfinish=finish;
       }
@@ -393,5 +448,5 @@
       previewPlacement(){if(displayed.startsWith('standby-'))draw();},
       expectSpin(){animateNext=true;},dispose(){disposed=true;clearTimeout(timer);cancel();}};
   }
-  root.VictoryRoadPresentation=Object.freeze({mount,emblem});
+  root.VictoryRoadPresentation=Object.freeze({mount,emblem,showMomentum,clearMomentum});
 })(globalThis);
