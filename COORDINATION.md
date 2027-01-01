@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Gym recap Jan 1 | Battle and Live Referee standings, pay sources, Pokémon and match recap. | Seven browser cases passed on 92627631 with recap and test overlays, including fees, bonuses, reload and correction. Desktop and mobile reviewed. Refresh only. |
 | Team Builder reconnect Jan 1 | Draft replay and overlapping Ready refreshes. | 48 focused checks and four five-Trainer Gyms passed on e4616196 with candidate and test overlays. Local server started after backend edits. Refresh clients. Hosted deployment separate. |
 | Adaptive simulation Jan 1 | Host simulations reuse the last confirmed Adaptive choice for each Trainer and preserve private locks. | 22 focused cases passed on f066c943 with client, server and test overlays. Local restart blocked by automated review. Restart 4173 and refresh. |
 | Ranger battle simulation Jan 1 | Host simulation reuses the latest locked Reserve without spending swaps. | Four browser cases passed on 84ce8bff with app, index and test overlays. Refresh only. |

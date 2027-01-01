@@ -1,0 +1,97 @@
+/* Keep the payout inside the arena, ahead of the reporting and correction tools. */
+#gymRecap, .gr-referee {
+  --gr-ink: color-mix(in srgb,var(--gold) 4%,white);
+  --gr-soft: color-mix(in srgb,var(--gr-ink) 76%,transparent);
+  --gr-accent: color-mix(in srgb,var(--gold) 68%,white);
+  --gr-rule: color-mix(in srgb,var(--gr-accent) 22%,transparent);
+  --gr-base: color-mix(in srgb,var(--surface) 16%,black);
+  color: var(--gr-ink);
+  font-variant-numeric: tabular-nums;
+  container: recap / inline-size;
+}
+#gymRecap[hidden], #gymRecap [hidden] { display: none; }
+#gymRecap {
+  width: min(100%,1440px);
+  margin: 6px auto 12px;
+  border-radius: 20px;
+  overflow: clip;
+  background: linear-gradient(118deg,color-mix(in srgb,var(--gr-base) 90%,transparent),color-mix(in srgb,var(--gr-base) 73%,transparent)),url("standings/hall-of-champions.webp") center 44% / cover;
+  box-shadow: 0 18px 44px color-mix(in srgb,var(--gr-base) 36%,transparent), inset 0 1px var(--gr-rule);
+  --gr-pad: clamp(14px,2.1vw,30px);
+}
+#gymRecap .gr-main, #gymRecap .gr-events { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); }
+#gymRecap :is(.gr-league,#gymRecapDetail,.gr-team,.gr-events>section) { padding:var(--gr-pad); min-width:0; }
+#gymRecap header { display:flex; gap:8px; align-items:baseline; justify-content:space-between; flex-wrap:wrap; margin:0 0 14px; }
+#gymRecap :is(h2,h3,p) { margin:0; color:inherit; line-height:1.3; letter-spacing:normal; text-transform:none; overflow-wrap:anywhere; }
+#gymRecap h2 { font-size:clamp(20px,2.1cqi,30px); }
+#gymRecap h3 { font-size:clamp(17px,1.5cqi,22px); }
+#gymRecap p { margin-top:12px; font-size:14px; color:var(--gr-soft); }
+#gymRecap header span { font-size:14px; font-weight:700; color:var(--gr-accent); }
+#gymRecap header b { font-size:clamp(20px,2.1cqi,30px); margin-left:5px; }
+:is(#gymRecap,.gr-referee) .gr-row {
+  display:grid;
+  grid-template-columns: 8% minmax(0,1fr) 12% 11% 9% 21%;
+  align-items:center;
+  width:100%;
+  min-height: clamp(46px,4.3cqi,64px);
+  color:inherit;
+  text-align:right;
+  padding: 3px 10px;
+  font-size:clamp(14px,1.35cqi,19px);
+  font-weight:600;
+  border:0;
+  border-radius:0;
+  border-top:1px solid var(--gr-rule);
+  box-shadow:none;
+  background:none;
+}
+:is(#gymRecap,.gr-referee) .gr-row > :first-child { text-align:center; }
+:is(#gymRecap,.gr-referee) .gr-row > :nth-child(2) { text-align:left; padding-left:6px; }
+:is(#gymRecap,.gr-referee) .gr-row strong { display:flex; gap:9px; align-items:center; overflow-wrap:anywhere; color:inherit; min-width:0; }
+:is(#gymRecap,.gr-referee) .gr-row b { color:var(--gr-accent); font-weight:850; }
+:is(#gymRecap,.gr-referee) .gr-columns { min-height:28px; font-size:12px; color:var(--gr-soft); border:none; }
+#gymRecap .gr-row img { width:clamp(30px,3.2cqi,46px); aspect-ratio:1; object-fit:cover; border-radius:50%; background:var(--gr-rule); }
+#gymRecap .gr-leader { display:none; }
+@container recap (min-width:1060px) {
+  #gymRecap .gr-row { grid-template-columns:8% minmax(0,1fr) 27% 10% 10% 8% 18%; }
+  #gymRecap .gr-leader { display:flex; align-items:center; text-align:left; gap:6px; color:var(--gr-soft); overflow-wrap:anywhere; }
+  #gymRecap button .gr-leader { font-size:14px; }
+  #gymRecap .gr-leader .cs-sprite, #gymRecap .gr-leader .cs-sprite img { width:38px; height:38px; background:none; border-radius:0; }
+}
+#gymRecap button.gr-row:hover, #gymRecap .gr-row[aria-pressed=true] {
+  background:linear-gradient(90deg,var(--gr-rule),color-mix(in srgb,var(--gr-accent) 5%,transparent));
+  box-shadow:inset 3px 0 var(--gr-accent);
+}
+#gymRecap button.gr-row:focus-visible { outline:2px solid var(--gr-accent); outline-offset:-2px; }
+#gymRecapDetail { background:color-mix(in srgb,var(--gr-base) 58%,transparent); }
+#gymRecap dl { margin:0; }
+#gymRecap dl div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; border-bottom:1px solid var(--gr-rule); padding:9px 0; font-size:clamp(14px,1.3cqi,18px); }
+#gymRecap dd { margin:0; font-weight:800; }
+#gymRecapDetail details { margin-top:14px; font-size:14px; }
+#gymRecap :is(.gr-team,.gr-events) { border-top:1px solid var(--gr-rule); background:color-mix(in srgb,var(--gr-base) 72%,transparent); }
+#gymRecap .gr-party { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr)); gap:8px 24px; margin-top:10px; }
+#gymRecap .gr-party>div { display:grid; grid-template-columns:54px 1fr auto; gap:9px; align-items:center; font-size:15px; }
+#gymRecap .gr-party>div>div:last-child { text-align:right; color:var(--gr-accent); }
+#gymRecap .gr-party small { display:block; margin-top:2px; font-size:13px; color:var(--gr-soft); }
+#gymRecap .cs-sprite, #gymRecap .cs-sprite img { width:54px; height:54px; object-fit:contain; }
+#gymRecap .gr-events { grid-template-columns:minmax(0,1fr) minmax(0,1.45fr); }
+#gymRecap .gr-events :is(ul,.gr-matches,details) { margin:10px 0 0; font-size:14px; line-height:1.45; }
+#gymRecap .gr-events ul { padding-left:18px; }
+#gymRecap .gr-events li { padding:3px 0; overflow-wrap:anywhere; }
+#gymRecap summary { cursor:pointer; font-weight:800; color:var(--gr-accent); }
+#gymRecap .gr-matches { display:grid; gap:0 20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr)); }
+#gymRecap .gr-matches div { padding:6px 0; overflow-wrap:anywhere; border-bottom:1px solid var(--gr-rule); }
+#gymRecap .gr-matches span { float:right; color:var(--gr-accent); font-weight:700; }
+.gr-referee { background:var(--gr-base); border-radius:12px; padding:6px; }
+#liveRefereePanel .gr-referee .gr-row { min-height:30px; font-size:14px; }
+#liveRefereePanel .gr-referee .gr-columns { font-size:12px; }
+@container recap (max-width:840px) {
+  #gymRecap :is(.gr-main,.gr-events) { grid-template-columns:minmax(0,1fr); }
+}
+@container recap (max-width:540px) {
+  :is(#gymRecap,.gr-referee) .gr-row { padding-inline:2px; font-size:13px; grid-template-columns:7% 1fr 12% 11% 10% 24%; }
+  :is(#gymRecap,.gr-referee) .gr-columns { font-size:11px; }
+  #gymRecap .gr-row img { display:none; }
+  #gymRecap .gr-row > :nth-child(2) { padding-left:8px; }
+  #gymRecap .gr-row b:last-child { overflow-wrap:anywhere; }
+}

@@ -32820,7 +32820,9 @@ function renderLiveRefereeMainPromptScreen(prompt, context = {}) {
         : " You can use an effect before play advances.")
       : detail,
     choices: liveRefereeChoiceGridMarkup(choices, { compact: pending && !selectedCanRespond }),
-    body: pending ? renderLiveRefereePromptChain(prompt,true) : agendaPreparationMarkup(guidance) + inventory + refereeResultMarkup(latestRefereeResult())
+    body: pending ? renderLiveRefereePromptChain(prompt,true) : agendaPreparationMarkup(guidance) +
+      (currentLiveRefereeFlowState()==='gymPayout' ? globalThis.SagaGymRecap?.referee() || '' : '') +
+      inventory + refereeResultMarkup(latestRefereeResult())
   });
 }
 
@@ -52527,9 +52529,13 @@ function playerAgendaTask(prompt) {
   }
   if (flow==='gymPayout') {
     const placement=finalizedGymResult()?.placements?.find(row=>row.playerId===player?.id);
-    const amount=Number.isFinite(placement?.totalGymPayout)?' You received $'+formatMoney(placement.totalGymPayout)+'.':'';
+    const fees=(placement?.costumeFee || 0)+(placement?.fullPaletteFee || 0);
+    const amount=Number.isFinite(placement?.totalGymPayout)
+      ? fees ? `Your payout was $${formatMoney(placement.totalGymPayout)}, with $${formatMoney(fees)} in fees.`
+        : 'You received $'+formatMoney(placement.totalGymPayout)+'.'
+      : '';
     const step=battleHandoff(prompt);
-    return task(step.respond?'Pending':finalizedGymResult()?'Paid':'Gym Payout',step.title,step.detail+amount,'battlePhase');
+    return task(step.respond?'Pending':finalizedGymResult()?'Paid':'Gym Payout',step.title,[step.detail,amount].filter(Boolean).join(' '),'battlePhase');
   }
   const destination = {sabotage:'battlePhase',teamPreview:'battlePhase',
     rivalBattles:'battlePhase',gymPayout:'battlePhase',victoryRoad:'victoryRoad',shopping:'shop'}[flow];
@@ -64152,6 +64158,7 @@ function renderGymResultsPreview(result = calculateGymResults(), { renderRoad = 
   const purgeEntry=finalized?.paymentId&&(state.log||[]).find(r=>r.series===state.series&&Number(r.gym)===Number(state.gym)&&r.type==='purge-post-battle'&&r.action==='gym-event');
   const purgePending=purgeEntry&&(state.log||[]).find(r=>r.type==='gym-event-correction'&&r.linkedEventId===purgeEntry.linkedEventId)?.purgeStatus==='awaiting-replay';
   const displayResult = finalized || result;
+  globalThis.SagaGymRecap?.render(displayResult,Boolean(finalized));
   const modifierPayoutLabels = {'type-tax':'Type Tax','sponsored-types':'Sponsored Types','clean-sweep':'Clean Sweep','prospect-showcase':'Prospect Showcase'};
   const modifierPayoutPending = !finalized && Object.keys(modifierPayoutLabels).some(id=>window.SagaTeamPermissionRules.activeModifier(state,id));
   const classPayoutPending = !finalized && backendSync.enabled && state.players.some(player =>

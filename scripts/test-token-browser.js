@@ -15360,6 +15360,8 @@ test('Team Building entry feeds Punching Up and Underdog Story through browser p
  const id=await navigateProduction(fixture,marker);await enableFixtureHost(id);
  const file=path.join(server.dataDir,'games',id+'.json'),store=require('../game-record-store').createStore(),g=store.read(file);
  const players=g.state.players;players[0].perks=['Punching Up','Underdog Story'];
+ g.state.actionPhaseState={selections:{'Kanto-G1':{series:'Kanto',gym:1,turnOrderPlayerIds:players.map(p=>p.id),
+   playerVisits:Object.fromEntries(players.map(p=>[p.id,[{id:'done-'+p.id,status:'completed',actionCost:3}]])),actionOperations:[],activeActionOperationId:''}}};
  players.forEach((p,i)=>{p.badgePoints=i?3:0;p.seriesPerformance=[{label:'Kanto',sagaPoints:i?3:0}];});
  store.write(file,g);await evaluate('loadBackendState({renderAfter:true})');
  await evaluate('performPhaseAdvance({phase:"battle",label:"Start Battle Phase"})');
@@ -15374,6 +15376,8 @@ test('Team Building entry feeds Punching Up and Underdog Story through browser p
  assert.equal(await evaluate('state.gymResults[0].placements[0].totalGymPayout'),row.totalGymPayout);
  const table=await evaluate('renderGymResultsPreview();document.querySelector("#gymResultsPreview").textContent');
  assert.match(table,/Punching Up \+1 Badge/);assert.ok(table.includes('Underdog Story'));
+ const recap=await evaluate('document.getElementById("gymRecap").textContent');
+ assert.match(recap,/Punching Up \+1 Badge/);assert.ok(recap.includes('Underdog Story'));
  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');assertNoNewBrowserErrors(errors);
 });
 for(const referee of [false,true])test((referee?'[REF-PICK] ':'')+'Small Sponsor and Bench Warmer owner controls declare, reload and settle with connected Gym Results',async()=>{
@@ -15477,6 +15481,71 @@ for(const [multi,secondary] of [[false,false],[true,false],[true,true]])test('[C
  const persisted=store.read(file).state;
  assert.equal((secondary?persisted.doubleMajor.byPlayerId.b:persisted.classStateByPlayerId.b).presence,1);
  if(multi)assert.deepEqual(persisted.lingeringStatuses.find(s=>s.sourceEffectId==='root').excludedRosterInstanceIds,['copy']);assertNoNewBrowserErrors(errors);
+});
+
+test('[GYM-RECAP] standings, payout sources, battle records and visible Pokémon changes',async()=>{
+  const marker='gym-recap',errorStart=browserErrors.length;
+  const gameId=await navigateProduction(controlStateFixture(marker),marker);
+  await enableFixtureHost(gameId);
+  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+  const store=require('../game-record-store').createStore(),file=path.join(server.dataDir,'games',gameId+'.json');
+  const g=store.read(file),s=g.state,key='Kanto:G2',owner=require('../room-authority').ownerId(g);
+  s.players=['Gold','Crystal','Silver','Red','Blue'].map((name,i)=>({id:'p'+i,name,balance:1000,sagaPoints:0,momentum:i,badgePoints:2,inventory:[],perks:[],siteUserId:i===0?owner:''}));
+  Object.assign(s,{series:'Kanto',gym:2,activePlayerId:'p0',currentPhase:'battle-results',phaseState:{[key]:{currentPhase:'battle-results',flowState:'gymPayout'}},
+    battleRecords:[],battleTeams:{},pokemonRecords:[],gymResults:[],pokemonLog:[],log:[]});
+  const party=['Gible','Turtwig','Shinx','Buizel','Starly','Riolu'];
+  const members=i=>party.map((_,j)=>({pokemonId:'member-'+i+'-'+j,pokemonName:party[(j+i)%party.length],kos:[1,1,2,1,0,1][j],deaths:j===0?0:1,brought:true}));
+  for(let i=0;i<5;i++)for(let j=i+1;j<5;j++)s.battleRecords.push({id:'battle-'+i+j,series:'Kanto',gym:2,player1Id:'p'+i,player2Id:'p'+j,
+    winnerId:'p'+i,player1Differential:1,player2Differential:-1,player1Pokemon:members(i),player2Pokemon:members(j).map((p,n)=>({...p,kos:n===5?0:p.kos,deaths:1}))});
+  s.pokemonRecords=[{id:'member-0-0',name:'Gible',trainerId:'p0',status:'Active',rosterType:'Active'}];
+  g.version++;store.write(file,g);
+  await evaluate('loadBackendState({renderAfter:false})');
+  const paid=await evaluate(`(()=>{state.liveRefereeCollapsed=true;state.activePage='battlePhase';render();
+    const preview=calculateGymResults();
+    const row=preview.placements[0];
+    Object.assign(row,{classPayout:[{name:'Field Research',amount:1500}],modifierPayout:[{type:'type-tax',amount:-500}],costumeFee:250,totalGymPayout:row.totalGymPayout+1000,completionBadges:1});
+    return {...preview,id:'paid-gym',finalizedAt:new Date().toISOString()};
+  })()`);
+  assert.match(await evaluate('document.querySelector("#gymRecap").innerText'),/Estimate/);
+  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');
+  const saved=store.read(file);
+  saved.state.pokemonRecords.find(p=>p.name==='Gible').effectBuffs=[{series:'Kanto',gym:2,phase:'battle-results',label:'Homegrown +1 Level',status:'active'}];
+  saved.state.log.push({series:'Kanto',gym:2,phase:'battle',type:'ranger-reserve-lineup',playerId:'p1',item:'Locked the battle six.'},
+    {series:'Kanto',gym:1,phase:'battle',item:'Old event'},{series:'Kanto',gym:2,phase:'action',item:'Earlier event'});
+  saved.state.gymResults=[paid];saved.version++;store.write(file,saved);
+  await evaluate('loadBackendState({renderAfter:false})');
+  await evaluate("state.liveRefereeCollapsed=true;state.activePage='battlePhase';render()");
+  assert.equal(await evaluate('document.querySelectorAll("#gymRecap [data-recap-pick]").length'),5);
+  assert.equal(await evaluate('document.querySelectorAll("#gymRecap .gr-matches>div").length'),10);
+  const recap=await evaluate('document.querySelector("#gymRecap").textContent');
+  assert.match(recap,/Homegrown \+1 Level/);assert.match(recap,/Locked the battle six/);
+  assert.doesNotMatch(recap,/Old event|Earlier event|member-0-0/);
+  await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('play');renderLiveRefereePanel()");
+  assert.match(await evaluate('els.liveRefereePanel.innerText'),/Net pay/);
+  assert.match(await evaluate('els.liveRefereePanel.innerText'),/\$250 in fees/);
+  if(process.env.SAGA_PREVIEW_SHOTS)fs.writeFileSync(path.join(process.env.SAGA_PREVIEW_SHOTS,'recap-referee.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  await evaluate("state.liveRefereeCollapsed=true;renderLiveRefereePanel()");
+  await evaluate('document.querySelectorAll("[data-recap-pick]")[1].click()');
+  assert.match(await evaluate('document.querySelector("#gymRecapDetail").innerText'),/Crystal/);
+  await evaluate('document.querySelectorAll("[data-recap-pick]")[0].click()');
+  const detail=await evaluate('document.querySelector("#gymRecapDetail").innerText');
+  assert.match(detail,/Field Research/);assert.match(detail,/Costume Change/);assert.match(detail,/Type Tax/);
+  assert.ok(await evaluate('document.querySelector("#gymRecapDetail header b").textContent==="$"+formatMoney(finalizedGymResult().placements[0].totalGymPayout-250)'));
+  for(const width of [1440,390]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:width===1440?980:930,deviceScaleFactor:1,mobile:false});
+    await evaluate('window.scrollTo(0,0)');
+    await new Promise(resolve=>setTimeout(resolve,400));
+    if(process.env.SAGA_PREVIEW_SHOTS)fs.writeFileSync(path.join(process.env.SAGA_PREVIEW_SHOTS,'recap-'+width+'.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    assert.ok(await evaluate('Array.from(document.querySelectorAll("#gymRecap, #gymRecap .gr-row")).every(e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=innerWidth+1)'));
+    if(width===1440 && process.env.SAGA_PREVIEW_SHOTS){
+      await evaluate('document.querySelector("#gymRecap details[data-gr-section]").open=true;document.getElementById("gymRecap").scrollIntoView({block:"end",behavior:"instant"})');
+      fs.writeFileSync(path.join(process.env.SAGA_PREVIEW_SHOTS,'recap-matches.png'),Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    }
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await evaluate("(()=>{const phase=state.phaseState['Kanto:G2'];phase.flowState='victoryRoad';renderGymResultsPreview();phase.flowState='gymPayout'})()");
+  assert.equal(await evaluate('document.getElementById("gymRecap").hidden'),true);
+  assertNoNewBrowserErrors(errorStart);
 });
 
 for(const secondary of [false,true])test('[CLASS-ACE-PAYOUT] shared preview, authoritative payout, reload and correction '+(secondary?'secondary':'primary'),async()=>{
