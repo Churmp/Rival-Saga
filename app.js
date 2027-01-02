@@ -57109,7 +57109,7 @@ function teambuilderPartyModifierIssues(build, player, clauses = window.SagaTeam
   const aaaHistory=teambuilderExhibitionHistory(['ability-draft','aaa-exhibition']).length;
   const equipmentPermission=validation.equipmentPermissionApplies(state);
   const berryPermission=validation.equipmentPermissionApplies(state,'berry-season');
-  const hasTemporaryItems=(build?.slots || []).some(slot=>/^(competitive-battler:|perk:gimmick-guy|open-equipment:|berry-season:|berry-access:|type-package:)/.test(slot.itemInventoryItemId||''));
+  const hasHeldItems=(build?.slots || []).some(slot=>slot.item);
   const inheritance=teambuilderExhibitionHistory(['inheritance-exhibition']).length;
   const typingClause=['long-match','monotype-cup','half-monotype','type-clause'].some(id=>permissions.activeModifier(state,id));
   const venomSeal=validation.venomSealTypes(state).length>0;
@@ -57125,7 +57125,7 @@ function teambuilderPartyModifierIssues(build, player, clauses = window.SagaTeam
     return ability && ['expired','undone'].includes(row.status) ? [[teambuilderDataKey(ability),rule.label]] : [];
   }));
   if (!clauses.size && !licenses.length && !festivalHistory && !expiredLicenses.size && !moveEmbargo && !abilityEmbargo &&
-    !restrictedList && !moveExhibitions.length && !aaaHistory && !typingClause && !venomSeal && !hasDonors && !equipmentPermission && !berryPermission && !hasTemporaryItems) return [];
+    !restrictedList && !moveExhibitions.length && !aaaHistory && !typingClause && !venomSeal && !hasDonors && !equipmentPermission && !berryPermission && !hasHeldItems) return [];
   if ((moveExhibitions.length || aaaHistory || moveEmbargo || abilityEmbargo || typingClause || venomSeal || hasDonors ||
     ['all-out-offense','technical-battle','no-recovery','priority-ban','protect-embargo','no-setup','type-diversity','type-rivalry','type-lock'].some(id=>clauses.has(id))) && !pokemonBuildDataReady()) {
     ensurePokemonBuildDataLoaded();
@@ -57139,8 +57139,8 @@ function teambuilderPartyModifierIssues(build, player, clauses = window.SagaTeam
       forcedItem:pokemon?teambuilderRuleContextForPokemon(pokemon).forcedItem:''}];
   });
   const heldIssues=[];
-  if(player&&(equipmentPermission||berryPermission||hasTemporaryItems)){
-    const held=validation.heldItemAccess(slots,legalHeldItemOptionsForPlayer(player),state,slot=>legalHeldItemOptionsForPlayer(player,slot));
+  if(player&&(equipmentPermission||berryPermission||hasHeldItems)){
+    const held=validation.heldItemAccess(slots,legalHeldItemOptionsForPlayer(player),state,slot=>legalHeldItemOptionsForPlayer(player,slot),player);
     heldIssues.push(...held.issues.filter(issue=>issue.severity==='error'));
     if(equipmentPermission)heldIssues.push(...rangerPermitItemValidation(player,build,held.borrowedItems));
   }
@@ -57664,9 +57664,25 @@ function teambuilderItemData(itemName) {
   return { ...(shopItem || {}), ...(importedItem || {}), ...(buildItem || {}), name: itemName };
 }
 
-function teambuilderItemCatalogOptions(player,slot) {
+function teambuilderItemStockForSlot(player,heldOptions,build,index) {
+  const inventory=SagaTeamBuildValidation.heldItemStock(heldOptions);
+  const holders=new Map();
+  (build?.slots||[]).forEach((other,i)=>{
+    if(i===index||!other.item||!teambuilderSlotHasPokemon(other))return;
+    const pokemon=teambuilderPokemonForSlot(other,player.id);
+    if(pokemon&&teambuilderRuleContextForPokemon(pokemon).forcedItem)return;
+    const key=other.item.toLowerCase();
+    if(!holders.has(key))holders.set(key,[]);
+    holders.get(key).push(i+1);
+    inventory.reserve(other);
+  });
+  return {inventory,holders};
+}
+
+function teambuilderItemCatalogOptions(player,slot,build,index) {
   const ownedByKey = new Map();
   const heldOptions=legalHeldItemOptionsForPlayer(player,slot);
+  const {inventory,holders}=teambuilderItemStockForSlot(player,heldOptions,build,index);
   heldOptions.forEach((item) => {
     const key = teambuilderDataKey(item.name);
     const existing = ownedByKey.get(key);
@@ -57681,11 +57697,9 @@ function teambuilderItemCatalogOptions(player,slot) {
       const key = teambuilderDataKey(name);
       if (!key || byKey.has(key)) return;
       const owned = ownedByKey.get(key);
-      const ownedCrystalId=owned?.source==='inventory' && SagaClassTypePackage.crystalItemId(name,slot?.itemInventoryItemId,heldOptions);
       byKey.set(key, {
         ...shopItem,
-        ...(ownedCrystalId ? {id:ownedCrystalId,source:'inventory'} : {}),
-        ...(["ranger-permit","open-equipment","berry-season","berry-access","type-package","mega-specialist","z-move-specialist","competitive-battler","gimmick-guy"].includes(owned?.source) ? { id: owned.id, source: owned.source, mechanicFamily: owned.mechanicFamily } : {}),
+        ...(owned ? {id:owned.id,source:owned.source,mechanicFamily:owned.mechanicFamily||shopItem.mechanicFamily} : {}),
         name,
         parentName: choices.length > 1 ? shopItem.name : "",
         description: teambuilderItemData(name)?.description || shopItem.description || choiceDefinition?.note || "No item description imported yet.",
@@ -57704,6 +57718,22 @@ function teambuilderItemCatalogOptions(player,slot) {
       available: true
     });
   });
+  for(const item of byKey.values()){
+    if(item.source!=='inventory')continue;
+    const key=item.name.toLowerCase(),entry=inventory.stock.get(key);
+    if(!entry)continue;
+    const copy=inventory.next(item.name,slot?.itemInventoryItemId);
+    if(copy){
+      item.id=copy.id;
+      item.remaining=entry.remaining;
+    }else if(entry.permission){
+      Object.assign(item,entry.permission);
+    }else{
+      item.available=false;
+      const used=holders.get(key);
+      item.unavailableReason='All copies in use · '+(used.length===1?'Slot ':'Slots ')+used.join(', ');
+    }
+  }
   return [...byKey.values()]
     .sort((a, b) => Number(b.available) - Number(a.available)
       || (tierLevel[a.tier] ?? 99) - (tierLevel[b.tier] ?? 99)
@@ -58934,7 +58964,7 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
   if (inspector.mode === "item") {
     const validation=window.SagaTeamBuildValidation;
     const clauses=validation.activePartyClauses(state,player.id,slot.pokemonRecordId);
-    const catalog=teambuilderItemCatalogOptions(player,slot);
+    const catalog=teambuilderItemCatalogOptions(player,slot,build,index);
     const borrowedElsewhere=catalog.some(item=>item.source==='open-equipment') && build.slots.some((other,slotIndex)=>slotIndex!==index && other.item &&
       !teambuilderRuleContextForPokemon(teambuilderPokemonForSlot(other,player.id)).forcedItem &&
       legalHeldItemOptionsForPlayer(player,other).some(option=>option.source==='open-equipment' && teambuilderDataKey(option.name)===teambuilderDataKey(other.item)));
@@ -58975,7 +59005,7 @@ function renderTeambuilderContextInspector(slot, index, player, roster, build, i
               const details = teambuilderItemData(item.name) || item;
               return renderTeambuilderChoiceRow({
                 label: item.name,
-                meta: item.source==='competitive-battler'?'Competitive Battler · no copy needed':item.source==='gimmick-guy'?'Gimmick Guy · this Gym':SagaBattlePerkChoices.specialists[item.source] || (item.source === "type-package" ? "Type Package" : item.source === "berry-access" ? "Berry Access" : item.source === "berry-season" ? "Berry Season · this Gym" : item.source === "open-equipment" ? "Open Equipment · one Party slot" : item.source === "ranger-permit" ? `${item.quantity} Ranger permissions` : `${item.quantity || 1} owned - ${item.tier || details.tier || "Item"}`),
+                meta: item.source==='competitive-battler'?'Competitive Battler · no copy needed':item.source==='gimmick-guy'?'Gimmick Guy · this Gym':SagaBattlePerkChoices.specialists[item.source] || (item.source === "type-package" ? "Type Package" : item.source === "berry-access" ? "Berry Access" : item.source === "berry-season" ? "Berry Season · this Gym" : item.source === "open-equipment" ? "Open Equipment · one Party slot" : item.source === "ranger-permit" ? `${item.quantity} Ranger permissions` : `${item.remaining} of ${item.quantity} available · ${item.tier || details.tier || "Item"}`),
                 description: item.description || details.description || "Owned inventory item.",
                 selected: slot.item.toLowerCase() === item.name.toLowerCase(),
                 attrs: ` data-teambuilder-choose-item="${escapeHtml(item.name)}" data-inventory-record-id="${escapeHtml(item.id || "")}" data-slot-index="${index}"`

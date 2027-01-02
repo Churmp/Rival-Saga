@@ -20,6 +20,53 @@ const grant=(g,family,access,i=0)=>({command:'choose-battle-perk',perkId:'gimmic
 const send=(g,c,user='a')=>commands.execute(g,user,c,now);
 const undo=(g,decisionId)=>require('../undo-commands').execute(g,'host',{command:'undo',decisionId,requestId:'undo'+g.version,expectedVersion:g.version},now);
 const setModifier=(g,modifierId)=>g.state.modifierInstances=[{id:'mod',gymKey:gymId,modifierId,status:'active'}];
+test('Held item quantity limits Big Root across the party and releases copies on unequip',()=>{
+  const g=setup(),player=g.state.players[0],party=slots(g);
+  player.perks=[];
+  const root={id:'root',type:'ITEM',name:'Big Root',quantity:1};
+  player.inventory=[root];
+  for(const slot of party)Object.assign(slot,{item:'Big Root',itemInventoryItemId:root.id});
+  assert.match(lock(g).error,/No copies of Big Root left for slot 2/);
+  assert.match(teams.execute(g,'a',{command:'ready-team',playerId:'a',buildId:'draft-a',gymId,expectedVersion:g.version,requestId:'ready'},now).error,/Big Root/);
+  party[0].item='';
+  ok(lock(g));
+  root.quantity=0;
+  assert.match(lock(g).error,/Big Root/);
+  root.quantity=2;
+  party[0].item='Big Root';
+  const saved=ok(lock(g)).state;
+  assert.deepEqual(saved.battleTeams[gymId].a.lockedSlots.slice(0,2).map(p=>p.setSnapshot.itemInventoryItemId),['root','root']);
+  assert.equal(saved.players[0].inventory[0].quantity,2);
+  setModifier(g,'item-clause');
+  assert.match(lock(g).error,/Item Clause/);
+});
+test('Separate inventory records supply distinct held item copies even for old draft IDs',()=>{
+  const g=setup(),player=g.state.players[0];
+  player.perks=[];
+  player.inventory=['left','right'].map(id=>({id,type:'ITEM',name:'Big Root'}));
+  for(const slot of slots(g))Object.assign(slot,{item:'Big Root',itemInventoryItemId:'left'});
+  const team=ok(lock(g)).state.battleTeams[gymId].a;
+  assert.deepEqual(team.lockedSlots.slice(0,2).map(p=>p.setSnapshot.itemInventoryItemId),['left','right']);
+  player.inventory.pop();
+  player.perks=['Competitive Battler'];
+  const bonus=ok(lock(g)).state.battleTeams[gymId].a;
+  assert.deepEqual(bonus.lockedSlots.slice(0,2).map(p=>p.setSnapshot.itemInventoryItemId),['left','competitive-battler:big-root']);
+});
+test('Berry Season covers additional held berries and forced items do not reserve owned copies',()=>{
+  const g=setup(),player=g.state.players[0];
+  player.perks=[];
+  player.inventory=[{id:'berry',type:'ITEM',name:'Oran Berry'}];
+  for(const slot of slots(g))slot.item='Oran Berry';
+  assert.match(lock(g).error,/No copies/);
+  setModifier(g,'berry-season');
+  const team=ok(lock(g)).state.battleTeams[gymId].a;
+  assert.equal(team.lockedSlots[1].setSnapshot.itemInventoryItemId,'berry-season:oran-berry');
+  g.state.modifierInstances=[];
+  g.state.lingeringStatuses=[{id:'curse',type:'curse-iron-ball',series:'Kanto',gym:1,status:'active',targetPlayerId:'a',targetPokemonId:'a1',payload:{forcedItem:'Iron Ball'}}];
+  player.inventory=[{id:'ball',type:'ITEM',name:'Iron Ball'}];
+  for(const slot of slots(g))slot.item='Iron Ball';
+  ok(lock(g));
+});
 test('Competitive Battler equips duplicate ordinary items without inventory and respects clauses, Knock Off and forced items',()=>{
   let g=setup();
   for(const slot of slots(g))slot.item='Leftovers';
@@ -46,20 +93,20 @@ test('Competitive Battler equips duplicate ordinary items without inventory and 
 test('Gimmick Guy validates all three families, consumes exactly three uses, restores one on undo and keeps granted permissions through lock',()=>{
   let g=setup();
   const pick=(family,access,index)=>grant(g,family,access,index);
-  slots(g)[0].teraType='Grass';
+  slots(g)[0].teraType='Water';
   slots(g)[0].item='Venusaurite';
   slots(g)[1].item='Pikanium Z';
   assert.equal(lock(g).ok,false);
   for(const c of [pick('field-specialist','Misty Terrain'),pick('mega-specialist','Venusaurite',1),pick('z-move-specialist','Pikanium Z',0)])
     assert.equal(send(g,c).ok,false);
-  const first=pick('tera-specialist','Grass');
+  const first=pick('tera-specialist','Water');
   assert.equal(send(g,first,'b').status,403);
   assert.equal(send(g,{...first,expectedVersion:0}).ok,false);
   const before=structuredClone(g),result=send(g,first);
   assert.deepEqual(g,before);
   g=ok(result);
   assert.ok(send(g,first).duplicate);
-  assert.equal(send(g,pick('tera-specialist','Grass')).ok,false);
+  assert.equal(send(g,pick('tera-specialist','Water')).ok,false);
   assert.equal(choices.gimmickPass(g.state,'a').usesRemaining,2);
   g=ok(send(g,pick('mega-specialist','Venusaurite')));
   g=ok(send(g,pick('z-move-specialist','Pikanium Z',1)));
@@ -75,7 +122,7 @@ test('Gimmick Guy validates all three families, consumes exactly three uses, res
   assert.deepEqual(rival.battlePerkChoices,{});
   g=ok(lock(g));
   const sets=g.state.battleTeams[gymId].a.lockedSlots.map(s=>s.setSnapshot);
-  assert.equal(sets[0].teraType,'Grass');
+  assert.equal(sets[0].teraType,'Water');
   assert.deepEqual(sets.slice(0,2).map(s=>s.itemInventoryItemId),['perk:gimmick-guy','perk:gimmick-guy']);
   assert.deepEqual(g.state.players[0].inventory,[]);
   assert.equal(undo(g,g.undoFoundation.decisions.at(-1).id).ok,false);

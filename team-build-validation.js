@@ -155,12 +155,43 @@
     return '';
   }
 
+  // Allocate copies within one proposed party without spending inventory.
+  // Old drafts and imports can have missing, stale or repeated inventory IDs.
+  function heldItemStock(available) {
+    const stock=new Map();
+    for(const item of available){
+      if(item.source!=='inventory')continue;
+      const key=item.name.toLowerCase();
+      if(!stock.has(key))stock.set(key,{copies:[],remaining:0,permission:item.copyPermission});
+      const entry=stock.get(key);
+      const count=Number(item.quantity??1);
+      entry.copies.push({id:item.id,count});
+      entry.remaining+=count;
+    }
+    function next(name,preferredId){
+      const entry=stock.get(name.toLowerCase());
+      return entry?.copies.find(copy=>copy.count>0&&copy.id===preferredId) ||
+        entry?.copies.find(copy=>copy.count>0);
+    }
+    function reserve(slot){
+      const entry=stock.get(slot.item.toLowerCase());
+      if(!entry)return;
+      const copy=next(slot.item,slot.itemInventoryItemId);
+      if(!copy)return entry.permission;
+      copy.count--;
+      entry.remaining--;
+      return copy;
+    }
+    return {stock,next,reserve};
+  }
+
   function heldItemAccess(slots,available,state,optionsForSlot,player) {
     const options=new Map(available.map(item=>[item.name.toLowerCase(),item]));
     const needsEquipment=equipmentPermissionApplies(state);
     const issues=[];
     let borrowedItems=0;
-    const restricted=new Map(),used=new Map(),packageFallbacks={};
+    const restricted=new Map(),heldItemIds={};
+    const inventory=heldItemStock(available);
     if(player&&(state.lingeringStatuses||[]).some(e=>e.type==='fully-paralyzed-resource'&&e.targetPlayerId===player.id)){
       const access=typeof module==='object'&&module.exports?require('./fully-paralyzed-access'):globalThis.SagaFullyParalyzedAccess;
       for(const item of player.inventory||[]){
@@ -175,31 +206,28 @@
         (state.modifierInstances||[]).some(row=>['no-held-items','choice-embargo'].includes(row.modifierId)))
         option=optionsForSlot(slot).find(item=>item.name.toLowerCase()===slot.item.toLowerCase());
       const itemName=slot.item.toLowerCase();
-      if(restricted.has(itemName)&&(!option||option.source==='inventory')){
-        const copies=available.filter(i=>i.source==='inventory'&&i.name.toLowerCase()===itemName);
-        const count=(used.get(itemName)||0)+1;
-        if(count>copies.reduce((n,i)=>n+i.quantity,0)||
-          slot.itemInventoryItemId&&player.inventory.some(i=>i.id===slot.itemInventoryItemId)&&!copies.some(i=>i.id===slot.itemInventoryItemId)){
-          if(option?.packageFallbackId){
-            packageFallbacks[index]=option.packageFallbackId;
-            continue;
-          }
-          issues.push({slot:index,severity:'error',message:'Fully Paralyzed prevents use of this held Item copy.'});
-          continue;
-        }
-        used.set(itemName,count);
+      if(option?.source==='inventory'||(!option&&restricted.has(itemName))){
+        const blocked=restricted.has(itemName)&&slot.itemInventoryItemId&&
+          player.inventory.some(i=>i.id===slot.itemInventoryItemId)&&
+          !inventory.stock.get(itemName)?.copies.some(i=>i.id===slot.itemInventoryItemId);
+        const copy=blocked?option?.copyPermission:inventory.reserve(slot);
+        if(copy)heldItemIds[index]=copy.id;
+        else issues.push({slot:index,severity:'error',message:restricted.has(itemName)
+          ?'Fully Paralyzed prevents use of this held Item copy.'
+          :`No copies of ${slot.item} left for slot ${index+1}. Remove it from another Pokémon or choose a different item.`});
+        continue;
       }
       if(optionsForSlot && ['mega-specialist','z-move-specialist','gimmick-guy','ranger-permit'].includes(option?.source))
         option=optionsForSlot(slot).find(item=>item.name.toLowerCase()===slot.item.toLowerCase());
       if(!option){
         const temporary=needsEquipment||/ Berry$/i.test(slot.item)||/^(competitive-battler|perk:gimmick-guy|open-equipment|berry-season|berry-access|type-package)(:|$)/.test(slot.itemInventoryItemId||'');
         const message=temporary?`${slot.item} requires current held-item permission.`:`${slot.item} is not in this player's item inventory.`;
-        issues.push({slot:index,severity:temporary?'error':'warning',message});
+        issues.push({slot:index,severity:'error',message});
       }else if(option.source==='open-equipment'&&++borrowedItems>1){
         issues.push({slot:index,severity:'error',message:'Open Equipment covers one held item on one Party Pokémon.'});
       }
     }
-    return {issues,borrowedItems,packageFallbacks};
+    return {issues,borrowedItems,heldItemIds};
   }
 
   function equipmentPermissionApplies(state,id='open-equipment') {
@@ -549,7 +577,7 @@
     });
     issues.push(...rangerPermitItemValidation(player, build, held.borrowedItems));
     return { valid: !issues.some((issue) => issue.severity === "error"), issues,
-      ...(Object.keys(held.packageFallbacks).length ? {packageFallbacks:held.packageFallbacks} : {}),
+      ...(Object.keys(held.heldItemIds).length ? {heldItemIds:held.heldItemIds} : {}),
       ...(Object.keys(licenses.assignments).length ? {abilityLicenseAssignments:licenses.assignments} : {}) };
 
   }
@@ -627,6 +655,6 @@
   function tooManyGraduateMoves(selected,options) {
     return trainingMoveIssue(selected,options).startsWith('Graduate Research');
   }
-  return { validate, stoneAllocation, hasAbilityOption, trainingMoveIssue, tooManyGraduateMoves, partyBattleLegality, battleSpeciesRestrictions, moveRestriction, heldItemRestriction, heldItemAccess, equipmentPermissionApplies, ruleContext, activePartyClauses, partyModifierIssues, venomSealTypes, returningPartyRule, permanentlyOwned, checkAbilityLicenses,
+  return { validate, stoneAllocation, hasAbilityOption, trainingMoveIssue, tooManyGraduateMoves, partyBattleLegality, battleSpeciesRestrictions, moveRestriction, heldItemRestriction, heldItemAccess, heldItemStock, equipmentPermissionApplies, ruleContext, activePartyClauses, partyModifierIssues, venomSealTypes, returningPartyRule, permanentlyOwned, checkAbilityLicenses,
     customizationEmbargoMessage, isPartyClause:id=>partyClauseIds.has(id), requiredProviders: Object.freeze(requiredProviders) };
 });

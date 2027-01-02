@@ -9943,6 +9943,10 @@ async function prepareConnectedSlotEditor(marker,perks,names,slots,badgePoints=0
   s.teambuilder={activeBuildByPlayerId:{gold:'slot-draft'},buildsByPlayerId:{gold:[{id:'slot-draft',playerId:'gold',series:s.series,gym:1,
     slots}]}};
   if(['CONNECTED-GIMMICKS','CONNECTED-MOVE-MANIAC'].includes(marker))player.inventory=[];
+  if(marker==='CONNECTED-HELD-COPIES'){
+    s.players=[player];
+    player.inventory=[{id:'root',name:'Big Root',type:'ITEM',quantity:1}];
+  }
   if(marker.startsWith('EQUIPMENT'))player.inventory=[{id:'left',name:'Leftovers',type:'ITEM',quantity:1},{id:'scarf',name:'Choice Scarf',type:'ITEM',quantity:1}];
   if(['EQUIPMENT-DUAL','SHOWBOAT-DUAL','SHOWBOAT-FLEX','SHOWBOAT-PAIRED'].includes(marker)){
     const builds=s.teambuilder.buildsByPlayerId.gold;
@@ -11299,13 +11303,54 @@ test('[PERK-ACCEPT] Move Maniac picks compatible moves without TMs through conne
   assert.ok(require('../perk-runtime').has(saved,'gold','move-maniac'));
 });
 
+test('One Big Root can move between slots but cannot be equipped twice or duplicated by import',async()=>{
+  const marker='CONNECTED-HELD-COPIES';
+  const {file,s}=await prepareConnectedSlotEditor(marker,[],['Venusaur','Pikachu'],
+    [{pokemonRecordId:'Venusaur',assignedBadgePoints:6,ability:'Overgrow',moves:['Tackle']},
+      {pokemonRecordId:'Pikachu',assignedBadgePoints:2,ability:'Static',moves:['Thunder Shock']}],12);
+  await evaluate("state.activePage='playerHub';state.activeView='teambuilder';render()");
+  const item=async(index,action='')=>evaluate(`(()=>{
+    setSelectedTeamBuildSlotIndex(${index},'gold');
+    setTeambuilderInspector('gold',{mode:'item',itemQuery:'Big Root'});
+    renderTeambuilder(activePlayer());
+    const row=[...els.teambuilderSlots.querySelectorAll('.teambuilder-choice-list .teambuilder-choice-row')]
+      .find(b=>b.querySelector('strong')?.textContent==='Big Root');
+    if(!row)throw Error('Missing Big Root choice');
+    const result=[row.disabled,row.querySelector('span').textContent];
+    if('${action}'==='equip')row.click();
+    if('${action}'==='clear')els.teambuilderSlots.querySelector('[data-teambuilder-clear-item]').click();
+    return result;
+  })()`);
+  assert.equal((await item(0,'equip'))[0],false);
+  assert.deepEqual(await item(1,'equip'),[true,'All copies in use · Slot 1']);
+  assert.equal((await item(0,'clear'))[0],false);
+  assert.match((await item(1,'equip'))[1],/1 of 1 available/);
+  assert.deepEqual(await item(0),[true,'All copies in use · Slot 2']);
+  const pasted='Venusaur @ Big Root\nAbility: Overgrow\n- Tackle\n\nPikachu @ Big Root\nAbility: Static\n- Thunder Shock';
+  const rejection=await evaluate(`(async()=>{
+    const original=window.alert;let message='';
+    try{window.alert=text=>message=text;await importShowdownTeamToActiveBuild(${JSON.stringify(pasted)});}
+    finally{window.alert=original;}
+    return message;
+  })()`);
+  assert.match(rejection,/Import rejected.*Big Root/);
+  assert.equal(await evaluate("submitAndLockTeambuilderTeam('gold')"),true);
+  await persistAndReload(await evaluate('backendSync.gameId'),marker);
+  const saved=JSON.parse(fs.readFileSync(file)).state;
+  const sets=saved.battleTeams[s.series+':G1'].gold.lockedSlots.map(row=>row.setSnapshot);
+  assert.deepEqual(sets.filter(set=>set.item).map(set=>set.itemInventoryItemId),['root']);
+  assert.equal(sets[1].item,'Big Root');
+  assert.equal(saved.players[0].inventory.find(i=>i.id==='root').quantity,1);
+  assert.deepEqual(runtimeErrors,[]);
+});
+
 test('Competitive Battler and Gimmick Guy equip temporary held Items through connected lock and reload',async()=>{
   const marker='CONNECTED-GIMMICKS';
   const {file,s}=await prepareConnectedSlotEditor(marker,['Competitive Battler','Gimmick Guy'],['Venusaur','Pikachu'],
     [{pokemonRecordId:'Venusaur',assignedBadgePoints:6,ability:'Overgrow',moves:['Tackle']},
       {pokemonRecordId:'Pikachu',assignedBadgePoints:2,ability:'Static',moves:['Thunder Shock']}],12);
   const inventory=s.players.find(p=>p.id==='gold').inventory;
-  for(const [count,access] of ['Grass','Venusaurite'].entries()){
+  for(const [count,access] of ['Water','Venusaurite'].entries()){
     assert.ok(await evaluate(`(()=>{
       setSelectedTeamBuildSlotIndex(0,'gold');renderTeambuilder(activePlayer());
       const select=els.teambuilderSlots.querySelector('[data-specialist-access="gimmick-guy"]');
@@ -11319,7 +11364,7 @@ test('Competitive Battler and Gimmick Guy equip temporary held Items through con
       setSelectedTeamBuildSlotIndex(${index},'gold');renderTeambuilder(activePlayer());
       if(!${index}){
         const select=els.teambuilderSlots.querySelector('[data-field="teraType"]');
-        select.value='Grass';select.dispatchEvent(new Event('change',{bubbles:true}));
+        select.value='Water';select.dispatchEvent(new Event('change',{bubbles:true}));
       }
       setTeambuilderInspector('gold',{mode:'item',itemQuery:'${item}'});renderTeambuilder(activePlayer());
       els.teambuilderSlots.querySelector('[data-teambuilder-choose-item="${item}"]').click();
@@ -11329,7 +11374,7 @@ test('Competitive Battler and Gimmick Guy equip temporary held Items through con
   await waitUntil("state.battleTeams[currentPhaseKey()]?.gold?.locked");
   await persistAndReload(await evaluate('backendSync.gameId'),marker);
   const saved=JSON.parse(fs.readFileSync(file)).state,slots=saved.battleTeams[s.series+':G1'].gold.lockedSlots;
-  assert.equal(slots[0].setSnapshot.teraType,'Grass');
+  assert.equal(slots[0].setSnapshot.teraType,'Water');
   assert.deepEqual(slots.slice(0,2).map(p=>p.setSnapshot.itemInventoryItemId),['perk:gimmick-guy','competitive-battler:leftovers']);
   assert.deepEqual(saved.players.find(p=>p.id==='gold').inventory,inventory);
   assert.equal(require('../perk-battle-choices').gimmickPass(saved,'gold').usesRemaining,1);

@@ -79,7 +79,7 @@ test("move access, curses, species restrictions and Tera access are enforced",()
     assert.equal(validation.validate(f.build,"alice",f.context).valid,false);
   }
 });
-test("unavailable Abilities reject while item warnings and other restrictions retain their semantics",()=>{
+test("unavailable Abilities and unowned Items reject alongside other restrictions",()=>{
   const f=fixture();
   f.build.slots[0].ability="Other";
   f.build.slots[0].item="Not owned";
@@ -87,7 +87,7 @@ test("unavailable Abilities reject while item warnings and other restrictions re
   f.context.controlTokenEffects.battleLegality=()=>({restricted:true});
   let result=validation.validate(f.build,"alice",f.context);
   assert.equal(result.valid,false);
-  assert.equal(result.issues.filter(issue=>issue.severity==="warning").length,1);
+  assert.ok(result.issues.some(issue=>issue.severity==="error"&&/Not owned.*inventory/.test(issue.message)));
   assert.ok(result.issues.some(issue=>issue.severity==="error"&&/ability list/.test(issue.message)));
   f.context.tokenControlController.validateDraftArenaTrapRequirements=()=>({errors:["Required Pokemon is missing."]});
   f.context.rangerPermitItemValidation=()=>[{slot:0,severity:"error",message:"Rental permit limit exceeded."}];

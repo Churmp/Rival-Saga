@@ -226,7 +226,7 @@
       for (const {crystal} of typePackages(player)) {
         if (ownedNames.has(teambuilderDataKey(crystal))) {
           for(const item of owned)if(teambuilderDataKey(item.name)===teambuilderDataKey(crystal))
-            item.packageFallbackId='type-package:'+slugify(crystal);
+            item.copyPermission={id:'type-package:'+slugify(crystal),source:'type-package'};
           continue;
         }
         const index = options.findIndex(item => item.name === crystal);
@@ -263,10 +263,19 @@
         if(row.mechanicFamily==='tera'||row.disabled||row.cannotPurchase)continue;
         for(const name of staticShopChoiceDefinitionByName(row.name)?.options || [row.name]){
           const key=teambuilderDataKey(name);
-          if(available.has(key)||choiceEmbargo&&['Choice Band','Choice Specs','Choice Scarf'].some(item=>teambuilderDataKey(item)===key))continue;
+          if(choiceEmbargo&&['Choice Band','Choice Specs','Choice Scarf'].some(item=>teambuilderDataKey(item)===key))continue;
           const berry=row.shopGroup==='berry'&&/ Berry$/i.test(name);
           const source=competitive&&!row.mechanicFamily?'competitive-battler':berry&&berryAccess?'berry-access':berry&&berrySeason?'berry-season':openEquipment?'open-equipment':'';
           if(!source)continue;
+          if(available.has(key)){
+            // These permissions still apply after the Trainer's own copies run out.
+            // Open Equipment only lends items the Trainer does not own.
+            if(source!=='open-equipment'&&ownedNames.has(key)){
+              for(const item of owned)if(teambuilderDataKey(item.name)===key)
+                item.copyPermission={id:source+':'+key,source};
+            }
+            continue;
+          }
           available.add(key);
           options.push({id:source+':'+key,name,source,quantity:1});
         }

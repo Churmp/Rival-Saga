@@ -4432,6 +4432,7 @@ for (const [batch, marker, ids, gym=2] of [
     await evaluate(`document.querySelector(\'[data-gym-modifier=apply][data-modifier-id="${id}"]').click()`);
     await waitUntil(`state.modifierInstances?.some(row=>row.modifierId==='${id}'&&row.status==='${['mystery-adoption','curse-purge'].includes(id)?'resolved':'active'}')&&!gymOpeningBusy`,30000);
   }
+  if(batch==='M9.15'||batch.startsWith('M9.14'))await waitUntil('!backendStateSaveIsDirty()');
   await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:true})');await evaluate("state.liveRefereeCollapsed=false;liveRefereeSetScreen('host')");
   if (!rouletteList) await showGymSetup();
   assert.equal(await evaluate("document.querySelectorAll('[data-gym-modifier=undo]').length"),rouletteList?0:ids.length);
@@ -5396,6 +5397,8 @@ for (const [batch, marker, ids, gym=2] of [
       Fighting:'Machop',Poison:'Ekans',Ground:'Sandshrew',Flying:'Pidgey',Psychic:'Abra',Bug:'Caterpie',Rock:'Geodude',
       Ghost:'Gastly',Dragon:'Dratini',Dark:'Umbreon',Steel:'Magnemite',Fairy:'Clefairy'}[roll];
     const other=roll==='Electric'?'Eevee':'Pikachu';
+    // Only the Trainer submitting this fixture has a draft. Ready locks when all Trainers submit.
+    saved.state.players=[player];
     player.badgePoints=100;
     player.inventory=[];
     const roster=[matching,other].map((name,index)=>({name,id:'m915-party-'+index,trainerId:playerId,status:'Active',rosterType:'Active',
@@ -5419,7 +5422,9 @@ for (const [batch, marker, ids, gym=2] of [
     assert.match(await evaluate('window.partyImportAlert'),/Type Specialization/);
     assert.equal(await imports(`${matching} @ Imaginary Berry`),false);
     assert.match(await evaluate('window.partyImportAlert'),/held-item permission/);
-    const legal=`${matching} @ Oran Berry\nLevel: 103\n- ${move}\n\n${other} @ Oran Berry\nLevel: 98`;
+    const ability=access.teambuilderAbilityOptionsForPokemon(roster[0],{pokemonRecord:roster[0],partySlotIndex:0})[0];
+    const secondSet=other==='Eevee'?'Ability: Run Away\n- Tackle':'Ability: Static\n- Thunder Shock';
+    const legal=`${matching} @ Oran Berry\nLevel: 103\nAbility: ${ability}\n- ${move}\n\n${other} @ Oran Berry\nLevel: 98\n${secondSet}`;
     assert.equal(await imports(legal),true);
     const draft="activeTeamBuildDraftForPlayer(activePlayer().id)";
     const exported=await evaluate(`teambuilderExportShowdownText(${draft},activePlayer())`);
@@ -5440,6 +5445,7 @@ for (const [batch, marker, ids, gym=2] of [
     await evaluate(`${draft}.slots.filter(teambuilderSlotHasPokemon).forEach(slot=>{slot.assignedBadgePoints=teambuilderRequiredBadgePointsForSlot(slot,state.gym);})`);
     await evaluate('saveState({immediate:true,immediateBackend:true})');
     assert.equal(await evaluate(`requestServerTeamChange('submit-team',activePlayer().id,${draft}.id)`),true);
+    await waitUntil('!backendStateSaveIsDirty()');
     await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');
     const current=store.read(file).state;
     const locked=current.battleTeams[gymKey][playerId].lockedSlots.slice(0,2);
@@ -5453,6 +5459,7 @@ for (const [batch, marker, ids, gym=2] of [
     const playerId=saved.state.activePlayerId,player=saved.state.players.find(row=>row.id===playerId);
     const moves=batch==='M9.13',open=batch==='M9.14-Open',choice=batch==='M9.14-Choice';
     const species=moves?['Vaporeon','Eevee','Greninja']:['Pikachu','Eevee'];
+    if(!moves)saved.state.players=[player];
     player.badgePoints=80;
     player.inventory=['Leftovers','Choice Band','Choice Specs','Choice Scarf'].map(name=>({id:name,type:'ITEM',name}));
     saved.state.pokemonRecords=saved.state.pokemonRecords.filter(row=>row.trainerId!==playerId);
@@ -5467,7 +5474,8 @@ for (const [batch, marker, ids, gym=2] of [
     const imports=text=>evaluate(`importShowdownTeamToActiveBuild(${JSON.stringify(text)},activePlayer())`);
     const draft="activeTeamBuildDraftForPlayer(activePlayer().id)";
     const legal=moves?'Vaporeon\n- Water Gun\n\nEevee\n- Tackle\n\nGreninja\n- Pound':
-      open?'Pikachu @ Focus Sash\n\nEevee @ Leftovers':choice?'Pikachu @ Leftovers':'Pikachu';
+      open?'Pikachu @ Focus Sash\nAbility: Static\n- Thunder Shock\n\nEevee @ Leftovers\nAbility: Run Away\n- Tackle':
+      (choice?'Pikachu @ Leftovers':'Pikachu')+'\nAbility: Static\n- Thunder Shock';
     const illegal=moves?'Vaporeon\n- Aqua Ring\n\nEevee\n- Quick Attack\n\nGreninja\n- Mat Block':
       open?'Pikachu @ Focus Sash\n\nEevee @ Life Orb':choice?'Pikachu @ Choice Band':'Pikachu @ Leftovers';
     const error=moves?/No Recovery[\s\S]*Priority Ban[\s\S]*Protect Embargo/:
@@ -5491,6 +5499,7 @@ for (const [batch, marker, ids, gym=2] of [
     await evaluate(`${draft}.slots.filter(teambuilderSlotHasPokemon).forEach(slot=>{slot.assignedBadgePoints=teambuilderRequiredBadgePointsForSlot(slot,state.gym);})`);
     await evaluate('saveState({immediate:true,immediateBackend:true})');
     assert.equal(await evaluate(`requestServerTeamChange('submit-team',activePlayer().id,${draft}.id)`),true);
+    if(!moves)await waitUntil('!backendStateSaveIsDirty()');
     await reloadProduction(marker);await evaluate('loadBackendState({renderAfter:false})');
     const locked=store.read(file).state.battleTeams[gymKey][playerId].lockedSlots;
     if(moves)assert.deepEqual(locked.slice(0,3).map(slot=>slot.setSnapshot.moves),[['Water Gun'],['Tackle'],['Pound']]);

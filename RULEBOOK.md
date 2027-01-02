@@ -768,6 +768,10 @@ Each successful individual protection preserves all development on that Pokémon
 
 Check the targets of the effect being delayed, regardless of who declared it. If any target is you or a Pokémon you own, Derek Magician cannot delay that effect. A targetless effect does not qualify. Where ordinary Teleport already permits a separate portion, check only that portion. All other Teleport rules still apply. This ruling supersedes the declarer restriction in the [Chapter 8 snapshot](docs/ACTION_PHASE_DEPENDENCIES_NOTION_SNAPSHOT.md).
 
+## Held item quantities
+
+**Owner ruling, January 1, 2027.** Each Pokémon using an ordinary inventory Item needs its own available copy in that Battle Party. One Big Root allows one holder. Two Big Roots allow two holders unless Item Clause or another restriction applies. Count each legal party configuration separately. Equipping an Item leaves its inventory quantity unchanged, and removing it frees that copy. Forced Items and explicit permissions such as Competitive Battler still follow their own rules.
+
 ## Competitive Battler
 
 **Owner ruling, December 27, 2026.** This recurring Crystal Perk lets the owner's Pokémon equip ordinary held Items without owning them. Multiple Pokémon can equip the same Item without additional copies. This grants no permanent inventory Items. Mega Stones and Z-Crystals still require their corresponding permissions. Item bans, forced Items, Knock Off and other explicit restrictions still apply.

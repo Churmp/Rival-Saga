@@ -73,11 +73,23 @@ document.addEventListener('click',event=>{
   const {playerId,battleId,costumeChange}=button.dataset;
   requestServerTeamChange(button.hasAttribute('data-withdraw')?'undo-costume-change':'costume-change',playerId,'','',{battleId,pokemonId:costumeChange});
 });
+function equipmentManagerAlternatives(player,build){
+  const slot=build.slots[3];
+  if(!slot?.pokemonRecordId)return [];
+  const options=legalHeldItemOptionsForPlayer(player,slot);
+  const {inventory}=teambuilderItemStockForSlot(player,options,build,3);
+  return options.filter(item=>{
+    if(item.name===slot.item)return false;
+    if(item.source!=='inventory')return true;
+    const copy=inventory.next(item.name,build.equipmentManager?.itemInventoryItemId);
+    return copy?copy.id===item.id:Boolean(item.copyPermission);
+  });
+}
 function renderEquipmentManager(player,build,reveal){
   if(!SagaPerkRuntime.has(state,player.id,'equipment-manager'))return '';
   const slot=build.slots[3],id=escapeHtml(player.id);
   const name=slot?.selectedBattleSpecies || (slot?.pokemonRecordId && findPokemonRecord(slot.pokemonRecordId)?.name);
-  const options=slot?.pokemonRecordId ? legalHeldItemOptionsForPlayer(player,slot).filter(i=>i.name!==slot.item) : [];
+  const options=equipmentManagerAlternatives(player,build);
   const locked=reveal?.equipment || (reveal && reveal.pokemonIds[0]===slot?.pokemonRecordId);
   const form=locked ? `<p>Showboat locked ${escapeHtml(reveal.revealedItems?.join(' / ') || slot.item || 'the submitted set')}.</p>` :
     !slot?.item ? '<p>Equip the first held Item in Slot 4 in Team Builder.</p>' :
@@ -233,7 +245,7 @@ document.addEventListener("click", async event => {
   if (button.hasAttribute("data-adaptive-clear")) delete build[key];
   else if(key==='equipmentManager'){
     const selected=button.closest('[data-loadout-source]').querySelector('[data-equipment-alternate]').value;
-    const slot=build.slots[3],item=legalHeldItemOptionsForPlayer(player,slot).find(i=>i.id===selected);
+    const slot=build.slots[3],item=equipmentManagerAlternatives(player,build).find(i=>i.id===selected);
     if(!item || !slot?.pokemonRecordId)return alert('Choose a second held Item in Slot 4.');
     build.equipmentManager={pokemonRecordId:slot.pokemonRecordId,item:item.name,itemInventoryItemId:item.id};
   }else {

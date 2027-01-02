@@ -1,5 +1,11 @@
 > **Authority: IMPLEMENTATION STATUS**
 
+### Held item quantities, January 1
+
+Team Builder counts available copies in the current party. It shows occupied slots when no copies remain. Showdown import, Ready and Team Lock reject excess copies, including old drafts. Lock assigns the inventory record for each copy without spending it. Forced Items and temporary permissions keep their own rules. Existing locked teams and saves require no migration.
+
+On 824ffe7f with scoped implementation and test overlays, 269 distinct checks passed across the focused runs. The connected Big Root case covered moving one copy between slots, blocking a duplicate paste, locking and reloading. Other checks covered separate records, stacks, paralysis, Item Clause, borrowed equipment, Berry Season, Equipment Manager and Competitive Battler.
+
 ### Conditional reward menus, January 1
 
 The Momentum Wheel keeps its wheel and side panel. Next-Tier and Token packages show searchable choices and removable picks. Injection opens the shared battle catalog. Lucky Break now rechecks the awarded species for a Momentum follow-up even if it joins at an earlier evolution.

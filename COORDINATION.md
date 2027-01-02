@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Held item copies Jan 1 | Team Builder, shared validation and inventory IDs at lock. | 269 checks passed on 824ffe7f with scoped implementation and test overlays. Local server started on 4173 and client verified. Refresh open tabs. |
 | Conditional reward menus Jan 1 | Momentum rewards, rare move catalogs and Lucky Break eligibility. | All nine claims and desktop and mobile layout checks passed on cf99244c with scoped source and test overlays. Restart the shared backend when idle for Lucky Break, then refresh. |
 | Rescue Shelter Jan 1 | Forced replacement and Live Referee donor selection. | 64 focused checks passed on c7f87f11 with candidate and test overlays. Restart backend when idle, then refresh. |
 | Momentum Wheel Jan 1 | Cinematic wheel and right-hand prompts. | Five focused browser cases on 45dd9bfc with UI and test overlays, desktop and mobile reviewed. Longer Gym runs stopped at Game Corner, reproduced on clean 14259e69. Refresh only. |

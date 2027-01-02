@@ -312,7 +312,7 @@ function buildLockedTeam(state,playerId,build,now,{loanGame}={}) {
       if(slot.inheritanceDonorId)setSnapshot.inheritanceDonorId=slot.inheritanceDonorId;
       const slotOptions=hasSlotItemAccess && effective.item ? context.legalHeldItemOptionsForPlayer(player,slot) : itemOptions;
       const access=hasSlotItemAccess && slotOptions.find(item=>item.name.toLowerCase()===effective.item.toLowerCase());
-      const itemId=result.packageFallbacks?.[index] || require('./class-type-package').crystalItemId(effective.item,effective.itemInventoryItemId,slotOptions) ||
+      const itemId=result.heldItemIds?.[index] || require('./class-type-package').crystalItemId(effective.item,effective.itemInventoryItemId,slotOptions) ||
         (access && ['mega-specialist','z-move-specialist','gimmick-guy','competitive-battler','open-equipment','berry-season','berry-access','type-package','ranger-permit'].includes(access.source)
           ? access.id : temporaryItems.get(effective.item.toLowerCase()));
       if(itemId&&effective.item!==context.teambuilderRuleContextForPokemon(pokemon).forcedItem)setSnapshot.itemInventoryItemId=itemId;
