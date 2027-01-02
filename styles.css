@@ -21462,6 +21462,76 @@ button.battle-team-slot:focus-visible {
   border-color: color-mix(in srgb, var(--danger) 44%, var(--line));
 }
 
+.scout-base-stats {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.battle-team-slot-inspector .scout-base-stats {
+  padding: 12px 16px 16px;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--brand) 9%, transparent), transparent);
+}
+
+.teambuilder-scout-detail .scout-base-stats {
+  padding: 8px 10px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+}
+
+.scout-stat-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 900;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+
+.scout-stat-heading span, .scout-base-stats dt {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.scout-stat-heading strong {
+  margin-left: 3px;
+  color: var(--ink);
+  font-size: 15px;
+  letter-spacing: normal;
+}
+
+.scout-base-stats dl {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2.5%;
+  margin: 6px 0 0;
+  text-align: center;
+}
+
+.scout-base-stats dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.scout-base-stats .is-peak {
+  --stat-color: var(--gold);
+  color: var(--gold);
+}
+
+.scout-base-stats dd::after {
+  content: "";
+  display: block;
+  margin-top: 5px;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--stat-color, var(--brand)) var(--stat-width), var(--line) var(--stat-width));
+}
+
 .battle-team-slot-inspector {
   width: min(560px, calc(100vw - 28px));
   border: 1px solid color-mix(in srgb, var(--brand) 48%, var(--line));
@@ -21481,16 +21551,21 @@ button.battle-team-slot:focus-visible {
 
 .battle-team-slot-inspector-head {
   display: grid;
-  grid-template-columns: 82px minmax(0, 1fr) auto;
+  grid-template-columns: clamp(54px, 17vw, 82px) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  gap: clamp(8px, 2vw, 14px);
   border-bottom: 1px solid var(--line);
   padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.battle-team-slot-inspector-head .pokemon-type-badges {
+  justify-content: flex-start;
 }
 
 .battle-team-slot-inspector-head h2 {
   margin: 3px 0 7px;
-  font-size: 28px;
+  font-size: clamp(20px, 6vw, 28px);
 }
 
 .battle-team-slot-inspector-head small {
@@ -21503,7 +21578,7 @@ button.battle-team-slot:focus-visible {
 .battle-team-slot-inspector-sprite {
   display: grid;
   place-items: center;
-  width: 82px;
+  width: 100%;
   aspect-ratio: 1;
 }
 

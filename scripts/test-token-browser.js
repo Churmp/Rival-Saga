@@ -5194,7 +5194,7 @@ for (const [batch, marker, ids, gym=2] of [
     saved.state.teambuilder={activeBuildByPlayerId:{},buildsByPlayerId:{}};
     saved.state.pokemonRecords=saved.state.players.flatMap(player=>{
       player.siteUserId=roomOwner;player.badgePoints=30;
-      player.inventory=[{id:player.id+'-m105-item',type:'ITEM',name:'Leftovers'}];
+      player.inventory=[{id:player.id+'-m105-item',type:'ITEM',name:'Leftovers',quantity:ids(player.id).length}];
       const slots=ids(player.id).map(pokemonRecordId=>({pokemonRecordId,assignedBadgePoints:2,item:'Leftovers',ability:'Static',moves:['Thunderbolt']}));
       const draft={id:'pool-'+player.id,playerId:player.id,series:'Kanto',gym,slots};
       saved.state.teambuilder.activeBuildByPlayerId[player.id]=draft.id;
@@ -5236,6 +5236,7 @@ for (const [batch, marker, ids, gym=2] of [
       assert.deepEqual(sheet,{moves:['Thunderbolt'],ability:'Static',item:'Leftovers'});
       await evaluate(`state.activePlayerId=${JSON.stringify(viewer)};openBattleTeamSlotInspector(${JSON.stringify(first)},${JSON.stringify(ids(first)[2])})`);
       assert.match(await evaluate('document.querySelector("#battleTeamSlotInspector").textContent'),/Static[\s\S]*Thunderbolt/);
+      assert.equal(await evaluate('document.querySelector("#battleTeamSlotInspector .scout-stat-heading strong").textContent'),'320');
       const sheetShot=await cdp.send('Page.captureScreenshot',{format:'png'});
       fs.writeFileSync(path.join(__dirname,'../artifacts/m1010-public-sheet.png'),Buffer.from(sheetShot.data,'base64'));
       await evaluate('document.querySelector("#battleTeamSlotInspector").close()');
@@ -17213,6 +17214,8 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  await evaluate('document.querySelector("[data-teambuilder-scout-pokemon=b2]").click()');
  assert.equal(await evaluate('!!document.querySelector(".teambuilder-scout-detail")&&document.querySelector(".teambuilder-scout-identity h3").textContent==="Gible"'),true);
  const scoutText=await evaluate('document.querySelector(".teambuilder-scouting").textContent');
+ assert.deepEqual(await evaluate(`[...document.querySelectorAll('.teambuilder-scout-detail .scout-base-stats dd')].map(el=>Number(el.textContent))`),[58,70,45,40,45,42]);
+ assert.equal(await evaluate("document.querySelector('.teambuilder-scout-detail .scout-stat-heading strong').textContent"),'300');
  const scoutCategories=await evaluate(`(()=>{const row=document.querySelector('.teambuilder-scout-move'),icons=[...document.querySelectorAll('.teambuilder-scout-move .teambuilder-category-icon')];return {column:parseFloat(getComputedStyle(row).gridTemplateColumns.split(' ')[2]),icons:icons.map(el=>({label:el.getAttribute('aria-label'),width:el.getBoundingClientRect().width,text:el.textContent,shape:getComputedStyle(el,'::before').width})),description:row.title};})()`);
  assert.ok(scoutCategories.column<=26&&scoutCategories.description&&scoutCategories.icons.length>0&&scoutCategories.icons.every(icon=>icon.label&&icon.width<=24&&!icon.text&&icon.shape==='13px'),JSON.stringify(scoutCategories));
  assert.match(scoutText,/PUBLIC_LEVEL_BONUS/);assert.match(scoutText,/Thunderbolt/);assert.doesNotMatch(scoutText,/PRIVATE_(?:SKETCH|EFFECT|SCHOOL|MOVE)_SENTINEL/);

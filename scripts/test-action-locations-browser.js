@@ -678,9 +678,20 @@ test('Battle arena keeps previews private and the active matchup readable', asyn
   assert.equal(await evaluate("els.teamLockCards.querySelectorAll('[data-battle-team-slot]').length"),30);
   assert.doesNotMatch(await evaluate('els.teamLockCards.textContent'),/Max 4 Moves/);
   await capture('preview');
+  const inspectLapras = () => evaluate(`els.teamLockCards.querySelector('[data-battle-team-slot][aria-label="Lapras"]').click()`);
+  await inspectLapras();
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('#battleTeamSlotInspector .scout-base-stats dd')].map(el=>Number(el.textContent))`),[130,85,80,85,95,60]);
+  assert.equal(await evaluate("document.querySelector('#battleTeamSlotInspector .scout-stat-heading strong').textContent"),'535');
+  assert.ok(await evaluate("document.querySelector('#battleTeamSlotInspector .battle-team-slot-private') && !document.querySelector('#battleTeamSlotInspector .battle-team-slot-set')"));
+  await capture('lapras');
+  await evaluate("document.querySelector('#battleTeamSlotInspector').close()");
   for (const width of [390,320]) {
     await resize(width);
     await capture('preview-'+width);
+    await inspectLapras();
+    assert.ok(await evaluate(`(()=>{const panel=document.querySelector('#battleTeamSlotInspector'),stats=panel.querySelectorAll('.scout-base-stats dd');return stats.length===6 && [panel,...stats].every(el=>el.scrollWidth<=el.clientWidth)})()`));
+    await capture('lapras-'+width);
+    await evaluate("document.querySelector('#battleTeamSlotInspector').close()");
     assert.equal(await evaluate(`[...els.teamLockCards.children].every(card=>card.scrollWidth<=card.clientWidth+1&&card.offsetHeight<250)`),true);
   }
   await resize(1600);

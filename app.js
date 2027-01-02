@@ -58026,6 +58026,22 @@ function renderTeambuilderScoutMoves(pokemon,opponent,browser,revealed) {
     (niche.length?'<div class="teambuilder-move-group-divider usefulness teambuilder-scout-move-divider"><span>'+SagaBattleChoices.moveLabels.niche+'</span><em>'+niche.length+'</em></div>'+niche.map(renderRow).join(""):"")+
     (visible.length?"":'<p class="empty-state compact">No matching moves.</p>')+'</div>';
 }
+function renderScoutBaseStats(species) {
+  const stats = teambuilderBaseStatsForPokemon(species);
+  const values = Object.values(stats);
+  if (!values.every(value => Number.isFinite(value) && value > 0)) return "";
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const peak = Math.max(...values);
+  return `<div class="scout-base-stats">
+    <div class="scout-stat-heading">Base stats <span>Total <strong>${total}</strong></span></div>
+    <dl>${teambuilderEvStats.map(({ id, label }) => `
+      <div class="${stats[id] === peak ? "is-peak" : ""}" style="--stat-width:${teambuilderBaseStatBarWidth(stats[id])}">
+        <dt title="${teambuilderStatLabels[id]}">${label}</dt>
+        <dd>${stats[id]}</dd>
+      </div>`).join("")}</dl>
+  </div>`;
+}
+
 function renderTeambuilderScoutDetail(pokemon,opponent,browser,revealed,roster,stars) {
   const species=pokemonCommittedSpecies(pokemon);
   const development=teambuilderScoutDevelopment(pokemon,revealed),buffs=development.labels;
@@ -58036,6 +58052,7 @@ function renderTeambuilderScoutDetail(pokemon,opponent,browser,revealed,roster,s
   return '<section class="teambuilder-scout-detail">'+
     '<div class="teambuilder-scout-nav"><button type="button" class="ghost-button mini-button" data-teambuilder-scout-back>‹ Roster</button><span>'+ (index+1) +' / '+roster.length+'</span><button type="button" class="ghost-button mini-button" data-teambuilder-scout-pokemon="'+escapeHtml(roster[index-1]?.id||"")+'" '+(index===0?"disabled":"")+' aria-label="Previous Pokemon">‹</button><button type="button" class="ghost-button mini-button" data-teambuilder-scout-pokemon="'+escapeHtml(roster[index+1]?.id||"")+'" '+(index===roster.length-1?"disabled":"")+' aria-label="Next Pokemon">›</button></div>'+
     '<div class="teambuilder-scout-identity"><span class="teambuilder-scout-sprite">'+renderPokemonSpriteContent(pokemon)+'</span><div><h3>'+escapeHtml(species)+'</h3><small>'+escapeHtml(tier?formatPokemonBalanceTierLabel(tier):"Tier pending")+'</small>'+pokemonTypeBadgeMarkup(getPokemonTypes(species))+'</div><button type="button" class="teambuilder-scout-detail-star" data-teambuilder-opponent-star="'+escapeHtml(pokemon.id)+'" aria-pressed="'+stars.has(pokemon.id)+'" aria-label="'+(stars.has(pokemon.id)?"Unstar":"Star")+' '+escapeHtml(species)+'">'+(stars.has(pokemon.id)?"★":"☆")+'</button></div>'+
+    renderScoutBaseStats(species)+
     renderTeambuilderScoutAbilities(species,development)+
     '<div class="teambuilder-scout-move-section"><h4>Possible moves</h4><small>Publicly known possibilities, not a submitted set.</small>'+
     '<div class="teambuilder-scout-filters">'+[["known","Known"],["natural","Natural"],["owned","Owned TMs"],["compatible","All TMs"]].map(([mode,label])=>'<button type="button" class="ghost-button mini-button" data-teambuilder-scout-filter="'+mode+'" aria-pressed="'+(selected===mode)+'">'+label+'</button>').join("")+'</div>'+
@@ -61232,6 +61249,7 @@ function openBattleTeamSlotInspector(ownerPlayerId, rosterInstanceId) {
       <div><small>${escapeHtml(view.playerName)} · ${escapeHtml(slot.revealLevel.replaceAll("_", " "))}</small><h2>${escapeHtml(slot.species)}</h2>${pokemonTypeBadgeMarkup(slot.types)}</div>
       <button class="ghost-button icon-button" type="button" data-close-battle-slot aria-label="Close">×</button>
     </div>
+    ${renderScoutBaseStats(slot.species)}
     ${(slot.statuses || []).length ? `<div class="battle-team-slot-inspector-status">${slot.statuses.map((status) => `<span>${statusEmblemLabel(status)}</span>`).join("")}</div>` : ""}
     ${set ? `
       <dl class="battle-team-slot-set">
@@ -61244,8 +61262,18 @@ function openBattleTeamSlotInspector(ownerPlayerId, rosterInstanceId) {
       <div class="battle-team-slot-moves">${(set.moves || []).map((move) => `<span>${escapeHtml(move)}</span>`).join("") || `<span>No moves selected</span>`}</div>
     ` : slot.previewSheet?`<dl class="battle-team-slot-set"><div><dt>Item</dt><dd>${escapeHtml(slot.previewSheet.item||'None')}</dd></div><div><dt>Ability</dt><dd>${escapeHtml(slot.previewSheet.ability||'None')}</dd></div></dl><div class="battle-team-slot-moves">${slot.previewSheet.moves.map(move=>`<span>${escapeHtml(move)}</span>`).join('')}</div>`:
       Object.hasOwn(slot,'previewHeldItem')?`<dl class="battle-team-slot-set"><div><dt>Held item</dt><dd>${escapeHtml(slot.previewHeldItem||'None')}</dd></div></dl>`:
-      `<p class="battle-team-slot-private">Set details have not been revealed to this viewer.</p>`}
+      `<p class="battle-team-slot-private">Set details are hidden.</p>`}
   `;
+  if (!pokemonBuildDataReady()) {
+    ensurePokemonBuildDataLoaded({ renderOnLoad: false }).then(() => {
+      if (!dialog.isConnected || !dialog.open || !pokemonBuildDataReady()) return;
+      const header = dialog.querySelector(".battle-team-slot-inspector-head");
+      const types = teambuilderPokemonData(slot.species)?.types;
+      const unknown = header.querySelector(".pokemon-type-unknown");
+      if (unknown && types?.length) unknown.outerHTML = pokemonTypeBadgeMarkup(types);
+      header.insertAdjacentHTML("afterend", renderScoutBaseStats(slot.species));
+    });
+  }
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog || event.target.closest("[data-close-battle-slot]")) dialog.close();
   });
