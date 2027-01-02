@@ -17219,17 +17219,17 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
    const bounds=selector=>pane.querySelector(selector).getBoundingClientRect();
    const controls=[...tools.querySelectorAll('button,input,select')];
    return {width:tools.clientWidth,count:controls.length,overflow:controls.some(el=>el.scrollWidth>el.clientWidth+1||el.getBoundingClientRect().right>tools.getBoundingClientRect().right+1),
-     filterOffset:Math.abs(bounds('[data-teambuilder-scout-search]').top-bounds('[data-bc-type]').top),
+     filterOffset:Math.abs(bounds('[data-teambuilder-scout-search]').top-bounds('[data-scout-picker=type]').top),
      height:bounds('.teambuilder-scout-move-list').top-bounds('.scout-base-stats dl').bottom};
  })()`);
- assert.equal(scoutLayout.count,8);
+ assert.equal(scoutLayout.count,7);
  assert.ok(!scoutLayout.overflow && (scoutLayout.width<420 || (scoutLayout.filterOffset<2 && scoutLayout.height<=165)),JSON.stringify(scoutLayout));
  assert.ok(await evaluate(`(()=>{
    const pane=document.querySelector('.teambuilder-scout-detail');
    pane.style.width='278px';
    try {
      const tools=pane.querySelector('.scout-move-tools');
-     return tools.scrollWidth<=tools.clientWidth && tools.querySelector('[data-bc-type]').getBoundingClientRect().top>=tools.querySelector('input').getBoundingClientRect().bottom
+     return tools.scrollWidth<=tools.clientWidth && tools.querySelector('[data-scout-picker=type]').getBoundingClientRect().top>=tools.querySelector('input').getBoundingClientRect().bottom
        && [...tools.querySelectorAll('input,button,select')].every(el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight>=28);
    } finally {pane.style.removeProperty('width');}
  })()`));
@@ -17244,8 +17244,25 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  await evaluate(`document.querySelector('[data-teambuilder-scout-move-pin="Tackle"]').click()`);
  assert.equal(await evaluate(`(()=>{const first=document.querySelector('.teambuilder-scout-move');const {key}=teambuilderMovePins('a','b','b2');teambuilderMovePinCache.delete(key);return first.querySelector('strong').textContent==='Tackle'&&first.querySelector('button').getAttribute('aria-pressed')==='true'&&teambuilderMovePins('a','b','b2').pins.has(teambuilderCanonicalMoveKey('Tackle'))&&!teambuilderMovePins('a','b','b1').pins.has(teambuilderCanonicalMoveKey('Tackle'));})()`),true);
  await evaluate(`document.querySelector('[data-teambuilder-scout-move-pin="Tackle"]').click()`);
- const scoutFilter=(field,value)=>evaluate(`(()=>{const f=document.querySelector('.teambuilder-scout-move-section [data-bc-${field}]');f.value='${value}';f.dispatchEvent(new Event('input',{bubbles:true}));})()`);
- await scoutFilter('type','Electric');
+ const scoutClick=selector=>evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+ const scoutFilter=async(field,value)=>{
+   if(!value)return scoutClick('[data-scout-clear='+field+']');
+   await scoutClick('[data-scout-picker='+field+']');
+   await scoutClick('[data-scout-choice="'+value+'"]');
+ };
+ const choices=()=>evaluate("[...document.querySelectorAll('[data-scout-choice]')].map(el=>el.dataset.scoutChoice)");
+ await scoutClick('[data-scout-picker=category]');
+ assert.deepEqual(await choices(),['Physical','Special','Status']);
+ assert.ok(await evaluate("document.querySelector('[data-teambuilder-scout-results]').hidden"));
+ await evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+ assert.equal(await evaluate("document.activeElement.dataset.scoutPicker"),'category');
+ await scoutClick('[data-scout-picker=type]');
+ assert.equal(new Set(await choices()).size,18);
+ assert.ok(await evaluate("[...document.querySelectorAll('[data-scout-choice] .teambuilder-type-chip')].every(el=>el.scrollWidth<=el.clientWidth+1)"));
+ await scoutClick('[data-scout-choice=Electric]');
+ await scoutFilter('category','Special');
+ assert.ok(await evaluate("document.querySelector('.teambuilder-scout-move-list').textContent.includes('Thunderbolt') && !document.querySelector('[data-teambuilder-scout-results]').hidden"));
+ await scoutFilter('category','');
  assert.ok(await evaluate(`Number(document.querySelector('.teambuilder-scout-move-count').textContent)===document.querySelectorAll('.teambuilder-scout-move').length`));
  assert.ok(await evaluate(`(()=>{const rows=[...document.querySelectorAll('.teambuilder-scout-move strong')];return rows.some(r=>r.textContent==='Thunderbolt')&&rows.every(r=>teambuilderMoveData(r.textContent).type==='Electric')})()`));
  await scoutFilter('type','');
@@ -17255,13 +17272,32 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  assert.ok(physical.length&&physical.every(([category,power],i)=>category==='Physical'&&(!i||power<=physical[i-1][1])));
  await scoutFilter('category','');
  await scoutFilter('order','best');
- await evaluate('document.querySelector("[data-teambuilder-scout-filter=owned]").click()');
+ await scoutClick('[data-teambuilder-scout-filter=tms]');
+ assert.ok(await evaluate("!!document.querySelector('.teambuilder-scout-sources .compatible')"));
+ await scoutClick('[data-scout-owned]');
+ assert.ok(await evaluate("[...document.querySelectorAll('.teambuilder-scout-move')].every(row=>row.querySelector('.owned'))"));
  assert.match(await evaluate('document.querySelector(".teambuilder-scout-move-list").textContent'),/Protect/);
- await evaluate('document.querySelector("[data-teambuilder-scout-filter=natural]").click()');
+ await scoutClick('[data-teambuilder-scout-filter=all]');
+ assert.ok(await evaluate("['natural','buff','owned','compatible'].every(source=>document.querySelector('.teambuilder-scout-sources .'+source))"));
  await evaluate(`(()=>{const field=document.querySelector('[data-teambuilder-scout-search]');field.value='Tackle';field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
  assert.match(await evaluate('document.querySelector(".teambuilder-scout-move-list").textContent'),/Tackle/);
  assert.equal(await evaluate('document.querySelector("[data-teambuilder-move-search]").value'),"Dragon Claw");
  assert.equal(await evaluate('JSON.stringify(activeTeamBuildDraftForPlayer("a"))'),beforeExpand);
+ await evaluate(`(()=>{
+   const opponent=state.players.find(p=>p.id==='b'), species='Gardevoir';
+   const sample={id:'six-abilities',trainerId:'b',name:species,currentSpecies:species,
+     effectBuffs:['Water Compaction','Queenly Majesty','Power of Alchemy'].map(abilityName=>({type:'abilityGrant',abilityName,status:'active',duration:'permanent'}))};
+   document.querySelector('.teambuilder-scout-detail').outerHTML=renderTeambuilderScoutDetail(sample,opponent,{},[],[sample],new Set());
+ })()`);
+ for(const width of [471,278]){
+   await evaluate(`document.querySelector('.teambuilder-scout-detail').style.width='${width}px'`);
+   const abilities=await evaluate(`(()=>{
+     const strip=document.querySelector('.teambuilder-scout-abilities');
+     return {count:strip.querySelectorAll('.teambuilder-scout-ability').length,grants:strip.querySelectorAll('div:last-child > .buff').length,
+       fits:[strip,...strip.querySelectorAll('.teambuilder-scout-ability,small,h4')].every(el=>el.offsetHeight>0 && el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1)};
+   })()`);
+   assert.deepEqual(abilities,{count:6,grants:3,fits:true});
+ }
  await evaluate('document.querySelector("[data-teambuilder-scout-back]").click()');
  assert.equal(await evaluate('!!document.querySelector(".teambuilder-scout-roster")&&document.querySelector("[data-teambuilder-opponent-notes]").value==="Watch Ground attacks"'),true);
  await evaluate(`(()=>{const p=findPokemonRecord('b2'),o=state.players.find(x=>x.id==='b');for(const field of ['buffs','effectBuffs']){if(Object.hasOwn(window.__qaScoutOriginal.pokemon,field))p[field]=window.__qaScoutOriginal.pokemon[field];else delete p[field];}o.inventory=window.__qaScoutOriginal.inventory;delete window.__qaScoutOriginal;renderTeambuilder(activePlayer());})()`);

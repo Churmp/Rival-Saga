@@ -11,7 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
-| Scouting Jan 2 | Base stats in Team Preview and opponent scouting. Team Builder groups abilities with stats and condenses move tools. | UI-OPEN-ROSTER passed on c999faad with client, test and capture overlays. Reviewed 278–471px panels. Local client verified on 4173. Refresh open tabs, no restart needed. |
+| Scouting Jan 2 | Opponent scouting uses inline type, category and sort choices, three move sources and grouped base and granted abilities. | UI-OPEN-ROSTER passed on 742b5a7e with scoped client, test and capture overlays. Verified six abilities at 278px and 471px. Local client verified on 4173. Refresh open tabs, no restart needed. |
 | Held item copies Jan 1 | Team Builder, shared validation and inventory IDs at lock. | 269 checks passed on 824ffe7f with scoped implementation and test overlays. Local server started on 4173 and client verified. Refresh open tabs. |
 | Conditional reward menus Jan 1 | Momentum rewards, rare move catalogs and Lucky Break eligibility. | All nine claims and desktop and mobile layout checks passed on cf99244c with scoped source and test overlays. Restart the shared backend when idle for Lucky Break, then refresh. |
 | Rescue Shelter Jan 1 | Forced replacement and Live Referee donor selection. | 64 focused checks passed on c7f87f11 with candidate and test overlays. Restart backend when idle, then refresh. |

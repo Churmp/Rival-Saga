@@ -27790,9 +27790,29 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
   color: var(--brand);
   text-transform: uppercase;
 }
-.teambuilder-scout-abilities > div { display: flex; flex-wrap: wrap; gap: 5px 12px; }
-.teambuilder-scout-ability { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; }
+.teambuilder-scout-abilities > div { display: flex; min-width: 0; flex-wrap: wrap; gap: 5px 12px; }
+.teambuilder-scout-ability { display: inline-flex; align-items: center; min-width: 0; overflow-wrap: anywhere; gap: 4px; font-size: 12px; font-weight: 800; }
+.teambuilder-scout-abilities.expanded {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+}
+.teambuilder-scout-abilities.expanded > div { display: grid; gap: 4px; }
+.teambuilder-scout-abilities.expanded h4 { font-size: 10px; letter-spacing: .04em; }
+.teambuilder-scout-abilities.expanded > div:last-child h4 { color: var(--success); }
+.teambuilder-scout-abilities.expanded .teambuilder-scout-ability {
+  min-height: 22px;
+  line-height: 1.2;
+  padding-inline-start: 7px;
+  border-left: 2px solid var(--line);
+  background: linear-gradient(90deg, color-mix(in srgb, currentColor 7%, transparent), transparent);
+}
+.teambuilder-scout-abilities.expanded .buff { border-color: var(--success); }
+.teambuilder-scout-abilities.expanded .hidden-ability { border-color: var(--gold); }
 .teambuilder-scout-ability small {
+  flex: none;
+  white-space: nowrap;
   font-size: 9px;
   text-transform: uppercase;
   padding: 1px 4px;
@@ -27847,8 +27867,9 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
 }
 .scout-move-search { position: relative; min-width: 0; }
 .scout-move-search svg { position: absolute; width: 15px; top: 50%; left: 8px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-.scout-move-filters .bc-sort { margin: 0; gap: 5px; grid-template-columns: 1fr 1fr 1.1fr; }
-.scout-move-filters .bc-sort select:is([data-bc-type],[data-bc-category],[data-bc-order]),
+.scout-filter-bar { display: grid; gap: 5px; grid-template-columns: repeat(3, minmax(0,1fr)); }
+.scout-filter { display: flex; align-items: stretch; }
+.scout-filter,
 .scout-move-search input[type="search"] {
   width: 100%;
   min-width: 0;
@@ -27863,7 +27884,59 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
 }
 .scout-move-search input[type="search"] { padding-left: 28px; }
 .scout-move-search input::placeholder { color: var(--muted); }
-.scout-move-filters select:has(option:checked:not([value=""],[value="best"])) { border-color: var(--brand); }
+.scout-filter { padding: 0; }
+.scout-filter button {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 800;
+}
+.scout-filter button[data-scout-clear] { flex: 0 0 22px; color: var(--brand); font-size: 17px; }
+.scout-filter:not(.active) button::after { content: " ▾"; color: var(--muted); }
+.scout-filter:is(.active,:hover,:has([aria-expanded="true"])) {
+  background: color-mix(in srgb, var(--brand) 13%, var(--surface));
+  border-color: var(--brand);
+}
+.scout-owned { display: flex; align-items: center; width: fit-content; padding-top: 6px; cursor: pointer; }
+.scout-owned input { accent-color: var(--brand); }
+.scout-picker-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--brand) 8%, transparent), transparent);
+}
+.scout-picker-options ~ .teambuilder-scout-set-effects { display: none; }
+@container (min-width: 448px) {
+  .scout-picker-options[data-picker="type"] { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+}
+.scout-picker-options button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 38px;
+  padding: 4px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 850;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-2);
+}
+.scout-picker-options[data-picker="category"] button { flex-direction: column; min-height: 72px; }
+.scout-picker-options .teambuilder-type-chip { width: 100%; min-width: 0; padding-inline: 1px; font-size: 10px; text-align: center; }
+.scout-picker-options button:is(:hover,[aria-pressed="true"]) {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface));
+}
+.teambuilder-scout-move-section button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .teambuilder-scout-move-count {
   color: var(--gold);
   background: color-mix(in srgb, var(--gold) 13%, transparent);
@@ -27879,8 +27952,11 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
 }
 @container (max-width: 329px) {
   .scout-move-sources h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .scout-move-filters .bc-sort { gap: 3px; }
-  .scout-move-filters .bc-sort select:is([data-bc-type],[data-bc-category],[data-bc-order]) { font-size: 11px; padding-inline: 1px; }
+  .scout-filter-bar { gap: 3px; }
+  .scout-filter { font-size: 11px; }
+  .scout-filter:not(.active) button::after { content: none; }
+  .scout-filter button[data-scout-clear] { flex-basis: 19px; }
+  .scout-picker-options[data-picker="order"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .teambuilder-scout-move-list { max-height: min(37vh,340px); overflow: auto; overscroll-behavior: contain; border-block: 1px solid var(--line); background: color-mix(in srgb,var(--surface) 45%,transparent); }
 .teambuilder-scout-move-header,.teambuilder-scout-move { display: grid; grid-template-columns: minmax(0,1fr) minmax(48px,62px) 26px 28px; align-items: center; gap: 5px; padding: 5px 6px; }
