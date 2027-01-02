@@ -21474,11 +21474,14 @@ button.battle-team-slot:focus-visible {
   background: linear-gradient(105deg, color-mix(in srgb, var(--brand) 9%, transparent), transparent);
 }
 
-.teambuilder-scout-detail .scout-base-stats {
+.scout-profile {
   padding: 8px 10px 10px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--surface) 86%, transparent);
 }
+
+.scout-profile .scout-base-stats { padding-bottom: 8px; }
+.scout-profile .scout-base-stats:last-child { padding-bottom: 0; border: 0; }
 
 .scout-stat-heading {
   display: flex;
@@ -27765,25 +27768,120 @@ body.site-game-active:not(.live-referee-docked-right) .layout:has(#playerHubView
 .teambuilder-scout-sprite img { width: 76px; height: 76px; object-fit: contain; filter: drop-shadow(0 2px 3px var(--surface)); }
 .teambuilder-scout-detail-star { font-size: 25px; background: none; color: var(--muted); border: 0; cursor: pointer; padding: 5px; }
 .teambuilder-scout-detail-star[aria-pressed="true"] { color: var(--gold); }
-.teambuilder-scout-move-section { display: grid; gap: 5px; min-width: 0; }
+.teambuilder-scout-move-section {
+  container-type: inline-size;
+  min-width: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+}
 .teambuilder-scout-move-section h4 { margin: 0; font-size: 13px; font-weight: 900; }
-.teambuilder-scout-move-section > small { color: var(--muted); font-size: 11px; }
 .teambuilder-scout-set-effects { display: grid; gap: 5px; padding: 7px 5px 3px; border-top: 1px solid var(--line); }
-.teambuilder-scout-abilities { display: grid; gap: 4px; min-width: 0; }
-.teambuilder-scout-abilities h4 { margin: 0; font-size: 12px; color: var(--muted); }
-.teambuilder-scout-abilities > div { display: flex; flex-wrap: wrap; gap: 4px 6px; }
-.teambuilder-scout-ability { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px; padding: 3px 6px; border-radius: 5px; background: color-mix(in srgb,var(--surface) 62%,transparent); font-size: 12px; font-weight: 750; }
-.teambuilder-scout-ability small { font-size: 9px; color: var(--muted); }
+.teambuilder-scout-abilities {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 8px;
+}
+.teambuilder-scout-abilities h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: .08em;
+  color: var(--brand);
+  text-transform: uppercase;
+}
+.teambuilder-scout-abilities > div { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+.teambuilder-scout-ability { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; }
+.teambuilder-scout-ability small {
+  font-size: 9px;
+  text-transform: uppercase;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: var(--gold);
+}
 .teambuilder-scout-ability.buff { color: var(--success); }
 .teambuilder-scout-ability.buff small { color: var(--success); }
 .teambuilder-scout-fact-list { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11px; }
 .teambuilder-scout-fact-list .buff { color: var(--success); }
 .teambuilder-scout-fact-list .nerf { color: var(--danger); }
-.teambuilder-scout-filters { display: flex; flex-wrap: wrap; gap: 4px; }
-.teambuilder-scout-filters button { font-size: 11px; padding: 4px 6px; }
-.teambuilder-scout-filters button[aria-pressed="true"] { color: var(--ink); border-color: var(--brand); background: color-mix(in srgb,var(--brand) 22%,transparent); }
-.teambuilder-scout-move-section input { width: 100%; min-width: 0; padding: 6px 8px; min-height: 32px; border: 1px solid var(--line); border-radius: 5px; background: color-mix(in srgb,var(--surface) 70%,transparent); color: var(--ink); font-size: 12px; }
-.teambuilder-scout-move-count { font-size: 10px; color: var(--muted); padding: 0 1px 3px; }
+.scout-move-tools {
+  padding: 0 8px 6px;
+  border-radius: 10px 10px 0 0;
+  background:
+    linear-gradient(118deg, color-mix(in srgb, var(--brand) 22%, transparent), transparent 42%),
+    linear-gradient(var(--surface-2), transparent);
+}
+.scout-move-sources { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.scout-move-sources h4 {
+  border-left: 3px solid var(--brand);
+  padding-left: 6px;
+  line-height: 1.1;
+}
+.teambuilder-scout-filters { display: flex; flex: 1; max-width: 350px; }
+.teambuilder-scout-filters button {
+  flex: 1 0 auto;
+  min-height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.teambuilder-scout-filters button:hover { color: var(--ink); }
+.teambuilder-scout-filters button[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--brand);
+  background: linear-gradient(transparent, color-mix(in srgb, var(--brand) 27%, transparent));
+}
+.scout-move-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 66%);
+  gap: 5px;
+  margin-top: 6px;
+}
+.scout-move-search { position: relative; min-width: 0; }
+.scout-move-search svg { position: absolute; width: 15px; top: 50%; left: 8px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.scout-move-filters .bc-sort { margin: 0; gap: 5px; grid-template-columns: 1fr 1fr 1.1fr; }
+.scout-move-filters .bc-sort select:is([data-bc-type],[data-bc-category],[data-bc-order]),
+.scout-move-search input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.scout-move-search input[type="search"] { padding-left: 28px; }
+.scout-move-search input::placeholder { color: var(--muted); }
+.scout-move-filters select:has(option:checked:not([value=""],[value="best"])) { border-color: var(--brand); }
+.teambuilder-scout-move-count {
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 13%, transparent);
+  font-variant-numeric: tabular-nums;
+  margin-left: 3px;
+  padding: 1px 5px;
+  border-radius: 6px;
+}
+@container (max-width: 419px) {
+  .scout-move-filters { grid-template-columns: minmax(0, 1fr); }
+  .scout-move-sources h4 { font-size: 11px; max-width: 64px; }
+  .teambuilder-scout-filters button { padding-inline: 3px; }
+}
+@container (max-width: 329px) {
+  .scout-move-sources h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .scout-move-filters .bc-sort { gap: 3px; }
+  .scout-move-filters .bc-sort select:is([data-bc-type],[data-bc-category],[data-bc-order]) { font-size: 11px; padding-inline: 1px; }
+}
 .teambuilder-scout-move-list { max-height: min(37vh,340px); overflow: auto; overscroll-behavior: contain; border-block: 1px solid var(--line); background: color-mix(in srgb,var(--surface) 45%,transparent); }
 .teambuilder-scout-move-header,.teambuilder-scout-move { display: grid; grid-template-columns: minmax(0,1fr) minmax(48px,62px) 26px 28px; align-items: center; gap: 5px; padding: 5px 6px; }
 .teambuilder-scout-move-header { color: var(--muted); font-size: 10px; font-weight: 800; }

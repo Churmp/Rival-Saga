@@ -57971,9 +57971,9 @@ function renderTeambuilderScoutAbilities(species,development) {
   (data.hiddenAbilities||[]).forEach(name=>add(name,'hidden'));
   development.abilityNames.forEach(name=>add(name,'buff'));
   if(!rows.size)return '';
-  return '<div class="teambuilder-scout-abilities"><h4>Possible abilities</h4><div>'+SagaBattleChoices.ordered([...rows.values()],'ability').map(row=>{
+  return '<div class="teambuilder-scout-abilities"><h4 aria-label="Possible abilities">Abilities</h4><div>'+SagaBattleChoices.ordered([...rows.values()],'ability').map(row=>{
     const description=teambuilderAbilityData(row.name).description||'',source=row.source==='buff'?'Public buff':row.source==='hidden'?'Hidden ability':'Natural ability';
-    return '<span class="teambuilder-scout-ability '+row.source+'" title="'+escapeHtml(source+(description?' · '+description:''))+'">'+escapeHtml(row.name)+(row.source==='buff'?'<small>Public buff</small>':row.source==='hidden'?'<small>HA</small>':'')+'</span>';
+    return '<span class="teambuilder-scout-ability '+(row.source==='hidden'?'hidden-ability':row.source)+'" title="'+escapeHtml(source+(description?' · '+description:''))+'">'+escapeHtml(row.name)+(row.source==='buff'?'<small aria-label="Public buff">Buff</small>':row.source==='hidden'?'<small aria-label="Hidden ability">HA</small>':'')+'</span>';
   }).join('')+'</div></div>';
 }
 function teambuilderScoutBuffMoveName(label) {
@@ -58022,7 +58022,7 @@ function renderTeambuilderScoutMoves(pokemon,opponent,browser,revealed) {
     const labels=[["buff","Public buff"],["natural","Natural"],["owned","Owned TM"],["compatible","Compatible TM"]].filter(([key])=>row.sources.has(key));
     return '<div class="teambuilder-scout-move" data-scout-usefulness="'+escapeHtml(row.usefulness)+'" title="'+escapeHtml(teambuilderMoveDescription(row))+'">'+renderTeambuilderMovePin(row.name,pins,true)+'<div><strong>'+escapeHtml(row.name)+'</strong><small class="teambuilder-scout-sources">'+labels.map(([key,label])=>'<span class="'+key+'">'+label+'</span>').join("")+'</small></div>'+renderTeambuilderMoveType(row)+renderTeambuilderMoveCategory(row,"icon")+'<span class="teambuilder-scout-move-power">'+escapeHtml(teambuilderMoveValue(row.power))+'</span></div>';
   };
-  return '<div class="teambuilder-scout-move-count">'+visible.length+' matches</div><div class="teambuilder-scout-move-header"><span>Move</span><span>Type</span><span>Cat</span><span>Pow</span></div><div class="teambuilder-scout-move-list" tabindex="0" aria-label="Possible moves" data-scout-key="'+escapeHtml(listKey)+'">'+(pinned.length?'<div class="teambuilder-move-group-divider teambuilder-scout-move-divider"><span>Pinned</span><em>'+pinned.length+'</em></div>'+pinned.map(renderRow).join(""):"")+useful.map(renderRow).join("")+
+  return '<div class="teambuilder-scout-move-header"><span>Moves <b class="teambuilder-scout-move-count">'+visible.length+'</b></span><span>Type</span><span>Cat</span><span>Pow</span></div><div class="teambuilder-scout-move-list" tabindex="0" aria-label="Possible moves" data-scout-key="'+escapeHtml(listKey)+'">'+(pinned.length?'<div class="teambuilder-move-group-divider teambuilder-scout-move-divider"><span>Pinned</span><em>'+pinned.length+'</em></div>'+pinned.map(renderRow).join(""):"")+useful.map(renderRow).join("")+
     (niche.length?'<div class="teambuilder-move-group-divider usefulness teambuilder-scout-move-divider"><span>'+SagaBattleChoices.moveLabels.niche+'</span><em>'+niche.length+'</em></div>'+niche.map(renderRow).join(""):"")+
     (visible.length?"":'<p class="empty-state compact">No matching moves.</p>')+'</div>';
 }
@@ -58042,22 +58042,41 @@ function renderScoutBaseStats(species) {
   </div>`;
 }
 
+function renderScoutMoveTools(browser) {
+  const sources = [
+    ["known", "Known", "Natural moves, owned TMs and public buffs"],
+    ["natural", "Natural", "Species learnset"],
+    ["owned", "Owned TMs", "Compatible TMs this Trainer owns"],
+    ["compatible", "All TMs", "All compatible TMs"]
+  ];
+  return `<div class="scout-move-tools">
+    <div class="scout-move-sources">
+      <h4 title="Public possibilities only. The submitted set stays private.">Possible moves</h4>
+      <div class="teambuilder-scout-filters" role="group" aria-label="Move source">
+        ${sources.map(([mode, label, hint]) => `<button type="button" data-teambuilder-scout-filter="${mode}" title="${hint}" aria-pressed="${(browser.scoutFilter || "known") === mode}">${label}</button>`).join("")}
+      </div>
+    </div>
+    <div class="scout-move-filters">
+      <label class="scout-move-search">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" id="teambuilderScoutSearch" data-teambuilder-scout-search value="${escapeHtml(browser.scoutQuery || "")}" placeholder="Find moves…" aria-label="Search public moves, types and effects" autocomplete="off">
+      </label>
+      ${BattleChoiceCards.moveTools(browser.scoutCategory, browser.scoutOrder, browser.scoutType)}
+    </div>
+  </div>`;
+}
+
 function renderTeambuilderScoutDetail(pokemon,opponent,browser,revealed,roster,stars) {
   const species=pokemonCommittedSpecies(pokemon);
   const development=teambuilderScoutDevelopment(pokemon,revealed),buffs=development.labels;
   const nerfs=(pokemon.nerfs||[]).filter(label=>typeof label==="string"&&!/private|sketch training/i.test(label));
   const tier=pokemonSagaTier(species);
   const index=roster.indexOf(pokemon);
-  const selected=browser.scoutFilter||"known";
   return '<section class="teambuilder-scout-detail">'+
     '<div class="teambuilder-scout-nav"><button type="button" class="ghost-button mini-button" data-teambuilder-scout-back>‹ Roster</button><span>'+ (index+1) +' / '+roster.length+'</span><button type="button" class="ghost-button mini-button" data-teambuilder-scout-pokemon="'+escapeHtml(roster[index-1]?.id||"")+'" '+(index===0?"disabled":"")+' aria-label="Previous Pokemon">‹</button><button type="button" class="ghost-button mini-button" data-teambuilder-scout-pokemon="'+escapeHtml(roster[index+1]?.id||"")+'" '+(index===roster.length-1?"disabled":"")+' aria-label="Next Pokemon">›</button></div>'+
     '<div class="teambuilder-scout-identity"><span class="teambuilder-scout-sprite">'+renderPokemonSpriteContent(pokemon)+'</span><div><h3>'+escapeHtml(species)+'</h3><small>'+escapeHtml(tier?formatPokemonBalanceTierLabel(tier):"Tier pending")+'</small>'+pokemonTypeBadgeMarkup(getPokemonTypes(species))+'</div><button type="button" class="teambuilder-scout-detail-star" data-teambuilder-opponent-star="'+escapeHtml(pokemon.id)+'" aria-pressed="'+stars.has(pokemon.id)+'" aria-label="'+(stars.has(pokemon.id)?"Unstar":"Star")+' '+escapeHtml(species)+'">'+(stars.has(pokemon.id)?"★":"☆")+'</button></div>'+
-    renderScoutBaseStats(species)+
-    renderTeambuilderScoutAbilities(species,development)+
-    '<div class="teambuilder-scout-move-section"><h4>Possible moves</h4><small>Publicly known possibilities, not a submitted set.</small>'+
-    '<div class="teambuilder-scout-filters">'+[["known","Known"],["natural","Natural"],["owned","Owned TMs"],["compatible","All TMs"]].map(([mode,label])=>'<button type="button" class="ghost-button mini-button" data-teambuilder-scout-filter="'+mode+'" aria-pressed="'+(selected===mode)+'">'+label+'</button>').join("")+'</div>'+
-    '<input type="search" id="teambuilderScoutSearch" data-teambuilder-scout-search value="'+escapeHtml(browser.scoutQuery||"")+'" placeholder="Search moves, types, effects…" aria-label="Search public move possibilities" autocomplete="off">'+
-    BattleChoiceCards.moveTools(browser.scoutCategory,browser.scoutOrder,browser.scoutType)+
+    '<div class="scout-profile">'+renderScoutBaseStats(species)+renderTeambuilderScoutAbilities(species,development)+'</div>'+
+    '<div class="teambuilder-scout-move-section">'+renderScoutMoveTools(browser)+
     '<div data-teambuilder-scout-results>'+renderTeambuilderScoutMoves(pokemon,opponent,browser,revealed)+'</div>'+
     ((buffs.length||nerfs.length)?'<div class="teambuilder-scout-set-effects"><h4>Other public set effects</h4><div class="teambuilder-scout-fact-list">'+buffs.map(label=>'<span class="buff">'+statusEmblemLabel(label,"buff")+'</span>').join("")+nerfs.map(label=>'<span class="nerf">'+statusEmblemLabel(label,"debuff")+'</span>').join("")+'</div></div>':'')+'</div></section>';
 }

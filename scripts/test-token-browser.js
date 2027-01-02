@@ -17214,6 +17214,25 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  await evaluate('document.querySelector("[data-teambuilder-scout-pokemon=b2]").click()');
  assert.equal(await evaluate('!!document.querySelector(".teambuilder-scout-detail")&&document.querySelector(".teambuilder-scout-identity h3").textContent==="Gible"'),true);
  const scoutText=await evaluate('document.querySelector(".teambuilder-scouting").textContent');
+ const scoutLayout=await evaluate(`(()=>{
+   const pane=document.querySelector('.teambuilder-scout-detail'),tools=pane.querySelector('.scout-move-tools');
+   const bounds=selector=>pane.querySelector(selector).getBoundingClientRect();
+   const controls=[...tools.querySelectorAll('button,input,select')];
+   return {width:tools.clientWidth,count:controls.length,overflow:controls.some(el=>el.scrollWidth>el.clientWidth+1||el.getBoundingClientRect().right>tools.getBoundingClientRect().right+1),
+     filterOffset:Math.abs(bounds('[data-teambuilder-scout-search]').top-bounds('[data-bc-type]').top),
+     height:bounds('.teambuilder-scout-move-list').top-bounds('.scout-base-stats dl').bottom};
+ })()`);
+ assert.equal(scoutLayout.count,8);
+ assert.ok(!scoutLayout.overflow && (scoutLayout.width<420 || (scoutLayout.filterOffset<2 && scoutLayout.height<=165)),JSON.stringify(scoutLayout));
+ assert.ok(await evaluate(`(()=>{
+   const pane=document.querySelector('.teambuilder-scout-detail');
+   pane.style.width='278px';
+   try {
+     const tools=pane.querySelector('.scout-move-tools');
+     return tools.scrollWidth<=tools.clientWidth && tools.querySelector('[data-bc-type]').getBoundingClientRect().top>=tools.querySelector('input').getBoundingClientRect().bottom
+       && [...tools.querySelectorAll('input,button,select')].every(el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight>=28);
+   } finally {pane.style.removeProperty('width');}
+ })()`));
  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.teambuilder-scout-detail .scout-base-stats dd')].map(el=>Number(el.textContent))`),[58,70,45,40,45,42]);
  assert.equal(await evaluate("document.querySelector('.teambuilder-scout-detail .scout-stat-heading strong').textContent"),'300');
  const scoutCategories=await evaluate(`(()=>{const row=document.querySelector('.teambuilder-scout-move'),icons=[...document.querySelectorAll('.teambuilder-scout-move .teambuilder-category-icon')];return {column:parseFloat(getComputedStyle(row).gridTemplateColumns.split(' ')[2]),icons:icons.map(el=>({label:el.getAttribute('aria-label'),width:el.getBoundingClientRect().width,text:el.textContent,shape:getComputedStyle(el,'::before').width})),description:row.title};})()`);
@@ -17227,6 +17246,7 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  await evaluate(`document.querySelector('[data-teambuilder-scout-move-pin="Tackle"]').click()`);
  const scoutFilter=(field,value)=>evaluate(`(()=>{const f=document.querySelector('.teambuilder-scout-move-section [data-bc-${field}]');f.value='${value}';f.dispatchEvent(new Event('input',{bubbles:true}));})()`);
  await scoutFilter('type','Electric');
+ assert.ok(await evaluate(`Number(document.querySelector('.teambuilder-scout-move-count').textContent)===document.querySelectorAll('.teambuilder-scout-move').length`));
  assert.ok(await evaluate(`(()=>{const rows=[...document.querySelectorAll('.teambuilder-scout-move strong')];return rows.some(r=>r.textContent==='Thunderbolt')&&rows.every(r=>teambuilderMoveData(r.textContent).type==='Electric')})()`));
  await scoutFilter('type','');
  await scoutFilter('category','Physical');
