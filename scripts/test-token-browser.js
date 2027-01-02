@@ -15524,7 +15524,7 @@ test('[BIRDKEEPER-SHARED-MOVEPOOL] Team Builder donor attribution, move assignme
  await evaluate('renderTeambuilder(activePlayer());document.querySelector("[data-teambuilder-slot-move-search]").focus()');
  const selector='[data-teambuilder-choose-move="Aqua Tail"]';
  await waitUntil('!!document.querySelector('+JSON.stringify(selector)+')');
- assert.match(await evaluate('document.querySelector('+JSON.stringify(selector)+').innerText'),/Shared Movepool · Gyarados/i);
+ assert.match(await evaluate('document.querySelector('+JSON.stringify(selector)+').closest(".teambuilder-move-entry").innerText'),/Shared Movepool · Gyarados/i);
  await evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
  await waitUntil('state.teambuilder.buildsByPlayerId.a[0].slots[0].moves.includes("Aqua Tail")');
  await evaluate('ensureBackendStateSavedBeforeAuthoritativeMutation()');await evaluate('loadBackendState({renderAfter:false})');
@@ -17176,6 +17176,26 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  const catalogClick=selector=>evaluate(`document.querySelector(${JSON.stringify('.move-catalog '+selector)}).click()`);
  const catalogDraft=()=>evaluate('JSON.stringify([activeTeamBuildDraftForPlayer("a"),teambuilderInspectorState("a").moveIndex])');
  const initialCatalogDraft=await catalogDraft();
+ const checkDisclosure=selector=>evaluate(`(()=>{
+   const [first,second]=document.querySelectorAll(${JSON.stringify(selector)}+' .move-disclosure');
+   if(!first || !second || first.open || second.open) return false;
+   first.querySelector('summary').click();
+   const effect=first.querySelector('.move-effect');
+   if(!first.open || !effect.offsetHeight || !effect.innerText.includes(' PP') || !effect.querySelector('span').textContent) return false;
+   second.querySelector('summary').click();
+   if(first.open || !second.open) return false;
+   second.querySelector('summary').click();
+   return !second.open;
+ })()`);
+ assert.ok(await checkDisclosure('.move-catalog'));
+ assert.ok(await evaluate(`(()=>{
+   const ability=document.querySelector('.loadout-ability-effect'),toggle=ability.querySelector('summary');
+   toggle.click();
+   const shown=ability.open && !!ability.querySelector('p').offsetHeight;
+   toggle.click();
+   return shown && !ability.open;
+ })()`));
+ assert.equal(await catalogDraft(),initialCatalogDraft);
  const openCatalogFilter=kind=>catalogClick('[data-teambuilder-move-filter-menu='+kind+']');
  const catalogChoice=value=>catalogClick('[data-teambuilder-add-move-filter][data-filter-value="'+value+'"]');
  const catalogOptions=()=>evaluate("[...document.querySelectorAll('.move-catalog .scout-picker-options button')].map(el=>el.dataset.filterValue)");
@@ -17187,7 +17207,7 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  assert.equal((await catalogOptions()).length,18);
  await catalogChoice('Dragon');
  assert.ok(await evaluate(`(()=>{const moves=[...document.querySelectorAll('.move-catalog [data-teambuilder-choose-move]')].map(el=>el.dataset.teambuilderChooseMove);return moves.includes('Dragon Claw') && moves.every(name=>{const m=teambuilderMoveData(name);return m.type==='Dragon' && m.category==='Physical'})})()`));
- await catalogClick('.teambuilder-move-table [data-teambuilder-move-filter-menu=category]');
+ await openCatalogFilter('category');
  await catalogChoice('Special');
  assert.ok(await evaluate("document.querySelector('.move-catalog [data-teambuilder-choose-move=\"Dragon Breath\"]')!==null"));
  await catalogClick('[data-teambuilder-remove-move-filter=category]');
@@ -17200,7 +17220,7 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  assert.equal(await evaluate("document.querySelectorAll('.move-catalog .teambuilder-move-row.unavailable').length"),0);
  await evaluate(`activePlayer().inventory.push({id:'qa-builder-tm',type:'TM',name:'Draco Meteor',moveName:'Draco Meteor',quantity:1})`);
  await catalogClick('[data-teambuilder-move-source=tms]');
- assert.ok(await evaluate("!!document.querySelector('.move-catalog .teambuilder-move-row.unavailable:not([data-teambuilder-choose-move])')"));
+ assert.ok(await evaluate("!!document.querySelector('.move-catalog .teambuilder-move-entry:has(.unavailable):not(:has([data-teambuilder-choose-move]))')"));
  assert.ok(await evaluate("document.querySelector('[data-teambuilder-owned-tms]').closest('label').offsetHeight<=32"));
  await catalogClick('[data-teambuilder-owned-tms]');
  assert.ok(await evaluate(`(()=>{
@@ -17222,12 +17242,21 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
   assert.ok(!layout.rosterHidden&&layout.heroHidden&&!layout.statsHidden&&!layout.identityHidden&&!layout.close&&layout.moveInputs===4&&layout.scroll<=layout.width+2&&layout.listHeight>100,JSON.stringify(layout));if(width>1050)assert.ok(layout.paneLeft>=layout.bodyRight-2&&Math.abs(layout.paneTop-layout.bodyTop)<=2&&layout.rosterRight<=layout.buildLeft+2,JSON.stringify(layout));
   const loadout=await evaluate(`(()=>[...document.querySelectorAll('.teambuilder-stationary-editor .teambuilder-move-display')].map(tile=>{const input=tile.querySelector('input'),pp=tile.querySelector('.teambuilder-move-pp'),style=getComputedStyle(tile);return {name:input.value,centered:getComputedStyle(input).textAlign==='center',pp:getComputedStyle(pp).display,lit:style.backgroundImage.includes('radial-gradient'),overflow:tile.scrollWidth-tile.clientWidth};}))()`);
   assert.equal(loadout.length,4);assert.ok(loadout.every(tile=>tile.centered&&tile.pp==='flex'&&tile.overflow<=2&&(!tile.name||tile.lit)),JSON.stringify(loadout));
-  const pickerIcons=await evaluate(`(()=>{const row=document.querySelector('.teambuilder-move-row'),header=document.querySelector('.teambuilder-move-table.header'),icons=[...document.querySelectorAll('.teambuilder-move-row .teambuilder-category-icon')];return {column:parseFloat(getComputedStyle(row).gridTemplateColumns.split(' ')[2]),headerVisible:getComputedStyle(header).display!=='none',icons:icons.map(el=>({label:el.getAttribute('aria-label'),width:el.getBoundingClientRect().width,text:el.textContent,shape:getComputedStyle(el,'::before').width})),numeric:[...row.querySelectorAll(':scope > span:nth-of-type(n+3)')].every(el=>getComputedStyle(el).display!=='none')};})()`);
-  assert.ok(pickerIcons.column<=36&&pickerIcons.headerVisible&&pickerIcons.numeric&&pickerIcons.icons.length>0&&pickerIcons.icons.every(icon=>icon.label&&icon.width<=24&&!icon.text&&icon.shape==='13px'),JSON.stringify(pickerIcons));
-  const composition=await evaluate(`(()=>{const editor=document.querySelector('.teambuilder-stationary-editor'),slots=editor.closest('.teambuilder-slots'),pane=editor.querySelector('.teambuilder-inspector-pane'),header=pane.querySelector('.teambuilder-move-table.header'),row=pane.querySelector('.teambuilder-move-row'),effect=row.querySelector('p'),headCells=[...header.children],rowCells=[...row.children],center=el=>{const r=el.getBoundingClientRect();return r.left+r.width/2;};return {editorRight:editor.getBoundingClientRect().right,slotsRight:slots.getBoundingClientRect().right,paneRight:pane.getBoundingClientRect().right,paneWidth:pane.clientWidth,headerVisible:getComputedStyle(header).display!=='none',effectInline:getComputedStyle(headCells.at(-1)).display!=='none'&&effect.getBoundingClientRect().left>rowCells[5].getBoundingClientRect().right-2,maxNumericOffset:Math.max(...[3,4,5].map(i=>Math.abs(center(headCells[i])-center(rowCells[i])))),rowScroll:row.scrollWidth,rowWidth:row.clientWidth};})()`);
+  const pickerIcons=await evaluate(`[...document.querySelectorAll('.teambuilder-move-row .teambuilder-category-icon')].map(el=>({label:el.getAttribute('aria-label'),width:el.getBoundingClientRect().width,text:el.textContent,shape:getComputedStyle(el,'::before').width}))`);
+  assert.ok(pickerIcons.length && pickerIcons.every(icon=>icon.label&&icon.width<=24&&!icon.text&&icon.shape==='13px'),JSON.stringify(pickerIcons));
+  const composition=await evaluate(`(()=>{
+    const editor=document.querySelector('.teambuilder-stationary-editor'),slots=editor.closest('.teambuilder-slots'),pane=editor.querySelector('.teambuilder-inspector-pane');
+    const tools=pane.querySelector('.scout-move-tools'),row=pane.querySelector('.compact-move summary');
+    const center=el=>{const r=el.getBoundingClientRect();return r.left+r.width/2;};
+    return {editorRight:editor.getBoundingClientRect().right,slotsRight:slots.getBoundingClientRect().right,paneRight:pane.getBoundingClientRect().right,
+      stats:editor.querySelectorAll('.teambuilder-identity-body .scout-base-stats dd').length,toolsWidth:tools.clientWidth,toolsScroll:tools.scrollWidth,
+      rowHeight:row.offsetHeight,rowScroll:row.scrollWidth,rowWidth:row.clientWidth,
+      offset:Math.max(...[['power','.teambuilder-scout-move-power'],['accuracy','.move-accuracy']].map(([key,selector])=>
+        Math.abs(center(tools.querySelector('[data-teambuilder-move-sort='+key+']'))-center(row.querySelector(selector))))) };
+  })()`);
   assert.ok(Math.abs(composition.slotsRight-composition.editorRight)<=2&&Math.abs(composition.paneRight-composition.editorRight)<=2,JSON.stringify(composition));
-  assert.ok(composition.rowScroll<=composition.rowWidth+2,JSON.stringify(composition));
-  if(composition.headerVisible){assert.ok(composition.maxNumericOffset<=3,JSON.stringify(composition));if(composition.paneWidth>645)assert.ok(composition.effectInline,JSON.stringify(composition));}
+  assert.ok(composition.stats===6 && composition.rowScroll<=composition.rowWidth+2 && composition.toolsScroll<=composition.toolsWidth+2,JSON.stringify(composition));
+  assert.ok(composition.rowHeight<=35 && composition.offset<=10,JSON.stringify(composition));
   const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../artifacts/ui-set-inline-'+width+'.png'),Buffer.from(shot.data,'base64'));
  }
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
@@ -17260,7 +17289,13 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
      height:bounds('.teambuilder-scout-move-list').top-bounds('.scout-base-stats dl').bottom};
  })()`);
  assert.equal(scoutLayout.count,7);
- assert.ok(!scoutLayout.overflow && (scoutLayout.width<420 || (scoutLayout.filterOffset<2 && scoutLayout.height<=165)),JSON.stringify(scoutLayout));
+ assert.ok(await evaluate(`(()=>{
+   const pane=document.querySelector('.teambuilder-scout-detail'),trainer=pane.querySelector('[data-scout-trainer]');
+   const tones=[...pane.querySelectorAll('.compact-move')].map(el=>getComputedStyle(el).getPropertyValue('--move-tone'));
+   return trainer.value==='b' && !trainer.querySelector('option[value="a"]') && new Set(tones).size>1
+     && pane.querySelector('.teambuilder-scout-identity').getBoundingClientRect().bottom>pane.querySelector('.scout-base-stats').getBoundingClientRect().top;
+ })()`));
+ assert.ok(!scoutLayout.overflow && (scoutLayout.width<468 || (scoutLayout.filterOffset<=3 && scoutLayout.height<=115)),JSON.stringify(scoutLayout));
  assert.ok(await evaluate(`(()=>{
    const pane=document.querySelector('.teambuilder-scout-detail');
    pane.style.width='278px';
@@ -17272,8 +17307,15 @@ test('[UI-OPEN-ROSTER] open roster, dense set editor and battle overview fit and
  })()`));
  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.teambuilder-scout-detail .scout-base-stats dd')].map(el=>Number(el.textContent))`),[58,70,45,40,45,42]);
  assert.equal(await evaluate("document.querySelector('.teambuilder-scout-detail .scout-stat-heading strong').textContent"),'300');
- const scoutCategories=await evaluate(`(()=>{const row=document.querySelector('.teambuilder-scout-move'),icons=[...document.querySelectorAll('.teambuilder-scout-move .teambuilder-category-icon')];return {column:parseFloat(getComputedStyle(row).gridTemplateColumns.split(' ')[2]),icons:icons.map(el=>({label:el.getAttribute('aria-label'),width:el.getBoundingClientRect().width,text:el.textContent,shape:getComputedStyle(el,'::before').width})),description:row.title};})()`);
- assert.ok(scoutCategories.column<=26&&scoutCategories.description&&scoutCategories.icons.length>0&&scoutCategories.icons.every(icon=>icon.label&&icon.width<=24&&!icon.text&&icon.shape==='13px'),JSON.stringify(scoutCategories));
+ assert.ok(await checkDisclosure('.teambuilder-scout-detail'));
+ assert.ok(await evaluate(`(()=>{
+   const ability=document.querySelector('.teambuilder-scout-ability'),effect=document.querySelector('.scout-ability-effect');
+   ability.click();
+   if(effect.hidden || !effect.innerText) return false;
+   ability.click();
+   return effect.hidden && [...document.querySelectorAll('.teambuilder-scout-move .teambuilder-category-icon')].every(el=>
+     el.getAttribute('aria-label') && el.offsetWidth<=24 && !el.textContent && getComputedStyle(el,'::before').width==='13px');
+ })()`));
  assert.match(scoutText,/PUBLIC_LEVEL_BONUS/);assert.match(scoutText,/Thunderbolt/);assert.doesNotMatch(scoutText,/PRIVATE_(?:SKETCH|EFFECT|SCHOOL|MOVE)_SENTINEL/);
  assert.equal(await evaluate(`(()=>{const rows=[...document.querySelectorAll(".teambuilder-scout-move")],effects=document.querySelector(".teambuilder-scout-set-effects");return ["Sticky Web","Mountain Gale"].every(name=>rows.filter(row=>row.querySelector("strong").textContent===name&&row.querySelector(".teambuilder-scout-sources .buff")).length===1&&!effects.textContent.includes(name))&&!rows.some(row=>row.querySelector("strong").textContent==="Spore");})()`),true);
  assert.equal(await evaluate(`(()=>{const list=document.querySelector('.teambuilder-scout-move-list'),rows=[...list.querySelectorAll('[data-scout-usefulness]')],thunderbolt=rows.find(row=>row.querySelector('strong').textContent==='Thunderbolt'),divider=list.querySelector('.teambuilder-scout-move-divider'),effects=document.querySelector('.teambuilder-scout-set-effects');return !!thunderbolt?.querySelector('.teambuilder-scout-sources .buff')&&!!divider&&rows.some(row=>row.dataset.scoutUsefulness==='useful')&&rows.some(row=>row.dataset.scoutUsefulness==='usually-useless')&&rows.every(row=>row.dataset.scoutUsefulness==='usually-useless'?!!(divider.compareDocumentPosition(row)&Node.DOCUMENT_POSITION_FOLLOWING):!!(row.compareDocumentPosition(divider)&Node.DOCUMENT_POSITION_FOLLOWING))&&effects.textContent.includes('PUBLIC_LEVEL_BONUS')&&!effects.textContent.includes('Thunderbolt')&&!!(list.compareDocumentPosition(effects)&Node.DOCUMENT_POSITION_FOLLOWING)&&!document.querySelector('.teambuilder-scout-facts');})()`),true);

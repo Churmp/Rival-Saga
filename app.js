@@ -56996,30 +56996,49 @@ function renderTeambuilderMoveSourceChip(move) {
   return `<em class="teambuilder-source-chip source-${escapeHtml(slugify(source))}">${escapeHtml(teambuilderMoveSourceLabel(move))}</em>`;
 }
 
-function renderTeambuilderMoveRow(move, options = {}) {
-  const selectedClass = options.selected ? " selected" : "";
-  const unavailableClass = move.assignable === false ? " unavailable" : "";
-  const reason = move.unavailableReason || "";
-  const assignAttrs = options.assignable && move.assignable !== false
-    ? ` role="button" tabindex="0" data-teambuilder-choose-move="${escapeHtml(move.name)}" data-move-source="${escapeHtml(move.source || "")}" data-inventory-record-id="${escapeHtml(move.inventoryRecordId || "")}" data-grant-id="${escapeHtml(move.grantId || "")}" data-slot-index="${options.slotIndex}" data-move-index="${options.moveIndex}"`
-    : reason ? ` title="${escapeHtml(reason)}"` : "";
-  return `
-    <div class="teambuilder-move-entry">
-    ${options.pins?renderTeambuilderMovePin(move.name,options.pins):''}
-    <article class="teambuilder-move-row${selectedClass}${unavailableClass}"${assignAttrs}>
-      <div class="teambuilder-move-name">
+function renderCompactMove(move, pins, sources, editor = null) {
+  const reason = editor && move.unavailableReason || "";
+  const available = move.assignable !== false;
+  const label = `Equip ${move.name} as move ${Number(editor?.moveIndex ?? 0) + 1}`;
+  const equip = editor && available ? `<button type="button" class="move-equip" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"
+    data-teambuilder-choose-move="${escapeHtml(move.name)}" data-move-source="${escapeHtml(move.source || "")}"
+    data-inventory-record-id="${escapeHtml(move.inventoryRecordId || "")}" data-grant-id="${escapeHtml(move.grantId || "")}"
+    data-slot-index="${editor.slotIndex}" data-move-index="${editor.moveIndex}">+</button>` : "";
+  const stateClass = editor?.selected ? " selected" : editor && !available ? " unavailable" : "";
+  return `<div class="compact-move ${editor ? "teambuilder-move-entry" : "teambuilder-scout-move"}"
+    style="--move-tone:var(--dex-${escapeHtml(slugify(move.type || "unknown"))},var(--brand))"
+    ${editor ? "" : `data-scout-usefulness="${escapeHtml(move.usefulness)}"`}>
+    ${renderTeambuilderMovePin(move.name, pins, !editor)}
+    <details name="${editor ? "editor" : "scout"}-move" class="move-disclosure${editor ? " teambuilder-move-row" : ""}${stateClass}">
+      <summary>
         <strong>${escapeHtml(move.name)}</strong>
-        ${options.silenceComparison ? "" : renderTeambuilderMoveSourceChip(move)}
+        <small class="teambuilder-scout-sources">${sources}</small>
+        ${renderTeambuilderMoveType(move)}
+        ${renderTeambuilderMoveCategory(move, "icon")}
+        <span class="teambuilder-scout-move-power">${escapeHtml(teambuilderMoveValue(move.power))}</span>
+        <span class="move-accuracy">${escapeHtml(teambuilderMoveAccuracyValue(move))}</span>
+      </summary>
+      <div class="move-effect">
+        <span>${reason ? `<b>${escapeHtml(reason)} </b>` : ""}${escapeHtml(teambuilderMoveDescription(move))}</span>
+        <b title="Maximum PP">${escapeHtml(teambuilderMovePpValue(move))} PP</b>
       </div>
+    </details>
+    ${equip}
+  </div>`;
+}
+
+function renderSilenceComparisonRow(move) {
+  return `<div class="teambuilder-move-entry">
+    <article class="teambuilder-move-row">
+      <div class="teambuilder-move-name"><strong>${escapeHtml(move.name)}</strong></div>
       ${renderTeambuilderMoveType(move)}
       ${renderTeambuilderMoveCategory(move, "icon")}
       <span>${escapeHtml(teambuilderMoveValue(move.power))}</span>
       <span>${escapeHtml(teambuilderMoveAccuracyValue(move))}</span>
       <span>${escapeHtml(teambuilderMovePpValue(move))}</span>
-      <p>${reason ? `<b>${escapeHtml(reason)}</b> ` : ""}${escapeHtml(teambuilderMoveDescription(move))}</p>
+      <p>${escapeHtml(teambuilderMoveDescription(move))}</p>
     </article>
-    </div>
-  `;
+  </div>`;
 }
 
 const showdownStatLabels = Object.freeze({
@@ -57549,16 +57568,6 @@ function renderTeambuilderMoveSortButton(label, sort, inspector) {
   `;
 }
 
-function renderTeambuilderMoveFilterButton(label, kind, inspector) {
-  const activeFilters = inspector.moveFilters.filter((filter) => filter.kind === kind);
-  const open = inspector.moveFilterMenu === kind;
-  return `
-    <button type="button" class="${open || activeFilters.length ? "active" : ""}" data-teambuilder-move-filter-menu="${escapeHtml(kind)}" aria-expanded="${open ? "true" : "false"}" aria-label="Filter moves by ${escapeHtml(label)}">
-      <span>${escapeHtml(label)}</span><strong>${activeFilters.length ? "✓" : "▾"}</strong>
-    </button>
-  `;
-}
-
 function renderTeambuilderMoveFilterOption(filter, className = "") {
   const kindLabel = filter.kind === "category" ? "Category" : "Type";
   return `
@@ -57604,20 +57613,6 @@ function renderTeambuilderMoveUsefulnessFilter(inspector, moves = []) {
         `).join("")}
       </div>
       <span>${moves.filter(move=>move.assignable!==false).length}/${moves.length} available</span>
-    </div>
-  `;
-}
-
-function renderTeambuilderMoveTableHeader(inspector) {
-  return `
-    <div class="teambuilder-move-table header">
-      ${renderTeambuilderMoveSortButton("Name", "name", inspector)}
-      ${renderTeambuilderMoveFilterButton("Type", "type", inspector)}
-      ${renderTeambuilderMoveFilterButton("Cat", "category", inspector)}
-      ${renderTeambuilderMoveSortButton("Pow", "power", inspector)}
-      ${renderTeambuilderMoveSortButton("Acc", "accuracy", inspector)}
-      <span>PP</span>
-      <span>Effect</span>
     </div>
   `;
 }
@@ -57961,7 +57956,9 @@ function renderTeambuilderScoutAbilities(species,development) {
     const description=teambuilderAbilityData(row.name).description||'',source=row.source==='buff'?'Public buff':row.source==='hidden'?'Hidden ability':'Natural ability';
     const badge = row.source === 'hidden' ? '<small aria-label="Hidden ability">HA</small>'
       : row.source === 'buff' && !grouped ? '<small aria-label="Public buff">Buff</small>' : '';
-    return '<span class="teambuilder-scout-ability '+(row.source==='hidden'?'hidden-ability':row.source)+'" title="'+escapeHtml(source+(description?' · '+description:''))+'">'+escapeHtml(row.name)+badge+'</span>';
+    return `<button type="button" class="teambuilder-scout-ability ${row.source === "hidden" ? "hidden-ability" : row.source}"
+      title="${escapeHtml(source + (description ? " · " + description : ""))}" data-ability-effect="${escapeHtml(description || source)}"
+      aria-expanded="false">${escapeHtml(row.name)}${badge}</button>`;
   };
   if (grouped) {
     return `<div class="teambuilder-scout-abilities expanded">
@@ -58017,11 +58014,12 @@ function renderTeambuilderScoutMoves(pokemon,opponent,browser,revealed) {
   const listKey=JSON.stringify([opponent.id,pokemon.id,mode,browser.scoutOwnedOnly,query,browser.scoutCategory,browser.scoutType,order]);
   const renderRow=row=>{
     const labels=[["buff","Public buff"],["natural","Natural"],["owned","Owned TM"],["compatible","Compatible TM"]].filter(([key])=>row.sources.has(key));
-    return '<div class="teambuilder-scout-move" data-scout-usefulness="'+escapeHtml(row.usefulness)+'" title="'+escapeHtml(teambuilderMoveDescription(row))+'">'+renderTeambuilderMovePin(row.name,pins,true)+'<div><strong>'+escapeHtml(row.name)+'</strong><small class="teambuilder-scout-sources">'+labels.map(([key,label])=>'<span class="'+key+'">'+label+'</span>').join("")+'</small></div>'+renderTeambuilderMoveType(row)+renderTeambuilderMoveCategory(row,"icon")+'<span class="teambuilder-scout-move-power">'+escapeHtml(teambuilderMoveValue(row.power))+'</span></div>';
+    return renderCompactMove(row, pins, labels.map(([key,label]) => `<span class="${key}">${label}</span>`).join(""));
   };
-  return '<div class="teambuilder-scout-move-header"><span>Moves <b class="teambuilder-scout-move-count">'+visible.length+'</b></span><span>Type</span><span>Cat</span><span>Pow</span></div><div class="teambuilder-scout-move-list" tabindex="0" aria-label="Possible moves" data-scout-key="'+escapeHtml(listKey)+'">'+(pinned.length?'<div class="teambuilder-move-group-divider teambuilder-scout-move-divider"><span>Pinned</span><em>'+pinned.length+'</em></div>'+pinned.map(renderRow).join(""):"")+useful.map(renderRow).join("")+
+  const html = '<div class="teambuilder-scout-move-list" tabindex="0" aria-label="Possible moves" data-scout-key="'+escapeHtml(listKey)+'">'+(pinned.length?'<div class="teambuilder-move-group-divider teambuilder-scout-move-divider"><span>Pinned</span><em>'+pinned.length+'</em></div>'+pinned.map(renderRow).join(""):"")+useful.map(renderRow).join("")+
     (niche.length?'<div class="teambuilder-move-group-divider usefulness teambuilder-scout-move-divider"><span>'+SagaBattleChoices.moveLabels.niche+'</span><em>'+niche.length+'</em></div>'+niche.map(renderRow).join(""):"")+
     (visible.length?"":'<p class="empty-state compact">No matching moves.</p>')+'</div>';
+  return {html, count:visible.length};
 }
 function renderScoutBaseStats(species) {
   const stats = teambuilderBaseStatsForPokemon(species);
@@ -58059,7 +58057,7 @@ function renderScoutMoveFilters(browser, editor = null) {
     const clear = current && key !== "order";
     const trigger = editor ? "data-teambuilder-move-filter-menu" : "data-scout-picker";
     const remove = editor ? "data-teambuilder-remove-move-filter" : "data-scout-clear";
-    return `<div class="scout-filter${clear ? " active" : ""}">
+    return `<div class="scout-filter${clear ? " active" : ""}" data-kind="${key}">
       <button type="button" ${trigger}="${key}" aria-expanded="${editor?.open === key}" aria-label="${picker.label}${current ? ", " + label : ""}">${label}</button>
       ${clear ? `<button type="button" ${remove}="${key}" data-filter-value="${escapeHtml(current)}" aria-label="Clear ${picker.label} filter">×</button>` : ""}
     </div>`;
@@ -58098,11 +58096,12 @@ function refreshScoutMoveResults(section, browser) {
   const pokemon = teambuilderScoutRoster(opponent.id).find(p => p.id === browser.scoutPokemonId);
   if (!pokemon) return;
   setScoutMovePicker(section, browser, "");
-  section.querySelector("[data-teambuilder-scout-results]").innerHTML =
-    renderTeambuilderScoutMoves(pokemon, opponent, browser, teambuilderScoutPublicTeam(opponent.id));
+  const moves = renderTeambuilderScoutMoves(pokemon, opponent, browser, teambuilderScoutPublicTeam(opponent.id));
+  section.querySelector("[data-teambuilder-scout-results]").innerHTML = moves.html;
+  section.querySelector(".teambuilder-scout-move-count").textContent = moves.count;
 }
 
-function renderMovePickerTools(browser, editor = null) {
+function renderMovePickerTools(browser, editor = null, count = 0) {
   const sources = [
     ["known", "Known", editor ? "Moves available to equip now" : "Natural moves, owned TMs and public buffs"],
     ["tms", "TMs", "All compatible TMs, including those this Trainer owns"],
@@ -58113,19 +58112,16 @@ function renderMovePickerTools(browser, editor = null) {
   const search = editor ? `id="${editor.id}" data-teambuilder-move-search="${editor.index}"` : 'id="teambuilderScoutSearch" data-teambuilder-scout-search';
   const owned = editor ? "data-teambuilder-owned-tms" : "data-scout-owned";
   return `<div class="scout-move-tools">
-    <div class="scout-move-sources${editor ? " teambuilder-inspector-title" : ""}">
-      ${editor ? `<h3>${escapeHtml(editor.title)}</h3>` : '<h4 title="Public possibilities only. The submitted set stays private.">Possible moves</h4>'}
-      <div class="teambuilder-scout-filters" role="group" aria-label="Move source">
-        ${sources.map(([value, label, hint]) => `<button type="button" ${tab}="${value}" title="${hint}" aria-pressed="${mode === value}">${label}</button>`).join("")}
-      </div>
+    <div class="teambuilder-scout-filters" role="group" aria-label="${editor ? "Move source" : "Possible moves from public information"}">
+      ${sources.map(([value, label, hint]) => `<button type="button" ${tab}="${value}" title="${hint}" aria-pressed="${mode === value}">${label}${!editor && mode === value ? ` <b class="teambuilder-scout-move-count">${count}</b>` : ""}</button>`).join("")}
     </div>
-    <div class="scout-move-filters">
-      <label class="scout-move-search">
+      <label class="scout-move-search" title="Search moves, types and effects">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
         <input type="search" ${search} value="${escapeHtml(editor ? editor.query : browser.scoutQuery || "")}" placeholder="Find moves…" aria-label="Search moves, types and effects" autocomplete="off" spellcheck="false">
       </label>
-      <div class="scout-filter-bar">${renderScoutMoveFilters(browser, editor)}</div>
-    </div>
+    <div class="scout-filter-bar">${renderScoutMoveFilters(browser, editor)}</div>
+    ${editor ? renderTeambuilderMoveSortButton("Pwr", "power", browser) + renderTeambuilderMoveSortButton("Acc", "accuracy", browser)
+      : '<span class="move-power-label">Pwr</span><span class="move-accuracy-label">Acc</span>'}
     ${mode === "tms" ? `<label class="scout-owned"><input type="checkbox" ${owned} ${(editor ? browser.moveOwnedOnly : browser.scoutOwnedOnly) ? "checked" : ""}>Owned TMs only</label>` : ""}
   </div>`;
 }
@@ -58136,12 +58132,33 @@ function renderTeambuilderScoutDetail(pokemon,opponent,browser,revealed,roster,s
   const nerfs=(pokemon.nerfs||[]).filter(label=>typeof label==="string"&&!/private|sketch training/i.test(label));
   const tier=pokemonSagaTier(species);
   const index=roster.indexOf(pokemon);
-  return '<section class="teambuilder-scout-detail">'+
-    '<div class="teambuilder-scout-nav"><button type="button" class="ghost-button mini-button" data-teambuilder-scout-back>‹ Roster</button><span>'+ (index+1) +' / '+roster.length+'</span><button type="button" class="ghost-button mini-button" data-teambuilder-scout-pokemon="'+escapeHtml(roster[index-1]?.id||"")+'" '+(index===0?"disabled":"")+' aria-label="Previous Pokemon">‹</button><button type="button" class="ghost-button mini-button" data-teambuilder-scout-pokemon="'+escapeHtml(roster[index+1]?.id||"")+'" '+(index===roster.length-1?"disabled":"")+' aria-label="Next Pokemon">›</button></div>'+
-    '<div class="teambuilder-scout-identity"><span class="teambuilder-scout-sprite">'+renderPokemonSpriteContent(pokemon)+'</span><div><h3>'+escapeHtml(species)+'</h3><small>'+escapeHtml(tier?formatPokemonBalanceTierLabel(tier):"Tier pending")+'</small>'+pokemonTypeBadgeMarkup(getPokemonTypes(species))+'</div><button type="button" class="teambuilder-scout-detail-star" data-teambuilder-opponent-star="'+escapeHtml(pokemon.id)+'" aria-pressed="'+stars.has(pokemon.id)+'" aria-label="'+(stars.has(pokemon.id)?"Unstar":"Star")+' '+escapeHtml(species)+'">'+(stars.has(pokemon.id)?"★":"☆")+'</button></div>'+
-    '<div class="scout-profile">'+renderScoutBaseStats(species)+renderTeambuilderScoutAbilities(species,development)+'</div>'+
-    '<div class="teambuilder-scout-move-section">'+renderMovePickerTools(browser)+
-    '<div data-teambuilder-scout-results>'+renderTeambuilderScoutMoves(pokemon,opponent,browser,revealed)+'</div>'+
+  const moves=renderTeambuilderScoutMoves(pokemon,opponent,browser,revealed);
+  const opponents=state.players.filter(player=>player.id!==activePlayer().id);
+  return `<section class="teambuilder-scout-detail">
+    <div class="teambuilder-scout-nav">
+      <button type="button" data-teambuilder-scout-back><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+        <path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>Roster</button>
+      <select data-scout-trainer aria-label="Opponent Trainer">${opponents.map(player=>`<option value="${escapeHtml(player.id)}" ${player.id===opponent.id?"selected":""}>${escapeHtml(player.name)}</option>`).join("")}</select>
+      <small>${escapeHtml(opponent.trainerClass || "")}</small>
+      <button type="button" class="scout-previous" data-teambuilder-scout-pokemon="${escapeHtml(roster[index-1]?.id||"")}" ${index===0?"disabled":""} aria-label="Previous Pokemon">‹</button>
+      <span>${index+1} / ${roster.length}</span>
+      <button type="button" data-teambuilder-scout-pokemon="${escapeHtml(roster[index+1]?.id||"")}" ${index===roster.length-1?"disabled":""} aria-label="Next Pokemon">›</button>
+      <button type="button" class="teambuilder-scout-detail-star" data-teambuilder-opponent-star="${escapeHtml(pokemon.id)}"
+        aria-pressed="${stars.has(pokemon.id)}" aria-label="${stars.has(pokemon.id)?"Unstar":"Star"} ${escapeHtml(species)}">${stars.has(pokemon.id)?"★":"☆"}</button>
+    </div>
+    <div class="scout-profile">
+      <div class="teambuilder-scout-identity">
+        <span class="teambuilder-scout-sprite">${renderPokemonSpriteContent(pokemon)}</span>
+        <div><h3>${escapeHtml(species)}</h3>
+          <div class="scout-types">${pokemonTypeBadgeMarkup(getPokemonTypes(species))}<small>${escapeHtml(tier?formatPokemonBalanceTierLabel(tier):"Tier pending")}</small></div>
+        </div>
+      </div>
+      ${renderScoutBaseStats(species)}
+      ${renderTeambuilderScoutAbilities(species,development)}
+      <div class="scout-ability-effect" hidden></div>
+    </div>
+    <div class="teambuilder-scout-move-section">${renderMovePickerTools(browser, null, moves.count)}
+    <div data-teambuilder-scout-results>${moves.html}</div>`+
     ((buffs.length||nerfs.length)?'<div class="teambuilder-scout-set-effects"><h4>Other public set effects</h4><div class="teambuilder-scout-fact-list">'+buffs.map(label=>'<span class="buff">'+statusEmblemLabel(label,"buff")+'</span>').join("")+nerfs.map(label=>'<span class="nerf">'+statusEmblemLabel(label,"debuff")+'</span>').join("")+'</div></div>':'')+'</div></section>';
 }
 function teambuilderScoutPublicTeam(opponentId) {
@@ -58163,9 +58180,9 @@ function renderTeambuilderOpponents(player) {
   const rosterGrid='<div class="teambuilder-pc-box teambuilder-scout-roster" aria-label="Public roster">'+roster.map(p=>'<div class="teambuilder-pc-entry"><button class="teambuilder-pc-slot" type="button" data-teambuilder-scout-pokemon="'+escapeHtml(p.id)+'" aria-label="Scout '+escapeHtml(p.name)+'"><span class="teambuilder-pc-sprite'+pokemonSpriteClassSuffix(p)+'">'+renderPokemonSpriteContent(p)+'</span><span class="teambuilder-pc-name">'+escapeHtml(p.name)+'</span></button><button type="button" class="teambuilder-pc-pin scout-star" data-teambuilder-opponent-star="'+escapeHtml(p.id)+'" aria-pressed="'+stars.has(p.id)+'" aria-label="'+(stars.has(p.id)?"Unstar":"Star")+' '+escapeHtml(p.name)+'">'+(stars.has(p.id)?"★":"☆")+'</button></div>').join("")+(roster.length?"":'<p class="empty-state compact">No active Pokemon.</p>')+'</div>';
   const publicTeam=revealed.length?'<div class="teambuilder-scout-revealed"><h4>Publicly revealed team</h4>'+revealed.map(slot=>'<div><strong>'+escapeHtml(slot.species)+'</strong>'+(slot.set?'<small>'+escapeHtml([slot.set.item,slot.set.ability,...(slot.set.moves||[])].filter(Boolean).join(" · "))+'</small>':"")+'</div>').join("")+'</div>':"";
   const suppress=currentPrivateGameplayView()?.dragonsPresenceOptions?.find(o=>o.playerId===player.id)?.rivals.find(r=>r.id===opponent.id);
-  return '<div class="teambuilder-scouting">'+tabs+
+  return '<div class="teambuilder-scouting">'+(pokemon?"":tabs)+
     (suppress?ClassScenes.jump('presence','Dragon’s Presence',JSON.stringify([opponent.id,suppress.records.find(r=>r.id===pokemon?.id)?.id])):'')+
-    '<div class="teambuilder-scout-trainer"><strong>'+escapeHtml(opponent.name)+'</strong><span>'+[opponent.trainerClass,roster.length+" active"].filter(Boolean).map(escapeHtml).join(" · ")+'</span></div>'+
+    (pokemon?"":'<div class="teambuilder-scout-trainer"><strong>'+escapeHtml(opponent.name)+'</strong><span>'+[opponent.trainerClass,roster.length+" active"].filter(Boolean).map(escapeHtml).join(" · ")+'</span></div>')+
     (pokemon?renderTeambuilderScoutDetail(pokemon,opponent,browser,revealed,roster,stars):rosterGrid+publicTeam)+
     '<label class="teambuilder-scout-notes">Private notes<textarea id="teambuilderOpponentNotes-'+escapeHtml(slugify(player.id))+'-'+escapeHtml(slugify(opponent.id))+'" data-teambuilder-opponent-notes rows="4" maxlength="4000" placeholder="Matchups, threats, class considerations.">'+escapeHtml(plan.notes)+'</textarea></label></div>';
 }
@@ -58790,6 +58807,7 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
               <span class="teambuilder-battle-tier" title="Battle Tier and Level"><b>${escapeHtml(selectedBattleTier ? formatPokemonBalanceTierLabel(selectedBattleTier) : "Tier pending")}</b>${pokemon ? ` <span>· Lv. ${escapeHtml(effectiveSlot.level || TEAM_BUILD_DEFAULT_LEVEL)}</span>` : ""}</span>
               <div class="teambuilder-identity-types">${pokemonTypeBadgeMarkup(pokemonTypes)}</div>
             </div>
+            ${pokemon ? renderScoutBaseStats(formSummary.selectedBattleSpecies || pokemon.name) : ""}
             <div class="teambuilder-info-rows">
               <div class="teambuilder-info-row teambuilder-info-tile teambuilder-badge-tile${badgeBudget.over ? " over" : ""}"><span>Badge cost</span><strong>${escapeHtml(formSummary.assignedBadgePoints)} Badge${formSummary.assignedBadgePoints===1?"":"s"} <small>${escapeHtml(badgeBudget.remaining)} left</small></strong></div>
               ${pokemon&&pokemonTypes.includes('Dragon')&&currentPrivateGameplayView()?.badgeOfferingOptions?.some(o=>o.playerId===player.id)?ClassScenes.jump('offering','Offer Badge · +3 tiers',index):''}
@@ -58870,7 +58888,10 @@ function renderTeambuilderSelectedSlotEditor(slot, index, player, roster, build,
             </button>
           </footer>
           ${rules.forcedAbility ? renderSetEffect("ability-hex", "Ability Hex", rules.forcedAbility + " is required for this battle.") : ""}
-          <p class="teambuilder-ability-description" title="${escapeHtml(abilityDescription)}">${escapeHtml(abilityDescription || (slot.ability?"Ability description unavailable.":"Choose an ability to see its effect."))}</p>
+          <details class="loadout-ability-effect">
+            <summary>Ability effect</summary>
+            <p class="teambuilder-ability-description">${escapeHtml(abilityDescription || (slot.ability?"Ability description unavailable.":"Choose an ability to see its effect."))}</p>
+          </details>
         </section>
         <section class="teambuilder-editor-column teambuilder-set-stats">
           ${sealed ? renderSetEffect("imprisoned", "Imprison", "Zero EVs and IVs · Neutral nature. Your saved spread is preserved.") : ""}
@@ -58946,7 +58967,7 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
       <p>Select the moves to remove on ${escapeHtml(pokemon.name)}’s move cards. Tap a marked card again to undo your selection.</p>
       <div class="teambuilder-move-table header"><span>Move</span><span>Type</span><span>Cat</span><span>Pow</span><span>Acc</span><span>PP</span></div>
       <div class="teambuilder-move-list">${slot.configuredMoveNames.map(name=>
-        renderTeambuilderMoveRow({...teambuilderMoveData(name),name},{silenceComparison:true})).join("")}</div>
+        renderSilenceComparisonRow({...teambuilderMoveData(name),name})).join("")}</div>
     </section>`;
   }
   if (moveIndex >= rules.maxMoves) {
@@ -59019,8 +59040,8 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
   const unavailableFilteredMoves = filteredMoves.filter((move) => move.assignable === false);
   const {pins}=teambuilderMovePins(player.id,player.id,pokemon.id);
   const unavailableHeading = moveRestrictions || repairs.size || blockedMoveNames.size ? "Unavailable" : "Learnable later";
-  const renderMoves=moves=>moves.map(move=>renderTeambuilderMoveRow(move,{
-    assignable:true,selected:selectedMoveName&&move.name.toLowerCase()===selectedMoveName.toLowerCase(),slotIndex:index,moveIndex,pins
+  const renderMoves=moves=>moves.map(move=>renderCompactMove(move, pins, renderTeambuilderMoveSourceChip(move), {
+    selected:selectedMoveName&&move.name.toLowerCase()===selectedMoveName.toLowerCase(),slotIndex:index,moveIndex
   })).join('');
   const renderGroups=(moves,unavailable=false)=>{
     const pinned=moves.filter(move=>teambuilderMoveIsPinned(move,pins));
@@ -59034,12 +59055,14 @@ function renderTeambuilderSetInspectorBody(slot, index, player, roster, build) {
   const smuggling=rawMoveOptions.some(m=>m.smuggledTechnique&&m.assignable!==false);
   return `
     <section class="teambuilder-inspector move-catalog">
+      <div class="teambuilder-inspector-title move-picker-heading">
+        <h3>${escapeHtml(editor.title)}</h3>
+        ${renderTeambuilderMoveUsefulnessFilter(inspector, matchingMoves)}
+      </div>
       ${renderMovePickerTools(inspector, editor)}
       ${smuggling?`<p data-smuggled-guide>Smuggled Technique · Choose one matching Move across your party. Team Lock commits ${escapeHtml(slot.item)} for destruction after battle. Removing the holder or the Plate cancels that cost.</p>`:''}
       ${editor.open ? `<div class="teambuilder-move-list">${renderInlineMoveChoices(editor.open, editor[editor.open], editor)}</div>` : `
       ${renderTeambuilderMoveFilterSuggestions(inspector)}
-      ${renderTeambuilderMoveUsefulnessFilter(inspector, matchingMoves)}
-      ${renderTeambuilderMoveTableHeader(inspector)}
       <div class="teambuilder-move-list">
         ${renderGroups(availableFilteredMoves)}
         ${unavailableFilteredMoves.length ? `
@@ -73908,6 +73931,16 @@ function bindEvents() {
     if (!requirePrivatePrepAccess(activePlayer(), "teambuilder")) return;
     const viewer = activePlayer(), browser = teambuilderSpeciesBrowserState(viewer.id);
     if (browser.view === 'opponents') {
+      const ability = event.target.closest("[data-ability-effect]");
+      if (ability) {
+        const profile = ability.closest(".scout-profile");
+        const effect = profile.querySelector(".scout-ability-effect");
+        const open = ability.getAttribute("aria-expanded") !== "true";
+        profile.querySelectorAll("[data-ability-effect]").forEach(button => button.setAttribute("aria-expanded", open && button === ability));
+        effect.textContent = open ? ability.dataset.abilityEffect : "";
+        effect.hidden = !open;
+        return;
+      }
       const control = event.target.closest("[data-scout-picker],[data-scout-choice],[data-scout-clear]");
       if (control) {
         const section = control.closest(".teambuilder-scout-move-section");
@@ -73931,7 +73964,7 @@ function bindEvents() {
         const name=movePin.dataset.teambuilderScoutMovePin;
         toggleTeambuilderMovePin(viewer.id,browser.opponentId,pokemon.id,name);
         const opponent=state.players.find(p=>p.id===browser.opponentId),results=els.teambuilderRoster.querySelector('[data-teambuilder-scout-results]');
-        if(opponent&&results)results.innerHTML=renderTeambuilderScoutMoves(pokemon,opponent,browser,teambuilderScoutPublicTeam(opponent.id));
+        if(opponent&&results)refreshScoutMoveResults(results.closest(".teambuilder-scout-move-section"),browser);
         focusTeambuilderMovePin(results,'data-teambuilder-scout-move-pin',name);
         return;
       }
@@ -74003,6 +74036,15 @@ function bindEvents() {
     }
     saveState();
     render();
+  });
+  els.teambuilderRoster?.addEventListener("change", event => {
+    if (!event.target.matches("[data-scout-trainer]")) return;
+    const viewer = activePlayer(), browser = teambuilderSpeciesBrowserState(viewer.id);
+    const opponentId = event.target.value;
+    if (browser.view !== "opponents" || !requirePrivatePrepAccess(viewer, "teambuilder")
+      || !state.players.some(p => p.id === opponentId && p.id !== viewer.id)) return;
+    Object.assign(browser, {opponentId, scoutPokemonId:"", scoutQuery:"", scoutFilter:"known"});
+    els.teambuilderRoster.innerHTML = renderTeambuilderOpponents(viewer);
   });
   els.teambuilderRoster?.addEventListener('input',event=>{
     const viewer=activePlayer(), browser=teambuilderSpeciesBrowserState(viewer.id);
