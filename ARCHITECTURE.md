@@ -56,6 +56,12 @@ The exporting owner must be signed in to import. If the original exists, the ser
 
 The hosted deployment uses the same Node server and save codec as local development. [Hosted beta configuration](hosted-beta.js) validates the HTTPS origin, shared entry credential and persistent directory before startup. The production request boundary applies in addition to ordinary Saga session and room authorization, with an anonymous health endpoint and production-only protections. The [deployment runbook](HOSTED_BETA_RUNBOOK.md) owns the release, backup, promotion and hosted acceptance gates; `main` remains the development branch and `production` is a fast-forward-only tested release pointer. Local and private Tailscale workflows retain their existing behavior.
 
+### Browser startup
+
+The server prepares [startup assets](startup-assets.js) from the public files referenced by the document head. It groups adjacent deferred scripts and stylesheets in source order, separating JavaScript strict modes and CSS directories. The preloaded app, main stylesheet and lazy build data keep their existing [compression cache](static-asset-cache.js). The browser revalidates the HTML and can reuse privately cached groups by content hash. Hosted access checks run before static delivery.
+
+Hosted deployments use a fixed tree. Local navigation checks source revisions and retains one prior set of groups for in-flight requests. If preparation fails, the original shell remains available. No generated files or game data enter the asset pipeline.
+
 ### Saved Trainer choices
 
 [Trainer choice commands](trainer-choice-commands.js) settle outstanding facility and PC choices using the persisted entitlement, controlled seat, legal target and game version. The shared save guard protects these records. The server records the selected reward and undo dependencies together. Battle revision windows remain independent. Informational notices do not own decisions.

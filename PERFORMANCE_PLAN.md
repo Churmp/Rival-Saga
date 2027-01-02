@@ -34,6 +34,21 @@ Eighth slice (large-roster screen processing): added a repeatable five-Trainer, 
 
 Ninth slice (loading reliability): measured duplicate optional remote sprite discovery on verified 8baf47ee (five changed blobs reconciled from d43cfd00), diagnostic test overlay: five requests each for the same successful and missing form. Coalesce in-flight lookup promises; bound URL-result and failed-image memory to 512 entries each, 15-minute successful metadata cache, 30-second failed metadata/image cooldown and six-second optional lookup timeout. Keep local/portable exact form choices and existing initial fallback, never save display cache to gameplay. Pokédex hydrated cards now use shared fallback handling, retain identical loaded image nodes and settle current matching cards after filter replacement; a missing lookup retains working direct form artwork. Also remove failed lazy build-data script, allow a new request after three seconds, merge in-flight render requests and avoid repeated Move Deleter loading renders. On verified 4ee1b9e2 (10 changed blobs reconciled from 8baf47ee; concurrent Referee changes preserved), three scoped browser overlays: six final Action/MVP/PC/profile/sprite/HTTP retry cases passed; mocked repeated metadata requests fell from five to one per key, expired failure recovered, actual local WebP decoded after a deliberately invalid image, and actual HTTP 503/200 script attempts each occurred once. Real Wicked Blow hydration and Move Deleter locked-team picker passed. One older Move Deleter import assertion compared a Promise with false; corrected test-only await and passed on fresh same main with four scoped overlays. Nine focused passes total. Older Frontier artwork test failed at the same pre-art navigation click on exact unmodified 4ee1b9e2 and candidate; not counted or changed. Final synthetic Battle median 48 ms on both clean and candidate (initial candidate samples varied); no global latency certification. Client refresh only, served app preload/script versions matched. Next: measure compressed initial asset delivery and larger dataset load time.
 
+## Lobby startup — January 2, 2027
+
+Fresh main `b4d55c53ef03198bd0a98ae7ccde833b4fc162a5` and the candidate used the same temporary Chromium timing overlay in the Token browser harness. The candidate added server.js, static-asset-cache.js and startup-assets.js. Each sample starts on navigation and ends on the first frame with an active site shell and successful game list. Medians below cover five empty-cache visits paired with ordinary reloads on an isolated empty lobby at each latency. Chromium simulated the delay locally with unlimited throughput.
+
+| Lobby ready | Main | Grouped assets |
+| --- | ---: | ---: |
+| Local, empty browser cache | 224 ms | 101 ms |
+| Local reload | 179 ms | 78 ms |
+| 40 ms latency, empty browser cache | 1,723 ms | 507 ms |
+| 40 ms latency, reload | 1,728 ms | 200 ms |
+
+Script and stylesheet network requests fell from 216 to 43 on initial navigation and from 216 to two on reload. Moving group preparation before listening reduced the first local navigation from 459 ms in the initial candidate to 229 ms, versus 338 ms on main. These single first visits exclude server boot. Railway and populated-room timings remain unmeasured.
+
+Five static delivery and two hosted checks passed with overlays for [delivery](scripts/test-static-delivery.js) and [hosting](scripts/test-hosted-beta.js). Two multiplayer scenarios covered trades, stale responses, stalled reads and reconnects. Team Builder and Move Deleter browser checks passed. A combined timing attempt hit a Chromium beforeunload warning while leaving the Team Builder fixture. The standalone comparison used fresh browser profiles and passed with console checks enabled.
+
 ## Acceptance targets
 
 Proposed engineering budgets on the supported local setup, measured with a Beta8-sized isolated copy:

@@ -63,7 +63,12 @@ test('Hosted beta proxy sessions, private gate, room authority and restart persi
   assert.equal((await fetch(base + '/api/health')).status, 200);
   assert.equal((await fetch(base + '/')).status, 401);
   assert.equal((await fetch(base + '/app.js')).status, 401);
-  assert.equal((await request('/')).status, 200);
+  const index = await request('/');
+  assert.equal(index.status, 200);
+  const bundle = (await index.text()).match(/src="(\/saga-[a-f0-9]{64}\.js)"/)?.[1];
+  assert.ok(bundle);
+  assert.equal((await fetch(base + bundle)).status, 401);
+  assert.equal((await request(bundle)).status, 200);
   assert.equal((await request('/api/games')).status, 401);
   const body = JSON.stringify({ loginId: 'host', displayName: 'Host', password: 'fixture-password', createOnly: true });
   assert.equal((await request('/api/users', { method: 'POST', body, headers: { origin: 'https://other.example' } })).status, 403);

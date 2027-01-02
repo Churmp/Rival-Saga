@@ -6,6 +6,12 @@ const compressBrotli = promisify(zlib.brotliCompress);
 const compressGzip = promisify(zlib.gzip);
 const revision = stat => `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.ino}`;
 
+function compressStatic(input, encoding) {
+  return encoding === 'br'
+    ? compressBrotli(input, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+    : compressGzip(input, { level: zlib.constants.Z_BEST_SPEED });
+}
+
 // Only the caller's explicitly selected static files use this bounded cache.
 function createStaticAssetCache({ maxBytes = 16 * 1024 * 1024, maxEntries = 6 } = {}) {
   const cached = new Map();
@@ -27,9 +33,7 @@ function createStaticAssetCache({ maxBytes = 16 * 1024 * 1024, maxEntries = 6 } 
     if (pending.has(key)) return pending.get(key);
     const work = (async () => {
       const input = await fs.readFile(file);
-      const buffer = encoding === 'br'
-        ? await compressBrotli(input, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
-        : await compressGzip(input, { level: zlib.constants.Z_BEST_SPEED });
+      const buffer = await compressStatic(input, encoding);
       if (input.length !== stat.size || revision(await fs.stat(file)) !== version) {
         throw Object.assign(new Error('Static file changed during compression'), { code: 'STATIC_CHANGED' });
       }
@@ -63,4 +67,4 @@ function selectStaticEncoding(header) {
   return br > 0 && br >= gzip ? 'br' : gzip > 0 ? 'gzip' : null;
 }
 
-module.exports = { createStaticAssetCache, selectStaticEncoding };
+module.exports = { createStaticAssetCache, selectStaticEncoding, compressStatic, revision };

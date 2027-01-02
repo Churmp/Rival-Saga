@@ -237,6 +237,8 @@ const STATIC_FILES = new Set([
 const COMPRESSIBLE_STATIC_EXTENSIONS = new Set([".html", ".js", ".css", ".json", ".svg", ".md"]);
 const CACHED_STATIC_ROUTES = new Set(["/app.js", "/styles.css", "/pokemon-build-data.js"]);
 const compressedStaticAssets = createStaticAssetCache();
+const startupAssets = require("./startup-assets.js").createStartupAssets(ROOT, STATIC_FILES, hostedBeta);
+if (require.main === module || hostedBeta) startupAssets.prepare();
 const SITE_SHELL_ROUTES = new Set([
   "/",
   "/games",
@@ -1493,6 +1495,7 @@ function v2RoutePublicActivityFromBody(game, body = {}) {
 
 function serveStatic(req, res, pathname, retries = 1) {
   const route = pathname === "/" ? "/index.html" : pathname;
+  if (startupAssets.serve(req, res, route)) return true;
   const assetPrefix = "/assets/";
   if (!STATIC_FILES.has(route) && !route.startsWith(assetPrefix)) return false;
   const filePath = path.join(ROOT, route.replace(/^\//, ""));
