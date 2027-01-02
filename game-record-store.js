@@ -21,13 +21,40 @@ function publishFile(tmp, target) {
   }
 }
 
-function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
-  // Bounded to the most recently accessed game; decoded cache values never
-  // escape to command handlers. Every read reconstructs independent objects.
+function createStore({ threshold = 8 * 1024 * 1024, fault = () => {}, cacheChars = 6 * 1024 * 1024 } = {}) {
+  // A single room can generate many superseded revisions. Limit both encoded
+  // text and entry count, since parsed dictionaries also occupy heap space.
   let cachedFile = '', chunks = new Map(), stringIds = new Map(), validatedText = '';
+  let retainedChars = 0;
   const deferred = new WeakMap();
   function select(file) {
-    if (cachedFile !== file) { cachedFile = file; chunks = new Map(); stringIds = new Map(); validatedText = ''; }
+    if (cachedFile !== file) {
+      cachedFile = file;
+      chunks = new Map();
+      stringIds = new Map();
+      retainedChars = 0;
+      validatedText = '';
+    }
+  }
+  function remember(hash, text) {
+    const entry = { text };
+    if (text.length > cacheChars) return entry;
+    while (chunks.size && (chunks.size >= 4096 || retainedChars + text.length > cacheChars)) {
+      const oldest = chunks.keys().next().value;
+      const prior = chunks.get(oldest);
+      if (typeof prior.string === 'string' && stringIds.get(prior.string) === oldest) stringIds.delete(prior.string);
+      retainedChars -= prior.text.length;
+      chunks.delete(oldest);
+    }
+    chunks.set(hash, entry);
+    retainedChars += text.length;
+    return entry;
+  }
+  function indexString(hash, value) {
+    const entry = chunks.get(hash);
+    if (!entry) return;
+    entry.string = value;
+    stringIds.set(value, hash);
   }
   function partPath(file, hash) {
     if (!/^[a-f0-9]{64}$/.test(hash)) throw Error('Invalid game chunk reference');
@@ -39,7 +66,7 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
       const bytes = fs.readFileSync(partPath(file, hash));
       const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? zlib.gunzipSync(bytes) : bytes).toString('utf8');
       if (createHash('sha256').update(text).digest('hex') !== hash) throw Error('Game chunk integrity check failed');
-      chunks.set(hash, { text });
+      return remember(hash, text);
     }
     return chunks.get(hash);
   }
@@ -71,7 +98,7 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
       if (!Object.hasOwn(cached, 'string')) {
         cached.string = JSON.parse(cached.text);
         if (typeof cached.string !== 'string') throw Error('Invalid external string');
-        stringIds.set(cached.string, reference.hash);
+        indexString(reference.hash, cached.string);
       }
       return cached.string;
     } });
@@ -100,7 +127,7 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
             const external = chunk(file, reference.hash);
             if (!Object.hasOwn(external, 'string')) external.string = JSON.parse(external.text);
             if (typeof external.string !== 'string') throw Error('Invalid external string');
-            stringIds.set(external.string, reference.hash);
+            indexString(reference.hash, external.string);
           }
         } else if (entry.kind !== 'inline') throw Error('Invalid game manifest');
       }
@@ -171,8 +198,8 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
         try { durableFile(tmp, bytes); publishFile(tmp, target); }
         finally { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); }
         stats.bytesWritten += bytes.length; stats.chunksWritten++;
+        if (!chunks.has(hash)) remember(hash, text);
       } else chunk(file, hash);
-      if (!chunks.has(hash)) chunks.set(hash, { text });
       fault('afterChunk');
       return hash;
     }
@@ -211,8 +238,12 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
       if (!value || typeof value !== 'object' && typeof value !== 'string' || typeof value === 'string' && value.length < 1024) return { kind: 'inline', value: value === undefined ? null : value };
       const text = codec.stringify(value, { encodeString: text => {
         select(file);
-        if (!stringIds.has(text)) stringIds.set(text, writeChunk(JSON.stringify(text)));
-        return { kind: 'string', hash: stringIds.get(text) };
+        let hash = stringIds.get(text);
+        if (!hash) {
+          hash = writeChunk(JSON.stringify(text));
+          indexString(hash, text);
+        }
+        return { kind: 'string', hash };
       } });
       const hash = writeChunk(text);
       return { kind: 'ref', hash };
@@ -234,7 +265,7 @@ function createStore({ threshold = 8 * 1024 * 1024, fault = () => {} } = {}) {
     if (path.dirname(parts) !== path.dirname(resolved) || parts === resolved) throw Error('Invalid game storage directory');
     fs.rmSync(resolved, { force: true });
     fs.rmSync(parts, { recursive: true, force: true });
-    if (cachedFile === file) { cachedFile = ''; chunks = new Map(); stringIds = new Map(); }
+    if (cachedFile === file) select('');
   }
   function sameStoredField(a, b, key) {
     const left = deferred.get(Object.getOwnPropertyDescriptor(a, key)?.get);

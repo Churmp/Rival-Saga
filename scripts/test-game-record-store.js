@@ -177,6 +177,39 @@ test('deferred loading still rejects corruption in unrequested undo history',t=>
  fs.unlinkSync(path.join(file+'.parts',hash+'.chunk'));assert.throws(()=>createStore().read(file,{lazy:true}));
 });
 
+test('repeated saves evict old chunks and string lookups without losing deferred undo history', t => {
+  const file = setup(t), store = createStore({ threshold: 1, cacheChars: 5000 });
+  const original = fixture();
+  store.write(file, original);
+  const early = store.read(file, { lazy: true });
+  const history = early.undoFoundation.decisions;
+  for (let version = 2; version <= 12; version++) {
+    const next = store.read(file, { lazy: true });
+    next.version = version;
+    next.state.players[0].art = String(version).padEnd(3000, 'y');
+    store.write(file, next);
+  }
+  const read = fs.readFileSync;
+  const reads = t.mock.method(fs, 'readFileSync', read);
+  assert.deepEqual(history[0], original.undoFoundation.decisions[0]);
+  assert.ok(reads.mock.calls.some(call => call.arguments[0].endsWith('.chunk')));
+  reads.mock.restore();
+  const restored = store.read(file, { lazy: true });
+  restored.state.players = history[0].before.players;
+  store.write(file, restored);
+  assert.deepEqual(createStore().read(file), { ...original, version: 12 });
+});
+
+test('oversized external strings survive uncached writes, reuse and cold validation', t => {
+  const file = setup(t), record = fixture();
+  const store = createStore({ threshold: 1, cacheChars: 200 });
+  store.write(file, record);
+  const next = store.read(file);
+  next.state.players[0].balance++;
+  store.write(file, next);
+  assert.deepEqual(createStore({ cacheChars: 0 }).read(file, { lazy: true }), next);
+});
+
 test('stored-field equality only trusts matching untouched deferred values',t=>{
  const file=setup(t),store=createStore({threshold:1024});store.write(file,fixture());
  const a=store.read(file,{lazy:true}),b=store.read(file,{lazy:true});

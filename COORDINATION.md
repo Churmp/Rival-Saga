@@ -11,6 +11,7 @@ Keep one row per active track. Include the date, checkpoint, files or functions 
 
 | Track and date | Scope and overlap | Evidence and next step |
 | --- | --- | --- |
+| Hosted save memory Jan 2 | Bound cached chunks and external strings in game-record-store.js after Railway heap exhaustion on state PUT. | 69 storage and undo checks passed on a1ccf7db with store and test overlays. Synthetic 160-save heap after GC fell from 125.1 to 16.9 MiB. Restart when idle to apply. No save migration. |
 | Scouting Jan 2 | Opponent scouting uses inline type, category and sort choices, three move sources and grouped base and granted abilities. | UI-OPEN-ROSTER passed on 742b5a7e with scoped client, test and capture overlays. Verified six abilities at 278px and 471px. Local client verified on 4173. Refresh open tabs, no restart needed. |
 | Held item copies Jan 1 | Team Builder, shared validation and inventory IDs at lock. | 269 checks passed on 824ffe7f with scoped implementation and test overlays. Local server started on 4173 and client verified. Refresh open tabs. |
 | Conditional reward menus Jan 1 | Momentum rewards, rare move catalogs and Lucky Break eligibility. | All nine claims and desktop and mobile layout checks passed on cf99244c with scoped source and test overlays. Restart the shared backend when idle for Lucky Break, then refresh. |
